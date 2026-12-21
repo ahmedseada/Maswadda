@@ -1,114 +1,71 @@
 <UserControl x:Class="Maswadda.App.Controls.SettingsDrawer"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}}"
+             xmlns:controls="clr-namespace:Maswadda.App.Controls"
              UseLayoutRounding="True"
              SnapsToDevicePixels="True">
 
-    <Grid>
-        <!-- Dimmed click-outside backdrop -->
-        <Border Background="#66000000"
-                MouseLeftButtonDown="OnBackdropMouseDown"/>
+    <controls:DrawerFrame Title="Settings"
+                          Subtitle="Preferences are saved locally in SQLite."
+                          DrawerWidth="490"
+                          IsDrawerOpen="{Binding IsOpen}"
+                          ShowBackdrop="True"
+                          CloseCommand="{Binding CloseSettingsCommand}">
 
-        <!-- Slide-over Settings Panel -->
-        <Border Width="490"
-                HorizontalAlignment="Right"
-                Background="{DynamicResource SurfaceBrush}"
-                BorderBrush="{DynamicResource BorderSubtleBrush}"
-                BorderThickness="1,0,0,0">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
-
-                <!-- Header -->
-                <Border Grid.Row="0"
-                        Padding="18,14"
-                        BorderBrush="{DynamicResource BorderSubtleBrush}"
-                        BorderThickness="0,0,0,1">
-                    <DockPanel LastChildFill="True">
-                        <Button DockPanel.Dock="Right"
-                                Content="×"
-                                Command="{Binding CloseSettingsCommand}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                FontSize="16"
-                                FontWeight="Bold"
-                                Padding="8,2"
-                                ToolTip="Close Settings (Esc)"/>
-
+        <controls:DrawerFrame.BodyContent>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18,14">
+                <StackPanel>
+                    <!-- 1. APPEARANCE & TEXT -->
+                    <TextBlock Text="APPEARANCE &amp; TEXT" Style="{StaticResource SectionHeaderStyle}"/>
+                    <Border Style="{StaticResource SectionCardStyle}">
                         <StackPanel>
-                            <TextBlock Text="Settings"
-                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                       FontSize="16"
-                                       FontWeight="Bold"/>
-                            <TextBlock Text="Preferences are saved locally in SQLite."
-                                       Foreground="{DynamicResource TextMutedBrush}"
-                                       FontSize="11.5"
-                                       Margin="0,2,0,0"/>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="160"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Color Theme (VS Code / Dracula / Light)"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center"/>
+                                <ComboBox Grid.Column="1"
+                                          ItemsSource="{Binding AvailableThemes}"
+                                          SelectedItem="{Binding SelectedTheme}"/>
+                            </Grid>
+
+                            <CheckBox Content="Default Arabic RTL Direction for New Notes"
+                                      IsChecked="{Binding DefaultRtlText}"
+                                      Margin="0,0,0,8"/>
+                            <CheckBox Content="Show Non-Blocking Toast Notifications (Errors Always Show)"
+                                      IsChecked="{Binding ShowToastNotifications}"
+                                      Margin="0,0,0,10"/>
+
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="100"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Default Font Size (px)"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center"/>
+                                <TextBox Grid.Column="1"
+                                         Text="{Binding DefaultFontSize, UpdateSourceTrigger=PropertyChanged}"
+                                         Padding="8,4"/>
+                            </Grid>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="100"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Toast Duration (seconds)"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center"/>
+                                <TextBox Grid.Column="1"
+                                         Text="{Binding ToastDurationSeconds, UpdateSourceTrigger=PropertyChanged}"
+                                         Padding="8,4"/>
+                            </Grid>
                         </StackPanel>
-                    </DockPanel>
-                </Border>
-
-                <!-- Scrollable Sections -->
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="18,14">
-                    <StackPanel>
-                        <!-- 1. APPEARANCE & TEXT -->
-                        <TextBlock Text="APPEARANCE &amp; TEXT"
-                                   Foreground="{DynamicResource AccentBrush}"
-                                   FontSize="11"
-                                   FontWeight="Bold"
-                                   Margin="0,0,0,8"/>
-                        <Border Background="{DynamicResource SurfaceSubtleBrush}"
-                                BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                BorderThickness="1"
-                                CornerRadius="10"
-                                Padding="12"
-                                Margin="0,0,0,16">
-                            <StackPanel>
-                                <CheckBox Content="Use Dark Theme"
-                                          IsChecked="{Binding IsDarkTheme}"
-                                          Foreground="{DynamicResource TextPrimaryBrush}"
-                                          Margin="0,0,0,8"/>
-                                <CheckBox Content="Default Arabic RTL Direction for New Notes"
-                                          IsChecked="{Binding DefaultRtlText}"
-                                          Foreground="{DynamicResource TextPrimaryBrush}"
-                                          Margin="0,0,0,8"/>
-                                <CheckBox Content="Show Non-Blocking Toast Notifications (Errors Always Show)"
-                                          IsChecked="{Binding ShowToastNotifications}"
-                                          Foreground="{DynamicResource TextPrimaryBrush}"
-                                          Margin="0,0,0,10"/>
-
-                                <Grid Margin="0,0,0,8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="100"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="Default Font Size (px)"
-                                               Foreground="{DynamicResource TextSecondaryBrush}"
-                                               VerticalAlignment="Center"/>
-                                    <TextBox Grid.Column="1"
-                                             Text="{Binding DefaultFontSize, UpdateSourceTrigger=PropertyChanged}"
-                                             Style="{StaticResource ModernSearchBoxStyle}"
-                                             Padding="8,4"/>
-                                </Grid>
-
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="100"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="Toast Duration (seconds)"
-                                               Foreground="{DynamicResource TextSecondaryBrush}"
-                                               VerticalAlignment="Center"/>
-                                    <TextBox Grid.Column="1"
-                                             Text="{Binding ToastDurationSeconds, UpdateSourceTrigger=PropertyChanged}"
-                                             Style="{StaticResource ModernSearchBoxStyle}"
-                                             Padding="8,4"/>
-                                </Grid>
-                            </StackPanel>
-                        </Border>
+                    </Border>
 
                         <!-- 2. CANVAS & INTERACTION -->
                         <TextBlock Text="CANVAS &amp; INTERACTION"
@@ -353,36 +310,35 @@
                                 </StackPanel>
                             </StackPanel>
                         </Border>
-                    </StackPanel>
-                </ScrollViewer>
+                </StackPanel>
+            </ScrollViewer>
+        </controls:DrawerFrame.BodyContent>
 
-                <!-- Footer -->
-                <Border Grid.Row="2"
-                        Padding="18,12"
-                        Background="{DynamicResource SurfaceSubtleBrush}"
-                        BorderBrush="{DynamicResource BorderSubtleBrush}"
-                        BorderThickness="0,1,0,0">
-                    <DockPanel LastChildFill="False">
-                        <Button DockPanel.Dock="Left"
-                                Content="Reset to Defaults"
-                                Command="{Binding ResetToDefaultsCommand}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="12,7"/>
+        <controls:DrawerFrame.FooterContent>
+            <Border Padding="18,12"
+                    Background="{DynamicResource SurfaceSubtleBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="0,1,0,0">
+                <DockPanel LastChildFill="False">
+                    <Button DockPanel.Dock="Left"
+                            Content="Reset to Defaults"
+                            Command="{Binding ResetToDefaultsCommand}"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Padding="12,7"/>
 
-                        <Button DockPanel.Dock="Right"
-                                Content="Save &amp; Apply"
-                                Command="{Binding SaveCommand}"
-                                Style="{StaticResource PrimaryAccentButtonStyle}"
-                                Padding="16,7"/>
-                        <Button DockPanel.Dock="Right"
-                                Content="Cancel"
-                                Command="{Binding CloseSettingsCommand}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="12,7"
-                                Margin="0,0,8,0"/>
-                    </DockPanel>
-                </Border>
-            </Grid>
-        </Border>
-    </Grid>
+                    <Button DockPanel.Dock="Right"
+                            Content="Save &amp; Apply"
+                            Command="{Binding SaveCommand}"
+                            Style="{StaticResource PrimaryAccentButtonStyle}"
+                            Padding="16,7"/>
+                    <Button DockPanel.Dock="Right"
+                            Content="Cancel"
+                            Command="{Binding CloseSettingsCommand}"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Padding="12,7"
+                            Margin="0,0,8,0"/>
+                </DockPanel>
+            </Border>
+        </controls:DrawerFrame.FooterContent>
+    </controls:DrawerFrame>
 </UserControl>

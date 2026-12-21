@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using Maswadda.App.ViewModels;
+using Maswadda.Application.Models;
 
 namespace Maswadda.App;
 
@@ -16,14 +17,37 @@ public partial class MainWindow : Window
         _viewModel = viewModel;
         DataContext = viewModel;
         _viewModel.ThemeChanged += OnThemeChanged;
-        Closed += (_, _) => _viewModel.ThemeChanged -= OnThemeChanged;
+        StateChanged += OnWindowStateChanged;
+        Closed += (_, _) =>
+        {
+            _viewModel.ThemeChanged -= OnThemeChanged;
+            StateChanged -= OnWindowStateChanged;
+        };
+        SyncWindowChromeState();
     }
 
-    private void OnThemeChanged(object? sender, bool isDark)
+    private void OnWindowStateChanged(object? sender, EventArgs e) => SyncWindowChromeState();
+
+    private void SyncWindowChromeState()
+    {
+        bool maximized = WindowState == WindowState.Maximized;
+        RootChromeGrid.Margin = maximized ? new Thickness(6) : new Thickness(0);
+        MaximizeRestoreButton.Content = maximized ? "❐" : "□";
+    }
+
+    private void OnMinimizeClick(object sender, RoutedEventArgs e) =>
+        WindowState = WindowState.Minimized;
+
+    private void OnMaximizeRestoreClick(object sender, RoutedEventArgs e) =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
+
+    private void OnThemeChanged(object? sender, AppTheme theme)
     {
         if (System.Windows.Application.Current is App app)
         {
-            app.ApplyTheme(isDark);
+            app.ApplyTheme(theme);
         }
     }
 

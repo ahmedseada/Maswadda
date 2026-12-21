@@ -94,7 +94,7 @@ public sealed class SqliteSettingsServiceTests : IDisposable
         string modelsDir = Path.Combine(_tempRoot, "IdrakModels");
         AppSettings custom = new()
         {
-            IsDarkTheme = true,
+            Theme = AppTheme.Dracula,
             DefaultRtlText = false,
             DefaultFontSize = 16.5,
             ShowToastNotifications = false,

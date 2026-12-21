@@ -13,7 +13,7 @@ namespace Maswadda.App.ViewModels;
 /// ViewModel backing the Settings drawer, binding all <see cref="AppSettings"/> preferences
 /// (Appearance, Canvas, Storage, Media, and Phase 2 Idrak AI controls) to <see cref="ISettingsService"/>.
 /// </summary>
-public sealed class SettingsViewModel : ObservableObject
+public sealed class SettingsViewModel : DrawerViewModelBase
 {
     private readonly ISettingsService _settingsService;
     private readonly IAiCapabilities _aiCapabilities;
@@ -22,8 +22,7 @@ public sealed class SettingsViewModel : ObservableObject
     private readonly INotificationCenter _notifications;
     private readonly ILogger<SettingsViewModel> _logger;
 
-    private bool _isOpen;
-    private bool _isDarkTheme;
+    private AppTheme _selectedTheme;
     private bool _defaultRtlText;
     private double _defaultFontSize;
     private bool _showToastNotifications;
@@ -73,6 +72,8 @@ public sealed class SettingsViewModel : ObservableObject
         LoadFromModel(_settingsService.Current);
     }
 
+    public IReadOnlyList<AppTheme> AvailableThemes { get; } = Enum.GetValues<AppTheme>();
+
     public IReadOnlyList<StorageMode> DroppedFileStorageModes { get; } =
         [StorageMode.ExternalLinked, StorageMode.VaultManaged];
 
@@ -91,17 +92,25 @@ public sealed class SettingsViewModel : ObservableObject
     public string VaultDirectory => MaswaddaStorageOptions.Default.VaultDirectory;
     public string LogsDirectory => MaswaddaStorageOptions.Default.LogsDirectory;
 
-    public bool IsOpen
+    // Appearance & Typography
+    public AppTheme SelectedTheme
     {
-        get => _isOpen;
-        set => SetProperty(ref _isOpen, value);
+        get => _selectedTheme;
+        set
+        {
+            if (SetProperty(ref _selectedTheme, value))
+            {
+                OnPropertyChanged(nameof(IsDarkTheme));
+            }
+        }
     }
 
-    // Appearance & Typography
     public bool IsDarkTheme
     {
-        get => _isDarkTheme;
-        set => SetProperty(ref _isDarkTheme, value);
+        get => _selectedTheme != AppTheme.Light;
+        set => SelectedTheme = value
+            ? (_selectedTheme == AppTheme.Light ? AppTheme.Dark : _selectedTheme)
+            : AppTheme.Light;
     }
 
     public bool DefaultRtlText
@@ -252,19 +261,13 @@ public sealed class SettingsViewModel : ObservableObject
             ? $"{_aiCapabilities.ProviderName} Runtime Ready"
             : "Enabled • Idrak Runtime Planned (Phase 2)";
 
-    public void Open()
-    {
-        LoadFromModel(_settingsService.Current);
-        IsOpen = true;
-    }
-
-    public void Close() => IsOpen = false;
+    protected override void OnOpened() => LoadFromModel(_settingsService.Current);
 
     public void LoadFromModel(AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        IsDarkTheme = settings.IsDarkTheme;
+        SelectedTheme = settings.Theme;
         DefaultRtlText = settings.DefaultRtlText;
         DefaultFontSize = settings.DefaultFontSize;
         ShowToastNotifications = settings.ShowToastNotifications;
@@ -297,7 +300,7 @@ public sealed class SettingsViewModel : ObservableObject
     private AppSettings BuildSettingsRecord() =>
         new()
         {
-            IsDarkTheme = IsDarkTheme,
+            Theme = SelectedTheme,
             DefaultRtlText = DefaultRtlText,
             DefaultFontSize = DefaultFontSize,
             ShowToastNotifications = ShowToastNotifications,

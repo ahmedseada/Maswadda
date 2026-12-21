@@ -1,0 +1,31 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Authentic Dracula theme palette -->
+    <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#21222C"/>
+    <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#21222C"/>
+    <SolidColorBrush x:Key="ToolbarBackgroundBrush" Color="#262835"/>
+    <SolidColorBrush x:Key="CanvasBackgroundBrush" Color="#282A36"/>
+    <SolidColorBrush x:Key="CanvasGridDotBrush" Color="#3A3D4E"/>
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#2D303E"/>
+    <SolidColorBrush x:Key="SurfaceElevatedBrush" Color="#343746"/>
+    <SolidColorBrush x:Key="SurfaceSubtleBrush" Color="#3B3E52"/>
+    <SolidColorBrush x:Key="ControlHoverBrush" Color="#44475A"/>
+    <SolidColorBrush x:Key="BorderSubtleBrush" Color="#44475A"/>
+    <SolidColorBrush x:Key="BorderStrongBrush" Color="#6272A4"/>
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F8F8F2"/>
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#CFD3E6"/>
+    <SolidColorBrush x:Key="TextMutedBrush" Color="#8190BF"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#BD93F9"/>
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#FF79C6"/>
+    <SolidColorBrush x:Key="AccentSoftBrush" Color="#3B3359"/>
+    <SolidColorBrush x:Key="DangerBrush" Color="#FF5555"/>
+    <SolidColorBrush x:Key="DangerSoftBrush" Color="#472832"/>
+    <SolidColorBrush x:Key="SuccessBrush" Color="#50FA7B"/>
+    <SolidColorBrush x:Key="WarningBrush" Color="#FFB86C"/>
+    <SolidColorBrush x:Key="ConnectionStrokeBrush" Color="#6272A4"/>
+    <SolidColorBrush x:Key="ConnectionSelectedBrush" Color="#FF79C6"/>
+    <SolidColorBrush x:Key="MarqueeFillBrush" Color="#28BD93F9"/>
+    <SolidColorBrush x:Key="MarqueeStrokeBrush" Color="#BD93F9"/>
+    <SolidColorBrush x:Key="ScrollThumbBrush" Color="#44475A"/>
+    <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#6272A4"/>
+</ResourceDictionary>

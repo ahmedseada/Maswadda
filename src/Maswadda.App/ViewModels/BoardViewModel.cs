@@ -31,6 +31,7 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
     private readonly INotificationCenter _notifications;
     private readonly QuickPreviewViewModel _preview;
     private readonly ILogger<BoardViewModel> _logger;
+    private readonly IDialogService? _dialogService;
     private readonly IAiTextAssistant? _textAssistant;
     private readonly IAudioTranscriptionPort? _audioTranscription;
     private readonly IVisionOcrPort? _visionOcr;
@@ -64,6 +65,7 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         INotificationCenter notifications,
         QuickPreviewViewModel preview,
         ILogger<BoardViewModel> logger,
+        IDialogService? dialogService = null,
         IAiTextAssistant? textAssistant = null,
         IAudioTranscriptionPort? audioTranscription = null,
         IVisionOcrPort? visionOcr = null,
@@ -82,6 +84,7 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         _notifications = notifications;
         _preview = preview;
         _logger = logger;
+        _dialogService = dialogService;
         _textAssistant = textAssistant;
         _audioTranscription = audioTranscription;
         _visionOcr = visionOcr;
@@ -897,14 +900,18 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (_settings.Current.ConfirmBeforeDelete &&
-            MessageBox.Show(
-                $"Delete {selected.Count} selected card(s)?",
-                "Confirm Delete",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question) != MessageBoxResult.Yes)
+        if (_settings.Current.ConfirmBeforeDelete && _dialogService is not null)
         {
-            return;
+            bool confirmed = await _dialogService.ConfirmAsync(
+                "Confirm Delete",
+                $"Delete {selected.Count} selected card(s)?",
+                confirmLabel: "Delete",
+                cancelLabel: "Cancel",
+                tone: DialogTone.Danger);
+            if (!confirmed)
+            {
+                return;
+            }
         }
 
         using IOperationHandle op = _operations.Begin("Deleting cards", $"{selected.Count} selected item(s)");

@@ -28,11 +28,16 @@ public sealed class BoardListItemViewModel : ObservableObject
 
     public Board Model { get; private set; }
     public Guid Id => Model.Id;
+    public string ShortBadge => string.IsNullOrWhiteSpace(Title)
+        ? "B"
+        : Title.Trim().Length <= 2
+            ? Title.Trim().ToUpperInvariant()
+            : Title.Trim()[..2].ToUpperInvariant();
 
     public string Title
     {
         get => _title;
-        set => SetProperty(ref _title, value);
+        set => SetProperty(ref _title, value, () => OnPropertyChanged(nameof(ShortBadge)));
     }
 
     public string EditableTitle
@@ -77,7 +82,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private string _searchQuery = string.Empty;
     private bool _isSearchPopupOpen;
     private bool _isSidebarOpen = true;
-    private bool _isDarkTheme;
+    private AppTheme _selectedTheme = AppTheme.Light;
     private bool _isRecording;
     private string _recordingElapsedText = "00:00";
     private string? _activeRecordingRelativePath;
@@ -102,7 +107,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         OperationsProgressViewModel operations,
         SettingsViewModel settings,
         AiWorkbenchViewModel aiWorkbench,
-        ILogger<MainViewModel> logger)
+        ILogger<MainViewModel> logger,
+        DialogViewModel? dialog = null)
     {
         _workspace = workspace;
         _vault = vault;
@@ -118,23 +124,24 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Operations = operations;
         Settings = settings;
         AiWorkbench = aiWorkbench;
+        Dialog = dialog ?? new DialogViewModel(deliveryBus);
         _logger = logger;
 
         CreateBoardCommand = new AsyncRelayCommand(CreateBoardAsync, onError: ex => ReportFault("Create Board", ex));
-        StartRenameBoardCommand = new RelayCommand(p => StartRenameBoard(p as BoardListItemViewModel ?? SelectedBoard), onError: ex => ReportFault("Rename Board", ex));
-        CommitRenameBoardCommand = new AsyncRelayCommand(p => CommitRenameBoardAsync(p as BoardListItemViewModel ?? SelectedBoard), onError: ex => ReportFault("Rename Board", ex));
-        CancelRenameBoardCommand = new RelayCommand(p => CancelRenameBoard(p as BoardListItemViewModel ?? SelectedBoard), onError: ex => ReportFault("Cancel Rename", ex));
-        DeleteBoardCommand = new AsyncRelayCommand(p => DeleteBoardAsync(p as BoardListItemViewModel ?? SelectedBoard), _ => Boards.Count > 0, ex => ReportFault("Delete Board", ex));
+        StartRenameBoardCommand = new RelayCommand<BoardListItemViewModel>(b => StartRenameBoard(b ?? SelectedBoard), onError: ex => ReportFault("Rename Board", ex));
+        CommitRenameBoardCommand = new AsyncRelayCommand<BoardListItemViewModel>(b => CommitRenameBoardAsync(b ?? SelectedBoard), onError: ex => ReportFault("Rename Board", ex));
+        CancelRenameBoardCommand = new RelayCommand<BoardListItemViewModel>(b => CancelRenameBoard(b ?? SelectedBoard), onError: ex => ReportFault("Cancel Rename", ex));
+        DeleteBoardCommand = new AsyncRelayCommand<BoardListItemViewModel>(b => DeleteBoardAsync(b ?? SelectedBoard), _ => Boards.Count > 0, ex => ReportFault("Delete Board", ex));
 
         NewNoteCommand = new AsyncRelayCommand(CreateNoteAtCenterAsync, onError: ex => ReportFault("Create Note", ex));
         ToggleVoiceRecordingCommand = new AsyncRelayCommand(ToggleVoiceRecordingAsync, onError: ex => ReportFault("Voice Recording", ex));
         PasteCommand = new AsyncRelayCommand(PasteAtCenterAsync, onError: ex => ReportFault("Paste", ex));
         AddFilesCommand = new AsyncRelayCommand(AddFilesAsync, onError: ex => ReportFault("Add Files", ex));
 
-        ToggleThemeCommand = new AsyncRelayCommand(ToggleThemeAsync, onError: ex => ReportFault("Switch Theme", ex));
+        ToggleThemeCommand = new AsyncRelayCommand(CycleThemeAsync, onError: ex => ReportFault("Switch Theme", ex));
         ToggleSidebarCommand = new RelayCommand(() => IsSidebarOpen = !IsSidebarOpen, onError: ex => ReportFault("Toggle Sidebar", ex));
         OpenLogsFolderCommand = new RelayCommand(OpenLogsFolder, onError: ex => ReportFault("Open Logs", ex));
-        JumpToSearchMatchCommand = new AsyncRelayCommand(p => p is SearchMatch match ? JumpToSearchMatchAsync(match) : Task.CompletedTask, onError: ex => ReportFault("Jump to Search Match", ex));
+        JumpToSearchMatchCommand = new AsyncRelayCommand<SearchMatch>(m => m is not null ? JumpToSearchMatchAsync(m) : Task.CompletedTask, onError: ex => ReportFault("Jump to Search Match", ex));
         ClearSearchCommand = new RelayCommand(() => SearchQuery = string.Empty, onError: ex => ReportFault("Clear Search", ex));
 
         _recordingSub = _deliveryBus.Subscribe<RecordingStateMessage>(OnRecordingStateReceived);
@@ -142,7 +149,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _settingsService.SettingsChanged += OnSettingsChanged;
     }
 
-    public event EventHandler<bool>? ThemeChanged;
+    public event EventHandler<AppTheme>? ThemeChanged;
+
+    public IReadOnlyList<AppTheme> AvailableThemes { get; } = Enum.GetValues<AppTheme>();
 
     public BoardViewModel Board { get; }
     public QuickPreviewViewModel Preview { get; }
@@ -150,6 +159,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public OperationsProgressViewModel Operations { get; }
     public SettingsViewModel Settings { get; }
     public AiWorkbenchViewModel AiWorkbench { get; }
+    public DialogViewModel Dialog { get; }
     public ObservableCollection<BoardListItemViewModel> Boards { get; } = [];
     public ObservableCollection<SearchMatch> SearchResults { get; } = [];
 
@@ -207,20 +217,44 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public bool IsSidebarOpen
     {
         get => _isSidebarOpen;
-        set => SetProperty(ref _isSidebarOpen, value);
+        set => SetProperty(ref _isSidebarOpen, value, () => OnPropertyChanged(nameof(IsSidebarCollapsed)));
+    }
+
+    public bool IsSidebarCollapsed => !IsSidebarOpen;
+
+    public AppTheme SelectedTheme
+    {
+        get => _selectedTheme;
+        set
+        {
+            if (SetProperty(ref _selectedTheme, value))
+            {
+                OnPropertyChanged(nameof(IsDarkTheme));
+                OnPropertyChanged(nameof(ThemeButtonLabel));
+                ThemeChanged?.Invoke(this, value);
+                if (_settingsService.Current.Theme != value)
+                {
+                    _ = PersistThemeSafeAsync(value);
+                }
+            }
+        }
     }
 
     public bool IsDarkTheme
     {
-        get => _isDarkTheme;
-        set
-        {
-            if (SetProperty(ref _isDarkTheme, value))
-            {
-                ThemeChanged?.Invoke(this, value);
-            }
-        }
+        get => _selectedTheme != AppTheme.Light;
+        set => SelectedTheme = value
+            ? (_selectedTheme == AppTheme.Light ? AppTheme.Dark : _selectedTheme)
+            : AppTheme.Light;
     }
+
+    public string ThemeButtonLabel => SelectedTheme switch
+    {
+        AppTheme.Light => "Theme: Light",
+        AppTheme.Dark => "Theme: Dark (VS)",
+        AppTheme.Dracula => "Theme: Dracula",
+        _ => "Theme"
+    };
 
     public bool IsRecording
     {
@@ -379,11 +413,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (MessageBox.Show(
-                $"Delete board \"{board.Title}\" and all its cards?",
-                "Confirm Delete Board",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        bool confirmed = await Dialog.ConfirmAsync(
+            "Delete Board",
+            $"Delete board \"{board.Title}\" and all its cards?",
+            confirmLabel: "Delete Board",
+            cancelLabel: "Cancel",
+            tone: DialogTone.Danger);
+        if (!confirmed)
         {
             return;
         }
@@ -621,12 +657,30 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Board.CenterOnItem(match.ItemId);
     }
 
-    private async Task ToggleThemeAsync()
+    private async Task CycleThemeAsync()
     {
-        bool next = !IsDarkTheme;
-        IsDarkTheme = next;
-        AppSettings updated = _settingsService.Current with { IsDarkTheme = next };
-        await _settingsService.SaveAsync(updated);
+        AppTheme next = SelectedTheme switch
+        {
+            AppTheme.Light => AppTheme.Dark,
+            AppTheme.Dark => AppTheme.Dracula,
+            _ => AppTheme.Light
+        };
+
+        SelectedTheme = next;
+        await PersistThemeSafeAsync(next);
+    }
+
+    private async Task PersistThemeSafeAsync(AppTheme theme)
+    {
+        try
+        {
+            AppSettings updated = _settingsService.Current with { Theme = theme };
+            await _settingsService.SaveAsync(updated);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to persist selected theme {Theme}.", theme);
+        }
     }
 
     private void OnSettingsChanged(AppSettings updated) =>
@@ -634,7 +688,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private void ApplySettings(AppSettings settings)
     {
-        IsDarkTheme = settings.IsDarkTheme;
+        SelectedTheme = settings.Theme;
         Settings.LoadFromModel(settings);
         OnPropertyChanged(nameof(AiStatusBadge));
     }
@@ -659,6 +713,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public void HandleEscape()
     {
+        if (Dialog.IsOpen)
+        {
+            Dialog.Cancel();
+            return;
+        }
+
         if (IsSearchPopupOpen)
         {
             IsSearchPopupOpen = false;

@@ -1,6 +1,15 @@
+using System.Text.Json.Serialization;
 using Maswadda.Domain.Enums;
 
 namespace Maswadda.Application.Models;
+
+/// <summary>Built-in editor color themes.</summary>
+public enum AppTheme
+{
+    Light = 0,
+    Dark = 1,
+    Dracula = 2
+}
 
 /// <summary>Preferred compute backend for future Phase 2 Idrak AI execution.</summary>
 public enum IdrakComputeDevice
@@ -15,8 +24,22 @@ public enum IdrakComputeDevice
 /// <summary>Comprehensive persisted user preferences covering UI, canvas, storage, media, and Idrak AI toggles.</summary>
 public sealed record AppSettings
 {
+    private readonly AppTheme _theme = AppTheme.Light;
+
     // Appearance & Typography
-    public bool IsDarkTheme { get; init; } = false;
+    public AppTheme Theme
+    {
+        get => _theme;
+        init => _theme = value;
+    }
+
+    [JsonIgnore]
+    public bool IsDarkTheme
+    {
+        get => _theme != AppTheme.Light;
+        init => _theme = value ? (_theme == AppTheme.Light ? AppTheme.Dark : _theme) : AppTheme.Light;
+    }
+
     public bool DefaultRtlText { get; init; } = true;
     public double DefaultFontSize { get; init; } = 14.0;
     public bool ShowToastNotifications { get; init; } = true;

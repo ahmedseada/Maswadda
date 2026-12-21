@@ -5,7 +5,12 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>Maswadda.App</RootNamespace>
     <AssemblyName>Maswadda.App</AssemblyName>
+    <ApplicationIcon>Assets\maswadda.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\maswadda.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Maswadda.Domain\Maswadda.Domain.csproj" />

@@ -21,12 +21,91 @@ public abstract class ObservableObject : INotifyPropertyChanged
         return true;
     }
 
+    protected bool SetProperty<T>(ref T field, T value, Action? onChanged, [CallerMemberName] string? propertyName = null)
+    {
+        if (!SetProperty(ref field, value, propertyName))
+        {
+            return false;
+        }
+
+        onChanged?.Invoke();
+        return true;
+    }
+
     protected void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+
+    protected static void NotifyCommands(params ICommand[] commands)
+    {
+        foreach (ICommand command in commands)
+        {
+            switch (command)
+            {
+                case RelayCommand rc:
+                    rc.NotifyCanExecuteChanged();
+                    break;
+                case AsyncRelayCommand arc:
+                    arc.NotifyCanExecuteChanged();
+                    break;
+                case INotifyCanExecute notify:
+                    notify.NotifyCanExecuteChanged();
+                    break;
+            }
+        }
+    }
+}
+
+/// <summary>Common notification interface for generic command implementations.</summary>
+public interface INotifyCanExecute : ICommand
+{
+    void NotifyCanExecuteChanged();
+}
+
+/// <summary>Reusable base for slide-over drawer ViewModels avoiding repeated open/close/toggle state.</summary>
+public abstract class DrawerViewModelBase : ObservableObject
+{
+    private bool _isOpen;
+
+    protected DrawerViewModelBase(Action<Exception>? onError = null)
+    {
+        OpenDrawerCommand = new RelayCommand(Open, onError: onError);
+        CloseDrawerCommand = new RelayCommand(Close, onError: onError);
+        ToggleDrawerCommand = new RelayCommand(Toggle, onError: onError);
+    }
+
+    public ICommand OpenDrawerCommand { get; }
+    public ICommand CloseDrawerCommand { get; }
+    public ICommand ToggleDrawerCommand { get; }
+
+    public virtual bool IsOpen
+    {
+        get => _isOpen;
+        set
+        {
+            if (SetProperty(ref _isOpen, value))
+            {
+                if (value)
+                {
+                    OnOpened();
+                }
+                else
+                {
+                    OnClosed();
+                }
+            }
+        }
+    }
+
+    public virtual void Open() => IsOpen = true;
+    public virtual void Close() => IsOpen = false;
+    public void Toggle() => IsOpen = !IsOpen;
+
+    protected virtual void OnOpened() { }
+    protected virtual void OnClosed() { }
 }
 
 /// <summary>Synchronous <see cref="ICommand"/> that traps exceptions so UI callbacks never crash.</summary>
-public sealed class RelayCommand : ICommand
+public class RelayCommand : INotifyCanExecute
 {
     private readonly Action<object?> _execute;
     private readonly Func<object?, bool>? _canExecute;
@@ -87,11 +166,30 @@ public sealed class RelayCommand : ICommand
     public void NotifyCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
 }
 
+/// <summary>Strongly-typed generic <see cref="RelayCommand"/> eliminating manual parameter casts.</summary>
+public sealed class RelayCommand<T> : RelayCommand
+{
+    public RelayCommand(
+        Action<T?> execute,
+        Func<T?, bool>? canExecute = null,
+        Action<Exception>? onError = null)
+        : base(
+            p => execute(ConvertParameter(p)),
+            canExecute is null ? null : p => canExecute(ConvertParameter(p)),
+            onError)
+    {
+        ArgumentNullException.ThrowIfNull(execute);
+    }
+
+    private static T? ConvertParameter(object? parameter) =>
+        parameter is T typed ? typed : default;
+}
+
 /// <summary>
 /// Asynchronous <see cref="ICommand"/> with reentrancy protection and defensive exception trapping
 /// so <c>async void Execute</c> never throws unhandled exceptions onto the WPF dispatcher.
 /// </summary>
-public sealed class AsyncRelayCommand : ICommand
+public class AsyncRelayCommand : INotifyCanExecute
 {
     private readonly Func<object?, CancellationToken, Task> _executeAsync;
     private readonly Func<object?, bool>? _canExecute;
@@ -194,4 +292,25 @@ public sealed class AsyncRelayCommand : ICommand
     }
 
     public void NotifyCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
+}
+
+/// <summary>Strongly-typed generic <see cref="AsyncRelayCommand"/> eliminating manual parameter casts.</summary>
+public sealed class AsyncRelayCommand<T> : AsyncRelayCommand
+{
+    public AsyncRelayCommand(
+        Func<T?, Task> executeAsync,
+        Func<T?, bool>? canExecute = null,
+        Action<Exception>? onError = null,
+        bool allowReentrancy = false)
+        : base(
+            (p, _) => executeAsync(ConvertParameter(p)),
+            canExecute is null ? null : p => canExecute(ConvertParameter(p)),
+            onError,
+            allowReentrancy)
+    {
+        ArgumentNullException.ThrowIfNull(executeAsync);
+    }
+
+    private static T? ConvertParameter(object? parameter) =>
+        parameter is T typed ? typed : default;
 }

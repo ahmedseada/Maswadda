@@ -3,6 +3,7 @@ using System.Windows.Threading;
 using Maswadda.Ai.Idrak;
 using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
+using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Infrastructure;
 using Maswadda.Infrastructure.Configuration;
@@ -64,11 +65,20 @@ public partial class App : System.Windows.Application
         }
     }
 
-    public void ApplyTheme(bool isDark)
+    private static readonly IReadOnlyDictionary<AppTheme, string> ThemeDictionaryUris =
+        new Dictionary<AppTheme, string>
+        {
+            [AppTheme.Light] = "Themes/LightTheme.xaml",
+            [AppTheme.Dark] = "Themes/DarkTheme.xaml",
+            [AppTheme.Dracula] = "Themes/DraculaTheme.xaml"
+        };
+
+    public void ApplyTheme(AppTheme theme)
     {
         try
         {
-            var uri = new Uri(isDark ? "Themes/DarkTheme.xaml" : "Themes/LightTheme.xaml", UriKind.Relative);
+            string relativePath = ThemeDictionaryUris.GetValueOrDefault(theme, "Themes/LightTheme.xaml");
+            var uri = new Uri(relativePath, UriKind.Relative);
             var dictionary = new ResourceDictionary { Source = uri };
 
             if (Resources.MergedDictionaries.Count > 0)
@@ -82,7 +92,7 @@ public partial class App : System.Windows.Application
         }
         catch (Exception ex)
         {
-            _logger?.LogWarning(ex, "Failed to switch theme.");
+            _logger?.LogWarning(ex, "Failed to switch theme to {Theme}.", theme);
             _notifications?.ReportCrash("Theme Switch", ex);
         }
     }
@@ -116,6 +126,9 @@ public partial class App : System.Windows.Application
 
         services.AddSingleton<NotificationCenterViewModel>();
         services.AddSingleton<INotificationCenter>(sp => sp.GetRequiredService<NotificationCenterViewModel>());
+
+        services.AddSingleton<DialogViewModel>();
+        services.AddSingleton<IDialogService>(sp => sp.GetRequiredService<DialogViewModel>());
 
         services.AddSingleton<OperationsProgressViewModel>();
         services.AddSingleton<SettingsViewModel>();
