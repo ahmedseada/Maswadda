@@ -1,0 +1,39 @@
+using Maswadda.Application.Ports;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace Maswadda.Ai.Idrak;
+
+/// <summary>Dependency injection registration for Maswadda's real Idrak local AI adapters.</summary>
+public static class DependencyInjection
+{
+    /// <summary>
+    /// Registers all Idrak AI adapters, cleanly replacing any Phase 1 <c>NoOpAiServices</c> registrations.
+    /// </summary>
+    public static IServiceCollection AddMaswaddaIdrakAi(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        IdrakPluginBootstrapper.EnsureRegistered();
+
+        services.TryAddSingleton<IdrakDeviceResolver>();
+        services.TryAddSingleton<IdrakModelLocator>();
+        services.TryAddSingleton<IdrakModelHost>();
+
+        services.Replace(ServiceDescriptor.Singleton<IAiCapabilities, IdrakCapabilitiesService>());
+
+        services.TryAddSingleton<IdrakTextAssistant>();
+        services.Replace(ServiceDescriptor.Singleton<IAiTextAssistant>(sp => sp.GetRequiredService<IdrakTextAssistant>()));
+        services.Replace(ServiceDescriptor.Singleton<IFillInTheMiddlePort>(sp => sp.GetRequiredService<IdrakTextAssistant>()));
+        services.Replace(ServiceDescriptor.Singleton<IBulletSuggestionPort>(sp => sp.GetRequiredService<IdrakTextAssistant>()));
+
+        services.Replace(ServiceDescriptor.Singleton<IAudioTranscriptionPort, IdrakAudioTranscriptionService>());
+        services.Replace(ServiceDescriptor.Singleton<IVisionOcrPort, IdrakVisionOcrService>());
+        services.Replace(ServiceDescriptor.Singleton<ISemanticSearchPort, IdrakSemanticSearchService>());
+        services.Replace(ServiceDescriptor.Singleton<IScratchpadToCodePipeline, IdrakScratchpadToCodePipeline>());
+        services.Replace(ServiceDescriptor.Singleton<IMcpToolHubPort, IdrakMcpToolHubService>());
+        services.Replace(ServiceDescriptor.Singleton<IIdrakModelCatalogPort, IdrakModelCatalogService>());
+
+        return services;
+    }
+}

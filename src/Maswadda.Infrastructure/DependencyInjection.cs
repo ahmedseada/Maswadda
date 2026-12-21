@@ -1,0 +1,107 @@
+using Maswadda.Application.Ports;
+using Maswadda.Application.Services;
+using Maswadda.Infrastructure.Ai;
+using Maswadda.Infrastructure.Configuration;
+using Maswadda.Infrastructure.Media;
+using Maswadda.Infrastructure.Persistence;
+using Maswadda.Infrastructure.Storage;
+using Maswadda.Infrastructure.SystemServices;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Serilog;
+using Serilog.Core;
+
+namespace Maswadda.Infrastructure;
+
+/// <summary>Dependency injection and storage bootstrap extensions for Maswadda Infrastructure.</summary>
+public static class DependencyInjection
+{
+    /// <summary>
+    /// Registers Maswadda SQLite persistence, vault storage, Serilog logging, Win32 audio recording,
+    /// OS shell integration, Application services, and Phase 2 NoOp AI placeholders.
+    /// </summary>
+    public static IServiceCollection AddMaswaddaInfrastructure(
+        this IServiceCollection services,
+        MaswaddaStorageOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        MaswaddaStorageOptions resolvedOptions = options ?? MaswaddaStorageOptions.Default;
+        Directory.CreateDirectory(resolvedOptions.LogsDirectory);
+
+        string logFilePath = Path.Combine(resolvedOptions.LogsDirectory, "maswadda-.log");
+        Logger serilogLogger = new LoggerConfiguration()
+            .MinimumLevel.Information()
+            .Enrich.FromLogContext()
+            .WriteTo.File(
+                path: logFilePath,
+                rollingInterval: RollingInterval.Day,
+                retainedFileCountLimit: 14,
+                shared: true,
+                outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {SourceContext}: {Message:lj}{NewLine}{Exception}")
+            .CreateLogger();
+
+        services.AddLogging(builder =>
+        {
+            builder.ClearProviders();
+            builder.AddSerilog(serilogLogger, dispose: true);
+        });
+
+        services.AddSingleton(resolvedOptions);
+
+        // SQLite persistence
+        services.AddSingleton<SqliteConnectionFactory>();
+        services.AddSingleton<SqliteSchemaMigrator>();
+        services.AddSingleton<IBoardRepository, SqliteBoardRepository>();
+        services.AddSingleton<ICanvasItemRepository, SqliteCanvasItemRepository>();
+        services.AddSingleton<IConnectionRepository, SqliteConnectionRepository>();
+        services.AddSingleton<ISettingsService, SqliteSettingsService>();
+
+        // Local vault & OS services (IClipboardPort is registered by the WPF App layer)
+        services.AddSingleton<IVaultStorageService, LocalVaultStorageService>();
+        services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
+        services.AddSingleton<IShellLauncherPort, ShellLauncherService>();
+        services.AddSingleton<IAudioRecorderPort, Win32WaveAudioRecorder>();
+
+        // Application layer services
+        services.AddSingleton<IOperationTracker, OperationTracker>();
+        services.AddSingleton<BoardWorkspaceService>();
+        services.AddSingleton<ItemCaptureService>();
+        services.AddSingleton<SpatialSelectionService>();
+        services.AddSingleton<QuickPreviewResolver>();
+
+        // Phase 2 Idrak AI NoOp placeholders
+        services.AddSingleton<NoOpAiServices>();
+        services.AddSingleton<IAiCapabilities>(sp => sp.GetRequiredService<NoOpAiServices>());
+        services.AddSingleton<IAiTextAssistant>(sp => sp.GetRequiredService<NoOpAiServices>());
+        services.AddSingleton<IAudioTranscriptionPort>(sp => sp.GetRequiredService<NoOpAiServices>());
+        services.AddSingleton<IVisionOcrPort>(sp => sp.GetRequiredService<NoOpAiServices>());
+        services.AddSingleton<ISemanticSearchPort>(sp => sp.GetRequiredService<NoOpAiServices>());
+        services.AddSingleton<IFillInTheMiddlePort>(sp => sp.GetRequiredService<NoOpAiServices>());
+        services.AddSingleton<IBulletSuggestionPort>(sp => sp.GetRequiredService<NoOpAiServices>());
+        services.AddSingleton<IScratchpadToCodePipeline>(sp => sp.GetRequiredService<NoOpAiServices>());
+        services.AddSingleton<IMcpToolHubPort>(sp => sp.GetRequiredService<NoOpAiServices>());
+        services.AddSingleton<IIdrakModelCatalogPort>(sp => sp.GetRequiredService<NoOpAiServices>());
+
+        return services;
+    }
+
+    /// <summary>Creates storage directories and initializes/migrates the SQLite database schema.</summary>
+    public static async Task InitializeMaswaddaStorageAsync(
+        this IServiceProvider services,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        MaswaddaStorageOptions options = services.GetRequiredService<MaswaddaStorageOptions>();
+        Directory.CreateDirectory(options.DataDirectory);
+        Directory.CreateDirectory(options.VaultDirectory);
+        Directory.CreateDirectory(options.LogsDirectory);
+
+        SqliteSchemaMigrator migrator = services.GetRequiredService<SqliteSchemaMigrator>();
+        await migrator.InitializeAsync(ct);
+
+        ISettingsService settingsService = services.GetRequiredService<ISettingsService>();
+        await settingsService.LoadAsync(ct);
+    }
+}

@@ -1,0 +1,360 @@
+using Maswadda.Application.Ports;
+using Maswadda.Domain.Entities;
+using Maswadda.Domain.Enums;
+using Maswadda.Domain.ValueObjects;
+using Microsoft.Extensions.Logging;
+
+namespace Maswadda.Application.Services;
+
+/// <summary>Handles creating, pasting, dropping, recording, and linking spatial items.</summary>
+public sealed class ItemCaptureService
+{
+    private readonly ICanvasItemRepository _items;
+    private readonly IConnectionRepository _connections;
+    private readonly IVaultStorageService _vault;
+    private readonly IClipboardPort _clipboard;
+    private readonly IDateTimeProvider _clock;
+    private readonly ILogger<ItemCaptureService> _logger;
+    private readonly IOperationTracker? _tracker;
+
+    public ItemCaptureService(
+        ICanvasItemRepository items,
+        IConnectionRepository connections,
+        IVaultStorageService vault,
+        IClipboardPort clipboard,
+        IDateTimeProvider clock,
+        ILogger<ItemCaptureService> logger,
+        IOperationTracker? tracker = null)
+    {
+        _items = items;
+        _connections = connections;
+        _vault = vault;
+        _clipboard = clipboard;
+        _clock = clock;
+        _logger = logger;
+        _tracker = tracker;
+    }
+
+    public async Task<CanvasItem> CreateTextNoteAsync(
+        Guid boardId,
+        double x,
+        double y,
+        string? text = null,
+        string title = "Note",
+        int zIndex = 0,
+        CancellationToken ct = default)
+    {
+        (double width, double height) = FileTypeClassifier.GetDefaultSize(CanvasItemType.Text);
+        CanvasItem item = CanvasItem.Create(
+            boardId,
+            CanvasItemType.Text,
+            title,
+            CanvasRect.Create(x, y, width, height),
+            StorageMode.Inline,
+            _clock.UtcNow,
+            textContent: text ?? string.Empty,
+            zIndex: zIndex);
+
+        await _items.SaveAsync(item, ct);
+        _logger.LogInformation("Created text note {ItemId} on board {BoardId}", item.Id, boardId);
+        return item;
+    }
+
+    public async Task<IReadOnlyList<CanvasItem>> PasteFromClipboardAsync(
+        Guid boardId,
+        double targetX,
+        double targetY,
+        int baseZIndex = 0,
+        CancellationToken ct = default)
+    {
+        using IOperationHandle? op = _tracker?.Begin("Pasting from clipboard", "Inspecting clipboard...");
+        try
+        {
+            ClipboardPayload payload = _clipboard.InspectClipboard();
+            switch (payload.Kind)
+            {
+                case ClipboardPayloadKind.ImagePng when payload.ImagePngBytes is { Length: > 0 }:
+                {
+                    op?.Report(40, "Saving clipboard image to vault...");
+                    string relPath = await _vault.SaveBytesAsync(boardId, ".png", payload.ImagePngBytes, ct);
+                    (double w, double h) = FileTypeClassifier.GetDefaultSize(
+                        CanvasItemType.Image,
+                        payload.ImageWidth,
+                        payload.ImageHeight);
+                    CanvasItem imageItem = CanvasItem.Create(
+                        boardId,
+                        CanvasItemType.Image,
+                        $"Snippet {_clock.UtcNow.ToLocalTime():HH:mm}",
+                        CanvasRect.Create(targetX, targetY, w, h),
+                        StorageMode.VaultManaged,
+                        _clock.UtcNow,
+                        filePath: relPath,
+                        originalFileName: Path.GetFileName(relPath),
+                        mimeType: "image/png",
+                        fileSizeBytes: payload.ImagePngBytes.LongLength,
+                        zIndex: baseZIndex);
+
+                    await _items.SaveAsync(imageItem, ct);
+                    _logger.LogInformation("Pasted clipboard image {ItemId} to board {BoardId}", imageItem.Id, boardId);
+                    op?.Complete("Pasted image snippet");
+                    return [imageItem];
+                }
+
+                case ClipboardPayloadKind.Text when !string.IsNullOrWhiteSpace(payload.Text):
+                {
+                    string text = payload.Text.Trim();
+                    bool isUrl = FileTypeClassifier.IsWebUrl(text);
+                    CanvasItemType type = isUrl ? CanvasItemType.Link : CanvasItemType.Text;
+                    (double w, double h) = FileTypeClassifier.GetDefaultSize(type);
+                    string title = isUrl ? text : BuildSnippetTitle(text);
+
+                    CanvasItem textItem = CanvasItem.Create(
+                        boardId,
+                        type,
+                        title,
+                        CanvasRect.Create(targetX, targetY, w, h),
+                        StorageMode.Inline,
+                        _clock.UtcNow,
+                        textContent: text,
+                        zIndex: baseZIndex);
+
+                    await _items.SaveAsync(textItem, ct);
+                    _logger.LogInformation("Pasted clipboard {ItemType} {ItemId} to board {BoardId}", type, textItem.Id, boardId);
+                    op?.Complete($"Pasted {type.ToString().ToLowerInvariant()}");
+                    return [textItem];
+                }
+
+                case ClipboardPayloadKind.Files when payload.FilePaths is { Count: > 0 }:
+                {
+                    op?.Complete("Handing off files to importer");
+                    return await ImportFilesAsync(boardId, payload.FilePaths, targetX, targetY, copyToVault: false, baseZIndex, ct);
+                }
+
+                default:
+                    op?.Complete("Clipboard empty");
+                    return [];
+            }
+        }
+        catch (Exception ex)
+        {
+            op?.Fail("Paste failed", ex);
+            throw;
+        }
+    }
+
+    public async Task<IReadOnlyList<CanvasItem>> ImportFilesAsync(
+        Guid boardId,
+        IReadOnlyList<string> filePaths,
+        double startX,
+        double startY,
+        bool copyToVault = false,
+        int baseZIndex = 0,
+        CancellationToken ct = default)
+    {
+        List<string> validPaths = filePaths
+            .Where(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path))
+            .ToList();
+
+        if (validPaths.Count == 0)
+        {
+            return [];
+        }
+
+        using IOperationHandle? op = _tracker?.Begin(
+            $"Importing {validPaths.Count} file(s)",
+            "Preparing items...",
+            initialProgress: 0.0);
+
+        try
+        {
+            int completed = 0;
+            // Prepare file metadata, text snippets, and optional vault copies in parallel with bounded concurrency.
+            CanvasItem[] prepared = new CanvasItem[validPaths.Count];
+            await Parallel.ForEachAsync(
+                Enumerable.Range(0, validPaths.Count),
+                new ParallelOptions
+                {
+                    MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 6),
+                    CancellationToken = ct
+                },
+                async (index, token) =>
+                {
+                    string sourcePath = validPaths[index];
+                    (CanvasItemType type, string mimeType) = FileTypeClassifier.ClassifyFile(sourcePath);
+                    (double w, double h) = FileTypeClassifier.GetDefaultSize(type);
+
+                    string? textContent = null;
+                    long size = new FileInfo(sourcePath).Length;
+                    if (type == CanvasItemType.Text && size <= 256 * 1024)
+                    {
+                        textContent = await File.ReadAllTextAsync(sourcePath, token);
+                    }
+
+                    string storedPath = copyToVault
+                        ? await _vault.CopyFileToVaultAsync(boardId, sourcePath, token)
+                        : sourcePath;
+
+                    StorageMode mode = copyToVault ? StorageMode.VaultManaged : StorageMode.ExternalLinked;
+                    double cascade = index * 28.0;
+
+                    prepared[index] = CanvasItem.Create(
+                        boardId,
+                        type,
+                        Path.GetFileNameWithoutExtension(sourcePath),
+                        CanvasRect.Create(startX + cascade, startY + cascade, w, h),
+                        mode,
+                        _clock.UtcNow,
+                        textContent: textContent,
+                        filePath: storedPath,
+                        originalFileName: Path.GetFileName(sourcePath),
+                        mimeType: mimeType,
+                        fileSizeBytes: size,
+                        zIndex: baseZIndex + index);
+
+                    int done = Interlocked.Increment(ref completed);
+                    op?.Report(done * 100.0 / validPaths.Count, $"Processed {done}/{validPaths.Count}: {Path.GetFileName(sourcePath)}");
+                });
+
+            List<CanvasItem> created = [.. prepared];
+
+            if (created.Count > 0)
+            {
+                await _items.SaveBatchAsync(created, ct);
+                _logger.LogInformation("Imported {Count} files onto board {BoardId}", created.Count, boardId);
+            }
+
+            op?.Complete($"Imported {created.Count} item(s)");
+            return created;
+        }
+        catch (Exception ex)
+        {
+            op?.Fail("File import failed", ex);
+            throw;
+        }
+    }
+
+    public async Task<CanvasItem> SaveVoiceNoteAsync(
+        Guid boardId,
+        string vaultRelativeWavPath,
+        long durationMs,
+        double x,
+        double y,
+        int zIndex = 0,
+        CancellationToken ct = default)
+    {
+        (double w, double h) = FileTypeClassifier.GetDefaultSize(CanvasItemType.Audio);
+        long? fileSize = _vault.GetFileSize(vaultRelativeWavPath);
+        CanvasItem voiceItem = CanvasItem.Create(
+            boardId,
+            CanvasItemType.Audio,
+            $"Voice Note {_clock.UtcNow.ToLocalTime():HH:mm:ss}",
+            CanvasRect.Create(x, y, w, h),
+            StorageMode.VaultManaged,
+            _clock.UtcNow,
+            filePath: vaultRelativeWavPath,
+            originalFileName: Path.GetFileName(vaultRelativeWavPath),
+            mimeType: "audio/wav",
+            fileSizeBytes: fileSize,
+            durationMs: durationMs,
+            zIndex: zIndex);
+
+        await _items.SaveAsync(voiceItem, ct);
+        _logger.LogInformation("Saved voice note {ItemId} ({DurationMs} ms) on board {BoardId}",
+            voiceItem.Id, durationMs, boardId);
+        return voiceItem;
+    }
+
+    public async Task<CanvasItem?> EmbedLinkedFileAsync(Guid itemId, CancellationToken ct = default)
+    {
+        using IOperationHandle? op = _tracker?.Begin("Copying file to vault", "Checking source file...", 10);
+        try
+        {
+            CanvasItem? item = await _items.GetByIdAsync(itemId, ct);
+            if (item is null || item.StorageMode != StorageMode.ExternalLinked || string.IsNullOrWhiteSpace(item.FilePath))
+            {
+                op?.Complete("Already stored in vault");
+                return item;
+            }
+
+            if (!File.Exists(item.FilePath))
+            {
+                op?.Fail("Source file was not found on disk");
+                return item;
+            }
+
+            op?.Report(45, $"Copying {Path.GetFileName(item.FilePath)}...");
+            string relPath = await _vault.CopyFileToVaultAsync(item.BoardId, item.FilePath, ct);
+            long? size = _vault.GetFileSize(relPath);
+            item.ConvertToVaultManaged(relPath, size, _clock.UtcNow);
+            op?.Report(85, "Updating SQLite metadata...");
+            await _items.SaveAsync(item, ct);
+            _logger.LogInformation("Embedded linked file for item {ItemId} into vault", itemId);
+            op?.Complete("Embedded in vault");
+            return item;
+        }
+        catch (Exception ex)
+        {
+            op?.Fail("Failed to embed file", ex);
+            throw;
+        }
+    }
+
+    public async Task UpdateItemTextAsync(Guid itemId, string? textContent, CancellationToken ct = default)
+    {
+        CanvasItem? item = await _items.GetByIdAsync(itemId, ct);
+        if (item is null)
+        {
+            return;
+        }
+
+        item.UpdateText(textContent, _clock.UtcNow);
+        await _items.SaveAsync(item, ct);
+    }
+
+    public async Task RenameItemAsync(Guid itemId, string newTitle, CancellationToken ct = default)
+    {
+        CanvasItem? item = await _items.GetByIdAsync(itemId, ct);
+        if (item is null)
+        {
+            return;
+        }
+
+        item.Rename(newTitle, _clock.UtcNow);
+        await _items.SaveAsync(item, ct);
+    }
+
+    public async Task SetAccentColorAsync(Guid itemId, string? accentColor, CancellationToken ct = default)
+    {
+        CanvasItem? item = await _items.GetByIdAsync(itemId, ct);
+        if (item is null)
+        {
+            return;
+        }
+
+        item.SetAccentColor(accentColor, _clock.UtcNow);
+        await _items.SaveAsync(item, ct);
+    }
+
+    public async Task<CanvasConnection> ConnectItemsAsync(
+        Guid boardId,
+        Guid sourceItemId,
+        Guid targetItemId,
+        string? label = null,
+        ConnectionStyle style = ConnectionStyle.Curved,
+        CancellationToken ct = default)
+    {
+        CanvasConnection connection = CanvasConnection.Create(boardId, sourceItemId, targetItemId, _clock.UtcNow, label, style);
+        await _connections.SaveAsync(connection, ct);
+        _logger.LogInformation("Connected {SourceId} -> {TargetId} on board {BoardId}", sourceItemId, targetItemId, boardId);
+        return connection;
+    }
+
+    public Task DeleteConnectionAsync(Guid connectionId, CancellationToken ct = default) =>
+        _connections.DeleteAsync(connectionId, ct);
+
+    private static string BuildSnippetTitle(string text)
+    {
+        string firstLine = text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "Snippet";
+        return firstLine.Length <= 36 ? firstLine : $"{firstLine[..33]}...";
+    }
+}

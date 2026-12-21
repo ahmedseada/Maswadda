@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Maswadda.Tests</RootNamespace>
+    <AssemblyName>Maswadda.Tests</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="System.IO" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Maswadda.Domain\Maswadda.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Maswadda.Application\Maswadda.Application.csproj" />
+    <ProjectReference Include="..\..\src\Maswadda.Infrastructure\Maswadda.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Maswadda.App\Maswadda.App.csproj" />
+    <ProjectReference Include="..\..\src\Maswadda.Ai.Idrak\Maswadda.Ai.Idrak.csproj" />
+  </ItemGroup>
+</Project>

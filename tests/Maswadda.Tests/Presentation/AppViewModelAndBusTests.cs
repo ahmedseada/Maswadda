@@ -1,0 +1,454 @@
+using System.Collections.Concurrent;
+using System.Windows;
+using Maswadda.App.Services;
+using Maswadda.App.ViewModels;
+using Maswadda.Application.Models;
+using Maswadda.Application.Ports;
+using Maswadda.Application.Services;
+using Maswadda.Domain.Entities;
+using Maswadda.Domain.Enums;
+using Maswadda.Domain.ValueObjects;
+using Maswadda.Infrastructure.Ai;
+using Maswadda.Tests.TestDoubles;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace Maswadda.Tests.Presentation;
+
+[Trait("Category", "Presentation")]
+public sealed class AppViewModelAndBusTests : IDisposable
+{
+    private readonly string _tempRoot;
+    private readonly FakeDateTimeProvider _clock;
+    private readonly FakeClipboardPort _clipboard;
+    private readonly FakeShellLauncher _shellLauncher;
+    private readonly FakeVaultStorageService _vault;
+
+    public AppViewModelAndBusTests()
+    {
+        _tempRoot = Path.Combine(Path.GetTempPath(), $"MaswaddaPresentationTests_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_tempRoot);
+
+        _clock = new FakeDateTimeProvider();
+        _clipboard = new FakeClipboardPort();
+        _shellLauncher = new FakeShellLauncher();
+        _vault = new FakeVaultStorageService(Path.Combine(_tempRoot, "Vault"));
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_tempRoot))
+        {
+            Directory.Delete(_tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task DispatcherUiDeliveryBus_DeliversFromWorkerThreadsInHeadlessMode()
+    {
+        Assert.Null(System.Windows.Application.Current);
+
+        await using DispatcherUiDeliveryBus bus = new(NullLogger<DispatcherUiDeliveryBus>.Instance);
+        ConcurrentQueue<StatusToastMessage> received = new();
+        TaskCompletionSource allFourReceived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using IDisposable sub = bus.Subscribe<StatusToastMessage>(msg =>
+        {
+            received.Enqueue(msg);
+            if (received.Count >= 4)
+            {
+                allFourReceived.TrySetResult();
+            }
+        });
+
+        await Task.WhenAll(Enumerable.Range(0, 4).Select(index => Task.Run(() =>
+            bus.Post(new StatusToastMessage($"Worker-{index}", ToastSeverity.Info, Title: "Bg")))));
+
+        bool uiActionExecuted = false;
+        await Task.Run(() => bus.RunOnUiAsync(() => uiActionExecuted = true));
+        await allFourReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(uiActionExecuted);
+        Assert.Equal(4, received.Count);
+    }
+
+    [Fact]
+    public async Task DispatcherUiDeliveryBus_IsolatesThrowingSubscriberAndContinuesDelivery()
+    {
+        await using DispatcherUiDeliveryBus bus = new(NullLogger<DispatcherUiDeliveryBus>.Instance);
+        List<string> healthyMessages = [];
+
+        using IDisposable throwingSub = bus.Subscribe<StatusToastMessage>(_ =>
+            throw new InvalidOperationException("Simulated subscriber crash"));
+        using IDisposable healthySub = bus.Subscribe<StatusToastMessage>(msg =>
+            healthyMessages.Add(msg.Message));
+
+        await bus.DeliverAsync(new StatusToastMessage("First"));
+        await bus.DeliverAsync(new StatusToastMessage("Second"));
+
+        bool actionAfterThrowRan = false;
+        await bus.RunOnUiAsync(() => throw new InvalidOperationException("Simulated UI action crash"));
+        await bus.RunOnUiAsync(() => actionAfterThrowRan = true);
+
+        Assert.Equal(["First", "Second"], healthyMessages);
+        Assert.True(actionAfterThrowRan);
+    }
+
+    [Fact]
+    public void NotificationCenterViewModel_PublishReportCrashMarkAllReadAndCategoryFilter_WorkCorrectly()
+    {
+        SynchronousTestDeliveryBus bus = new();
+        FakeSettingsService settings = new();
+        using NotificationCenterViewModel vm = new(
+            bus,
+            _clipboard,
+            _clock,
+            settings,
+            NullLogger<NotificationCenterViewModel>.Instance);
+
+        vm.Publish("System Ready", "Loaded workspace", ToastSeverity.Info, NotificationCategory.System);
+        vm.Publish("New Feature", "Mind-map edge added", ToastSeverity.Success, NotificationCategory.Feature);
+        vm.Publish("Update", "Patch notes available", ToastSeverity.Info, NotificationCategory.Update);
+        vm.Publish("Sync", "Connected peer", ToastSeverity.Info, NotificationCategory.Communication);
+        vm.ReportCrash("Import", new InvalidOperationException("Corrupt header"));
+
+        Assert.Equal(5, vm.Notifications.Count);
+        Assert.Equal(5, vm.UnreadCount);
+        Assert.True(vm.HasUnread);
+        Assert.Equal(4, vm.ActiveToasts.Count);
+
+        // Verify every category filter accurately narrows FilteredNotifications.
+        AssertCategoryCount(NotificationCategory.Crash, 1);
+        AssertCategoryCount(NotificationCategory.Feature, 1);
+        AssertCategoryCount(NotificationCategory.Update, 1);
+        AssertCategoryCount(NotificationCategory.Communication, 1);
+        AssertCategoryCount(NotificationCategory.System, 1);
+
+        vm.SetCategoryFilterCommand.Execute("All");
+        Assert.Equal(5, vm.FilteredNotifications.Count);
+
+        Assert.True(vm.MarkAllReadCommand.CanExecute(null));
+        vm.MarkAllReadCommand.Execute(null);
+
+        Assert.Equal(0, vm.UnreadCount);
+        Assert.False(vm.HasUnread);
+        Assert.False(vm.MarkAllReadCommand.CanExecute(null));
+        Assert.All(vm.Notifications, item => Assert.True(item.IsRead));
+
+        void AssertCategoryCount(NotificationCategory category, int expectedCount)
+        {
+            vm.SetCategoryFilterCommand.Execute(category.ToString());
+            Assert.Equal(expectedCount, vm.FilteredNotifications.Count);
+            Assert.All(vm.FilteredNotifications, item => Assert.Equal(category, item.Category));
+        }
+    }
+
+    [Fact]
+    public void OperationsProgressViewModel_TracksActivePrimaryAndMovesFinishedToRecent()
+    {
+        SynchronousTestDeliveryBus bus = new();
+        OperationTracker tracker = new(_clock, NullLogger<OperationTracker>.Instance, bus);
+        using OperationsProgressViewModel vm = new(bus, tracker, NullLogger<OperationsProgressViewModel>.Instance);
+
+        using IOperationHandle firstOp = tracker.Begin("Importing Media", "Starting", initialProgress: 10.0);
+
+        Assert.True(vm.HasActiveOperations);
+        Assert.Equal(1, vm.ActiveOperationsCount);
+        Assert.NotNull(vm.PrimaryOperation);
+        Assert.Equal(firstOp.OperationId, vm.PrimaryOperation.Id);
+        Assert.Equal((double?)10.0, vm.PrimaryOperation.ProgressPercent);
+        Assert.True(vm.PrimaryOperation.IsRunning);
+
+        firstOp.Report(60.0, "Halfway+");
+        Assert.Equal((double?)60.0, vm.PrimaryOperation.ProgressPercent);
+        Assert.Equal("60%", vm.PrimaryOperation.ProgressText);
+        Assert.Equal("Halfway+", vm.PrimaryOperation.Detail);
+
+        firstOp.Complete("All done");
+        Assert.False(vm.HasActiveOperations);
+        Assert.Equal(0, vm.ActiveOperationsCount);
+        Assert.Null(vm.PrimaryOperation);
+
+        TrackedOperationViewModel completedRecent = Assert.Single(vm.RecentOperations);
+        Assert.Equal(firstOp.OperationId, completedRecent.Id);
+        Assert.True(completedRecent.IsCompleted);
+        Assert.Equal((double?)100.0, completedRecent.ProgressPercent);
+
+        using IOperationHandle secondOp = tracker.Begin("Transcribing Audio", "Listening", initialProgress: 25.0);
+        Assert.Equal(1, vm.ActiveOperationsCount);
+        Assert.NotNull(vm.PrimaryOperation);
+        Assert.Equal(secondOp.OperationId, vm.PrimaryOperation.Id);
+
+        secondOp.Fail("Network timeout");
+        Assert.Equal(0, vm.ActiveOperationsCount);
+        Assert.Null(vm.PrimaryOperation);
+        Assert.Equal(2, vm.RecentOperations.Count);
+        Assert.True(vm.RecentOperations[0].IsFailed);
+        Assert.Equal("Network timeout", vm.RecentOperations[0].Detail);
+        Assert.Equal(firstOp.OperationId, vm.RecentOperations[1].Id);
+    }
+
+    [Fact]
+    public void CanvasItemViewModel_ContextualCapabilitiesMatchItemTypes()
+    {
+        SynchronousTestDeliveryBus bus = new();
+        FakeNotificationCenter notifications = new();
+        Guid boardId = Guid.NewGuid();
+        CanvasRect rect = CanvasRect.Create(0, 0, 240, 140);
+
+        string wavFile = CreateSampleFile("voice.wav");
+        string mp4File = CreateSampleFile("clip.mp4");
+        string pdfFile = CreateSampleFile("spec.pdf");
+        string binFile = CreateSampleFile("archive.bin");
+        string missingImgPath = Path.Combine(_tempRoot, "missing.png");
+
+        using CanvasItemViewModel textVm = CreateItemVm(CanvasItem.Create(
+            boardId, CanvasItemType.Text, "Note", rect, StorageMode.Inline, _clock.UtcNow, textContent: "Hello"));
+        using CanvasItemViewModel imageVm = CreateItemVm(CanvasItem.Create(
+            boardId, CanvasItemType.Image, "Photo", rect, StorageMode.VaultManaged, _clock.UtcNow, filePath: missingImgPath));
+        using CanvasItemViewModel audioVm = CreateItemVm(CanvasItem.Create(
+            boardId, CanvasItemType.Audio, "Voice", rect, StorageMode.ExternalLinked, _clock.UtcNow, filePath: wavFile));
+        using CanvasItemViewModel audioMissingVm = CreateItemVm(CanvasItem.Create(
+            boardId, CanvasItemType.Audio, "Missing Audio", rect, StorageMode.ExternalLinked, _clock.UtcNow,
+            filePath: Path.Combine(_tempRoot, "missing.wav")));
+        using CanvasItemViewModel videoVm = CreateItemVm(CanvasItem.Create(
+            boardId, CanvasItemType.Video, "Clip", rect, StorageMode.ExternalLinked, _clock.UtcNow, filePath: mp4File));
+        using CanvasItemViewModel pdfVm = CreateItemVm(CanvasItem.Create(
+            boardId, CanvasItemType.Pdf, "Spec", rect, StorageMode.ExternalLinked, _clock.UtcNow, filePath: pdfFile));
+        using CanvasItemViewModel fileVm = CreateItemVm(CanvasItem.Create(
+            boardId, CanvasItemType.File, "Archive", rect, StorageMode.ExternalLinked, _clock.UtcNow, filePath: binFile));
+        using CanvasItemViewModel linkVm = CreateItemVm(CanvasItem.Create(
+            boardId, CanvasItemType.Link, "Docs", rect, StorageMode.Inline, _clock.UtcNow, textContent: "https://example.com"));
+
+        AssertCapabilities(textVm, editText: true, editCaption: false, preview: true, playAudio: false, embed: false);
+        AssertCapabilities(imageVm, editText: false, editCaption: true, preview: true, playAudio: false, embed: false);
+        AssertCapabilities(audioVm, editText: false, editCaption: true, preview: true, playAudio: true, embed: true);
+        AssertCapabilities(audioMissingVm, editText: false, editCaption: true, preview: true, playAudio: false, embed: false);
+        AssertCapabilities(videoVm, editText: false, editCaption: true, preview: true, playAudio: false, embed: true);
+        AssertCapabilities(pdfVm, editText: false, editCaption: true, preview: true, playAudio: false, embed: true);
+        AssertCapabilities(fileVm, editText: false, editCaption: true, preview: false, playAudio: false, embed: true);
+        AssertCapabilities(linkVm, editText: false, editCaption: false, preview: true, playAudio: false, embed: false);
+
+        CanvasItemViewModel CreateItemVm(CanvasItem model) =>
+            new(model, _vault, bus, notifications, NullLogger.Instance);
+
+        static void AssertCapabilities(
+            CanvasItemViewModel vm,
+            bool editText,
+            bool editCaption,
+            bool preview,
+            bool playAudio,
+            bool embed)
+        {
+            Assert.Equal(editText, vm.CanEditText);
+            Assert.Equal(editCaption, vm.CanEditCaption);
+            Assert.Equal(preview, vm.CanPreviewInApp);
+            Assert.Equal(playAudio, vm.CanPlayAudio);
+            Assert.Equal(embed, vm.CanEmbedToVault);
+        }
+    }
+
+    [Fact]
+    public void ConnectionViewModel_UpdatesBezierEndpointsWhenSourceOrTargetMoves()
+    {
+        SynchronousTestDeliveryBus bus = new();
+        FakeNotificationCenter notifications = new();
+        Guid boardId = Guid.NewGuid();
+
+        using CanvasItemViewModel source = new(
+            CanvasItem.Create(boardId, CanvasItemType.Text, "Source", CanvasRect.Create(0, 0, 200, 100), StorageMode.Inline, _clock.UtcNow),
+            _vault, bus, notifications, NullLogger.Instance);
+        using CanvasItemViewModel target = new(
+            CanvasItem.Create(boardId, CanvasItemType.Text, "Target", CanvasRect.Create(400, 0, 200, 100), StorageMode.Inline, _clock.UtcNow),
+            _vault, bus, notifications, NullLogger.Instance);
+
+        CanvasConnection connModel = CanvasConnection.Create(boardId, source.Id, target.Id, _clock.UtcNow, "relates");
+        using ConnectionViewModel connVm = new(connModel, source, target);
+
+        Assert.Equal(new Point(200, 50), connVm.StartPoint);
+        Assert.Equal(new Point(400, 50), connVm.EndPoint);
+
+        List<string?> changedProps = [];
+        connVm.PropertyChanged += (_, e) => changedProps.Add(e.PropertyName);
+
+        // Move target horizontally + slightly vertically -> still horizontal anchor edges.
+        target.UpdatePositionFromDrag(500, 40, _clock.UtcNow);
+        Assert.Equal(new Point(200, 50), connVm.StartPoint);
+        Assert.Equal(new Point(500, 90), connVm.EndPoint);
+        Assert.Contains(nameof(ConnectionViewModel.EndPoint), changedProps);
+
+        // Move source directly below target -> switches to vertical exit/entry anchors.
+        source.UpdatePositionFromDrag(500, 500, _clock.UtcNow);
+        Assert.Equal(new Point(600, 500), connVm.StartPoint);
+        Assert.Equal(new Point(600, 140), connVm.EndPoint);
+        Assert.Contains(nameof(ConnectionViewModel.StartPoint), changedProps);
+    }
+
+    [Fact]
+    public async Task SettingsViewModel_LoadsEditsSavesAndResetsViaSettingsService()
+    {
+        SynchronousTestDeliveryBus bus = new();
+        FakeNotificationCenter notifications = new();
+        FakeSettingsService settingsService = new();
+        NoOpAiServices aiCapabilities = new();
+
+        SettingsViewModel vm = new(
+            settingsService,
+            aiCapabilities,
+            _shellLauncher,
+            bus,
+            notifications,
+            NullLogger<SettingsViewModel>.Instance);
+
+        Assert.False(vm.EnableAiFeatures);
+        Assert.Equal(IdrakComputeDevice.Auto, vm.PreferredIdrakDevice);
+        Assert.False(vm.IsDarkTheme);
+        Assert.False(vm.DefaultGridSnap);
+
+        vm.Open();
+        Assert.True(vm.IsOpen);
+
+        vm.EnableAiFeatures = true;
+        vm.PreferredIdrakDevice = IdrakComputeDevice.Cuda;
+        vm.IsDarkTheme = true;
+        vm.DefaultGridSnap = true;
+        vm.IdrakModelsDirectory = "  D:\\IdrakModels  ";
+
+        Assert.Contains("Idrak", vm.AiStatusSummary, StringComparison.Ordinal);
+
+        await ((AsyncRelayCommand)vm.SaveCommand).ExecuteAsync();
+
+        Assert.False(vm.IsOpen);
+        Assert.True(settingsService.Current.EnableAiFeatures);
+        Assert.Equal(IdrakComputeDevice.Cuda, settingsService.Current.PreferredIdrakDevice);
+        Assert.True(settingsService.Current.IsDarkTheme);
+        Assert.True(settingsService.Current.DefaultGridSnap);
+        Assert.Equal(@"D:\IdrakModels", settingsService.Current.IdrakModelsDirectory);
+        Assert.Contains(bus.PostedMessages.OfType<StatusToastMessage>(), m => m.Message == "Settings saved");
+
+        await ((AsyncRelayCommand)vm.ResetToDefaultsCommand).ExecuteAsync();
+
+        Assert.Equal(AppSettings.Default, settingsService.Current);
+        Assert.False(vm.EnableAiFeatures);
+        Assert.Equal(IdrakComputeDevice.Auto, vm.PreferredIdrakDevice);
+        Assert.False(vm.IsDarkTheme);
+        Assert.False(vm.DefaultGridSnap);
+        Assert.Null(vm.IdrakModelsDirectory);
+        Assert.Contains(bus.PostedMessages.OfType<StatusToastMessage>(), m => m.Message == "Settings reset to defaults");
+    }
+
+    private string CreateSampleFile(string fileName)
+    {
+        string path = Path.Combine(_tempRoot, fileName);
+        File.WriteAllBytes(path, [1, 2, 3, 4]);
+        return path;
+    }
+
+    private sealed class SynchronousTestDeliveryBus : IUiDeliveryBus
+    {
+        private readonly Dictionary<Type, List<Delegate>> _subscribers = [];
+        private readonly List<object> _postedMessages = [];
+
+        public IReadOnlyList<object> PostedMessages => _postedMessages;
+
+        public void Post<TMessage>(TMessage message) where TMessage : class
+        {
+            _postedMessages.Add(message);
+            Dispatch(message);
+        }
+
+        public Task DeliverAsync<TMessage>(TMessage message, CancellationToken ct = default) where TMessage : class
+        {
+            ct.ThrowIfCancellationRequested();
+            _postedMessages.Add(message);
+            Dispatch(message);
+            return Task.CompletedTask;
+        }
+
+        public Task RunOnUiAsync(Action uiAction, CancellationToken ct = default)
+        {
+            ct.ThrowIfCancellationRequested();
+            uiAction();
+            return Task.CompletedTask;
+        }
+
+        public IDisposable Subscribe<TMessage>(Action<TMessage> handler) where TMessage : class
+        {
+            Type key = typeof(TMessage);
+            if (!_subscribers.TryGetValue(key, out List<Delegate>? list))
+            {
+                list = [];
+                _subscribers[key] = list;
+            }
+
+            list.Add(handler);
+            return new SubscriptionToken(() => list.Remove(handler));
+        }
+
+        private void Dispatch<TMessage>(TMessage message) where TMessage : class
+        {
+            if (!_subscribers.TryGetValue(typeof(TMessage), out List<Delegate>? list))
+            {
+                return;
+            }
+
+            foreach (Delegate handler in list.ToArray())
+            {
+                if (handler is Action<TMessage> typed)
+                {
+                    typed(message);
+                }
+            }
+        }
+
+        private sealed class SubscriptionToken(Action onDispose) : IDisposable
+        {
+            public void Dispose() => onDispose();
+        }
+    }
+
+    private sealed class FakeNotificationCenter : INotificationCenter
+    {
+        public void Publish(
+            string title,
+            string message,
+            ToastSeverity severity = ToastSeverity.Info,
+            NotificationCategory category = NotificationCategory.System,
+            string? details = null)
+        {
+        }
+
+        public void ReportCrash(string context, Exception exception)
+        {
+        }
+    }
+
+    private sealed class FakeSettingsService : ISettingsService
+    {
+        public AppSettings Current { get; private set; } = AppSettings.Default;
+
+        public event Action<AppSettings>? SettingsChanged;
+
+        public Task<AppSettings> LoadAsync(CancellationToken ct = default)
+        {
+            ct.ThrowIfCancellationRequested();
+            return Task.FromResult(Current);
+        }
+
+        public Task SaveAsync(AppSettings settings, CancellationToken ct = default)
+        {
+            ct.ThrowIfCancellationRequested();
+            Current = settings;
+            SettingsChanged?.Invoke(settings);
+            return Task.CompletedTask;
+        }
+
+        public Task<AppSettings> ResetToDefaultsAsync(CancellationToken ct = default)
+        {
+            ct.ThrowIfCancellationRequested();
+            Current = AppSettings.Default;
+            SettingsChanged?.Invoke(Current);
+            return Task.FromResult(Current);
+        }
+    }
+}

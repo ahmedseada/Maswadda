@@ -1,0 +1,154 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Maswadda.Application.Models;
+using Maswadda.Application.Ports;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
+
+namespace Maswadda.Infrastructure.Persistence;
+
+/// <summary>SQLite-backed implementation of <see cref="ISettingsService"/> with in-memory caching.</summary>
+public sealed class SqliteSettingsService : ISettingsService, IDisposable
+{
+    private const string SettingsKey = "app_settings";
+
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = false,
+        PropertyNameCaseInsensitive = true,
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    private readonly SqliteConnectionFactory _connectionFactory;
+    private readonly ILogger<SqliteSettingsService> _logger;
+    private readonly IDateTimeProvider? _clock;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    private AppSettings _current = AppSettings.Default;
+    private bool _disposed;
+
+    public SqliteSettingsService(
+        SqliteConnectionFactory connectionFactory,
+        ILogger<SqliteSettingsService> logger,
+        IDateTimeProvider? clock = null)
+    {
+        _connectionFactory = connectionFactory;
+        _logger = logger;
+        _clock = clock;
+    }
+
+    public AppSettings Current => Volatile.Read(ref _current);
+
+    public event Action<AppSettings>? SettingsChanged;
+
+    public async Task<AppSettings> LoadAsync(CancellationToken ct = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        await _gate.WaitAsync(ct);
+        try
+        {
+            await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+            await using SqliteCommand cmd = connection.CreateCommand();
+            cmd.CommandText = "SELECT value_json FROM app_settings WHERE key = @key LIMIT 1;";
+            cmd.Parameters.AddWithValue("@key", SettingsKey);
+
+            object? scalar = await cmd.ExecuteScalarAsync(ct);
+            string? json = scalar as string;
+            AppSettings resolved = ParseSettingsOrDefault(json);
+
+            Volatile.Write(ref _current, resolved);
+            return resolved;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task SaveAsync(AppSettings settings, CancellationToken ct = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        await PersistSettingsAsync(settings, ct);
+        SettingsChanged?.Invoke(settings);
+    }
+
+    public async Task<AppSettings> ResetToDefaultsAsync(CancellationToken ct = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        AppSettings defaults = AppSettings.Default;
+        await PersistSettingsAsync(defaults, ct);
+        SettingsChanged?.Invoke(defaults);
+        return defaults;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _gate.Dispose();
+    }
+
+    private async Task PersistSettingsAsync(AppSettings settings, CancellationToken ct)
+    {
+        string json = JsonSerializer.Serialize(settings, JsonOptions);
+        DateTimeOffset now = _clock?.UtcNow ?? DateTimeOffset.UtcNow;
+
+        await _gate.WaitAsync(ct);
+        try
+        {
+            await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+            await using SqliteCommand cmd = connection.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO app_settings (key, value_json, updated_at)
+                VALUES (@key, @valueJson, @updatedAt)
+                ON CONFLICT(key) DO UPDATE SET
+                    value_json = excluded.value_json,
+                    updated_at = excluded.updated_at;
+                """;
+
+            cmd.Parameters.AddWithValue("@key", SettingsKey);
+            cmd.Parameters.AddWithValue("@valueJson", json);
+            cmd.Parameters.AddWithValue("@updatedAt", SqlitePersistenceHelpers.FormatTimestamp(now));
+            await cmd.ExecuteNonQueryAsync(ct);
+
+            Volatile.Write(ref _current, settings);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private AppSettings ParseSettingsOrDefault(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return AppSettings.Default;
+        }
+
+        try
+        {
+            AppSettings? parsed = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
+            if (parsed is null)
+            {
+                _logger.LogWarning("Stored app_settings JSON deserialized to null; falling back to defaults.");
+                return AppSettings.Default;
+            }
+
+            return parsed;
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
+        {
+            _logger.LogWarning(ex, "Corrupt app_settings JSON detected; falling back to default settings.");
+            return AppSettings.Default;
+        }
+    }
+}

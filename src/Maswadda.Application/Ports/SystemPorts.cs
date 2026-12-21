@@ -1,0 +1,61 @@
+namespace Maswadda.Application.Ports;
+
+/// <summary>Provides current timestamps for deterministic testing.</summary>
+public interface IDateTimeProvider
+{
+    DateTimeOffset UtcNow { get; }
+}
+
+/// <summary>Manages locally persisted media blobs inside Maswadda's board vault.</summary>
+public interface IVaultStorageService
+{
+    Task<string> SaveBytesAsync(Guid boardId, string fileExtension, byte[] content, CancellationToken ct = default);
+    Task<string> CopyFileToVaultAsync(Guid boardId, string sourceFilePath, CancellationToken ct = default);
+    string AllocateVaultFilePath(Guid boardId, string fileExtension, out string relativePath);
+    string ResolveAbsolutePath(string storedPath);
+    Task DeleteManagedFileAsync(string relativePath, CancellationToken ct = default);
+    Task DeleteBoardVaultAsync(Guid boardId, CancellationToken ct = default);
+    bool FileExists(string storedPath);
+    long? GetFileSize(string storedPath);
+}
+
+/// <summary>Clipboard payload kind detected during Ctrl+V paste.</summary>
+public enum ClipboardPayloadKind
+{
+    Empty = 0,
+    Text = 1,
+    ImagePng = 2,
+    Files = 3
+}
+
+/// <summary>Normalized clipboard snapshot.</summary>
+public sealed record ClipboardPayload(
+    ClipboardPayloadKind Kind,
+    string? Text = null,
+    byte[]? ImagePngBytes = null,
+    IReadOnlyList<string>? FilePaths = null,
+    int? ImageWidth = null,
+    int? ImageHeight = null);
+
+/// <summary>Clipboard abstraction for pasting text, screenshots, or files.</summary>
+public interface IClipboardPort
+{
+    ClipboardPayload InspectClipboard();
+    void SetText(string text);
+    void SetImageFromFile(string imagePath);
+}
+
+/// <summary>Microphone capture port for voice notes.</summary>
+public interface IAudioRecorderPort
+{
+    bool IsRecording { get; }
+    Task StartRecordingAsync(string outputWavPath, CancellationToken ct = default);
+    Task<long> StopRecordingAsync(CancellationToken ct = default);
+}
+
+/// <summary>OS shell integration for opening files in default apps or revealing them in Explorer.</summary>
+public interface IShellLauncherPort
+{
+    bool OpenInDefaultApp(string pathOrUrl);
+    bool RevealInExplorer(string filePath);
+}

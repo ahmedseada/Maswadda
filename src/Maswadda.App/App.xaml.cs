@@ -1,0 +1,158 @@
+using System.Windows;
+using System.Windows.Threading;
+using Maswadda.Ai.Idrak;
+using Maswadda.App.Services;
+using Maswadda.App.ViewModels;
+using Maswadda.Application.Ports;
+using Maswadda.Infrastructure;
+using Maswadda.Infrastructure.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace Maswadda.App;
+
+/// <summary>
+/// Application entry point configuring DI, SQLite/Vault initialization, theme switching,
+/// and global defensive unhandled-exception guards.
+/// </summary>
+public partial class App : System.Windows.Application
+{
+    private ServiceProvider? _serviceProvider;
+    private ILogger<App>? _logger;
+    private INotificationCenter? _notifications;
+
+    protected override async void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        HookGlobalExceptionHandlers();
+
+        try
+        {
+            var services = new ServiceCollection();
+            ConfigureServices(services);
+            _serviceProvider = services.BuildServiceProvider();
+
+            _logger = _serviceProvider.GetService<ILogger<App>>();
+            _notifications = _serviceProvider.GetService<INotificationCenter>();
+
+            try
+            {
+                await _serviceProvider.InitializeMaswaddaStorageAsync();
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError(ex, "Failed to initialize Maswadda storage.");
+                _notifications?.ReportCrash("Storage Initialization", ex);
+            }
+
+            MainWindow window = _serviceProvider.GetRequiredService<MainWindow>();
+            MainWindow = window;
+            window.Show();
+
+            MainViewModel mainVm = _serviceProvider.GetRequiredService<MainViewModel>();
+            await mainVm.InitializeAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogCritical(ex, "Fatal startup error recovered cleanly.");
+            _notifications?.ReportCrash("Application Startup", ex);
+            MessageBox.Show(
+                $"Maswadda encountered a startup error:\n\n{ex.Message}",
+                "Maswadda Startup Error",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+    }
+
+    public void ApplyTheme(bool isDark)
+    {
+        try
+        {
+            var uri = new Uri(isDark ? "Themes/DarkTheme.xaml" : "Themes/LightTheme.xaml", UriKind.Relative);
+            var dictionary = new ResourceDictionary { Source = uri };
+
+            if (Resources.MergedDictionaries.Count > 0)
+            {
+                Resources.MergedDictionaries[0] = dictionary;
+            }
+            else
+            {
+                Resources.MergedDictionaries.Add(dictionary);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Failed to switch theme.");
+            _notifications?.ReportCrash("Theme Switch", ex);
+        }
+    }
+
+    protected override async void OnExit(ExitEventArgs e)
+    {
+        try
+        {
+            if (_serviceProvider is not null)
+            {
+                await _serviceProvider.DisposeAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogDebug(ex, "Ignored exception during shutdown disposal.");
+        }
+        finally
+        {
+            base.OnExit(e);
+        }
+    }
+
+    private static void ConfigureServices(IServiceCollection services)
+    {
+        services.AddMaswaddaInfrastructure(MaswaddaStorageOptions.Default);
+        services.AddMaswaddaIdrakAi();
+
+        services.AddSingleton<IClipboardPort, WpfClipboardPort>();
+        services.AddSingleton<IUiDeliveryBus, DispatcherUiDeliveryBus>();
+
+        services.AddSingleton<NotificationCenterViewModel>();
+        services.AddSingleton<INotificationCenter>(sp => sp.GetRequiredService<NotificationCenterViewModel>());
+
+        services.AddSingleton<OperationsProgressViewModel>();
+        services.AddSingleton<SettingsViewModel>();
+        services.AddSingleton<AiWorkbenchViewModel>();
+        services.AddSingleton<QuickPreviewViewModel>();
+        services.AddSingleton<BoardViewModel>();
+        services.AddSingleton<MainViewModel>();
+        services.AddTransient<MainWindow>();
+    }
+
+    private void HookGlobalExceptionHandlers()
+    {
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += OnCurrentDomainUnhandledException;
+        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+    }
+
+    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        e.Handled = true;
+        _logger?.LogError(e.Exception, "Recovered unhandled UI dispatcher exception.");
+        _notifications?.ReportCrash("UI Dispatcher", e.Exception);
+    }
+
+    private void OnCurrentDomainUnhandledException(object sender, UnhandledExceptionEventArgs e)
+    {
+        if (e.ExceptionObject is Exception ex)
+        {
+            _logger?.LogCritical(ex, "Unhandled AppDomain exception (IsTerminating={IsTerminating}).", e.IsTerminating);
+            _notifications?.ReportCrash("AppDomain", ex);
+        }
+    }
+
+    private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
+    {
+        e.SetObserved();
+        _logger?.LogError(e.Exception, "Observed unobserved background task exception.");
+        _notifications?.ReportCrash("Background Task", e.Exception);
+    }
+}

@@ -1,0 +1,1305 @@
+using System.Collections.ObjectModel;
+using System.Windows;
+using System.Windows.Input;
+using Maswadda.Application.Models;
+using Maswadda.Application.Ports;
+using Maswadda.Application.Services;
+using Maswadda.Domain.Entities;
+using Maswadda.Domain.Enums;
+using Maswadda.Domain.ValueObjects;
+using Microsoft.Extensions.Logging;
+
+namespace Maswadda.App.ViewModels;
+
+/// <summary>
+/// Manages the active scratchpad board's items, mind-map connections, pan/zoom viewport,
+/// marquee/multi selection, connect mode, and contextual toolset actions.
+/// </summary>
+public sealed class BoardViewModel : ObservableObject, IDisposable
+{
+    public const double GridSnapStep = 20.0;
+
+    private readonly BoardWorkspaceService _workspace;
+    private readonly ItemCaptureService _capture;
+    private readonly SpatialSelectionService _selectionService;
+    private readonly IVaultStorageService _vault;
+    private readonly IShellLauncherPort _shellLauncher;
+    private readonly IDateTimeProvider _clock;
+    private readonly ISettingsService _settings;
+    private readonly IOperationTracker _operations;
+    private readonly IUiDeliveryBus _deliveryBus;
+    private readonly INotificationCenter _notifications;
+    private readonly QuickPreviewViewModel _preview;
+    private readonly ILogger<BoardViewModel> _logger;
+    private readonly IAiTextAssistant? _textAssistant;
+    private readonly IAudioTranscriptionPort? _audioTranscription;
+    private readonly IVisionOcrPort? _visionOcr;
+    private readonly IBulletSuggestionPort? _bulletSuggestion;
+    private readonly IFillInTheMiddlePort? _fimPort;
+
+    private Board? _activeBoard;
+    private double _panX;
+    private double _panY;
+    private double _zoom = 1.0;
+    private bool _isGridSnapEnabled;
+    private bool _isConnectMode;
+    private CanvasItemViewModel? _pendingConnectionSource;
+    private CanvasItemViewModel? _primarySelectedItem;
+    private ConnectionViewModel? _selectedConnection;
+    private CancellationTokenSource? _viewportSaveCts;
+    private double _viewportWidth = 1100;
+    private double _viewportHeight = 720;
+    private int _disposed;
+
+    public BoardViewModel(
+        BoardWorkspaceService workspace,
+        ItemCaptureService capture,
+        SpatialSelectionService selectionService,
+        IVaultStorageService vault,
+        IShellLauncherPort shellLauncher,
+        IDateTimeProvider clock,
+        ISettingsService settings,
+        IOperationTracker operations,
+        IUiDeliveryBus deliveryBus,
+        INotificationCenter notifications,
+        QuickPreviewViewModel preview,
+        ILogger<BoardViewModel> logger,
+        IAiTextAssistant? textAssistant = null,
+        IAudioTranscriptionPort? audioTranscription = null,
+        IVisionOcrPort? visionOcr = null,
+        IBulletSuggestionPort? bulletSuggestion = null,
+        IFillInTheMiddlePort? fimPort = null)
+    {
+        _workspace = workspace;
+        _capture = capture;
+        _selectionService = selectionService;
+        _vault = vault;
+        _shellLauncher = shellLauncher;
+        _clock = clock;
+        _settings = settings;
+        _operations = operations;
+        _deliveryBus = deliveryBus;
+        _notifications = notifications;
+        _preview = preview;
+        _logger = logger;
+        _textAssistant = textAssistant;
+        _audioTranscription = audioTranscription;
+        _visionOcr = visionOcr;
+        _bulletSuggestion = bulletSuggestion;
+        _fimPort = fimPort;
+
+        ToggleGridSnapCommand = new AsyncRelayCommand(ToggleGridSnapAsync, onError: ex => ReportFault("Toggle Grid Snap", ex));
+        ToggleConnectModeCommand = new RelayCommand(ToggleConnectMode, onError: ex => ReportFault("Connect Mode", ex));
+        ZoomInCommand = new RelayCommand(ZoomIn, onError: ex => ReportFault("Zoom In", ex));
+        ZoomOutCommand = new RelayCommand(ZoomOut, onError: ex => ReportFault("Zoom Out", ex));
+        ResetZoomCommand = new RelayCommand(ResetZoom, onError: ex => ReportFault("Reset Zoom", ex));
+        FitToContentCommand = new RelayCommand(FitToContent, onError: ex => ReportFault("Fit To Content", ex));
+        SelectAllCommand = new RelayCommand(SelectAll, onError: ex => ReportFault("Select All", ex));
+        DeleteSelectedCommand = new AsyncRelayCommand(DeleteSelectedAsync, () => HasSelection || SelectedConnection is not null, ex => ReportFault("Delete Selection", ex));
+        DeleteConnectionCommand = new AsyncRelayCommand(p => p is ConnectionViewModel c ? DeleteConnectionAsync(c) : Task.CompletedTask, onError: ex => ReportFault("Delete Connection", ex));
+
+        // Contextual toolset commands for PrimarySelectedItem
+        PreviewPrimaryCommand = new RelayCommand(PreviewPrimary, () => PrimarySelectedItem?.CanPreviewInApp ?? false, ex => ReportFault("Preview Item", ex));
+        EditPrimaryCommand = new RelayCommand(StartEditingPrimary, () => PrimarySelectedItem is not null, ex => ReportFault("Edit Item", ex));
+        OpenPrimaryExternalCommand = new RelayCommand(OpenPrimaryExternal, () => PrimarySelectedItem is not null && (PrimarySelectedItem.HasFileOnDisk || PrimarySelectedItem.CanOpenLink), ex => ReportFault("Open External", ex));
+        RevealPrimaryCommand = new RelayCommand(RevealPrimaryInExplorer, () => PrimarySelectedItem?.HasFileOnDisk ?? false, ex => ReportFault("Reveal in Explorer", ex));
+        EmbedPrimaryCommand = new AsyncRelayCommand(EmbedPrimaryToVaultAsync, () => PrimarySelectedItem?.CanEmbedToVault ?? false, ex => ReportFault("Embed to Vault", ex));
+        BringPrimaryToFrontCommand = new AsyncRelayCommand(BringPrimaryToFrontAsync, () => PrimarySelectedItem is not null, ex => ReportFault("Bring To Front", ex));
+        SendPrimaryToBackCommand = new AsyncRelayCommand(SendPrimaryToBackAsync, () => PrimarySelectedItem is not null, ex => ReportFault("Send To Back", ex));
+        SetAccentColorCommand = new AsyncRelayCommand(p => SetAccentColorAsync(p as string), _ => PrimarySelectedItem is not null, ex => ReportFault("Set Accent Color", ex));
+        StartConnectFromPrimaryCommand = new RelayCommand(StartConnectFromPrimary, () => PrimarySelectedItem is not null, ex => ReportFault("Start Link", ex));
+        TogglePrimaryDirectionCommand = new RelayCommand(() => PrimarySelectedItem?.ToggleDirection(), () => PrimarySelectedItem is not null, ex => ReportFault("Toggle RTL/LTR", ex));
+        TranscribePrimaryAudioCommand = new AsyncRelayCommand(TranscribePrimaryAudioAsync, () => PrimarySelectedItem?.CanTranscribeWithIdrak ?? false, ex => ReportFault("Idrak Transcription", ex));
+        OcrPrimaryItemCommand = new AsyncRelayCommand(OcrPrimaryItemAsync, () => PrimarySelectedItem?.CanOcrWithIdrak ?? false, ex => ReportFault("Idrak OCR", ex));
+        SummarizePrimaryTextCommand = new AsyncRelayCommand(SummarizePrimaryTextAsync, () => PrimarySelectedItem?.IsTextCard ?? false, ex => ReportFault("Idrak Summarize", ex));
+        SuggestBulletsForPrimaryCommand = new AsyncRelayCommand(SuggestBulletsForPrimaryAsync, () => PrimarySelectedItem?.IsTextCard ?? false, ex => ReportFault("Idrak Bullet Suggest", ex));
+        FimCompletePrimaryCommand = new AsyncRelayCommand(FimCompletePrimaryAsync, () => PrimarySelectedItem?.IsTextCard ?? false, ex => ReportFault("Idrak FIM Complete", ex));
+    }
+
+    public event EventHandler? ViewportChanged;
+
+    public ObservableCollection<CanvasItemViewModel> Items { get; } = [];
+    public ObservableCollection<ConnectionViewModel> Connections { get; } = [];
+
+    public ICommand ToggleGridSnapCommand { get; }
+    public ICommand ToggleConnectModeCommand { get; }
+    public ICommand ZoomInCommand { get; }
+    public ICommand ZoomOutCommand { get; }
+    public ICommand ResetZoomCommand { get; }
+    public ICommand FitToContentCommand { get; }
+    public ICommand SelectAllCommand { get; }
+    public ICommand DeleteSelectedCommand { get; }
+    public ICommand DeleteConnectionCommand { get; }
+
+    public ICommand PreviewPrimaryCommand { get; }
+    public ICommand EditPrimaryCommand { get; }
+    public ICommand OpenPrimaryExternalCommand { get; }
+    public ICommand RevealPrimaryCommand { get; }
+    public ICommand EmbedPrimaryCommand { get; }
+    public ICommand BringPrimaryToFrontCommand { get; }
+    public ICommand SendPrimaryToBackCommand { get; }
+    public ICommand SetAccentColorCommand { get; }
+    public ICommand StartConnectFromPrimaryCommand { get; }
+    public ICommand TogglePrimaryDirectionCommand { get; }
+    public ICommand TranscribePrimaryAudioCommand { get; }
+    public ICommand OcrPrimaryItemCommand { get; }
+    public ICommand SummarizePrimaryTextCommand { get; }
+    public ICommand SuggestBulletsForPrimaryCommand { get; }
+    public ICommand FimCompletePrimaryCommand { get; }
+
+    public Board? ActiveBoard
+    {
+        get => _activeBoard;
+        private set
+        {
+            if (SetProperty(ref _activeBoard, value))
+            {
+                OnPropertyChanged(nameof(BoardTitle));
+                OnPropertyChanged(nameof(HasActiveBoard));
+            }
+        }
+    }
+
+    public string BoardTitle => ActiveBoard?.Title ?? "Maswadda";
+    public bool HasActiveBoard => ActiveBoard is not null;
+
+    public double PanX
+    {
+        get => _panX;
+        private set => SetProperty(ref _panX, value);
+    }
+
+    public double PanY
+    {
+        get => _panY;
+        private set => SetProperty(ref _panY, value);
+    }
+
+    public double Zoom
+    {
+        get => _zoom;
+        private set
+        {
+            if (SetProperty(ref _zoom, value))
+            {
+                OnPropertyChanged(nameof(ZoomPercentageText));
+            }
+        }
+    }
+
+    public string ZoomPercentageText => $"{Math.Round(Zoom * 100)}%";
+
+    public bool IsGridSnapEnabled
+    {
+        get => _isGridSnapEnabled;
+        private set => SetProperty(ref _isGridSnapEnabled, value);
+    }
+
+    public bool IsConnectMode
+    {
+        get => _isConnectMode;
+        private set
+        {
+            if (SetProperty(ref _isConnectMode, value))
+            {
+                OnPropertyChanged(nameof(ConnectHintText));
+            }
+        }
+    }
+
+    public CanvasItemViewModel? PendingConnectionSource
+    {
+        get => _pendingConnectionSource;
+        private set
+        {
+            if (SetProperty(ref _pendingConnectionSource, value))
+            {
+                OnPropertyChanged(nameof(ConnectHintText));
+            }
+        }
+    }
+
+    public string ConnectHintText => !IsConnectMode
+        ? string.Empty
+        : PendingConnectionSource is null
+            ? "Connect Mode: Click a source card, then click a target card (Esc to cancel)"
+            : $"Connect Mode: Linking \"{PendingConnectionSource.Title}\" → click target card (Esc to cancel)";
+
+    public CanvasItemViewModel? PrimarySelectedItem
+    {
+        get => _primarySelectedItem;
+        private set
+        {
+            if (SetProperty(ref _primarySelectedItem, value))
+            {
+                OnPropertyChanged(nameof(HasPrimarySelection));
+                RefreshSelectionCommandStates();
+            }
+        }
+    }
+
+    public ConnectionViewModel? SelectedConnection
+    {
+        get => _selectedConnection;
+        set
+        {
+            if (_selectedConnection is not null)
+            {
+                _selectedConnection.IsSelected = false;
+            }
+
+            if (SetProperty(ref _selectedConnection, value))
+            {
+                if (_selectedConnection is not null)
+                {
+                    _selectedConnection.IsSelected = true;
+                }
+
+                ((AsyncRelayCommand)DeleteSelectedCommand).NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    public bool HasPrimarySelection => PrimarySelectedItem is not null;
+    public bool HasSelection => Items.Any(i => i.IsSelected);
+    public bool IsEmptyBoard => Items.Count == 0;
+
+    public IReadOnlyList<CanvasItemViewModel> GetSelectedItems() =>
+        Items.Where(i => i.IsSelected).ToList();
+
+    public int GetNextZIndex() =>
+        Items.Count == 0 ? 1 : Items.Max(i => i.ZIndex) + 1;
+
+    public void UpdateViewportSize(double width, double height)
+    {
+        if (double.IsFinite(width) && width > 50)
+        {
+            _viewportWidth = width;
+        }
+
+        if (double.IsFinite(height) && height > 50)
+        {
+            _viewportHeight = height;
+        }
+    }
+
+    public Point GetViewportCenterWorld()
+    {
+        double safeZoom = Math.Max(ViewportState.MinZoom, Zoom);
+        return new Point(
+            ((_viewportWidth / 2.0) - PanX) / safeZoom,
+            ((_viewportHeight / 2.0) - PanY) / safeZoom);
+    }
+
+    public double ActiveGridSize => Math.Clamp(_settings.Current.GridSize, 8.0, 96.0);
+    public double ActiveZoomStep => Math.Clamp(_settings.Current.ZoomStep, 0.05, 0.50);
+    public bool OpenPreviewOnDoubleClick => _settings.Current.OpenPreviewOnDoubleClick;
+
+    public double SnapCoordinate(double value)
+    {
+        double step = ActiveGridSize;
+        return IsGridSnapEnabled ? Math.Round(value / step) * step : value;
+    }
+
+    public void LoadSnapshot(BoardSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+
+        CancelPendingViewportSave();
+        ClearItemsAndConnections();
+
+        ActiveBoard = snapshot.Board;
+        IsGridSnapEnabled = snapshot.Board.IsGridSnapEnabled || (snapshot.Items.Count == 0 && _settings.Current.DefaultGridSnap);
+        ApplyViewport(snapshot.Board.Viewport.PanX, snapshot.Board.Viewport.PanY, snapshot.Board.Viewport.Zoom, persist: false);
+
+        var itemLookup = new Dictionary<Guid, CanvasItemViewModel>(snapshot.Items.Count);
+        foreach (CanvasItem entity in snapshot.Items.OrderBy(i => i.ZIndex))
+        {
+            CanvasItemViewModel vm = CreateItemViewModel(entity);
+            Items.Add(vm);
+            itemLookup[entity.Id] = vm;
+        }
+
+        foreach (CanvasConnection conn in snapshot.Connections)
+        {
+            if (itemLookup.TryGetValue(conn.SourceItemId, out CanvasItemViewModel? src) &&
+                itemLookup.TryGetValue(conn.TargetItemId, out CanvasItemViewModel? tgt))
+            {
+                Connections.Add(new ConnectionViewModel(conn, src, tgt));
+            }
+        }
+
+        OnPropertyChanged(nameof(IsEmptyBoard));
+        ClearSelection();
+    }
+
+    public void SelectItem(CanvasItemViewModel item, bool additive)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        SelectedConnection = null;
+
+        if (!additive)
+        {
+            foreach (CanvasItemViewModel existing in Items)
+            {
+                if (!ReferenceEquals(existing, item))
+                {
+                    existing.IsSelected = false;
+                    existing.IsEditing = false;
+                }
+            }
+
+            item.IsSelected = true;
+            PrimarySelectedItem = item;
+        }
+        else
+        {
+            item.IsSelected = !item.IsSelected;
+            if (!item.IsSelected)
+            {
+                item.IsEditing = false;
+            }
+
+            PrimarySelectedItem = item.IsSelected
+                ? item
+                : Items.LastOrDefault(i => i.IsSelected);
+        }
+
+        OnPropertyChanged(nameof(HasSelection));
+        ((AsyncRelayCommand)DeleteSelectedCommand).NotifyCanExecuteChanged();
+    }
+
+    public void SelectItemsInMarquee(CanvasRect marqueeWorld, bool additive)
+    {
+        SelectedConnection = null;
+        IReadOnlyList<CanvasItem> hits = _selectionService.FindItemsInMarquee(Items.Select(i => i.Model), marqueeWorld);
+        var hitIds = hits.Select(h => h.Id).ToHashSet();
+
+        foreach (CanvasItemViewModel vm in Items)
+        {
+            if (hitIds.Contains(vm.Id))
+            {
+                vm.IsSelected = true;
+            }
+            else if (!additive)
+            {
+                vm.IsSelected = false;
+                vm.IsEditing = false;
+            }
+        }
+
+        PrimarySelectedItem = Items.LastOrDefault(i => i.IsSelected);
+        OnPropertyChanged(nameof(HasSelection));
+        ((AsyncRelayCommand)DeleteSelectedCommand).NotifyCanExecuteChanged();
+    }
+
+    public void SelectAll()
+    {
+        SelectedConnection = null;
+        foreach (CanvasItemViewModel vm in Items)
+        {
+            vm.IsSelected = true;
+        }
+
+        PrimarySelectedItem = Items.LastOrDefault();
+        OnPropertyChanged(nameof(HasSelection));
+        ((AsyncRelayCommand)DeleteSelectedCommand).NotifyCanExecuteChanged();
+    }
+
+    public void ClearSelection()
+    {
+        SelectedConnection = null;
+        foreach (CanvasItemViewModel vm in Items)
+        {
+            vm.IsSelected = false;
+            vm.IsEditing = false;
+        }
+
+        PrimarySelectedItem = null;
+        OnPropertyChanged(nameof(HasSelection));
+        ((AsyncRelayCommand)DeleteSelectedCommand).NotifyCanExecuteChanged();
+    }
+
+    public void CancelConnectMode()
+    {
+        IsConnectMode = false;
+        PendingConnectionSource = null;
+    }
+
+    public async Task HandleConnectClickAsync(CanvasItemViewModel clickedItem)
+    {
+        if (ActiveBoard is null)
+        {
+            return;
+        }
+
+        if (PendingConnectionSource is null)
+        {
+            PendingConnectionSource = clickedItem;
+            SelectItem(clickedItem, additive: false);
+            return;
+        }
+
+        if (PendingConnectionSource.Id == clickedItem.Id)
+        {
+            _notifications.Publish("Link Cancelled", "Select a different card to complete the link.", ToastSeverity.Info);
+            PendingConnectionSource = null;
+            return;
+        }
+
+        // Prevent duplicate edge in same direction.
+        bool duplicate = Connections.Any(c =>
+            c.Source.Id == PendingConnectionSource.Id && c.Target.Id == clickedItem.Id);
+        if (duplicate)
+        {
+            _notifications.Publish("Already Linked", "These two cards are already connected.", ToastSeverity.Info);
+            CancelConnectMode();
+            return;
+        }
+
+        CanvasConnection conn = await _capture.ConnectItemsAsync(
+            ActiveBoard.Id,
+            PendingConnectionSource.Id,
+            clickedItem.Id);
+
+        Connections.Add(new ConnectionViewModel(conn, PendingConnectionSource, clickedItem));
+        CancelConnectMode();
+        _notifications.Publish("Cards Linked", "Mind-map connection saved.", ToastSeverity.Success, NotificationCategory.Feature);
+    }
+
+    public async Task SaveMovedItemsAsync(IReadOnlyList<CanvasItemViewModel> movedItems)
+    {
+        if (movedItems.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            List<CanvasItem> entities = movedItems.Select(vm => vm.Model).ToList();
+            await _selectionService.SaveMovedItemsAsync(entities);
+        }
+        catch (Exception ex)
+        {
+            ReportFault("Save Card Positions", ex);
+        }
+    }
+
+    public async Task SaveResizedItemAsync(CanvasItemViewModel item)
+    {
+        try
+        {
+            await _selectionService.ResizeItemAsync(item.Model, item.Width, item.Height);
+        }
+        catch (Exception ex)
+        {
+            ReportFault("Resize Card", ex);
+        }
+    }
+
+    public async Task SaveItemTextAsync(CanvasItemViewModel item)
+    {
+        try
+        {
+            await _capture.UpdateItemTextAsync(item.Id, item.TextContent);
+            item.Model.UpdateText(item.TextContent, _clock.UtcNow);
+        }
+        catch (Exception ex)
+        {
+            ReportFault("Save Note Text", ex);
+        }
+    }
+
+    public async Task SaveItemTitleAsync(CanvasItemViewModel item)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(item.Title))
+            {
+                item.Title = item.Model.Title;
+                return;
+            }
+
+            await _capture.RenameItemAsync(item.Id, item.Title);
+            item.Model.Rename(item.Title, _clock.UtcNow);
+        }
+        catch (Exception ex)
+        {
+            ReportFault("Rename Card", ex);
+        }
+    }
+
+    public async Task<CanvasItemViewModel?> CreateTextNoteWithContentAsync(
+        double x,
+        double y,
+        string title,
+        string textContent,
+        bool select = true)
+    {
+        if (ActiveBoard is null)
+        {
+            return null;
+        }
+
+        double snappedX = SnapCoordinate(x);
+        double snappedY = SnapCoordinate(y);
+        string safeTitle = string.IsNullOrWhiteSpace(title) ? "AI Note" : title.Trim();
+        CanvasItem item = await _capture.CreateTextNoteAsync(
+            ActiveBoard.Id,
+            snappedX,
+            snappedY,
+            text: textContent,
+            title: safeTitle,
+            zIndex: GetNextZIndex());
+
+        CanvasItemViewModel vm = AddItemViewModel(item);
+        if (select)
+        {
+            SelectItem(vm, additive: false);
+        }
+
+        return vm;
+    }
+
+    public async Task<CanvasItemViewModel?> CreateTextNoteAtAsync(double x, double y, bool enterEditMode = true)
+    {
+        if (ActiveBoard is null)
+        {
+            return null;
+        }
+
+        double snappedX = SnapCoordinate(x);
+        double snappedY = SnapCoordinate(y);
+        CanvasItem item = await _capture.CreateTextNoteAsync(ActiveBoard.Id, snappedX, snappedY, text: string.Empty, title: "Note", zIndex: GetNextZIndex());
+        CanvasItemViewModel vm = AddItemViewModel(item);
+        vm.Direction = _settings.Current.DefaultRtlText ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        SelectItem(vm, additive: false);
+        vm.IsEditing = enterEditMode;
+        return vm;
+    }
+
+    public async Task PasteAtAsync(double x, double y)
+    {
+        if (ActiveBoard is null)
+        {
+            return;
+        }
+
+        IReadOnlyList<CanvasItem> created = await _capture.PasteFromClipboardAsync(
+            ActiveBoard.Id,
+            SnapCoordinate(x),
+            SnapCoordinate(y),
+            GetNextZIndex());
+
+        if (created.Count == 0)
+        {
+            _notifications.Publish("Clipboard Empty", "Nothing pasteable (text, image, or files) was found in the clipboard.", ToastSeverity.Info);
+            return;
+        }
+
+        SelectCreatedItems(created);
+        _notifications.Publish("Pasted", $"Added {created.Count} item(s) to board.", ToastSeverity.Success);
+    }
+
+    public async Task ImportFilesAtAsync(IReadOnlyList<string> filePaths, double x, double y, bool? copyToVault = null)
+    {
+        if (ActiveBoard is null || filePaths.Count == 0)
+        {
+            return;
+        }
+
+        bool useVault = copyToVault ?? (_settings.Current.DefaultDroppedFileStorage == StorageMode.VaultManaged);
+        IReadOnlyList<CanvasItem> created = await _capture.ImportFilesAsync(
+            ActiveBoard.Id,
+            filePaths,
+            SnapCoordinate(x),
+            SnapCoordinate(y),
+            useVault,
+            GetNextZIndex());
+
+        if (created.Count == 0)
+        {
+            _notifications.Publish("Import Skipped", "No readable files were selected.", ToastSeverity.Warning);
+            return;
+        }
+
+        SelectCreatedItems(created);
+        _notifications.Publish("Files Added", $"Added {created.Count} file(s) onto the canvas.", ToastSeverity.Success);
+    }
+
+    public async Task AddVoiceNoteAsync(string vaultRelativeWavPath, long durationMs, double x, double y)
+    {
+        if (ActiveBoard is null)
+        {
+            return;
+        }
+
+        CanvasItem item = await _capture.SaveVoiceNoteAsync(
+            ActiveBoard.Id,
+            vaultRelativeWavPath,
+            durationMs,
+            SnapCoordinate(x),
+            SnapCoordinate(y),
+            GetNextZIndex());
+
+        CanvasItemViewModel vm = AddItemViewModel(item);
+        SelectItem(vm, additive: false);
+        _notifications.Publish("Voice Note Saved", $"Recorded {vm.FormattedDuration} voice note.", ToastSeverity.Success);
+    }
+
+    public void ApplyViewport(double panX, double panY, double zoom, bool persist)
+    {
+        ViewportState clamped = ViewportState.Create(panX, panY, zoom);
+        PanX = clamped.PanX;
+        PanY = clamped.PanY;
+        Zoom = clamped.Zoom;
+        ViewportChanged?.Invoke(this, EventArgs.Empty);
+
+        if (persist)
+        {
+            ScheduleViewportSave();
+        }
+    }
+
+    public void ZoomAroundScreenPoint(double newZoom, Point screenAnchor)
+    {
+        double oldZoom = Math.Max(ViewportState.MinZoom, Zoom);
+        double clampedZoom = Math.Clamp(newZoom, ViewportState.MinZoom, ViewportState.MaxZoom);
+        if (Math.Abs(clampedZoom - oldZoom) < 0.0001)
+        {
+            return;
+        }
+
+        double worldX = (screenAnchor.X - PanX) / oldZoom;
+        double worldY = (screenAnchor.Y - PanY) / oldZoom;
+
+        double newPanX = screenAnchor.X - (worldX * clampedZoom);
+        double newPanY = screenAnchor.Y - (worldY * clampedZoom);
+
+        ApplyViewport(newPanX, newPanY, clampedZoom, persist: true);
+    }
+
+    public void ZoomIn() => ZoomAroundScreenPoint(Zoom * (1.0 + ActiveZoomStep), new Point(_viewportWidth / 2.0, _viewportHeight / 2.0));
+    public void ZoomOut() => ZoomAroundScreenPoint(Zoom / (1.0 + ActiveZoomStep), new Point(_viewportWidth / 2.0, _viewportHeight / 2.0));
+    public void ResetZoom() => ApplyViewport(0, 0, 1.0, persist: true);
+
+    public void FitToContent()
+    {
+        if (Items.Count == 0)
+        {
+            ResetZoom();
+            return;
+        }
+
+        double minX = Items.Min(i => i.X);
+        double minY = Items.Min(i => i.Y);
+        double maxX = Items.Max(i => i.X + i.Width);
+        double maxY = Items.Max(i => i.Y + i.Height);
+
+        double contentWidth = Math.Max(100.0, maxX - minX);
+        double contentHeight = Math.Max(100.0, maxY - minY);
+        const double padding = 80.0;
+
+        double scaleX = (_viewportWidth - (padding * 2)) / contentWidth;
+        double scaleY = (_viewportHeight - (padding * 2)) / contentHeight;
+        double targetZoom = Math.Clamp(Math.Min(scaleX, scaleY), ViewportState.MinZoom, 1.25);
+
+        double contentCenterX = minX + (contentWidth / 2.0);
+        double contentCenterY = minY + (contentHeight / 2.0);
+
+        double targetPanX = (_viewportWidth / 2.0) - (contentCenterX * targetZoom);
+        double targetPanY = (_viewportHeight / 2.0) - (contentCenterY * targetZoom);
+
+        ApplyViewport(targetPanX, targetPanY, targetZoom, persist: true);
+    }
+
+    public void CenterOnItem(Guid itemId)
+    {
+        CanvasItemViewModel? target = Items.FirstOrDefault(i => i.Id == itemId);
+        if (target is null)
+        {
+            return;
+        }
+
+        double targetZoom = Math.Max(0.85, Zoom);
+        double centerX = target.X + (target.Width / 2.0);
+        double centerY = target.Y + (target.Height / 2.0);
+        double panX = (_viewportWidth / 2.0) - (centerX * targetZoom);
+        double panY = (_viewportHeight / 2.0) - (centerY * targetZoom);
+
+        ApplyViewport(panX, panY, targetZoom, persist: true);
+        SelectItem(target, additive: false);
+    }
+
+    public async Task RefreshItemAsync(Guid itemId)
+    {
+        CanvasItemViewModel? existing = Items.FirstOrDefault(i => i.Id == itemId);
+        if (existing is null || ActiveBoard is null)
+        {
+            return;
+        }
+
+        BoardSnapshot? snap = await _workspace.LoadBoardAsync(ActiveBoard.Id);
+        CanvasItem? fresh = snap?.Items.FirstOrDefault(i => i.Id == itemId);
+        if (fresh is not null)
+        {
+            existing.RefreshFromModel(fresh);
+        }
+    }
+
+    private async Task ToggleGridSnapAsync()
+    {
+        if (ActiveBoard is null)
+        {
+            return;
+        }
+
+        bool next = !IsGridSnapEnabled;
+        await _workspace.SetGridSnapAsync(ActiveBoard.Id, next);
+        IsGridSnapEnabled = next;
+    }
+
+    private void ToggleConnectMode()
+    {
+        if (IsConnectMode)
+        {
+            CancelConnectMode();
+        }
+        else
+        {
+            IsConnectMode = true;
+            PendingConnectionSource = null;
+        }
+    }
+
+    private void StartConnectFromPrimary()
+    {
+        if (PrimarySelectedItem is null)
+        {
+            return;
+        }
+
+        IsConnectMode = true;
+        PendingConnectionSource = PrimarySelectedItem;
+    }
+
+    private void PreviewPrimary()
+    {
+        if (PrimarySelectedItem is not null)
+        {
+            _preview.Open(PrimarySelectedItem);
+        }
+    }
+
+    private void StartEditingPrimary()
+    {
+        if (PrimarySelectedItem is not null)
+        {
+            PrimarySelectedItem.IsEditing = true;
+        }
+    }
+
+    private void OpenPrimaryExternal()
+    {
+        CanvasItemViewModel? item = PrimarySelectedItem;
+        if (item is null)
+        {
+            return;
+        }
+
+        string? target = item.HasFileOnDisk
+            ? item.ResolvedFilePath
+            : item.CanOpenLink
+                ? item.TextContent
+                : null;
+
+        if (string.IsNullOrWhiteSpace(target) || !_shellLauncher.OpenInDefaultApp(target))
+        {
+            _notifications.Publish("Could Not Open", "Target file or link could not be opened in its default application.", ToastSeverity.Warning);
+        }
+    }
+
+    private void RevealPrimaryInExplorer()
+    {
+        string? path = PrimarySelectedItem?.ResolvedFilePath;
+        if (string.IsNullOrWhiteSpace(path) || !_shellLauncher.RevealInExplorer(path))
+        {
+            _notifications.Publish("Could Not Reveal", "File was not found on disk.", ToastSeverity.Warning);
+        }
+    }
+
+    private async Task EmbedPrimaryToVaultAsync()
+    {
+        if (PrimarySelectedItem is null)
+        {
+            return;
+        }
+
+        CanvasItem? updated = await _capture.EmbedLinkedFileAsync(PrimarySelectedItem.Id);
+        if (updated is not null)
+        {
+            PrimarySelectedItem.RefreshFromModel(updated);
+            RefreshSelectionCommandStates();
+            _notifications.Publish("Embedded to Vault", "File copied safely into Maswadda's local vault.", ToastSeverity.Success);
+        }
+    }
+
+    private async Task BringPrimaryToFrontAsync()
+    {
+        if (PrimarySelectedItem is null)
+        {
+            return;
+        }
+
+        await _selectionService.BringToFrontAsync(PrimarySelectedItem.Model, Items.Select(i => i.Model).ToList());
+        PrimarySelectedItem.ZIndex = PrimarySelectedItem.Model.ZIndex;
+    }
+
+    private async Task SendPrimaryToBackAsync()
+    {
+        if (PrimarySelectedItem is null)
+        {
+            return;
+        }
+
+        await _selectionService.SendToBackAsync(PrimarySelectedItem.Model, Items.Select(i => i.Model).ToList());
+        PrimarySelectedItem.ZIndex = PrimarySelectedItem.Model.ZIndex;
+    }
+
+    private async Task SetAccentColorAsync(string? hexColor)
+    {
+        IReadOnlyList<CanvasItemViewModel> targets = GetSelectedItems();
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        string? normalized = string.IsNullOrWhiteSpace(hexColor) ? null : hexColor;
+        foreach (CanvasItemViewModel item in targets)
+        {
+            await _capture.SetAccentColorAsync(item.Id, normalized);
+            item.AccentColor = normalized;
+            item.Model.SetAccentColor(normalized, _clock.UtcNow);
+        }
+    }
+
+    private async Task DeleteSelectedAsync()
+    {
+        if (SelectedConnection is not null)
+        {
+            await DeleteConnectionAsync(SelectedConnection);
+            return;
+        }
+
+        IReadOnlyList<CanvasItemViewModel> selected = GetSelectedItems();
+        if (selected.Count == 0)
+        {
+            return;
+        }
+
+        if (_settings.Current.ConfirmBeforeDelete &&
+            MessageBox.Show(
+                $"Delete {selected.Count} selected card(s)?",
+                "Confirm Delete",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        using IOperationHandle op = _operations.Begin("Deleting cards", $"{selected.Count} selected item(s)");
+        HashSet<Guid> deletedIds = selected.Select(s => s.Id).ToHashSet();
+        if (_preview.CurrentItem is not null && deletedIds.Contains(_preview.CurrentItem.Id))
+        {
+            _preview.Close();
+        }
+
+        await _selectionService.DeleteItemsAsync(selected.Select(s => s.Model).ToList());
+        op.Complete($"Deleted {selected.Count} item(s)");
+
+        for (int i = Connections.Count - 1; i >= 0; i--)
+        {
+            ConnectionViewModel conn = Connections[i];
+            if (deletedIds.Contains(conn.Source.Id) || deletedIds.Contains(conn.Target.Id))
+            {
+                conn.Dispose();
+                Connections.RemoveAt(i);
+            }
+        }
+
+        foreach (CanvasItemViewModel vm in selected)
+        {
+            vm.Dispose();
+            Items.Remove(vm);
+        }
+
+        if (PendingConnectionSource is not null && deletedIds.Contains(PendingConnectionSource.Id))
+        {
+            CancelConnectMode();
+        }
+
+        PrimarySelectedItem = null;
+        OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(IsEmptyBoard));
+        ((AsyncRelayCommand)DeleteSelectedCommand).NotifyCanExecuteChanged();
+        _notifications.Publish("Deleted", $"Removed {selected.Count} item(s) from board.", ToastSeverity.Info);
+    }
+
+    private async Task DeleteConnectionAsync(ConnectionViewModel conn)
+    {
+        await _capture.DeleteConnectionAsync(conn.Id);
+        if (ReferenceEquals(SelectedConnection, conn))
+        {
+            SelectedConnection = null;
+        }
+
+        conn.Dispose();
+        Connections.Remove(conn);
+        ((AsyncRelayCommand)DeleteSelectedCommand).NotifyCanExecuteChanged();
+    }
+
+    private bool EnsureAiEnabled()
+    {
+        if (_settings.Current.EnableAiFeatures)
+        {
+            return true;
+        }
+
+        _notifications.Publish(
+            "Idrak AI Disabled",
+            "Enable 'AI Features (Idrak)' in Settings to run transcription, OCR, or generation.",
+            ToastSeverity.Info,
+            NotificationCategory.Feature);
+        return false;
+    }
+
+    private void ReportAiFailure<T>(string feature, AiResult<T> result)
+    {
+        ToastSeverity severity = result.Status == AiCapabilityStatus.NotConfigured
+            ? ToastSeverity.Info
+            : ToastSeverity.Warning;
+        _notifications.Publish(
+            feature,
+            result.Message ?? "Idrak AI model is not available yet. Fetch a model in the Idrak AI Workbench.",
+            severity,
+            NotificationCategory.Feature);
+    }
+
+    private async Task TranscribePrimaryAudioAsync()
+    {
+        if (!EnsureAiEnabled())
+        {
+            return;
+        }
+
+        CanvasItemViewModel? item = PrimarySelectedItem;
+        string? path = item?.ResolvedFilePath;
+        if (item is null || string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        if (_audioTranscription is null)
+        {
+            ReportAiFailure("Audio Transcription", AiResult<string>.NotConfigured());
+            return;
+        }
+
+        using IOperationHandle op = _operations.Begin("Transcribing audio (Idrak)", item.Title);
+        AiResult<string> result = await Task.Run(() => _audioTranscription.TranscribeAsync(path)).ConfigureAwait(false);
+
+        await _deliveryBus.RunOnUiAsync(async () =>
+        {
+            if (result.IsSuccess)
+            {
+                item.TextContent = result.Value!.Trim();
+                await SaveItemTextAsync(item);
+                op.Complete("Transcript saved");
+                _notifications.Publish("Transcription Complete", $"Saved transcript under \"{item.Title}\".", ToastSeverity.Success, NotificationCategory.Feature);
+            }
+            else
+            {
+                op.Fail(result.Message ?? "Transcription not available");
+                ReportAiFailure("Audio Transcription", result);
+            }
+        });
+    }
+
+    private async Task OcrPrimaryItemAsync()
+    {
+        if (!EnsureAiEnabled())
+        {
+            return;
+        }
+
+        CanvasItemViewModel? item = PrimarySelectedItem;
+        string? path = item?.ResolvedFilePath;
+        if (item is null || string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        if (_visionOcr is null)
+        {
+            ReportAiFailure("Vision OCR / Caption", AiResult<string>.NotConfigured());
+            return;
+        }
+
+        using IOperationHandle op = _operations.Begin("Running OCR / Caption (Idrak)", item.Title);
+        AiResult<string> result = await Task.Run(() => _visionOcr.ExtractTextOrDescribeAsync(path)).ConfigureAwait(false);
+
+        await _deliveryBus.RunOnUiAsync(async () =>
+        {
+            if (result.IsSuccess)
+            {
+                item.TextContent = result.Value!.Trim();
+                await SaveItemTextAsync(item);
+                op.Complete("OCR caption saved");
+                _notifications.Publish("OCR Complete", $"Saved extracted text/caption under \"{item.Title}\".", ToastSeverity.Success, NotificationCategory.Feature);
+            }
+            else
+            {
+                op.Fail(result.Message ?? "OCR not available");
+                ReportAiFailure("Vision OCR / Caption", result);
+            }
+        });
+    }
+
+    private async Task SummarizePrimaryTextAsync()
+    {
+        if (!EnsureAiEnabled() || PrimarySelectedItem is null)
+        {
+            return;
+        }
+
+        CanvasItemViewModel source = PrimarySelectedItem;
+        string content = string.IsNullOrWhiteSpace(source.TextContent) ? source.Title : source.TextContent!;
+        if (_textAssistant is null)
+        {
+            ReportAiFailure("Idrak Summarize", AiResult<string>.NotConfigured());
+            return;
+        }
+
+        using IOperationHandle op = _operations.Begin("Summarizing card (Idrak)", source.Title);
+        AiResult<string> result = await Task.Run(() => _textAssistant.SummarizeAsync([content])).ConfigureAwait(false);
+
+        await _deliveryBus.RunOnUiAsync(async () =>
+        {
+            if (result.IsSuccess)
+            {
+                CanvasItemViewModel? summaryCard = await CreateTextNoteWithContentAsync(
+                    source.X + source.Width + 40,
+                    source.Y,
+                    $"Summary: {source.Title}",
+                    result.Value!.Trim());
+
+                if (summaryCard is not null && ActiveBoard is not null)
+                {
+                    CanvasConnection conn = await _capture.ConnectItemsAsync(ActiveBoard.Id, source.Id, summaryCard.Id);
+                    Connections.Add(new ConnectionViewModel(conn, source, summaryCard));
+                }
+
+                op.Complete("Summary card created");
+                _notifications.Publish("Summary Ready", "Created linked summary card.", ToastSeverity.Success, NotificationCategory.Feature);
+            }
+            else
+            {
+                op.Fail(result.Message ?? "Summarization not available");
+                ReportAiFailure("Idrak Summarize", result);
+            }
+        });
+    }
+
+    private async Task SuggestBulletsForPrimaryAsync()
+    {
+        if (!EnsureAiEnabled() || PrimarySelectedItem is null)
+        {
+            return;
+        }
+
+        CanvasItemViewModel item = PrimarySelectedItem;
+        if (_bulletSuggestion is null)
+        {
+            ReportAiFailure("Suggest Bullets", AiResult<IReadOnlyList<string>>.NotConfigured());
+            return;
+        }
+
+        using IOperationHandle op = _operations.Begin("Suggesting bullets (Idrak)", item.Title);
+        AiResult<IReadOnlyList<string>> result = await Task.Run(() => _bulletSuggestion.SuggestBulletsAsync(item.Title)).ConfigureAwait(false);
+
+        await _deliveryBus.RunOnUiAsync(async () =>
+        {
+            if (result.IsSuccess && result.Value!.Count > 0)
+            {
+                string bullets = string.Join(Environment.NewLine, result.Value.Select(b => b.StartsWith('•') || b.StartsWith('-') ? b : $"• {b}"));
+                item.TextContent = string.IsNullOrWhiteSpace(item.TextContent)
+                    ? bullets
+                    : $"{item.TextContent.TrimEnd()}{Environment.NewLine}{Environment.NewLine}{bullets}";
+                await SaveItemTextAsync(item);
+                op.Complete($"Added {result.Value.Count} bullets");
+                _notifications.Publish("Bullets Added", $"Inserted {result.Value.Count} bullet points.", ToastSeverity.Success, NotificationCategory.Feature);
+            }
+            else
+            {
+                op.Fail(result.Message ?? "Bullet suggestions not available");
+                ReportAiFailure("Suggest Bullets", result);
+            }
+        });
+    }
+
+    private async Task FimCompletePrimaryAsync()
+    {
+        if (!EnsureAiEnabled() || PrimarySelectedItem is null)
+        {
+            return;
+        }
+
+        CanvasItemViewModel item = PrimarySelectedItem;
+        if (_fimPort is null)
+        {
+            ReportAiFailure("FIM Autocomplete", AiResult<string>.NotConfigured());
+            return;
+        }
+
+        string text = item.TextContent ?? string.Empty;
+        const string marker = "<FIM>";
+        int idx = text.IndexOf(marker, StringComparison.Ordinal);
+        string prefix = idx >= 0 ? text[..idx] : text;
+        string suffix = idx >= 0 ? text[(idx + marker.Length)..] : string.Empty;
+
+        using IOperationHandle op = _operations.Begin("FIM autocomplete (Idrak)", item.Title);
+        AiResult<string> result = await Task.Run(() => _fimPort.CompleteMiddleAsync(prefix, suffix)).ConfigureAwait(false);
+
+        await _deliveryBus.RunOnUiAsync(async () =>
+        {
+            if (result.IsSuccess)
+            {
+                item.TextContent = $"{prefix}{result.Value}{suffix}";
+                await SaveItemTextAsync(item);
+                op.Complete("FIM completion inserted");
+                _notifications.Publish("FIM Complete", "Inserted code/text completion.", ToastSeverity.Success, NotificationCategory.Feature);
+            }
+            else
+            {
+                op.Fail(result.Message ?? "FIM not available");
+                ReportAiFailure("FIM Autocomplete", result);
+            }
+        });
+    }
+
+    private void SelectCreatedItems(IReadOnlyList<CanvasItem> created)
+    {
+        ClearSelection();
+        CanvasItemViewModel? last = null;
+        foreach (CanvasItem entity in created)
+        {
+            CanvasItemViewModel vm = AddItemViewModel(entity);
+            vm.IsSelected = true;
+            last = vm;
+        }
+
+        PrimarySelectedItem = last;
+        OnPropertyChanged(nameof(HasSelection));
+        ((AsyncRelayCommand)DeleteSelectedCommand).NotifyCanExecuteChanged();
+    }
+
+    private CanvasItemViewModel AddItemViewModel(CanvasItem entity)
+    {
+        CanvasItemViewModel vm = CreateItemViewModel(entity);
+        Items.Add(vm);
+        OnPropertyChanged(nameof(IsEmptyBoard));
+        return vm;
+    }
+
+    private CanvasItemViewModel CreateItemViewModel(CanvasItem entity) =>
+        new(entity, _vault, _deliveryBus, _notifications, _logger);
+
+    private void RefreshSelectionCommandStates()
+    {
+        ((RelayCommand)PreviewPrimaryCommand).NotifyCanExecuteChanged();
+        ((RelayCommand)EditPrimaryCommand).NotifyCanExecuteChanged();
+        ((RelayCommand)OpenPrimaryExternalCommand).NotifyCanExecuteChanged();
+        ((RelayCommand)RevealPrimaryCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)EmbedPrimaryCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)BringPrimaryToFrontCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)SendPrimaryToBackCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)SetAccentColorCommand).NotifyCanExecuteChanged();
+        ((RelayCommand)StartConnectFromPrimaryCommand).NotifyCanExecuteChanged();
+        ((RelayCommand)TogglePrimaryDirectionCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)TranscribePrimaryAudioCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)OcrPrimaryItemCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)SummarizePrimaryTextCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)SuggestBulletsForPrimaryCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)FimCompletePrimaryCommand).NotifyCanExecuteChanged();
+    }
+
+    private void ScheduleViewportSave()
+    {
+        if (ActiveBoard is null)
+        {
+            return;
+        }
+
+        Guid boardId = ActiveBoard.Id;
+        ViewportState viewport = ViewportState.Create(PanX, PanY, Zoom);
+
+        CancelPendingViewportSave();
+        _viewportSaveCts = new CancellationTokenSource();
+        CancellationToken ct = _viewportSaveCts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(250, ct).ConfigureAwait(false);
+                await _workspace.SaveViewportAsync(boardId, viewport, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // Superseded by newer pan/zoom.
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to persist viewport state for board {BoardId}.", boardId);
+            }
+        }, ct);
+    }
+
+    private void CancelPendingViewportSave()
+    {
+        _viewportSaveCts?.Cancel();
+        _viewportSaveCts?.Dispose();
+        _viewportSaveCts = null;
+    }
+
+    private void ClearItemsAndConnections()
+    {
+        foreach (ConnectionViewModel conn in Connections)
+        {
+            conn.Dispose();
+        }
+
+        Connections.Clear();
+
+        foreach (CanvasItemViewModel item in Items)
+        {
+            item.Dispose();
+        }
+
+        Items.Clear();
+    }
+
+    private void ReportFault(string operation, Exception ex) =>
+        _notifications.ReportCrash(operation, ex);
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        CancelPendingViewportSave();
+        ClearItemsAndConnections();
+    }
+}

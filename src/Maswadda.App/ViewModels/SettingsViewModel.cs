@@ -1,0 +1,383 @@
+using System.IO;
+using System.Windows.Input;
+using Maswadda.Application.Models;
+using Maswadda.Application.Ports;
+using Maswadda.Domain.Enums;
+using Maswadda.Infrastructure.Configuration;
+using Microsoft.Extensions.Logging;
+using Microsoft.Win32;
+
+namespace Maswadda.App.ViewModels;
+
+/// <summary>
+/// ViewModel backing the Settings drawer, binding all <see cref="AppSettings"/> preferences
+/// (Appearance, Canvas, Storage, Media, and Phase 2 Idrak AI controls) to <see cref="ISettingsService"/>.
+/// </summary>
+public sealed class SettingsViewModel : ObservableObject
+{
+    private readonly ISettingsService _settingsService;
+    private readonly IAiCapabilities _aiCapabilities;
+    private readonly IShellLauncherPort _shellLauncher;
+    private readonly IUiDeliveryBus _deliveryBus;
+    private readonly INotificationCenter _notifications;
+    private readonly ILogger<SettingsViewModel> _logger;
+
+    private bool _isOpen;
+    private bool _isDarkTheme;
+    private bool _defaultRtlText;
+    private double _defaultFontSize;
+    private bool _showToastNotifications;
+    private int _toastDurationSeconds;
+    private bool _defaultGridSnap;
+    private double _gridSize;
+    private double _zoomStep;
+    private bool _confirmBeforeDelete;
+    private bool _openPreviewOnDoubleClick;
+    private StorageMode _defaultDroppedFileStorage;
+    private int _maxInlineTextPreviewKb;
+    private bool _verboseLogging;
+    private bool _autoPlayMediaInPreview;
+    private int _maxVoiceNoteMinutes;
+    private bool _enableAiFeatures;
+    private bool _enableVoiceTranscription;
+    private bool _enableImageAndPdfOcr;
+    private bool _enableSmartSummariesAndRewrite;
+    private bool _enableSemanticAutoConnect;
+    private bool _enableLocalRagSearch;
+    private IdrakComputeDevice _preferredIdrakDevice;
+    private string? _idrakModelsDirectory;
+
+    public SettingsViewModel(
+        ISettingsService settingsService,
+        IAiCapabilities aiCapabilities,
+        IShellLauncherPort shellLauncher,
+        IUiDeliveryBus deliveryBus,
+        INotificationCenter notifications,
+        ILogger<SettingsViewModel> logger)
+    {
+        _settingsService = settingsService;
+        _aiCapabilities = aiCapabilities;
+        _shellLauncher = shellLauncher;
+        _deliveryBus = deliveryBus;
+        _notifications = notifications;
+        _logger = logger;
+
+        OpenSettingsCommand = new RelayCommand(Open, onError: ex => _notifications.ReportCrash("Open Settings", ex));
+        CloseSettingsCommand = new RelayCommand(Close, onError: ex => _notifications.ReportCrash("Close Settings", ex));
+        SaveCommand = new AsyncRelayCommand(SaveAsync, onError: ex => _notifications.ReportCrash("Save Settings", ex));
+        ResetToDefaultsCommand = new AsyncRelayCommand(ResetToDefaultsAsync, onError: ex => _notifications.ReportCrash("Reset Settings", ex));
+        OpenDataFolderCommand = new RelayCommand(() => OpenDirectory(DataDirectory, "Data"), onError: ex => _notifications.ReportCrash("Open Data Folder", ex));
+        OpenLogsFolderCommand = new RelayCommand(() => OpenDirectory(LogsDirectory, "Logs"), onError: ex => _notifications.ReportCrash("Open Logs Folder", ex));
+        BrowseModelsDirectoryCommand = new RelayCommand(BrowseModelsDirectory, onError: ex => _notifications.ReportCrash("Browse Models Directory", ex));
+
+        LoadFromModel(_settingsService.Current);
+    }
+
+    public IReadOnlyList<StorageMode> DroppedFileStorageModes { get; } =
+        [StorageMode.ExternalLinked, StorageMode.VaultManaged];
+
+    public IReadOnlyList<IdrakComputeDevice> ComputeDevices { get; } =
+        Enum.GetValues<IdrakComputeDevice>();
+
+    public ICommand OpenSettingsCommand { get; }
+    public ICommand CloseSettingsCommand { get; }
+    public ICommand SaveCommand { get; }
+    public ICommand ResetToDefaultsCommand { get; }
+    public ICommand OpenDataFolderCommand { get; }
+    public ICommand OpenLogsFolderCommand { get; }
+    public ICommand BrowseModelsDirectoryCommand { get; }
+
+    public string DataDirectory => MaswaddaStorageOptions.Default.DataDirectory;
+    public string VaultDirectory => MaswaddaStorageOptions.Default.VaultDirectory;
+    public string LogsDirectory => MaswaddaStorageOptions.Default.LogsDirectory;
+
+    public bool IsOpen
+    {
+        get => _isOpen;
+        set => SetProperty(ref _isOpen, value);
+    }
+
+    // Appearance & Typography
+    public bool IsDarkTheme
+    {
+        get => _isDarkTheme;
+        set => SetProperty(ref _isDarkTheme, value);
+    }
+
+    public bool DefaultRtlText
+    {
+        get => _defaultRtlText;
+        set => SetProperty(ref _defaultRtlText, value);
+    }
+
+    public double DefaultFontSize
+    {
+        get => _defaultFontSize;
+        set => SetProperty(ref _defaultFontSize, Math.Clamp(value, 10.0, 28.0));
+    }
+
+    public bool ShowToastNotifications
+    {
+        get => _showToastNotifications;
+        set => SetProperty(ref _showToastNotifications, value);
+    }
+
+    public int ToastDurationSeconds
+    {
+        get => _toastDurationSeconds;
+        set => SetProperty(ref _toastDurationSeconds, Math.Clamp(value, 2, 30));
+    }
+
+    // Canvas & Interaction
+    public bool DefaultGridSnap
+    {
+        get => _defaultGridSnap;
+        set => SetProperty(ref _defaultGridSnap, value);
+    }
+
+    public double GridSize
+    {
+        get => _gridSize;
+        set => SetProperty(ref _gridSize, Math.Clamp(value, 8.0, 96.0));
+    }
+
+    public double ZoomStep
+    {
+        get => _zoomStep;
+        set => SetProperty(ref _zoomStep, Math.Clamp(value, 0.05, 0.50));
+    }
+
+    public bool ConfirmBeforeDelete
+    {
+        get => _confirmBeforeDelete;
+        set => SetProperty(ref _confirmBeforeDelete, value);
+    }
+
+    public bool OpenPreviewOnDoubleClick
+    {
+        get => _openPreviewOnDoubleClick;
+        set => SetProperty(ref _openPreviewOnDoubleClick, value);
+    }
+
+    // Storage & Capture
+    public StorageMode DefaultDroppedFileStorage
+    {
+        get => _defaultDroppedFileStorage;
+        set => SetProperty(ref _defaultDroppedFileStorage, value);
+    }
+
+    public int MaxInlineTextPreviewKb
+    {
+        get => _maxInlineTextPreviewKb;
+        set => SetProperty(ref _maxInlineTextPreviewKb, Math.Clamp(value, 16, 4096));
+    }
+
+    public bool VerboseLogging
+    {
+        get => _verboseLogging;
+        set => SetProperty(ref _verboseLogging, value);
+    }
+
+    // Audio & Media
+    public bool AutoPlayMediaInPreview
+    {
+        get => _autoPlayMediaInPreview;
+        set => SetProperty(ref _autoPlayMediaInPreview, value);
+    }
+
+    public int MaxVoiceNoteMinutes
+    {
+        get => _maxVoiceNoteMinutes;
+        set => SetProperty(ref _maxVoiceNoteMinutes, Math.Clamp(value, 1, 120));
+    }
+
+    // AI & Idrak (Phase 2 Controls)
+    public bool EnableAiFeatures
+    {
+        get => _enableAiFeatures;
+        set
+        {
+            if (SetProperty(ref _enableAiFeatures, value))
+            {
+                OnPropertyChanged(nameof(AiStatusSummary));
+            }
+        }
+    }
+
+    public bool EnableVoiceTranscription
+    {
+        get => _enableVoiceTranscription;
+        set => SetProperty(ref _enableVoiceTranscription, value);
+    }
+
+    public bool EnableImageAndPdfOcr
+    {
+        get => _enableImageAndPdfOcr;
+        set => SetProperty(ref _enableImageAndPdfOcr, value);
+    }
+
+    public bool EnableSmartSummariesAndRewrite
+    {
+        get => _enableSmartSummariesAndRewrite;
+        set => SetProperty(ref _enableSmartSummariesAndRewrite, value);
+    }
+
+    public bool EnableSemanticAutoConnect
+    {
+        get => _enableSemanticAutoConnect;
+        set => SetProperty(ref _enableSemanticAutoConnect, value);
+    }
+
+    public bool EnableLocalRagSearch
+    {
+        get => _enableLocalRagSearch;
+        set => SetProperty(ref _enableLocalRagSearch, value);
+    }
+
+    public IdrakComputeDevice PreferredIdrakDevice
+    {
+        get => _preferredIdrakDevice;
+        set => SetProperty(ref _preferredIdrakDevice, value);
+    }
+
+    public string? IdrakModelsDirectory
+    {
+        get => _idrakModelsDirectory;
+        set => SetProperty(ref _idrakModelsDirectory, value);
+    }
+
+    public string AiStatusSummary => !EnableAiFeatures
+        ? "AI Features Disabled"
+        : _aiCapabilities.IsConfigured
+            ? $"{_aiCapabilities.ProviderName} Runtime Ready"
+            : "Enabled • Idrak Runtime Planned (Phase 2)";
+
+    public void Open()
+    {
+        LoadFromModel(_settingsService.Current);
+        IsOpen = true;
+    }
+
+    public void Close() => IsOpen = false;
+
+    public void LoadFromModel(AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        IsDarkTheme = settings.IsDarkTheme;
+        DefaultRtlText = settings.DefaultRtlText;
+        DefaultFontSize = settings.DefaultFontSize;
+        ShowToastNotifications = settings.ShowToastNotifications;
+        ToastDurationSeconds = settings.ToastDurationSeconds;
+
+        DefaultGridSnap = settings.DefaultGridSnap;
+        GridSize = settings.GridSize;
+        ZoomStep = settings.ZoomStep;
+        ConfirmBeforeDelete = settings.ConfirmBeforeDelete;
+        OpenPreviewOnDoubleClick = settings.OpenPreviewOnDoubleClick;
+
+        DefaultDroppedFileStorage = settings.DefaultDroppedFileStorage;
+        MaxInlineTextPreviewKb = settings.MaxInlineTextPreviewKb;
+        VerboseLogging = settings.VerboseLogging;
+
+        AutoPlayMediaInPreview = settings.AutoPlayMediaInPreview;
+        MaxVoiceNoteMinutes = settings.MaxVoiceNoteMinutes;
+
+        EnableAiFeatures = settings.EnableAiFeatures;
+        EnableVoiceTranscription = settings.EnableVoiceTranscription;
+        EnableImageAndPdfOcr = settings.EnableImageAndPdfOcr;
+        EnableSmartSummariesAndRewrite = settings.EnableSmartSummariesAndRewrite;
+        EnableSemanticAutoConnect = settings.EnableSemanticAutoConnect;
+        EnableLocalRagSearch = settings.EnableLocalRagSearch;
+        PreferredIdrakDevice = settings.PreferredIdrakDevice;
+        IdrakModelsDirectory = settings.IdrakModelsDirectory;
+        OnPropertyChanged(nameof(AiStatusSummary));
+    }
+
+    private AppSettings BuildSettingsRecord() =>
+        new()
+        {
+            IsDarkTheme = IsDarkTheme,
+            DefaultRtlText = DefaultRtlText,
+            DefaultFontSize = DefaultFontSize,
+            ShowToastNotifications = ShowToastNotifications,
+            ToastDurationSeconds = ToastDurationSeconds,
+            DefaultGridSnap = DefaultGridSnap,
+            GridSize = GridSize,
+            ZoomStep = ZoomStep,
+            ConfirmBeforeDelete = ConfirmBeforeDelete,
+            OpenPreviewOnDoubleClick = OpenPreviewOnDoubleClick,
+            DefaultDroppedFileStorage = DefaultDroppedFileStorage,
+            MaxInlineTextPreviewKb = MaxInlineTextPreviewKb,
+            VerboseLogging = VerboseLogging,
+            AutoPlayMediaInPreview = AutoPlayMediaInPreview,
+            MaxVoiceNoteMinutes = MaxVoiceNoteMinutes,
+            EnableAiFeatures = EnableAiFeatures,
+            EnableVoiceTranscription = EnableVoiceTranscription,
+            EnableImageAndPdfOcr = EnableImageAndPdfOcr,
+            EnableSmartSummariesAndRewrite = EnableSmartSummariesAndRewrite,
+            EnableSemanticAutoConnect = EnableSemanticAutoConnect,
+            EnableLocalRagSearch = EnableLocalRagSearch,
+            PreferredIdrakDevice = PreferredIdrakDevice,
+            IdrakModelsDirectory = string.IsNullOrWhiteSpace(IdrakModelsDirectory) ? null : IdrakModelsDirectory.Trim()
+        };
+
+    private async Task SaveAsync()
+    {
+        AppSettings updated = BuildSettingsRecord();
+        await _settingsService.SaveAsync(updated);
+        _deliveryBus.Post(new StatusToastMessage(
+            "Settings saved",
+            ToastSeverity.Success,
+            Title: "Settings",
+            Category: NotificationCategory.System));
+        IsOpen = false;
+    }
+
+    private async Task ResetToDefaultsAsync()
+    {
+        AppSettings defaults = await _settingsService.ResetToDefaultsAsync();
+        LoadFromModel(defaults);
+        _deliveryBus.Post(new StatusToastMessage(
+            "Settings reset to defaults",
+            ToastSeverity.Success,
+            Title: "Settings",
+            Category: NotificationCategory.System));
+    }
+
+    private void OpenDirectory(string path, string label)
+    {
+        try
+        {
+            Directory.CreateDirectory(path);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not create {Label} directory {Path}.", label, path);
+        }
+
+        if (!_shellLauncher.OpenInDefaultApp(path))
+        {
+            _notifications.Publish($"Cannot Open {label} Folder", $"Failed to open {path}.", ToastSeverity.Warning);
+        }
+    }
+
+    private void BrowseModelsDirectory()
+    {
+        var dialog = new OpenFolderDialog
+        {
+            Title = "Select Idrak AI Models Directory",
+            Multiselect = false
+        };
+
+        if (!string.IsNullOrWhiteSpace(IdrakModelsDirectory) && Directory.Exists(IdrakModelsDirectory))
+        {
+            dialog.InitialDirectory = IdrakModelsDirectory;
+        }
+
+        if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.FolderName))
+        {
+            IdrakModelsDirectory = dialog.FolderName;
+        }
+    }
+}

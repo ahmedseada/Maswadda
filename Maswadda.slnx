@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Maswadda.Domain/Maswadda.Domain.csproj" />
+    <Project Path="src/Maswadda.Application/Maswadda.Application.csproj" />
+    <Project Path="src/Maswadda.Infrastructure/Maswadda.Infrastructure.csproj" />
+    <Project Path="src/Maswadda.Ai.Idrak/Maswadda.Ai.Idrak.csproj" />
+    <Project Path="src/Maswadda.App/Maswadda.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Maswadda.Tests/Maswadda.Tests.csproj" />
+  </Folder>
+</Solution>
