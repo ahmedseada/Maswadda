@@ -134,6 +134,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         DeleteBoardCommand = new AsyncRelayCommand<BoardListItemViewModel>(b => DeleteBoardAsync(b ?? SelectedBoard), _ => Boards.Count > 0, ex => ReportFault("Delete Board", ex));
 
         NewNoteCommand = new AsyncRelayCommand(CreateNoteAtCenterAsync, onError: ex => ReportFault("Create Note", ex));
+        NewMinimalNoteCommand = new AsyncRelayCommand(CreateMinimalNoteAtCenterAsync, onError: ex => ReportFault("Create Quick Text", ex));
+        NewBulletListCommand = new AsyncRelayCommand(CreateBulletListAtCenterAsync, onError: ex => ReportFault("Create Bullet List", ex));
+        NewCodeSnippetCommand = new AsyncRelayCommand(CreateCodeSnippetAtCenterAsync, onError: ex => ReportFault("Create Code Block", ex));
+        NewLinkCommand = new AsyncRelayCommand(CreateLinkAtCenterAsync, onError: ex => ReportFault("Create Link", ex));
         ToggleVoiceRecordingCommand = new AsyncRelayCommand(ToggleVoiceRecordingAsync, onError: ex => ReportFault("Voice Recording", ex));
         PasteCommand = new AsyncRelayCommand(PasteAtCenterAsync, onError: ex => ReportFault("Paste", ex));
         AddFilesCommand = new AsyncRelayCommand(AddFilesAsync, onError: ex => ReportFault("Add Files", ex));
@@ -175,6 +179,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public ICommand CancelRenameBoardCommand { get; }
     public ICommand DeleteBoardCommand { get; }
     public ICommand NewNoteCommand { get; }
+    public ICommand NewMinimalNoteCommand { get; }
+    public ICommand NewBulletListCommand { get; }
+    public ICommand NewCodeSnippetCommand { get; }
+    public ICommand NewLinkCommand { get; }
     public ICommand ToggleVoiceRecordingCommand { get; }
     public ICommand PasteCommand { get; }
     public ICommand AddFilesCommand { get; }
@@ -447,6 +455,56 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         Point center = Board.GetViewportCenterWorld();
         await Board.CreateTextNoteAtAsync(center.X - 140, center.Y - 85);
+    }
+
+    private async Task CreateMinimalNoteAtCenterAsync()
+    {
+        Point center = Board.GetViewportCenterWorld();
+        await Board.CreateTextNoteAtAsync(center.X - 110, center.Y - 44, enterEditMode: true, isMinimal: true);
+    }
+
+    private async Task CreateBulletListAtCenterAsync()
+    {
+        Point center = Board.GetViewportCenterWorld();
+        await Board.CreateTextNoteAtAsync(
+            center.X - 140,
+            center.Y - 85,
+            enterEditMode: true,
+            isMinimal: false,
+            initialText: "• First item\n• Second item\n• ",
+            title: "Checklist");
+    }
+
+    private async Task CreateCodeSnippetAtCenterAsync()
+    {
+        Point center = Board.GetViewportCenterWorld();
+        await Board.CreateTextNoteAtAsync(
+            center.X - 140,
+            center.Y - 85,
+            enterEditMode: true,
+            isMinimal: false,
+            initialText: "// Scratch code...\n",
+            title: "Code Snippet",
+            fontFamily: "Consolas");
+    }
+
+    private async Task CreateLinkAtCenterAsync()
+    {
+        string? url = await Dialog.PromptAsync(
+            "Add Web Link",
+            "Enter a webpage URL to pin onto the current board:",
+            initialValue: "https://",
+            placeholder: "https://example.com",
+            confirmLabel: "Add Link",
+            cancelLabel: "Cancel");
+
+        if (string.IsNullOrWhiteSpace(url) || string.Equals(url.Trim(), "https://", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        Point center = Board.GetViewportCenterWorld();
+        await Board.CreateLinkAtAsync(center.X - 140, center.Y - 56, url);
     }
 
     private async Task PasteAtCenterAsync()

@@ -70,8 +70,8 @@ public static class FileTypeClassifier
         {
             CanvasItemType.Text => (280, 170),
             CanvasItemType.Image => ComputeImageCardSize(imageWidth, imageHeight),
-            CanvasItemType.Audio => (300, 128),
-            CanvasItemType.Video => (300, 180),
+            CanvasItemType.Audio => (320, 148),
+            CanvasItemType.Video => (320, 224),
             CanvasItemType.Pdf => (260, 145),
             CanvasItemType.Link => (280, 120),
             _ => (250, 120)

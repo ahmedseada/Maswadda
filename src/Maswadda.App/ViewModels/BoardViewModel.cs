@@ -104,12 +104,20 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         // Contextual toolset commands for PrimarySelectedItem
         PreviewPrimaryCommand = new RelayCommand(PreviewPrimary, () => PrimarySelectedItem?.CanPreviewInApp ?? false, ex => ReportFault("Preview Item", ex));
         EditPrimaryCommand = new RelayCommand(StartEditingPrimary, () => PrimarySelectedItem is not null, ex => ReportFault("Edit Item", ex));
+        RenamePrimaryCommand = new RelayCommand(StartRenamingPrimary, () => PrimarySelectedItem is not null, ex => ReportFault("Rename Item", ex));
         OpenPrimaryExternalCommand = new RelayCommand(OpenPrimaryExternal, () => PrimarySelectedItem is not null && (PrimarySelectedItem.HasFileOnDisk || PrimarySelectedItem.CanOpenLink), ex => ReportFault("Open External", ex));
         RevealPrimaryCommand = new RelayCommand(RevealPrimaryInExplorer, () => PrimarySelectedItem?.HasFileOnDisk ?? false, ex => ReportFault("Reveal in Explorer", ex));
         EmbedPrimaryCommand = new AsyncRelayCommand(EmbedPrimaryToVaultAsync, () => PrimarySelectedItem?.CanEmbedToVault ?? false, ex => ReportFault("Embed to Vault", ex));
         BringPrimaryToFrontCommand = new AsyncRelayCommand(BringPrimaryToFrontAsync, () => PrimarySelectedItem is not null, ex => ReportFault("Bring To Front", ex));
         SendPrimaryToBackCommand = new AsyncRelayCommand(SendPrimaryToBackAsync, () => PrimarySelectedItem is not null, ex => ReportFault("Send To Back", ex));
         SetAccentColorCommand = new AsyncRelayCommand(p => SetAccentColorAsync(p as string), _ => PrimarySelectedItem is not null, ex => ReportFault("Set Accent Color", ex));
+        SetPrimaryAlignmentCommand = new AsyncRelayCommand<string>(SetPrimaryAlignmentAsync, _ => PrimarySelectedItem is not null, ex => ReportFault("Set Alignment", ex));
+        SetPrimaryFontFamilyCommand = new AsyncRelayCommand<string>(SetPrimaryFontFamilyAsync, _ => PrimarySelectedItem is not null, ex => ReportFault("Set Font Family", ex));
+        SetPrimaryFontSizeCommand = new AsyncRelayCommand<string>(SetPrimaryFontSizeAsync, _ => PrimarySelectedItem is not null, ex => ReportFault("Set Font Size", ex));
+        TogglePrimaryBoldCommand = new AsyncRelayCommand(TogglePrimaryBoldAsync, () => PrimarySelectedItem is not null, ex => ReportFault("Toggle Bold", ex));
+        TogglePrimaryItalicCommand = new AsyncRelayCommand(TogglePrimaryItalicAsync, () => PrimarySelectedItem is not null, ex => ReportFault("Toggle Italic", ex));
+        SetPrimaryTextColorCommand = new AsyncRelayCommand<string>(SetPrimaryTextColorAsync, _ => PrimarySelectedItem is not null, ex => ReportFault("Set Text Color", ex));
+        SetPrimaryBackgroundColorCommand = new AsyncRelayCommand<string>(SetPrimaryBackgroundColorAsync, _ => PrimarySelectedItem is not null, ex => ReportFault("Set Background Color", ex));
         StartConnectFromPrimaryCommand = new RelayCommand(StartConnectFromPrimary, () => PrimarySelectedItem is not null, ex => ReportFault("Start Link", ex));
         TogglePrimaryDirectionCommand = new RelayCommand(() => PrimarySelectedItem?.ToggleDirection(), () => PrimarySelectedItem is not null, ex => ReportFault("Toggle RTL/LTR", ex));
         TogglePrimaryMinimalCommand = new AsyncRelayCommand(TogglePrimaryMinimalAsync, () => PrimarySelectedItem?.IsTextCard ?? false, ex => ReportFault("Toggle Minimal Card", ex));
@@ -137,12 +145,20 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
 
     public ICommand PreviewPrimaryCommand { get; }
     public ICommand EditPrimaryCommand { get; }
+    public ICommand RenamePrimaryCommand { get; }
     public ICommand OpenPrimaryExternalCommand { get; }
     public ICommand RevealPrimaryCommand { get; }
     public ICommand EmbedPrimaryCommand { get; }
     public ICommand BringPrimaryToFrontCommand { get; }
     public ICommand SendPrimaryToBackCommand { get; }
     public ICommand SetAccentColorCommand { get; }
+    public ICommand SetPrimaryAlignmentCommand { get; }
+    public ICommand SetPrimaryFontFamilyCommand { get; }
+    public ICommand SetPrimaryFontSizeCommand { get; }
+    public ICommand TogglePrimaryBoldCommand { get; }
+    public ICommand TogglePrimaryItalicCommand { get; }
+    public ICommand SetPrimaryTextColorCommand { get; }
+    public ICommand SetPrimaryBackgroundColorCommand { get; }
     public ICommand StartConnectFromPrimaryCommand { get; }
     public ICommand TogglePrimaryDirectionCommand { get; }
     public ICommand TogglePrimaryMinimalCommand { get; }
@@ -570,7 +586,10 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         double x,
         double y,
         bool enterEditMode = true,
-        bool isMinimal = false)
+        bool isMinimal = false,
+        string? initialText = null,
+        string? title = null,
+        string? fontFamily = null)
     {
         if (ActiveBoard is null)
         {
@@ -579,19 +598,48 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
 
         double snappedX = SnapCoordinate(x);
         double snappedY = SnapCoordinate(y);
+        ItemTextAlignment defaultAlign = _settings.Current.DefaultRtlText
+            ? ItemTextAlignment.Right
+            : ItemTextAlignment.Left;
+        string resolvedTitle = !string.IsNullOrWhiteSpace(title)
+            ? title
+            : isMinimal ? "Quick Text" : "Note";
+
         CanvasItem item = await _capture.CreateTextNoteAsync(
             ActiveBoard.Id,
             snappedX,
             snappedY,
-            text: string.Empty,
-            title: isMinimal ? "Quick Text" : "Note",
+            text: initialText ?? string.Empty,
+            title: resolvedTitle,
             zIndex: GetNextZIndex(),
-            isMinimal: isMinimal);
+            isMinimal: isMinimal,
+            textAlignment: defaultAlign,
+            fontFamily: fontFamily);
 
         CanvasItemViewModel vm = AddItemViewModel(item);
         vm.Direction = _settings.Current.DefaultRtlText ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         SelectItem(vm, additive: false);
         vm.IsEditing = enterEditMode;
+        return vm;
+    }
+
+    public async Task<CanvasItemViewModel?> CreateLinkAtAsync(double x, double y, string url, string? title = null)
+    {
+        if (ActiveBoard is null || string.IsNullOrWhiteSpace(url))
+        {
+            return null;
+        }
+
+        CanvasItem item = await _capture.CreateLinkAsync(
+            ActiveBoard.Id,
+            url,
+            SnapCoordinate(x),
+            SnapCoordinate(y),
+            zIndex: GetNextZIndex(),
+            title: title);
+
+        CanvasItemViewModel vm = AddItemViewModel(item);
+        SelectItem(vm, additive: false);
         return vm;
     }
 
@@ -859,6 +907,109 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         }
     }
 
+    private void StartRenamingPrimary()
+    {
+        if (PrimarySelectedItem is null)
+        {
+            return;
+        }
+
+        if (PrimarySelectedItem.IsMinimal)
+        {
+            PrimarySelectedItem.Model.SetMinimal(false, _clock.UtcNow);
+            PrimarySelectedItem.RefreshFromModel();
+            _ = _selectionService.SaveMovedItemsAsync([PrimarySelectedItem.Model]);
+        }
+
+        PrimarySelectedItem.IsRenamingTitle = true;
+    }
+
+    private async Task ApplyToSelectedItemsAsync(Action<CanvasItem, DateTimeOffset> mutate)
+    {
+        IReadOnlyList<CanvasItemViewModel> targets = GetSelectedItems();
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        DateTimeOffset now = _clock.UtcNow;
+        List<CanvasItem> models = [];
+        foreach (CanvasItemViewModel vm in targets)
+        {
+            mutate(vm.Model, now);
+            vm.RefreshFromModel();
+            models.Add(vm.Model);
+        }
+
+        await _selectionService.SaveMovedItemsAsync(models);
+    }
+
+    private Task SetPrimaryAlignmentAsync(string? alignmentName)
+    {
+        if (string.IsNullOrWhiteSpace(alignmentName) ||
+            !Enum.TryParse<ItemTextAlignment>(alignmentName, ignoreCase: true, out ItemTextAlignment parsed))
+        {
+            return Task.CompletedTask;
+        }
+
+        return ApplyToSelectedItemsAsync((model, now) => model.SetTextAlignment(parsed, now));
+    }
+
+    private Task SetPrimaryFontFamilyAsync(string? fontFamily)
+    {
+        if (string.Equals(fontFamily, "Cycle", StringComparison.OrdinalIgnoreCase))
+        {
+            string[] fonts = ["Default", "Segoe UI", "Tahoma", "Georgia", "Consolas", "Arial"];
+            string current = PrimarySelectedItem?.FontFamilyName ?? "Default";
+            int idx = Array.FindIndex(fonts, f => string.Equals(f, current, StringComparison.OrdinalIgnoreCase));
+            string next = fonts[(idx + 1) % fonts.Length];
+            return ApplyToSelectedItemsAsync((model, now) => model.SetFontFamily(next, now));
+        }
+
+        return ApplyToSelectedItemsAsync((model, now) => model.SetFontFamily(fontFamily, now));
+    }
+
+    private Task SetPrimaryFontSizeAsync(string? sizeSpec)
+    {
+        double? parsedSize = null;
+        if (string.Equals(sizeSpec, "Inc", StringComparison.OrdinalIgnoreCase))
+        {
+            double current = PrimarySelectedItem?.BodyFontSize ?? 13.0;
+            parsedSize = Math.Min(48.0, current + 2.0);
+        }
+        else if (string.Equals(sizeSpec, "Dec", StringComparison.OrdinalIgnoreCase))
+        {
+            double current = PrimarySelectedItem?.BodyFontSize ?? 13.0;
+            parsedSize = Math.Max(9.0, current - 2.0);
+        }
+        else if (!string.IsNullOrWhiteSpace(sizeSpec) &&
+            !string.Equals(sizeSpec, "Auto", StringComparison.OrdinalIgnoreCase) &&
+            double.TryParse(sizeSpec, out double size))
+        {
+            parsedSize = size;
+        }
+
+        return ApplyToSelectedItemsAsync((model, now) => model.SetFontSize(parsedSize, now));
+    }
+
+    private Task TogglePrimaryBoldAsync()
+    {
+        bool next = !(PrimarySelectedItem?.IsBold ?? false);
+        return ApplyToSelectedItemsAsync((model, now) => model.SetBold(next, now));
+    }
+
+    private Task TogglePrimaryItalicAsync()
+    {
+        bool next = !(PrimarySelectedItem?.IsItalic ?? false);
+        return ApplyToSelectedItemsAsync((model, now) => model.SetItalic(next, now));
+    }
+
+    private Task SetPrimaryTextColorAsync(string? hexColor) =>
+        ApplyToSelectedItemsAsync((model, now) => model.SetTextColor(hexColor, now));
+
+    private Task SetPrimaryBackgroundColorAsync(string? hexColor) =>
+        ApplyToSelectedItemsAsync((model, now) => model.SetBackgroundColor(hexColor, now));
+
     private void OpenPrimaryExternal()
     {
         CanvasItemViewModel? item = PrimarySelectedItem;
@@ -938,22 +1089,8 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         PrimarySelectedItem.ZIndex = PrimarySelectedItem.Model.ZIndex;
     }
 
-    private async Task SetAccentColorAsync(string? hexColor)
-    {
-        IReadOnlyList<CanvasItemViewModel> targets = GetSelectedItems();
-        if (targets.Count == 0)
-        {
-            return;
-        }
-
-        string? normalized = string.IsNullOrWhiteSpace(hexColor) ? null : hexColor;
-        foreach (CanvasItemViewModel item in targets)
-        {
-            await _capture.SetAccentColorAsync(item.Id, normalized);
-            item.AccentColor = normalized;
-            item.Model.SetAccentColor(normalized, _clock.UtcNow);
-        }
-    }
+    private Task SetAccentColorAsync(string? hexColor) =>
+        ApplyToSelectedItemsAsync((model, now) => model.SetAccentColor(hexColor, now));
 
     private async Task DeleteSelectedAsync()
     {
@@ -1294,14 +1431,23 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
     {
         ((RelayCommand)PreviewPrimaryCommand).NotifyCanExecuteChanged();
         ((RelayCommand)EditPrimaryCommand).NotifyCanExecuteChanged();
+        ((RelayCommand)RenamePrimaryCommand).NotifyCanExecuteChanged();
         ((RelayCommand)OpenPrimaryExternalCommand).NotifyCanExecuteChanged();
         ((RelayCommand)RevealPrimaryCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)EmbedPrimaryCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)BringPrimaryToFrontCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)SendPrimaryToBackCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)SetAccentColorCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand<string>)SetPrimaryAlignmentCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand<string>)SetPrimaryFontFamilyCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand<string>)SetPrimaryFontSizeCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)TogglePrimaryBoldCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)TogglePrimaryItalicCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand<string>)SetPrimaryTextColorCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand<string>)SetPrimaryBackgroundColorCommand).NotifyCanExecuteChanged();
         ((RelayCommand)StartConnectFromPrimaryCommand).NotifyCanExecuteChanged();
         ((RelayCommand)TogglePrimaryDirectionCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)TogglePrimaryMinimalCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)TranscribePrimaryAudioCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)OcrPrimaryItemCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)SummarizePrimaryTextCommand).NotifyCanExecuteChanged();

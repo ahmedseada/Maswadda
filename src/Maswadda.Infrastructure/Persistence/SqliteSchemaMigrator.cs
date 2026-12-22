@@ -62,6 +62,16 @@ public sealed class SqliteSchemaMigrator
         {
             await ApplyMigrationV3Async(connection, ct);
         }
+
+        if (!appliedVersions.Contains(4))
+        {
+            await ApplyMigrationV4Async(connection, ct);
+        }
+
+        if (!appliedVersions.Contains(5))
+        {
+            await ApplyMigrationV5Async(connection, ct);
+        }
     }
 
     /// <summary>
@@ -168,6 +178,13 @@ public sealed class SqliteSchemaMigrator
                 z_index INTEGER NOT NULL,
                 accent_color TEXT NULL,
                 is_minimal INTEGER NOT NULL DEFAULT 0,
+                text_alignment INTEGER NOT NULL DEFAULT 0,
+                font_family TEXT NULL,
+                font_size REAL NULL,
+                is_bold INTEGER NOT NULL DEFAULT 0,
+                is_italic INTEGER NOT NULL DEFAULT 0,
+                text_color TEXT NULL,
+                background_color TEXT NULL,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
@@ -252,29 +269,67 @@ public sealed class SqliteSchemaMigrator
         _logger.LogInformation("Applied SQLite schema migration v2 at {DatabasePath}", _options.DatabasePath);
     }
 
-    private async Task ApplyMigrationV3Async(SqliteConnection connection, CancellationToken ct)
+    private async Task ApplyMigrationV3Async(SqliteConnection connection, CancellationToken ct) =>
+        await ApplyColumnMigrationAsync(
+            connection,
+            version: 3,
+            description: "Add is_minimal flag to canvas_items",
+            columns: [("is_minimal", "INTEGER NOT NULL DEFAULT 0")],
+            ct);
+
+    private async Task ApplyMigrationV4Async(SqliteConnection connection, CancellationToken ct) =>
+        await ApplyColumnMigrationAsync(
+            connection,
+            version: 4,
+            description: "Add text_alignment column to canvas_items",
+            columns: [("text_alignment", "INTEGER NOT NULL DEFAULT 0")],
+            ct);
+
+    private async Task ApplyMigrationV5Async(SqliteConnection connection, CancellationToken ct) =>
+        await ApplyColumnMigrationAsync(
+            connection,
+            version: 5,
+            description: "Add font styling and color customization columns to canvas_items",
+            columns:
+            [
+                ("font_family", "TEXT NULL"),
+                ("font_size", "REAL NULL"),
+                ("is_bold", "INTEGER NOT NULL DEFAULT 0"),
+                ("is_italic", "INTEGER NOT NULL DEFAULT 0"),
+                ("text_color", "TEXT NULL"),
+                ("background_color", "TEXT NULL")
+            ],
+            ct);
+
+    private async Task ApplyColumnMigrationAsync(
+        SqliteConnection connection,
+        int version,
+        string description,
+        IReadOnlyList<(string ColumnName, string ColumnDefinition)> columns,
+        CancellationToken ct)
     {
-        bool hasColumn = false;
+        HashSet<string> existingColumns = new(StringComparer.OrdinalIgnoreCase);
         await using (SqliteCommand checkCmd = connection.CreateCommand())
         {
             checkCmd.CommandText = "PRAGMA table_info(canvas_items);";
             await using SqliteDataReader reader = await checkCmd.ExecuteReaderAsync(ct);
             while (await reader.ReadAsync(ct))
             {
-                if (string.Equals(reader.GetString(1), "is_minimal", StringComparison.OrdinalIgnoreCase))
-                {
-                    hasColumn = true;
-                    break;
-                }
+                existingColumns.Add(reader.GetString(1));
             }
         }
 
         await using SqliteTransaction tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
-        if (!hasColumn)
+        foreach ((string columnName, string columnDef) in columns)
         {
+            if (existingColumns.Contains(columnName))
+            {
+                continue;
+            }
+
             await using SqliteCommand alterCmd = connection.CreateCommand();
             alterCmd.Transaction = tx;
-            alterCmd.CommandText = "ALTER TABLE canvas_items ADD COLUMN is_minimal INTEGER NOT NULL DEFAULT 0;";
+            alterCmd.CommandText = $"ALTER TABLE canvas_items ADD COLUMN {columnName} {columnDef};";
             await alterCmd.ExecuteNonQueryAsync(ct);
         }
 
@@ -283,13 +338,15 @@ public sealed class SqliteSchemaMigrator
             migCmd.Transaction = tx;
             migCmd.CommandText = """
                 INSERT INTO schema_migrations (version, applied_at, description)
-                VALUES (3, @appliedAt, 'Add is_minimal flag to canvas_items');
+                VALUES (@version, @appliedAt, @description);
                 """;
+            migCmd.Parameters.AddWithValue("@version", version);
             migCmd.Parameters.AddWithValue("@appliedAt", SqlitePersistenceHelpers.FormatTimestamp(DateTimeOffset.UtcNow));
+            migCmd.Parameters.AddWithValue("@description", description);
             await migCmd.ExecuteNonQueryAsync(ct);
         }
 
         await tx.CommitAsync(ct);
-        _logger.LogInformation("Applied SQLite schema migration v3 at {DatabasePath}", _options.DatabasePath);
+        _logger.LogInformation("Applied SQLite schema migration v{Version} at {DatabasePath}", version, _options.DatabasePath);
     }
 }

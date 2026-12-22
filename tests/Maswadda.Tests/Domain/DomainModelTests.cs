@@ -226,4 +226,42 @@ public sealed class DomainModelTests
         trimmedLabel.UpdateLabel("  supports  ");
         Assert.Equal("supports", trimmedLabel.Label);
     }
+
+    [Fact]
+    public void CanvasItem_TypographyAndColorNormalization_EnforcesBounds()
+    {
+        Guid boardId = Guid.NewGuid();
+        CanvasItem item = CanvasItem.Create(
+            boardId,
+            CanvasItemType.Text,
+            "Styled Note",
+            CanvasRect.Create(0, 0, 260, 140),
+            StorageMode.Inline,
+            BaseTime,
+            fontFamily: "Default",
+            fontSize: 120.0,
+            isBold: true,
+            isItalic: true,
+            textColor: " #F8FAFC ",
+            backgroundColor: "  ");
+
+        Assert.Null(item.FontFamily);
+        Assert.Equal(72.0, item.FontSize);
+        Assert.True(item.IsBold);
+        Assert.True(item.IsItalic);
+        Assert.Equal("#F8FAFC", item.TextColor);
+        Assert.Null(item.BackgroundColor);
+
+        DateTimeOffset later = BaseTime.AddMinutes(5);
+        item.SetFontFamily(" Consolas ", later);
+        item.SetFontSize(4.0, later);
+        item.SetTextAlignment(ItemTextAlignment.Right, later);
+        item.SetBackgroundColor("#1E293B", later);
+
+        Assert.Equal("Consolas", item.FontFamily);
+        Assert.Equal(8.0, item.FontSize);
+        Assert.Equal(ItemTextAlignment.Right, item.TextAlignment);
+        Assert.Equal("#1E293B", item.BackgroundColor);
+        Assert.Equal(later, item.UpdatedAt);
+    }
 }

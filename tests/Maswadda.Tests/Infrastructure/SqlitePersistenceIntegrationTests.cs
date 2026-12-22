@@ -349,6 +349,45 @@ public sealed class SqlitePersistenceIntegrationTests : IDisposable
         Assert.Contains("Logged Board", combinedLogContent, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task CanvasItem_AlignmentTypographyAndColors_RoundTripInSqlite()
+    {
+        await using ServiceProvider sp = await BuildInitializedProviderAsync();
+        BoardWorkspaceService workspace = sp.GetRequiredService<BoardWorkspaceService>();
+        ICanvasItemRepository itemRepo = sp.GetRequiredService<ICanvasItemRepository>();
+
+        Board board = await workspace.CreateBoardAsync("Typography Board");
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+
+        CanvasItem styled = CanvasItem.Create(
+            board.Id,
+            CanvasItemType.Audio,
+            "Custom Audio Card",
+            CanvasRect.Create(20, 40, 320, 148),
+            StorageMode.VaultManaged,
+            now,
+            textContent: "Transcript notes",
+            textAlignment: ItemTextAlignment.Center,
+            fontFamily: "Georgia",
+            fontSize: 18.0,
+            isBold: true,
+            isItalic: true,
+            textColor: "#F8FAFC",
+            backgroundColor: "#312E81");
+
+        await itemRepo.SaveAsync(styled);
+
+        CanvasItem? loaded = await itemRepo.GetByIdAsync(styled.Id);
+        Assert.NotNull(loaded);
+        Assert.Equal(ItemTextAlignment.Center, loaded.TextAlignment);
+        Assert.Equal("Georgia", loaded.FontFamily);
+        Assert.Equal(18.0, loaded.FontSize);
+        Assert.True(loaded.IsBold);
+        Assert.True(loaded.IsItalic);
+        Assert.Equal("#F8FAFC", loaded.TextColor);
+        Assert.Equal("#312E81", loaded.BackgroundColor);
+    }
+
     private async Task<ServiceProvider> BuildInitializedProviderAsync()
     {
         ServiceCollection services = new();

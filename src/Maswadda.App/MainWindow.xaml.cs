@@ -323,6 +323,11 @@ public partial class MainWindow : Window
                 _viewModel.Board.SelectAllCommand.Execute(null);
                 e.Handled = true;
             }
+            else if (e.Key == Key.F2)
+            {
+                _viewModel.Board.RenamePrimaryCommand.Execute(null);
+                e.Handled = true;
+            }
             else if (e.Key == Key.Delete)
             {
                 _viewModel.Board.DeleteSelectedCommand.Execute(null);

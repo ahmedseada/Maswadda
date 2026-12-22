@@ -1,8 +1,11 @@
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Maswadda.App.Services;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
@@ -10,13 +13,33 @@ using Microsoft.Extensions.Logging;
 
 namespace Maswadda.App.ViewModels;
 
+/// <summary>Single bar in an audio card's waveform spectrum visualization.</summary>
+public sealed class SpectrumBarViewModel : ObservableObject
+{
+    private bool _isActive;
+
+    public SpectrumBarViewModel(double height)
+    {
+        Height = height;
+    }
+
+    public double Height { get; }
+
+    public bool IsActive
+    {
+        get => _isActive;
+        set => SetProperty(ref _isActive, value);
+    }
+}
+
 /// <summary>
-/// ViewModel wrapping a <see cref="CanvasItem"/> with live spatial bounds, off-UI-thread thumbnail loading,
-/// RTL/LTR switching, contextual capabilities, and crash-safe inline audio playback.
+/// ViewModel wrapping a <see cref="CanvasItem"/> with live spatial bounds, off-UI-thread image/video poster loading,
+/// PCM audio spectrum visualization, RTL/LTR, alignment, typography &amp; color customization, inline title renaming, and inline audio playback.
 /// </summary>
 public sealed class CanvasItemViewModel : ObservableObject, IDisposable
 {
     private const int ThumbnailDecodeWidth = 480;
+    private static readonly FontFamily DefaultAppFontFamily = new("Segoe UI Variable, Segoe UI, Tahoma, Arial");
 
     private readonly IVaultStorageService _vault;
     private readonly IUiDeliveryBus _deliveryBus;
@@ -34,13 +57,23 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
     private string? _accentColor;
     private bool _isSelected;
     private bool _isEditing;
+    private bool _isRenamingTitle;
     private FlowDirection _direction;
+    private System.Windows.TextAlignment _textAlign;
+    private string? _fontFamilyName;
+    private double? _fontSize;
+    private bool _isBold;
+    private bool _isItalic;
+    private string? _textColor;
+    private string? _backgroundColor;
     private ImageSource? _thumbnailSource;
     private string? _imageLoadError;
     private bool _isThumbnailLoading;
     private bool _isPlayingAudio;
     private MediaPlayer? _audioPlayer;
+    private DispatcherTimer? _audioProgressTimer;
     private CancellationTokenSource? _thumbnailCts;
+    private CancellationTokenSource? _spectrumCts;
     private int _disposed;
 
     public CanvasItemViewModel(
@@ -65,15 +98,24 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
         _textContent = model.TextContent;
         _accentColor = model.AccentColor;
         _direction = DetectPreferredFlowDirection(model.Title, model.TextContent);
+        SyncTypographyFromModel(model);
 
         ToggleDirectionCommand = new RelayCommand(ToggleDirection, onError: ex => _notifications.ReportCrash("Toggle Direction", ex));
         TogglePlayAudioCommand = new RelayCommand(TogglePlayAudio, () => CanPlayAudio, ex => _notifications.ReportCrash("Audio Playback", ex));
 
-        if (model.ItemType == CanvasItemType.Image)
+        if (model.ItemType is CanvasItemType.Image or CanvasItemType.Video)
         {
             StartAsyncThumbnailDecode();
         }
+
+        if (model.ItemType == CanvasItemType.Audio)
+        {
+            SeedPlaceholderSpectrum();
+            StartAsyncSpectrumLoad();
+        }
     }
+
+    public ObservableCollection<SpectrumBarViewModel> SpectrumBars { get; } = [];
 
     public CanvasItem Model => _model;
     public Guid Id => _model.Id;
@@ -150,6 +192,144 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
         set => SetProperty(ref _isEditing, value);
     }
 
+    public bool IsRenamingTitle
+    {
+        get => _isRenamingTitle;
+        set => SetProperty(ref _isRenamingTitle, value);
+    }
+
+    public System.Windows.TextAlignment TextAlign
+    {
+        get => _textAlign;
+        set
+        {
+            if (SetProperty(ref _textAlign, value))
+            {
+                OnPropertyChanged(nameof(IsAlignLeft));
+                OnPropertyChanged(nameof(IsAlignCenter));
+                OnPropertyChanged(nameof(IsAlignRight));
+                OnPropertyChanged(nameof(IsAlignJustify));
+            }
+        }
+    }
+
+    public bool IsAlignLeft => TextAlign == System.Windows.TextAlignment.Left;
+    public bool IsAlignCenter => TextAlign == System.Windows.TextAlignment.Center;
+    public bool IsAlignRight => TextAlign == System.Windows.TextAlignment.Right;
+    public bool IsAlignJustify => TextAlign == System.Windows.TextAlignment.Justify;
+
+    public string? FontFamilyName
+    {
+        get => _fontFamilyName;
+        set
+        {
+            if (SetProperty(ref _fontFamilyName, value))
+            {
+                OnPropertyChanged(nameof(EffectiveFontFamily));
+                OnPropertyChanged(nameof(FontFamilyLabel));
+            }
+        }
+    }
+
+    public FontFamily EffectiveFontFamily
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(_fontFamilyName))
+            {
+                return DefaultAppFontFamily;
+            }
+
+            try
+            {
+                return new FontFamily(_fontFamilyName);
+            }
+            catch
+            {
+                return DefaultAppFontFamily;
+            }
+        }
+    }
+
+    public string FontFamilyLabel => string.IsNullOrWhiteSpace(_fontFamilyName) ? "Default Font" : _fontFamilyName;
+
+    public double? FontSize
+    {
+        get => _fontSize;
+        set
+        {
+            if (SetProperty(ref _fontSize, value))
+            {
+                OnPropertyChanged(nameof(BodyFontSize));
+                OnPropertyChanged(nameof(CaptionFontSize));
+                OnPropertyChanged(nameof(FontSizeLabel));
+            }
+        }
+    }
+
+    public double BodyFontSize => _fontSize ?? 13.0;
+    public double CaptionFontSize => _fontSize.HasValue ? Math.Max(10.0, _fontSize.Value - 1.5) : 11.5;
+    public string FontSizeLabel => _fontSize.HasValue ? $"{Math.Round(_fontSize.Value):0} pt" : "Auto";
+
+    public bool IsBold
+    {
+        get => _isBold;
+        set
+        {
+            if (SetProperty(ref _isBold, value))
+            {
+                OnPropertyChanged(nameof(EffectiveFontWeight));
+            }
+        }
+    }
+
+    public FontWeight EffectiveFontWeight => _isBold ? FontWeights.Bold : FontWeights.Normal;
+
+    public bool IsItalic
+    {
+        get => _isItalic;
+        set
+        {
+            if (SetProperty(ref _isItalic, value))
+            {
+                OnPropertyChanged(nameof(EffectiveFontStyle));
+            }
+        }
+    }
+
+    public FontStyle EffectiveFontStyle => _isItalic ? FontStyles.Italic : FontStyles.Normal;
+
+    public string? TextColor
+    {
+        get => _textColor;
+        set
+        {
+            if (SetProperty(ref _textColor, value))
+            {
+                OnPropertyChanged(nameof(HasCustomTextColor));
+            }
+        }
+    }
+
+    public bool HasCustomTextColor => !string.IsNullOrWhiteSpace(_textColor);
+
+    public string? BackgroundColor
+    {
+        get => _backgroundColor;
+        set
+        {
+            if (SetProperty(ref _backgroundColor, value))
+            {
+                OnPropertyChanged(nameof(HasCustomBackground));
+            }
+        }
+    }
+
+    public bool HasCustomBackground => !string.IsNullOrWhiteSpace(_backgroundColor);
+
+    public bool HasVideoPoster => IsVideoCard && ThumbnailSource is not null;
+    public bool IsVideoWithoutPoster => IsVideoCard && ThumbnailSource is null;
+
     public FlowDirection Direction
     {
         get => _direction;
@@ -169,7 +349,14 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
     public ImageSource? ThumbnailSource
     {
         get => _thumbnailSource;
-        private set => SetProperty(ref _thumbnailSource, value);
+        private set
+        {
+            if (SetProperty(ref _thumbnailSource, value))
+            {
+                OnPropertyChanged(nameof(HasVideoPoster));
+                OnPropertyChanged(nameof(IsVideoWithoutPoster));
+            }
+        }
     }
 
     public string? ImageLoadError
@@ -329,7 +516,10 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
         Title = updated.Title;
         TextContent = updated.TextContent;
         AccentColor = updated.AccentColor;
+        SyncTypographyFromModel(updated);
 
+        OnPropertyChanged(nameof(IsMinimal));
+        OnPropertyChanged(nameof(ShowStandardHeader));
         OnPropertyChanged(nameof(StorageMode));
         OnPropertyChanged(nameof(IsExternalLinked));
         OnPropertyChanged(nameof(IsVaultManaged));
@@ -341,7 +531,7 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CanEmbedToVault));
         ((RelayCommand)TogglePlayAudioCommand).NotifyCanExecuteChanged();
 
-        if (ItemType == CanvasItemType.Image && ThumbnailSource is null && ImageLoadError is null)
+        if (ItemType is CanvasItemType.Image or CanvasItemType.Video && ThumbnailSource is null && ImageLoadError is null)
         {
             StartAsyncThumbnailDecode();
         }
@@ -357,11 +547,23 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
         Title = _model.Title;
         TextContent = _model.TextContent;
         AccentColor = _model.AccentColor;
+        SyncTypographyFromModel(_model);
         OnPropertyChanged(nameof(IsMinimal));
         OnPropertyChanged(nameof(ShowStandardHeader));
         OnPropertyChanged(nameof(IsExternalLinked));
         OnPropertyChanged(nameof(CanEmbedToVault));
         OnPropertyChanged(nameof(HasFileOnDisk));
+    }
+
+    private void SyncTypographyFromModel(CanvasItem source)
+    {
+        TextAlign = MapTextAlignment(source.TextAlignment);
+        FontFamilyName = source.FontFamily;
+        FontSize = source.FontSize;
+        IsBold = source.IsBold;
+        IsItalic = source.IsItalic;
+        TextColor = source.TextColor;
+        BackgroundColor = source.BackgroundColor;
     }
 
     public void ToggleDirection() =>
@@ -373,6 +575,10 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
     {
         try
         {
+            _audioProgressTimer?.Stop();
+            _audioProgressTimer = null;
+            ResetSpectrumActivity();
+
             if (_audioPlayer is not null)
             {
                 _audioPlayer.Stop();
@@ -422,6 +628,13 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
             player.Play();
             _audioPlayer = player;
             IsPlayingAudio = true;
+
+            _audioProgressTimer = new DispatcherTimer(DispatcherPriority.Render)
+            {
+                Interval = TimeSpan.FromMilliseconds(80)
+            };
+            _audioProgressTimer.Tick += (_, _) => UpdateSpectrumProgress();
+            _audioProgressTimer.Start();
         }
         catch (Exception ex)
         {
@@ -434,6 +647,90 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
                 NotificationCategory.System,
                 ex.Message);
         }
+    }
+
+    private void UpdateSpectrumProgress()
+    {
+        if (_audioPlayer is null || SpectrumBars.Count == 0)
+        {
+            return;
+        }
+
+        double totalMs = _audioPlayer.NaturalDuration.HasTimeSpan
+            ? _audioPlayer.NaturalDuration.TimeSpan.TotalMilliseconds
+            : (_model.DurationMs ?? 0);
+        if (totalMs <= 0)
+        {
+            return;
+        }
+
+        double ratio = Math.Clamp(_audioPlayer.Position.TotalMilliseconds / totalMs, 0.0, 1.0);
+        int activeLimit = (int)Math.Round(ratio * SpectrumBars.Count);
+        for (int i = 0; i < SpectrumBars.Count; i++)
+        {
+            SpectrumBars[i].IsActive = i < activeLimit;
+        }
+    }
+
+    private void ResetSpectrumActivity()
+    {
+        foreach (SpectrumBarViewModel bar in SpectrumBars)
+        {
+            bar.IsActive = false;
+        }
+    }
+
+    private void SeedPlaceholderSpectrum()
+    {
+        SpectrumBars.Clear();
+        foreach (double height in AudioSpectrumBuilder.BuildSpectrum(null, AudioSpectrumBuilder.DefaultBarCount))
+        {
+            SpectrumBars.Add(new SpectrumBarViewModel(height));
+        }
+    }
+
+    private void StartAsyncSpectrumLoad()
+    {
+        string? path = ResolvedFilePath;
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        _spectrumCts?.Cancel();
+        _spectrumCts?.Dispose();
+        _spectrumCts = new CancellationTokenSource();
+        CancellationToken ct = _spectrumCts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            IReadOnlyList<double> bars = AudioSpectrumBuilder.BuildSpectrum(path, AudioSpectrumBuilder.DefaultBarCount);
+            if (ct.IsCancellationRequested || Volatile.Read(ref _disposed) != 0)
+            {
+                return;
+            }
+
+            try
+            {
+                await _deliveryBus.RunOnUiAsync(() =>
+                {
+                    if (ct.IsCancellationRequested || Volatile.Read(ref _disposed) != 0)
+                    {
+                        return;
+                    }
+
+                    SpectrumBars.Clear();
+                    foreach (double h in bars)
+                    {
+                        SpectrumBars.Add(new SpectrumBarViewModel(h));
+                    }
+                }, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // Ignored when disposed.
+            }
+        }, ct);
     }
 
     private void OnAudioMediaFailed(object? sender, ExceptionEventArgs e)
@@ -475,7 +772,11 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
             {
                 if (!File.Exists(path))
                 {
-                    error = "Image file not found on disk.";
+                    error = ItemType == CanvasItemType.Image ? "Image file not found on disk." : null;
+                }
+                else if (ItemType == CanvasItemType.Video)
+                {
+                    decoded = VideoThumbnailExtractor.TryExtractPoster(path, ThumbnailDecodeWidth, 300);
                 }
                 else
                 {
@@ -493,7 +794,7 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Failed to decode thumbnail off-UI-thread for {Path}.", path);
-                error = "Could not decode image preview.";
+                error = ItemType == CanvasItemType.Image ? "Could not decode image preview." : null;
             }
 
             if (ct.IsCancellationRequested || Volatile.Read(ref _disposed) != 0)
@@ -521,6 +822,15 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
             }
         }, ct);
     }
+
+    private static System.Windows.TextAlignment MapTextAlignment(ItemTextAlignment alignment) =>
+        alignment switch
+        {
+            ItemTextAlignment.Center => System.Windows.TextAlignment.Center,
+            ItemTextAlignment.Right => System.Windows.TextAlignment.Right,
+            ItemTextAlignment.Justify => System.Windows.TextAlignment.Justify,
+            _ => System.Windows.TextAlignment.Left
+        };
 
     private static FlowDirection DetectPreferredFlowDirection(string? title, string? content)
     {
@@ -560,6 +870,9 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
         _thumbnailCts?.Cancel();
         _thumbnailCts?.Dispose();
         _thumbnailCts = null;
+        _spectrumCts?.Cancel();
+        _spectrumCts?.Dispose();
+        _spectrumCts = null;
         StopAudio();
     }
 }

@@ -848,13 +848,13 @@
 
                                 <!-- Left: Capture, Canvas & Selected Card Pill Groups -->
                                 <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <!-- Capture Pill Group -->
+                                    <!-- Capture Pill Group: All Item Types Available Directly -->
                                     <Border Style="{StaticResource ToolbarGroupBorderStyle}">
                                         <StackPanel Orientation="Horizontal">
                                             <Button Command="{Binding NewNoteCommand}"
                                                     Style="{StaticResource PrimaryAccentButtonStyle}"
                                                     Padding="10,5"
-                                                    Margin="0,0,3,0"
+                                                    Margin="0,0,2,0"
                                                     ToolTip="New Text Note (Ctrl+N)">
                                                 <StackPanel Orientation="Horizontal">
                                                     <Path Data="{StaticResource IconNote}"
@@ -862,6 +862,58 @@
                                                           Stroke="White" StrokeThickness="1.5"
                                                           Margin="0,0,6,0"/>
                                                     <TextBlock Text="Note" FontWeight="SemiBold"/>
+                                                </StackPanel>
+                                            </Button>
+
+                                            <Button Command="{Binding NewMinimalNoteCommand}"
+                                                    Style="{StaticResource CustomToolButtonStyle}"
+                                                    ToolTip="New Quick Minimal Text Note (or double-click canvas)"
+                                                    Margin="0,0,2,0">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Data="{StaticResource IconQuickText}"
+                                                          Width="13" Height="13" Stretch="Uniform"
+                                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
+                                                          Margin="0,0,5,0"/>
+                                                    <TextBlock Text="Quick Text"/>
+                                                </StackPanel>
+                                            </Button>
+
+                                            <Button Command="{Binding NewBulletListCommand}"
+                                                    Style="{StaticResource CustomToolButtonStyle}"
+                                                    ToolTip="New Bullet Checklist Card"
+                                                    Margin="0,0,2,0">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Data="{StaticResource IconBulletList}"
+                                                          Width="13" Height="13" Stretch="Uniform"
+                                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
+                                                          Margin="0,0,5,0"/>
+                                                    <TextBlock Text="Bullets"/>
+                                                </StackPanel>
+                                            </Button>
+
+                                            <Button Command="{Binding NewCodeSnippetCommand}"
+                                                    Style="{StaticResource CustomToolButtonStyle}"
+                                                    ToolTip="New Monospace Code Snippet Card"
+                                                    Margin="0,0,2,0">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Data="{StaticResource IconCode}"
+                                                          Width="13" Height="13" Stretch="Uniform"
+                                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
+                                                          Margin="0,0,5,0"/>
+                                                    <TextBlock Text="Code"/>
+                                                </StackPanel>
+                                            </Button>
+
+                                            <Button Command="{Binding NewLinkCommand}"
+                                                    Style="{StaticResource CustomToolButtonStyle}"
+                                                    ToolTip="Pin Web Link Card"
+                                                    Margin="0,0,2,0">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Data="{StaticResource IconGlobe}"
+                                                          Width="13" Height="13" Stretch="Uniform"
+                                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
+                                                          Margin="0,0,5,0"/>
+                                                    <TextBlock Text="Link"/>
                                                 </StackPanel>
                                             </Button>
 

@@ -19,6 +19,43 @@
              DragOver="OnCanvasDragOver"
              Drop="OnCanvasDrop">
 
+    <UserControl.Resources>
+        <Style x:Key="CardPrimaryTextStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="FontFamily" Value="{Binding EffectiveFontFamily}"/>
+            <Setter Property="FontWeight" Value="{Binding EffectiveFontWeight}"/>
+            <Setter Property="FontStyle" Value="{Binding EffectiveFontStyle}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="TextAlignment" Value="{Binding TextAlign}"/>
+            <Setter Property="FlowDirection" Value="{Binding Direction}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding HasCustomTextColor}" Value="True">
+                    <Setter Property="Foreground" Value="{Binding TextColor, Converter={StaticResource HexToBrush}}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="CardSecondaryTextStyle" TargetType="TextBlock" BasedOn="{StaticResource CardPrimaryTextStyle}">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="FontSize" Value="{Binding CaptionFontSize}"/>
+        </Style>
+
+        <Style x:Key="CardCustomEditorStyle" TargetType="TextBox" BasedOn="{StaticResource CardTextEditorStyle}">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="FontFamily" Value="{Binding EffectiveFontFamily}"/>
+            <Setter Property="FontWeight" Value="{Binding EffectiveFontWeight}"/>
+            <Setter Property="FontStyle" Value="{Binding EffectiveFontStyle}"/>
+            <Setter Property="TextAlignment" Value="{Binding TextAlign}"/>
+            <Setter Property="FlowDirection" Value="{Binding Direction}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding HasCustomTextColor}" Value="True">
+                    <Setter Property="Foreground" Value="{Binding TextColor, Converter={StaticResource HexToBrush}}"/>
+                    <Setter Property="CaretBrush" Value="{Binding TextColor, Converter={StaticResource HexToBrush}}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
     <Grid>
         <!-- WhatsApp-style subtle feature icon doodle pattern -->
         <Rectangle IsHitTestVisible="False" Opacity="0.32">
@@ -217,7 +254,6 @@
                                 Width="{Binding Width}"
                                 Height="{Binding Height}"
                                 CornerRadius="10"
-                                Background="{DynamicResource SurfaceBrush}"
                                 UseLayoutRounding="True"
                                 SnapsToDevicePixels="True"
                                 MouseLeftButtonDown="OnCardMouseLeftButtonDown"
@@ -231,6 +267,9 @@
                                               Click="OnContextPreviewClick"/>
                                     <MenuItem Header="Edit Text / Caption"
                                               Click="OnContextEditClick"/>
+                                    <MenuItem Header="Rename Card"
+                                              InputGestureText="F2"
+                                              Click="OnContextRenameClick"/>
                                     <MenuItem Header="Open in Default App"
                                               Click="OnContextOpenExternalClick"/>
                                     <MenuItem Header="Reveal in Explorer"
@@ -247,6 +286,53 @@
                                               Click="OnContextToggleMinimalClick"/>
                                     <MenuItem Header="Toggle Arabic RTL / LTR"
                                               Command="{Binding ToggleDirectionCommand}"/>
+                                    <MenuItem Header="Text Alignment">
+                                        <MenuItem Header="Align Left" Click="OnContextAlignLeftClick"/>
+                                        <MenuItem Header="Align Center" Click="OnContextAlignCenterClick"/>
+                                        <MenuItem Header="Align Right" Click="OnContextAlignRightClick"/>
+                                        <MenuItem Header="Justify" Click="OnContextAlignJustifyClick"/>
+                                    </MenuItem>
+                                    <MenuItem Header="Typography &amp; Style">
+                                        <MenuItem Header="Toggle Bold" IsCheckable="True" IsChecked="{Binding IsBold, Mode=OneWay}" Click="OnContextToggleBoldClick"/>
+                                        <MenuItem Header="Toggle Italic" IsCheckable="True" IsChecked="{Binding IsItalic, Mode=OneWay}" Click="OnContextToggleItalicClick"/>
+                                        <Separator/>
+                                        <MenuItem Header="Font Family">
+                                            <MenuItem Header="Default UI Font" Click="OnContextFontFamilyClick" Tag="Default"/>
+                                            <MenuItem Header="Segoe UI" Click="OnContextFontFamilyClick" Tag="Segoe UI"/>
+                                            <MenuItem Header="Tahoma" Click="OnContextFontFamilyClick" Tag="Tahoma"/>
+                                            <MenuItem Header="Arial" Click="OnContextFontFamilyClick" Tag="Arial"/>
+                                            <MenuItem Header="Georgia" Click="OnContextFontFamilyClick" Tag="Georgia"/>
+                                            <MenuItem Header="Consolas (Code)" Click="OnContextFontFamilyClick" Tag="Consolas"/>
+                                        </MenuItem>
+                                        <MenuItem Header="Font Size">
+                                            <MenuItem Header="Auto" Click="OnContextFontSizeClick" Tag="Auto"/>
+                                            <MenuItem Header="11 pt" Click="OnContextFontSizeClick" Tag="11"/>
+                                            <MenuItem Header="13 pt" Click="OnContextFontSizeClick" Tag="13"/>
+                                            <MenuItem Header="15 pt" Click="OnContextFontSizeClick" Tag="15"/>
+                                            <MenuItem Header="18 pt" Click="OnContextFontSizeClick" Tag="18"/>
+                                            <MenuItem Header="22 pt" Click="OnContextFontSizeClick" Tag="22"/>
+                                            <MenuItem Header="28 pt" Click="OnContextFontSizeClick" Tag="28"/>
+                                        </MenuItem>
+                                    </MenuItem>
+                                    <MenuItem Header="Text Color">
+                                        <MenuItem Header="Theme Default" Click="OnContextTextColorClick" Tag=""/>
+                                        <MenuItem Header="Light Ink (#F8FAFC)" Click="OnContextTextColorClick" Tag="#F8FAFC"/>
+                                        <MenuItem Header="Dark Ink (#1E293B)" Click="OnContextTextColorClick" Tag="#1E293B"/>
+                                        <MenuItem Header="Sky Blue (#60A5FA)" Click="OnContextTextColorClick" Tag="#60A5FA"/>
+                                        <MenuItem Header="Emerald (#34D399)" Click="OnContextTextColorClick" Tag="#34D399"/>
+                                        <MenuItem Header="Amber (#FBBF24)" Click="OnContextTextColorClick" Tag="#FBBF24"/>
+                                        <MenuItem Header="Coral (#F87171)" Click="OnContextTextColorClick" Tag="#F87171"/>
+                                    </MenuItem>
+                                    <MenuItem Header="Card Background">
+                                        <MenuItem Header="Theme Default" Click="OnContextBgColorClick" Tag=""/>
+                                        <MenuItem Header="Warm Sticky (#FEF3C7)" Click="OnContextBgColorClick" Tag="#FEF3C7"/>
+                                        <MenuItem Header="Soft Sky (#DBEAFE)" Click="OnContextBgColorClick" Tag="#DBEAFE"/>
+                                        <MenuItem Header="Soft Mint (#DCFCE7)" Click="OnContextBgColorClick" Tag="#DCFCE7"/>
+                                        <MenuItem Header="Soft Rose (#FCE7F3)" Click="OnContextBgColorClick" Tag="#FCE7F3"/>
+                                        <MenuItem Header="Deep Slate (#1E293B)" Click="OnContextBgColorClick" Tag="#1E293B"/>
+                                        <MenuItem Header="Dracula Panel (#282A36)" Click="OnContextBgColorClick" Tag="#282A36"/>
+                                        <MenuItem Header="Deep Indigo (#312E81)" Click="OnContextBgColorClick" Tag="#312E81"/>
+                                    </MenuItem>
                                     <MenuItem Header="Bring to Front"
                                               Click="OnContextBringToFrontClick"/>
                                     <MenuItem Header="Send to Back"
@@ -277,9 +363,13 @@
                             </Border.ContextMenu>
                             <Border.Style>
                                 <Style TargetType="Border">
+                                    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
                                     <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
                                     <Setter Property="BorderThickness" Value="1.25"/>
                                     <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasCustomBackground}" Value="True">
+                                            <Setter Property="Background" Value="{Binding BackgroundColor, Converter={StaticResource HexToBrush}}"/>
+                                        </DataTrigger>
                                         <DataTrigger Binding="{Binding IsSelected}" Value="True">
                                             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                             <Setter Property="BorderThickness" Value="2.2"/>
@@ -348,25 +438,28 @@
                                                    Foreground="{DynamicResource TextMutedBrush}"/>
                                     </Button>
 
-                                    <!-- Title (read or inline edit) -->
-                                    <Grid VerticalAlignment="Center">
+                                    <!-- Title (read or inline rename) -->
+                                    <Grid VerticalAlignment="Center" MouseLeftButtonDown="OnCardHeaderTitleMouseDown">
                                         <TextBlock Text="{Binding Title}"
-                                                   Visibility="{Binding IsEditing, Converter={StaticResource InverseBoolToVisibility}}"
-                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   Visibility="{Binding IsRenamingTitle, Converter={StaticResource InverseBoolToVisibility}}"
+                                                   Style="{StaticResource CardPrimaryTextStyle}"
                                                    FontWeight="SemiBold"
                                                    FontSize="12.5"
+                                                   TextWrapping="NoWrap"
                                                    TextTrimming="CharacterEllipsis"
-                                                   FlowDirection="{Binding Direction}"/>
+                                                   ToolTip="Double-click or press F2 to rename"/>
                                         <TextBox Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}"
-                                                 Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}"
+                                                 Visibility="{Binding IsRenamingTitle, Converter={StaticResource BoolToVisibility}}"
                                                  Background="{DynamicResource SurfaceSubtleBrush}"
                                                  Foreground="{DynamicResource TextPrimaryBrush}"
+                                                 FontFamily="{Binding EffectiveFontFamily}"
                                                  BorderBrush="{DynamicResource AccentBrush}"
                                                  BorderThickness="1"
                                                  Padding="4,1"
                                                  FontSize="12.5"
                                                  FontWeight="SemiBold"
                                                  FlowDirection="{Binding Direction}"
+                                                 IsVisibleChanged="OnCardTitleEditorVisibleChanged"
                                                  LostFocus="OnCardTitleLostFocus"
                                                  KeyDown="OnCardTitleKeyDown"/>
                                     </Grid>
@@ -378,17 +471,14 @@
                                     <Grid Visibility="{Binding IsTextCard, Converter={StaticResource BoolToVisibility}}">
                                         <TextBlock Text="{Binding TextContent}"
                                                    Visibility="{Binding IsEditing, Converter={StaticResource InverseBoolToVisibility}}"
-                                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                                   FontSize="13"
-                                                   TextWrapping="Wrap"
-                                                   TextTrimming="CharacterEllipsis"
-                                                   FlowDirection="{Binding Direction}"/>
+                                                   Style="{StaticResource CardPrimaryTextStyle}"
+                                                   FontSize="{Binding BodyFontSize}"
+                                                   TextTrimming="CharacterEllipsis"/>
                                         <TextBox x:Name="NoteBodyEditor"
                                                  Text="{Binding TextContent, UpdateSourceTrigger=PropertyChanged}"
                                                  Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}"
-                                                 Style="{StaticResource CardTextEditorStyle}"
-                                                 FontSize="13"
-                                                 FlowDirection="{Binding Direction}"
+                                                 Style="{StaticResource CardCustomEditorStyle}"
+                                                 FontSize="{Binding BodyFontSize}"
                                                  IsVisibleChanged="OnNoteBodyEditorVisibleChanged"
                                                  LostFocus="OnCardTextLostFocus"/>
                                     </Grid>
@@ -430,26 +520,22 @@
                                         <Grid Grid.Row="1" Margin="0,6,0,0">
                                             <TextBlock Text="{Binding TextContent}"
                                                        Visibility="{Binding IsEditing, Converter={StaticResource InverseBoolToVisibility}}"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                                       FontSize="11.5"
-                                                       TextWrapping="Wrap"
+                                                       Style="{StaticResource CardSecondaryTextStyle}"
                                                        MaxHeight="36"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       FlowDirection="{Binding Direction}"/>
+                                                       TextTrimming="CharacterEllipsis"/>
                                             <TextBox Text="{Binding TextContent, UpdateSourceTrigger=PropertyChanged}"
                                                      Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}"
+                                                     Style="{StaticResource CardCustomEditorStyle}"
                                                      Background="{DynamicResource SurfaceSubtleBrush}"
-                                                     Foreground="{DynamicResource TextPrimaryBrush}"
                                                      BorderBrush="{DynamicResource AccentBrush}"
                                                      BorderThickness="1"
                                                      Padding="4,2"
-                                                     FontSize="11.5"
-                                                     FlowDirection="{Binding Direction}"
+                                                     FontSize="{Binding CaptionFontSize}"
                                                      LostFocus="OnCardTextLostFocus"/>
                                         </Grid>
                                     </Grid>
 
-                                    <!-- AUDIO / VOICE NOTE CARD -->
+                                    <!-- AUDIO / VOICE NOTE CARD WITH SPECTRUM -->
                                     <Grid Visibility="{Binding IsAudioCard, Converter={StaticResource BoolToVisibility}}">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto"/>
@@ -459,70 +545,172 @@
                                         <Border Grid.Row="0"
                                                 Background="{DynamicResource SurfaceSubtleBrush}"
                                                 CornerRadius="8"
-                                                Padding="8,6">
-                                            <DockPanel LastChildFill="True">
-                                                <Button DockPanel.Dock="Left"
-                                                        Command="{Binding TogglePlayAudioCommand}"
-                                                        Style="{StaticResource PrimaryAccentButtonStyle}"
-                                                        Padding="10,4"
-                                                        Margin="0,0,8,0">
-                                                    <TextBlock FontSize="11" FontWeight="SemiBold">
-                                                        <TextBlock.Style>
-                                                            <Style TargetType="TextBlock">
-                                                                <Setter Property="Text" Value="▶ Play"/>
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsPlayingAudio}" Value="True">
-                                                                        <Setter Property="Text" Value="■ Stop"/>
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </TextBlock.Style>
-                                                    </TextBlock>
-                                                </Button>
+                                                Padding="9,8">
+                                            <StackPanel>
+                                                <DockPanel LastChildFill="True" Margin="0,0,0,6">
+                                                    <Button DockPanel.Dock="Left"
+                                                            Command="{Binding TogglePlayAudioCommand}"
+                                                            Style="{StaticResource PrimaryAccentButtonStyle}"
+                                                            Padding="10,4"
+                                                            Margin="0,0,8,0">
+                                                        <TextBlock FontSize="11" FontWeight="SemiBold">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Text" Value="▶ Play"/>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsPlayingAudio}" Value="True">
+                                                                            <Setter Property="Text" Value="■ Stop"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                    </Button>
 
-                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding FormattedDuration}"
-                                                               Foreground="{DynamicResource TextPrimaryBrush}"
-                                                               FontWeight="SemiBold"
-                                                               FontSize="11.5"
-                                                               Margin="0,0,6,0"/>
-                                                    <TextBlock Text="{Binding FormattedSize}"
-                                                               Foreground="{DynamicResource TextMutedBrush}"
-                                                               FontSize="10.5"/>
-                                                </StackPanel>
+                                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding FormattedDuration}"
+                                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                   FontWeight="SemiBold"
+                                                                   FontSize="11.5"
+                                                                   Margin="0,0,6,0"/>
+                                                        <TextBlock Text="{Binding FormattedSize}"
+                                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                                   FontSize="10.5"/>
+                                                    </StackPanel>
 
-                                                <TextBlock Text="Voice / Audio"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                                           FontSize="11.5"
-                                                           VerticalAlignment="Center"/>
-                                            </DockPanel>
+                                                    <TextBlock Text="Voice Spectrum"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               FontSize="11"
+                                                               VerticalAlignment="Center"/>
+                                                </DockPanel>
+
+                                                <!-- Live Audio Spectrum Bars -->
+                                                <ItemsControl ItemsSource="{Binding SpectrumBars}"
+                                                              Height="36"
+                                                              HorizontalAlignment="Stretch">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center"/>
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate DataType="{x:Type vm:SpectrumBarViewModel}">
+                                                            <Border Width="4.5"
+                                                                    Height="{Binding Height}"
+                                                                    Margin="1.8,0"
+                                                                    CornerRadius="2.2"
+                                                                    VerticalAlignment="Center">
+                                                                <Border.Style>
+                                                                    <Style TargetType="Border">
+                                                                        <Setter Property="Background" Value="{DynamicResource BorderStrongBrush}"/>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                                                <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Border.Style>
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
                                         </Border>
 
                                         <Grid Grid.Row="1" Margin="0,6,0,0">
                                             <TextBlock Text="{Binding TextContent}"
                                                        Visibility="{Binding IsEditing, Converter={StaticResource InverseBoolToVisibility}}"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                                       FontSize="11.5"
-                                                       TextWrapping="Wrap"
-                                                       FlowDirection="{Binding Direction}"/>
+                                                       Style="{StaticResource CardSecondaryTextStyle}"/>
                                             <TextBox Text="{Binding TextContent, UpdateSourceTrigger=PropertyChanged}"
                                                      Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}"
-                                                     Style="{StaticResource CardTextEditorStyle}"
-                                                     FontSize="11.5"
-                                                     FlowDirection="{Binding Direction}"
+                                                     Style="{StaticResource CardCustomEditorStyle}"
+                                                     FontSize="{Binding CaptionFontSize}"
                                                      LostFocus="OnCardTextLostFocus"/>
                                         </Grid>
                                     </Grid>
 
-                                    <!-- VIDEO / PDF / FILE CARD -->
+                                    <!-- VIDEO CARD WITH FIRST-FRAME POSTER -->
+                                    <Grid Visibility="{Binding IsVideoCard, Converter={StaticResource BoolToVisibility}}">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+
+                                        <Border Grid.Row="0"
+                                                Background="{DynamicResource SurfaceSubtleBrush}"
+                                                CornerRadius="8"
+                                                ClipToBounds="True">
+                                            <Grid>
+                                                <Image Source="{Binding ThumbnailSource}"
+                                                       Stretch="UniformToFill"
+                                                       RenderOptions.BitmapScalingMode="HighQuality"
+                                                       Visibility="{Binding HasVideoPoster, Converter={StaticResource BoolToVisibility}}"/>
+
+                                                <StackPanel HorizontalAlignment="Center"
+                                                            VerticalAlignment="Center"
+                                                            Visibility="{Binding IsVideoWithoutPoster, Converter={StaticResource BoolToVisibility}}">
+                                                    <TextBlock Text="VIDEO"
+                                                               Foreground="{DynamicResource TextMutedBrush}"
+                                                               FontSize="11"
+                                                               FontWeight="Bold"
+                                                               HorizontalAlignment="Center"/>
+                                                </StackPanel>
+
+                                                <!-- Centered Play Badge -->
+                                                <Border Width="38" Height="38"
+                                                        CornerRadius="19"
+                                                        Background="#AA000000"
+                                                        BorderBrush="#CCFFFFFF"
+                                                        BorderThickness="1.2"
+                                                        HorizontalAlignment="Center"
+                                                        VerticalAlignment="Center"
+                                                        IsHitTestVisible="False">
+                                                    <Path Data="M 14,11 L 27,19 L 14,27 Z"
+                                                          Fill="White"
+                                                          Width="16"
+                                                          Height="16"
+                                                          Stretch="Uniform"
+                                                          Margin="2,0,0,0"/>
+                                                </Border>
+
+                                                <!-- Bottom File Strip -->
+                                                <Border VerticalAlignment="Bottom"
+                                                        Background="#99000000"
+                                                        Padding="8,4">
+                                                    <DockPanel LastChildFill="True">
+                                                        <TextBlock DockPanel.Dock="Right"
+                                                                   Text="{Binding FormattedSize}"
+                                                                   Foreground="#E2E8F0"
+                                                                   FontSize="10.5"
+                                                                   Margin="8,0,0,0"/>
+                                                        <TextBlock Text="{Binding OriginalFileName}"
+                                                                   Foreground="White"
+                                                                   FontSize="11"
+                                                                   FontWeight="Medium"
+                                                                   TextTrimming="CharacterEllipsis"/>
+                                                    </DockPanel>
+                                                </Border>
+                                            </Grid>
+                                        </Border>
+
+                                        <Grid Grid.Row="1" Margin="0,6,0,0">
+                                            <TextBlock Text="{Binding TextContent}"
+                                                       Visibility="{Binding IsEditing, Converter={StaticResource InverseBoolToVisibility}}"
+                                                       Style="{StaticResource CardSecondaryTextStyle}"/>
+                                            <TextBox Text="{Binding TextContent, UpdateSourceTrigger=PropertyChanged}"
+                                                     Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}"
+                                                     Style="{StaticResource CardCustomEditorStyle}"
+                                                     FontSize="{Binding CaptionFontSize}"
+                                                     LostFocus="OnCardTextLostFocus"/>
+                                        </Grid>
+                                    </Grid>
+
+                                    <!-- PDF / FILE CARD -->
                                     <Grid>
                                         <Grid.Style>
                                             <Style TargetType="Grid">
                                                 <Setter Property="Visibility" Value="Collapsed"/>
                                                 <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsVideoCard}" Value="True">
-                                                        <Setter Property="Visibility" Value="Visible"/>
-                                                    </DataTrigger>
                                                     <DataTrigger Binding="{Binding IsPdfCard}" Value="True">
                                                         <Setter Property="Visibility" Value="Visible"/>
                                                     </DataTrigger>
@@ -562,15 +750,11 @@
                                         <Grid Grid.Row="1" Margin="0,6,0,0">
                                             <TextBlock Text="{Binding TextContent}"
                                                        Visibility="{Binding IsEditing, Converter={StaticResource InverseBoolToVisibility}}"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                                       FontSize="11.5"
-                                                       TextWrapping="Wrap"
-                                                       FlowDirection="{Binding Direction}"/>
+                                                       Style="{StaticResource CardSecondaryTextStyle}"/>
                                             <TextBox Text="{Binding TextContent, UpdateSourceTrigger=PropertyChanged}"
                                                      Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}"
-                                                     Style="{StaticResource CardTextEditorStyle}"
-                                                     FontSize="11.5"
-                                                     FlowDirection="{Binding Direction}"
+                                                     Style="{StaticResource CardCustomEditorStyle}"
+                                                     FontSize="{Binding CaptionFontSize}"
                                                      LostFocus="OnCardTextLostFocus"/>
                                         </Grid>
                                     </Grid>
@@ -581,11 +765,16 @@
                                             CornerRadius="8"
                                             Padding="10,8">
                                         <TextBlock Text="{Binding TextContent}"
-                                                   Foreground="{DynamicResource AccentBrush}"
+                                                   Style="{StaticResource CardPrimaryTextStyle}"
                                                    TextDecorations="Underline"
-                                                   FontSize="12"
-                                                   TextWrapping="Wrap"
-                                                   TextTrimming="CharacterEllipsis"/>
+                                                   FontSize="{Binding CaptionFontSize}"
+                                                   TextTrimming="CharacterEllipsis">
+                                            <TextBlock.Resources>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource CardPrimaryTextStyle}">
+                                                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                                </Style>
+                                            </TextBlock.Resources>
+                                        </TextBlock>
                                     </Border>
 
                                     <!-- Corner Resize Thumb -->
@@ -628,159 +817,295 @@
                     BorderThickness="1.5"
                     CornerRadius="3"/>
 
-            <!-- Floating Contextual Toolset Bar above PrimarySelectedItem -->
+            <!-- Floating Contextual Toolset Bar above PrimarySelectedItem (2 compact rows) -->
             <Border x:Name="ContextualBar"
                     Visibility="Collapsed"
                     Background="{DynamicResource SurfaceElevatedBrush}"
                     BorderBrush="{DynamicResource BorderStrongBrush}"
                     BorderThickness="1"
                     CornerRadius="10"
-                    Padding="6,4"
+                    Padding="7,5"
                     SizeChanged="OnContextualBarSizeChanged">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="Preview"
-                            Command="{Binding PreviewPrimaryCommand}"
-                            Visibility="{Binding PrimarySelectedItem.CanPreviewInApp, Converter={StaticResource BoolToVisibility}}"
-                            Style="{StaticResource ToolbarButtonStyle}"
-                            Padding="8,4" FontSize="11.5"/>
+                <StackPanel>
+                    <!-- Row 1: Primary Actions & Idrak AI -->
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="Preview"
+                                Command="{Binding PreviewPrimaryCommand}"
+                                Visibility="{Binding PrimarySelectedItem.CanPreviewInApp, Converter={StaticResource BoolToVisibility}}"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Padding="7,3" FontSize="11.5"/>
 
-                    <Button Content="Edit"
-                            Command="{Binding EditPrimaryCommand}"
-                            Style="{StaticResource ToolbarButtonStyle}"
-                            Padding="8,4" FontSize="11.5"/>
+                        <Button Content="Edit"
+                                Command="{Binding EditPrimaryCommand}"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Padding="7,3" FontSize="11.5"/>
 
-                    <Button Content="Open App"
-                            Command="{Binding OpenPrimaryExternalCommand}"
-                            Style="{StaticResource ToolbarButtonStyle}"
-                            Padding="8,4" FontSize="11.5"/>
+                        <Button Content="Rename"
+                                Command="{Binding RenamePrimaryCommand}"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Padding="7,3" FontSize="11.5"
+                                ToolTip="Rename Card (F2)"/>
 
-                    <Button Content="Explorer"
-                            Command="{Binding RevealPrimaryCommand}"
-                            Visibility="{Binding PrimarySelectedItem.HasFileOnDisk, Converter={StaticResource BoolToVisibility}}"
-                            Style="{StaticResource ToolbarButtonStyle}"
-                            Padding="8,4" FontSize="11.5"/>
+                        <Button Content="Open App"
+                                Command="{Binding OpenPrimaryExternalCommand}"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Padding="7,3" FontSize="11.5"/>
 
-                    <Button Content="Embed Vault"
-                            Command="{Binding EmbedPrimaryCommand}"
-                            Visibility="{Binding PrimarySelectedItem.CanEmbedToVault, Converter={StaticResource BoolToVisibility}}"
-                            Style="{StaticResource ToolbarButtonStyle}"
-                            Padding="8,4" FontSize="11.5"
-                            ToolTip="Copy linked file into Maswadda local vault"/>
+                        <Button Content="Explorer"
+                                Command="{Binding RevealPrimaryCommand}"
+                                Visibility="{Binding PrimarySelectedItem.HasFileOnDisk, Converter={StaticResource BoolToVisibility}}"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Padding="7,3" FontSize="11.5"/>
 
-                    <Rectangle Width="1" Height="18" Fill="{DynamicResource BorderSubtleBrush}" Margin="4,0"/>
+                        <Button Content="Embed"
+                                Command="{Binding EmbedPrimaryCommand}"
+                                Visibility="{Binding PrimarySelectedItem.CanEmbedToVault, Converter={StaticResource BoolToVisibility}}"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Padding="7,3" FontSize="11.5"
+                                ToolTip="Copy linked file into Maswadda local vault"/>
 
-                    <Button Content="RTL/LTR"
-                            Command="{Binding TogglePrimaryDirectionCommand}"
-                            Style="{StaticResource ToolbarButtonStyle}"
-                            Padding="7,4" FontSize="11.5"
-                            ToolTip="Toggle Arabic / English direction"/>
+                        <Rectangle Width="1" Height="16" Fill="{DynamicResource BorderSubtleBrush}" Margin="4,0"/>
 
-                    <Button Content="Link"
-                            Command="{Binding StartConnectFromPrimaryCommand}"
-                            Style="{StaticResource ToolbarButtonStyle}"
-                            Padding="7,4" FontSize="11.5"
-                            ToolTip="Connect to another card"/>
+                        <Button Content="Link"
+                                Command="{Binding StartConnectFromPrimaryCommand}"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Padding="7,3" FontSize="11.5"
+                                ToolTip="Connect to another card"/>
 
-                    <Button Content="Front"
-                            Command="{Binding BringPrimaryToFrontCommand}"
-                            Style="{StaticResource ToolbarButtonStyle}"
-                            Padding="7,4" FontSize="11.5"/>
+                        <Button Content="Front"
+                                Command="{Binding BringPrimaryToFrontCommand}"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Padding="6,3" FontSize="11.5"/>
 
-                    <Button Content="Back"
-                            Command="{Binding SendPrimaryToBackCommand}"
-                            Style="{StaticResource ToolbarButtonStyle}"
-                            Padding="7,4" FontSize="11.5"/>
+                        <Button Content="Back"
+                                Command="{Binding SendPrimaryToBackCommand}"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Padding="6,3" FontSize="11.5"/>
 
-                    <Rectangle Width="1" Height="18" Fill="{DynamicResource BorderSubtleBrush}" Margin="4,0"/>
+                        <Rectangle Width="1" Height="16" Fill="{DynamicResource BorderSubtleBrush}" Margin="4,0"/>
 
-                    <!-- Accent swatches -->
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0">
-                        <Button Width="16" Height="16" Margin="2,0" Cursor="Hand" ToolTip="Clear Accent"
+                        <!-- Contextual Idrak AI actions -->
+                        <Button Content="Transcribe"
+                                Command="{Binding TranscribePrimaryAudioCommand}"
+                                Visibility="{Binding PrimarySelectedItem.IsAudioCard, Converter={StaticResource BoolToVisibility}}"
+                                Foreground="{DynamicResource AccentBrush}"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Padding="7,3" FontSize="11.5"/>
+
+                        <Button Content="OCR"
+                                Command="{Binding OcrPrimaryItemCommand}"
+                                Visibility="{Binding PrimarySelectedItem.IsOcrCapableCard, Converter={StaticResource BoolToVisibility}}"
+                                Foreground="{DynamicResource AccentBrush}"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Padding="7,3" FontSize="11.5"/>
+
+                        <StackPanel Orientation="Horizontal"
+                                    Visibility="{Binding PrimarySelectedItem.IsTextCard, Converter={StaticResource BoolToVisibility}}">
+                            <Button Content="AI Bullets"
+                                    Command="{Binding SuggestBulletsForPrimaryCommand}"
+                                    Foreground="{DynamicResource AccentBrush}"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    Padding="6,3" FontSize="11.5"
+                                    ToolTip="Suggest bullet list from note title (Idrak)"/>
+                            <Button Content="Summarize"
+                                    Command="{Binding SummarizePrimaryTextCommand}"
+                                    Foreground="{DynamicResource AccentBrush}"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    Padding="6,3" FontSize="11.5"
+                                    ToolTip="Create linked summary card (Idrak)"/>
+                            <Button Content="FIM"
+                                    Command="{Binding FimCompletePrimaryCommand}"
+                                    Foreground="{DynamicResource AccentBrush}"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    Padding="6,3" FontSize="11.5"
+                                    ToolTip="Fill-in-the-Middle autocomplete (Idrak)"/>
+                        </StackPanel>
+
+                        <Button Content="Delete"
+                                Command="{Binding DeleteSelectedCommand}"
+                                Foreground="{DynamicResource DangerBrush}"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Padding="7,3" FontSize="11.5"/>
+                    </StackPanel>
+
+                    <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="2,4"/>
+
+                    <!-- Row 2: Typography, Alignment, Text Color, and Card Background -->
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="RTL/LTR"
+                                Command="{Binding TogglePrimaryDirectionCommand}"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Padding="6,3" FontSize="11"
+                                ToolTip="Toggle Arabic / English direction"/>
+
+                        <!-- Alignment buttons -->
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0">
+                            <Button Command="{Binding SetPrimaryAlignmentCommand}" CommandParameter="Left"
+                                    Style="{StaticResource CustomToolButtonStyle}" Padding="4,3" ToolTip="Align Left">
+                                <Path Data="{StaticResource IconAlignLeft}" Width="11" Height="11" Stretch="Uniform"
+                                      Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"/>
+                            </Button>
+                            <Button Command="{Binding SetPrimaryAlignmentCommand}" CommandParameter="Center"
+                                    Style="{StaticResource CustomToolButtonStyle}" Padding="4,3" ToolTip="Align Center">
+                                <Path Data="{StaticResource IconAlignCenter}" Width="11" Height="11" Stretch="Uniform"
+                                      Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"/>
+                            </Button>
+                            <Button Command="{Binding SetPrimaryAlignmentCommand}" CommandParameter="Right"
+                                    Style="{StaticResource CustomToolButtonStyle}" Padding="4,3" ToolTip="Align Right">
+                                <Path Data="{StaticResource IconAlignRight}" Width="11" Height="11" Stretch="Uniform"
+                                      Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"/>
+                            </Button>
+                            <Button Command="{Binding SetPrimaryAlignmentCommand}" CommandParameter="Justify"
+                                    Style="{StaticResource CustomToolButtonStyle}" Padding="4,3" ToolTip="Justify">
+                                <Path Data="{StaticResource IconAlignJustify}" Width="11" Height="11" Stretch="Uniform"
+                                      Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"/>
+                            </Button>
+                        </StackPanel>
+
+                        <Rectangle Width="1" Height="16" Fill="{DynamicResource BorderSubtleBrush}" Margin="4,0"/>
+
+                        <!-- Font family cycle + Bold / Italic + Size step -->
+                        <Button Content="{Binding PrimarySelectedItem.FontFamilyLabel}"
+                                Command="{Binding SetPrimaryFontFamilyCommand}" CommandParameter="Cycle"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Padding="6,3" FontSize="11"
+                                ToolTip="Cycle Font Family (right-click card for full list)"/>
+
+                        <Button Content="B" FontWeight="Bold" FontSize="11" Padding="6,3"
+                                Command="{Binding TogglePrimaryBoldCommand}"
+                                ToolTip="Toggle Bold">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource ToolbarButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding PrimarySelectedItem.IsBold}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+
+                        <Button Content="I" FontStyle="Italic" FontSize="11" Padding="6,3"
+                                Command="{Binding TogglePrimaryItalicCommand}"
+                                ToolTip="Toggle Italic">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource ToolbarButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding PrimarySelectedItem.IsItalic}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+
+                        <Button Content="A-" FontSize="10.5" Padding="5,3"
+                                Command="{Binding SetPrimaryFontSizeCommand}" CommandParameter="Dec"
+                                Style="{StaticResource ToolbarButtonStyle}" ToolTip="Decrease Font Size"/>
+                        <TextBlock Text="{Binding PrimarySelectedItem.FontSizeLabel}"
+                                   Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5"
+                                   VerticalAlignment="Center" Margin="2,0"/>
+                        <Button Content="A+" FontSize="10.5" Padding="5,3"
+                                Command="{Binding SetPrimaryFontSizeCommand}" CommandParameter="Inc"
+                                Style="{StaticResource ToolbarButtonStyle}" ToolTip="Increase Font Size"/>
+
+                        <Rectangle Width="1" Height="16" Fill="{DynamicResource BorderSubtleBrush}" Margin="4,0"/>
+
+                        <!-- Text Color Swatches -->
+                        <TextBlock Text="Text:" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,3,0"/>
+                        <Button Width="13" Height="13" Margin="1,0" Cursor="Hand" ToolTip="Default Text Color"
+                                Command="{Binding SetPrimaryTextColorCommand}" CommandParameter="">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border CornerRadius="7" Background="Transparent" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1.2"/>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                        <Button Width="13" Height="13" Margin="1,0" Cursor="Hand" ToolTip="Light Ink"
+                                Command="{Binding SetPrimaryTextColorCommand}" CommandParameter="#F8FAFC">
+                            <Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="7" Background="#F8FAFC" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="0.8"/></ControlTemplate></Button.Template>
+                        </Button>
+                        <Button Width="13" Height="13" Margin="1,0" Cursor="Hand" ToolTip="Dark Ink"
+                                Command="{Binding SetPrimaryTextColorCommand}" CommandParameter="#1E293B">
+                            <Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="7" Background="#1E293B"/></ControlTemplate></Button.Template>
+                        </Button>
+                        <Button Width="13" Height="13" Margin="1,0" Cursor="Hand" ToolTip="Sky Ink"
+                                Command="{Binding SetPrimaryTextColorCommand}" CommandParameter="#60A5FA">
+                            <Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="7" Background="#60A5FA"/></ControlTemplate></Button.Template>
+                        </Button>
+                        <Button Width="13" Height="13" Margin="1,0" Cursor="Hand" ToolTip="Amber Ink"
+                                Command="{Binding SetPrimaryTextColorCommand}" CommandParameter="#FBBF24">
+                            <Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="7" Background="#FBBF24"/></ControlTemplate></Button.Template>
+                        </Button>
+                        <Button Width="13" Height="13" Margin="1,0" Cursor="Hand" ToolTip="Coral Ink"
+                                Command="{Binding SetPrimaryTextColorCommand}" CommandParameter="#F87171">
+                            <Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="7" Background="#F87171"/></ControlTemplate></Button.Template>
+                        </Button>
+
+                        <Rectangle Width="1" Height="16" Fill="{DynamicResource BorderSubtleBrush}" Margin="4,0"/>
+
+                        <!-- Card Background Swatches -->
+                        <TextBlock Text="Bg:" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,3,0"/>
+                        <Button Width="13" Height="13" Margin="1,0" Cursor="Hand" ToolTip="Default Card Background"
+                                Command="{Binding SetPrimaryBackgroundColorCommand}" CommandParameter="">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border CornerRadius="7" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1.2"/>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                        <Button Width="13" Height="13" Margin="1,0" Cursor="Hand" ToolTip="Warm Sticky"
+                                Command="{Binding SetPrimaryBackgroundColorCommand}" CommandParameter="#FEF3C7">
+                            <Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="7" Background="#FEF3C7"/></ControlTemplate></Button.Template>
+                        </Button>
+                        <Button Width="13" Height="13" Margin="1,0" Cursor="Hand" ToolTip="Soft Sky"
+                                Command="{Binding SetPrimaryBackgroundColorCommand}" CommandParameter="#DBEAFE">
+                            <Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="7" Background="#DBEAFE"/></ControlTemplate></Button.Template>
+                        </Button>
+                        <Button Width="13" Height="13" Margin="1,0" Cursor="Hand" ToolTip="Soft Mint"
+                                Command="{Binding SetPrimaryBackgroundColorCommand}" CommandParameter="#DCFCE7">
+                            <Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="7" Background="#DCFCE7"/></ControlTemplate></Button.Template>
+                        </Button>
+                        <Button Width="13" Height="13" Margin="1,0" Cursor="Hand" ToolTip="Deep Slate"
+                                Command="{Binding SetPrimaryBackgroundColorCommand}" CommandParameter="#1E293B">
+                            <Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="7" Background="#1E293B" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="0.8"/></ControlTemplate></Button.Template>
+                        </Button>
+                        <Button Width="13" Height="13" Margin="1,0" Cursor="Hand" ToolTip="Deep Indigo"
+                                Command="{Binding SetPrimaryBackgroundColorCommand}" CommandParameter="#312E81">
+                            <Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="7" Background="#312E81"/></ControlTemplate></Button.Template>
+                        </Button>
+
+                        <Rectangle Width="1" Height="16" Fill="{DynamicResource BorderSubtleBrush}" Margin="4,0"/>
+
+                        <!-- Accent swatches -->
+                        <TextBlock Text="Bar:" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,3,0"/>
+                        <Button Width="13" Height="13" Margin="1,0" Cursor="Hand" ToolTip="Clear Accent"
                                 Command="{Binding SetAccentColorCommand}" CommandParameter="">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
-                                    <Border CornerRadius="8" Background="{DynamicResource SurfaceSubtleBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1"/>
+                                    <Border CornerRadius="7" Background="{DynamicResource SurfaceSubtleBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1"/>
                                 </ControlTemplate>
                             </Button.Template>
                         </Button>
-                        <Button Width="16" Height="16" Margin="2,0" Cursor="Hand" ToolTip="Blue"
+                        <Button Width="13" Height="13" Margin="1,0" Cursor="Hand" ToolTip="Blue Accent"
                                 Command="{Binding SetAccentColorCommand}" CommandParameter="#2563EB">
-                            <Button.Template>
-                                <ControlTemplate TargetType="Button">
-                                    <Border CornerRadius="8" Background="#2563EB"/>
-                                </ControlTemplate>
-                            </Button.Template>
+                            <Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="7" Background="#2563EB"/></ControlTemplate></Button.Template>
                         </Button>
-                        <Button Width="16" Height="16" Margin="2,0" Cursor="Hand" ToolTip="Green"
+                        <Button Width="13" Height="13" Margin="1,0" Cursor="Hand" ToolTip="Green Accent"
                                 Command="{Binding SetAccentColorCommand}" CommandParameter="#16A34A">
-                            <Button.Template>
-                                <ControlTemplate TargetType="Button">
-                                    <Border CornerRadius="8" Background="#16A34A"/>
-                                </ControlTemplate>
-                            </Button.Template>
+                            <Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="7" Background="#16A34A"/></ControlTemplate></Button.Template>
                         </Button>
-                        <Button Width="16" Height="16" Margin="2,0" Cursor="Hand" ToolTip="Amber"
+                        <Button Width="13" Height="13" Margin="1,0" Cursor="Hand" ToolTip="Amber Accent"
                                 Command="{Binding SetAccentColorCommand}" CommandParameter="#D97706">
-                            <Button.Template>
-                                <ControlTemplate TargetType="Button">
-                                    <Border CornerRadius="8" Background="#D97706"/>
-                                </ControlTemplate>
-                            </Button.Template>
+                            <Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="7" Background="#D97706"/></ControlTemplate></Button.Template>
                         </Button>
-                        <Button Width="16" Height="16" Margin="2,0" Cursor="Hand" ToolTip="Rose"
+                        <Button Width="13" Height="13" Margin="1,0" Cursor="Hand" ToolTip="Rose Accent"
                                 Command="{Binding SetAccentColorCommand}" CommandParameter="#DC2626">
-                            <Button.Template>
-                                <ControlTemplate TargetType="Button">
-                                    <Border CornerRadius="8" Background="#DC2626"/>
-                                </ControlTemplate>
-                            </Button.Template>
+                            <Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="7" Background="#DC2626"/></ControlTemplate></Button.Template>
                         </Button>
                     </StackPanel>
-
-                    <Rectangle Width="1" Height="18" Fill="{DynamicResource BorderSubtleBrush}" Margin="4,0"/>
-
-                    <!-- Contextual Idrak AI actions -->
-                    <Button Content="Transcribe (Idrak)"
-                            Command="{Binding TranscribePrimaryAudioCommand}"
-                            Visibility="{Binding PrimarySelectedItem.IsAudioCard, Converter={StaticResource BoolToVisibility}}"
-                            Foreground="{DynamicResource AccentBrush}"
-                            Style="{StaticResource ToolbarButtonStyle}"
-                            Padding="7,4" FontSize="11.5"/>
-
-                    <Button Content="OCR / Caption (Idrak)"
-                            Command="{Binding OcrPrimaryItemCommand}"
-                            Visibility="{Binding PrimarySelectedItem.IsOcrCapableCard, Converter={StaticResource BoolToVisibility}}"
-                            Foreground="{DynamicResource AccentBrush}"
-                            Style="{StaticResource ToolbarButtonStyle}"
-                            Padding="7,4" FontSize="11.5"/>
-
-                    <StackPanel Orientation="Horizontal"
-                                Visibility="{Binding PrimarySelectedItem.IsTextCard, Converter={StaticResource BoolToVisibility}}">
-                        <Button Content="Bullets"
-                                Command="{Binding SuggestBulletsForPrimaryCommand}"
-                                Foreground="{DynamicResource AccentBrush}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="7,4" FontSize="11.5"
-                                ToolTip="Suggest bullet list from note title (Idrak)"/>
-                        <Button Content="Summarize"
-                                Command="{Binding SummarizePrimaryTextCommand}"
-                                Foreground="{DynamicResource AccentBrush}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="7,4" FontSize="11.5"
-                                ToolTip="Create linked summary card (Idrak)"/>
-                        <Button Content="FIM"
-                                Command="{Binding FimCompletePrimaryCommand}"
-                                Foreground="{DynamicResource AccentBrush}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="7,4" FontSize="11.5"
-                                ToolTip="Fill-in-the-Middle autocomplete (Idrak)"/>
-                    </StackPanel>
-
-                    <Button Content="Delete"
-                            Command="{Binding DeleteSelectedCommand}"
-                            Foreground="{DynamicResource DangerBrush}"
-                            Style="{StaticResource ToolbarButtonStyle}"
-                            Padding="7,4" FontSize="11.5"/>
                 </StackPanel>
             </Border>
         </Canvas>

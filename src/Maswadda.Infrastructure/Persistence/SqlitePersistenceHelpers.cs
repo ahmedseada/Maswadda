@@ -14,7 +14,7 @@ internal static class SqlitePersistenceHelpers
     public static object ToDbValue(string? value) =>
         value is null ? DBNull.Value : value;
 
-    public static object ToDbValue(long? value) =>
+    public static object ToDbValue<T>(T? value) where T : struct =>
         value.HasValue ? value.Value : DBNull.Value;
 
     public static string? ReadNullableString(SqliteDataReader reader, int ordinal) =>

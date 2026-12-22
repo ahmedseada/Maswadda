@@ -337,6 +337,52 @@ public sealed class AppViewModelAndBusTests : IDisposable
         Assert.Contains(bus.PostedMessages.OfType<StatusToastMessage>(), m => m.Message == "Settings reset to defaults");
     }
 
+    [Fact]
+    public void AudioSpectrumBuilder_ExtractsRealWaveAmplitudesAndHandlesMissingFile()
+    {
+        IReadOnlyList<double> fallback = AudioSpectrumBuilder.BuildSpectrum(Path.Combine(_tempRoot, "does-not-exist.wav"), 24);
+        Assert.Equal(24, fallback.Count);
+        Assert.All(fallback, h => Assert.InRange(h, 5.0, 28.0));
+
+        string wavPath = Path.Combine(_tempRoot, "tone.wav");
+        using (FileStream fs = File.Create(wavPath))
+        using (BinaryWriter bw = new(fs))
+        {
+            const int sampleRate = 8000;
+            const short channels = 1;
+            const short bitsPerSample = 16;
+            const int sampleCount = 1600;
+            int dataBytes = sampleCount * 2;
+
+            bw.Write("RIFF"u8);
+            bw.Write(36 + dataBytes);
+            bw.Write("WAVE"u8);
+            bw.Write("fmt "u8);
+            bw.Write(16);
+            bw.Write((short)1); // PCM
+            bw.Write(channels);
+            bw.Write(sampleRate);
+            bw.Write(sampleRate * channels * bitsPerSample / 8);
+            bw.Write((short)(channels * bitsPerSample / 8));
+            bw.Write(bitsPerSample);
+            bw.Write("data"u8);
+            bw.Write(dataBytes);
+
+            for (int i = 0; i < sampleCount; i++)
+            {
+                // First half quiet, second half loud to verify dynamic range reflection.
+                short sample = i < sampleCount / 2 ? (short)400 : (short)28000;
+                bw.Write(sample);
+            }
+        }
+
+        IReadOnlyList<double> realBars = AudioSpectrumBuilder.BuildSpectrum(wavPath, 16);
+        Assert.Equal(16, realBars.Count);
+        double firstQuarterAvg = realBars.Take(4).Average();
+        double lastQuarterAvg = realBars.Skip(12).Average();
+        Assert.True(lastQuarterAvg > firstQuarterAvg, $"Expected loud end bars ({lastQuarterAvg}) > quiet start bars ({firstQuarterAvg}).");
+    }
+
     private string CreateSampleFile(string fileName)
     {
         string path = Path.Combine(_tempRoot, fileName);

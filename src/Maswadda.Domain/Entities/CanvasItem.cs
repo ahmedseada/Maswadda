@@ -22,6 +22,13 @@ public sealed class CanvasItem
         int zIndex,
         string? accentColor,
         bool isMinimal,
+        ItemTextAlignment textAlignment,
+        string? fontFamily,
+        double? fontSize,
+        bool isBold,
+        bool isItalic,
+        string? textColor,
+        string? backgroundColor,
         DateTimeOffset createdAt,
         DateTimeOffset updatedAt)
     {
@@ -40,6 +47,13 @@ public sealed class CanvasItem
         ZIndex = zIndex;
         AccentColor = accentColor;
         IsMinimal = isMinimal;
+        TextAlignment = textAlignment;
+        FontFamily = fontFamily;
+        FontSize = fontSize;
+        IsBold = isBold;
+        IsItalic = isItalic;
+        TextColor = textColor;
+        BackgroundColor = backgroundColor;
         CreatedAt = createdAt;
         UpdatedAt = updatedAt;
     }
@@ -59,6 +73,13 @@ public sealed class CanvasItem
     public int ZIndex { get; private set; }
     public string? AccentColor { get; private set; }
     public bool IsMinimal { get; private set; }
+    public ItemTextAlignment TextAlignment { get; private set; }
+    public string? FontFamily { get; private set; }
+    public double? FontSize { get; private set; }
+    public bool IsBold { get; private set; }
+    public bool IsItalic { get; private set; }
+    public string? TextColor { get; private set; }
+    public string? BackgroundColor { get; private set; }
     public DateTimeOffset CreatedAt { get; }
     public DateTimeOffset UpdatedAt { get; private set; }
 
@@ -78,7 +99,14 @@ public sealed class CanvasItem
         long? durationMs = null,
         int zIndex = 0,
         string? accentColor = null,
-        bool isMinimal = false)
+        bool isMinimal = false,
+        ItemTextAlignment textAlignment = ItemTextAlignment.Left,
+        string? fontFamily = null,
+        double? fontSize = null,
+        bool isBold = false,
+        bool isItalic = false,
+        string? textColor = null,
+        string? backgroundColor = null)
     {
         if (boardId == Guid.Empty)
         {
@@ -100,8 +128,15 @@ public sealed class CanvasItem
             durationMs,
             bounds,
             zIndex,
-            accentColor,
+            NormalizeHex(accentColor),
             isMinimal,
+            textAlignment,
+            NormalizeFontFamily(fontFamily),
+            NormalizeFontSize(fontSize),
+            isBold,
+            isItalic,
+            NormalizeHex(textColor),
+            NormalizeHex(backgroundColor),
             now,
             now);
     }
@@ -124,7 +159,14 @@ public sealed class CanvasItem
         string? accentColor,
         DateTimeOffset createdAt,
         DateTimeOffset updatedAt,
-        bool isMinimal = false) =>
+        bool isMinimal = false,
+        ItemTextAlignment textAlignment = ItemTextAlignment.Left,
+        string? fontFamily = null,
+        double? fontSize = null,
+        bool isBold = false,
+        bool isItalic = false,
+        string? textColor = null,
+        string? backgroundColor = null) =>
         new(
             id,
             boardId,
@@ -139,14 +181,63 @@ public sealed class CanvasItem
             durationMs,
             bounds,
             zIndex,
-            accentColor,
+            NormalizeHex(accentColor),
             isMinimal,
+            textAlignment,
+            NormalizeFontFamily(fontFamily),
+            NormalizeFontSize(fontSize),
+            isBold,
+            isItalic,
+            NormalizeHex(textColor),
+            NormalizeHex(backgroundColor),
             createdAt,
             updatedAt);
 
     public void SetMinimal(bool isMinimal, DateTimeOffset now)
     {
         IsMinimal = isMinimal;
+        UpdatedAt = now;
+    }
+
+    public void SetTextAlignment(ItemTextAlignment textAlignment, DateTimeOffset now)
+    {
+        TextAlignment = textAlignment;
+        UpdatedAt = now;
+    }
+
+    public void SetFontFamily(string? fontFamily, DateTimeOffset now)
+    {
+        FontFamily = NormalizeFontFamily(fontFamily);
+        UpdatedAt = now;
+    }
+
+    public void SetFontSize(double? fontSize, DateTimeOffset now)
+    {
+        FontSize = NormalizeFontSize(fontSize);
+        UpdatedAt = now;
+    }
+
+    public void SetBold(bool isBold, DateTimeOffset now)
+    {
+        IsBold = isBold;
+        UpdatedAt = now;
+    }
+
+    public void SetItalic(bool isItalic, DateTimeOffset now)
+    {
+        IsItalic = isItalic;
+        UpdatedAt = now;
+    }
+
+    public void SetTextColor(string? textColor, DateTimeOffset now)
+    {
+        TextColor = NormalizeHex(textColor);
+        UpdatedAt = now;
+    }
+
+    public void SetBackgroundColor(string? backgroundColor, DateTimeOffset now)
+    {
+        BackgroundColor = NormalizeHex(backgroundColor);
         UpdatedAt = now;
     }
 
@@ -210,4 +301,17 @@ public sealed class CanvasItem
         FileSizeBytes = fileSizeBytes ?? FileSizeBytes;
         UpdatedAt = now;
     }
+
+    private static string? NormalizeHex(string? hex) =>
+        string.IsNullOrWhiteSpace(hex) ? null : hex.Trim();
+
+    private static string? NormalizeFontFamily(string? fontFamily) =>
+        string.IsNullOrWhiteSpace(fontFamily) || string.Equals(fontFamily.Trim(), "Default", StringComparison.OrdinalIgnoreCase)
+            ? null
+            : fontFamily.Trim();
+
+    private static double? NormalizeFontSize(double? fontSize) =>
+        fontSize.HasValue && !double.IsNaN(fontSize.Value) && !double.IsInfinity(fontSize.Value)
+            ? Math.Clamp(fontSize.Value, 8.0, 72.0)
+            : null;
 }

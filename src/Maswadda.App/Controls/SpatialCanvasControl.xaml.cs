@@ -116,7 +116,7 @@ public partial class SpatialCanvasControl : UserControl
     private void UpdateContextualBarPosition()
     {
         CanvasItemViewModel? item = _board?.PrimarySelectedItem;
-        if (item is null || _board is null || item.IsEditing)
+        if (item is null || _board is null || item.IsEditing || item.IsRenamingTitle)
         {
             ContextualBar.Visibility = Visibility.Collapsed;
             return;
@@ -378,6 +378,66 @@ public partial class SpatialCanvasControl : UserControl
 
     private void OnContextEditClick(object sender, RoutedEventArgs e) =>
         ExecuteBoardCommandForContext(sender, b => b.EditPrimaryCommand);
+
+    private void OnContextRenameClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.RenamePrimaryCommand);
+
+    private void OnContextAlignLeftClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardParameterCommandForContext(sender, b => b.SetPrimaryAlignmentCommand, "Left");
+
+    private void OnContextAlignCenterClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardParameterCommandForContext(sender, b => b.SetPrimaryAlignmentCommand, "Center");
+
+    private void OnContextAlignRightClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardParameterCommandForContext(sender, b => b.SetPrimaryAlignmentCommand, "Right");
+
+    private void OnContextAlignJustifyClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardParameterCommandForContext(sender, b => b.SetPrimaryAlignmentCommand, "Justify");
+
+    private void OnContextToggleBoldClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.TogglePrimaryBoldCommand);
+
+    private void OnContextToggleItalicClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.TogglePrimaryItalicCommand);
+
+    private void OnContextFontFamilyClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardTagCommandForContext(sender, b => b.SetPrimaryFontFamilyCommand);
+
+    private void OnContextFontSizeClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardTagCommandForContext(sender, b => b.SetPrimaryFontSizeCommand);
+
+    private void OnContextTextColorClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardTagCommandForContext(sender, b => b.SetPrimaryTextColorCommand);
+
+    private void OnContextBgColorClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardTagCommandForContext(sender, b => b.SetPrimaryBackgroundColorCommand);
+
+    private void ExecuteBoardTagCommandForContext(object sender, Func<BoardViewModel, ICommand> commandSelector)
+    {
+        if (sender is FrameworkElement fe)
+        {
+            ExecuteBoardParameterCommandForContext(sender, commandSelector, fe.Tag as string ?? string.Empty);
+        }
+    }
+
+    private void ExecuteBoardParameterCommandForContext(object sender, Func<BoardViewModel, ICommand> commandSelector, object parameter)
+    {
+        if (_board is null)
+        {
+            return;
+        }
+
+        if (sender is FrameworkElement fe && fe.DataContext is CanvasItemViewModel item && !item.IsSelected)
+        {
+            _board.SelectItem(item, additive: false);
+        }
+
+        ICommand cmd = commandSelector(_board);
+        if (cmd.CanExecute(parameter))
+        {
+            cmd.Execute(parameter);
+        }
+    }
 
     private void OnContextOpenExternalClick(object sender, RoutedEventArgs e) =>
         ExecuteBoardCommandForContext(sender, b => b.OpenPrimaryExternalCommand);
@@ -656,6 +716,28 @@ public partial class SpatialCanvasControl : UserControl
         }
     }
 
+    private void OnCardHeaderTitleMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2 && sender is FrameworkElement fe && fe.DataContext is CanvasItemViewModel item)
+        {
+            _board?.SelectItem(item, additive: false);
+            item.IsRenamingTitle = true;
+            e.Handled = true;
+        }
+    }
+
+    private void OnCardTitleEditorVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is true && sender is TextBox tb)
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                tb.Focus();
+                tb.SelectAll();
+            });
+        }
+    }
+
     private async void OnCardTitleLostFocus(object sender, RoutedEventArgs e)
     {
         if (_board is null || sender is not FrameworkElement fe || fe.DataContext is not CanvasItemViewModel item)
@@ -665,7 +747,9 @@ public partial class SpatialCanvasControl : UserControl
 
         try
         {
+            item.IsRenamingTitle = false;
             await _board.SaveItemTitleAsync(item);
+            UpdateContextualBarPosition();
         }
         catch
         {
@@ -684,15 +768,17 @@ public partial class SpatialCanvasControl : UserControl
         {
             if (e.Key == Key.Enter)
             {
-                item.IsEditing = false;
+                item.IsRenamingTitle = false;
                 await _board.SaveItemTitleAsync(item);
+                UpdateContextualBarPosition();
                 Focus();
                 e.Handled = true;
             }
             else if (e.Key == Key.Escape)
             {
                 item.Title = item.Model.Title;
-                item.IsEditing = false;
+                item.IsRenamingTitle = false;
+                UpdateContextualBarPosition();
                 Focus();
                 e.Handled = true;
             }

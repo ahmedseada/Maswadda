@@ -43,6 +43,13 @@ public sealed class ItemCaptureService
         string title = "Note",
         int zIndex = 0,
         bool isMinimal = false,
+        ItemTextAlignment textAlignment = ItemTextAlignment.Left,
+        string? fontFamily = null,
+        double? fontSize = null,
+        bool isBold = false,
+        bool isItalic = false,
+        string? textColor = null,
+        string? backgroundColor = null,
         CancellationToken ct = default)
     {
         (double width, double height) = isMinimal
@@ -57,10 +64,54 @@ public sealed class ItemCaptureService
             _clock.UtcNow,
             textContent: text ?? string.Empty,
             zIndex: zIndex,
-            isMinimal: isMinimal);
+            isMinimal: isMinimal,
+            textAlignment: textAlignment,
+            fontFamily: fontFamily,
+            fontSize: fontSize,
+            isBold: isBold,
+            isItalic: isItalic,
+            textColor: textColor,
+            backgroundColor: backgroundColor);
 
         await _items.SaveAsync(item, ct);
         _logger.LogInformation("Created text note {ItemId} (Minimal={IsMinimal}) on board {BoardId}", item.Id, isMinimal, boardId);
+        return item;
+    }
+
+    public async Task<CanvasItem> CreateLinkAsync(
+        Guid boardId,
+        string url,
+        double x,
+        double y,
+        int zIndex = 0,
+        string? title = null,
+        CancellationToken ct = default)
+    {
+        string normalizedUrl = url?.Trim() ?? string.Empty;
+        if (!string.IsNullOrWhiteSpace(normalizedUrl) && !normalizedUrl.Contains("://", StringComparison.Ordinal))
+        {
+            normalizedUrl = $"https://{normalizedUrl}";
+        }
+
+        string safeTitle = !string.IsNullOrWhiteSpace(title)
+            ? title.Trim()
+            : Uri.TryCreate(normalizedUrl, UriKind.Absolute, out Uri? parsed)
+                ? parsed.Host
+                : BuildSnippetTitle(normalizedUrl);
+
+        (double width, double height) = FileTypeClassifier.GetDefaultSize(CanvasItemType.Link);
+        CanvasItem item = CanvasItem.Create(
+            boardId,
+            CanvasItemType.Link,
+            safeTitle,
+            CanvasRect.Create(x, y, width, height),
+            StorageMode.Inline,
+            _clock.UtcNow,
+            textContent: normalizedUrl,
+            zIndex: zIndex);
+
+        await _items.SaveAsync(item, ct);
+        _logger.LogInformation("Created link card {ItemId} on board {BoardId}", item.Id, boardId);
         return item;
     }
 

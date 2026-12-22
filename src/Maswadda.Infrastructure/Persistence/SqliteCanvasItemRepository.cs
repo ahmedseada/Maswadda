@@ -14,16 +14,19 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
     private const int DeleteChunkSize = 500;
     private const string SelectColumns =
         "id, board_id, item_type, title, text_content, storage_mode, file_path, original_file_name, " +
-        "mime_type, file_size_bytes, duration_ms, x, y, width, height, z_index, accent_color, is_minimal, created_at, updated_at";
+        "mime_type, file_size_bytes, duration_ms, x, y, width, height, z_index, accent_color, is_minimal, text_alignment, " +
+        "font_family, font_size, is_bold, is_italic, text_color, background_color, created_at, updated_at";
 
     private const string UpsertSql = """
         INSERT INTO canvas_items (
             id, board_id, item_type, title, text_content, storage_mode, file_path, original_file_name,
-            mime_type, file_size_bytes, duration_ms, x, y, width, height, z_index, accent_color, is_minimal, created_at, updated_at
+            mime_type, file_size_bytes, duration_ms, x, y, width, height, z_index, accent_color, is_minimal, text_alignment,
+            font_family, font_size, is_bold, is_italic, text_color, background_color, created_at, updated_at
         )
         VALUES (
             @id, @boardId, @itemType, @title, @textContent, @storageMode, @filePath, @originalFileName,
-            @mimeType, @fileSizeBytes, @durationMs, @x, @y, @width, @height, @zIndex, @accentColor, @isMinimal, @createdAt, @updatedAt
+            @mimeType, @fileSizeBytes, @durationMs, @x, @y, @width, @height, @zIndex, @accentColor, @isMinimal, @textAlignment,
+            @fontFamily, @fontSize, @isBold, @isItalic, @textColor, @backgroundColor, @createdAt, @updatedAt
         )
         ON CONFLICT(id) DO UPDATE SET
             item_type = excluded.item_type,
@@ -42,6 +45,13 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
             z_index = excluded.z_index,
             accent_color = excluded.accent_color,
             is_minimal = excluded.is_minimal,
+            text_alignment = excluded.text_alignment,
+            font_family = excluded.font_family,
+            font_size = excluded.font_size,
+            is_bold = excluded.is_bold,
+            is_italic = excluded.is_italic,
+            text_color = excluded.text_color,
+            background_color = excluded.background_color,
             updated_at = excluded.updated_at;
         """;
 
@@ -308,6 +318,13 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
             ZIndex: cmd.Parameters.Add("@zIndex", SqliteType.Integer),
             AccentColor: cmd.Parameters.Add("@accentColor", SqliteType.Text),
             IsMinimal: cmd.Parameters.Add("@isMinimal", SqliteType.Integer),
+            TextAlignment: cmd.Parameters.Add("@textAlignment", SqliteType.Integer),
+            FontFamily: cmd.Parameters.Add("@fontFamily", SqliteType.Text),
+            FontSize: cmd.Parameters.Add("@fontSize", SqliteType.Real),
+            IsBold: cmd.Parameters.Add("@isBold", SqliteType.Integer),
+            IsItalic: cmd.Parameters.Add("@isItalic", SqliteType.Integer),
+            TextColor: cmd.Parameters.Add("@textColor", SqliteType.Text),
+            BackgroundColor: cmd.Parameters.Add("@backgroundColor", SqliteType.Text),
             CreatedAt: cmd.Parameters.Add("@createdAt", SqliteType.Text),
             UpdatedAt: cmd.Parameters.Add("@updatedAt", SqliteType.Text));
 
@@ -334,6 +351,13 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
         p.ZIndex.Value = item.ZIndex;
         p.AccentColor.Value = SqlitePersistenceHelpers.ToDbValue(item.AccentColor);
         p.IsMinimal.Value = item.IsMinimal ? 1 : 0;
+        p.TextAlignment.Value = (int)item.TextAlignment;
+        p.FontFamily.Value = SqlitePersistenceHelpers.ToDbValue(item.FontFamily);
+        p.FontSize.Value = SqlitePersistenceHelpers.ToDbValue(item.FontSize);
+        p.IsBold.Value = item.IsBold ? 1 : 0;
+        p.IsItalic.Value = item.IsItalic ? 1 : 0;
+        p.TextColor.Value = SqlitePersistenceHelpers.ToDbValue(item.TextColor);
+        p.BackgroundColor.Value = SqlitePersistenceHelpers.ToDbValue(item.BackgroundColor);
         p.CreatedAt.Value = SqlitePersistenceHelpers.FormatTimestamp(item.CreatedAt);
         p.UpdatedAt.Value = SqlitePersistenceHelpers.FormatTimestamp(item.UpdatedAt);
     }
@@ -358,9 +382,16 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
                 reader.GetDouble(14)),
             zIndex: reader.GetInt32(15),
             accentColor: SqlitePersistenceHelpers.ReadNullableString(reader, 16),
-            createdAt: SqlitePersistenceHelpers.ParseTimestamp(reader.GetString(18)),
-            updatedAt: SqlitePersistenceHelpers.ParseTimestamp(reader.GetString(19)),
-            isMinimal: !reader.IsDBNull(17) && reader.GetInt32(17) != 0);
+            createdAt: SqlitePersistenceHelpers.ParseTimestamp(reader.GetString(25)),
+            updatedAt: SqlitePersistenceHelpers.ParseTimestamp(reader.GetString(26)),
+            isMinimal: !reader.IsDBNull(17) && reader.GetInt32(17) != 0,
+            textAlignment: reader.IsDBNull(18) ? ItemTextAlignment.Left : (ItemTextAlignment)reader.GetInt32(18),
+            fontFamily: SqlitePersistenceHelpers.ReadNullableString(reader, 19),
+            fontSize: reader.IsDBNull(20) ? null : reader.GetDouble(20),
+            isBold: !reader.IsDBNull(21) && reader.GetInt32(21) != 0,
+            isItalic: !reader.IsDBNull(22) && reader.GetInt32(22) != 0,
+            textColor: SqlitePersistenceHelpers.ReadNullableString(reader, 23),
+            backgroundColor: SqlitePersistenceHelpers.ReadNullableString(reader, 24));
 
     private readonly record struct UpsertParameters(
         SqliteParameter Id,
@@ -381,6 +412,13 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
         SqliteParameter ZIndex,
         SqliteParameter AccentColor,
         SqliteParameter IsMinimal,
+        SqliteParameter TextAlignment,
+        SqliteParameter FontFamily,
+        SqliteParameter FontSize,
+        SqliteParameter IsBold,
+        SqliteParameter IsItalic,
+        SqliteParameter TextColor,
+        SqliteParameter BackgroundColor,
         SqliteParameter CreatedAt,
         SqliteParameter UpdatedAt);
 }
