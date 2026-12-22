@@ -14,11 +14,14 @@ namespace Maswadda.App;
 /// <summary>Main desktop window hosting boards sidebar, custom toolbar, spatial canvas, drawers, and close confirmation.</summary>
 public partial class MainWindow : Window
 {
+    private const int WmGetMinMaxInfo = 0x0024;
     private const int WmSetIcon = 0x0080;
+    private const uint MonitorDefaultToNearest = 0x00000002;
     private static readonly IntPtr IconSmall = IntPtr.Zero;
     private static readonly IntPtr IconBig = new(1);
 
     private readonly MainViewModel _viewModel;
+    private HwndSource? _hwndSource;
     private bool _isCloseConfirmed;
     private bool _isClosingPromptOpen;
     private IntPtr _largeIconHandle;
@@ -35,6 +38,7 @@ public partial class MainWindow : Window
         {
             _viewModel.ThemeChanged -= OnThemeChanged;
             StateChanged -= OnWindowStateChanged;
+            _hwndSource?.RemoveHook(WndProc);
             ReleaseNativeIcons();
         };
         SyncWindowChromeState();
@@ -43,7 +47,14 @@ public partial class MainWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        ApplyTaskbarIcon();
+        IntPtr hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd != IntPtr.Zero)
+        {
+            _hwndSource = HwndSource.FromHwnd(hwnd);
+            _hwndSource?.AddHook(WndProc);
+        }
+
+        ApplyTaskbarIcon(hwnd);
     }
 
     protected override async void OnClosing(CancelEventArgs e)
@@ -91,7 +102,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ApplyTaskbarIcon()
+    private void ApplyTaskbarIcon(IntPtr hwnd)
     {
         try
         {
@@ -100,16 +111,21 @@ public partial class MainWindow : Window
             {
                 using (stream)
                 {
-                    BitmapFrame frame = BitmapFrame.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-                    Icon = frame;
+                    var decoder = new IconBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                    BitmapFrame? bestFrame = decoder.Frames
+                        .OrderBy(f => Math.Abs(f.PixelWidth - 32))
+                        .FirstOrDefault();
+                    if (bestFrame is not null)
+                    {
+                        Icon = bestFrame;
+                    }
                 }
             }
 
             string? exePath = Environment.ProcessPath;
-            if (!string.IsNullOrWhiteSpace(exePath))
+            if (!string.IsNullOrWhiteSpace(exePath) && hwnd != IntPtr.Zero)
             {
-                IntPtr hwnd = new WindowInteropHelper(this).Handle;
-                if (hwnd != IntPtr.Zero && ExtractIconEx(exePath, 0, out IntPtr big, out IntPtr small, 1) > 0)
+                if (ExtractIconEx(exePath, 0, out IntPtr big, out IntPtr small, 1) > 0)
                 {
                     _largeIconHandle = big;
                     _smallIconHandle = small;
@@ -129,6 +145,42 @@ public partial class MainWindow : Window
         {
             _viewModel.Notifications.Publish("Taskbar Icon", $"Could not apply native window icon: {ex.Message}", ToastSeverity.Warning);
         }
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WmGetMinMaxInfo)
+        {
+            ApplyMonitorWorkAreaMinMax(hwnd, lParam);
+            handled = true;
+        }
+
+        return IntPtr.Zero;
+    }
+
+    private static void ApplyMonitorWorkAreaMinMax(IntPtr hwnd, IntPtr lParam)
+    {
+        IntPtr monitor = MonitorFromWindow(hwnd, MonitorDefaultToNearest);
+        if (monitor == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var monitorInfo = new MonitorInfo { cbSize = Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfo(monitor, ref monitorInfo))
+        {
+            return;
+        }
+
+        MinMaxInfo mmi = Marshal.PtrToStructure<MinMaxInfo>(lParam);
+        RectStruct rcWork = monitorInfo.rcWork;
+        RectStruct rcMonitor = monitorInfo.rcMonitor;
+
+        mmi.ptMaxPosition.X = Math.Abs(rcWork.Left - rcMonitor.Left);
+        mmi.ptMaxPosition.Y = Math.Abs(rcWork.Top - rcMonitor.Top);
+        mmi.ptMaxSize.X = Math.Abs(rcWork.Right - rcWork.Left);
+        mmi.ptMaxSize.Y = Math.Abs(rcWork.Bottom - rcWork.Top);
+        Marshal.StructureToPtr(mmi, lParam, fDeleteOld: true);
     }
 
     private void ReleaseNativeIcons()
@@ -155,12 +207,53 @@ public partial class MainWindow : Window
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool DestroyIcon(IntPtr hIcon);
 
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr handle, uint flags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MonitorInfo lpmi);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PointStruct
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MinMaxInfo
+    {
+        public PointStruct ptReserved;
+        public PointStruct ptMaxSize;
+        public PointStruct ptMaxPosition;
+        public PointStruct ptMinTrackSize;
+        public PointStruct ptMaxTrackSize;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RectStruct
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
+    private struct MonitorInfo
+    {
+        public int cbSize;
+        public RectStruct rcMonitor;
+        public RectStruct rcWork;
+        public uint dwFlags;
+    }
+
     private void OnWindowStateChanged(object? sender, EventArgs e) => SyncWindowChromeState();
 
     private void SyncWindowChromeState()
     {
         bool maximized = WindowState == WindowState.Maximized;
-        RootChromeGrid.Margin = maximized ? new Thickness(7) : new Thickness(0);
+        RootChromeGrid.Margin = new Thickness(0);
         MaximizeRestoreIcon.Data = (System.Windows.Media.Geometry)FindResource(maximized ? "IconRestore" : "IconMax");
     }
 
