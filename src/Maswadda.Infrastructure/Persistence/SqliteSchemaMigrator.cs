@@ -57,6 +57,11 @@ public sealed class SqliteSchemaMigrator
         {
             await ApplyMigrationV2Async(connection, ct);
         }
+
+        if (!appliedVersions.Contains(3))
+        {
+            await ApplyMigrationV3Async(connection, ct);
+        }
     }
 
     /// <summary>
@@ -162,6 +167,7 @@ public sealed class SqliteSchemaMigrator
                 height REAL NOT NULL,
                 z_index INTEGER NOT NULL,
                 accent_color TEXT NULL,
+                is_minimal INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
@@ -244,5 +250,46 @@ public sealed class SqliteSchemaMigrator
         await cmd.ExecuteNonQueryAsync(ct);
         await tx.CommitAsync(ct);
         _logger.LogInformation("Applied SQLite schema migration v2 at {DatabasePath}", _options.DatabasePath);
+    }
+
+    private async Task ApplyMigrationV3Async(SqliteConnection connection, CancellationToken ct)
+    {
+        bool hasColumn = false;
+        await using (SqliteCommand checkCmd = connection.CreateCommand())
+        {
+            checkCmd.CommandText = "PRAGMA table_info(canvas_items);";
+            await using SqliteDataReader reader = await checkCmd.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                if (string.Equals(reader.GetString(1), "is_minimal", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasColumn = true;
+                    break;
+                }
+            }
+        }
+
+        await using SqliteTransaction tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
+        if (!hasColumn)
+        {
+            await using SqliteCommand alterCmd = connection.CreateCommand();
+            alterCmd.Transaction = tx;
+            alterCmd.CommandText = "ALTER TABLE canvas_items ADD COLUMN is_minimal INTEGER NOT NULL DEFAULT 0;";
+            await alterCmd.ExecuteNonQueryAsync(ct);
+        }
+
+        await using (SqliteCommand migCmd = connection.CreateCommand())
+        {
+            migCmd.Transaction = tx;
+            migCmd.CommandText = """
+                INSERT INTO schema_migrations (version, applied_at, description)
+                VALUES (3, @appliedAt, 'Add is_minimal flag to canvas_items');
+                """;
+            migCmd.Parameters.AddWithValue("@appliedAt", SqlitePersistenceHelpers.FormatTimestamp(DateTimeOffset.UtcNow));
+            await migCmd.ExecuteNonQueryAsync(ct);
+        }
+
+        await tx.CommitAsync(ct);
+        _logger.LogInformation("Applied SQLite schema migration v3 at {DatabasePath}", _options.DatabasePath);
     }
 }

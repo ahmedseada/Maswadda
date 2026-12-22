@@ -20,7 +20,7 @@
         PreviewKeyDown="OnWindowPreviewKeyDown">
 
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="36"
+        <WindowChrome CaptionHeight="38"
                       ResizeBorderThickness="6"
                       GlassFrameThickness="0"
                       CornerRadius="0"
@@ -29,7 +29,7 @@
 
     <Grid x:Name="RootChromeGrid" Background="{DynamicResource WindowBackgroundBrush}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="36"/>
+            <RowDefinition Height="38"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
@@ -39,50 +39,60 @@
                 BorderBrush="{DynamicResource BorderSubtleBrush}"
                 BorderThickness="0,0,0,1">
             <DockPanel LastChildFill="True">
-                <!-- Window Caption Buttons -->
+                <!-- Custom Vector Window Caption Buttons -->
                 <StackPanel DockPanel.Dock="Right"
                             Orientation="Horizontal"
                             WindowChrome.IsHitTestVisibleInChrome="True">
-                    <Button Content="─"
-                            Click="OnMinimizeClick"
-                            Style="{StaticResource CompactToolButtonStyle}"
+                    <Button Click="OnMinimizeClick"
+                            Style="{StaticResource CustomToolButtonStyle}"
                             Width="44"
-                            Height="35"
-                            FontSize="11"
-                            ToolTip="Minimize"/>
+                            Height="37"
+                            ToolTip="Minimize">
+                        <Path Data="{StaticResource IconMin}"
+                              Width="12" Height="12" Stretch="Uniform"
+                              Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.6"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                    </Button>
                     <Button x:Name="MaximizeRestoreButton"
-                            Content="❐"
                             Click="OnMaximizeRestoreClick"
-                            Style="{StaticResource CompactToolButtonStyle}"
+                            Style="{StaticResource CustomToolButtonStyle}"
                             Width="44"
-                            Height="35"
-                            FontSize="12"
-                            ToolTip="Restore / Maximize"/>
-                    <Button Content="✕"
-                            Click="OnCloseClick"
+                            Height="37"
+                            ToolTip="Restore / Maximize">
+                        <Path x:Name="MaximizeRestoreIcon"
+                              Data="{StaticResource IconRestore}"
+                              Width="12" Height="12" Stretch="Uniform"
+                              Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                    </Button>
+                    <Button Click="OnCloseClick"
                             Width="46"
-                            Height="35"
-                            FontSize="12"
-                            ToolTip="Close">
+                            Height="37"
+                            ToolTip="Close Maswadda">
                         <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource CompactToolButtonStyle}">
+                            <Style TargetType="Button" BasedOn="{StaticResource CustomToolButtonStyle}">
                                 <Style.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
                                         <Setter Property="Background" Value="{DynamicResource DangerBrush}"/>
-                                        <Setter Property="Foreground" Value="White"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
                                     </Trigger>
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
+                        <Path Data="{StaticResource IconClose}"
+                              Width="11" Height="11" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.7"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                     </Button>
                 </StackPanel>
 
                 <!-- App Icon & Title -->
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
                     <Image Source="{StaticResource MaswaddaLogoImage}"
-                           Width="18"
-                           Height="18"
-                           Margin="0,0,8,0"/>
+                           Width="20"
+                           Height="20"
+                           Margin="0,0,9,0"/>
                     <TextBlock Text="Maswadda • مسودة"
                                Foreground="{DynamicResource TextPrimaryBrush}"
                                FontSize="12.5"
@@ -93,12 +103,19 @@
                                FontSize="12"
                                Margin="8,0"
                                VerticalAlignment="Center"/>
-                    <TextBlock Text="{Binding SelectedBoard.Title, FallbackValue='Workspace'}"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               FontSize="12"
-                               VerticalAlignment="Center"
-                               TextTrimming="CharacterEllipsis"
-                               MaxWidth="320"/>
+                    <Border Background="{DynamicResource SurfaceSubtleBrush}"
+                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="8,2"
+                            VerticalAlignment="Center">
+                        <TextBlock Text="{Binding SelectedBoard.Title, FallbackValue='Workspace'}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   FontSize="11.5"
+                                   FontWeight="Medium"
+                                   TextTrimming="CharacterEllipsis"
+                                   MaxWidth="320"/>
+                    </Border>
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -110,834 +127,1001 @@
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-        <!-- Expanded Left Boards Side Menu -->
-        <Border Grid.Column="0"
-                Width="254"
-                Background="{DynamicResource SidebarBackgroundBrush}"
-                BorderBrush="{DynamicResource BorderSubtleBrush}"
-                BorderThickness="0,0,1,0"
-                Visibility="{Binding IsSidebarOpen, Converter={StaticResource BoolToVisibility}}">
-            <DockPanel LastChildFill="True">
-                <!-- Brand Header with App Icon -->
-                <Border DockPanel.Dock="Top"
-                        Padding="14,12"
-                        BorderBrush="{DynamicResource BorderSubtleBrush}"
-                        BorderThickness="0,0,0,1">
-                    <DockPanel LastChildFill="True">
-                        <Button DockPanel.Dock="Right"
-                                Content="◀"
-                                Command="{Binding ToggleSidebarCommand}"
-                                Style="{StaticResource CompactToolButtonStyle}"
-                                ToolTip="Collapse Side Menu"
-                                FontSize="11"
-                                Padding="6,4"/>
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Image Source="{StaticResource MaswaddaLogoImage}"
-                                   Width="30"
-                                   Height="30"
-                                   Margin="0,0,10,0"/>
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="Maswadda • مسودة"
-                                           FontSize="15.5"
-                                           FontWeight="Bold"
-                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock Text="Spatial Scratchpad"
-                                           FontSize="11"
-                                           Foreground="{DynamicResource TextMutedBrush}"/>
-                            </StackPanel>
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-
-                <!-- Create Board CTA -->
-                <Border DockPanel.Dock="Top" Padding="12,12,12,8">
-                    <Button Content="+ New Board"
-                            Command="{Binding CreateBoardCommand}"
-                            Style="{StaticResource PrimaryAccentButtonStyle}"
-                            Padding="12,8"
-                            HorizontalAlignment="Stretch"/>
-                </Border>
-
-                <!-- Bottom Utilities -->
-                <Border DockPanel.Dock="Bottom"
-                        Padding="10,10"
-                        BorderBrush="{DynamicResource BorderSubtleBrush}"
-                        BorderThickness="0,1,0,0">
-                    <StackPanel>
-                        <Button Content="{Binding ThemeButtonLabel}"
-                                Command="{Binding ToggleThemeCommand}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                HorizontalContentAlignment="Left"
-                                ToolTip="Cycle Theme (Light / Dark / Dracula)"
-                                Padding="10,7"/>
-                        <Button Content="📁  Open Logs Folder"
-                                Command="{Binding OpenLogsFolderCommand}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                HorizontalContentAlignment="Left"
-                                Padding="10,7"
-                                Margin="0,2,0,0"/>
-                        <Button Content="⚙  Preferences &amp; AI"
-                                Command="{Binding Settings.OpenSettingsCommand}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                HorizontalContentAlignment="Left"
-                                Padding="10,7"
-                                Margin="0,2,0,0"/>
-                    </StackPanel>
-                </Border>
-
-                <!-- Boards List -->
-                <ListBox ItemsSource="{Binding Boards}"
-                         SelectedItem="{Binding SelectedBoard, Mode=TwoWay}"
-                         Background="Transparent"
-                         BorderThickness="0"
-                         Padding="8,4"
-                         HorizontalContentAlignment="Stretch"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                    <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem">
-                            <Setter Property="Background" Value="Transparent"/>
-                            <Setter Property="BorderThickness" Value="0"/>
-                            <Setter Property="Padding" Value="0"/>
-                            <Setter Property="Margin" Value="0,2"/>
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="ListBoxItem">
-                                        <Border x:Name="Bd"
-                                                Background="{TemplateBinding Background}"
-                                                CornerRadius="8"
-                                                Padding="10,8">
-                                            <ContentPresenter/>
-                                        </Border>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
-                                            </Trigger>
-                                            <Trigger Property="IsSelected" Value="True">
-                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
-                                            </Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
-                    </ListBox.ItemContainerStyle>
-                    <ListBox.ItemTemplate>
-                        <DataTemplate DataType="{x:Type vm:BoardListItemViewModel}">
-                            <DockPanel LastChildFill="True">
-                                <StackPanel DockPanel.Dock="Right"
-                                            Orientation="Horizontal"
-                                            VerticalAlignment="Center">
-                                    <Button Content="✎"
-                                            ToolTip="Rename Board"
-                                            Command="{Binding DataContext.StartRenameBoardCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                            CommandParameter="{Binding}"
-                                            Style="{StaticResource ToolbarButtonStyle}"
-                                            Padding="5,2"
-                                            FontSize="11"/>
-                                    <Button Content="×"
-                                            ToolTip="Delete Board"
-                                            Command="{Binding DataContext.DeleteBoardCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                            CommandParameter="{Binding}"
-                                            Foreground="{DynamicResource DangerBrush}"
-                                            Style="{StaticResource ToolbarButtonStyle}"
-                                            Padding="5,2"
-                                            FontSize="12"/>
-                                </StackPanel>
-
-                                <Grid VerticalAlignment="Center" Margin="0,0,6,0">
-                                    <TextBlock Text="{Binding Title}"
-                                               Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVisibility}}"
-                                               Foreground="{DynamicResource TextPrimaryBrush}"
-                                               FontSize="13"
-                                               FontWeight="Medium"
-                                               TextTrimming="CharacterEllipsis"/>
-                                    <TextBox Text="{Binding EditableTitle, UpdateSourceTrigger=PropertyChanged}"
-                                             Visibility="{Binding IsRenaming, Converter={StaticResource BoolToVisibility}}"
-                                             Padding="6,3"
-                                             FontSize="13"
-                                             KeyDown="OnBoardRenameKeyDown"
-                                             LostFocus="OnBoardRenameLostFocus"/>
-                                </Grid>
-                            </DockPanel>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-            </DockPanel>
-        </Border>
-
-        <!-- Collapsed Mini Icon Rail (VS Code-style Activity Rail) -->
-        <Border Grid.Column="0"
-                Width="56"
-                Background="{DynamicResource SidebarBackgroundBrush}"
-                BorderBrush="{DynamicResource BorderSubtleBrush}"
-                BorderThickness="0,0,1,0"
-                Visibility="{Binding IsSidebarCollapsed, Converter={StaticResource BoolToVisibility}}">
-            <DockPanel LastChildFill="True">
-                <StackPanel DockPanel.Dock="Top" HorizontalAlignment="Center" Margin="0,10,0,6">
-                    <Button Command="{Binding ToggleSidebarCommand}"
-                            Style="{StaticResource CompactToolButtonStyle}"
-                            ToolTip="Expand Boards Side Menu"
-                            Padding="6">
-                        <Image Source="{StaticResource MaswaddaLogoImage}" Width="26" Height="26"/>
-                    </Button>
-                    <Button Content="+"
-                            Command="{Binding CreateBoardCommand}"
-                            Style="{StaticResource PrimaryAccentButtonStyle}"
-                            Width="36"
-                            Height="34"
-                            FontSize="16"
-                            FontWeight="Bold"
-                            Margin="0,8,0,0"
-                            ToolTip="New Board"/>
-                </StackPanel>
-
-                <StackPanel DockPanel.Dock="Bottom" HorizontalAlignment="Center" Margin="0,8,0,10">
-                    <Button Content="🎨"
-                            Command="{Binding ToggleThemeCommand}"
-                            Style="{StaticResource CompactToolButtonStyle}"
-                            Width="36"
-                            Height="34"
-                            ToolTip="{Binding ThemeButtonLabel}"/>
-                    <Button Content="📁"
-                            Command="{Binding OpenLogsFolderCommand}"
-                            Style="{StaticResource CompactToolButtonStyle}"
-                            Width="36"
-                            Height="34"
-                            Margin="0,4,0,0"
-                            ToolTip="Open Logs Folder"/>
-                    <Button Content="⚙"
-                            Command="{Binding Settings.OpenSettingsCommand}"
-                            Style="{StaticResource CompactToolButtonStyle}"
-                            Width="36"
-                            Height="34"
-                            Margin="0,4,0,0"
-                            ToolTip="Settings"/>
-                </StackPanel>
-
-                <ListBox ItemsSource="{Binding Boards}"
-                         SelectedItem="{Binding SelectedBoard, Mode=TwoWay}"
-                         Background="Transparent"
-                         BorderThickness="0"
-                         Padding="4"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                    <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem">
-                            <Setter Property="Background" Value="Transparent"/>
-                            <Setter Property="BorderThickness" Value="0"/>
-                            <Setter Property="Padding" Value="0"/>
-                            <Setter Property="Margin" Value="0,3"/>
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="ListBoxItem">
-                                        <Border x:Name="Bd"
-                                                Width="38"
-                                                Height="36"
-                                                CornerRadius="8"
-                                                Background="{DynamicResource SurfaceSubtleBrush}"
-                                                BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                                BorderThickness="1">
-                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        </Border>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
-                                            </Trigger>
-                                            <Trigger Property="IsSelected" Value="True">
-                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
-                                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                                            </Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
-                    </ListBox.ItemContainerStyle>
-                    <ListBox.ItemTemplate>
-                        <DataTemplate DataType="{x:Type vm:BoardListItemViewModel}">
-                            <TextBlock Text="{Binding ShortBadge}"
-                                       ToolTip="{Binding Title}"
-                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                       FontSize="11.5"
-                                       FontWeight="Bold"/>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-            </DockPanel>
-        </Border>
-
-        <!-- Main Workspace Column -->
-        <Grid Grid.Column="1">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-            </Grid.RowDefinitions>
-
-            <!-- Comprehensive Two-Tier Toolbar -->
-            <Border Grid.Row="0"
-                    Background="{DynamicResource ToolbarBackgroundBrush}"
+            <!-- Expanded Left Boards Side Menu -->
+            <Border Grid.Column="0"
+                    Width="254"
+                    Background="{DynamicResource SidebarBackgroundBrush}"
                     BorderBrush="{DynamicResource BorderSubtleBrush}"
-                    BorderThickness="0,0,0,1">
-                <StackPanel>
-                    <!-- Tier 1: Workspace Navigation, Global Search, Theme Switcher, Activity, AI, Notifications & Settings -->
-                    <Border Padding="12,7"
+                    BorderThickness="0,0,1,0"
+                    Visibility="{Binding IsSidebarOpen, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel LastChildFill="True">
+                    <Border DockPanel.Dock="Top"
+                            Padding="14,12"
                             BorderBrush="{DynamicResource BorderSubtleBrush}"
                             BorderThickness="0,0,0,1">
                         <DockPanel LastChildFill="True">
-                            <!-- Left: Sidebar Toggle & Global Search -->
-                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button Content="☰"
-                                        Command="{Binding ToggleSidebarCommand}"
-                                        Style="{StaticResource CompactToolButtonStyle}"
-                                        ToolTip="Collapse / Expand Side Menu"
-                                        Padding="9,5"
-                                        Margin="0,0,8,0"/>
+                            <Button DockPanel.Dock="Right"
+                                    Command="{Binding ToggleSidebarCommand}"
+                                    Style="{StaticResource CustomToolButtonStyle}"
+                                    ToolTip="Collapse Side Menu"
+                                    Padding="7,5">
+                                <Path Data="{StaticResource IconSidebar}"
+                                      Width="14" Height="14" Stretch="Uniform"
+                                      Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"/>
+                            </Button>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Image Source="{StaticResource MaswaddaLogoImage}"
+                                       Width="28"
+                                       Height="28"
+                                       Margin="0,0,10,0"/>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Boards"
+                                               FontSize="14.5"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    <TextBlock Text="Spatial Containers"
+                                               FontSize="11"
+                                               Foreground="{DynamicResource TextMutedBrush}"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
 
-                                <TextBlock Text="{Binding SelectedBoard.Title, FallbackValue='Maswadda'}"
+                    <!-- Create Board CTA -->
+                    <Border DockPanel.Dock="Top" Padding="12,12,12,8">
+                        <Button Command="{Binding CreateBoardCommand}"
+                                Style="{StaticResource PrimaryAccentButtonStyle}"
+                                Padding="12,8"
+                                HorizontalAlignment="Stretch">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IconPlus}"
+                                      Width="12" Height="12" Stretch="Uniform"
+                                      Stroke="White" StrokeThickness="2"
+                                      Margin="0,0,7,0"/>
+                                <TextBlock Text="New Board" FontWeight="SemiBold"/>
+                            </StackPanel>
+                        </Button>
+                    </Border>
+
+                    <!-- Bottom Utilities -->
+                    <Border DockPanel.Dock="Bottom"
+                            Padding="10,10"
+                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="0,1,0,0">
+                        <StackPanel>
+                            <Button Command="{Binding ToggleThemeCommand}"
+                                    Style="{StaticResource CustomToolButtonStyle}"
+                                    HorizontalContentAlignment="Left"
+                                    ToolTip="Cycle Theme (Light / Dark / Dracula)"
+                                    Padding="10,7">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconPalette}"
+                                          Width="14" Height="14" Stretch="Uniform"
+                                          Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5"
+                                          Margin="0,0,8,0"/>
+                                    <TextBlock Text="{Binding ThemeButtonLabel}"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Command="{Binding OpenLogsFolderCommand}"
+                                    Style="{StaticResource CustomToolButtonStyle}"
+                                    HorizontalContentAlignment="Left"
+                                    Padding="10,7"
+                                    Margin="0,2,0,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconFolder}"
+                                          Width="14" Height="14" Stretch="Uniform"
+                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
+                                          Margin="0,0,8,0"/>
+                                    <TextBlock Text="Open Logs Folder"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Command="{Binding Settings.OpenSettingsCommand}"
+                                    Style="{StaticResource CustomToolButtonStyle}"
+                                    HorizontalContentAlignment="Left"
+                                    Padding="10,7"
+                                    Margin="0,2,0,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconSettings}"
+                                          Width="14" Height="14" Stretch="Uniform"
+                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
+                                          Margin="0,0,8,0"/>
+                                    <TextBlock Text="Preferences &amp; AI"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Boards List -->
+                    <ListBox ItemsSource="{Binding Boards}"
+                             SelectedItem="{Binding SelectedBoard, Mode=TwoWay}"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Padding="8,4"
+                             HorizontalContentAlignment="Stretch"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Background" Value="Transparent"/>
+                                <Setter Property="BorderThickness" Value="0"/>
+                                <Setter Property="Padding" Value="0"/>
+                                <Setter Property="Margin" Value="0,2"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="Bd"
+                                                    Background="{TemplateBinding Background}"
+                                                    CornerRadius="8"
+                                                    Padding="10,8">
+                                                <ContentPresenter/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                                                </Trigger>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:BoardListItemViewModel}">
+                                <DockPanel LastChildFill="True">
+                                    <StackPanel DockPanel.Dock="Right"
+                                                Orientation="Horizontal"
+                                                VerticalAlignment="Center">
+                                        <Button ToolTip="Rename Board"
+                                                Command="{Binding DataContext.StartRenameBoardCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}"
+                                                Style="{StaticResource CustomToolButtonStyle}"
+                                                Padding="5,3">
+                                            <Path Data="{StaticResource IconEdit}"
+                                                  Width="11" Height="11" Stretch="Uniform"
+                                                  Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"/>
+                                        </Button>
+                                        <Button ToolTip="Delete Board"
+                                                Command="{Binding DataContext.DeleteBoardCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}"
+                                                Style="{StaticResource CustomToolButtonStyle}"
+                                                Padding="5,3">
+                                            <Path Data="{StaticResource IconClose}"
+                                                  Width="10" Height="10" Stretch="Uniform"
+                                                  Stroke="{DynamicResource DangerBrush}" StrokeThickness="1.7"/>
+                                        </Button>
+                                    </StackPanel>
+
+                                    <Grid VerticalAlignment="Center" Margin="0,0,6,0">
+                                        <TextBlock Text="{Binding Title}"
+                                                   Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVisibility}}"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   FontSize="13"
+                                                   FontWeight="Medium"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                        <TextBox Text="{Binding EditableTitle, UpdateSourceTrigger=PropertyChanged}"
+                                                 Visibility="{Binding IsRenaming, Converter={StaticResource BoolToVisibility}}"
+                                                 Padding="6,3"
+                                                 FontSize="13"
+                                                 KeyDown="OnBoardRenameKeyDown"
+                                                 LostFocus="OnBoardRenameLostFocus"/>
+                                    </Grid>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <!-- Collapsed Mini Icon Rail -->
+            <Border Grid.Column="0"
+                    Width="56"
+                    Background="{DynamicResource SidebarBackgroundBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="0,0,1,0"
+                    Visibility="{Binding IsSidebarCollapsed, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Top" HorizontalAlignment="Center" Margin="0,10,0,6">
+                        <Button Command="{Binding ToggleSidebarCommand}"
+                                Style="{StaticResource CustomToolButtonStyle}"
+                                ToolTip="Expand Boards Side Menu"
+                                Width="38"
+                                Height="36"
+                                Padding="6">
+                            <Path Data="{StaticResource IconSidebar}"
+                                  Width="16" Height="16" Stretch="Uniform"
+                                  Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.5"/>
+                        </Button>
+                        <Button Command="{Binding CreateBoardCommand}"
+                                Style="{StaticResource PrimaryAccentButtonStyle}"
+                                Width="38"
+                                Height="34"
+                                Margin="0,8,0,0"
+                                ToolTip="New Board">
+                            <Path Data="{StaticResource IconPlus}"
+                                  Width="14" Height="14" Stretch="Uniform"
+                                  Stroke="White" StrokeThickness="2"/>
+                        </Button>
+                    </StackPanel>
+
+                    <StackPanel DockPanel.Dock="Bottom" HorizontalAlignment="Center" Margin="0,8,0,10">
+                        <Button Command="{Binding ToggleThemeCommand}"
+                                Style="{StaticResource CustomToolButtonStyle}"
+                                Width="38"
+                                Height="34"
+                                ToolTip="{Binding ThemeButtonLabel}">
+                            <Path Data="{StaticResource IconPalette}"
+                                  Width="15" Height="15" Stretch="Uniform"
+                                  Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5"/>
+                        </Button>
+                        <Button Command="{Binding OpenLogsFolderCommand}"
+                                Style="{StaticResource CustomToolButtonStyle}"
+                                Width="38"
+                                Height="34"
+                                Margin="0,4,0,0"
+                                ToolTip="Open Logs Folder">
+                            <Path Data="{StaticResource IconFolder}"
+                                  Width="15" Height="15" Stretch="Uniform"
+                                  Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"/>
+                        </Button>
+                        <Button Command="{Binding Settings.OpenSettingsCommand}"
+                                Style="{StaticResource CustomToolButtonStyle}"
+                                Width="38"
+                                Height="34"
+                                Margin="0,4,0,0"
+                                ToolTip="Settings">
+                            <Path Data="{StaticResource IconSettings}"
+                                  Width="15" Height="15" Stretch="Uniform"
+                                  Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"/>
+                        </Button>
+                    </StackPanel>
+
+                    <ListBox ItemsSource="{Binding Boards}"
+                             SelectedItem="{Binding SelectedBoard, Mode=TwoWay}"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Padding="4"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Background" Value="Transparent"/>
+                                <Setter Property="BorderThickness" Value="0"/>
+                                <Setter Property="Padding" Value="0"/>
+                                <Setter Property="Margin" Value="0,3"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="Bd"
+                                                    Width="38"
+                                                    Height="36"
+                                                    CornerRadius="8"
+                                                    Background="{DynamicResource SurfaceSubtleBrush}"
+                                                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                    BorderThickness="1">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                                                </Trigger>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:BoardListItemViewModel}">
+                                <TextBlock Text="{Binding ShortBadge}"
+                                           ToolTip="{Binding Title}"
                                            Foreground="{DynamicResource TextPrimaryBrush}"
-                                           FontSize="14"
-                                           FontWeight="SemiBold"
-                                           MaxWidth="210"
-                                           TextTrimming="CharacterEllipsis"
-                                           VerticalAlignment="Center"
-                                           Margin="0,0,12,0"/>
+                                           FontSize="11.5"
+                                           FontWeight="Bold"/>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
 
-                                <Grid Width="260">
-                                    <TextBox x:Name="GlobalSearchBox"
-                                             Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="Search across all boards (Ctrl+F)"
-                                             Padding="10,5,26,5"/>
-                                    <TextBlock Text="Search boards &amp; cards (Ctrl+F)..."
-                                               Foreground="{DynamicResource TextMutedBrush}"
-                                               FontSize="12"
-                                               IsHitTestVisible="False"
-                                               VerticalAlignment="Center"
-                                               Margin="12,0,0,0"
-                                               Visibility="{Binding SearchQuery, Converter={StaticResource NullToVisibility}, ConverterParameter=Invert}"/>
-                                    <Button Content="×"
-                                            HorizontalAlignment="Right"
-                                            VerticalAlignment="Center"
-                                            Margin="0,0,4,0"
-                                            Command="{Binding ClearSearchCommand}"
-                                            Visibility="{Binding SearchQuery, Converter={StaticResource NullToVisibility}}"
-                                            Style="{StaticResource CompactToolButtonStyle}"
-                                            Padding="5,1"
-                                            FontSize="13"/>
+            <!-- Main Workspace Column -->
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
 
-                                    <Popup IsOpen="{Binding IsSearchPopupOpen, Mode=TwoWay}"
-                                           PlacementTarget="{Binding ElementName=GlobalSearchBox}"
+                <!-- Custom Designed Two-Tier Vector Toolbar -->
+                <Border Grid.Row="0"
+                        Background="{DynamicResource ToolbarBackgroundBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="0,0,0,1">
+                    <StackPanel>
+                        <!-- Tier 1: Sidebar Toggle, Search, Theme Dropdown, Activity Pill, Idrak AI, Notifications, Settings -->
+                        <Border Padding="12,7"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="0,0,0,1">
+                            <DockPanel LastChildFill="True">
+                                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border Style="{StaticResource ToolbarGroupBorderStyle}" Margin="0,0,10,0">
+                                        <Button Command="{Binding ToggleSidebarCommand}"
+                                                Style="{StaticResource CustomToolButtonStyle}"
+                                                ToolTip="Collapse / Expand Side Menu"
+                                                Padding="8,5">
+                                            <Path Data="{StaticResource IconSidebar}"
+                                                  Width="15" Height="15" Stretch="Uniform"
+                                                  Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.5"/>
+                                        </Button>
+                                    </Border>
+
+                                    <Grid Width="290">
+                                        <TextBox x:Name="GlobalSearchBox"
+                                                 Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                                 ToolTip="Search across all boards (Ctrl+F)"
+                                                 Padding="30,6,28,6"/>
+                                        <Path Data="{StaticResource IconSearch}"
+                                              Width="13" Height="13" Stretch="Uniform"
+                                              Stroke="{DynamicResource TextMutedBrush}" StrokeThickness="1.6"
+                                              HorizontalAlignment="Left"
+                                              VerticalAlignment="Center"
+                                              Margin="10,0,0,0"
+                                              IsHitTestVisible="False"/>
+                                        <TextBlock Text="Search boards &amp; cards (Ctrl+F)..."
+                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   FontSize="12"
+                                                   IsHitTestVisible="False"
+                                                   VerticalAlignment="Center"
+                                                   Margin="30,0,0,0"
+                                                   Visibility="{Binding SearchQuery, Converter={StaticResource NullToVisibility}, ConverterParameter=Invert}"/>
+                                        <Button HorizontalAlignment="Right"
+                                                VerticalAlignment="Center"
+                                                Margin="0,0,4,0"
+                                                Command="{Binding ClearSearchCommand}"
+                                                Visibility="{Binding SearchQuery, Converter={StaticResource NullToVisibility}}"
+                                                Style="{StaticResource CustomToolButtonStyle}"
+                                                Padding="5,4">
+                                            <Path Data="{StaticResource IconClose}"
+                                                  Width="10" Height="10" Stretch="Uniform"
+                                                  Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.6"/>
+                                        </Button>
+
+                                        <Popup IsOpen="{Binding IsSearchPopupOpen, Mode=TwoWay}"
+                                               PlacementTarget="{Binding ElementName=GlobalSearchBox}"
+                                               Placement="Bottom"
+                                               StaysOpen="False"
+                                               AllowsTransparency="True">
+                                            <Border Width="400"
+                                                    MaxHeight="340"
+                                                    Margin="0,4,0,0"
+                                                    Background="{DynamicResource SurfaceElevatedBrush}"
+                                                    BorderBrush="{DynamicResource BorderStrongBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="10"
+                                                    Padding="6">
+                                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                                    <ItemsControl ItemsSource="{Binding SearchResults}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate DataType="{x:Type models:SearchMatch}">
+                                                                <Button Command="{Binding DataContext.JumpToSearchMatchCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                        CommandParameter="{Binding}"
+                                                                        Style="{StaticResource CustomToolButtonStyle}"
+                                                                        HorizontalContentAlignment="Stretch"
+                                                                        Padding="8,7"
+                                                                        Margin="0,1">
+                                                                    <StackPanel>
+                                                                        <DockPanel LastChildFill="True">
+                                                                            <TextBlock DockPanel.Dock="Right"
+                                                                                       Text="{Binding BoardTitle}"
+                                                                                       Foreground="{DynamicResource TextMutedBrush}"
+                                                                                       FontSize="11"/>
+                                                                            <Border DockPanel.Dock="Left"
+                                                                                    Background="{Binding ItemType, Converter={StaticResource ItemTypeToBadgeBrush}}"
+                                                                                    CornerRadius="4"
+                                                                                    Padding="5,1"
+                                                                                    Margin="0,0,6,0">
+                                                                                <TextBlock Text="{Binding ItemType}"
+                                                                                           Foreground="White"
+                                                                                           FontSize="9.5"
+                                                                                           FontWeight="Bold"/>
+                                                                            </Border>
+                                                                            <TextBlock Text="{Binding ItemTitle}"
+                                                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                                       FontWeight="SemiBold"
+                                                                                       FontSize="12.5"
+                                                                                       TextTrimming="CharacterEllipsis"/>
+                                                                        </DockPanel>
+                                                                        <TextBlock Text="{Binding Snippet}"
+                                                                                   Visibility="{Binding Snippet, Converter={StaticResource NullToVisibility}}"
+                                                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                                   FontSize="11.5"
+                                                                                   TextTrimming="CharacterEllipsis"
+                                                                                   Margin="0,3,0,0"/>
+                                                                    </StackPanel>
+                                                                </Button>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </ScrollViewer>
+                                            </Border>
+                                        </Popup>
+                                    </Grid>
+                                </StackPanel>
+
+                                <!-- Right: Theme Dropdown + Activity + AI + Bell + Settings -->
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <ComboBox Width="118"
+                                              ItemsSource="{Binding AvailableThemes}"
+                                              SelectedItem="{Binding SelectedTheme, Mode=TwoWay}"
+                                              ToolTip="Switch Theme (Light / Dark / Dracula)"
+                                              Margin="0,0,8,0"/>
+
+                                    <Border Style="{StaticResource ToolbarGroupBorderStyle}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <!-- Live Operations Progress Pill -->
+                                            <Button x:Name="OperationsPillButton"
+                                                    Command="{Binding Operations.TogglePopoverCommand}"
+                                                    Style="{StaticResource CustomToolButtonStyle}"
+                                                    ToolTip="View Running &amp; Recent Operations">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <StackPanel Orientation="Horizontal"
+                                                                Visibility="{Binding Operations.HasActiveOperations, Converter={StaticResource BoolToVisibility}}">
+                                                        <ProgressBar Width="56"
+                                                                     Height="6"
+                                                                     Minimum="0"
+                                                                     Maximum="100"
+                                                                     Value="{Binding Operations.PrimaryOperation.ProgressValue, Mode=OneWay}"
+                                                                     IsIndeterminate="{Binding Operations.PrimaryOperation.IsIndeterminate, Mode=OneWay}"
+                                                                     VerticalAlignment="Center"
+                                                                     Margin="0,0,6,0"/>
+                                                        <TextBlock Text="{Binding Operations.PrimaryOperation.Title}"
+                                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                   FontSize="11.5"
+                                                                   FontWeight="SemiBold"
+                                                                   MaxWidth="115"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   VerticalAlignment="Center"/>
+                                                        <Border Background="{DynamicResource AccentSoftBrush}"
+                                                                CornerRadius="8"
+                                                                Padding="5,1"
+                                                                Margin="5,0,0,0">
+                                                            <TextBlock Text="{Binding Operations.ActiveOperationsCount}"
+                                                                       Foreground="{DynamicResource AccentBrush}"
+                                                                       FontSize="10"
+                                                                       FontWeight="Bold"/>
+                                                        </Border>
+                                                    </StackPanel>
+
+                                                    <StackPanel Orientation="Horizontal"
+                                                                Visibility="{Binding Operations.HasActiveOperations, Converter={StaticResource InverseBoolToVisibility}}">
+                                                        <Path Data="{StaticResource IconActivity}"
+                                                              Width="13" Height="13" Stretch="Uniform"
+                                                              Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
+                                                              Margin="0,0,6,0"/>
+                                                        <TextBlock Text="Activity"
+                                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                   FontSize="12"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Button>
+
+                                            <!-- Idrak AI Workbench -->
+                                            <Button Command="{Binding AiWorkbench.ToggleDrawerCommand}"
+                                                    Style="{StaticResource CustomToolButtonStyle}"
+                                                    Background="{DynamicResource AccentSoftBrush}"
+                                                    Margin="2,0"
+                                                    ToolTip="Open Idrak AI Workbench">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Data="{StaticResource IconSparkle}"
+                                                          Width="13" Height="13" Stretch="Uniform"
+                                                          Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5"
+                                                          Margin="0,0,6,0"/>
+                                                    <TextBlock Text="{Binding AiStatusBadge}"
+                                                               Foreground="{DynamicResource AccentBrush}"
+                                                               FontSize="12"
+                                                               FontWeight="SemiBold"/>
+                                                </StackPanel>
+                                            </Button>
+
+                                            <!-- Notification Center Bell -->
+                                            <Button Command="{Binding Notifications.ToggleDrawerCommand}"
+                                                    Style="{StaticResource CustomToolButtonStyle}"
+                                                    ToolTip="Notification Center">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Path Data="{StaticResource IconBell}"
+                                                          Width="14" Height="14" Stretch="Uniform"
+                                                          Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.5"/>
+                                                    <Border Background="{DynamicResource DangerBrush}"
+                                                            CornerRadius="8"
+                                                            Padding="5,1"
+                                                            Margin="5,0,0,0"
+                                                            Visibility="{Binding Notifications.HasUnread, Converter={StaticResource BoolToVisibility}}">
+                                                        <TextBlock Text="{Binding Notifications.UnreadCount}"
+                                                                   Foreground="White"
+                                                                   FontSize="10"
+                                                                   FontWeight="Bold"/>
+                                                    </Border>
+                                                </StackPanel>
+                                            </Button>
+
+                                            <!-- Settings Gear -->
+                                            <Button Command="{Binding Settings.OpenSettingsCommand}"
+                                                    Style="{StaticResource CustomToolButtonStyle}"
+                                                    ToolTip="Settings &amp; AI Preferences">
+                                                <Path Data="{StaticResource IconSettings}"
+                                                      Width="14" Height="14" Stretch="Uniform"
+                                                      Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.5"/>
+                                            </Button>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Operations Activity Popover -->
+                                    <Popup IsOpen="{Binding Operations.IsPopoverOpen, Mode=TwoWay}"
+                                           PlacementTarget="{Binding ElementName=OperationsPillButton}"
                                            Placement="Bottom"
                                            StaysOpen="False"
                                            AllowsTransparency="True">
-                                        <Border Width="390"
-                                                MaxHeight="340"
-                                                Margin="0,4,0,0"
+                                        <Border Width="380"
+                                                MaxHeight="420"
+                                                Margin="0,6,0,0"
                                                 Background="{DynamicResource SurfaceElevatedBrush}"
                                                 BorderBrush="{DynamicResource BorderStrongBrush}"
                                                 BorderThickness="1"
                                                 CornerRadius="10"
-                                                Padding="6">
-                                            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                                <ItemsControl ItemsSource="{Binding SearchResults}">
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate DataType="{x:Type models:SearchMatch}">
-                                                            <Button Command="{Binding DataContext.JumpToSearchMatchCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                    CommandParameter="{Binding}"
-                                                                    Style="{StaticResource ToolbarButtonStyle}"
-                                                                    HorizontalContentAlignment="Stretch"
-                                                                    Padding="8,7"
-                                                                    Margin="0,1">
-                                                                <StackPanel>
-                                                                    <DockPanel LastChildFill="True">
-                                                                        <TextBlock DockPanel.Dock="Right"
-                                                                                   Text="{Binding BoardTitle}"
-                                                                                   Foreground="{DynamicResource TextMutedBrush}"
-                                                                                   FontSize="11"/>
-                                                                        <Border DockPanel.Dock="Left"
-                                                                                Background="{Binding ItemType, Converter={StaticResource ItemTypeToBadgeBrush}}"
-                                                                                CornerRadius="4"
-                                                                                Padding="5,1"
-                                                                                Margin="0,0,6,0">
-                                                                            <TextBlock Text="{Binding ItemType}"
-                                                                                       Foreground="White"
-                                                                                       FontSize="9.5"
-                                                                                       FontWeight="Bold"/>
-                                                                        </Border>
-                                                                        <TextBlock Text="{Binding ItemTitle}"
-                                                                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                                                                   FontWeight="SemiBold"
-                                                                                   FontSize="12.5"
-                                                                                   TextTrimming="CharacterEllipsis"/>
-                                                                    </DockPanel>
-                                                                    <TextBlock Text="{Binding Snippet}"
-                                                                               Visibility="{Binding Snippet, Converter={StaticResource NullToVisibility}}"
-                                                                               Foreground="{DynamicResource TextSecondaryBrush}"
-                                                                               FontSize="11.5"
-                                                                               TextTrimming="CharacterEllipsis"
-                                                                               Margin="0,3,0,0"/>
-                                                                </StackPanel>
-                                                            </Button>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
-                                            </ScrollViewer>
-                                        </Border>
-                                    </Popup>
-                                </Grid>
-                            </StackPanel>
+                                                Padding="12">
+                                            <Grid>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="*"/>
+                                                </Grid.RowDefinitions>
 
-                            <!-- Right: Theme Selector Dropdown, Activity, Idrak AI, Notifications, Settings -->
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                <ComboBox Width="118"
-                                          ItemsSource="{Binding AvailableThemes}"
-                                          SelectedItem="{Binding SelectedTheme, Mode=TwoWay}"
-                                          ToolTip="Switch Theme (Light / Dark / Dracula)"
-                                          Margin="0,0,8,0"/>
+                                                <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                                                    <Button DockPanel.Dock="Right"
+                                                            Content="Clear"
+                                                            Command="{Binding Operations.ClearRecentCommand}"
+                                                            Style="{StaticResource CustomToolButtonStyle}"
+                                                            Padding="6,2"
+                                                            FontSize="11"/>
+                                                    <TextBlock Text="Operations Activity"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                                               FontSize="13.5"
+                                                               FontWeight="SemiBold"
+                                                               VerticalAlignment="Center"/>
+                                                </DockPanel>
 
-                                <!-- Live Operations Progress Pill -->
-                                <Button x:Name="OperationsPillButton"
-                                        Command="{Binding Operations.TogglePopoverCommand}"
-                                        Style="{StaticResource CompactToolButtonStyle}"
-                                        Margin="0,0,8,0"
-                                        ToolTip="View Running &amp; Recent Operations">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <StackPanel Orientation="Horizontal"
-                                                    Visibility="{Binding Operations.HasActiveOperations, Converter={StaticResource BoolToVisibility}}">
-                                            <ProgressBar Width="56"
-                                                         Height="6"
-                                                         Minimum="0"
-                                                         Maximum="100"
-                                                         Value="{Binding Operations.PrimaryOperation.ProgressValue, Mode=OneWay}"
-                                                         IsIndeterminate="{Binding Operations.PrimaryOperation.IsIndeterminate, Mode=OneWay}"
-                                                         VerticalAlignment="Center"
-                                                         Margin="0,0,6,0"/>
-                                            <TextBlock Text="{Binding Operations.PrimaryOperation.Title}"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                                       FontSize="11.5"
-                                                       FontWeight="SemiBold"
-                                                       MaxWidth="115"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       VerticalAlignment="Center"/>
-                                            <Border Background="{DynamicResource AccentSoftBrush}"
-                                                    CornerRadius="8"
-                                                    Padding="5,1"
-                                                    Margin="5,0,0,0">
-                                                <TextBlock Text="{Binding Operations.ActiveOperationsCount}"
-                                                           Foreground="{DynamicResource AccentBrush}"
-                                                           FontSize="10"
-                                                           FontWeight="Bold"/>
-                                            </Border>
-                                        </StackPanel>
-
-                                        <TextBlock Text="⏱ Activity"
-                                                   Visibility="{Binding Operations.HasActiveOperations, Converter={StaticResource InverseBoolToVisibility}}"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                                   FontSize="11.5"
-                                                   VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-
-                                <!-- Operations Activity Popover -->
-                                <Popup IsOpen="{Binding Operations.IsPopoverOpen, Mode=TwoWay}"
-                                       PlacementTarget="{Binding ElementName=OperationsPillButton}"
-                                       Placement="Bottom"
-                                       StaysOpen="False"
-                                       AllowsTransparency="True">
-                                    <Border Width="380"
-                                            MaxHeight="420"
-                                            Margin="0,6,0,0"
-                                            Background="{DynamicResource SurfaceElevatedBrush}"
-                                            BorderBrush="{DynamicResource BorderStrongBrush}"
-                                            BorderThickness="1"
-                                            CornerRadius="10"
-                                            Padding="12">
-                                        <Grid>
-                                            <Grid.RowDefinitions>
-                                                <RowDefinition Height="Auto"/>
-                                                <RowDefinition Height="*"/>
-                                            </Grid.RowDefinitions>
-
-                                            <DockPanel Grid.Row="0" Margin="0,0,0,8">
-                                                <Button DockPanel.Dock="Right"
-                                                        Content="Clear"
-                                                        Command="{Binding Operations.ClearRecentCommand}"
-                                                        Style="{StaticResource CompactToolButtonStyle}"
-                                                        Padding="6,2"
-                                                        FontSize="11"/>
-                                                <TextBlock Text="Operations Activity"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}"
-                                                           FontSize="13.5"
-                                                           FontWeight="SemiBold"
-                                                           VerticalAlignment="Center"/>
-                                            </DockPanel>
-
-                                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                                                <StackPanel>
-                                                    <TextBlock Text="RUNNING"
-                                                               Visibility="{Binding Operations.HasActiveOperations, Converter={StaticResource BoolToVisibility}}"
-                                                               Foreground="{DynamicResource AccentBrush}"
-                                                               FontSize="10"
-                                                               FontWeight="Bold"
-                                                               Margin="0,0,0,4"/>
-                                                    <ItemsControl ItemsSource="{Binding Operations.ActiveOperations}">
-                                                        <ItemsControl.ItemTemplate>
-                                                            <DataTemplate DataType="{x:Type vm:TrackedOperationViewModel}">
-                                                                <Border Background="{DynamicResource SurfaceSubtleBrush}"
-                                                                        CornerRadius="8"
-                                                                        Padding="8"
-                                                                        Margin="0,0,0,6">
-                                                                    <StackPanel>
-                                                                        <DockPanel>
-                                                                            <TextBlock DockPanel.Dock="Right"
-                                                                                       Text="{Binding ProgressText}"
-                                                                                       Foreground="{DynamicResource AccentBrush}"
-                                                                                       FontSize="11"
-                                                                                       FontWeight="Bold"/>
-                                                                            <TextBlock Text="{Binding Title}"
-                                                                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                                                                       FontSize="12"
-                                                                                       FontWeight="SemiBold"/>
-                                                                        </DockPanel>
-                                                                        <TextBlock Text="{Binding Detail}"
-                                                                                   Visibility="{Binding Detail, Converter={StaticResource NullToVisibility}}"
-                                                                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                                                                   FontSize="11"
-                                                                                   Margin="0,2,0,4"/>
-                                                                        <ProgressBar Height="5"
-                                                                                     Minimum="0"
-                                                                                     Maximum="100"
-                                                                                     Value="{Binding ProgressValue, Mode=OneWay}"
-                                                                                     IsIndeterminate="{Binding IsIndeterminate, Mode=OneWay}"/>
-                                                                    </StackPanel>
-                                                                </Border>
-                                                            </DataTemplate>
-                                                        </ItemsControl.ItemTemplate>
-                                                    </ItemsControl>
-
-                                                    <TextBlock Text="RECENT"
-                                                               Visibility="{Binding Operations.RecentOperations.Count, Converter={StaticResource ZeroToVisibility}, ConverterParameter=Invert}"
-                                                               Foreground="{DynamicResource TextMutedBrush}"
-                                                               FontSize="10"
-                                                               FontWeight="Bold"
-                                                               Margin="0,6,0,4"/>
-                                                    <ItemsControl ItemsSource="{Binding Operations.RecentOperations}">
-                                                        <ItemsControl.ItemTemplate>
-                                                            <DataTemplate DataType="{x:Type vm:TrackedOperationViewModel}">
-                                                                <Border Background="{DynamicResource SurfaceSubtleBrush}"
-                                                                        CornerRadius="8"
-                                                                        Padding="8"
-                                                                        Margin="0,0,0,5">
-                                                                    <DockPanel LastChildFill="True">
-                                                                        <StackPanel DockPanel.Dock="Right" HorizontalAlignment="Right">
-                                                                            <TextBlock Text="{Binding StateLabel}"
-                                                                                       FontSize="9.5"
-                                                                                       FontWeight="Bold"
-                                                                                       Foreground="{DynamicResource SuccessBrush}">
-                                                                                <TextBlock.Style>
-                                                                                    <Style TargetType="TextBlock">
-                                                                                        <Style.Triggers>
-                                                                                            <DataTrigger Binding="{Binding IsFailed}" Value="True">
-                                                                                                <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
-                                                                                            </DataTrigger>
-                                                                                        </Style.Triggers>
-                                                                                    </Style>
-                                                                                </TextBlock.Style>
-                                                                            </TextBlock>
-                                                                            <TextBlock Text="{Binding FormattedElapsed}"
-                                                                                       Foreground="{DynamicResource TextMutedBrush}"
-                                                                                       FontSize="10"
-                                                                                       HorizontalAlignment="Right"/>
-                                                                        </StackPanel>
-                                                                        <StackPanel Margin="0,0,8,0">
-                                                                            <TextBlock Text="{Binding Title}"
-                                                                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                                                                       FontSize="12"
-                                                                                       FontWeight="Medium"/>
+                                                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                                    <StackPanel>
+                                                        <TextBlock Text="RUNNING"
+                                                                   Visibility="{Binding Operations.HasActiveOperations, Converter={StaticResource BoolToVisibility}}"
+                                                                   Foreground="{DynamicResource AccentBrush}"
+                                                                   FontSize="10"
+                                                                   FontWeight="Bold"
+                                                                   Margin="0,0,0,4"/>
+                                                        <ItemsControl ItemsSource="{Binding Operations.ActiveOperations}">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate DataType="{x:Type vm:TrackedOperationViewModel}">
+                                                                    <Border Background="{DynamicResource SurfaceSubtleBrush}"
+                                                                            CornerRadius="8"
+                                                                            Padding="8"
+                                                                            Margin="0,0,0,6">
+                                                                        <StackPanel>
+                                                                            <DockPanel>
+                                                                                <TextBlock DockPanel.Dock="Right"
+                                                                                           Text="{Binding ProgressText}"
+                                                                                           Foreground="{DynamicResource AccentBrush}"
+                                                                                           FontSize="11"
+                                                                                           FontWeight="Bold"/>
+                                                                                <TextBlock Text="{Binding Title}"
+                                                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                                           FontSize="12"
+                                                                                           FontWeight="SemiBold"/>
+                                                                            </DockPanel>
                                                                             <TextBlock Text="{Binding Detail}"
                                                                                        Visibility="{Binding Detail, Converter={StaticResource NullToVisibility}}"
                                                                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                                                                        FontSize="11"
-                                                                                       TextTrimming="CharacterEllipsis"/>
+                                                                                       Margin="0,2,0,4"/>
+                                                                            <ProgressBar Height="5"
+                                                                                         Minimum="0"
+                                                                                         Maximum="100"
+                                                                                         Value="{Binding ProgressValue, Mode=OneWay}"
+                                                                                         IsIndeterminate="{Binding IsIndeterminate, Mode=OneWay}"/>
                                                                         </StackPanel>
-                                                                    </DockPanel>
-                                                                </Border>
-                                                            </DataTemplate>
-                                                        </ItemsControl.ItemTemplate>
-                                                    </ItemsControl>
+                                                                    </Border>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
 
-                                                    <TextBlock Text="No recent operations."
-                                                               Foreground="{DynamicResource TextMutedBrush}"
-                                                               FontSize="12"
-                                                               HorizontalAlignment="Center"
-                                                               Margin="0,14"
-                                                               Visibility="{Binding Operations.RecentOperations.Count, Converter={StaticResource ZeroToVisibility}}"/>
-                                                </StackPanel>
-                                            </ScrollViewer>
-                                        </Grid>
-                                    </Border>
-                                </Popup>
+                                                        <TextBlock Text="RECENT"
+                                                                   Visibility="{Binding Operations.RecentOperations.Count, Converter={StaticResource ZeroToVisibility}, ConverterParameter=Invert}"
+                                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                                   FontSize="10"
+                                                                   FontWeight="Bold"
+                                                                   Margin="0,6,0,4"/>
+                                                        <ItemsControl ItemsSource="{Binding Operations.RecentOperations}">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate DataType="{x:Type vm:TrackedOperationViewModel}">
+                                                                    <Border Background="{DynamicResource SurfaceSubtleBrush}"
+                                                                            CornerRadius="8"
+                                                                            Padding="8"
+                                                                            Margin="0,0,0,5">
+                                                                        <DockPanel LastChildFill="True">
+                                                                            <StackPanel DockPanel.Dock="Right" HorizontalAlignment="Right">
+                                                                                <TextBlock Text="{Binding StateLabel}"
+                                                                                           FontSize="9.5"
+                                                                                           FontWeight="Bold"
+                                                                                           Foreground="{DynamicResource SuccessBrush}">
+                                                                                    <TextBlock.Style>
+                                                                                        <Style TargetType="TextBlock">
+                                                                                            <Style.Triggers>
+                                                                                                <DataTrigger Binding="{Binding IsFailed}" Value="True">
+                                                                                                    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                                                                                </DataTrigger>
+                                                                                            </Style.Triggers>
+                                                                                        </Style>
+                                                                                    </TextBlock.Style>
+                                                                                </TextBlock>
+                                                                                <TextBlock Text="{Binding FormattedElapsed}"
+                                                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                                                           FontSize="10"
+                                                                                           HorizontalAlignment="Right"/>
+                                                                            </StackPanel>
+                                                                            <StackPanel Margin="0,0,8,0">
+                                                                                <TextBlock Text="{Binding Title}"
+                                                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                                           FontSize="12"
+                                                                                           FontWeight="Medium"/>
+                                                                                <TextBlock Text="{Binding Detail}"
+                                                                                           Visibility="{Binding Detail, Converter={StaticResource NullToVisibility}}"
+                                                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                                           FontSize="11"
+                                                                                           TextTrimming="CharacterEllipsis"/>
+                                                                            </StackPanel>
+                                                                        </DockPanel>
+                                                                    </Border>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
 
-                                <Button Content="{Binding AiStatusBadge}"
-                                        Command="{Binding AiWorkbench.ToggleDrawerCommand}"
-                                        Style="{StaticResource CompactToolButtonStyle}"
-                                        Background="{DynamicResource AccentSoftBrush}"
-                                        Foreground="{DynamicResource AccentBrush}"
-                                        FontWeight="SemiBold"
-                                        Margin="0,0,6,0"
-                                        ToolTip="Open Idrak AI Workbench"/>
-
-                                <!-- Notification Center Bell -->
-                                <Button Command="{Binding Notifications.ToggleDrawerCommand}"
-                                        Style="{StaticResource CompactToolButtonStyle}"
-                                        Margin="0,0,4,0"
-                                        ToolTip="Notification Center">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="🔔" FontSize="13.5"/>
-                                        <Border Background="{DynamicResource DangerBrush}"
-                                                CornerRadius="8"
-                                                Padding="5,1"
-                                                Margin="4,0,0,0"
-                                                Visibility="{Binding Notifications.HasUnread, Converter={StaticResource BoolToVisibility}}">
-                                            <TextBlock Text="{Binding Notifications.UnreadCount}"
-                                                       Foreground="White"
-                                                       FontSize="10"
-                                                       FontWeight="Bold"/>
+                                                        <TextBlock Text="No recent operations."
+                                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                                   FontSize="12"
+                                                                   HorizontalAlignment="Center"
+                                                                   Margin="0,14"
+                                                                   Visibility="{Binding Operations.RecentOperations.Count, Converter={StaticResource ZeroToVisibility}}"/>
+                                                    </StackPanel>
+                                                </ScrollViewer>
+                                            </Grid>
                                         </Border>
-                                    </StackPanel>
-                                </Button>
+                                    </Popup>
+                                </StackPanel>
 
-                                <!-- Settings Gear -->
-                                <Button Content="⚙"
-                                        Command="{Binding Settings.OpenSettingsCommand}"
-                                        Style="{StaticResource CompactToolButtonStyle}"
-                                        FontSize="14.5"
-                                        ToolTip="Settings"/>
-                            </StackPanel>
+                                <Grid/>
+                            </DockPanel>
+                        </Border>
 
-                            <Grid/>
-                        </DockPanel>
-                    </Border>
-
-                    <!-- Tier 2: Comprehensive All-Tools Strip -->
-                    <Border Padding="12,5" Background="{DynamicResource SurfaceSubtleBrush}">
-                        <DockPanel LastChildFill="True">
-                            <!-- Right: Zoom & Viewport Controls -->
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button Content="−"
-                                        Command="{Binding Board.ZoomOutCommand}"
-                                        Style="{StaticResource CompactToolButtonStyle}"
-                                        MinWidth="28"
-                                        ToolTip="Zoom Out"/>
-                                <Button Content="{Binding Board.ZoomPercentageText}"
-                                        Command="{Binding Board.ResetZoomCommand}"
-                                        Style="{StaticResource CompactToolButtonStyle}"
-                                        MinWidth="50"
-                                        ToolTip="Reset Zoom (100%)"/>
-                                <Button Content="+"
-                                        Command="{Binding Board.ZoomInCommand}"
-                                        Style="{StaticResource CompactToolButtonStyle}"
-                                        MinWidth="28"
-                                        ToolTip="Zoom In"/>
-                                <Button Content="Fit All"
-                                        Command="{Binding Board.FitToContentCommand}"
-                                        Style="{StaticResource CompactToolButtonStyle}"
-                                        Margin="2,0,0,0"
-                                        ToolTip="Fit All Cards in View"/>
-                            </StackPanel>
-
-                            <!-- Left: Capture, Selection, Arrange & Preview Tools -->
-                            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <!-- Capture Tools -->
-                                <Button Content="+ Note"
-                                        Command="{Binding NewNoteCommand}"
-                                        Style="{StaticResource PrimaryAccentButtonStyle}"
-                                        Padding="10,5"
-                                        FontSize="12"
-                                        ToolTip="New Text Note (Ctrl+N)"
-                                        Margin="0,0,5,0"/>
-
-                                <Button Command="{Binding ToggleVoiceRecordingCommand}"
-                                        ToolTip="Record Microphone Voice Note"
-                                        Margin="0,0,5,0">
-                                    <Button.Style>
-                                        <Style TargetType="Button" BasedOn="{StaticResource CompactToolButtonStyle}">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsRecording}" Value="True">
-                                                    <Setter Property="Background" Value="{DynamicResource DangerBrush}"/>
-                                                    <Setter Property="Foreground" Value="White"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Button.Style>
+                        <!-- Tier 2: Custom Pill-Grouped Vector Tool Strip -->
+                        <Border Padding="12,6" Background="{DynamicResource SurfaceSubtleBrush}">
+                            <DockPanel LastChildFill="True">
+                                <!-- Right: Custom Viewport & Zoom Pill Group -->
+                                <Border DockPanel.Dock="Right" Style="{StaticResource ToolbarGroupBorderStyle}" Margin="0">
                                     <StackPanel Orientation="Horizontal">
-                                        <Ellipse Width="8" Height="8"
-                                                 Fill="White"
-                                                 Margin="0,0,6,0"
-                                                 Visibility="{Binding IsRecording, Converter={StaticResource BoolToVisibility}}"/>
-                                        <TextBlock Text="{Binding VoiceButtonLabel}"/>
+                                        <Button Command="{Binding Board.ZoomOutCommand}"
+                                                Style="{StaticResource CustomToolButtonStyle}"
+                                                Padding="8,5"
+                                                ToolTip="Zoom Out">
+                                            <Path Data="{StaticResource IconMinus}"
+                                                  Width="11" Height="11" Stretch="Uniform"
+                                                  Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.7"/>
+                                        </Button>
+                                        <Button Content="{Binding Board.ZoomPercentageText}"
+                                                Command="{Binding Board.ResetZoomCommand}"
+                                                Style="{StaticResource CustomToolButtonStyle}"
+                                                MinWidth="48"
+                                                Padding="6,4"
+                                                ToolTip="Reset Zoom (100%)"/>
+                                        <Button Command="{Binding Board.ZoomInCommand}"
+                                                Style="{StaticResource CustomToolButtonStyle}"
+                                                Padding="8,5"
+                                                ToolTip="Zoom In">
+                                            <Path Data="{StaticResource IconPlus}"
+                                                  Width="11" Height="11" Stretch="Uniform"
+                                                  Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.7"/>
+                                        </Button>
+                                        <Button Command="{Binding Board.FitToContentCommand}"
+                                                Style="{StaticResource CustomToolButtonStyle}"
+                                                ToolTip="Fit All Cards in View">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Path Data="{StaticResource IconFit}"
+                                                      Width="12" Height="12" Stretch="Uniform"
+                                                      Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
+                                                      Margin="0,0,5,0"/>
+                                                <TextBlock Text="Fit"/>
+                                            </StackPanel>
+                                        </Button>
                                     </StackPanel>
-                                </Button>
+                                </Border>
 
-                                <Button Content="📋 Paste"
-                                        Command="{Binding PasteCommand}"
-                                        Style="{StaticResource CompactToolButtonStyle}"
-                                        ToolTip="Paste Text, Image, or Files (Ctrl+V)"
-                                        Margin="0,0,3,0"/>
+                                <!-- Left: Capture, Canvas & Selected Card Pill Groups -->
+                                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <!-- Capture Pill Group -->
+                                    <Border Style="{StaticResource ToolbarGroupBorderStyle}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Command="{Binding NewNoteCommand}"
+                                                    Style="{StaticResource PrimaryAccentButtonStyle}"
+                                                    Padding="10,5"
+                                                    Margin="0,0,3,0"
+                                                    ToolTip="New Text Note (Ctrl+N)">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Data="{StaticResource IconNote}"
+                                                          Width="13" Height="13" Stretch="Uniform"
+                                                          Stroke="White" StrokeThickness="1.5"
+                                                          Margin="0,0,6,0"/>
+                                                    <TextBlock Text="Note" FontWeight="SemiBold"/>
+                                                </StackPanel>
+                                            </Button>
 
-                                <Button Content="📎 Add Files"
-                                        Command="{Binding AddFilesCommand}"
-                                        Style="{StaticResource CompactToolButtonStyle}"
-                                        ToolTip="Import Local Files onto Board"/>
+                                            <Button Command="{Binding ToggleVoiceRecordingCommand}"
+                                                    ToolTip="Record Microphone Voice Note"
+                                                    Margin="0,0,2,0">
+                                                <Button.Style>
+                                                    <Style TargetType="Button" BasedOn="{StaticResource CustomToolButtonStyle}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsRecording}" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource DangerBrush}"/>
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
+                                                                <Setter Property="Foreground" Value="White"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Data="{StaticResource IconMic}"
+                                                          Width="13" Height="13" Stretch="Uniform"
+                                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                          StrokeThickness="1.5"
+                                                          Margin="0,0,6,0"/>
+                                                    <TextBlock Text="{Binding VoiceButtonLabel}"/>
+                                                </StackPanel>
+                                            </Button>
 
-                                <Border Style="{StaticResource ToolbarSeparatorStyle}"/>
+                                            <Button Command="{Binding PasteCommand}"
+                                                    Style="{StaticResource CustomToolButtonStyle}"
+                                                    ToolTip="Paste Text, Image, or Files (Ctrl+V)"
+                                                    Margin="0,0,2,0">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Data="{StaticResource IconPaste}"
+                                                          Width="13" Height="13" Stretch="Uniform"
+                                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
+                                                          Margin="0,0,5,0"/>
+                                                    <TextBlock Text="Paste"/>
+                                                </StackPanel>
+                                            </Button>
 
-                                <!-- Canvas & Mind-Map Tools -->
-                                <ToggleButton Content="🔗 Connect"
-                                              IsChecked="{Binding Board.IsConnectMode, Mode=OneWay}"
-                                              Command="{Binding Board.ToggleConnectModeCommand}"
-                                              Style="{StaticResource CompactToggleToolStyle}"
-                                              ToolTip="Connect Two Cards (Mind-Map Link)"
-                                              Margin="0,0,3,0"/>
+                                            <Button Command="{Binding AddFilesCommand}"
+                                                    Style="{StaticResource CustomToolButtonStyle}"
+                                                    ToolTip="Import Local Files onto Board">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Data="{StaticResource IconAttach}"
+                                                          Width="13" Height="13" Stretch="Uniform"
+                                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
+                                                          Margin="0,0,5,0"/>
+                                                    <TextBlock Text="Add Files"/>
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
+                                    </Border>
 
-                                <ToggleButton Content="⊞ Grid Snap"
-                                              IsChecked="{Binding Board.IsGridSnapEnabled, Mode=OneWay}"
-                                              Command="{Binding Board.ToggleGridSnapCommand}"
-                                              Style="{StaticResource CompactToggleToolStyle}"
-                                              ToolTip="Snap Cards to Grid"
-                                              Margin="0,0,3,0"/>
+                                    <!-- Canvas & Mind-Map Pill Group -->
+                                    <Border Style="{StaticResource ToolbarGroupBorderStyle}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <ToggleButton IsChecked="{Binding Board.IsConnectMode, Mode=OneWay}"
+                                                          Command="{Binding Board.ToggleConnectModeCommand}"
+                                                          Style="{StaticResource CustomToolToggleStyle}"
+                                                          ToolTip="Connect Two Cards (Mind-Map Link)"
+                                                          Margin="0,0,2,0">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Data="{StaticResource IconLink}"
+                                                          Width="13" Height="13" Stretch="Uniform"
+                                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                                          StrokeThickness="1.5"
+                                                          Margin="0,0,5,0"/>
+                                                    <TextBlock Text="Connect"/>
+                                                </StackPanel>
+                                            </ToggleButton>
 
-                                <Button Content="Select All"
-                                        Command="{Binding Board.SelectAllCommand}"
-                                        Style="{StaticResource CompactToolButtonStyle}"
-                                        ToolTip="Select All Cards (Ctrl+A)"/>
+                                            <ToggleButton IsChecked="{Binding Board.IsGridSnapEnabled, Mode=OneWay}"
+                                                          Command="{Binding Board.ToggleGridSnapCommand}"
+                                                          Style="{StaticResource CustomToolToggleStyle}"
+                                                          ToolTip="Snap Cards to Grid"
+                                                          Margin="0,0,2,0">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Data="{StaticResource IconGrid}"
+                                                          Width="12" Height="12" Stretch="Uniform"
+                                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                                          StrokeThickness="1.5"
+                                                          Margin="0,0,5,0"/>
+                                                    <TextBlock Text="Snap"/>
+                                                </StackPanel>
+                                            </ToggleButton>
 
-                                <Border Style="{StaticResource ToolbarSeparatorStyle}"/>
+                                            <Button Command="{Binding Board.SelectAllCommand}"
+                                                    Style="{StaticResource CustomToolButtonStyle}"
+                                                    ToolTip="Select All Cards (Ctrl+A)">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Data="{StaticResource IconSelectAll}"
+                                                          Width="13" Height="13" Stretch="Uniform"
+                                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.4"
+                                                          Margin="0,0,5,0"/>
+                                                    <TextBlock Text="Select All"/>
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
+                                    </Border>
 
-                                <!-- Selected Card Quick Tools -->
-                                <Button Content="👁 Preview"
-                                        Command="{Binding Board.PreviewPrimaryCommand}"
-                                        Style="{StaticResource CompactToolButtonStyle}"
-                                        ToolTip="Quick Preview Selected Card"
-                                        Margin="0,0,2,0"/>
+                                    <!-- Selected Card Quick Actions Pill Group -->
+                                    <Border Style="{StaticResource ToolbarGroupBorderStyle}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Command="{Binding Board.PreviewPrimaryCommand}"
+                                                    Style="{StaticResource CustomToolButtonStyle}"
+                                                    ToolTip="Quick Preview Selected Card"
+                                                    Margin="0,0,2,0">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Data="{StaticResource IconPreview}"
+                                                          Width="14" Height="14" Stretch="Uniform"
+                                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
+                                                          Margin="0,0,5,0"/>
+                                                    <TextBlock Text="Preview"/>
+                                                </StackPanel>
+                                            </Button>
 
-                                <Button Content="↗ Open App"
-                                        Command="{Binding Board.OpenPrimaryExternalCommand}"
-                                        Style="{StaticResource CompactToolButtonStyle}"
-                                        ToolTip="Open Selected File/Link in Default App"
-                                        Margin="0,0,2,0"/>
+                                            <Button Command="{Binding Board.OpenPrimaryExternalCommand}"
+                                                    Style="{StaticResource CustomToolButtonStyle}"
+                                                    ToolTip="Open Selected File/Link in Default App"
+                                                    Margin="0,0,2,0">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Data="{StaticResource IconExternal}"
+                                                          Width="12" Height="12" Stretch="Uniform"
+                                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
+                                                          Margin="0,0,5,0"/>
+                                                    <TextBlock Text="Open"/>
+                                                </StackPanel>
+                                            </Button>
 
-                                <Button Content="📂 Folder"
-                                        Command="{Binding Board.RevealPrimaryCommand}"
-                                        Style="{StaticResource CompactToolButtonStyle}"
-                                        ToolTip="Reveal Selected File in Explorer"
-                                        Margin="0,0,2,0"/>
+                                            <Button Command="{Binding Board.RevealPrimaryCommand}"
+                                                    Style="{StaticResource CustomToolButtonStyle}"
+                                                    ToolTip="Reveal Selected File in Explorer"
+                                                    Margin="0,0,2,0">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Data="{StaticResource IconFolder}"
+                                                          Width="13" Height="13" Stretch="Uniform"
+                                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
+                                                          Margin="0,0,5,0"/>
+                                                    <TextBlock Text="Folder"/>
+                                                </StackPanel>
+                                            </Button>
 
-                                <Button Content="▲ Front"
-                                        Command="{Binding Board.BringPrimaryToFrontCommand}"
-                                        Style="{StaticResource CompactToolButtonStyle}"
-                                        ToolTip="Bring Selected Card to Front"
-                                        Margin="0,0,2,0"/>
+                                            <Button Command="{Binding Board.BringPrimaryToFrontCommand}"
+                                                    Style="{StaticResource CustomToolButtonStyle}"
+                                                    ToolTip="Bring Selected Card to Front"
+                                                    Margin="0,0,2,0">
+                                                <Path Data="{StaticResource IconFront}"
+                                                      Width="11" Height="11" Stretch="Uniform"
+                                                      Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.6"/>
+                                            </Button>
 
-                                <Button Content="▼ Back"
-                                        Command="{Binding Board.SendPrimaryToBackCommand}"
-                                        Style="{StaticResource CompactToolButtonStyle}"
-                                        ToolTip="Send Selected Card to Back"
-                                        Margin="0,0,2,0"/>
+                                            <Button Command="{Binding Board.SendPrimaryToBackCommand}"
+                                                    Style="{StaticResource CustomToolButtonStyle}"
+                                                    ToolTip="Send Selected Card to Back"
+                                                    Margin="0,0,2,0">
+                                                <Path Data="{StaticResource IconBack}"
+                                                      Width="11" Height="11" Stretch="Uniform"
+                                                      Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.6"/>
+                                            </Button>
 
-                                <Button Content="🗑 Delete"
-                                        Command="{Binding Board.DeleteSelectedCommand}"
-                                        Foreground="{DynamicResource DangerBrush}"
-                                        Style="{StaticResource CompactToolButtonStyle}"
-                                        ToolTip="Delete Selected Cards or Link (Del)"/>
-                            </WrapPanel>
-                        </DockPanel>
-                    </Border>
-                </StackPanel>
-            </Border>
+                                            <Button Command="{Binding Board.DeleteSelectedCommand}"
+                                                    Style="{StaticResource CustomToolButtonStyle}"
+                                                    ToolTip="Delete Selected Cards or Link (Del)">
+                                                <Path Data="{StaticResource IconTrash}"
+                                                      Width="13" Height="13" Stretch="Uniform"
+                                                      Stroke="{DynamicResource DangerBrush}" StrokeThickness="1.5"/>
+                                            </Button>
+                                        </StackPanel>
+                                    </Border>
+                                </WrapPanel>
+                            </DockPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
 
-            <!-- Spatial Canvas + Drawers + Toast Overlay -->
-            <Grid Grid.Row="1">
-                <controls:SpatialCanvasControl x:Name="CanvasControl"
-                                               DataContext="{Binding Board}"/>
+                <!-- Spatial Canvas + Drawers + Toast Overlay -->
+                <Grid Grid.Row="1">
+                    <controls:SpatialCanvasControl x:Name="CanvasControl"
+                                                   DataContext="{Binding Board}"/>
 
-                <controls:QuickPreviewDrawer DataContext="{Binding Preview}"
-                                             HorizontalAlignment="Right"/>
+                    <controls:QuickPreviewDrawer DataContext="{Binding Preview}"
+                                                 HorizontalAlignment="Right"/>
 
-                <controls:NotificationCenterDrawer DataContext="{Binding Notifications}"
-                                                   HorizontalAlignment="Right"/>
+                    <controls:NotificationCenterDrawer DataContext="{Binding Notifications}"
+                                                       HorizontalAlignment="Right"/>
 
-                <controls:AiWorkbenchDrawer DataContext="{Binding AiWorkbench}"
-                                            HorizontalAlignment="Right"/>
+                    <controls:AiWorkbenchDrawer DataContext="{Binding AiWorkbench}"
+                                                HorizontalAlignment="Right"/>
 
-                <controls:SettingsDrawer DataContext="{Binding Settings}"/>
+                    <controls:SettingsDrawer DataContext="{Binding Settings}"/>
 
-                <!-- Auto-popping Non-blocking Toast Overlay Stack -->
-                <ItemsControl ItemsSource="{Binding Notifications.ActiveToasts}"
-                              HorizontalAlignment="Right"
-                              VerticalAlignment="Bottom"
-                              Margin="0,0,20,20"
-                              IsHitTestVisible="True">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate DataType="{x:Type vm:NotificationItemViewModel}">
-                            <Border Width="360"
-                                    Margin="0,8,0,0"
-                                    Background="{DynamicResource SurfaceElevatedBrush}"
-                                    BorderBrush="{DynamicResource BorderStrongBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="10"
-                                    Padding="12,10">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="4"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
+                    <!-- Auto-popping Non-blocking Toast Overlay Stack -->
+                    <ItemsControl ItemsSource="{Binding Notifications.ActiveToasts}"
+                                  HorizontalAlignment="Right"
+                                  VerticalAlignment="Bottom"
+                                  Margin="0,0,20,20"
+                                  IsHitTestVisible="True">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:NotificationItemViewModel}">
+                                <Border Width="360"
+                                        Margin="0,8,0,0"
+                                        Background="{DynamicResource SurfaceElevatedBrush}"
+                                        BorderBrush="{DynamicResource BorderStrongBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="10"
+                                        Padding="12,10">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="4"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
 
-                                    <Border Grid.Column="0"
-                                            CornerRadius="2"
-                                            Background="{Binding Severity, Converter={StaticResource ToastSeverityToBrush}}"
-                                            Margin="0,0,10,0"/>
+                                        <Border Grid.Column="0"
+                                                CornerRadius="2"
+                                                Background="{Binding Severity, Converter={StaticResource ToastSeverityToBrush}}"
+                                                Margin="0,0,10,0"/>
 
-                                    <StackPanel Grid.Column="1">
-                                        <TextBlock Text="{Binding Title}"
-                                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                                   FontSize="12.5"
-                                                   FontWeight="SemiBold"
-                                                   TextTrimming="CharacterEllipsis"/>
-                                        <TextBlock Text="{Binding Message}"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                                   FontSize="12"
-                                                   TextWrapping="Wrap"
-                                                   Margin="0,3,0,0"/>
-                                        <Button Content="Copy Error Details"
-                                                HorizontalAlignment="Left"
-                                                Margin="0,6,0,0"
-                                                Visibility="{Binding HasDetails, Converter={StaticResource BoolToVisibility}}"
-                                                Command="{Binding DataContext.Notifications.CopyDetailsCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Text="{Binding Title}"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       FontSize="12.5"
+                                                       FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding Message}"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       FontSize="12"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,3,0,0"/>
+                                            <Button Content="Copy Error Details"
+                                                    HorizontalAlignment="Left"
+                                                    Margin="0,6,0,0"
+                                                    Visibility="{Binding HasDetails, Converter={StaticResource BoolToVisibility}}"
+                                                    Command="{Binding DataContext.Notifications.CopyDetailsCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}"
+                                                    Style="{StaticResource CustomToolButtonStyle}"
+                                                    Padding="6,2"
+                                                    FontSize="11"/>
+                                        </StackPanel>
+
+                                        <Button Grid.Column="2"
+                                                VerticalAlignment="Top"
+                                                Command="{Binding DataContext.Notifications.DismissToastCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                 CommandParameter="{Binding}"
-                                                Style="{StaticResource ToolbarButtonStyle}"
-                                                Padding="6,2"
-                                                FontSize="11"/>
-                                    </StackPanel>
-
-                                    <Button Grid.Column="2"
-                                            Content="×"
-                                            VerticalAlignment="Top"
-                                            Command="{Binding DataContext.Notifications.DismissToastCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                            CommandParameter="{Binding}"
-                                            Style="{StaticResource ToolbarButtonStyle}"
-                                            Padding="6,0"
-                                            FontSize="14"
-                                            FontWeight="Bold"/>
-                                </Grid>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                                                Style="{StaticResource CustomToolButtonStyle}"
+                                                Padding="6,4">
+                                            <Path Data="{StaticResource IconClose}"
+                                                  Width="10" Height="10" Stretch="Uniform"
+                                                  Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.6"/>
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
             </Grid>
         </Grid>
-        </Grid>
 
-        <!-- Custom Themed Modal Dialog Overlay (Replaces OS MessageBox) -->
+        <!-- Custom Themed Modal Dialog Overlay (Replaces OS MessageBox & Supports Close Confirmation) -->
         <controls:CustomDialogOverlay Grid.Row="0"
                                       Grid.RowSpan="2"
                                       DataContext="{Binding Dialog}"/>

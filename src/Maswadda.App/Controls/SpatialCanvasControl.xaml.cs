@@ -102,10 +102,10 @@ public partial class SpatialCanvasControl : UserControl
 
         ViewportTransform.Matrix = new Matrix(zoom, 0, 0, zoom, panX, panY);
 
-        double gridStep = Math.Max(12.0, _board.ActiveGridSize * zoom);
-        double offsetX = panX % gridStep;
-        double offsetY = panY % gridStep;
-        GridDotBrush.Viewport = new Rect(offsetX, offsetY, gridStep, gridStep);
+        double patternSize = Math.Max(90.0, 180.0 * zoom);
+        double offsetX = panX % patternSize;
+        double offsetY = panY % patternSize;
+        FeaturePatternBrush.Viewport = new Rect(offsetX, offsetY, patternSize, patternSize);
 
         UpdateContextualBarPosition();
     }
@@ -186,7 +186,7 @@ public partial class SpatialCanvasControl : UserControl
         e.Handled = true;
     }
 
-    private void OnCanvasMouseDown(object sender, MouseButtonEventArgs e)
+    private async void OnCanvasMouseDown(object sender, MouseButtonEventArgs e)
     {
         if (_board is null)
         {
@@ -207,6 +207,22 @@ public partial class SpatialCanvasControl : UserControl
             _panLastScreen = e.GetPosition(this);
             Cursor = Cursors.Hand;
             CaptureMouse();
+            e.Handled = true;
+            return;
+        }
+
+        if (e.ChangedButton == MouseButton.Left && e.ClickCount == 2)
+        {
+            Point world = ScreenToWorld(e.GetPosition(this));
+            try
+            {
+                await _board.CreateTextNoteAtAsync(world.X - 110, world.Y - 44, enterEditMode: true, isMinimal: true);
+            }
+            catch
+            {
+                // Defensive UI guard: BoardViewModel logs & reports faults.
+            }
+
             e.Handled = true;
             return;
         }
@@ -324,6 +340,83 @@ public partial class SpatialCanvasControl : UserControl
             }
         }
     }
+
+    private void OnCardMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_board is null || sender is not FrameworkElement cardElement || cardElement.DataContext is not CanvasItemViewModel item)
+        {
+            return;
+        }
+
+        if (!item.IsSelected)
+        {
+            _board.SelectItem(item, additive: false);
+        }
+    }
+
+    private void ExecuteBoardCommandForContext(object sender, Func<BoardViewModel, ICommand> commandSelector)
+    {
+        if (_board is null)
+        {
+            return;
+        }
+
+        if (sender is FrameworkElement fe && fe.DataContext is CanvasItemViewModel item && !item.IsSelected)
+        {
+            _board.SelectItem(item, additive: false);
+        }
+
+        ICommand cmd = commandSelector(_board);
+        if (cmd.CanExecute(null))
+        {
+            cmd.Execute(null);
+        }
+    }
+
+    private void OnContextPreviewClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.PreviewPrimaryCommand);
+
+    private void OnContextEditClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.EditPrimaryCommand);
+
+    private void OnContextOpenExternalClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.OpenPrimaryExternalCommand);
+
+    private void OnContextRevealClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.RevealPrimaryCommand);
+
+    private void OnContextEmbedClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.EmbedPrimaryCommand);
+
+    private void OnContextConnectClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.StartConnectFromPrimaryCommand);
+
+    private void OnContextToggleMinimalClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.TogglePrimaryMinimalCommand);
+
+    private void OnContextBringToFrontClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.BringPrimaryToFrontCommand);
+
+    private void OnContextSendToBackClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.SendPrimaryToBackCommand);
+
+    private void OnContextTranscribeClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.TranscribePrimaryAudioCommand);
+
+    private void OnContextOcrClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.OcrPrimaryItemCommand);
+
+    private void OnContextBulletsClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.SuggestBulletsForPrimaryCommand);
+
+    private void OnContextSummarizeClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.SummarizePrimaryTextCommand);
+
+    private void OnContextFimClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.FimCompletePrimaryCommand);
+
+    private void OnContextDeleteClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.DeleteSelectedCommand);
 
     private async void OnCardMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
@@ -524,6 +617,18 @@ public partial class SpatialCanvasControl : UserControl
         }
     }
 
+    private void OnNoteBodyEditorVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is true && sender is TextBox tb)
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                tb.Focus();
+                tb.CaretIndex = tb.Text?.Length ?? 0;
+            });
+        }
+    }
+
     private async void OnCardTextLostFocus(object sender, RoutedEventArgs e)
     {
         if (_board is null || sender is not FrameworkElement fe || fe.DataContext is not CanvasItemViewModel item)
@@ -534,7 +639,15 @@ public partial class SpatialCanvasControl : UserControl
         try
         {
             item.IsEditing = false;
-            await _board.SaveItemTextAsync(item);
+            if (item.IsMinimal && string.IsNullOrWhiteSpace(item.TextContent))
+            {
+                await _board.DiscardEmptyMinimalNoteAsync(item);
+            }
+            else
+            {
+                await _board.SaveItemTextAsync(item);
+            }
+
             UpdateContextualBarPosition();
         }
         catch

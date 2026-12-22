@@ -80,6 +80,8 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
     public Guid BoardId => _model.BoardId;
     public CanvasItemType ItemType => _model.ItemType;
     public StorageMode StorageMode => _model.StorageMode;
+    public bool IsMinimal => _model.IsMinimal;
+    public bool ShowStandardHeader => !_model.IsMinimal;
     public bool IsExternalLinked => _model.StorageMode == StorageMode.ExternalLinked;
     public bool IsVaultManaged => _model.StorageMode == StorageMode.VaultManaged;
     public string? OriginalFileName => _model.OriginalFileName;
@@ -343,6 +345,23 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
         {
             StartAsyncThumbnailDecode();
         }
+    }
+
+    public void RefreshFromModel()
+    {
+        X = _model.Bounds.X;
+        Y = _model.Bounds.Y;
+        Width = _model.Bounds.Width;
+        Height = _model.Bounds.Height;
+        ZIndex = _model.ZIndex;
+        Title = _model.Title;
+        TextContent = _model.TextContent;
+        AccentColor = _model.AccentColor;
+        OnPropertyChanged(nameof(IsMinimal));
+        OnPropertyChanged(nameof(ShowStandardHeader));
+        OnPropertyChanged(nameof(IsExternalLinked));
+        OnPropertyChanged(nameof(CanEmbedToVault));
+        OnPropertyChanged(nameof(HasFileOnDisk));
     }
 
     public void ToggleDirection() =>

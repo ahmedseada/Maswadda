@@ -1,15 +1,28 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media.Imaging;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Models;
+using Maswadda.Application.Ports;
 
 namespace Maswadda.App;
 
-/// <summary>Main desktop window hosting boards sidebar, toolbar, spatial canvas, preview drawer, and notification center.</summary>
+/// <summary>Main desktop window hosting boards sidebar, custom toolbar, spatial canvas, drawers, and close confirmation.</summary>
 public partial class MainWindow : Window
 {
+    private const int WmSetIcon = 0x0080;
+    private static readonly IntPtr IconSmall = IntPtr.Zero;
+    private static readonly IntPtr IconBig = new(1);
+
     private readonly MainViewModel _viewModel;
+    private bool _isCloseConfirmed;
+    private bool _isClosingPromptOpen;
+    private IntPtr _largeIconHandle;
+    private IntPtr _smallIconHandle;
 
     public MainWindow(MainViewModel viewModel)
     {
@@ -22,17 +35,133 @@ public partial class MainWindow : Window
         {
             _viewModel.ThemeChanged -= OnThemeChanged;
             StateChanged -= OnWindowStateChanged;
+            ReleaseNativeIcons();
         };
         SyncWindowChromeState();
     }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        ApplyTaskbarIcon();
+    }
+
+    protected override async void OnClosing(CancelEventArgs e)
+    {
+        if (_isCloseConfirmed)
+        {
+            base.OnClosing(e);
+            return;
+        }
+
+        e.Cancel = true;
+        if (_isClosingPromptOpen)
+        {
+            return;
+        }
+
+        _isClosingPromptOpen = true;
+        try
+        {
+            string message = _viewModel.IsRecording
+                ? "A voice note recording is currently in progress. Stop recording, save your board, and exit Maswadda?"
+                : "Are you sure you want to close Maswadda? All board positions and notes are saved locally.";
+
+            bool confirmed = await _viewModel.Dialog.ConfirmAsync(
+                "Exit Maswadda",
+                message,
+                confirmLabel: "Exit",
+                cancelLabel: "Stay",
+                tone: _viewModel.IsRecording ? DialogTone.Danger : DialogTone.Warning);
+
+            if (confirmed)
+            {
+                await _viewModel.PrepareForCloseAsync();
+                _isCloseConfirmed = true;
+                Close();
+            }
+        }
+        catch (Exception ex)
+        {
+            _viewModel.Notifications.ReportCrash("Close Application", ex);
+        }
+        finally
+        {
+            _isClosingPromptOpen = false;
+        }
+    }
+
+    private void ApplyTaskbarIcon()
+    {
+        try
+        {
+            var iconUri = new Uri("pack://application:,,,/Assets/maswadda.ico", UriKind.Absolute);
+            if (System.Windows.Application.GetResourceStream(iconUri)?.Stream is { } stream)
+            {
+                using (stream)
+                {
+                    BitmapFrame frame = BitmapFrame.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                    Icon = frame;
+                }
+            }
+
+            string? exePath = Environment.ProcessPath;
+            if (!string.IsNullOrWhiteSpace(exePath))
+            {
+                IntPtr hwnd = new WindowInteropHelper(this).Handle;
+                if (hwnd != IntPtr.Zero && ExtractIconEx(exePath, 0, out IntPtr big, out IntPtr small, 1) > 0)
+                {
+                    _largeIconHandle = big;
+                    _smallIconHandle = small;
+                    if (big != IntPtr.Zero)
+                    {
+                        SendMessage(hwnd, WmSetIcon, IconBig, big);
+                    }
+
+                    if (small != IntPtr.Zero)
+                    {
+                        SendMessage(hwnd, WmSetIcon, IconSmall, small);
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _viewModel.Notifications.Publish("Taskbar Icon", $"Could not apply native window icon: {ex.Message}", ToastSeverity.Warning);
+        }
+    }
+
+    private void ReleaseNativeIcons()
+    {
+        if (_largeIconHandle != IntPtr.Zero)
+        {
+            DestroyIcon(_largeIconHandle);
+            _largeIconHandle = IntPtr.Zero;
+        }
+
+        if (_smallIconHandle != IntPtr.Zero)
+        {
+            DestroyIcon(_smallIconHandle);
+            _smallIconHandle = IntPtr.Zero;
+        }
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint ExtractIconEx(string lpszFile, int nIconIndex, out IntPtr phiconLarge, out IntPtr phiconSmall, uint nIcons);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool DestroyIcon(IntPtr hIcon);
 
     private void OnWindowStateChanged(object? sender, EventArgs e) => SyncWindowChromeState();
 
     private void SyncWindowChromeState()
     {
         bool maximized = WindowState == WindowState.Maximized;
-        RootChromeGrid.Margin = maximized ? new Thickness(6) : new Thickness(0);
-        MaximizeRestoreButton.Content = maximized ? "❐" : "□";
+        RootChromeGrid.Margin = maximized ? new Thickness(7) : new Thickness(0);
+        MaximizeRestoreIcon.Data = (System.Windows.Media.Geometry)FindResource(maximized ? "IconRestore" : "IconMax");
     }
 
     private void OnMinimizeClick(object sender, RoutedEventArgs e) =>

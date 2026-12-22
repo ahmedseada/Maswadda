@@ -711,6 +711,16 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    public async Task PrepareForCloseAsync()
+    {
+        if (IsRecording)
+        {
+            await ToggleVoiceRecordingAsync();
+        }
+
+        await Board.CommitAllEditsAsync();
+    }
+
     public void HandleEscape()
     {
         if (Dialog.IsOpen)

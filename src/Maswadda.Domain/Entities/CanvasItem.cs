@@ -21,6 +21,7 @@ public sealed class CanvasItem
         CanvasRect bounds,
         int zIndex,
         string? accentColor,
+        bool isMinimal,
         DateTimeOffset createdAt,
         DateTimeOffset updatedAt)
     {
@@ -38,6 +39,7 @@ public sealed class CanvasItem
         Bounds = bounds;
         ZIndex = zIndex;
         AccentColor = accentColor;
+        IsMinimal = isMinimal;
         CreatedAt = createdAt;
         UpdatedAt = updatedAt;
     }
@@ -56,6 +58,7 @@ public sealed class CanvasItem
     public CanvasRect Bounds { get; private set; }
     public int ZIndex { get; private set; }
     public string? AccentColor { get; private set; }
+    public bool IsMinimal { get; private set; }
     public DateTimeOffset CreatedAt { get; }
     public DateTimeOffset UpdatedAt { get; private set; }
 
@@ -74,7 +77,8 @@ public sealed class CanvasItem
         long? fileSizeBytes = null,
         long? durationMs = null,
         int zIndex = 0,
-        string? accentColor = null)
+        string? accentColor = null,
+        bool isMinimal = false)
     {
         if (boardId == Guid.Empty)
         {
@@ -97,6 +101,7 @@ public sealed class CanvasItem
             bounds,
             zIndex,
             accentColor,
+            isMinimal,
             now,
             now);
     }
@@ -118,7 +123,8 @@ public sealed class CanvasItem
         int zIndex,
         string? accentColor,
         DateTimeOffset createdAt,
-        DateTimeOffset updatedAt) =>
+        DateTimeOffset updatedAt,
+        bool isMinimal = false) =>
         new(
             id,
             boardId,
@@ -134,8 +140,15 @@ public sealed class CanvasItem
             bounds,
             zIndex,
             accentColor,
+            isMinimal,
             createdAt,
             updatedAt);
+
+    public void SetMinimal(bool isMinimal, DateTimeOffset now)
+    {
+        IsMinimal = isMinimal;
+        UpdatedAt = now;
+    }
 
     public void MoveTo(double x, double y, DateTimeOffset now)
     {

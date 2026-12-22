@@ -42,21 +42,25 @@ public sealed class ItemCaptureService
         string? text = null,
         string title = "Note",
         int zIndex = 0,
+        bool isMinimal = false,
         CancellationToken ct = default)
     {
-        (double width, double height) = FileTypeClassifier.GetDefaultSize(CanvasItemType.Text);
+        (double width, double height) = isMinimal
+            ? (220.0, 88.0)
+            : FileTypeClassifier.GetDefaultSize(CanvasItemType.Text);
         CanvasItem item = CanvasItem.Create(
             boardId,
             CanvasItemType.Text,
-            title,
+            isMinimal && title == "Note" ? "Quick Text" : title,
             CanvasRect.Create(x, y, width, height),
             StorageMode.Inline,
             _clock.UtcNow,
             textContent: text ?? string.Empty,
-            zIndex: zIndex);
+            zIndex: zIndex,
+            isMinimal: isMinimal);
 
         await _items.SaveAsync(item, ct);
-        _logger.LogInformation("Created text note {ItemId} on board {BoardId}", item.Id, boardId);
+        _logger.LogInformation("Created text note {ItemId} (Minimal={IsMinimal}) on board {BoardId}", item.Id, isMinimal, boardId);
         return item;
     }
 

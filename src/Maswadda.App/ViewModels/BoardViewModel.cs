@@ -112,6 +112,7 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         SetAccentColorCommand = new AsyncRelayCommand(p => SetAccentColorAsync(p as string), _ => PrimarySelectedItem is not null, ex => ReportFault("Set Accent Color", ex));
         StartConnectFromPrimaryCommand = new RelayCommand(StartConnectFromPrimary, () => PrimarySelectedItem is not null, ex => ReportFault("Start Link", ex));
         TogglePrimaryDirectionCommand = new RelayCommand(() => PrimarySelectedItem?.ToggleDirection(), () => PrimarySelectedItem is not null, ex => ReportFault("Toggle RTL/LTR", ex));
+        TogglePrimaryMinimalCommand = new AsyncRelayCommand(TogglePrimaryMinimalAsync, () => PrimarySelectedItem?.IsTextCard ?? false, ex => ReportFault("Toggle Minimal Card", ex));
         TranscribePrimaryAudioCommand = new AsyncRelayCommand(TranscribePrimaryAudioAsync, () => PrimarySelectedItem?.CanTranscribeWithIdrak ?? false, ex => ReportFault("Idrak Transcription", ex));
         OcrPrimaryItemCommand = new AsyncRelayCommand(OcrPrimaryItemAsync, () => PrimarySelectedItem?.CanOcrWithIdrak ?? false, ex => ReportFault("Idrak OCR", ex));
         SummarizePrimaryTextCommand = new AsyncRelayCommand(SummarizePrimaryTextAsync, () => PrimarySelectedItem?.IsTextCard ?? false, ex => ReportFault("Idrak Summarize", ex));
@@ -144,6 +145,7 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
     public ICommand SetAccentColorCommand { get; }
     public ICommand StartConnectFromPrimaryCommand { get; }
     public ICommand TogglePrimaryDirectionCommand { get; }
+    public ICommand TogglePrimaryMinimalCommand { get; }
     public ICommand TranscribePrimaryAudioCommand { get; }
     public ICommand OcrPrimaryItemCommand { get; }
     public ICommand SummarizePrimaryTextCommand { get; }
@@ -564,7 +566,11 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         return vm;
     }
 
-    public async Task<CanvasItemViewModel?> CreateTextNoteAtAsync(double x, double y, bool enterEditMode = true)
+    public async Task<CanvasItemViewModel?> CreateTextNoteAtAsync(
+        double x,
+        double y,
+        bool enterEditMode = true,
+        bool isMinimal = false)
     {
         if (ActiveBoard is null)
         {
@@ -573,12 +579,63 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
 
         double snappedX = SnapCoordinate(x);
         double snappedY = SnapCoordinate(y);
-        CanvasItem item = await _capture.CreateTextNoteAsync(ActiveBoard.Id, snappedX, snappedY, text: string.Empty, title: "Note", zIndex: GetNextZIndex());
+        CanvasItem item = await _capture.CreateTextNoteAsync(
+            ActiveBoard.Id,
+            snappedX,
+            snappedY,
+            text: string.Empty,
+            title: isMinimal ? "Quick Text" : "Note",
+            zIndex: GetNextZIndex(),
+            isMinimal: isMinimal);
+
         CanvasItemViewModel vm = AddItemViewModel(item);
         vm.Direction = _settings.Current.DefaultRtlText ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         SelectItem(vm, additive: false);
         vm.IsEditing = enterEditMode;
         return vm;
+    }
+
+    public async Task DiscardEmptyMinimalNoteAsync(CanvasItemViewModel item)
+    {
+        if (!item.IsMinimal || !string.IsNullOrWhiteSpace(item.TextContent))
+        {
+            await SaveItemTextAsync(item);
+            return;
+        }
+
+        if (_preview.CurrentItem?.Id == item.Id)
+        {
+            _preview.Close();
+        }
+
+        await _selectionService.DeleteItemsAsync([item.Model]);
+        Items.Remove(item);
+        item.Dispose();
+        if (ReferenceEquals(PrimarySelectedItem, item))
+        {
+            PrimarySelectedItem = null;
+        }
+
+        OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(IsEmptyBoard));
+    }
+
+    public async Task CommitAllEditsAsync()
+    {
+        List<CanvasItemViewModel> editing = Items.Where(i => i.IsEditing).ToList();
+        foreach (CanvasItemViewModel item in editing)
+        {
+            item.IsEditing = false;
+            if (item.IsMinimal && string.IsNullOrWhiteSpace(item.TextContent))
+            {
+                await DiscardEmptyMinimalNoteAsync(item);
+            }
+            else
+            {
+                await SaveItemTitleAsync(item);
+                await SaveItemTextAsync(item);
+            }
+        }
     }
 
     public async Task PasteAtAsync(double x, double y)
@@ -845,6 +902,18 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
             RefreshSelectionCommandStates();
             _notifications.Publish("Embedded to Vault", "File copied safely into Maswadda's local vault.", ToastSeverity.Success);
         }
+    }
+
+    private async Task TogglePrimaryMinimalAsync()
+    {
+        if (PrimarySelectedItem is null || !PrimarySelectedItem.IsTextCard)
+        {
+            return;
+        }
+
+        PrimarySelectedItem.Model.SetMinimal(!PrimarySelectedItem.IsMinimal, _clock.UtcNow);
+        await _selectionService.SaveMovedItemsAsync([PrimarySelectedItem.Model]);
+        PrimarySelectedItem.RefreshFromModel();
     }
 
     private async Task BringPrimaryToFrontAsync()

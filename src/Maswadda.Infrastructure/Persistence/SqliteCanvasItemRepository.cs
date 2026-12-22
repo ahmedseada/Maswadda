@@ -14,16 +14,16 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
     private const int DeleteChunkSize = 500;
     private const string SelectColumns =
         "id, board_id, item_type, title, text_content, storage_mode, file_path, original_file_name, " +
-        "mime_type, file_size_bytes, duration_ms, x, y, width, height, z_index, accent_color, created_at, updated_at";
+        "mime_type, file_size_bytes, duration_ms, x, y, width, height, z_index, accent_color, is_minimal, created_at, updated_at";
 
     private const string UpsertSql = """
         INSERT INTO canvas_items (
             id, board_id, item_type, title, text_content, storage_mode, file_path, original_file_name,
-            mime_type, file_size_bytes, duration_ms, x, y, width, height, z_index, accent_color, created_at, updated_at
+            mime_type, file_size_bytes, duration_ms, x, y, width, height, z_index, accent_color, is_minimal, created_at, updated_at
         )
         VALUES (
             @id, @boardId, @itemType, @title, @textContent, @storageMode, @filePath, @originalFileName,
-            @mimeType, @fileSizeBytes, @durationMs, @x, @y, @width, @height, @zIndex, @accentColor, @createdAt, @updatedAt
+            @mimeType, @fileSizeBytes, @durationMs, @x, @y, @width, @height, @zIndex, @accentColor, @isMinimal, @createdAt, @updatedAt
         )
         ON CONFLICT(id) DO UPDATE SET
             item_type = excluded.item_type,
@@ -41,6 +41,7 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
             height = excluded.height,
             z_index = excluded.z_index,
             accent_color = excluded.accent_color,
+            is_minimal = excluded.is_minimal,
             updated_at = excluded.updated_at;
         """;
 
@@ -306,6 +307,7 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
             Height: cmd.Parameters.Add("@height", SqliteType.Real),
             ZIndex: cmd.Parameters.Add("@zIndex", SqliteType.Integer),
             AccentColor: cmd.Parameters.Add("@accentColor", SqliteType.Text),
+            IsMinimal: cmd.Parameters.Add("@isMinimal", SqliteType.Integer),
             CreatedAt: cmd.Parameters.Add("@createdAt", SqliteType.Text),
             UpdatedAt: cmd.Parameters.Add("@updatedAt", SqliteType.Text));
 
@@ -331,6 +333,7 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
         p.Height.Value = item.Bounds.Height;
         p.ZIndex.Value = item.ZIndex;
         p.AccentColor.Value = SqlitePersistenceHelpers.ToDbValue(item.AccentColor);
+        p.IsMinimal.Value = item.IsMinimal ? 1 : 0;
         p.CreatedAt.Value = SqlitePersistenceHelpers.FormatTimestamp(item.CreatedAt);
         p.UpdatedAt.Value = SqlitePersistenceHelpers.FormatTimestamp(item.UpdatedAt);
     }
@@ -355,8 +358,9 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
                 reader.GetDouble(14)),
             zIndex: reader.GetInt32(15),
             accentColor: SqlitePersistenceHelpers.ReadNullableString(reader, 16),
-            createdAt: SqlitePersistenceHelpers.ParseTimestamp(reader.GetString(17)),
-            updatedAt: SqlitePersistenceHelpers.ParseTimestamp(reader.GetString(18)));
+            createdAt: SqlitePersistenceHelpers.ParseTimestamp(reader.GetString(18)),
+            updatedAt: SqlitePersistenceHelpers.ParseTimestamp(reader.GetString(19)),
+            isMinimal: !reader.IsDBNull(17) && reader.GetInt32(17) != 0);
 
     private readonly record struct UpsertParameters(
         SqliteParameter Id,
@@ -376,6 +380,7 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
         SqliteParameter Height,
         SqliteParameter ZIndex,
         SqliteParameter AccentColor,
+        SqliteParameter IsMinimal,
         SqliteParameter CreatedAt,
         SqliteParameter UpdatedAt);
 }

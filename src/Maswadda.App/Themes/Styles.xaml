@@ -500,4 +500,206 @@
         <Setter Property="Padding" Value="12"/>
         <Setter Property="Margin" Value="0,0,0,14"/>
     </Style>
+
+    <!-- Custom Toolbar Container & Elevated Pill Buttons -->
+    <Style x:Key="ToolbarGroupBorderStyle" TargetType="{x:Type Border}">
+        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="9"/>
+        <Setter Property="Padding" Value="3"/>
+        <Setter Property="Margin" Value="0,0,6,0"/>
+    </Style>
+
+    <Style x:Key="CustomToolButtonStyle" TargetType="{x:Type Button}">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding" Value="9,5"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="FontWeight" Value="Medium"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="6.5"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SurfaceSubtleBrush}"/>
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.38"/>
+                            <Setter Property="Cursor" Value="Arrow"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="CustomToolToggleStyle" TargetType="{x:Type ToggleButton}">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding" Value="9,5"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="FontWeight" Value="Medium"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="6.5"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SurfaceSubtleBrush}"/>
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Custom Themed ContextMenu & MenuItem (Zero OS Default Chrome) -->
+    <Style TargetType="{x:Type ContextMenu}">
+        <Setter Property="Background" Value="{DynamicResource SurfaceElevatedBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding" Value="4"/>
+        <Setter Property="HasDropShadow" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContextMenu">
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="10"
+                            Padding="{TemplateBinding Padding}">
+                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="{x:Type Separator}">
+        <Setter Property="Height" Value="1"/>
+        <Setter Property="Margin" Value="8,4"/>
+        <Setter Property="Background" Value="{DynamicResource BorderSubtleBrush}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Separator">
+                    <Border Height="1" Background="{TemplateBinding Background}" Margin="{TemplateBinding Margin}"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="{x:Type MenuItem}">
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Padding" Value="10,6"/>
+        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="MenuItem">
+                    <Border x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="6"
+                            Padding="{TemplateBinding Padding}"
+                            Margin="2,1">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <ContentPresenter Grid.Column="0"
+                                              ContentSource="Icon"
+                                              VerticalAlignment="Center"
+                                              Margin="0,0,8,0"/>
+                            <ContentPresenter Grid.Column="1"
+                                              ContentSource="Header"
+                                              RecognizesAccessKey="True"
+                                              VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="2"
+                                       Text="{TemplateBinding InputGestureText}"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       FontSize="11"
+                                       Margin="18,0,0,0"
+                                       VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.4"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Crisp Vector Icon Geometries (16x16 Viewbox) -->
+    <Geometry x:Key="IconSidebar">M 2,3 L 14,3 L 14,13 L 2,13 Z M 6,3 L 6,13</Geometry>
+    <Geometry x:Key="IconNote">M 3,2 L 11,2 L 13,4 L 13,14 L 3,14 Z M 5,6 L 11,6 M 5,9 L 11,9 M 5,12 L 9,12</Geometry>
+    <Geometry x:Key="IconMic">M 6,2.5 A 2,2 0 0 1 10,2.5 L 10,7.5 A 2,2 0 0 1 6,7.5 Z M 4,7 A 4,4 0 0 0 12,7 M 8,11 L 8,14 M 5.5,14 L 10.5,14</Geometry>
+    <Geometry x:Key="IconPaste">M 5,3 L 11,3 L 11,4.5 L 5,4.5 Z M 4,4 L 3,4 L 3,14 L 13,14 L 13,4 L 12,4 M 6,8 L 10,8 M 6,10.5 L 10,10.5</Geometry>
+    <Geometry x:Key="IconAttach">M 11.5,5 L 6,10.5 A 2.2,2.2 0 0 1 2.8,7.4 L 8.8,1.4 A 3.4,3.4 0 0 1 13.6,6.2 L 7.4,12.4 A 4.6,4.6 0 0 1 1,5.9 L 6.5,0.4</Geometry>
+    <Geometry x:Key="IconLink">M 3,10 A 2.5,2.5 0 1 1 3,10.1 M 13,4 A 2.5,2.5 0 1 1 13,4.1 M 5.2,9 L 10.8,5.2</Geometry>
+    <Geometry x:Key="IconGrid">M 2,2 L 6,2 L 6,6 L 2,6 Z M 10,2 L 14,2 L 14,6 L 10,6 Z M 2,10 L 6,10 L 6,14 L 2,14 Z M 10,10 L 14,10 L 14,14 L 10,14 Z</Geometry>
+    <Geometry x:Key="IconSelectAll">M 2,4 L 2,2 L 4,2 M 7,2 L 9,2 M 12,2 L 14,2 L 14,4 M 14,7 L 14,9 M 14,12 L 14,14 L 12,14 M 9,14 L 7,14 M 4,14 L 2,14 L 2,12 M 2,9 L 2,7 M 5,5 L 11,5 L 11,11 L 5,11 Z</Geometry>
+    <Geometry x:Key="IconPreview">M 1.5,8 C 3.5,4.2 12.5,4.2 14.5,8 C 12.5,11.8 3.5,11.8 1.5,8 Z M 8,6 A 2,2 0 1 1 8,10 A 2,2 0 1 1 8,6</Geometry>
+    <Geometry x:Key="IconExternal">M 9,2 L 14,2 L 14,7 M 14,2 L 7,9 M 6,3 L 2,3 L 2,14 L 13,14 L 13,10</Geometry>
+    <Geometry x:Key="IconFolder">M 2,4 L 6.5,4 L 8,5.5 L 14,5.5 L 14,13 L 2,13 Z</Geometry>
+    <Geometry x:Key="IconFront">M 3,13 L 8,3 L 13,13 Z</Geometry>
+    <Geometry x:Key="IconBack">M 3,3 L 8,13 L 13,3 Z</Geometry>
+    <Geometry x:Key="IconTrash">M 3,4 L 13,4 M 6,2 L 10,2 M 4.5,4 L 5,14 L 11,14 L 11.5,4 M 7,7 L 7,11.5 M 9,7 L 9,11.5</Geometry>
+    <Geometry x:Key="IconSearch">M 7,2.5 A 4.5,4.5 0 1 1 6.9,2.5 M 10.5,10.5 L 14,14</Geometry>
+    <Geometry x:Key="IconActivity">M 1.5,8 L 4.5,8 L 6.5,3 L 9.5,13 L 11.5,8 L 14.5,8</Geometry>
+    <Geometry x:Key="IconSparkle">M 8,1.5 L 9.6,6.4 L 14.5,8 L 9.6,9.6 L 8,14.5 L 6.4,9.6 L 1.5,8 L 6.4,6.4 Z</Geometry>
+    <Geometry x:Key="IconBell">M 8,2 A 3.5,3.5 0 0 1 11.5,5.5 L 11.5,9.5 L 13,11.5 L 3,11.5 L 4.5,9.5 L 4.5,5.5 A 3.5,3.5 0 0 1 8,2 Z M 6.5,12.5 A 1.5,1.5 0 0 0 9.5,12.5</Geometry>
+    <Geometry x:Key="IconSettings">M 8,5.5 A 2.5,2.5 0 1 1 7.9,5.5 M 8,1.5 L 8,3 M 8,13 L 8,14.5 M 1.5,8 L 3,8 M 13,8 L 14.5,8 M 3.4,3.4 L 4.5,4.5 M 11.5,11.5 L 12.6,12.6 M 12.6,3.4 L 11.5,4.5 M 4.5,11.5 L 3.4,12.6</Geometry>
+    <Geometry x:Key="IconPalette">M 8,2 A 6,6 0 1 0 13.5,10.5 C 13.5,9 11.5,9 11,9 C 10,9 9.5,8 10,7 C 10.5,6 12,5 8,2 Z</Geometry>
+    <Geometry x:Key="IconPlus">M 8,3 L 8,13 M 3,8 L 13,8</Geometry>
+    <Geometry x:Key="IconMinus">M 3,8 L 13,8</Geometry>
+    <Geometry x:Key="IconFit">M 2,5 L 2,2 L 5,2 M 11,2 L 14,2 L 14,5 M 14,11 L 14,14 L 11,14 M 5,14 L 2,14 L 2,11</Geometry>
+    <Geometry x:Key="IconEdit">M 11.5,2.5 L 13.5,4.5 L 5.5,12.5 L 2.5,13.5 L 3.5,10.5 Z</Geometry>
+    <Geometry x:Key="IconMin">M 3,8 L 13,8</Geometry>
+    <Geometry x:Key="IconMax">M 3,3 L 13,3 L 13,13 L 3,13 Z</Geometry>
+    <Geometry x:Key="IconRestore">M 3,5.5 L 10.5,5.5 L 10.5,13 L 3,13 Z M 5.5,5.5 L 5.5,3 L 13,3 L 13,10.5 L 10.5,10.5</Geometry>
+    <Geometry x:Key="IconClose">M 3.5,3.5 L 12.5,12.5 M 12.5,3.5 L 3.5,12.5</Geometry>
 </ResourceDictionary>
