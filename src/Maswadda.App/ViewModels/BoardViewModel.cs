@@ -550,6 +550,17 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
         ClearSelection();
     }
 
+    /// <summary>Clears the canvas when no pad is open (every tab was closed); the pad itself is untouched.</summary>
+    public void Unload()
+    {
+        FlushPendingViewportSave();
+        ClearItemsAndConnections();
+        ActiveBoard = null;
+        OnPropertyChanged(nameof(IsEmptyBoard));
+        NotifyTaskStatsChanged();
+        ClearSelection();
+    }
+
     public void SelectItem(CanvasItemViewModel item, bool additive)
     {
         ArgumentNullException.ThrowIfNull(item);

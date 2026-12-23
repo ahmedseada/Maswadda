@@ -18,6 +18,7 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
 {
     private readonly string _root;
     private readonly ServiceProvider _services;
+    private readonly List<MainViewModel> _restarts = [];
 
     private PadWorkspaceHarness(string root, ServiceProvider services, IBoardRepository boards)
     {
@@ -82,6 +83,12 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        // Open tabs are written to ui-state.json in the background: let the last writes finish before deleting the folder.
+        foreach (MainViewModel vm in _restarts.Prepend(Main))
+        {
+            await vm.FlushTabsSaveAsync();
+        }
+
         Main.Dispose();
         await _services.DisposeAsync();
         SqliteConnection.ClearAllPools();
@@ -104,7 +111,12 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
     }
 
     /// <summary>A second MainViewModel over the same database and UI-state file (simulates restarting the app).</summary>
-    public MainViewModel CreateAnotherMainViewModel() => BuildMainViewModel();
+    public MainViewModel CreateAnotherMainViewModel()
+    {
+        MainViewModel vm = BuildMainViewModel();
+        _restarts.Add(vm);
+        return vm;
+    }
 
     private MainViewModel BuildMainViewModel()
     {
@@ -139,6 +151,7 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
             settingsVm,
             workbench,
             NullLogger<MainViewModel>.Instance,
-            uiState: _services.GetRequiredService<IUiStateStore>());
+            uiState: _services.GetRequiredService<IUiStateStore>(),
+            clipboard: Clipboard);
     }
 }

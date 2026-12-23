@@ -1,0 +1,61 @@
+<!--
+    "No pad open": covers the canvas when every tab is closed (Close all / Force close all / closing the last tab).
+    DataContext: MainViewModel (inherited). Nothing reopens by itself; the user picks a pad or reopens a closed tab.
+-->
+<UserControl x:Class="Maswadda.App.Controls.NoOpenPadPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
+             Visibility="{Binding HasNoOpenTabs, Converter={StaticResource BoolToVisibility}}">
+    <Grid Background="{DynamicResource CanvasBackgroundBrush}">
+        <Border HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                MaxWidth="480"
+                Padding="28,24"
+                CornerRadius="14"
+                Background="{DynamicResource SurfaceElevatedBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="1">
+            <StackPanel>
+                <Path Data="{StaticResource IconPad}" Width="34" Height="34" Stretch="Uniform"
+                      StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                      Stroke="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                <TextBlock Text="No pad open" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,6"
+                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+                <TextBlock TextWrapping="Wrap" TextAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}"
+                           Text="Every tab is closed. Pick a pad in the sidebar (Ctrl+B shows it) or search with Ctrl+P. Ctrl+click or middle-click a pad to open it in another tab."/>
+                <Button Content="Reopen closed tab (Ctrl+Shift+T)"
+                        Command="{Binding ReopenClosedTabCommand}"
+                        Style="{StaticResource PrimaryAccentButtonStyle}"
+                        HorizontalAlignment="Center"
+                        Margin="0,16,0,0"
+                        Padding="14,7"
+                        ToolTip="Brings back the last closed tab in its old place, with its pin and Back / Forward history"
+                        Visibility="{Binding CanReopenClosedTab, Converter={StaticResource BoolToVisibility}}"/>
+                <StackPanel Margin="0,18,0,0" Visibility="{Binding HasRecentlyClosedTabs, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="RECENTLY CLOSED" FontSize="11" FontWeight="Bold" Margin="4,0,0,6"
+                               Foreground="{DynamicResource TextMutedBrush}"/>
+                    <ItemsControl ItemsSource="{Binding RecentlyClosedTabs}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:ClosedTabItem}">
+                                <Button Command="{Binding DataContext.ReopenClosedTabCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}"
+                                        Style="{StaticResource CustomToolButtonStyle}"
+                                        HorizontalContentAlignment="Left"
+                                        Padding="8,6"
+                                        Margin="0,2"
+                                        ToolTip="Reopen this tab">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Style="{StaticResource IconGlyph.Small}" Data="{StaticResource IconPad}" Margin="0,0,8,0"
+                                              Stroke="{Binding Pad.AccentColor, Converter={StaticResource HexToBrush}}"/>
+                                        <TextBlock Text="{Binding Pad.Title}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="340"/>
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

@@ -257,6 +257,7 @@
                                 behaviors:DragReorder.IsDragSource="True"
                                 behaviors:DragReorder.DropMode="Insert"
                                 behaviors:DragReorder.DropCommand="{Binding DataContext.SidebarDropCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                behaviors:NewTabGesture.Command="{Binding DataContext.OpenBoardInNewTabCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                 MouseLeftButtonDown="OnSidebarItemMouseLeftButtonDown"
                                 MouseLeftButtonUp="OnPadRowMouseLeftButtonUp"
                                 ContextMenuOpening="OnSidebarContextMenuOpening">
@@ -289,12 +290,19 @@
                                              behaviors:InlineRename.CommitCommand="{Binding DataContext.CommitRenameBoardCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                              behaviors:InlineRename.CancelCommand="{Binding DataContext.CancelRenameBoardCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
                                 </Grid>
-                                <Border Grid.Column="2" Style="{StaticResource IconBadge}" Margin="0,0,2,0"
-                                        ToolTip="{Binding Pad.TaskBadgeToolTip}"
-                                        Visibility="{Binding Pad.HasOpenTasks, Converter={StaticResource BoolToVisibility}}">
-                                    <TextBlock Text="{Binding Pad.OpenTaskCount}" FontSize="11" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
-                                </Border>
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <!-- Open in a tab (pad-tabs agent). -->
+                                    <Ellipse Width="6" Height="6" Margin="2,0,6,0" VerticalAlignment="Center"
+                                             Fill="{DynamicResource AccentBrush}"
+                                             ToolTip="Open in a tab (click to switch to it)"
+                                             Visibility="{Binding Pad.IsOpenInTab, Converter={StaticResource BoolToVisibility}}"/>
+                                    <Border Style="{StaticResource IconBadge}" Margin="0,0,2,0"
+                                            ToolTip="{Binding Pad.TaskBadgeToolTip}"
+                                            Visibility="{Binding Pad.HasOpenTasks, Converter={StaticResource BoolToVisibility}}">
+                                        <TextBlock Text="{Binding Pad.OpenTaskCount}" FontSize="11" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                    </Border>
+                                </StackPanel>
                                 <Button Grid.Column="3" Style="{StaticResource IconButton}" Focusable="False"
                                         Command="{Binding DataContext.TogglePinBoardCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                         CommandParameter="{Binding}"
@@ -599,8 +607,14 @@
                         <Button Style="{StaticResource RailPadButtonStyle}"
                                 Command="{Binding DataContext.OpenBoardCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                 CommandParameter="{Binding}"
+                                behaviors:NewTabGesture.Command="{Binding DataContext.OpenBoardInNewTabCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                 ToolTip="{Binding Pad.Title}">
-                            <TextBlock Text="{Binding Pad.ShortBadge}" FontSize="12" FontWeight="Bold"/>
+                            <Grid Width="38" Height="30">
+                                <TextBlock Text="{Binding Pad.ShortBadge}" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <Ellipse Width="5" Height="5" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,2"
+                                         Fill="{DynamicResource AccentBrush}"
+                                         Visibility="{Binding Pad.IsOpenInTab, Converter={StaticResource BoolToVisibility}}"/>
+                            </Grid>
                         </Button>
                     </DataTemplate>
 
@@ -659,6 +673,7 @@
                                                                 Style="{StaticResource SidebarFlatButtonStyle}"
                                                                 Command="{Binding DataContext.OpenBoardCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                 CommandParameter="{Binding}"
+                                                                behaviors:NewTabGesture.Command="{Binding DataContext.OpenBoardInNewTabCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                 Click="OnRailFlyoutItemClick"
                                                                 ToolTip="{Binding Pad.Title}">
                                                             <Grid>
@@ -1232,9 +1247,11 @@
                             </DockPanel>
                         </Border>
 
-                        <!-- Tier 2: Custom Pill-Grouped Vector Tool Strip (hidden while the Settings page is open) -->
+                        <!-- Tier 2: Custom Pill-Grouped Vector Tool Strip (hidden while the Settings page is open; disabled while no pad
+                             is open: see the pad tab strip) -->
                         <Border Padding="12,6" Background="{DynamicResource SurfaceSubtleBrush}"
-                                Visibility="{Binding Settings.IsOpen, Converter={StaticResource InverseBoolToVisibility}}">
+                                Visibility="{Binding Settings.IsOpen, Converter={StaticResource InverseBoolToVisibility}}"
+                                IsEnabled="{Binding Board.HasActiveBoard}">
                             <DockPanel LastChildFill="True">
                                 <!-- Right: Custom Viewport & Zoom Pill Group -->
                                 <!-- WAVE2-MERGE: switch to shared IconButton style (A) -->
@@ -1607,6 +1624,9 @@
                                 </DockPanel>
                             </DockPanel>
                         </Border>
+
+                        <!-- Open-pad tab strip (pad-tabs agent): pinned tabs, close variants, reorder, Ctrl+Tab / Ctrl+1–9. -->
+                        <controls:PadTabStrip/>
                     </StackPanel>
                 </Border>
 
@@ -1614,6 +1634,9 @@
                 <Grid Grid.Row="1">
                     <controls:SpatialCanvasControl x:Name="CanvasControl"
                                                    DataContext="{Binding Board}"/>
+
+                    <!-- Every tab closed: "No pad open" (pad-tabs agent). -->
+                    <controls:NoOpenPadPanel/>
 
                     <!-- Full Settings page: takes the whole content area (the canvas toolbar hides); Back / Esc returns to the board -->
                     <controls:SettingsPage DataContext="{Binding Settings}"/>

@@ -16,7 +16,7 @@ using Microsoft.Win32;
 namespace Maswadda.App.ViewModels;
 
 /// <summary>Sidebar item representing a scratchpad <see cref="Domain.Entities.Board"/>.</summary>
-public sealed class BoardListItemViewModel : ObservableObject
+public sealed partial class BoardListItemViewModel : ObservableObject
 {
     private string _title;
     private Guid? _folderId;
@@ -183,7 +183,8 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         IBoardRasterExportPort? boardRasterizer = null,
         IUiStateStore? uiState = null,
         TasksDashboardViewModel? tasks = null,
-        PadOptionsViewModel? padOptions = null)
+        PadOptionsViewModel? padOptions = null,
+        IClipboardPort? clipboard = null)
     {
         _workspace = workspace;
         _vault = vault;
@@ -209,6 +210,7 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         PadOptions = padOptions;
 
         InitializePadCommands();
+        InitializeTabCommands(clipboard);
         ExportBoardPngCommand = new RelayCommand(() => ExportBoardImageRequested?.Invoke(this, EventArgs.Empty), onError: ex => ReportFault("Export Board Image", ex));
         ExportStudySheetCommand = new RelayCommand<object>(p => ExportStudySheetRequested?.Invoke(this, ParsePaperStyle(p)), onError: ex => ReportFault("Export Study Sheet", ex));
 
