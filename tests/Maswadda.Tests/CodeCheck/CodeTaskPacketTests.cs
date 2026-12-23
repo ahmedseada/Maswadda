@@ -184,7 +184,7 @@ public sealed class CodeTaskPacketTests : IDisposable
 
         Assert.Equal(PacketFieldSource.DraftedByRules, drafted.GoalSource);
         Assert.Contains("NullReferenceException", drafted.Goal);
-        Assert.Contains("OrderService.cs:14", drafted.Goal);
+        Assert.Contains("at src/Shop/Orders/OrderService.cs:14", drafted.Goal);
         Assert.Equal(PacketFieldSource.DraftedByRules, drafted.CriteriaSource);
         Assert.Contains(drafted.AcceptanceCriteria, c => c.Contains("no longer occurs", StringComparison.Ordinal));
 
@@ -246,7 +246,7 @@ public sealed class CodeTaskPacketTests : IDisposable
         string preview = CodeTaskMarkdown.RenderPacketPreview(packet);
 
         Assert.Contains("Goal (missing)", preview);
-        Assert.Contains("▶ C:\\agent\\_work\\1\\s\\src\\Shop\\Orders\\OrderService.cs:14", preview);
+        Assert.Contains("▶ src/Shop/Orders/OrderService.cs:14", preview);
         Assert.Contains("File ✔ src/Shop/Orders/OrderService.cs:14", preview);
     }
 }

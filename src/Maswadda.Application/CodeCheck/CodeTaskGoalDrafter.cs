@@ -146,7 +146,7 @@ public sealed partial class CodeTaskGoalDrafter
         {
             ParsedError e = packet.Errors[0];
             StackFrameRef? top = e.TopUserFrame;
-            string where = top?.Line is int line ? $" at {top.FilePath}:{line}" : string.Empty;
+            string where = top?.Line is not null ? $" at {packet.DisplayLocationFor(top)}" : string.Empty;
             return e.Kind == ParsedErrorKind.CompileError
                 ? $"Fix the build error {e.Code ?? string.Empty}{where}: {e.Message}".Replace("  ", " ", StringComparison.Ordinal)
                 : $"Find and fix the cause of {e.ErrorType ?? "the error"}{where}.";

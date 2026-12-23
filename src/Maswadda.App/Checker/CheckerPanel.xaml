@@ -122,7 +122,7 @@
         </controls:DrawerFrame.BannerContent>
 
         <controls:DrawerFrame.BodyContent>
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14">
+            <ScrollViewer AutomationProperties.AutomationId="CheckerScroll" VerticalScrollBarVisibility="Auto" Padding="14">
                 <StackPanel>
 
                     <!-- 1. INPUT -->

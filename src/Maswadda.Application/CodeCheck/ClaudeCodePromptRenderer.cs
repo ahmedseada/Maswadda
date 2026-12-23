@@ -71,7 +71,7 @@ public static class ClaudeCodePromptRenderer
                 b.AppendLine("Stack (innermost first; ▶ = your code):").AppendLine();
                 foreach (StackFrameRef f in error.Frames.Take(12))
                 {
-                    string location = f.FilePath is null ? f.Location : $"`{DisplayPath(packet, f)}{(f.Line is int l ? $":{l}" : string.Empty)}`";
+                    string location = f.FilePath is null ? f.Location : $"`{packet.DisplayLocationFor(f)}`";
                     b.Append(f.IsExternal ? "- " : "- ▶ ").Append(location);
                     if (f.Method is not null && f.FilePath is not null)
                     {
@@ -190,10 +190,6 @@ public static class ClaudeCodePromptRenderer
         b.AppendLine("3. Build and run the relevant tests; report what you ran and the result, and tick the checklist above.");
         return b.ToString().TrimEnd() + "\n";
     }
-
-    private static string DisplayPath(CodeTaskPacket packet, StackFrameRef frame) =>
-        packet.Files.FirstOrDefault(f => f.IsResolved && string.Equals(f.RequestedPath, frame.FilePath, StringComparison.OrdinalIgnoreCase))?.DisplayPath
-        ?? frame.FilePath!;
 
     private static string Quote(string text) =>
         string.Join('\n', text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').Select(l => "> " + l));

@@ -56,7 +56,7 @@ public static class CodeTaskMarkdown
             b.Append("Error [").Append(error.Language).Append(", ").Append(error.Kind).Append("]: ").AppendLine(error.Headline);
             foreach (StackFrameRef f in error.Frames.Take(8))
             {
-                b.Append(f.IsExternal ? "    · " : "    ▶ ").Append(f.Location);
+                b.Append(f.IsExternal ? "    · " : "    ▶ ").Append(packet.DisplayLocationFor(f));
                 if (f.Method is not null && f.FilePath is not null)
                 {
                     b.Append("  (").Append(f.Method).Append(')');

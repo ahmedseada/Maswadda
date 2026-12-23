@@ -177,4 +177,16 @@ public sealed record CodeTaskPacket
 
     /// <summary>Rough token estimate (about 3.5 characters per token for code).</summary>
     public int EstimatedTokens => (int)Math.Ceiling(ContentChars / 3.5);
+
+    /// <summary>The repo-relative path for a frame's file when it was resolved, else the path as written in the trace.</summary>
+    public string DisplayPathFor(StackFrameRef frame)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+        return Files.FirstOrDefault(f => f.IsResolved && string.Equals(f.RequestedPath, frame.FilePath, StringComparison.OrdinalIgnoreCase))?.DisplayPath
+               ?? frame.FilePath ?? frame.Location;
+    }
+
+    /// <summary>"path:line" for a frame, repo-relative when resolved.</summary>
+    public string DisplayLocationFor(StackFrameRef frame) =>
+        frame.FilePath is null ? frame.Location : frame.Line is int line ? $"{DisplayPathFor(frame)}:{line}" : DisplayPathFor(frame);
 }

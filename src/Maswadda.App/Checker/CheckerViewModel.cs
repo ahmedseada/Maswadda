@@ -36,10 +36,17 @@ public sealed class LinkedFolderItem
     public bool IsRemovable => !FromFolderCard;
 
     public string Origin => FromFolderCard ? "Folder card" : "Added here";
+
+    /// <summary>Shown by the themed ComboBox, whose selection box ignores DisplayMemberPath.</summary>
+    public override string ToString() => Path;
 }
 
 /// <summary>A tier choice with its hardware note.</summary>
-public sealed record CheckerTierOption(AiModelTier Tier, string Label, string Tooltip);
+public sealed record CheckerTierOption(AiModelTier Tier, string Label, string Tooltip)
+{
+    /// <summary>Shown by the themed ComboBox, whose selection box ignores DisplayMemberPath.</summary>
+    public override string ToString() => Label;
+}
 
 /// <summary>
 /// The Checker panel: paste an error, a task or code (or use cards), build the task packet, then Explain / Diagnose /

@@ -172,7 +172,7 @@ public static class CheckerPromptBuilder
                 head.AppendLine("FRAMES (innermost first):");
                 foreach (StackFrameRef f in frames)
                 {
-                    head.Append("- ").Append(f.Location);
+                    head.Append("- ").Append(packet.DisplayLocationFor(f));
                     if (f.Method is not null && f.FilePath is not null)
                     {
                         head.Append(" in ").Append(Truncate(f.Method, 160));
