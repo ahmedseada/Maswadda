@@ -1,0 +1,76 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements">
+
+    <!-- Slider/menu icon: a 3×3 grid. -->
+    <Geometry x:Key="IconElementTable">M 2,2.5 L 14,2.5 L 14,13.5 L 2,13.5 Z M 2,6 L 14,6 M 2,9.7 L 14,9.7 M 6,2.5 L 6,13.5 M 10,2.5 L 10,13.5</Geometry>
+
+    <!-- Header extras: rows × columns. -->
+    <DataTemplate x:Key="TableElementViewModel.HeaderExtras" DataType="{x:Type elements:TableElementViewModel}">
+        <Border Style="{StaticResource ElementInsetPanelStyle}" CornerRadius="4" Padding="5,1">
+            <TextBlock Text="{Binding SizeLabel}" FontSize="9.5" FontWeight="SemiBold" Opacity="0.8"/>
+        </Border>
+    </DataTemplate>
+
+    <!-- Body of the Table element: editable grid (Tab/Enter move, paste fills cells) and row/column buttons. -->
+    <DataTemplate DataType="{x:Type elements:TableElementViewModel}">
+        <DockPanel>
+            <WrapPanel DockPanel.Dock="Bottom" Margin="0,4,0,0">
+                <Button Content="+ Row" Command="{Binding AddRowCommand}" Style="{StaticResource ElementInlineButtonStyle}"
+                        ToolTip="Add a row at the end (Enter in the last row does the same)"/>
+                <Button Content="+ Column" Command="{Binding AddColumnCommand}" Style="{StaticResource ElementInlineButtonStyle}"
+                        ToolTip="Add a column at the end"/>
+                <Button Content="− Row" Command="{Binding RemoveRowCommand}" Style="{StaticResource ElementInlineButtonStyle}"
+                        ToolTip="Delete the row of the current cell"/>
+                <Button Content="− Column" Command="{Binding RemoveColumnCommand}" Style="{StaticResource ElementInlineButtonStyle}"
+                        ToolTip="Delete the column of the current cell"/>
+                <ToggleButton Content="Header" Style="{StaticResource CompactToggleToolStyle}" Padding="6,2" FontSize="11"
+                              IsChecked="{Binding HasHeaderRow}"
+                              ToolTip="Treat the first row as column headers"/>
+            </WrapPanel>
+
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                <Border BorderBrush="{StaticResource ElementInsetBorderBrush}" BorderThickness="1,1,0,0"
+                        HorizontalAlignment="Left" VerticalAlignment="Top">
+                    <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type elements:TableRowViewModel}">
+                                <ItemsControl ItemsSource="{Binding Cells}" Focusable="False">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid Rows="1"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type elements:TableCellViewModel}">
+                                            <Border x:Name="CellBorder" BorderBrush="{StaticResource ElementInsetBorderBrush}" BorderThickness="0,0,1,1">
+                                                <TextBox x:Name="CellEditor"
+                                                         Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
+                                                         Style="{StaticResource ElementRowEditorStyle}"
+                                                         MinWidth="72"
+                                                         MaxWidth="260"
+                                                         AutomationProperties.Name="{Binding AutomationName}"
+                                                         elements:TableCellBehaviors.IsCellEditor="True"
+                                                         elements:TableCellBehaviors.FocusToken="{Binding FocusToken}"
+                                                         elements:ElementBehaviors.CommitOnLostFocus="True"/>
+                                            </Border>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding IsHeader}" Value="True">
+                                                    <Setter TargetName="CellEditor" Property="FontWeight" Value="Bold"/>
+                                                    <Setter TargetName="CellBorder" Property="Background" Value="{StaticResource ElementInsetBrush}"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsNumeric}" Value="True">
+                                                    <Setter TargetName="CellEditor" Property="TextAlignment" Value="Right"/>
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Border>
+            </ScrollViewer>
+        </DockPanel>
+    </DataTemplate>
+</ResourceDictionary>

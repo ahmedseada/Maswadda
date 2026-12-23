@@ -42,7 +42,8 @@ public sealed record ElementActionContext(BoardViewModel Board, bool IsAiEnabled
 /// <summary>
 /// Adds actions of an app feature to every card's action list (popover, context menu, palette), e.g. the narrated
 /// tour and flashcards. Register it in <see cref="BoardViewModel.CardActionProviders"/>; it runs after the element's own
-/// <c>ContributeActions</c>, so features never touch element classes.
+/// <c>ContributeActions</c>, so features never touch element classes. An <see cref="ElementDefinition"/> that implements
+/// it is registered automatically from the registry (actions an element type offers on other cards).
 /// </summary>
 public interface ICardActionProvider
 {

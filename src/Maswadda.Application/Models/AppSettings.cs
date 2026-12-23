@@ -182,6 +182,13 @@ public sealed record AppSettings
     public double SilenceSplitMinSilenceSeconds { get; init; } = 0.6;
     public StudySheetPaperStyle DefaultStudySheetPaperStyle { get; init; } = StudySheetPaperStyle.Clean;
 
+    // GIPHY picker (GIF / Sticker / Video sticker). The API key is DPAPI-encrypted for the current Windows user.
+    // Settings › Integrations: "Set key…" saves through IGiphyApiKeyStore (the protected value is never bound), plus
+    // the content rating (g / pg / pg-13 / r) and search language (en / ar) rows.
+    public string? GiphyApiKeyProtected { get; init; }
+    public string GiphyContentRating { get; init; } = "pg";
+    public string GiphyLanguage { get; init; } = "en";
+
     // MCP server (L3.17) and external client hub (L3.18). The server binds to 127.0.0.1 only and always requires the token.
     // The Settings page shows these under AI & Models > MCP (SettingsCatalog).
     //   McpServerToken / McpExternalServers / McpWebSearchTool are edited in the AI workbench's MCP panel, not as rows.

@@ -1,0 +1,77 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements">
+
+    <!-- Slider/menu icon: a stopwatch. -->
+    <Geometry x:Key="IconElementTimer">M 8,4 A 5,5 0 1 1 7.99,4 M 8,9 L 8,6.2 M 6.5,1.5 L 9.5,1.5 M 8,1.5 L 8,4 M 12,4.2 L 13.2,3</Geometry>
+
+    <!-- Header extras: the phase (Focus / Break / Countdown / Stopwatch). -->
+    <DataTemplate x:Key="TimerElementViewModel.HeaderExtras" DataType="{x:Type elements:TimerElementViewModel}">
+        <Border Style="{StaticResource ElementInsetPanelStyle}" CornerRadius="4" Padding="5,1">
+            <TextBlock Text="{Binding PhaseLabel}" FontSize="9.5" FontWeight="SemiBold" Opacity="0.8"/>
+        </Border>
+    </DataTemplate>
+
+    <!-- Body of the Timer element: preset, progress ring with the clock, start/pause, reset, skip. -->
+    <DataTemplate DataType="{x:Type elements:TimerElementViewModel}">
+        <DockPanel>
+            <DockPanel DockPanel.Dock="Top" LastChildFill="False">
+                <Grid DockPanel.Dock="Left" Width="150" ToolTip="Pick a preset (Pomodoro 25/5, 50/10, countdown, stopwatch)">
+                    <ComboBox ItemsSource="{Binding Presets}"
+                              DisplayMemberPath="Label"
+                              SelectedItem="{Binding SelectedPreset}"
+                              FontSize="11"
+                              AutomationProperties.Name="Timer presets"/>
+                    <TextBlock Text="{Binding ModeLabel}" Style="{StaticResource ElementMutedTextStyle}" Opacity="0.85" Margin="8,0,22,0"
+                               TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/>
+                </Grid>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding StatusLabel}" Style="{StaticResource ElementMutedTextStyle}"/>
+            </DockPanel>
+
+            <WrapPanel DockPanel.Dock="Bottom" HorizontalAlignment="Center" Margin="0,4,0,0">
+                <Button Command="{Binding StartPauseCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="0,0,6,0" MinWidth="72"
+                        ToolTip="Start, pause or resume" AutomationProperties.AutomationId="TimerStartPause">
+                    <TextBlock Text="{Binding StartPauseLabel}"/>
+                </Button>
+                <Button Content="Reset" Command="{Binding ResetCommand}" Style="{StaticResource ElementInlineButtonStyle}"
+                        ToolTip="Stop and go back to the full time"/>
+                <Button Content="Skip" Command="{Binding SkipCommand}" Style="{StaticResource ElementInlineButtonStyle}"
+                        Visibility="{Binding IsPomodoro, Converter={StaticResource BoolToVisibility}}"
+                        ToolTip="Skip to the next phase (focus ↔ break)"/>
+            </WrapPanel>
+
+            <TextBlock DockPanel.Dock="Bottom" Text="{Binding SessionsLabel}" Style="{StaticResource ElementMutedTextStyle}"
+                       HorizontalAlignment="Center"
+                       Visibility="{Binding IsPomodoro, Converter={StaticResource BoolToVisibility}}"/>
+
+            <Viewbox Stretch="Uniform" StretchDirection="Both" Margin="0,4">
+                <Grid Width="120" Height="120">
+                    <Ellipse Stroke="{StaticResource ElementInsetBorderBrush}" StrokeThickness="6" Margin="1"/>
+                    <Path x:Name="Ring"
+                          Data="{Binding Progress, Converter={x:Static elements:TimerProgressRingConverter.Instance}, ConverterParameter=120}"
+                          StrokeThickness="6"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round"
+                          Stroke="{DynamicResource AccentBrush}"/>
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <TextBlock Text="{Binding DisplayText}"
+                                   FontSize="26"
+                                   FontWeight="SemiBold"
+                                   FontFamily="Segoe UI Variable Display, Segoe UI"
+                                   HorizontalAlignment="Center"
+                                   AutomationProperties.AutomationId="TimerDisplay"/>
+                        <TextBlock Text="{Binding PhaseLabel}" Style="{StaticResource ElementMutedTextStyle}" HorizontalAlignment="Center"/>
+                    </StackPanel>
+                </Grid>
+            </Viewbox>
+        </DockPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsFinished}" Value="True">
+                <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource SuccessBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding HasCustomAccent}" Value="True">
+                <Setter TargetName="Ring" Property="Stroke" Value="{Binding AccentColor, Converter={StaticResource HexToBrush}}"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+</ResourceDictionary>

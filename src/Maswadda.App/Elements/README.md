@@ -115,9 +115,10 @@ save and reload. Do not touch `SpatialCanvasControl`, `MainWindow`, `BoardViewMo
 | `ChromeMode` | `Standard` | `Frameless`: no background, border, accent or header until hovered/selected (stickers); still selectable and resizable |
 | `ResourceDictionaryPath` | null | The element's body-template dictionary |
 | `LoadCore(string?)` | null | Tolerant factory of the element's `IPersistedElementCore` |
-| `IsPlaceholder` | false | A real definition for the same type replaces a placeholder (see `FramePlaceholderElement.cs`) |
+| `IsPlaceholder` | false | A real definition for the same type replaces a placeholder (Frame used one until its real definition landed) |
 | `Create(model, services)` | abstract | Constructs the view model (registry calls `CreateViewModel`, which initializes it) |
 | `CreateNewAsync(context)` | element at the viewport centre | Creation from the slider / Quick Open; override for prompts and pickers (`context.Services`) |
+| implement `ICardActionProvider` | — | Actions this type offers on OTHER cards ("React with a GIF…" on every card, "QR Code from This Link" on links, "Compare Selected Cards", "Apply Palette Colour"); the board registers such definitions from the registry and runs them after the element's own actions |
 
 ## Base element view model: virtual members
 
@@ -143,6 +144,7 @@ save and reload. Do not touch `SpatialCanvasControl`, `MainWindow`, `BoardViewMo
 | `StopMedia()`, `ReloadMedia()` | nothing, reload thumbnail | inline playback, waveform |
 | `LoadsThumbnail`, `DecodeThumbnail(path)`, `ReportsThumbnailErrors` | false, null, false | off-UI-thread thumbnails |
 | `OnModelRefreshed()`, `OnThumbnailChanged()`, `OnDisposing()` | nothing | extra notifications, cleanup |
+| `GetConnectionAnchor(side)` | middle of that card edge | where connections attach (FlowShape: on the drawn outline); call `NotifyConnectionAnchorsChanged()` when it moves |
 
 Common (non-virtual) state on the base: `Id`, `Model`, `ItemType`, `Definition`, `Host`, `Title` + `IsRenamingTitle`,
 `X/Y/Width/Height`, `EffectiveHeight` (use it for all geometry: connections, fit, marquee, toolbar placement),
@@ -150,6 +152,35 @@ Common (non-virtual) state on the base: `Id`, `Model`, `ItemType`, `Definition`,
 `BorderColor`/`AccentColor`, `EffectiveTextColor` (custom ink, else black/white by WCAG contrast with the custom
 background via `ColorValue.ReadableForeground`), `Direction`, `Reactions`, `IsFrameless`, thumbnails, file metadata.
 `BoardCommand(b => b.SomeCommand)` gives body buttons a command that selects the card and runs a board command.
+
+## Shared services of the new elements
+
+* **Element alerts** (`Services/ElementNotificationService.cs`, `Services/ScheduledAlertService.cs`): ONE notification
+  service (in-app toast + Windows tray balloon while Maswadda is not the active window) and ONE scheduler with a single
+  UI timer that sleeps until the next due Timer/Reminder (from every pad) and drives live clocks
+  (`SubscribeLive(onTick, Second | Minute)`); cards call `RequestCheck()` after changing a schedule. Notifications only
+  inform; clicking one brings the card forward.
+* **Mermaid rendering** (`Services/MermaidRenderService.cs`): one hidden WebView2 with the bundled
+  `Assets/Mermaid/mermaid.min.js` (virtual host, no CDN) rasterizes diagrams to PNG, so cards zoom and export normally.
+* **Frame membership** (`Elements/Frame/FrameElement.cs`, `FrameMembership`): cards hidden by a folded frame; the canvas
+  binds card and connection visibility to it.
+
+## App services
+
+Elements reach optional app services without touching a shared file: `ElementServices.AppServices` (the app's
+`IServiceProvider`, null in tests) and, in a view model, `GetAppService<T>()` (e.g. `IClipboardPort`,
+`IJsonRepairPort`, `IShellLauncherPort`, `IElementFilePicker`, `GiphyPickerLauncher`). Definitions use
+`context.Board.AppServices`. Tests pass their own provider (`DictionaryServiceProvider` in the test doubles).
+
+## Core-backed elements: `CoreElementViewModel<TCore>`
+
+Elements whose data lives in an `IPersistedElementCore` derive from `CoreElementViewModel<TCore>` (DataViewer, TextDiff,
+ColorPalette, FlowShape, DecisionMatrix, Counter, QrCode, Contact): implement `OnCoreReloaded()` (rebuild rows, raise
+properties); change data with `ApplyAsync(core => …)` / `CoreCommand(…)` (change → refresh → persist); `PersistCommand`
+saves without leaving edit mode (bind it to editors' `LostFocusCommand` when a card has several fields), and
+`DoneEditingCommand` / `StartEditingCommand` toggle `IsEditing`. Outside text changes (undo, AI, refresh) reload the
+view; the element's own saves do not, so a focused editor keeps its caret. Helpers: `CopyText`, `CopyPng`, `SaveFile`
+(through `IElementFilePicker`), `OpenUri` (vetted http(s) / mailto: / tel: only), `RaiseCanExecute`.
 
 ## Actions: the one action/command model
 

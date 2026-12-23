@@ -1,0 +1,22 @@
+{
+  "data": [
+    {
+      "type": "gif",
+      "id": "hpXdHPfFI5wTABdDx9",
+      "url": "https://giphy.com/stickers/thumbs-up-hpXdHPfFI5wTABdDx9",
+      "username": "stickerstudio",
+      "title": "Thumbs Up Sticker by Sticker Studio",
+      "rating": "g",
+      "is_sticker": 1,
+      "images": {
+        "original": { "height": "480", "width": "480", "size": "612000", "url": "https://media0.giphy.com/media/hpXdHPfFI5wTABdDx9/giphy.gif?cid=ecf05e47&rid=giphy.gif&ct=s", "mp4_size": "88000", "mp4": "https://media0.giphy.com/media/hpXdHPfFI5wTABdDx9/giphy.mp4?cid=ecf05e47&rid=giphy.mp4&ct=s", "webp_size": "230000", "webp": "https://media0.giphy.com/media/hpXdHPfFI5wTABdDx9/giphy.webp?cid=ecf05e47&rid=giphy.webp&ct=s" },
+        "fixed_height_small": { "height": "100", "width": "100", "size": "52000", "url": "https://media0.giphy.com/media/hpXdHPfFI5wTABdDx9/100.gif?cid=ecf05e47&rid=100.gif&ct=s", "webp_size": "21000", "webp": "https://media0.giphy.com/media/hpXdHPfFI5wTABdDx9/100.webp?cid=ecf05e47&rid=100.webp&ct=s" },
+        "fixed_width": { "height": "200", "width": "200", "size": "190000", "url": "https://media0.giphy.com/media/hpXdHPfFI5wTABdDx9/200w.gif?cid=ecf05e47&rid=200w.gif&ct=s" }
+      },
+      "user": { "username": "stickerstudio", "display_name": "Sticker Studio" },
+      "alt_text": "Thumbs up"
+    }
+  ],
+  "pagination": { "total_count": 1, "count": 1, "offset": 0 },
+  "meta": { "status": 200, "msg": "OK", "response_id": "1a2b3c" }
+}

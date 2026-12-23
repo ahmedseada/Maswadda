@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Threading;
 using Maswadda.Ai.Idrak;
 using Maswadda.App.Elements;
+using Maswadda.App.Giphy;
 using Maswadda.App.Mcp;
 using Maswadda.App.Services;
 using Maswadda.App.Services.Voice;
@@ -17,6 +18,7 @@ using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Infrastructure;
 using Maswadda.Infrastructure.Configuration;
+using Maswadda.Infrastructure.Giphy;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -73,6 +75,7 @@ public partial class App : System.Windows.Application
 
             MainViewModel mainVm = _serviceProvider.GetRequiredService<MainViewModel>();
             await mainVm.InitializeAsync();
+            _serviceProvider.StartElementAlerts();
             _ = AttachAiDiagnosticsAsync(_serviceProvider, mainVm.Settings);
         }
         catch (Exception ex)
@@ -178,6 +181,10 @@ public partial class App : System.Windows.Application
         services.AddSingleton<IClipboardPort, WpfClipboardPort>();
         services.AddSingleton<IUiDeliveryBus, DispatcherUiDeliveryBus>();
         services.AddMaswaddaTerminal();
+        services.AddElementAppServices();
+        services.AddMaswaddaGiphy();
+        services.AddSingleton<GiphyPickerViewModel>();
+        services.AddSingleton<GiphyPickerLauncher>();
         services.AddMaswaddaVoiceUi();
         services.AddMaswaddaVoiceExperiences();
         services.AddMaswaddaChecker();
