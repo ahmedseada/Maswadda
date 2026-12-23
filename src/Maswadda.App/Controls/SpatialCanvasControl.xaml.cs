@@ -800,6 +800,16 @@ public partial class SpatialCanvasControl : UserControl
         }
     }
 
+    /// <summary>Code / FolderShortcut card: build and test in a sandbox (handled by the main window's Validation panel).</summary>
+    private void OnContextRunTestsClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: CanvasItemViewModel item })
+        {
+            Validation.ValidationCommands.RunTests.Execute(item, this);
+            e.Handled = true;
+        }
+    }
+
     private void OnCardOpenPortalClick(object sender, RoutedEventArgs e)
     {
         if (_board is not null && sender is FrameworkElement fe && fe.DataContext is CanvasItemViewModel item)

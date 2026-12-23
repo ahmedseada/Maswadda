@@ -1,0 +1,300 @@
+<UserControl x:Class="Maswadda.App.Validation.ValidationDrawer"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Maswadda.App.Controls"
+             xmlns:validation="clr-namespace:Maswadda.App.Validation"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True">
+
+    <controls:DrawerFrame Title="Run tests (sandbox)"
+                          Subtitle="{Binding StageText}"
+                          DrawerWidth="540"
+                          IsDrawerOpen="{Binding IsOpen}"
+                          ShowBackdrop="False"
+                          CloseCommand="{Binding CloseDrawerCommand}">
+
+        <controls:DrawerFrame.HeaderActions>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="▶ Run"
+                        AutomationProperties.AutomationId="ValidationRunButton"
+                        Command="{Binding RunCommand}"
+                        Style="{StaticResource PrimaryAccentButtonStyle}"
+                        ToolTip="Build and test the target in an isolated copy (your folder is never written to)"
+                        Padding="12,4"
+                        FontSize="12"
+                        Margin="0,0,6,0"/>
+                <Button Content="■ Cancel"
+                        AutomationProperties.AutomationId="ValidationCancelButton"
+                        Command="{Binding CancelCommand}"
+                        Style="{StaticResource ToolbarButtonStyle}"
+                        ToolTip="Stop the run and every process it started"
+                        Padding="10,4"
+                        FontSize="12"/>
+            </StackPanel>
+        </controls:DrawerFrame.HeaderActions>
+
+        <controls:DrawerFrame.BannerContent>
+            <Border Padding="12,8"
+                    Background="{DynamicResource SurfaceSubtleBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="0,0,0,1">
+                <DockPanel LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="8,0,0,0">
+                        <Button Content="Show card"
+                                Command="{Binding ShowSourceCardCommand}"
+                                Visibility="{Binding HasSourceCard, Converter={StaticResource BoolToVisibility}}"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                ToolTip="Center the canvas on the card these results belong to"
+                                Padding="8,3"
+                                FontSize="11.5"
+                                Margin="0,0,4,0"/>
+                        <Button Content="Choose folder…"
+                                Command="{Binding BrowseFolderCommand}"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                ToolTip="Pick any project folder to build and test (no card needed)"
+                                Padding="8,3"
+                                FontSize="11.5"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding TargetText}"
+                               AutomationProperties.AutomationId="ValidationTargetText"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               FontSize="12"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center"/>
+                </DockPanel>
+            </Border>
+        </controls:DrawerFrame.BannerContent>
+
+        <controls:DrawerFrame.BodyContent>
+            <Grid Margin="12,10,12,12">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*" MinHeight="140"/>
+                </Grid.RowDefinitions>
+
+                <!-- Project, command and options -->
+                <Border Grid.Row="0"
+                        Background="{DynamicResource SurfaceSubtleBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="10,8"
+                        Margin="0,0,0,8">
+                    <StackPanel>
+                        <TextBlock Text="PROJECT" Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" FontWeight="Bold"/>
+                        <TextBlock Text="{Binding ProjectText}"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   FontSize="12"
+                                   TextWrapping="Wrap"
+                                   Margin="0,2,0,6"/>
+                        <TextBlock Text="COMMAND" Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" FontWeight="Bold"/>
+                        <TextBox Text="{Binding CommandText, Mode=OneWay}"
+                                 IsReadOnly="True"
+                                 BorderThickness="0"
+                                 Background="Transparent"
+                                 Foreground="{DynamicResource TextSecondaryBrush}"
+                                 FontFamily="Consolas"
+                                 FontSize="11.5"
+                                 TextWrapping="Wrap"
+                                 ToolTip="Only allowlisted programs run (dotnet, python/pytest, npm/pnpm/yarn, node, cargo, go); never a shell"
+                                 Margin="0,2,0,6"/>
+                        <WrapPanel Orientation="Horizontal">
+                            <CheckBox Content="Include uncommitted changes"
+                                      IsChecked="{Binding IncludeUncommittedChanges}"
+                                      Visibility="{Binding HasFolderTarget, Converter={StaticResource BoolToVisibility}}"
+                                      Foreground="{DynamicResource TextSecondaryBrush}"
+                                      FontSize="11.5"
+                                      VerticalAlignment="Center"
+                                      Margin="0,0,14,0"
+                                      ToolTip="Git folders: test what you see (edits and new files), not only the last commit"/>
+                            <TextBlock Text="Time limit" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <ComboBox ItemsSource="{Binding TimeoutChoices}"
+                                      SelectedItem="{Binding TimeoutMinutes}"
+                                      Width="56"
+                                      FontSize="11.5"
+                                      ToolTip="Minutes before the run and all its processes are stopped"/>
+                            <TextBlock Text="min" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="4,0,14,0"/>
+                            <CheckBox Content="Open files in VS Code"
+                                      IsChecked="{Binding PreferVsCode}"
+                                      IsEnabled="{Binding IsVsCodeAvailable}"
+                                      Foreground="{DynamicResource TextSecondaryBrush}"
+                                      FontSize="11.5"
+                                      VerticalAlignment="Center"
+                                      ToolTip="Failure links open in VS Code at the line when installed; otherwise in the default app"/>
+                        </WrapPanel>
+                        <Expander Header="Override the command for this folder"
+                                  Foreground="{DynamicResource TextSecondaryBrush}"
+                                  FontSize="11.5"
+                                  Margin="0,8,0,0"
+                                  Visibility="{Binding HasFolderTarget, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel Margin="0,6,0,0">
+                                <DockPanel LastChildFill="True">
+                                    <ComboBox DockPanel.Dock="Left"
+                                              ItemsSource="{Binding OverrideExecutables}"
+                                              SelectedItem="{Binding OverrideExecutable}"
+                                              Width="90"
+                                              Margin="0,0,6,0"
+                                              ToolTip="Program (allowlisted only). Empty = use the detected command"/>
+                                    <TextBox Text="{Binding OverrideArguments, UpdateSourceTrigger=PropertyChanged, Delay=400}"
+                                             Style="{StaticResource ModernSearchBoxStyle}"
+                                             FontFamily="Consolas"
+                                             Padding="6,3"
+                                             ToolTip="Arguments, e.g.  test src/App.Tests --filter Category=Fast   (no shell: | &amp; &gt; have no meaning)"/>
+                                </DockPanel>
+                                <DockPanel LastChildFill="True" Margin="0,6,0,0">
+                                    <Button DockPanel.Dock="Right"
+                                            Content="Reset to detected"
+                                            Command="{Binding ClearOverrideCommand}"
+                                            Style="{StaticResource ToolbarButtonStyle}"
+                                            Padding="8,3"
+                                            FontSize="11.5"
+                                            ToolTip="Forget the saved command for this folder"/>
+                                    <Button DockPanel.Dock="Right"
+                                            Content="Save for this folder"
+                                            Command="{Binding SaveOverrideCommand}"
+                                            Style="{StaticResource ToolbarButtonStyle}"
+                                            Padding="8,3"
+                                            FontSize="11.5"
+                                            Margin="0,0,6,0"
+                                            ToolTip="Use this command every time this folder is validated"/>
+                                    <TextBlock Text="{Binding OverrideStatus}"
+                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               FontSize="11"
+                                               TextWrapping="Wrap"
+                                               VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+                </Border>
+
+                <!-- Status -->
+                <Border Grid.Row="1"
+                        BorderBrush="{Binding StatusTone, Converter={x:Static validation:ValidationToneToBrushConverter.Instance}}"
+                        BorderThickness="1.5"
+                        CornerRadius="8"
+                        Padding="10,8"
+                        Margin="0,0,0,8">
+                    <StackPanel>
+                        <DockPanel LastChildFill="True">
+                            <TextBlock DockPanel.Dock="Right"
+                                       Text="{Binding DurationText}"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       FontSize="11.5"
+                                       VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding StatusText}"
+                                       AutomationProperties.AutomationId="ValidationStatusText"
+                                       Foreground="{Binding StatusTone, Converter={x:Static validation:ValidationToneToBrushConverter.Instance}}"
+                                       FontSize="13.5"
+                                       FontWeight="SemiBold"
+                                       TextWrapping="Wrap"/>
+                        </DockPanel>
+                        <TextBlock Text="{Binding NotesText}"
+                                   Foreground="{DynamicResource WarningBrush}"
+                                   FontSize="11.5"
+                                   TextWrapping="Wrap"
+                                   Margin="0,4,0,0"
+                                   Visibility="{Binding NotesText, Converter={StaticResource NullToVisibility}}"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Failures -->
+                <StackPanel Grid.Row="2"
+                            Margin="0,0,0,8"
+                            Visibility="{Binding HasFailures, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="FAILURES (click a location to open it)" Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" FontWeight="Bold" Margin="0,0,0,4"/>
+                    <ScrollViewer MaxHeight="230" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding Failures}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type validation:ValidationFailureRow}">
+                                    <Border Background="{DynamicResource SurfaceSubtleBrush}"
+                                            CornerRadius="6"
+                                            Padding="8,6"
+                                            Margin="0,0,0,4"
+                                            ToolTip="{Binding Details}">
+                                        <StackPanel>
+                                            <DockPanel LastChildFill="True">
+                                                <Button DockPanel.Dock="Right"
+                                                        Content="{Binding LocationText}"
+                                                        Command="{Binding DataContext.OpenFailureCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                        CommandParameter="{Binding}"
+                                                        ToolTip="{Binding OpenToolTip}"
+                                                        Visibility="{Binding LocationText, Converter={StaticResource NullToVisibility}}"
+                                                        Cursor="Hand"
+                                                        Margin="8,0,0,0"
+                                                        FontFamily="Consolas"
+                                                        FontSize="11">
+                                                    <Button.Template>
+                                                        <ControlTemplate TargetType="Button">
+                                                            <TextBlock Text="{TemplateBinding Content}">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                                                        <Setter Property="TextDecorations" Value="Underline"/>
+                                                                        <Style.Triggers>
+                                                                            <!-- Snippet locations ("line 6") point into the card, not a file: plain text -->
+                                                                            <DataTrigger Binding="{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}" Value="False">
+                                                                                <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+                                                                                <Setter Property="TextDecorations" Value="{x:Null}"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                        </ControlTemplate>
+                                                    </Button.Template>
+                                                </Button>
+                                                <TextBlock Text="{Binding Name}"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                           FontSize="12"
+                                                           FontWeight="SemiBold"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding Message}"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       FontSize="11.5"
+                                                       TextWrapping="Wrap"
+                                                       MaxHeight="48"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </StackPanel>
+
+                <!-- Live output -->
+                <DockPanel Grid.Row="3" LastChildFill="True">
+                    <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="0,0,0,4">
+                        <TextBlock DockPanel.Dock="Left" Text="OUTPUT" Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" FontWeight="Bold" VerticalAlignment="Center"/>
+                        <Button DockPanel.Dock="Right"
+                                Content="Copy"
+                                Command="{Binding CopyOutputCommand}"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                ToolTip="Copy the whole output"
+                                Padding="8,2"
+                                FontSize="11"/>
+                    </DockPanel>
+                    <TextBox
+                             Text="{Binding OutputText, Mode=OneWay}"
+                             IsReadOnly="True"
+                             TextChanged="OnOutputTextChanged"
+                             FontFamily="Consolas"
+                             FontSize="11"
+                             TextWrapping="NoWrap"
+                             HorizontalScrollBarVisibility="Auto"
+                             VerticalScrollBarVisibility="Auto"
+                             Background="{DynamicResource CanvasBackgroundBrush}"
+                             Foreground="{DynamicResource TextSecondaryBrush}"
+                             BorderBrush="{DynamicResource BorderSubtleBrush}"
+                             BorderThickness="1"
+                             Padding="6,4"/>
+                </DockPanel>
+            </Grid>
+        </controls:DrawerFrame.BodyContent>
+    </controls:DrawerFrame>
+</UserControl>

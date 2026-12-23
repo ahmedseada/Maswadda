@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:Maswadda.App.Controls"
              xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
+             xmlns:validation="clr-namespace:Maswadda.App.Validation"
              x:Name="RootControl"
              AllowDrop="True"
              Focusable="True"
@@ -283,6 +284,11 @@
                                     <MenuItem Header="Open in Terminal"
                                               Visibility="{Binding IsFolderShortcutCard, Converter={StaticResource BoolToVisibility}}"
                                               Click="OnOpenFolderInTerminalClick"/>
+                                    <!-- WAVE2-MERGE: move to F's action descriptors (B1 places it in the popover and this menu) -->
+                                    <MenuItem Header="Run Tests in Sandbox"
+                                              ToolTip="Build and test this card's project (or snippet) in an isolated copy and show a pass/fail badge"
+                                              Visibility="{Binding Converter={x:Static validation:ValidatableCardToVisibilityConverter.Instance}}"
+                                              Click="OnContextRunTestsClick"/>
                                     <MenuItem Header="Copy to Local Vault"
                                               Visibility="{Binding CanEmbedToVault, Converter={StaticResource BoolToVisibility}}"
                                               Click="OnContextEmbedClick"/>
@@ -522,6 +528,10 @@
                                             Margin="3,0,0,0"
                                             FontSize="11"
                                             VerticalAlignment="Center"/>
+
+                                    <!-- Sandboxed test badge (collapsed until the card is validated). WAVE2-MERGE: ElementChrome header-extras -->
+                                    <validation:ValidationBadgeView DockPanel.Dock="Right"
+                                                                    ItemId="{Binding Id}"/>
 
                                     <Border DockPanel.Dock="Right"
                                             Visibility="{Binding IsExternalLinked, Converter={StaticResource BoolToVisibility}}"
@@ -1272,6 +1282,10 @@
                                                        FontSize="12" TextWrapping="Wrap"/>
                                         </DockPanel>
                                     </Border>
+
+                                    <!-- Linked "Test results" card: clickable failures over the Markdown (only on result cards). WAVE2-MERGE: result-card body template -->
+                                    <validation:ValidationResultCardView ItemId="{Binding Id}"
+                                                                         IsSuppressed="{Binding IsEditing}"/>
 
                                     <!-- 8-Direction Resize Handles (N, S, E, W edges + NW, NE, SW, SE corners) -->
                                     <Thumb Tag="N" Height="6" VerticalAlignment="Top" HorizontalAlignment="Stretch" Margin="8,-12,8,0"
