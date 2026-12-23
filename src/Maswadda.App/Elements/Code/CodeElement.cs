@@ -235,6 +235,7 @@ public sealed class CodeElementViewModel : CanvasItemViewModel
             toolTip: "Verify C# syntax & missing usings");
         actions.Add("ai.fim", "Fill-in-the-Middle Complete", b.FimCompletePrimaryCommand, ActionGroups.Ai, 10, Everywhere,
             shortcut: "Ctrl+Space", toolTip: "Neighbor-aware Fill-in-the-Middle", requiresAi: true);
+        Validation.ValidationActions.Contribute(actions, this);
     }
 
     private async Task CommitLanguageAsync()

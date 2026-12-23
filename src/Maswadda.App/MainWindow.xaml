@@ -6,6 +6,7 @@
         xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
         xmlns:terminal="clr-namespace:Maswadda.App.Terminal"
         xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors"
+        xmlns:validation="clr-namespace:Maswadda.App.Validation"
         Title="Maswadda • مسودة"
         Icon="pack://application:,,,/Assets/maswadda.ico"
         WindowStyle="None"
@@ -1651,6 +1652,10 @@
                                                 HorizontalAlignment="Right"/>
 
                     <controls:TasksDashboardDrawer DataContext="{Binding Tasks}"/>
+
+                    <!-- Sandboxed build/test validation (DataContext set by MainWindow: ValidationPanelViewModel) -->
+                    <validation:ValidationDrawer x:Name="ValidationDrawer"
+                                                 HorizontalAlignment="Right"/>
 
                     <controls:QuickOpenOverlay DataContext="{Binding QuickOpen}"
                                                Panel.ZIndex="45"/>
