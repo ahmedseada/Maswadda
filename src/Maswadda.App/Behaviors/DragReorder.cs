@@ -31,8 +31,9 @@ public enum DropMode
 public sealed record DropRequest(object Payload, object? Target, DropPlacement Placement);
 
 /// <summary>
-/// The one drag-and-drop / reorder behaviour, shared by pad rows, folder headers and section headers (and reusable for
-/// any list: set <c>IsDragSource</c> on the items and <c>DropCommand</c> on the targets).
+/// The one drag-and-drop / reorder behaviour, shared by pad rows, folder headers, section headers and the tab strip
+/// (and reusable for any list: set <c>IsDragSource</c> on the items and <c>DropCommand</c> on the targets; set
+/// <c>Orientation</c> to Horizontal on targets laid out in a row, so before/after follow left/right).
 /// The payload is the source's <c>Payload</c> (or DataContext); the target object is the target's <c>DropTarget</c>
 /// (or DataContext). While dragging, the command's CanExecute decides the cursor and the drop indicator:
 /// a line between rows, or an outline around a folder or section.
@@ -57,6 +58,10 @@ public static class DragReorder
     public static readonly DependencyProperty DropTargetProperty = DependencyProperty.RegisterAttached(
         "DropTarget", typeof(object), typeof(DragReorder), new PropertyMetadata(null));
 
+    /// <summary>Vertical (default): before/after = upper/lower half. Horizontal: before/after = left/right half.</summary>
+    public static readonly DependencyProperty OrientationProperty = DependencyProperty.RegisterAttached(
+        "Orientation", typeof(Orientation), typeof(DragReorder), new PropertyMetadata(Orientation.Vertical));
+
     private static Point? _pressPoint;
     private static FrameworkElement? _pressedSource;
     private static DropIndicatorAdorner? _indicator;
@@ -79,6 +84,8 @@ public static class DragReorder
     public static void SetDropMode(DependencyObject d, DropMode value) => d.SetValue(DropModeProperty, value);
     public static object? GetDropTarget(DependencyObject d) => d.GetValue(DropTargetProperty);
     public static void SetDropTarget(DependencyObject d, object? value) => d.SetValue(DropTargetProperty, value);
+    public static Orientation GetOrientation(DependencyObject d) => (Orientation)d.GetValue(OrientationProperty);
+    public static void SetOrientation(DependencyObject d, Orientation value) => d.SetValue(OrientationProperty, value);
 
     /// <summary>The placements to try, best first, for a mouse position inside a target of the given size.</summary>
     public static IReadOnlyList<DropPlacement> CandidatePlacements(DropMode mode, double y, double height)
@@ -249,7 +256,12 @@ public static class DragReorder
         }
 
         object? targetObject = GetDropTarget(target) ?? target.DataContext;
-        foreach (DropPlacement placement in CandidatePlacements(GetDropMode(target), e.GetPosition(target).Y, target.ActualHeight))
+        Point position = e.GetPosition(target);
+        bool horizontal = GetOrientation(target) == Orientation.Horizontal;
+        foreach (DropPlacement placement in CandidatePlacements(
+                     GetDropMode(target),
+                     horizontal ? position.X : position.Y,
+                     horizontal ? target.ActualWidth : target.ActualHeight))
         {
             var request = new DropRequest(payload, targetObject, placement);
             if (command.CanExecute(request))
@@ -271,7 +283,7 @@ public static class DragReorder
         HideIndicator(null);
         if (AdornerLayer.GetAdornerLayer(target) is { } layer)
         {
-            _indicator = new DropIndicatorAdorner(target, placement);
+            _indicator = new DropIndicatorAdorner(target, placement, GetOrientation(target) == Orientation.Horizontal);
             layer.Add(_indicator);
         }
     }
@@ -294,6 +306,21 @@ public static class DragReorder
             return;
         }
 
+        if (GetOrientation(target) == Orientation.Horizontal)
+        {
+            double x = e.GetPosition(viewer).X;
+            if (x < AutoScrollMargin)
+            {
+                viewer.LineLeft();
+            }
+            else if (x > viewer.ActualWidth - AutoScrollMargin)
+            {
+                viewer.LineRight();
+            }
+
+            return;
+        }
+
         double y = e.GetPosition(viewer).Y;
         if (y < AutoScrollMargin)
         {
@@ -305,13 +332,16 @@ public static class DragReorder
         }
     }
 
-    /// <summary>A line between rows (Before / After) or an outline around the target (Into), in the theme accent colour.</summary>
+    /// <summary>A line between rows or tabs (Before / After) or an outline around the target (Into), in the theme accent colour.</summary>
     private sealed class DropIndicatorAdorner : Adorner
     {
-        public DropIndicatorAdorner(UIElement adornedElement, DropPlacement placement)
+        private readonly bool _horizontal;
+
+        public DropIndicatorAdorner(UIElement adornedElement, DropPlacement placement, bool horizontal)
             : base(adornedElement)
         {
             Placement = placement;
+            _horizontal = horizontal;
             IsHitTestVisible = false;
         }
 
@@ -331,8 +361,16 @@ public static class DragReorder
                 return;
             }
 
-            double y = Placement == DropPlacement.Before ? 0 : size.Height;
             var pen = new Pen(accent, 2.4) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            if (_horizontal)
+            {
+                double x = Placement == DropPlacement.Before ? 0 : size.Width;
+                drawingContext.DrawEllipse(null, new Pen(accent, 1.8), new Point(x, 5), 3.2, 3.2);
+                drawingContext.DrawLine(pen, new Point(x, 8.5), new Point(x, Math.Max(9, size.Height - 3)));
+                return;
+            }
+
+            double y = Placement == DropPlacement.Before ? 0 : size.Height;
             drawingContext.DrawEllipse(null, new Pen(accent, 1.8), new Point(5, y), 3.2, 3.2);
             drawingContext.DrawLine(pen, new Point(8.5, y), new Point(Math.Max(9, size.Width - 3), y));
         }

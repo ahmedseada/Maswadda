@@ -1,0 +1,168 @@
+<!--
+    Open-pad tab strip, under the toolbars and above the canvas. DataContext: MainViewModel (inherited).
+    Pinned tabs are compact (initials) at the left; the active tab is raised with an accent line.
+    Close with ×, middle-click or Ctrl+W; right-click for the tab menu; drag to reorder (DragReorder, horizontal);
+    mouse wheel scrolls when tabs overflow; "▾" lists every open tab.
+-->
+<UserControl x:Class="Maswadda.App.Controls.PadTabStrip"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
+             xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors"
+             Focusable="False">
+    <UserControl.Resources>
+        <Geometry x:Key="TabChevronDown">M 3.5,6 L 8,10.5 L 12.5,6</Geometry>
+
+        <DataTemplate x:Key="PadTabTemplate" DataType="{x:Type vm:OpenPadViewModel}">
+            <Grid Margin="0,0,2,0">
+                <!-- Divider between the pinned zone and the other tabs. -->
+                <Border Width="1" HorizontalAlignment="Left" Margin="-2,9,0,9"
+                        Background="{DynamicResource BorderStrongBrush}"
+                        Visibility="{Binding IsFirstUnpinned, Converter={StaticResource BoolToVisibility}}"/>
+                <Border x:Name="Tab"
+                        Height="34"
+                        MinWidth="104"
+                        MaxWidth="220"
+                        Margin="3,0,0,0"
+                        Padding="10,0,3,0"
+                        CornerRadius="7,7,0,0"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        BorderThickness="1,1,1,0"
+                        Cursor="Hand"
+                        AutomationProperties.Name="{Binding Pad.Title}"
+                        behaviors:DragReorder.IsDragSource="True"
+                        behaviors:DragReorder.DropMode="Insert"
+                        behaviors:DragReorder.Orientation="Horizontal"
+                        behaviors:DragReorder.DropCommand="{Binding DataContext.TabDropCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        MouseLeftButtonDown="OnTabMouseLeftButtonDown"
+                        MouseUp="OnTabMouseUp"
+                        ContextMenuOpening="OnTabContextMenuOpening">
+                    <Border.ToolTip>
+                        <ToolTip>
+                            <StackPanel MaxWidth="340">
+                                <TextBlock Text="{Binding Pad.Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding HintText}" TextWrapping="Wrap" Margin="0,3,0,0" Opacity="0.8"/>
+                            </StackPanel>
+                        </ToolTip>
+                    </Border.ToolTip>
+                    <Grid>
+                        <Border x:Name="ActiveBar" Height="2" VerticalAlignment="Top" Margin="-10,-1,-3,0"
+                                CornerRadius="1" Background="Transparent"/>
+
+                        <!-- Normal tab: pad icon, title, close button. -->
+                        <Grid x:Name="Full">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Path Grid.Column="0" Style="{StaticResource IconGlyph.Small}" Data="{StaticResource IconPad}"
+                                  Stroke="{Binding Pad.AccentColor, Converter={StaticResource HexToBrush}}"/>
+                            <TextBlock x:Name="TitleText" Grid.Column="1" Text="{Binding Pad.Title}" Margin="7,0,4,0"
+                                       FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <Button x:Name="CloseButton" Grid.Column="2" Style="{StaticResource IconButton}" Focusable="False"
+                                    Visibility="Hidden" Click="OnTabCloseClick"
+                                    ToolTip="Close tab (Ctrl+W or middle-click)"
+                                    AutomationProperties.Name="Close tab">
+                                <Path Data="{StaticResource IconClose}" Width="10" Height="10" Stretch="Uniform"
+                                      StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                            </Button>
+                        </Grid>
+
+                        <!-- Pinned tab: compact initials with a small pin mark. -->
+                        <Grid x:Name="Compact" Visibility="Collapsed">
+                            <TextBlock Text="{Binding Pad.ShortBadge}" FontSize="12" FontWeight="Bold"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Foreground="{Binding Pad.AccentColor, Converter={StaticResource HexToBrush}}"/>
+                            <Path Data="{StaticResource IconPinGlyph}" Width="8" Height="8" Stretch="Uniform"
+                                  HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,5,3,0"
+                                  StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                  Stroke="{DynamicResource TextMutedBrush}"/>
+                        </Grid>
+                    </Grid>
+                </Border>
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                    <Setter TargetName="Full" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="Compact" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="Tab" Property="MinWidth" Value="44"/>
+                    <Setter TargetName="Tab" Property="Width" Value="44"/>
+                    <Setter TargetName="Tab" Property="Padding" Value="0"/>
+                    <Setter TargetName="ActiveBar" Property="Margin" Value="0,-1,0,0"/>
+                </DataTrigger>
+                <Trigger SourceName="Tab" Property="IsMouseOver" Value="True">
+                    <Setter TargetName="Tab" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                    <Setter TargetName="CloseButton" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="TitleText" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                </Trigger>
+                <DataTrigger Binding="{Binding IsActive}" Value="True">
+                    <Setter TargetName="Tab" Property="Background" Value="{DynamicResource CanvasBackgroundBrush}"/>
+                    <Setter TargetName="Tab" Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}"/>
+                    <Setter TargetName="ActiveBar" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                    <Setter TargetName="TitleText" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                    <Setter TargetName="TitleText" Property="FontWeight" Value="SemiBold"/>
+                    <Setter TargetName="CloseButton" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Border Background="{DynamicResource ToolbarBackgroundBrush}"
+            BorderBrush="{DynamicResource BorderSubtleBrush}"
+            BorderThickness="0,1,0,0"
+            Padding="6,4,6,0">
+        <DockPanel LastChildFill="True">
+            <Button x:Name="AllTabsButton"
+                    DockPanel.Dock="Right"
+                    Style="{StaticResource IconButton}"
+                    Margin="4,0,0,3"
+                    Click="OnAllTabsClick"
+                    ToolTip="{Binding AllTabsToolTip}"
+                    AutomationProperties.Name="All open tabs">
+                <Path Style="{StaticResource IconGlyph.Chevron}" Data="{StaticResource TabChevronDown}"/>
+            </Button>
+
+            <TextBlock DockPanel.Dock="Left"
+                       Margin="8,0,0,4"
+                       VerticalAlignment="Center"
+                       FontSize="12"
+                       Foreground="{DynamicResource TextMutedBrush}"
+                       Text="No pad open. Pick one in the sidebar (Ctrl+click or middle-click opens a new tab), or press Ctrl+Shift+T to reopen a closed tab."
+                       TextTrimming="CharacterEllipsis"
+                       Visibility="{Binding HasNoOpenTabs, Converter={StaticResource BoolToVisibility}}"/>
+
+            <ScrollViewer x:Name="TabScroller"
+                          HorizontalScrollBarVisibility="Hidden"
+                          VerticalScrollBarVisibility="Disabled"
+                          Focusable="False"
+                          PreviewMouseWheel="OnTabScrollerMouseWheel">
+                <StackPanel Orientation="Horizontal">
+                    <ItemsControl x:Name="TabsList"
+                                  ItemsSource="{Binding OpenPads}"
+                                  ItemTemplate="{StaticResource PadTabTemplate}"
+                                  Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                    <!-- Empty space after the last tab: drop a tab to move it to the end, or a sidebar pad to open it in a new tab. -->
+                    <Border Width="96"
+                            Height="34"
+                            Margin="4,0,0,0"
+                            CornerRadius="7,7,0,0"
+                            Background="Transparent"
+                            behaviors:DragReorder.DropMode="Into"
+                            behaviors:DragReorder.Orientation="Horizontal"
+                            behaviors:DragReorder.DropTarget="{x:Static vm:PadTabDropZone.End}"
+                            behaviors:DragReorder.DropCommand="{Binding TabDropCommand}"/>
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
+    </Border>
+</UserControl>

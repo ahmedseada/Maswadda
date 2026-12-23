@@ -118,10 +118,13 @@ public sealed class PadSidebarOrganizationTests
         Assert.NotEqual(d.Id, h.Board.ActiveBoard!.Id);
         Assert.DoesNotContain(vm.OpenPads, t => t.PadId == d.Id);
 
+        // Deleting the active tab's pad closed that tab and showed the other one; closing the last tab shows
+        // "No pad open" (see PadTabsViewModelTests for every close variant).
+        Assert.Single(vm.OpenPads);
         await vm.CloseOpenPadAsync(vm.ActiveOpenPad!);
-        Assert.Single(vm.OpenPads);
-        await vm.CloseOpenPadAsync(vm.OpenPads[0]);
-        Assert.Single(vm.OpenPads);
+        Assert.Empty(vm.OpenPads);
+        Assert.True(vm.HasNoOpenTabs);
+        Assert.Null(h.Board.ActiveBoard);
     }
 
     [Fact]

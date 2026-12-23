@@ -40,7 +40,7 @@ public sealed partial class MainViewModel
         Missing
     }
 
-    /// <summary>Raised after a pad is deleted. Open instances have already moved to a neighbouring pad.</summary>
+    /// <summary>Raised after a pad is deleted. Its tabs are already closed and a neighbouring tab or pad is shown.</summary>
     public event EventHandler<Guid>? PadDeleted;
 
     /// <summary>
@@ -82,7 +82,7 @@ public sealed partial class MainViewModel
         set => SetProperty(ref _isSidebarDragActive, value, () => OnPropertyChanged(nameof(ShowPinnedSection)));
     }
 
-    /// <summary>Pads open on the canvas (one today; several once a tab strip exists).</summary>
+    /// <summary>Open pads, one per tab of the tab strip (pinned tabs first); empty when every tab is closed.</summary>
     public ObservableCollection<OpenPadViewModel> OpenPads { get; } = [];
 
     public OpenPadViewModel? ActiveOpenPad
@@ -172,7 +172,7 @@ public sealed partial class MainViewModel
     {
         CreateBoardCommand = PadCommand(_ => CreatePadAsync(null), "Create Pad");
         CreatePadInFolderCommand = PadCommand(p => CreatePadAsync(p as BoardFolderViewModel), "Create Pad");
-        OpenBoardCommand = PadCommand(p => ResolvePad(p) is { } pad ? OpenPadAsync(pad.Id) : Task.CompletedTask, "Open Pad");
+        OpenBoardCommand = PadCommand(p => ResolvePad(p) is { } pad ? OpenPadFromSidebarAsync(pad.Id) : Task.CompletedTask, "Open Pad");
         StartRenameBoardCommand = new RelayCommand(p => StartRenamePad(ResolveRow(p)), onError: ex => ReportFault("Rename Pad", ex));
         CommitRenameBoardCommand = PadCommand(p => CommitRenamePadAsync(ResolveRow(p)), "Rename Pad");
         CancelRenameBoardCommand = new RelayCommand(p => CancelRenamePad(ResolveRow(p)), onError: ex => ReportFault("Rename Pad", ex));
@@ -215,7 +215,8 @@ public sealed partial class MainViewModel
             await LoadSidebarPreferencesAsync();
             Board defaultBoard = await _workspace.EnsureDefaultBoardAsync();
             await RefreshSidebarAsync();
-            await OpenPadAsync(FindPad(defaultBoard.Id)?.Id ?? Boards[0].Id, recordHistory: false);
+            await RestoreTabsOrOpenAsync(FindPad(defaultBoard.Id)?.Id ?? Boards[0].Id);
+
             op.Complete("Workspace ready");
         }
         catch (Exception ex)
@@ -342,6 +343,9 @@ public sealed partial class MainViewModel
         }
 
         OpenPadViewModel? tab = ActiveOpenPad;
+
+        // A pinned tab stays on its pad: another pad opened from it gets its own tab.
+        inNewTab |= tab is { IsPinned: true } && tab.PadId != padId;
         if (inNewTab || tab is null)
         {
             if (inNewTab && OpenPads.FirstOrDefault(t => t.PadId == padId) is { } existing)
@@ -351,7 +355,7 @@ public sealed partial class MainViewModel
             }
 
             tab = new OpenPadViewModel(pad);
-            OpenPads.Add(tab);
+            OpenPads.Insert(NewTabIndex(), tab);
             SetActiveOpenPad(tab);
             await LoadActiveOpenPadAsync(undoLastPush: false);
             return;
@@ -392,21 +396,11 @@ public sealed partial class MainViewModel
         await LoadActiveOpenPadAsync(undoLastPush: false);
     }
 
-    /// <summary>Closes an open pad (the last one always stays open) and shows its neighbour when it was active.</summary>
-    public async Task CloseOpenPadAsync(OpenPadViewModel openPad)
-    {
-        int index = OpenPads.IndexOf(openPad);
-        if (index < 0 || OpenPads.Count == 1)
-        {
-            return;
-        }
-
-        OpenPads.RemoveAt(index);
-        if (openPad.IsActive)
-        {
-            await ActivateOpenPadAsync(OpenPads[Math.Min(index, OpenPads.Count - 1)]);
-        }
-    }
+    /// <summary>
+    /// Closes an open pad (a pinned tab stays open) and shows its neighbour when it was active. Closing the last tab
+    /// shows the "No pad open" panel; see MainViewModel.Tabs.cs for every close variant.
+    /// </summary>
+    public Task CloseOpenPadAsync(OpenPadViewModel openPad) => CloseTabsAsync(openPad, PadTabCloseKind.Close);
 
     private async Task NavigateSafeAsync(Guid boardId)
     {
@@ -520,6 +514,7 @@ public sealed partial class MainViewModel
 
         OnPropertyChanged(nameof(CurrentPad));
         OnPropertyChanged(nameof(AddCurrentPadToolTip));
+        UpdateOpenTabIndicators();
     }
 
     private static void Push(List<Guid> stack, Guid id)
@@ -584,6 +579,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(ForwardToolTip));
         ((AsyncRelayCommand)NavigateBackBoardCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)NavigateForwardBoardCommand).NotifyCanExecuteChanged();
+        ScheduleTabsSave();
     }
 
     private string HistoryToolTip(string verb, List<Guid>? stack, string keys)
@@ -778,8 +774,9 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>
-    /// Deletes a pad. Deleting a pad that is not open leaves you where you are; an open instance of the deleted pad
-    /// moves to its neighbour in the same section (the next row, else the previous one). Raises <see cref="PadDeleted"/>.
+    /// Deletes a pad. Deleting a pad that is not open leaves you where you are; its tabs close (pinned ones too) and the
+    /// neighbouring tab is shown, or, when it was the only tab, its neighbour in the same section (the next row, else the
+    /// previous one) opens. Raises <see cref="PadDeleted"/>.
     /// </summary>
     public async Task DeletePadAsync(BoardListItemViewModel pad, PadSectionViewModel? fromSection = null)
     {
@@ -794,21 +791,7 @@ public sealed partial class MainViewModel
         });
 
         RemoveFromHistory(pad.Id);
-        foreach (OpenPadViewModel tab in OpenPads.Where(t => t.PadId == pad.Id).ToList())
-        {
-            if (!tab.IsActive && OpenPads.Count > 1)
-            {
-                OpenPads.Remove(tab);
-                continue;
-            }
-
-            BoardListItemViewModel next = (neighbour is { } id ? FindPad(id) : null) ?? Boards[0];
-            tab.Pad = next;
-            if (tab.IsActive)
-            {
-                await LoadActiveOpenPadAsync(undoLastPush: false);
-            }
-        }
+        await CloseTabsOfDeletedPadAsync(pad.Id, neighbour);
 
         Notifications.Publish("Pad Deleted", $"Deleted \"{pad.Title}\".", ToastSeverity.Info);
         PadDeleted?.Invoke(this, pad.Id);
@@ -1164,6 +1147,7 @@ public sealed partial class MainViewModel
 
         return
         [
+            new SidebarAction("Open in new tab", OpenBoardInNewTabCommand, pad, "Ctrl+Click"),
             new SidebarAction("Rename", StartRenameBoardCommand, row, "F2"),
             new SidebarAction("Move to folder", Children: moveTo),
             new SidebarAction(pad.IsPinned ? "Remove from Pinned pads" : "Add to Pinned pads", TogglePinBoardCommand, pad),
@@ -1234,6 +1218,7 @@ public sealed partial class MainViewModel
         }
 
         Board.FlushPendingViewportSave();
+        await FlushTabsSaveAsync();
     }
 
     // ---------------------------------------------------------------- helpers

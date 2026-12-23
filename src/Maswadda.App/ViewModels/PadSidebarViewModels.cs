@@ -164,10 +164,10 @@ public sealed record PadFolderMove(BoardListItemViewModel Pad, BoardFolderViewMo
 public sealed record SidebarSortChoice(SidebarGroupViewModel Group, PadSortMode Mode);
 
 /// <summary>
-/// One open pad: today the canvas shows a single open pad; a tab strip can show several. Each open pad owns its
-/// own Back / Forward history, so a future tab keeps its history when you switch tabs.
+/// One open pad = one tab of the tab strip (see PadTabViewModels.cs for its pin and position). Each open pad owns its
+/// own Back / Forward history, so a tab keeps its history when you switch tabs.
 /// </summary>
-public sealed class OpenPadViewModel : ObservableObject
+public sealed partial class OpenPadViewModel : ObservableObject
 {
     private BoardListItemViewModel _pad;
     private bool _isActive;

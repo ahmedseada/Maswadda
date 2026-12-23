@@ -20,6 +20,7 @@ public partial class MainWindow
     private void InitializePadSidebar()
     {
         PreviewMouseDown += OnWindowPreviewMouseDownForHistory;
+        InitializeTabStrip();
         DragReorder.DragStarted += OnSidebarDragStarted;
         DragReorder.DragEnded += OnSidebarDragEnded;
         Closed += (_, _) =>
@@ -69,6 +70,12 @@ public partial class MainWindow
         if (key == Key.Escape && InlineRename.TryCompleteFocused(commit: false))
         {
             e.Handled = true;
+            return true;
+        }
+
+        // Tab strip keys (Ctrl+Tab, Ctrl+W, Ctrl+Shift+T, Ctrl+1–9) work even while typing, like a browser.
+        if (TryHandleTabKeys(e))
+        {
             return true;
         }
 
@@ -180,43 +187,8 @@ public partial class MainWindow
             return false;
         }
 
-        var menu = new ContextMenu { PlacementTarget = source, Placement = placement };
-        foreach (Control item in BuildMenuItems(actions))
-        {
-            menu.Items.Add(item);
-        }
-
-        menu.IsOpen = true;
+        ActionMenus.Show(source, actions, placement);
         return true;
-    }
-
-    private static IEnumerable<Control> BuildMenuItems(IReadOnlyList<SidebarAction> actions) =>
-        actions.Select(action => action.IsSeparator ? new Separator() : (Control)BuildMenuItem(action));
-
-    private static MenuItem BuildMenuItem(SidebarAction action)
-    {
-        var item = new MenuItem
-        {
-            Header = action.Label,
-            InputGestureText = action.Gesture ?? string.Empty,
-            IsEnabled = action.IsEnabled,
-            IsChecked = action.IsChecked
-        };
-
-        if (action.Children is { Count: > 0 } children)
-        {
-            foreach (Control child in BuildMenuItems(children))
-            {
-                item.Items.Add(child);
-            }
-        }
-        else
-        {
-            item.Command = action.Command;
-            item.CommandParameter = action.Parameter;
-        }
-
-        return item;
     }
 
     private static void RunCommand(ICommand command, object? parameter)
