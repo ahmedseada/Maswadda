@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:Maswadda.App.Controls"
              xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
+             xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors"
              x:Name="RootControl"
              AllowDrop="True"
              Focusable="True"
@@ -42,6 +43,9 @@
         </Style>
 
         <Style x:Key="CardCustomEditorStyle" TargetType="TextBox" BasedOn="{StaticResource CardTextEditorStyle}">
+            <!-- Voice dictation mic in every card text editor (Behaviors/VoiceDictation) -->
+            <Setter Property="behaviors:VoiceDictation.ShowMic" Value="True"/>
+            <Setter Property="behaviors:VoiceDictation.TargetName" Value="the card text"/>
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
             <Setter Property="FontFamily" Value="{Binding EffectiveFontFamily}"/>
             <Setter Property="FontWeight" Value="{Binding EffectiveFontWeight}"/>
@@ -565,6 +569,8 @@
                                                    TextTrimming="CharacterEllipsis"
                                                    ToolTip="Double-click or press F2 to rename"/>
                                         <TextBox Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}"
+                                                 behaviors:VoiceDictation.ShowMic="True"
+                                                 behaviors:VoiceDictation.TargetName="the card title"
                                                  Visibility="{Binding IsRenamingTitle, Converter={StaticResource BoolToVisibility}}"
                                                  Background="{DynamicResource SurfaceSubtleBrush}"
                                                  Foreground="{DynamicResource TextPrimaryBrush}"

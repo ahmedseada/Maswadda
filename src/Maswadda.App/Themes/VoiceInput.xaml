@@ -1,0 +1,44 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+        Voice input styles. VoiceMicButtonStyle is the ONE mic button style: the dictation button inside text fields
+        (Behaviors/VoiceDictation), the toolbar's voice command button and the listening indicator's buttons use it.
+        WAVE2-MERGE: rebase VoiceMicButtonStyle on A's shared icon-button style (Themes/IconButtons.xaml) and its size
+        tokens once that file is on main.
+    -->
+    <Style x:Key="VoiceMicButtonStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource CustomToolButtonStyle}">
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="MinWidth" Value="22"/>
+        <Setter Property="MinHeight" Value="22"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Style.Triggers>
+            <Trigger Property="Tag" Value="Listening">
+                <Setter Property="Background" Value="{DynamicResource DangerSoftBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- The pulsing dot shown while the microphone is open. -->
+    <Style x:Key="VoiceListeningDotStyle" TargetType="{x:Type Ellipse}">
+        <Setter Property="Width" Value="10"/>
+        <Setter Property="Height" Value="10"/>
+        <Setter Property="Fill" Value="{DynamicResource DangerBrush}"/>
+        <Style.Triggers>
+            <Trigger Property="IsVisible" Value="True">
+                <Trigger.EnterActions>
+                    <BeginStoryboard x:Name="PulseStoryboard">
+                        <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                            <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.35" Duration="0:0:0.7"/>
+                        </Storyboard>
+                    </BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions>
+                    <StopStoryboard BeginStoryboardName="PulseStoryboard"/>
+                </Trigger.ExitActions>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+</ResourceDictionary>

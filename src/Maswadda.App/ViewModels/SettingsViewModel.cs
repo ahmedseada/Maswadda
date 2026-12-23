@@ -450,8 +450,9 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         OnPropertyChanged(nameof(AiStatusSummary));
     }
 
+    // Starts from the saved settings so values this drawer does not show (voice input, panel-saved settings) are kept.
     private AppSettings BuildSettingsRecord() =>
-        new()
+        _settingsService.Current with
         {
             Theme = SelectedTheme,
             DefaultRtlText = DefaultRtlText,

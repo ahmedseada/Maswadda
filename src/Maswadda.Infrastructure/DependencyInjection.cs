@@ -62,6 +62,7 @@ public static class DependencyInjection
         services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
         services.AddSingleton<IShellLauncherPort, ShellLauncherService>();
         services.AddSingleton<IAudioRecorderPort, Win32WaveAudioRecorder>();
+        services.AddMaswaddaVoiceInput();
 
         // Application layer services
         services.AddSingleton<IOperationTracker, OperationTracker>();

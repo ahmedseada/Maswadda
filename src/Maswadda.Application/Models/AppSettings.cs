@@ -71,6 +71,14 @@ public sealed record AppSettings
     public bool AutoPlayMediaInPreview { get; init; } = false;
     public int MaxVoiceNoteMinutes { get; init; } = 15;
 
+    // Voice input: dictation and voice commands share one microphone → cleanup → pause detection → local Whisper pipeline
+    public VoiceLanguage VoiceLanguage { get; init; } = VoiceLanguage.Auto;
+    public VoiceActivationMode VoiceActivationMode { get; init; } = VoiceActivationMode.PushToTalk;
+    public string VoiceHotkey { get; init; } = "Ctrl+Shift+Space";
+    public bool CleanMicrophoneWhileRecording { get; init; } = true;
+    public bool EnableVoiceCommands { get; init; } = true;
+    public bool VoiceSpokenConfirmations { get; init; } = true;
+
     // AI & Idrak (Phase 2 & Level 1 Controls)
     public bool EnableAiFeatures { get; init; } = false;
     public bool EnableVoiceTranscription { get; init; } = true;

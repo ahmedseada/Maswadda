@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Threading;
 using Maswadda.Ai.Idrak;
 using Maswadda.App.Services;
+using Maswadda.App.Services.Voice;
 using Maswadda.App.Terminal;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Models;
@@ -125,6 +126,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<IClipboardPort, WpfClipboardPort>();
         services.AddSingleton<IUiDeliveryBus, DispatcherUiDeliveryBus>();
         services.AddMaswaddaTerminal();
+        services.AddMaswaddaVoiceUi();
 
         services.AddSingleton<NotificationCenterViewModel>();
         services.AddSingleton<INotificationCenter>(sp => sp.GetRequiredService<NotificationCenterViewModel>());
