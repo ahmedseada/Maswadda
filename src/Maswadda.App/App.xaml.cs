@@ -51,12 +51,17 @@ public partial class App : System.Windows.Application
                 _notifications?.ReportCrash("Storage Initialization", ex);
             }
 
+            ISettingsService settingsService = _serviceProvider.GetRequiredService<ISettingsService>();
+            ApplySettingResources(settingsService.Current);
+            settingsService.SettingsChanged += updated => Dispatcher.BeginInvoke(() => ApplySettingResources(updated));
+
             MainWindow window = _serviceProvider.GetRequiredService<MainWindow>();
             MainWindow = window;
             window.Show();
 
             MainViewModel mainVm = _serviceProvider.GetRequiredService<MainViewModel>();
             await mainVm.InitializeAsync();
+            _ = AttachAiDiagnosticsAsync(_serviceProvider, mainVm.Settings);
         }
         catch (Exception ex)
         {
@@ -67,6 +72,26 @@ public partial class App : System.Windows.Application
                 "Maswadda Startup Error",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
+        }
+    }
+
+    /// <summary>
+    /// Resolves the AI diagnostics services (they start the AI runtime) off the UI thread once the board is shown, then
+    /// hands them to the Settings page (eco mode is applied, model checks and AI Doctor become available).
+    /// </summary>
+    private async Task AttachAiDiagnosticsAsync(IServiceProvider services, SettingsViewModel settings)
+    {
+        try
+        {
+            (IEcoModePort? eco, IModelFitAdvisorPort? fit, IAiDoctorPort? doctor) = await Task.Run(() => (
+                services.GetService<IEcoModePort>(),
+                services.GetService<IModelFitAdvisorPort>(),
+                services.GetService<IAiDoctorPort>()));
+            await Dispatcher.InvokeAsync(() => settings.AttachAiDiagnostics(eco, fit, doctor));
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "AI diagnostics services could not be attached.");
         }
     }
 
@@ -100,6 +125,17 @@ public partial class App : System.Windows.Application
             _logger?.LogWarning(ex, "Failed to switch theme to {Theme}.", theme);
             _notifications?.ReportCrash("Theme Switch", ex);
         }
+    }
+
+    /// <summary>
+    /// Publishes settings that templates consume as dynamic resources. <c>CodeEditorTextWrapping</c> follows
+    /// Settings > Elements "Wrap long code lines".
+    /// </summary>
+    // WAVE2-MERGE: the code element's editor should bind TextWrapping="{DynamicResource CodeEditorTextWrapping}"
+    // (element templates belong to F/C; this branch stays out of them).
+    private void ApplySettingResources(AppSettings settings)
+    {
+        Resources["CodeEditorTextWrapping"] = settings.WrapCodeLines ? TextWrapping.Wrap : TextWrapping.NoWrap;
     }
 
     protected override async void OnExit(ExitEventArgs e)
@@ -141,6 +177,8 @@ public partial class App : System.Windows.Application
         services.AddSingleton<AiWorkbenchViewModel>();
         services.AddSingleton<QuickPreviewViewModel>();
         services.AddSingleton<BoardViewModel>();
+        services.AddSingleton<TasksDashboardViewModel>();
+        services.AddSingleton<PadOptionsViewModel>();
         services.AddSingleton<MainViewModel>();
         services.AddTransient<MainWindow>();
     }

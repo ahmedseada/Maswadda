@@ -1,0 +1,282 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:settings="clr-namespace:Maswadda.App.Settings"
+                    xmlns:canvas="clr-namespace:Maswadda.App.CanvasLayer">
+
+    <!-- One template per setting row type. Every row shares the same shell (label + explanation on the left, editor
+         on the right), so the Settings page and the Pad ▾ popover render any setting the same way. -->
+
+    <settings:ResourceKeyToResourceConverter x:Key="ResourceKeyToResource"/>
+    <settings:InverseBooleanConverter x:Key="InverseBoolean"/>
+
+    <Style x:Key="SettingRowShellStyle" TargetType="{x:Type HeaderedContentControl}">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="HeaderedContentControl">
+                    <Border Padding="2,9" Background="Transparent" ToolTip="{Binding Description}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" MinWidth="160"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock Text="{Binding Label}"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding Description}"
+                                           Visibility="{Binding HasDescription, Converter={StaticResource BoolToVisibility}}"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           FontSize="11.5"
+                                           TextWrapping="Wrap"
+                                           Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <ContentPresenter Grid.Column="1" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsEnabled}" Value="False">
+                            <Setter Property="Opacity" Value="0.45"/>
+                            <Setter Property="IsEnabled" Value="False"/>
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Background swatch: theme canvas colour + the preset pattern drawn in the theme pattern colour. -->
+    <DataTemplate x:Key="BackgroundSwatchTemplate" DataType="{x:Type canvas:CanvasBackgroundPreset}">
+        <Border Width="68"
+                Height="44"
+                CornerRadius="6"
+                ClipToBounds="True"
+                Background="{DynamicResource CanvasBackgroundBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="1">
+            <Rectangle Fill="{DynamicResource CanvasPatternBrush}"
+                       OpacityMask="{Binding SwatchMask}"
+                       Visibility="{Binding SwatchMask, Converter={StaticResource NullToVisibility}}"/>
+        </Border>
+    </DataTemplate>
+
+    <Style x:Key="SwatchListBoxItemStyle" TargetType="{x:Type ListBoxItem}">
+        <Setter Property="Margin" Value="0,0,8,8"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="Bd" Padding="4" CornerRadius="8" BorderThickness="2" BorderBrush="Transparent" Background="Transparent">
+                        <ContentPresenter/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <DataTemplate DataType="{x:Type settings:ToggleSettingRow}">
+        <HeaderedContentControl Style="{StaticResource SettingRowShellStyle}">
+            <CheckBox IsChecked="{Binding Value}"
+                      AutomationProperties.Name="{Binding Label}"
+                      ToolTip="{Binding Description}"
+                      Margin="0,0,2,0"/>
+        </HeaderedContentControl>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type settings:NumberSettingRow}">
+        <HeaderedContentControl Style="{StaticResource SettingRowShellStyle}">
+            <StackPanel HorizontalAlignment="Right">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <TextBox Width="96"
+                             Padding="8,4"
+                             Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
+                             settings:TextBoxCommit.Command="{Binding CommitCommand}"
+                             AutomationProperties.Name="{Binding Label}"
+                             ToolTip="{Binding RangeHint, StringFormat='Allowed: {0}. Press Enter or click elsewhere to apply.'}">
+                        <TextBox.Style>
+                            <Style TargetType="TextBox" BasedOn="{StaticResource ModernSearchBoxStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasError}" Value="True">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBox.Style>
+                    </TextBox>
+                    <TextBlock Text="{Binding Unit}"
+                               Visibility="{Binding Unit, Converter={StaticResource NullToVisibility}}"
+                               Foreground="{DynamicResource TextMutedBrush}"
+                               FontSize="11.5"
+                               MinWidth="26"
+                               Margin="6,0,0,0"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+                <TextBlock Text="{Binding Error}"
+                           Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}"
+                           Foreground="{DynamicResource DangerBrush}"
+                           FontSize="11"
+                           TextWrapping="Wrap"
+                           MaxWidth="220"
+                           TextAlignment="Right"
+                           Margin="0,4,0,0"/>
+            </StackPanel>
+        </HeaderedContentControl>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type settings:ChoiceSettingRow}">
+        <HeaderedContentControl Style="{StaticResource SettingRowShellStyle}">
+            <Grid>
+                <ComboBox Width="230"
+                          ItemsSource="{Binding Options}"
+                          SelectedItem="{Binding SelectedOption}"
+                          DisplayMemberPath="Label"
+                          AutomationProperties.Name="{Binding Label}"
+                          ToolTip="{Binding SelectedOption.Description}"
+                          Visibility="{Binding ShowsPreviews, Converter={StaticResource InverseBoolToVisibility}}"/>
+                <ListBox ItemsSource="{Binding Options}"
+                         SelectedItem="{Binding SelectedOption}"
+                         Visibility="{Binding ShowsPreviews, Converter={StaticResource BoolToVisibility}}"
+                         ItemContainerStyle="{StaticResource SwatchListBoxItemStyle}"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         MaxWidth="340"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         AutomationProperties.Name="{Binding Label}">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel/>
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="{x:Type settings:ChoiceOption}">
+                            <StackPanel ToolTip="{Binding Description}">
+                                <ContentPresenter Content="{Binding Preview}" ContentTemplate="{StaticResource BackgroundSwatchTemplate}"/>
+                                <TextBlock Text="{Binding Label}"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           FontSize="11"
+                                           HorizontalAlignment="Center"
+                                           Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Grid>
+        </HeaderedContentControl>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type settings:TextSettingRow}">
+        <HeaderedContentControl Style="{StaticResource SettingRowShellStyle}">
+            <DockPanel Width="300">
+                <Button DockPanel.Dock="Right"
+                        Content="Browse…"
+                        Command="{Binding BrowseCommand}"
+                        Visibility="{Binding IsPath, Converter={StaticResource BoolToVisibility}}"
+                        Style="{StaticResource CustomToolButtonStyle}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        Margin="6,0,0,0"
+                        ToolTip="Pick a folder"/>
+                <Grid>
+                    <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
+                             settings:TextBoxCommit.Command="{Binding CommitCommand}"
+                             Style="{StaticResource ModernSearchBoxStyle}"
+                             Padding="8,4"
+                             AutomationProperties.Name="{Binding Label}"
+                             ToolTip="Press Enter or click elsewhere to apply"/>
+                    <TextBlock Text="{Binding Placeholder}"
+                               IsHitTestVisible="False"
+                               Foreground="{DynamicResource TextMutedBrush}"
+                               FontSize="12"
+                               Margin="11,0,0,0"
+                               VerticalAlignment="Center"
+                               Visibility="{Binding Text, Converter={StaticResource NullToVisibility}, ConverterParameter=Invert}"/>
+                </Grid>
+            </DockPanel>
+        </HeaderedContentControl>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type settings:ActionSettingRow}">
+        <HeaderedContentControl Style="{StaticResource SettingRowShellStyle}">
+            <StackPanel HorizontalAlignment="Right">
+                <Button Content="{Binding ButtonLabel}"
+                        Command="{Binding Command}"
+                        Style="{StaticResource CustomToolButtonStyle}"
+                        BorderBrush="{DynamicResource BorderStrongBrush}"
+                        HorizontalAlignment="Right"
+                        Padding="12,5"
+                        ToolTip="{Binding Description}"/>
+                <TextBlock Text="{Binding StatusText}"
+                           Visibility="{Binding StatusText, Converter={StaticResource NullToVisibility}}"
+                           Foreground="{DynamicResource TextMutedBrush}"
+                           FontSize="11"
+                           TextWrapping="Wrap"
+                           TextAlignment="Right"
+                           MaxWidth="300"
+                           Margin="0,4,0,0"/>
+            </StackPanel>
+        </HeaderedContentControl>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type settings:InfoSettingRow}">
+        <HeaderedContentControl Style="{StaticResource SettingRowShellStyle}">
+            <Grid>
+                <TextBox Text="{Binding ValueText, Mode=OneWay}"
+                         IsReadOnly="True"
+                         BorderThickness="0"
+                         Background="Transparent"
+                         Foreground="{DynamicResource TextSecondaryBrush}"
+                         FontSize="12"
+                         TextWrapping="Wrap"
+                         MaxWidth="340"
+                         TextAlignment="Right"
+                         Visibility="{Binding IsBadge, Converter={StaticResource InverseBoolToVisibility}}"/>
+                <Border Visibility="{Binding IsBadge, Converter={StaticResource BoolToVisibility}}"
+                        BorderThickness="1"
+                        CornerRadius="5"
+                        Padding="8,2"
+                        HorizontalAlignment="Right">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Tone}" Value="Good">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource SuccessBrush}"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Tone}" Value="Warning">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Tone}" Value="Problem">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock Text="{Binding ValueText}"
+                               FontSize="11.5"
+                               Foreground="{DynamicResource TextPrimaryBrush}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsShortcut}" Value="True">
+                                        <Setter Property="FontFamily" Value="Consolas"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Border>
+            </Grid>
+        </HeaderedContentControl>
+    </DataTemplate>
+</ResourceDictionary>

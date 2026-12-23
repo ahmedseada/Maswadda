@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Serilog;
 using Serilog.Core;
+using Serilog.Events;
 
 namespace Maswadda.Infrastructure;
 
@@ -30,8 +31,11 @@ public static class DependencyInjection
         Directory.CreateDirectory(resolvedOptions.LogsDirectory);
 
         string logFilePath = Path.Combine(resolvedOptions.LogsDirectory, "maswadda-.log");
+
+        // Settings > Logs & About > "Verbose logging" moves this switch between Information and Debug at runtime.
+        var logLevelSwitch = new LoggingLevelSwitch(LogEventLevel.Information);
         Logger serilogLogger = new LoggerConfiguration()
-            .MinimumLevel.Information()
+            .MinimumLevel.ControlledBy(logLevelSwitch)
             .Enrich.FromLogContext()
             .WriteTo.File(
                 path: logFilePath,
@@ -44,9 +48,11 @@ public static class DependencyInjection
         services.AddLogging(builder =>
         {
             builder.ClearProviders();
+            builder.SetMinimumLevel(LogLevel.Debug);
             builder.AddSerilog(serilogLogger, dispose: true);
         });
 
+        services.AddSingleton(logLevelSwitch);
         services.AddSingleton(resolvedOptions);
 
         // SQLite persistence
@@ -67,6 +73,7 @@ public static class DependencyInjection
         // Application layer services
         services.AddSingleton<IOperationTracker, OperationTracker>();
         services.AddSingleton<BoardWorkspaceService>();
+        services.AddSingleton<TaskDashboardService>();
         services.AddSingleton<ItemCaptureService>();
         services.AddSingleton<SpatialSelectionService>();
         services.AddSingleton<QuickPreviewResolver>();
@@ -122,5 +129,19 @@ public static class DependencyInjection
 
         ISettingsService settingsService = services.GetRequiredService<ISettingsService>();
         await settingsService.LoadAsync(ct);
+
+        if (services.GetService<LoggingLevelSwitch>() is { } logLevelSwitch)
+        {
+            ApplyLogLevel(logLevelSwitch, settingsService.Current);
+            settingsService.SettingsChanged += updated => ApplyLogLevel(logLevelSwitch, updated);
+        }
+    }
+
+    /// <summary>Maps the "Verbose logging" setting onto the Serilog minimum level.</summary>
+    public static void ApplyLogLevel(LoggingLevelSwitch logLevelSwitch, Application.Models.AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(logLevelSwitch);
+        ArgumentNullException.ThrowIfNull(settings);
+        logLevelSwitch.MinimumLevel = settings.VerboseLogging ? LogEventLevel.Debug : LogEventLevel.Information;
     }
 }

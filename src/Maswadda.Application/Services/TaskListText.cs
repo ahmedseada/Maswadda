@@ -1,0 +1,87 @@
+namespace Maswadda.Application.Services;
+
+/// <summary>One checklist row parsed from a Task List element's stored text.</summary>
+/// <param name="RowIndex">Zero-based index among the non-empty rows (the same index the card shows).</param>
+/// <param name="Text">Row label without its checkbox marker.</param>
+/// <param name="IsDone">Whether the row is ticked.</param>
+public sealed record TaskListRow(int RowIndex, string Text, bool IsDone);
+
+/// <summary>
+/// Reads and edits the checklist text a Task List element stores: one row per line, written as
+/// <c>[ ] open</c> or <c>[x] done</c>. Markdown-style <c>- [ ]</c> rows and plain lines are accepted when reading.
+/// </summary>
+public static class TaskListText
+{
+    /// <summary>Parses every non-empty line into a row.</summary>
+    public static IReadOnlyList<TaskListRow> Parse(string? text)
+    {
+        var rows = new List<TaskListRow>();
+        foreach (string line in SplitLines(text))
+        {
+            if (TryParseLine(line, out string label, out bool done))
+            {
+                rows.Add(new TaskListRow(rows.Count, label, done));
+            }
+        }
+
+        return rows;
+    }
+
+    /// <summary>Returns the text with row <paramref name="rowIndex"/> ticked or unticked; other lines are kept as they are.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The row does not exist.</exception>
+    public static string SetRowDone(string? text, int rowIndex, bool done)
+    {
+        string[] lines = SplitLines(text);
+        int current = -1;
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (!TryParseLine(lines[i], out string label, out _))
+            {
+                continue;
+            }
+
+            current++;
+            if (current == rowIndex)
+            {
+                lines[i] = $"{(done ? "[x]" : "[ ]")} {label}";
+                return string.Join('\n', lines);
+            }
+        }
+
+        throw new ArgumentOutOfRangeException(nameof(rowIndex), rowIndex, "The task list has no row with that index.");
+    }
+
+    private static string[] SplitLines(string? text) =>
+        (text ?? string.Empty).Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+
+    private static bool TryParseLine(string rawLine, out string label, out bool done)
+    {
+        string trimmed = rawLine.Trim();
+        label = string.Empty;
+        done = false;
+        if (trimmed.Length == 0)
+        {
+            return false;
+        }
+
+        if (trimmed.StartsWith("- ", StringComparison.Ordinal) || trimmed.StartsWith("* ", StringComparison.Ordinal))
+        {
+            string afterBullet = trimmed[2..].TrimStart();
+            if (afterBullet.StartsWith('['))
+            {
+                trimmed = afterBullet;
+            }
+        }
+
+        if (trimmed.Length >= 3 && trimmed[0] == '[' && trimmed[2] == ']')
+        {
+            char mark = trimmed[1];
+            done = mark is 'x' or 'X';
+            label = trimmed[3..].Trim();
+            return true;
+        }
+
+        label = trimmed;
+        return true;
+    }
+}

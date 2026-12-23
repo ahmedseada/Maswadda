@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Windows;
 using Maswadda.App.Elements;
 using Maswadda.App.Services;
+using Maswadda.App.Settings;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
@@ -310,40 +311,36 @@ public sealed class AppViewModelAndBusTests : IDisposable
             notifications,
             NullLogger<SettingsViewModel>.Instance);
 
-        Assert.False(vm.EnableAiFeatures);
-        Assert.Equal(IdrakComputeDevice.Auto, vm.PreferredIdrakDevice);
-        Assert.False(vm.IsDarkTheme);
-        Assert.False(vm.DefaultGridSnap);
+        Assert.False(((ToggleSettingRow)vm.FindRow(nameof(AppSettings.EnableAiFeatures))!).Value);
+        Assert.Equal(IdrakComputeDevice.Auto, ((ChoiceSettingRow)vm.FindRow(nameof(AppSettings.PreferredIdrakDevice))!).Value);
+        Assert.False(((ToggleSettingRow)vm.FindRow(nameof(AppSettings.DefaultGridSnap))!).Value);
 
         vm.Open();
         Assert.True(vm.IsOpen);
 
-        vm.EnableAiFeatures = true;
-        vm.PreferredIdrakDevice = IdrakComputeDevice.Cuda;
-        vm.IsDarkTheme = true;
-        vm.DefaultGridSnap = true;
-        vm.IdrakModelsDirectory = "  D:\\IdrakModels  ";
+        // Every change is written at once (no Save button).
+        Assert.True(await vm.SetValueAsync(nameof(AppSettings.EnableAiFeatures), true));
+        Assert.True(await vm.SetValueAsync(nameof(AppSettings.PreferredIdrakDevice), IdrakComputeDevice.Cuda));
+        Assert.True(await vm.SetValueAsync(nameof(AppSettings.Theme), AppTheme.Dark));
+        Assert.True(await vm.SetValueAsync(nameof(AppSettings.DefaultGridSnap), true));
+        Assert.True(await vm.SetValueAsync(nameof(AppSettings.IdrakModelsDirectory), "  D:\\IdrakModels  "));
 
-        Assert.Contains("Idrak", vm.AiStatusSummary, StringComparison.Ordinal);
-
-        await ((AsyncRelayCommand)vm.SaveCommand).ExecuteAsync();
-
-        Assert.False(vm.IsOpen);
+        Assert.Contains("On", vm.AiStatusSummary, StringComparison.Ordinal);
+        Assert.True(vm.IsOpen);
         Assert.True(settingsService.Current.EnableAiFeatures);
         Assert.Equal(IdrakComputeDevice.Cuda, settingsService.Current.PreferredIdrakDevice);
         Assert.True(settingsService.Current.IsDarkTheme);
         Assert.True(settingsService.Current.DefaultGridSnap);
         Assert.Equal(@"D:\IdrakModels", settingsService.Current.IdrakModelsDirectory);
-        Assert.Contains(bus.PostedMessages.OfType<StatusToastMessage>(), m => m.Message == "Settings saved");
 
         await ((AsyncRelayCommand)vm.ResetToDefaultsCommand).ExecuteAsync();
 
         Assert.Equal(AppSettings.Default, settingsService.Current);
-        Assert.False(vm.EnableAiFeatures);
-        Assert.Equal(IdrakComputeDevice.Auto, vm.PreferredIdrakDevice);
-        Assert.False(vm.IsDarkTheme);
-        Assert.False(vm.DefaultGridSnap);
-        Assert.Null(vm.IdrakModelsDirectory);
+        Assert.False(((ToggleSettingRow)vm.FindRow(nameof(AppSettings.EnableAiFeatures))!).Value);
+        Assert.Equal(IdrakComputeDevice.Auto, ((ChoiceSettingRow)vm.FindRow(nameof(AppSettings.PreferredIdrakDevice))!).Value);
+        Assert.Equal(AppTheme.Light, ((ChoiceSettingRow)vm.FindRow(nameof(AppSettings.Theme))!).Value);
+        Assert.False(((ToggleSettingRow)vm.FindRow(nameof(AppSettings.DefaultGridSnap))!).Value);
+        Assert.Equal(string.Empty, ((TextSettingRow)vm.FindRow(nameof(AppSettings.IdrakModelsDirectory))!).Text);
         Assert.Contains(bus.PostedMessages.OfType<StatusToastMessage>(), m => m.Message == "Settings reset to defaults");
     }
 

@@ -299,6 +299,19 @@ public partial class MainWindow : Window
             bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
             bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
 
+            if (ctrl && e.Key == Key.OemComma)
+            {
+                _viewModel.Settings.OpenSettingsCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+
+            // The Settings page owns the keyboard while it is open; only Esc (back to the board) is global.
+            if (_viewModel.Settings.IsOpen && e.Key != Key.Escape)
+            {
+                return;
+            }
+
             // Pads sidebar keys and Escape-cancels-rename (pads, folders, card titles) run first.
             if (TryHandlePadKeys(e))
             {
@@ -392,16 +405,6 @@ public partial class MainWindow : Window
                 _viewModel.Board.SelectAllCommand.Execute(null);
                 e.Handled = true;
             }
-            else if (e.Key == Key.H && !ctrl)
-            {
-                _viewModel.Board.IsPanToolActive = true;
-                e.Handled = true;
-            }
-            else if (e.Key == Key.V && !ctrl)
-            {
-                _viewModel.Board.IsPanToolActive = false;
-                e.Handled = true;
-            }
             else if (e.Key == Key.F2)
             {
                 _viewModel.Board.RenamePrimaryCommand.Execute(null);
@@ -437,12 +440,48 @@ public partial class MainWindow : Window
         });
     }
 
-    private void OnCanvasBackgroundSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void OnExportMenuClick(object sender, RoutedEventArgs e)
     {
-        if (sender is ComboBox combo && combo.SelectedItem is string style && _viewModel.Board.CanvasBackgroundStyle != style)
+        if (sender is Button { ContextMenu: { } menu } button)
         {
-            _viewModel.Board.SetCanvasBackgroundStyleCommand.Execute(style);
+            menu.PlacementTarget = button;
+            menu.Placement = PlacementMode.Bottom;
+            menu.DataContext = _viewModel;
+            menu.IsOpen = true;
         }
+    }
+
+    private void OnPadPopupDragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private async void OnPadPopupDrop(object sender, DragEventArgs e)
+    {
+        try
+        {
+            e.Handled = true;
+            if (_viewModel.PadOptions is { } padOptions && e.Data.GetData(DataFormats.FileDrop) is string[] files)
+            {
+                await padOptions.UseDroppedFilesAsync(files);
+            }
+        }
+        catch (Exception ex)
+        {
+            _viewModel.Notifications.ReportCrash("Drop Background Image", ex);
+        }
+    }
+
+    private void OnPadDefaultsClick(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.PadOptions is { } padOptions)
+        {
+            padOptions.IsOpen = false;
+        }
+
+        _viewModel.Settings.OpenSettingsCommand.Execute(null);
+        _viewModel.Settings.ShowCategory(Settings.SettingCategory.Appearance);
     }
 
     private void OnElementSliderLeftClick(object sender, RoutedEventArgs e) =>
@@ -457,7 +496,7 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    private void OnExportBoardImageRequested(object? sender, EventArgs e)
+    private async void OnExportBoardImageRequested(object? sender, EventArgs e)
     {
         try
         {
@@ -474,7 +513,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            CanvasPngExporter.ExportBoardToPng(CanvasControl, dialog.FileName);
+            await CanvasPngExporter.ExportBoardToPngAsync(CanvasControl, dialog.FileName, _viewModel.ExportIncludesBackground);
             _viewModel.Notifications.Publish("Exported PNG", $"Saved scratchpad snapshot to \"{System.IO.Path.GetFileName(dialog.FileName)}\".", ToastSeverity.Success);
         }
         catch (Exception ex)
@@ -483,13 +522,13 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void OnExportStudySheetRequested(object? sender, EventArgs e)
+    private async void OnExportStudySheetRequested(object? sender, StudySheetPaperStyle? paperStyle)
     {
         try
         {
             var dialog = new SaveFileDialog
             {
-                Title = "Export High-DPI Arabic/Bidi Study Sheet (Idrak.Imaging)",
+                Title = "Export Study Sheet",
                 Filter = "PNG Image (*.png)|*.png",
                 DefaultExt = ".png",
                 FileName = $"{_viewModel.Board.BoardTitle.Replace(' ', '_')}_StudySheet.png"
@@ -500,7 +539,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            await _viewModel.ExportStudySheetAsync(dialog.FileName);
+            await _viewModel.ExportStudySheetAsync(dialog.FileName, paperStyle);
         }
         catch (Exception ex)
         {

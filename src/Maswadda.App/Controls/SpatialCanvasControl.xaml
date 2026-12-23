@@ -23,68 +23,24 @@
 
 
     <Grid>
-        <!-- Switchable pattern backdrop (Doodle / Dots / Grid / GraphPaper / Solid) -->
-        <Rectangle x:Name="PatternBackdrop" IsHitTestVisible="False" Opacity="0.34">
-            <Rectangle.Fill>
-                <DrawingBrush x:Name="FeaturePatternBrush"
-                              TileMode="Tile"
-                              Viewport="0,0,180,180"
-                              ViewportUnits="Absolute">
-                    <DrawingBrush.Drawing>
-                        <DrawingGroup>
-                            <!-- Fine background crosshair grid ticks -->
-                            <GeometryDrawing Geometry="M 0,0 L 6,0 M 0,0 L 0,6 M 90,90 L 96,90 M 90,90 L 90,96">
-                                <GeometryDrawing.Pen>
-                                    <Pen Brush="{DynamicResource CanvasGridDotBrush}" Thickness="1"/>
-                                </GeometryDrawing.Pen>
-                            </GeometryDrawing>
-                            <!-- Note card icon -->
-                            <GeometryDrawing Geometry="M 18,22 L 42,22 L 42,46 L 18,46 Z M 23,29 L 37,29 M 23,35 L 34,35 M 23,41 L 31,41">
-                                <GeometryDrawing.Pen>
-                                    <Pen Brush="{DynamicResource CanvasGridDotBrush}" Thickness="1.2" StartLineCap="Round" EndLineCap="Round"/>
-                                </GeometryDrawing.Pen>
-                            </GeometryDrawing>
-                            <!-- Voice mic & wave icon -->
-                            <GeometryDrawing Geometry="M 122,18 A 5,5 0 0 1 132,18 L 132,29 A 5,5 0 0 1 122,29 Z M 117,27 A 10,10 0 0 0 137,27 M 127,37 L 127,43 M 121,43 L 133,43">
-                                <GeometryDrawing.Pen>
-                                    <Pen Brush="{DynamicResource CanvasGridDotBrush}" Thickness="1.2" StartLineCap="Round" EndLineCap="Round"/>
-                                </GeometryDrawing.Pen>
-                            </GeometryDrawing>
-                            <!-- Image frame icon -->
-                            <GeometryDrawing Geometry="M 72,62 L 100,62 L 100,84 L 72,84 Z M 76,80 L 84,71 L 90,77 L 94,73 L 98,80 M 80,68 A 2,2 0 1 1 80,68.1">
-                                <GeometryDrawing.Pen>
-                                    <Pen Brush="{DynamicResource CanvasGridDotBrush}" Thickness="1.2" StartLineCap="Round" EndLineCap="Round"/>
-                                </GeometryDrawing.Pen>
-                            </GeometryDrawing>
-                            <!-- Video play icon -->
-                            <GeometryDrawing Geometry="M 140,86 L 166,86 L 166,106 L 140,106 Z M 149,91 L 158,96 L 149,101 Z">
-                                <GeometryDrawing.Pen>
-                                    <Pen Brush="{DynamicResource CanvasGridDotBrush}" Thickness="1.2" StartLineCap="Round" EndLineCap="Round"/>
-                                </GeometryDrawing.Pen>
-                            </GeometryDrawing>
-                            <!-- Mind-map link nodes icon -->
-                            <GeometryDrawing Geometry="M 28,118 A 4,4 0 1 1 28,118.1 M 52,106 A 4,4 0 1 1 52,106.1 M 52,130 A 4,4 0 1 1 52,130.1 M 31,116 L 48,108 M 31,120 L 48,128">
-                                <GeometryDrawing.Pen>
-                                    <Pen Brush="{DynamicResource CanvasGridDotBrush}" Thickness="1.2" StartLineCap="Round"/>
-                                </GeometryDrawing.Pen>
-                            </GeometryDrawing>
-                            <!-- Document / PDF folded corner icon -->
-                            <GeometryDrawing Geometry="M 116,130 L 132,130 L 138,136 L 138,158 L 116,158 Z M 132,130 L 132,136 L 138,136 M 121,143 L 133,143 M 121,149 L 130,149">
-                                <GeometryDrawing.Pen>
-                                    <Pen Brush="{DynamicResource CanvasGridDotBrush}" Thickness="1.2" StartLineCap="Round" EndLineCap="Round"/>
-                                </GeometryDrawing.Pen>
-                            </GeometryDrawing>
-                            <!-- Idrak AI sparkle star -->
-                            <GeometryDrawing Geometry="M 76,144 L 79,152 L 87,155 L 79,158 L 76,166 L 73,158 L 65,155 L 73,152 Z">
-                                <GeometryDrawing.Pen>
-                                    <Pen Brush="{DynamicResource CanvasGridDotBrush}" Thickness="1.15" StartLineCap="Round" EndLineCap="Round"/>
-                                </GeometryDrawing.Pen>
-                            </GeometryDrawing>
-                        </DrawingGroup>
-                    </DrawingBrush.Drawing>
-                </DrawingBrush>
-            </Rectangle.Fill>
-        </Rectangle>
+        <!-- Canvas layer: the pad's optional background image with a theme-coloured veil, its pattern and, while
+             snapping is on, the snap grid. Shapes come from
+             Canvas/CanvasBackgroundPresets as opacity masks set in code; colours come from the theme, so a theme
+             switch recolours them at once. -->
+        <Rectangle x:Name="BackgroundImageLayer"
+                   IsHitTestVisible="False"
+                   Visibility="Collapsed"/>
+        <Rectangle x:Name="BackgroundDimLayer"
+                   IsHitTestVisible="False"
+                   Visibility="Collapsed"
+                   Fill="{DynamicResource CanvasBackgroundBrush}"/>
+        <Rectangle x:Name="PatternBackdrop"
+                   IsHitTestVisible="False"
+                   Fill="{DynamicResource CanvasPatternBrush}"/>
+        <Rectangle x:Name="SnapGridOverlay"
+                   IsHitTestVisible="False"
+                   Visibility="Collapsed"
+                   Fill="{DynamicResource CanvasSnapGridBrush}"/>
 
         <!-- World-coordinate pan/zoom canvas -->
         <Canvas x:Name="WorldCanvas"

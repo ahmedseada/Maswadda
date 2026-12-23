@@ -16,6 +16,7 @@ public sealed class BoardWorkspaceService
     private readonly IDateTimeProvider _clock;
     private readonly ILogger<BoardWorkspaceService> _logger;
     private readonly IOperationTracker? _tracker;
+    private readonly ISettingsService? _settings;
 
     public BoardWorkspaceService(
         IBoardRepository boards,
@@ -24,7 +25,8 @@ public sealed class BoardWorkspaceService
         IVaultStorageService vault,
         IDateTimeProvider clock,
         ILogger<BoardWorkspaceService> logger,
-        IOperationTracker? tracker = null)
+        IOperationTracker? tracker = null,
+        ISettingsService? settings = null)
     {
         _boards = boards;
         _items = items;
@@ -33,6 +35,7 @@ public sealed class BoardWorkspaceService
         _clock = clock;
         _logger = logger;
         _tracker = tracker;
+        _settings = settings;
     }
 
     public Task<IReadOnlyList<Board>> GetBoardsAsync(CancellationToken ct = default) =>
@@ -51,7 +54,14 @@ public sealed class BoardWorkspaceService
 
     public async Task<Board> CreateBoardAsync(string title, string? description = null, CancellationToken ct = default)
     {
-        Board board = Board.Create(title, description, _clock.UtcNow);
+        // New pads take the "new pad" defaults from Settings (background preset and grid snap).
+        AppSettings? defaults = _settings?.Current;
+        Board board = Board.Create(title, description, _clock.UtcNow, canvasBackgroundStyle: defaults?.DefaultCanvasBackground);
+        if (defaults?.DefaultGridSnap == true)
+        {
+            board.SetGridSnap(true, _clock.UtcNow);
+        }
+
         await _boards.SaveAsync(board, ct);
         _logger.LogInformation("Created board {BoardId} ({Title})", board.Id, board.Title);
         return board;

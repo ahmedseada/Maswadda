@@ -5,6 +5,8 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using Maswadda.App.Elements;
+using System.Windows.Media.Effects;
+using Maswadda.App.CanvasLayer;
 using Maswadda.App.ViewModels;
 using Maswadda.Domain.ValueObjects;
 
@@ -76,13 +78,13 @@ public partial class SpatialCanvasControl : UserControl
 
     private void OnBoardPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(BoardViewModel.PrimarySelectedItem) or nameof(BoardViewModel.IsPanToolActive))
+        if (e.PropertyName is nameof(BoardViewModel.PrimarySelectedItem))
         {
             UpdateContextualBarPosition();
-            if (!_isPanning)
-            {
-                Cursor = (_board?.IsPanToolActive == true || _isSpaceHeld) ? Cursors.Hand : Cursors.Arrow;
-            }
+        }
+        else if (e.PropertyName is nameof(BoardViewModel.IsGridSnapEnabled) or nameof(BoardViewModel.ActiveGridSize))
+        {
+            UpdateBackgroundBrush();
         }
     }
 
@@ -117,96 +119,207 @@ public partial class SpatialCanvasControl : UserControl
         UpdateTransformAndOverlay();
     }
 
+    // ---------------------------------------------------------------------------------------------------------
+    // Canvas layer: background image (optional), theme veil, pattern and snap grid. Shapes come from
+    // CanvasBackgroundPresets, layout from BackgroundImageLayout, colours from the theme.
+    // ---------------------------------------------------------------------------------------------------------
+
+    private readonly BackgroundImageStore _backgroundImages = BackgroundImageStore.Default;
+    private CanvasBackgroundPreset? _patternPreset;
+    private DrawingBrush? _patternMask;
+    private double _patternTilePixels;
+    private double _patternGridSize;
+    private DrawingBrush? _snapGridMask;
+    private double _snapGridTilePixels;
+    private ImageBrush? _imageBrush;
+    private string? _imageKey;
+
+    private CanvasBackgroundSpec CurrentSpec => CanvasBackgroundSpec.Parse(_board?.CanvasBackgroundStyle);
+
+    /// <summary>Rebuilds the pattern, image and snap-grid layers (after a background, grid size, snap or zoom change).</summary>
     private void UpdateBackgroundBrush()
     {
-        if (PatternBackdrop is null || FeaturePatternBrush is null)
+        _patternPreset = null;
+        _patternMask = null;
+        _snapGridMask = null;
+        _imageKey = null;
+        _imageBrush = null;
+        UpdateCanvasLayer();
+    }
+
+    /// <summary>Keeps every layer aligned to the view; masks and brushes are rebuilt only when their size or source changes.</summary>
+    private void UpdateCanvasLayer()
+    {
+        if (PatternBackdrop is null || SnapGridOverlay is null || BackgroundImageLayer is null || _board is null)
         {
             return;
         }
 
-        string style = _board?.CanvasBackgroundStyle ?? "Doodle";
-        if (string.Equals(style, "Solid", StringComparison.OrdinalIgnoreCase))
+        double zoom = Math.Max(ViewportState.MinZoom, _board.Zoom);
+        double gridSize = _board.ActiveGridSize;
+        CanvasBackgroundSpec spec = CurrentSpec;
+
+        UpdateImageLayer(spec, zoom);
+
+        CanvasBackgroundPreset preset = CanvasBackgroundPresets.Resolve(spec.PatternId);
+        if (preset.IsSolid || !spec.ShowsPattern)
         {
+            PatternBackdrop.OpacityMask = null;
             PatternBackdrop.Visibility = Visibility.Collapsed;
+            _patternPreset = null;
+            _patternMask = null;
+        }
+        else
+        {
+            double tilePixels = CanvasBackgroundPresets.ScreenTilePixels(preset.WorldTileSize(gridSize), zoom);
+            Rect viewport = CanvasBackgroundPresets.AnchoredViewport(_board.PanX, _board.PanY, tilePixels);
+            if (_patternMask is null
+                || !ReferenceEquals(_patternPreset, preset)
+                || Math.Abs(_patternTilePixels - tilePixels) > 0.01
+                || Math.Abs(_patternGridSize - gridSize) > 0.01)
+            {
+                _patternMask = preset.CreateMaskBrush(tilePixels, viewport, freeze: false);
+                _patternPreset = preset;
+                _patternTilePixels = tilePixels;
+                _patternGridSize = gridSize;
+                PatternBackdrop.OpacityMask = _patternMask;
+            }
+            else
+            {
+                _patternMask.Viewport = viewport;
+            }
+
+            PatternBackdrop.Visibility = Visibility.Visible;
+        }
+
+        if (_board.IsGridSnapEnabled)
+        {
+            double snapPixels = CanvasBackgroundPresets.ScreenTilePixels(gridSize, zoom);
+            Rect snapViewport = CanvasBackgroundPresets.AnchoredViewport(_board.PanX, _board.PanY, snapPixels);
+            if (_snapGridMask is null || Math.Abs(_snapGridTilePixels - snapPixels) > 0.01)
+            {
+                _snapGridMask = CanvasBackgroundPresets.CreateSnapGridMask(snapPixels, snapViewport, freeze: false);
+                _snapGridTilePixels = snapPixels;
+                SnapGridOverlay.OpacityMask = _snapGridMask;
+            }
+            else
+            {
+                _snapGridMask.Viewport = snapViewport;
+            }
+
+            SnapGridOverlay.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            SnapGridOverlay.Visibility = Visibility.Collapsed;
+            SnapGridOverlay.OpacityMask = null;
+            _snapGridMask = null;
+        }
+    }
+
+    private void UpdateImageLayer(CanvasBackgroundSpec spec, double zoom)
+    {
+        ImageSource? image = spec.HasImage ? _backgroundImages.Load(spec.ImageKey) : null;
+        if (image is null)
+        {
+            BackgroundImageLayer.Visibility = Visibility.Collapsed;
+            BackgroundImageLayer.Fill = null;
+            BackgroundDimLayer.Visibility = Visibility.Collapsed;
+            _imageBrush = null;
+            _imageKey = null;
             return;
         }
 
-        PatternBackdrop.Visibility = Visibility.Visible;
-        FeaturePatternBrush.Drawing = BuildPatternDrawing(style);
-        UpdateTransformAndOverlay();
+        if (_imageBrush is null || !string.Equals(_imageKey, spec.ImageKey, StringComparison.Ordinal))
+        {
+            _imageBrush = new ImageBrush(image) { ViewportUnits = BrushMappingMode.Absolute, Stretch = Stretch.Fill, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top };
+            _imageKey = spec.ImageKey;
+            BackgroundImageLayer.Fill = _imageBrush;
+        }
+
+        var natural = new Size(image.Width, image.Height);
+        Rect destination = spec.MovesWithCanvas
+            ? BackgroundImageLayout.ComputeWorldAnchored(natural, spec.Fit, _board!.PanX, _board.PanY, zoom)
+            : BackgroundImageLayout.Compute(new Rect(0, 0, ActualWidth, ActualHeight), natural, spec.Fit);
+        if (destination.IsEmpty)
+        {
+            BackgroundImageLayer.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        _imageBrush.TileMode = spec.Fit == BackgroundImageFit.Tile ? TileMode.Tile : TileMode.None;
+        _imageBrush.Viewport = destination;
+        BackgroundImageLayer.Opacity = spec.Opacity;
+        BackgroundImageLayer.Effect = spec.Blur > 0.1 ? new BlurEffect { Radius = spec.Blur, KernelType = KernelType.Gaussian } : null;
+        BackgroundImageLayer.Visibility = Visibility.Visible;
+        BackgroundDimLayer.Opacity = spec.Dim;
+        BackgroundDimLayer.Visibility = spec.Dim > 0.005 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private Drawing BuildPatternDrawing(string style)
+    /// <summary>
+    /// Draws the canvas layer in world coordinates over <paramref name="worldRect"/> for the PNG export: the theme colour,
+    /// then (when <paramref name="includeBackground"/>) the pad's image, veil, pattern and the snap grid when snapping is on.
+    /// </summary>
+    public void RenderCanvasLayer(DrawingContext dc, Rect worldRect, bool includeBackground = true)
     {
-        var strokeBrush = TryFindResource("CanvasGridDotBrush") as Brush ?? Brushes.Gray;
-        if (string.Equals(style, "Dots", StringComparison.OrdinalIgnoreCase))
+        ArgumentNullException.ThrowIfNull(dc);
+        Brush themeBackground = Background ?? Brushes.White;
+        dc.DrawRectangle(themeBackground, null, worldRect);
+        if (_board is null || !includeBackground)
         {
-            var pen = new Pen(strokeBrush, 2.2) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-            var grp = new DrawingGroup();
-            for (int x = 15; x < 180; x += 30)
+            return;
+        }
+
+        CanvasBackgroundSpec spec = CurrentSpec;
+        if (spec.HasImage && _backgroundImages.Load(spec.ImageKey) is { } image)
+        {
+            var natural = new Size(image.Width, image.Height);
+            Rect destination = spec.MovesWithCanvas
+                ? BackgroundImageLayout.ComputeWorldAnchored(natural, spec.Fit, 0, 0, 1)
+                : BackgroundImageLayout.Compute(worldRect, natural, spec.Fit);
+            if (!destination.IsEmpty)
             {
-                for (int y = 15; y < 180; y += 30)
+                var brush = new ImageBrush(image)
                 {
-                    grp.Children.Add(new GeometryDrawing(strokeBrush, null, new EllipseGeometry(new Point(x, y), 1.4, 1.4)));
-                }
+                    ViewportUnits = BrushMappingMode.Absolute,
+                    Viewport = destination,
+                    Stretch = Stretch.Fill,
+                    TileMode = spec.Fit == BackgroundImageFit.Tile ? TileMode.Tile : TileMode.None,
+                    Opacity = spec.Opacity
+                };
+                dc.PushClip(new RectangleGeometry(worldRect));
+                dc.DrawRectangle(brush, null, worldRect);
+                dc.Pop();
             }
-            return grp;
-        }
 
-        if (string.Equals(style, "Grid", StringComparison.OrdinalIgnoreCase))
-        {
-            var pen = new Pen(strokeBrush, 0.8);
-            var geom = new GeometryGroup();
-            for (int i = 0; i < 180; i += 30)
+            if (spec.Dim > 0.005)
             {
-                geom.Children.Add(new LineGeometry(new Point(i, 0), new Point(i, 180)));
-                geom.Children.Add(new LineGeometry(new Point(0, i), new Point(180, i)));
+                dc.PushOpacity(spec.Dim);
+                dc.DrawRectangle(themeBackground, null, worldRect);
+                dc.Pop();
             }
-
-            return new GeometryDrawing(null, pen, geom);
         }
 
-        if (string.Equals(style, "GraphPaper", StringComparison.OrdinalIgnoreCase))
+        double gridSize = _board.ActiveGridSize;
+        CanvasBackgroundPreset preset = CanvasBackgroundPresets.Resolve(spec.PatternId);
+        if (!preset.IsSolid && spec.ShowsPattern)
         {
-            var thinPen = new Pen(strokeBrush, 0.5);
-            var majorPen = new Pen(strokeBrush, 1.3);
-            var minorGeom = new GeometryGroup();
-            for (int i = 0; i < 180; i += 18)
+            double tile = preset.WorldTileSize(gridSize);
+            DrawingBrush? mask = preset.CreateMaskBrush(tile, new Rect(0, 0, tile, tile));
+            if (mask is not null)
             {
-                minorGeom.Children.Add(new LineGeometry(new Point(i, 0), new Point(i, 180)));
-                minorGeom.Children.Add(new LineGeometry(new Point(0, i), new Point(180, i)));
+                dc.PushOpacityMask(mask);
+                dc.DrawRectangle(TryFindResource("CanvasPatternBrush") as Brush ?? Brushes.Gray, null, worldRect);
+                dc.Pop();
             }
-
-            var majorGeom = new GeometryGroup();
-            majorGeom.Children.Add(new LineGeometry(new Point(0, 0), new Point(180, 0)));
-            majorGeom.Children.Add(new LineGeometry(new Point(0, 0), new Point(0, 180)));
-
-            var grp = new DrawingGroup();
-            grp.Children.Add(new GeometryDrawing(null, thinPen, minorGeom));
-            grp.Children.Add(new GeometryDrawing(null, majorPen, majorGeom));
-            return grp;
         }
 
-        // Default Doodle pattern
-        return (TryFindResource("DefaultDoodleDrawing") as Drawing) ?? (_defaultDoodleDrawing ??= CreateDefaultDoodleDrawing(strokeBrush));
-    }
-
-    private Drawing? _defaultDoodleDrawing;
-
-    private static DrawingGroup CreateDefaultDoodleDrawing(Brush strokeBrush)
-    {
-        var pen1 = new Pen(strokeBrush, 1.0);
-        var pen2 = new Pen(strokeBrush, 1.2) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-        var grp = new DrawingGroup();
-        grp.Children.Add(new GeometryDrawing(null, pen1, Geometry.Parse("M 0,0 L 6,0 M 0,0 L 0,6 M 90,90 L 96,90 M 90,90 L 90,96")));
-        grp.Children.Add(new GeometryDrawing(null, pen2, Geometry.Parse("M 18,22 L 42,22 L 42,46 L 18,46 Z M 23,29 L 37,29 M 23,35 L 34,35 M 23,41 L 31,41")));
-        grp.Children.Add(new GeometryDrawing(null, pen2, Geometry.Parse("M 122,18 A 5,5 0 0 1 132,18 L 132,29 A 5,5 0 0 1 122,29 Z M 117,27 A 10,10 0 0 0 137,27 M 127,37 L 127,43 M 121,43 L 133,43")));
-        grp.Children.Add(new GeometryDrawing(null, pen2, Geometry.Parse("M 72,62 L 100,62 L 100,84 L 72,84 Z M 76,80 L 84,71 L 90,77 L 94,73 L 98,80 M 80,68 A 2,2 0 1 1 80,68.1")));
-        grp.Children.Add(new GeometryDrawing(null, pen2, Geometry.Parse("M 140,86 L 166,86 L 166,106 L 140,106 Z M 149,91 L 158,96 L 149,101 Z")));
-        grp.Children.Add(new GeometryDrawing(null, pen2, Geometry.Parse("M 28,118 A 4,4 0 1 1 28,118.1 M 52,106 A 4,4 0 1 1 52,106.1 M 52,130 A 4,4 0 1 1 52,130.1 M 31,116 L 48,108 M 31,120 L 48,128")));
-        grp.Children.Add(new GeometryDrawing(null, pen2, Geometry.Parse("M 116,130 L 132,130 L 138,136 L 138,158 L 116,158 Z M 132,130 L 132,136 L 138,136 M 121,143 L 133,143 M 121,149 L 130,149")));
-        grp.Children.Add(new GeometryDrawing(null, pen2, Geometry.Parse("M 76,144 L 79,152 L 87,155 L 79,158 L 76,166 L 73,158 L 65,155 L 73,152 Z")));
-        return grp;
+        if (_board.IsGridSnapEnabled)
+        {
+            dc.PushOpacityMask(CanvasBackgroundPresets.CreateSnapGridMask(gridSize, new Rect(0, 0, gridSize, gridSize)));
+            dc.DrawRectangle(TryFindResource("CanvasSnapGridBrush") as Brush ?? Brushes.SteelBlue, null, worldRect);
+            dc.Pop();
+        }
     }
 
     private void OnPrimaryItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -227,6 +340,7 @@ public partial class SpatialCanvasControl : UserControl
     private void OnControlSizeChanged(object sender, SizeChangedEventArgs e)
     {
         _board?.UpdateViewportSize(e.NewSize.Width, e.NewSize.Height);
+        UpdateCanvasLayer();
         UpdateContextualBarPosition();
     }
 
@@ -242,12 +356,7 @@ public partial class SpatialCanvasControl : UserControl
         double panY = _board.PanY;
 
         ViewportTransform.Matrix = new Matrix(zoom, 0, 0, zoom, panX, panY);
-
-        double patternSize = Math.Max(90.0, 180.0 * zoom);
-        double offsetX = panX % patternSize;
-        double offsetY = panY % patternSize;
-        FeaturePatternBrush.Viewport = new Rect(offsetX, offsetY, patternSize, patternSize);
-
+        UpdateCanvasLayer();
         UpdateContextualBarPosition();
     }
 
@@ -472,7 +581,7 @@ public partial class SpatialCanvasControl : UserControl
         {
             _isRightPanCandidate = false;
             ReleaseMouseCapture();
-            Cursor = (_board.IsPanToolActive || _isSpaceHeld) ? Cursors.Hand : Cursors.Arrow;
+            Cursor = _isSpaceHeld ? Cursors.Hand : Cursors.Arrow;
             if (_rightPanMoved)
             {
                 _board.ApplyViewport(_board.PanX, _board.PanY, _board.Zoom, persist: true);
@@ -486,7 +595,7 @@ public partial class SpatialCanvasControl : UserControl
         if (_isPanning)
         {
             _isPanning = false;
-            Cursor = (_board.IsPanToolActive || _isSpaceHeld) ? Cursors.Hand : Cursors.Arrow;
+            Cursor = _isSpaceHeld ? Cursors.Hand : Cursors.Arrow;
             ReleaseMouseCapture();
             _board.ApplyViewport(_board.PanX, _board.PanY, _board.Zoom, persist: true);
             e.Handled = true;

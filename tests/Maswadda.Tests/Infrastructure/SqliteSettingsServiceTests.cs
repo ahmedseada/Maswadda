@@ -65,7 +65,7 @@ public sealed class SqliteSettingsServiceTests : IDisposable
         Assert.Equal(AppSettings.Default, settingsService.Current);
         Assert.False(loaded.IsDarkTheme);
         Assert.False(loaded.DefaultRtlText);
-        Assert.Equal(14.0, loaded.DefaultFontSize);
+        Assert.Equal(13.0, loaded.DefaultFontSize);
         Assert.True(loaded.ShowToastNotifications);
         Assert.Equal(5, loaded.ToastDurationSeconds);
         Assert.False(loaded.DefaultGridSnap);
@@ -82,7 +82,10 @@ public sealed class SqliteSettingsServiceTests : IDisposable
         Assert.True(loaded.EnableVoiceTranscription);
         Assert.True(loaded.EnableImageAndPdfOcr);
         Assert.True(loaded.EnableSmartSummariesAndRewrite);
-        Assert.True(loaded.EnableSemanticAutoConnect);
+        Assert.Equal("Doodle", loaded.DefaultCanvasBackground);
+        Assert.True(loaded.DefaultShowCodeLineNumbers);
+        Assert.False(loaded.WrapCodeLines);
+        Assert.Equal("csharp", loaded.DefaultCodeLanguage);
         Assert.True(loaded.EnableLocalRagSearch);
         Assert.Equal(IdrakComputeDevice.Auto, loaded.PreferredIdrakDevice);
         Assert.Null(loaded.IdrakModelsDirectory);
@@ -113,8 +116,11 @@ public sealed class SqliteSettingsServiceTests : IDisposable
             EnableVoiceTranscription = false,
             EnableImageAndPdfOcr = true,
             EnableSmartSummariesAndRewrite = false,
-            EnableSemanticAutoConnect = false,
             EnableLocalRagSearch = true,
+            DefaultCanvasBackground = "GraphPaper",
+            DefaultShowCodeLineNumbers = false,
+            WrapCodeLines = true,
+            DefaultCodeLanguage = "python",
             PreferredIdrakDevice = IdrakComputeDevice.Cuda,
             IdrakModelsDirectory = modelsDir
         };
@@ -146,7 +152,10 @@ public sealed class SqliteSettingsServiceTests : IDisposable
             Assert.False(fromLoad.EnableVoiceTranscription);
             Assert.True(fromLoad.EnableImageAndPdfOcr);
             Assert.False(fromLoad.EnableSmartSummariesAndRewrite);
-            Assert.False(fromLoad.EnableSemanticAutoConnect);
+            Assert.Equal("GraphPaper", fromLoad.DefaultCanvasBackground);
+            Assert.False(fromLoad.DefaultShowCodeLineNumbers);
+            Assert.True(fromLoad.WrapCodeLines);
+            Assert.Equal("python", fromLoad.DefaultCodeLanguage);
             Assert.True(fromLoad.EnableLocalRagSearch);
             Assert.Equal(IdrakComputeDevice.Cuda, fromLoad.PreferredIdrakDevice);
             Assert.Equal(modelsDir, fromLoad.IdrakModelsDirectory);

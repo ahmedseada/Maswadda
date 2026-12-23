@@ -181,7 +181,9 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         QuickOpenViewModel? quickOpen = null,
         IHardwareTelemetryPort? telemetry = null,
         IBoardRasterExportPort? boardRasterizer = null,
-        IUiStateStore? uiState = null)
+        IUiStateStore? uiState = null,
+        TasksDashboardViewModel? tasks = null,
+        PadOptionsViewModel? padOptions = null)
     {
         _workspace = workspace;
         _vault = vault;
@@ -203,10 +205,12 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         _telemetry = telemetry;
         _boardRasterizer = boardRasterizer;
         _uiState = uiState;
+        Tasks = tasks;
+        PadOptions = padOptions;
 
         InitializePadCommands();
         ExportBoardPngCommand = new RelayCommand(() => ExportBoardImageRequested?.Invoke(this, EventArgs.Empty), onError: ex => ReportFault("Export Board Image", ex));
-        ExportStudySheetCommand = new RelayCommand(() => ExportStudySheetRequested?.Invoke(this, EventArgs.Empty), onError: ex => ReportFault("Export Study Sheet", ex));
+        ExportStudySheetCommand = new RelayCommand<object>(p => ExportStudySheetRequested?.Invoke(this, ParsePaperStyle(p)), onError: ex => ReportFault("Export Study Sheet", ex));
 
         NewNoteCommand = new AsyncRelayCommand(() => CreateElementAtCenterAsync(ElementRegistry.Default.Get(CanvasItemType.Text)), onError: ex => ReportFault("Create Note", ex));
         CreateElementCommand = new AsyncRelayCommand<ElementDefinition>(CreateElementAtCenterAsync, onError: ex => ReportFault("Create Element", ex));
@@ -222,6 +226,33 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         ClearSearchCommand = new RelayCommand(() => { SearchQuery = string.Empty; SearchResults.Clear(); IsSearchPopupOpen = false; }, onError: ex => ReportFault("Clear Search", ex));
 
         Board.NavigateToBoardRequested += (_, targetBoardId) => _ = NavigateSafeAsync(targetBoardId);
+        if (Tasks is not null)
+        {
+            Tasks.OpenCardRequested += OnTaskOpenCardRequested;
+        }
+
+        // Opening another pad (sidebar, portal, search) leaves the Settings page and shows that pad.
+        Board.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(BoardViewModel.ActiveBoard) && Settings.IsOpen)
+            {
+                Settings.Close();
+            }
+        };
+
+        // The Settings page takes the whole content area: close the board-level panels it would cover.
+        Settings.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SettingsViewModel.IsOpen) && Settings.IsOpen)
+            {
+                Tasks?.Close();
+                if (PadOptions is not null)
+                {
+                    PadOptions.IsOpen = false;
+                }
+            }
+        };
+
         Preview.SpawnTextCardRequested += OnPreviewSpawnTextCardRequested;
         _recordingSub = _deliveryBus.Subscribe<RecordingStateMessage>(OnRecordingStateReceived);
         _itemUpdatedSub = _deliveryBus.Subscribe<CanvasItemUpdatedMessage>(OnCanvasItemUpdatedReceived);
@@ -235,7 +266,8 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
 
     public event EventHandler<AppTheme>? ThemeChanged;
     public event EventHandler? ExportBoardImageRequested;
-    public event EventHandler? ExportStudySheetRequested;
+    /// <summary>Raised by Export ▾ › Study sheet; carries the chosen paper style (null = the Settings default).</summary>
+    public event EventHandler<StudySheetPaperStyle?>? ExportStudySheetRequested;
 
     public IReadOnlyList<AppTheme> AvailableThemes { get; } = Enum.GetValues<AppTheme>();
 
@@ -247,6 +279,18 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
     public AiWorkbenchViewModel AiWorkbench { get; }
     public DialogViewModel Dialog { get; }
     public QuickOpenViewModel QuickOpen { get; }
+
+    /// <summary>Tasks dashboard (toolbar tasks pill); null only in tests that do not need it.</summary>
+    public TasksDashboardViewModel? Tasks { get; }
+
+    /// <summary>"Pad ▾" popover on the canvas toolbar (background gallery and snap grid).</summary>
+    public PadOptionsViewModel? PadOptions { get; }
+
+    /// <summary>Settings › General › "Include the pad background in PNG exports".</summary>
+    public bool ExportIncludesBackground => _settingsService.Current.ExportIncludesBackground;
+
+    /// <summary>Paper styles offered under Export ▾ › Study sheet.</summary>
+    public IReadOnlyList<StudySheetPaperStyle> StudySheetPaperStyles { get; } = Enum.GetValues<StudySheetPaperStyle>();
     public ObservableCollection<SearchMatch> SearchResults { get; } = [];
 
     public string AiStatusBadge => !_settingsService.Current.EnableAiFeatures
@@ -467,8 +511,6 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         List<QuickOpenEntry> entries = [];
 
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Theme: Cycle Light / Dark / Dracula", "Appearance", "Alt+T", () => ToggleThemeCommand.Execute(null)));
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Toggle Hand Pan / Box Select Tool", "Canvas interaction mode", "H / V", () => Board.TogglePanToolCommand.Execute(null)));
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Toggle Code Line Numbers (Current Pad)", "Show or hide line gutter globally on this pad", null, () => Board.ToggleBoardCodeLineNumbersCommand.Execute(null)));
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Export Scratchpad as PNG Image", "Render full board to image file", "Ctrl+E", () => ExportBoardPngCommand.Execute(null)));
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Fold All Elements", "Collapse all cards on current pad", null, () => Board.FoldAllCommand.Execute(null)));
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Unfold All Elements", "Expand all cards on current pad", null, () => Board.UnfoldAllCommand.Execute(null)));
@@ -635,6 +677,21 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
                 {
                     TimeSpan elapsed = DateTimeOffset.UtcNow - startedAt;
                     _deliveryBus.Post(new RecordingStateMessage(true, elapsed));
+
+                    // Settings > General "Longest voice note": stop and save automatically at the limit.
+                    TimeSpan limit = TimeSpan.FromMinutes(Math.Clamp(_settingsService.Current.MaxVoiceNoteMinutes, 1, 120));
+                    if (elapsed >= limit)
+                    {
+                        await _deliveryBus.RunOnUiAsync(async () =>
+                        {
+                            if (IsRecording)
+                            {
+                                await ToggleVoiceRecordingAsync();
+                                Notifications.Publish("Voice Note Saved", $"Recording stopped at the {limit.TotalMinutes:0}-minute limit (Settings › General).", ToastSeverity.Info, NotificationCategory.Feature);
+                            }
+                        }, CancellationToken.None).ConfigureAwait(false);
+                        break;
+                    }
                 }
             }
             catch (OperationCanceledException)
@@ -840,6 +897,18 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
             return;
         }
 
+        if (PadOptions?.IsOpen == true)
+        {
+            PadOptions.IsOpen = false;
+            return;
+        }
+
+        if (Tasks?.IsOpen == true)
+        {
+            Tasks.Close();
+            return;
+        }
+
         if (Settings.IsOpen)
         {
             Settings.Close();
@@ -863,6 +932,32 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
 
     private void ReportFault(string operation, Exception ex) =>
         Notifications.ReportCrash(operation, ex);
+
+    private static StudySheetPaperStyle? ParsePaperStyle(object? parameter) => parameter switch
+    {
+        StudySheetPaperStyle style => style,
+        string text when Enum.TryParse(text, ignoreCase: true, out StudySheetPaperStyle parsed) => parsed,
+        _ => null
+    };
+
+    private void OnTaskOpenCardRequested(object? sender, (Guid BoardId, Guid ItemId) target) =>
+        _ = _deliveryBus.RunOnUiAsync(async () =>
+        {
+            try
+            {
+                Settings.Close();
+                if (Board.ActiveBoard?.Id != target.BoardId)
+                {
+                    await NavigateToBoardAsync(target.BoardId, pushHistory: true);
+                }
+
+                Board.CenterOnItem(target.ItemId);
+            }
+            catch (Exception ex)
+            {
+                ReportFault("Open Task Card", ex);
+            }
+        });
 
     private void OnPreviewSpawnTextCardRequested(object? sender, SpawnCardFromPreviewRequest req)
     {
@@ -973,6 +1068,11 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         _searchCts?.Cancel();
         _searchCts?.Dispose();
         Preview.SpawnTextCardRequested -= OnPreviewSpawnTextCardRequested;
+        if (Tasks is not null)
+        {
+            Tasks.OpenCardRequested -= OnTaskOpenCardRequested;
+        }
+
         _recordingSub.Dispose();
         _itemUpdatedSub.Dispose();
         _settingsService.SettingsChanged -= OnSettingsChanged;
