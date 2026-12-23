@@ -1,0 +1,432 @@
+using System.Collections.ObjectModel;
+using System.Windows.Input;
+using Maswadda.Application.Ai.Commands;
+using Maswadda.Application.Ports;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Maswadda.App.ViewModels.Ai;
+
+/// <summary>One step of the preview: its summary, the exact changes, or the problem that stops it.</summary>
+public sealed record AskMaswaddaStepRow(string Summary, IReadOnlyList<string> Changes, string? Problem)
+{
+    public bool HasProblem => Problem is not null;
+
+    public int ChangeCount => Changes.Count;
+}
+
+/// <summary>Tone of the message line in the Ask Maswadda panel.</summary>
+public enum AskMaswaddaMessageKind
+{
+    None = 0,
+    Info = 1,
+    Question = 2,
+    Refusal = 3,
+    Success = 4,
+    Error = 5
+}
+
+/// <summary>
+/// Ask Maswadda (S-D2): a mode of Quick Open that turns a natural-language request into a previewed, undoable
+/// command plan over the app's fixed action set. Plans with the grammar or the tiny model, shows exactly what will
+/// change, runs it on Run, and undoes the whole run as one step.
+/// </summary>
+public sealed class AskMaswaddaViewModel : ObservableObject
+{
+    private readonly BoardCommandPlanner _planner;
+    private readonly BoardCommandExecutor _executor;
+    private readonly IBoardCommandSurface _surface;
+    private readonly INotificationCenter _notifications;
+    private readonly ILogger<AskMaswaddaViewModel> _logger;
+
+    private string _request = string.Empty;
+    private string? _plannedRequest;
+    private BoardCommandPreview? _preview;
+    private bool _isBusy;
+    private string _message = string.Empty;
+    private AskMaswaddaMessageKind _messageKind;
+    private string? _note;
+    private string _sourceBadge = string.Empty;
+    private BoardCommandUndoEntry? _lastUndo;
+    private CancellationTokenSource? _planCts;
+
+    public AskMaswaddaViewModel(
+        BoardCommandPlanner planner,
+        BoardCommandExecutor executor,
+        IBoardCommandSurface surface,
+        INotificationCenter notifications,
+        ILogger<AskMaswaddaViewModel>? logger = null)
+    {
+        _planner = planner;
+        _executor = executor;
+        _surface = surface;
+        _notifications = notifications;
+        _logger = logger ?? NullLogger<AskMaswaddaViewModel>.Instance;
+
+        PlanCommand = new AsyncRelayCommand(PlanAsync, () => !IsBusy && !string.IsNullOrWhiteSpace(Request), ex => Report("Ask Maswadda", ex));
+        RunCommand = new AsyncRelayCommand(RunAsync, () => !IsBusy && CanRun, ex => Report("Ask Maswadda: Run", ex));
+        CancelCommand = new RelayCommand(Cancel);
+        UndoCommand = new AsyncRelayCommand(UndoAsync, () => !IsBusy && CanUndo, ex => Report("Ask Maswadda: Undo", ex));
+        UseSuggestionCommand = new AsyncRelayCommand(p => UseSuggestionAsync(p as string), _ => !IsBusy, ex => Report("Ask Maswadda", ex));
+    }
+
+    /// <summary>Raised when the panel should close (Cancel with nothing to cancel).</summary>
+    public event EventHandler? CloseRequested;
+
+    public ObservableCollection<AskMaswaddaStepRow> Steps { get; } = [];
+
+    public ObservableCollection<string> Suggestions { get; } = [];
+
+    public ICommand PlanCommand { get; }
+    public ICommand RunCommand { get; }
+    public ICommand CancelCommand { get; }
+    public ICommand UndoCommand { get; }
+    public ICommand UseSuggestionCommand { get; }
+
+    public string Request
+    {
+        get => _request;
+        set
+        {
+            if (SetProperty(ref _request, value ?? string.Empty))
+            {
+                OnPropertyChanged(nameof(IsPreviewStale));
+                OnPropertyChanged(nameof(CanRun));
+                OnPropertyChanged(nameof(ShowPreviewButton));
+                RefreshCommands();
+            }
+        }
+    }
+
+    public bool IsBusy
+    {
+        get => _isBusy;
+        private set
+        {
+            if (SetProperty(ref _isBusy, value))
+            {
+                RefreshCommands();
+            }
+        }
+    }
+
+    public bool HasPreview => _preview is not null;
+
+    /// <summary>The request text changed since the preview was built: Enter plans again instead of running.</summary>
+    public bool IsPreviewStale => _preview is not null && !string.Equals(_plannedRequest, Request.Trim(), StringComparison.Ordinal);
+
+    public bool CanRun => _preview is { CanRun: true } && !IsPreviewStale;
+
+    /// <summary>Preview is offered when there is no preview yet, or the request changed since the last one.</summary>
+    public bool ShowPreviewButton => _preview is null || IsPreviewStale;
+
+    public string RunLabel => _preview is { ChangeCount: > 0 } ? $"Run {_preview.ChangeCount} change(s)" : "Run";
+
+    public string PreviewHeader => _preview is null
+        ? string.Empty
+        : _preview.CanRun
+            ? $"This will make {_preview.ChangeCount} change(s). Nothing changes until you press Run."
+            : "This can't run yet:";
+
+    public string Message
+    {
+        get => _message;
+        private set
+        {
+            if (SetProperty(ref _message, value))
+            {
+                OnPropertyChanged(nameof(HasMessage));
+            }
+        }
+    }
+
+    public bool HasMessage => !string.IsNullOrWhiteSpace(Message);
+
+    public AskMaswaddaMessageKind MessageKind
+    {
+        get => _messageKind;
+        private set => SetProperty(ref _messageKind, value);
+    }
+
+    /// <summary>Extra line: which planner answered, or why the model wasn't used (the can-run note).</summary>
+    public string? Note
+    {
+        get => _note;
+        private set
+        {
+            if (SetProperty(ref _note, value))
+            {
+                OnPropertyChanged(nameof(HasNote));
+            }
+        }
+    }
+
+    public bool HasNote => !string.IsNullOrWhiteSpace(Note);
+
+    /// <summary>"Built-in grammar" or "AI · Qwen3-0.6B".</summary>
+    public string SourceBadge
+    {
+        get => _sourceBadge;
+        private set => SetProperty(ref _sourceBadge, value);
+    }
+
+    public bool HasSuggestions => Suggestions.Count > 0;
+
+    public bool CanUndo => _lastUndo is { IsUndone: false } && _surface.CaptureState()?.BoardId == _lastUndo.BoardId;
+
+    public string UndoLabel => _lastUndo is null ? "Undo" : $"Undo {_lastUndo.ChangeCount} change(s)";
+
+    /// <summary>The last run, for "Undo last Ask Maswadda change" in Quick Open.</summary>
+    public BoardCommandUndoEntry? LastUndo => _lastUndo is { IsUndone: false } ? _lastUndo : null;
+
+    /// <summary>Help text shown before the first request: the model status line and what Ask Maswadda can do.</summary>
+    public string IntroText
+    {
+        get
+        {
+            AiTextModelStatus status = _planner.GetModelStatus();
+            string model = status.CanRun
+                ? $"AI: {status.ModelName} interprets free phrasing; common phrasings work instantly without it."
+                : $"AI model not available ({status.Message}) Only the built-in phrasings below work until a model is installed.";
+            return "Describe a change to this pad. You'll see exactly what changes before anything happens, and you can undo it in one step.\n" + model;
+        }
+    }
+
+    /// <summary>Resets the panel for a new request (Quick Open entering Ask mode).</summary>
+    public void Begin(string request)
+    {
+        _planCts?.Cancel();
+        ClearResult();
+        Request = request;
+        OnPropertyChanged(nameof(IntroText));
+        OnPropertyChanged(nameof(CanUndo));
+        OnPropertyChanged(nameof(UndoLabel));
+        ShowSuggestions(BoardCommandCatalog.ExamplePhrasings);
+    }
+
+    /// <summary>Enter: plan the request, or run it when the preview is current and runnable.</summary>
+    public Task SubmitAsync() =>
+        CanRun ? RunAsync() : PlanAsync();
+
+    private async Task PlanAsync()
+    {
+        string request = Request.Trim();
+        if (request.Length == 0 || IsBusy)
+        {
+            return;
+        }
+
+        _planCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _planCts = cts;
+        ClearResult();
+        IsBusy = true;
+        Message = "Planning…";
+        MessageKind = AskMaswaddaMessageKind.Info;
+        try
+        {
+            BoardCommandBoardState? board = _surface.CaptureState();
+            if (board is null)
+            {
+                ShowMessage("Open a pad first.", AskMaswaddaMessageKind.Error);
+                return;
+            }
+
+            BoardCommandOutcome outcome = await _planner.PlanAsync(request, board, cts.Token);
+            if (cts.IsCancellationRequested)
+            {
+                return;
+            }
+
+            Note = outcome.Note;
+            switch (outcome.Kind)
+            {
+                case BoardCommandOutcomeKind.Plan when outcome.Plan is not null:
+                    // Re-capture: the pad may have changed while the model was thinking.
+                    BoardCommandBoardState current = _surface.CaptureState() ?? board;
+                    ShowPreview(BoardCommandPreviewBuilder.Build(outcome.Plan, current), request);
+                    break;
+                case BoardCommandOutcomeKind.Rejected:
+                    ShowMessage(outcome.Message, AskMaswaddaMessageKind.Refusal);
+                    break;
+                default:
+                    ShowMessage(outcome.Message, AskMaswaddaMessageKind.Question);
+                    ShowSuggestions(outcome.Suggestions);
+                    break;
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_planCts, cts))
+            {
+                IsBusy = false;
+            }
+        }
+    }
+
+    private async Task RunAsync()
+    {
+        if (_preview is not { CanRun: true } preview || IsPreviewStale)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            BoardCommandRunResult result = await _executor.ExecuteAsync(preview, _surface);
+            _preview = null;
+            Steps.Clear();
+            RaisePreviewChanged();
+            if (result.Succeeded)
+            {
+                _lastUndo = result.Undo;
+                ShowMessage($"{result.Message} Press Undo to revert them all at once.", AskMaswaddaMessageKind.Success);
+                _notifications.Publish("Ask Maswadda", $"{result.Message} ({preview.Plan.Request})", ToastSeverity.Success, NotificationCategory.Feature);
+            }
+            else
+            {
+                ShowMessage(result.Message, AskMaswaddaMessageKind.Error);
+            }
+        }
+        finally
+        {
+            IsBusy = false;
+            OnPropertyChanged(nameof(CanUndo));
+            OnPropertyChanged(nameof(UndoLabel));
+            OnPropertyChanged(nameof(LastUndo));
+            RefreshCommands();
+        }
+    }
+
+    /// <summary>Undoes the last run (all of its changes) as one step.</summary>
+    public async Task UndoAsync()
+    {
+        if (_lastUndo is not { } undo)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            bool undone = await undo.UndoAsync();
+            ShowMessage(
+                undone ? $"Undid {undo.ChangeCount} change(s)." : "That change can't be undone any more (the pad changed or it was already undone).",
+                undone ? AskMaswaddaMessageKind.Success : AskMaswaddaMessageKind.Error);
+            if (undone)
+            {
+                _notifications.Publish("Ask Maswadda", $"Undid: {undo.Label}", ToastSeverity.Info, NotificationCategory.Feature);
+            }
+        }
+        finally
+        {
+            IsBusy = false;
+            OnPropertyChanged(nameof(CanUndo));
+            OnPropertyChanged(nameof(UndoLabel));
+            OnPropertyChanged(nameof(LastUndo));
+            RefreshCommands();
+        }
+    }
+
+    private async Task UseSuggestionAsync(string? suggestion)
+    {
+        if (string.IsNullOrWhiteSpace(suggestion))
+        {
+            return;
+        }
+
+        Request = suggestion;
+        await PlanAsync();
+    }
+
+    private void Cancel()
+    {
+        _planCts?.Cancel();
+        if (_preview is not null || HasMessage)
+        {
+            ClearResult();
+            IsBusy = false;
+            ShowSuggestions(BoardCommandCatalog.ExamplePhrasings);
+            return;
+        }
+
+        CloseRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ShowPreview(BoardCommandPreview preview, string request)
+    {
+        _preview = preview;
+        _plannedRequest = request;
+        SourceBadge = preview.Plan.Source == BoardCommandPlanSource.Grammar ? "Built-in grammar" : "AI model";
+        Steps.Clear();
+        foreach (BoardCommandStepPreview step in preview.Steps)
+        {
+            Steps.Add(new AskMaswaddaStepRow(step.Summary, step.Operations.Select(o => o.Description).ToList(), step.Problem));
+        }
+
+        if (!preview.CanRun)
+        {
+            MessageKind = AskMaswaddaMessageKind.Question;
+            Message = preview.Problems.FirstOrDefault() ?? "Nothing would change.";
+        }
+        else
+        {
+            Message = string.Empty;
+            MessageKind = AskMaswaddaMessageKind.None;
+        }
+
+        RaisePreviewChanged();
+    }
+
+    private void ShowMessage(string message, AskMaswaddaMessageKind kind)
+    {
+        Message = message;
+        MessageKind = kind;
+    }
+
+    private void ShowSuggestions(IReadOnlyList<string> suggestions)
+    {
+        Suggestions.Clear();
+        foreach (string s in suggestions)
+        {
+            Suggestions.Add(s);
+        }
+
+        OnPropertyChanged(nameof(HasSuggestions));
+    }
+
+    private void ClearResult()
+    {
+        _preview = null;
+        _plannedRequest = null;
+        Steps.Clear();
+        Message = string.Empty;
+        MessageKind = AskMaswaddaMessageKind.None;
+        Note = null;
+        SourceBadge = string.Empty;
+        Suggestions.Clear();
+        OnPropertyChanged(nameof(HasSuggestions));
+        RaisePreviewChanged();
+    }
+
+    private void RaisePreviewChanged()
+    {
+        OnPropertyChanged(nameof(HasPreview));
+        OnPropertyChanged(nameof(IsPreviewStale));
+        OnPropertyChanged(nameof(CanRun));
+        OnPropertyChanged(nameof(ShowPreviewButton));
+        OnPropertyChanged(nameof(RunLabel));
+        OnPropertyChanged(nameof(PreviewHeader));
+        RefreshCommands();
+    }
+
+    private void RefreshCommands() => NotifyCommands(PlanCommand, RunCommand, UndoCommand, UseSuggestionCommand);
+
+    private void Report(string context, Exception ex)
+    {
+        _logger.LogError(ex, "{Context} failed.", context);
+        IsBusy = false;
+        ShowMessage($"Something went wrong: {ex.Message}", AskMaswaddaMessageKind.Error);
+    }
+}

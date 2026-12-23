@@ -83,8 +83,11 @@ public sealed class Level1InfrastructureFallbackTests : IDisposable
         AppSettings updated = AppSettings.Default with
         {
             EnableAiFeatures = true,
-            EnableSpeculativeDecoding = true,
-            SpeculativeDraftModelName = "Qwen2.5-0.5B",
+            ModelTier = AiModelTier.Standard,
+            AiDevice = "cuda:0",
+            AiSlotDevices = "Speech=cpu",
+            LinkedModelFolders = @"D:\models\crnn",
+            AiMaxCpuThreads = 6,
             TextModelDevice = IdrakComputeDevice.Vulkan,
             VisionModelDevice = IdrakComputeDevice.Cuda,
             SpeechModelDevice = IdrakComputeDevice.Cpu,
@@ -96,8 +99,12 @@ public sealed class Level1InfrastructureFallbackTests : IDisposable
         await settingsService.SaveAsync(updated);
         AppSettings reloaded = await settingsService.LoadAsync();
 
-        Assert.True(reloaded.EnableSpeculativeDecoding);
-        Assert.Equal("Qwen2.5-0.5B", reloaded.SpeculativeDraftModelName);
+        Assert.Equal(AiModelTier.Standard, reloaded.ModelTier);
+        Assert.Equal("cuda:0", reloaded.AiDevice);
+        Assert.Equal("cpu", Maswadda.Application.Ai.AiSettingLists.Map(reloaded.AiSlotDevices)["Speech"]);
+        Assert.Equal(@"D:\models\crnn", Assert.Single(Maswadda.Application.Ai.AiSettingLists.Paths(reloaded.LinkedModelFolders)));
+        Assert.Equal(updated, reloaded);
+        Assert.Equal(6, reloaded.AiMaxCpuThreads);
         Assert.Equal(IdrakComputeDevice.Vulkan, reloaded.TextModelDevice);
         Assert.Equal(IdrakComputeDevice.Cuda, reloaded.VisionModelDevice);
         Assert.Equal(IdrakComputeDevice.Cpu, reloaded.SpeechModelDevice);

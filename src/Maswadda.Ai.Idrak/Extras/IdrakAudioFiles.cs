@@ -10,41 +10,14 @@ namespace Maswadda.Ai.Idrak.Extras;
 /// </summary>
 internal static class IdrakAudioFiles
 {
-    /// <summary>Decodes a WAV, FLAC, MP3 or MP2 file.</summary>
-    public static AudioData Decode(string path)
-    {
-        IdrakExtrasOperation.RequireFile(path, "Audio file");
-        if (!AudioCodecs.CanDecode(path))
-        {
-            throw new NotSupportedException(
-                $"Unsupported audio format '{Path.GetExtension(path)}'. Supported: {string.Join(", ", AudioCodecs.Extensions)}.");
-        }
+    /// <summary>Decodes a WAV, FLAC, MP3 or MP2 file (<see cref="IdrakAudio.Decode"/>).</summary>
+    public static AudioData Decode(string path) => IdrakAudio.Decode(path);
 
-        return AudioCodecs.Decode(path);
-    }
+    /// <summary>Writes <paramref name="audio"/> to <paramref name="path"/> (<see cref="IdrakAudio.Save"/>).</summary>
+    public static void Save(string path, AudioData audio) => IdrakAudio.Save(path, audio);
 
-    /// <summary>Writes <paramref name="audio"/> to <paramref name="path"/>: MP3 for .mp3, else 16-bit WAV.</summary>
-    public static void Save(string path, AudioData audio)
-    {
-        IdrakExtrasOperation.EnsureFolder(path);
-        bool mp3 = string.Equals(Path.GetExtension(path), ".mp3", StringComparison.OrdinalIgnoreCase);
-        IAudioEncoder encoder = AudioEncoders.Get(mp3 ? "mp3" : "wav");
-        byte[] bytes = encoder.Encode(audio, mp3 ? null : new AudioEncodeOptions { BitsPerSample = 16 });
-        File.WriteAllBytes(path, bytes);
-    }
-
-    /// <summary>One channel (the channels averaged).</summary>
-    public static AudioData ToMono(AudioData audio)
-    {
-        if (audio.Channels == 1)
-        {
-            return audio;
-        }
-
-        float[] mono = new float[audio.Length];
-        audio.ToMono(mono);
-        return new AudioData(mono, 1, audio.SampleRate);
-    }
+    /// <summary>One channel (<see cref="IdrakAudio.ToMono"/>).</summary>
+    public static AudioData ToMono(AudioData audio) => IdrakAudio.ToMono(audio);
 
     /// <summary>The largest sample magnitude, 0 to 1 (and above for over-full-scale float audio).</summary>
     public static float SamplePeak(AudioData audio)

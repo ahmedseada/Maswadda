@@ -1,317 +1,248 @@
+using System.Runtime;
 using Idrak.Abstraction;
+using Idrak.Abstraction.Generation;
 using Idrak.Audio;
 using Idrak.Audio.Abstractions;
 using Idrak.Models;
+using Idrak.Vision.Plugins.Crnn;
+using Maswadda.Application.Ai;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Microsoft.Extensions.Logging;
 
 namespace Maswadda.Ai.Idrak;
 
+/// <summary>A loaded model held for the length of one call: it is not unloaded until the lease is disposed.</summary>
+public sealed class ModelLease<T> : IDisposable where T : class
+{
+    private Action? _release;
+
+    internal ModelLease(T model, string name, Action release)
+    {
+        Model = model;
+        Name = name;
+        _release = release;
+    }
+
+    public T Model { get; }
+
+    public string Name { get; }
+
+    public void Dispose() => Interlocked.Exchange(ref _release, null)?.Invoke();
+}
+
 /// <summary>
-/// Thread-safe cache, workload-routed loader, and smart lease/idle keep-alive coordinator (L1.13, L1.15)
-/// for loaded Idrak models (<see cref="PretrainedModel"/>, <see cref="PretrainedSeq2SeqModel"/>,
-/// <see cref="ISpeechRecognizer"/>, <see cref="PretrainedEncoderModel"/>).
-/// Keeps tiny FIM/embedding models warm when configured while unloading heavy VLMs/Whisper weights after idle timeout.
+/// The one loader and cache of every Idrak model Maswadda uses (L1.13, L1.15). Decoders load with int8 weights on the CPU
+/// (bfloat16 on an opt-in GPU) and positions capped to the tier's context (2048 at Tiny), Whisper with an int8 KV cache.
+/// Models held by a <see cref="ModelLease{T}"/> are never unloaded mid-call. Small models (Tiny-tier size) stay warm when
+/// <see cref="AppSettings.KeepTinyModelsWarm"/> is on; larger ones unload after <see cref="AppSettings.HeavyModelIdleMinutes"/>.
+/// Unloading disposes the model, returns Idrak's pooled CPU blocks (<see cref="ComputeResources.ReleaseCachedMemory"/>)
+/// and compacts the heap, which is all the memory Idrak lets go.
 /// </summary>
 public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
 {
-    private sealed record CachedEntry<T>(
-        string Key,
-        string Name,
-        string Role,
-        bool IsPinnedWarm,
-        T Model,
-        DateTimeOffset LoadedAt) where T : class, IDisposable
+    /// <summary>Weights at or under this size count as tiny and may be pinned warm.</summary>
+    public const long WarmPinMaxDiskBytes = 2_000L << 20;
+
+    private sealed class Entry(string key, string path, string name, string role, bool pinned, IDisposable model, DateTimeOffset loadedAt)
     {
-        public DateTimeOffset LastUsedAt { get; set; } = LoadedAt;
+        public string Key { get; } = key;
+        public string Path { get; } = path;
+        public string Name { get; } = name;
+        public string Role { get; } = role;
+        public bool IsPinnedWarm { get; } = pinned;
+        public IDisposable Model { get; } = model;
+        public DateTimeOffset LoadedAt { get; } = loadedAt;
+        public DateTimeOffset LastUsedAt { get; set; } = loadedAt;
+        public int ActiveLeases;
     }
 
     private readonly ISettingsService _settingsService;
     private readonly IdrakDeviceResolver _deviceResolver;
     private readonly ILogger<IdrakModelHost> _logger;
     private readonly SemaphoreSlim _loadGate = new(1, 1);
+    private readonly Lock _mapLock = new();
+    private readonly Dictionary<string, Entry> _entries = new(StringComparer.OrdinalIgnoreCase);
     private readonly Timer _idleSweeper;
-
-    private readonly Dictionary<string, CachedEntry<PretrainedModel>> _textModels = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, CachedEntry<PretrainedSeq2SeqModel>> _seq2SeqModels = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, CachedEntry<ISpeechRecognizer>> _speechModels = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, CachedEntry<PretrainedEncoderModel>> _encoderModels = new(StringComparer.OrdinalIgnoreCase);
-
-    private string? _lastModelsDir;
-    private IdrakComputeDevice _lastDevice;
-    private IdrakComputeDevice _lastTextDevice;
-    private IdrakComputeDevice _lastVisionDevice;
-    private IdrakComputeDevice _lastSpeechDevice;
-    private IdrakComputeDevice _lastEmbeddingDevice;
+    private string _deviceSignature;
+    private AiModelTier _tier;
     private bool _disposed;
 
-    public IdrakModelHost(
-        ISettingsService settingsService,
-        IdrakDeviceResolver deviceResolver,
-        ILogger<IdrakModelHost> logger)
+    public IdrakModelHost(ISettingsService settingsService, IdrakDeviceResolver deviceResolver, ILogger<IdrakModelHost> logger)
     {
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _deviceResolver = deviceResolver ?? throw new ArgumentNullException(nameof(deviceResolver));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-
-        AppSettings current = _settingsService.Current;
-        _lastModelsDir = current.IdrakModelsDirectory;
-        _lastDevice = current.PreferredIdrakDevice;
-        _lastTextDevice = current.TextModelDevice;
-        _lastVisionDevice = current.VisionModelDevice;
-        _lastSpeechDevice = current.SpeechModelDevice;
-        _lastEmbeddingDevice = current.EmbeddingModelDevice;
+        _deviceSignature = DeviceSignature(_settingsService.Current);
+        _tier = _settingsService.Current.ModelTier;
         _settingsService.SettingsChanged += OnSettingsChanged;
-
-        _idleSweeper = new Timer(_ => _ = SweepIdleAsync(), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+        _idleSweeper = new Timer(_ => SweepIdle(force: false), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
     }
 
-    /// <summary>Raised whenever cached model leases are loaded or unloaded.</summary>
+    /// <summary>Raised whenever a model is loaded or unloaded.</summary>
     public event Action? LoadedModelsChanged;
 
-    /// <summary>Total number of currently cached models across all roles.</summary>
+    /// <summary>Raised with a model's full path after it is unloaded (drop generators that reference it).</summary>
+    public event Action<string>? ModelUnloaded;
+
+    /// <summary>The number of loaded models.</summary>
     public int LoadedCount
     {
         get
         {
-            if (!_loadGate.Wait(TimeSpan.FromMilliseconds(200)))
+            lock (_mapLock)
             {
-                return 0;
-            }
-
-            try
-            {
-                return _textModels.Count + _seq2SeqModels.Count + _speechModels.Count + _encoderModels.Count;
-            }
-            finally
-            {
-                _loadGate.Release();
+                return _entries.Count;
             }
         }
     }
 
-    /// <summary>Loads or returns a cached <see cref="PretrainedModel"/> (text or vision-language) for <paramref name="modelPath"/>.</summary>
-    public Task<PretrainedModel> GetOrLoadPretrainedAsync(string modelPath, CancellationToken ct = default) =>
-        GetOrLoadPretrainedAsync(modelPath, IdrakWorkloadKind.Text, isTinyOrFim: false, ct);
+    /// <summary>Tokens a generation may use at the current tier.</summary>
+    public int ContextLength => ModelTierPolicy.Limits(_settingsService.Current.ModelTier).ContextLength;
 
-    /// <summary>Loads or returns a cached <see cref="PretrainedModel"/> routed to <paramref name="workload"/>.</summary>
-    public Task<PretrainedModel> GetOrLoadPretrainedAsync(
-        string modelPath,
-        IdrakWorkloadKind workload,
-        bool isTinyOrFim = false,
-        CancellationToken ct = default)
+    /// <summary>The KV-cache format generators use: int8 (a quarter of float32's memory, Arabic quality unchanged in tests).</summary>
+    public static KeyValueFormat CacheFormat => KeyValueFormat.Int8;
+
+    /// <summary>The options a decoder is loaded with on <paramref name="device"/> at <paramref name="contextLength"/>.</summary>
+    public static PretrainedOptions TextOptions(Device device, int contextLength, bool gguf) => gguf
+        ? new PretrainedOptions { Device = device, KeepPacked = true, MaxPositions = contextLength, WeightPlacement = "auto" }
+        : device.IsGpu
+            ? new PretrainedOptions { Device = device, BFloat16 = true, MaxPositions = contextLength, WeightPlacement = "auto" }
+            : new PretrainedOptions { Device = device, Int8 = true, MaxPositions = contextLength };
+
+    /// <summary>Leases the decoder at <paramref name="modelPath"/> for one call, on <paramref name="slot"/>'s device.</summary>
+    public Task<ModelLease<PretrainedModel>> LeaseTextAsync(string modelPath, IProgress<double>? progress = null, CancellationToken ct = default, AiModelSlot slot = AiModelSlot.Chat) =>
+        LeaseAsync(modelPath, slot, "Text", (path, device) => LoadText(path, device, progress), ct, decoder: true);
+
+    /// <summary>Leases the Whisper (or CTC) recognizer at <paramref name="modelPath"/> for one call.</summary>
+    public Task<ModelLease<ISpeechRecognizer>> LeaseSpeechAsync(string modelPath, CancellationToken ct = default) =>
+        LeaseAsync(modelPath, AiModelSlot.Speech, "Speech", LoadSpeech, ct);
+
+    /// <summary>Leases the sentence encoder at <paramref name="modelPath"/> for one call.</summary>
+    public Task<ModelLease<PretrainedEncoderModel>> LeaseEncoderAsync(string modelPath, CancellationToken ct = default) =>
+        LeaseAsync(modelPath, AiModelSlot.Embedding, "Embedding", LoadEncoder, ct);
+
+    /// <summary>Leases the CRNN line reader at <paramref name="modelPath"/> for one call (on the CPU: it is 3 MB).</summary>
+    public Task<ModelLease<CrnnRecognizer>> LeaseCrnnAsync(string modelPath, CancellationToken ct = default) =>
+        LeaseAsync(modelPath, AiModelSlot.LineOcr, "LineOcr", (path, _) => CrnnRecognizer.Load(path, Device.Cpu), ct, cpuOnly: true);
+
+    /// <summary>Loads (or returns the cached) decoder without a lease (tools and tests).</summary>
+    public async Task<PretrainedModel> GetOrLoadPretrainedAsync(string modelPath, IdrakWorkloadKind workload = IdrakWorkloadKind.Text, bool isTinyOrFim = false, CancellationToken ct = default)
     {
-        string role = workload == IdrakWorkloadKind.Vision
-            ? "VisionVlm"
-            : isTinyOrFim ? "FimTiny" : "TextLlm";
-        bool pinned = isTinyOrFim && _settingsService.Current.KeepTinyModelsWarm;
-
-        return GetOrLoadCoreAsync(
-            _textModels,
-            modelPath,
-            workload,
-            role,
-            pinned,
-            LoadPretrainedWithFallback,
-            ct);
+        using ModelLease<PretrainedModel> lease = await LeaseTextAsync(modelPath, null, ct).ConfigureAwait(false);
+        return lease.Model;
     }
 
-    /// <summary>Loads or returns a cached <see cref="PretrainedSeq2SeqModel"/> (T5/mT5) for <paramref name="modelPath"/>.</summary>
-    public Task<PretrainedSeq2SeqModel> GetOrLoadSeq2SeqAsync(string modelPath, CancellationToken ct = default) =>
-        GetOrLoadCoreAsync(
-            _seq2SeqModels,
-            modelPath,
-            IdrakWorkloadKind.Text,
-            "Seq2Seq",
-            isPinnedWarm: _settingsService.Current.KeepTinyModelsWarm,
-            (path, device) =>
-            {
-                try
-                {
-                    return PretrainedSeq2SeqModel.Load(path, new PretrainedEncoderOptions { Device = device });
-                }
-                catch (Exception ex) when (device.IsGpu)
-                {
-                    _logger.LogWarning(ex, "Seq2Seq load on {Device} failed; retrying on CPU.", device);
-                    return PretrainedSeq2SeqModel.Load(path, new PretrainedEncoderOptions { Device = Device.Cpu });
-                }
-            },
-            ct);
+    /// <summary>Loads (or returns the cached) recognizer without a lease (tools and tests).</summary>
+    public async Task<ISpeechRecognizer> GetOrLoadSpeechAsync(string modelPath, CancellationToken ct = default)
+    {
+        using ModelLease<ISpeechRecognizer> lease = await LeaseSpeechAsync(modelPath, ct).ConfigureAwait(false);
+        return lease.Model;
+    }
 
-    /// <summary>Loads or returns a cached <see cref="ISpeechRecognizer"/> (Whisper) for <paramref name="modelPath"/>.</summary>
-    public Task<ISpeechRecognizer> GetOrLoadSpeechAsync(string modelPath, CancellationToken ct = default) =>
-        GetOrLoadCoreAsync(
-            _speechModels,
-            modelPath,
-            IdrakWorkloadKind.Speech,
-            "SpeechWhisper",
-            isPinnedWarm: false,
-            LoadSpeechWithFallback,
-            ct);
-
-    /// <summary>Loads or returns a cached <see cref="PretrainedEncoderModel"/> (BERT) for <paramref name="modelPath"/>.</summary>
-    public Task<PretrainedEncoderModel> GetOrLoadEncoderAsync(string modelPath, CancellationToken ct = default) =>
-        GetOrLoadCoreAsync(
-            _encoderModels,
-            modelPath,
-            IdrakWorkloadKind.Embedding,
-            "EmbeddingEncoder",
-            isPinnedWarm: _settingsService.Current.KeepTinyModelsWarm,
-            (path, device) =>
-            {
-                try
-                {
-                    return PretrainedEncoderModel.Load(path, new PretrainedEncoderOptions { Device = device });
-                }
-                catch (Exception ex) when (device.IsGpu)
-                {
-                    _logger.LogWarning(ex, "Encoder load on {Device} failed; retrying on CPU.", device);
-                    return PretrainedEncoderModel.Load(path, new PretrainedEncoderOptions { Device = Device.Cpu });
-                }
-            },
-            ct);
+    /// <summary>Loads (or returns the cached) encoder without a lease (tools and tests).</summary>
+    public async Task<PretrainedEncoderModel> GetOrLoadEncoderAsync(string modelPath, CancellationToken ct = default)
+    {
+        using ModelLease<PretrainedEncoderModel> lease = await LeaseEncoderAsync(modelPath, ct).ConfigureAwait(false);
+        return lease.Model;
+    }
 
     /// <inheritdoc />
     public IReadOnlyList<LoadedModelLeaseInfo> GetLoadedModels()
     {
-        if (!_loadGate.Wait(TimeSpan.FromSeconds(1)))
+        AppSettings settings = _settingsService.Current;
+        int idleMinutes = settings.HeavyModelIdleMinutes;
+        lock (_mapLock)
         {
-            return [];
-        }
-
-        try
-        {
-            int idleMinutes = _settingsService.Current.HeavyModelIdleMinutes;
-            var list = new List<LoadedModelLeaseInfo>();
-
-            void Collect<T>(Dictionary<string, CachedEntry<T>> map) where T : class, IDisposable
-            {
-                foreach (CachedEntry<T> entry in map.Values)
+            return
+            [
+                .. _entries.Values.Select(e =>
                 {
-                    DateTimeOffset? expiresAt = entry.IsPinnedWarm || idleMinutes < 0
-                        ? null
-                        : entry.LastUsedAt.AddMinutes(idleMinutes);
-
-                    list.Add(new LoadedModelLeaseInfo(
-                        entry.Key,
-                        entry.Name,
-                        entry.Role,
-                        entry.IsPinnedWarm,
-                        entry.LoadedAt,
-                        entry.LastUsedAt,
-                        expiresAt));
-                }
-            }
-
-            Collect(_textModels);
-            Collect(_seq2SeqModels);
-            Collect(_speechModels);
-            Collect(_encoderModels);
-            return list;
-        }
-        finally
-        {
-            _loadGate.Release();
+                    bool warm = e.IsPinnedWarm && settings.KeepTinyModelsWarm;
+                    return new LoadedModelLeaseInfo(
+                        e.Key,
+                        e.Name,
+                        e.Role,
+                        warm,
+                        e.LoadedAt,
+                        e.LastUsedAt,
+                        warm || idleMinutes < 0 ? null : e.LastUsedAt.AddMinutes(idleMinutes));
+                })
+            ];
         }
     }
 
     /// <inheritdoc />
-    public async Task<int> UnloadIdleModelsAsync(CancellationToken ct = default)
-    {
-        if (_disposed)
-        {
-            return 0;
-        }
-
-        await _loadGate.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            int unloaded = UnloadIdleCore(forceUnloadNonPinned: true);
-            if (unloaded > 0)
-            {
-                LoadedModelsChanged?.Invoke();
-            }
-
-            return unloaded;
-        }
-        finally
-        {
-            _loadGate.Release();
-        }
-    }
+    public Task<int> UnloadIdleModelsAsync(CancellationToken ct = default) => Task.FromResult(SweepIdle(force: true));
 
     /// <inheritdoc />
-    public async Task UnloadAllModelsAsync(CancellationToken ct = default)
+    public Task UnloadAllModelsAsync(CancellationToken ct = default)
     {
-        if (_disposed)
-        {
-            return;
-        }
-
-        await _loadGate.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            DisposeCachedModels();
-            LoadedModelsChanged?.Invoke();
-        }
-        finally
-        {
-            _loadGate.Release();
-        }
+        UnloadWhere(_ => true);
+        return Task.CompletedTask;
     }
 
-    /// <summary>Clears and disposes all cached models.</summary>
-    public void InvalidateAll()
-    {
-        if (!_loadGate.Wait(TimeSpan.FromSeconds(2)))
-        {
-            return;
-        }
+    /// <summary>Unloads every model not in use.</summary>
+    public void InvalidateAll() => UnloadWhere(_ => true);
 
-        try
-        {
-            DisposeCachedModels();
-            LoadedModelsChanged?.Invoke();
-        }
-        finally
-        {
-            _loadGate.Release();
-        }
-    }
-
-    private async Task<T> GetOrLoadCoreAsync<T>(
-        Dictionary<string, CachedEntry<T>> map,
+    private async Task<ModelLease<T>> LeaseAsync<T>(
         string modelPath,
-        IdrakWorkloadKind workload,
+        AiModelSlot slot,
         string role,
-        bool isPinnedWarm,
         Func<string, Device, T> loader,
-        CancellationToken ct) where T : class, IDisposable
+        CancellationToken ct,
+        bool decoder = false,
+        bool cpuOnly = false)
+        where T : class, IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentException.ThrowIfNullOrWhiteSpace(modelPath);
-
         IdrakPluginBootstrapper.EnsureRegistered(_logger);
+        string fullPath = Path.GetFullPath(modelPath);
+        long weightBytes = WeightBytes(fullPath);
+        long runtimeBytes = decoder ? (long)(weightBytes * 1.1) : (long)(weightBytes * 1.5);
+        DeviceChoice choice = cpuOnly ? DeviceChoice.Cpu() : _deviceResolver.ChooseFor(slot, runtimeBytes);
+        Device device = _deviceResolver.ToDevice(choice);
+        string key = $"{role}|{fullPath}|{device}|{ContextLength}";
+
+        if (TryLease(key, out ModelLease<T>? cached))
+        {
+            return cached!;
+        }
+
         await _loadGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            Device device = _deviceResolver.ResolveForWorkload(workload);
-            string fullPath = Path.GetFullPath(modelPath);
-            string key = $"{fullPath}|{device}";
-            DateTimeOffset now = DateTimeOffset.UtcNow;
-
-            if (map.TryGetValue(key, out CachedEntry<T>? cached))
+            if (TryLease(key, out cached))
             {
-                cached.LastUsedAt = now;
-                return cached.Model;
+                return cached!;
             }
 
-            T loaded = await Task.Run(() => loader(modelPath, device), ct).ConfigureAwait(false);
-            string displayName = Path.GetFileName(fullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-            map[key] = new CachedEntry<T>(key, displayName, role, isPinnedWarm, loaded, now);
+            T loaded;
+            try
+            {
+                loaded = await Task.Run(() => loader(fullPath, device), ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (device.IsGpu && ex is not OperationCanceledException and not OutOfMemoryException)
+            {
+                _deviceResolver.ReportFailure(choice.DeviceId, ex.Message);
+                _logger.LogWarning(ex, "Loading {Model} on {Device} failed; loading it on the CPU instead.", fullPath, device);
+                device = Device.Cpu;
+                key = $"{role}|{fullPath}|{device}|{ContextLength}";
+                loaded = await Task.Run(() => loader(fullPath, Device.Cpu), ct).ConfigureAwait(false);
+            }
+
+            bool pinned = weightBytes <= WarmPinMaxDiskBytes;
+            var entry = new Entry(key, fullPath, DisplayName(fullPath), role, pinned, loaded, DateTimeOffset.UtcNow);
+            lock (_mapLock)
+            {
+                _entries[key] = entry;
+            }
+
+            _logger.LogInformation("Loaded {Role} model {Name} on {Device}.", role, entry.Name, device);
             LoadedModelsChanged?.Invoke();
-            return loaded;
+            TryLease(key, out cached);
+            return cached!;
         }
         finally
         {
@@ -319,184 +250,166 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
         }
     }
 
-    private async Task SweepIdleAsync()
+    private bool TryLease<T>(string key, out ModelLease<T>? lease) where T : class
+    {
+        lock (_mapLock)
+        {
+            if (_entries.TryGetValue(key, out Entry? entry) && entry.Model is T model)
+            {
+                entry.ActiveLeases++;
+                entry.LastUsedAt = DateTimeOffset.UtcNow;
+                lease = new ModelLease<T>(model, entry.Name, () =>
+                {
+                    lock (_mapLock)
+                    {
+                        entry.ActiveLeases--;
+                        entry.LastUsedAt = DateTimeOffset.UtcNow;
+                    }
+                });
+                return true;
+            }
+        }
+
+        lease = null;
+        return false;
+    }
+
+    private PretrainedModel LoadText(string path, Device device, IProgress<double>? progress)
+    {
+        bool gguf = path.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase);
+        PretrainedOptions options = TextOptions(device, ContextLength, gguf) with
+        {
+            Progress = progress is null ? null : new Progress<PretrainedLoadProgress>(p => progress.Report(p.Fraction))
+        };
+
+        return PretrainedModel.Load(path, options);
+    }
+
+    private static ISpeechRecognizer LoadSpeech(string path, Device device)
+    {
+        return SpeechModels.Load(path, new SpeechModelOptions { Device = device, Cache = KeyValueFormat.Int8 });
+    }
+
+    private static PretrainedEncoderModel LoadEncoder(string path, Device device)
+    {
+        return PretrainedEncoderModel.Load(path, new PretrainedEncoderOptions { Device = device });
+    }
+
+    private int SweepIdle(bool force)
     {
         if (_disposed)
         {
-            return;
+            return 0;
         }
 
-        if (!await _loadGate.WaitAsync(TimeSpan.FromMilliseconds(250)).ConfigureAwait(false))
-        {
-            return;
-        }
-
-        try
-        {
-            int unloaded = UnloadIdleCore(forceUnloadNonPinned: false);
-            if (unloaded > 0)
-            {
-                LoadedModelsChanged?.Invoke();
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogDebug(ex, "Idle model sweep ignored exception.");
-        }
-        finally
-        {
-            _loadGate.Release();
-        }
-    }
-
-    private int UnloadIdleCore(bool forceUnloadNonPinned)
-    {
         AppSettings settings = _settingsService.Current;
-        if (!forceUnloadNonPinned && settings.HeavyModelIdleMinutes < 0)
+        if (!force && settings.HeavyModelIdleMinutes < 0)
         {
             return 0;
         }
 
-        DateTimeOffset now = DateTimeOffset.UtcNow;
         TimeSpan timeout = TimeSpan.FromMinutes(Math.Max(0, settings.HeavyModelIdleMinutes));
-        int count = 0;
-
-        count += PruneMap(_textModels, now, timeout, settings.KeepTinyModelsWarm, forceUnloadNonPinned);
-        count += PruneMap(_seq2SeqModels, now, timeout, settings.KeepTinyModelsWarm, forceUnloadNonPinned);
-        count += PruneMap(_speechModels, now, timeout, settings.KeepTinyModelsWarm, forceUnloadNonPinned);
-        count += PruneMap(_encoderModels, now, timeout, settings.KeepTinyModelsWarm, forceUnloadNonPinned);
-        return count;
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        return UnloadWhere(e =>
+            !(settings.KeepTinyModelsWarm && e.IsPinnedWarm)
+            && (force || now - e.LastUsedAt >= timeout));
     }
 
-    private int PruneMap<T>(
-        Dictionary<string, CachedEntry<T>> map,
-        DateTimeOffset now,
-        TimeSpan timeout,
-        bool keepTinyWarm,
-        bool forceUnloadNonPinned) where T : class, IDisposable
+    private int UnloadWhere(Func<Entry, bool> predicate)
     {
-        if (map.Count == 0)
+        List<Entry> removed;
+        lock (_mapLock)
+        {
+            removed = [.. _entries.Values.Where(e => e.ActiveLeases == 0 && predicate(e))];
+            foreach (Entry entry in removed)
+            {
+                _entries.Remove(entry.Key);
+            }
+        }
+
+        if (removed.Count == 0)
         {
             return 0;
         }
 
-        var toRemove = new List<string>();
-        foreach ((string key, CachedEntry<T> entry) in map)
-        {
-            if (keepTinyWarm && entry.IsPinnedWarm)
-            {
-                continue;
-            }
-
-            if (forceUnloadNonPinned || now - entry.LastUsedAt >= timeout)
-            {
-                toRemove.Add(key);
-            }
-        }
-
-        foreach (string key in toRemove)
-        {
-            if (map.Remove(key, out CachedEntry<T>? removed))
-            {
-                try
-                {
-                    removed.Model.Dispose();
-                    _logger.LogInformation("Unloaded idle Idrak model lease '{Name}' ({Role}).", removed.Name, removed.Role);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogDebug(ex, "Error disposing unloaded model '{Name}'.", removed.Name);
-                }
-            }
-        }
-
-        return toRemove.Count;
-    }
-
-    private PretrainedModel LoadPretrainedWithFallback(string modelPath, Device device)
-    {
-        var options = new PretrainedOptions
-        {
-            Device = device,
-            AutoWeights = true,
-            MaxPositions = 4096
-        };
-
-        try
-        {
-            return PretrainedModel.Load(modelPath, options);
-        }
-        catch (Exception ex) when (device.IsGpu)
-        {
-            _logger.LogWarning(ex, "Loading model {ModelPath} on {Device} failed; retrying on CPU.", modelPath, device);
-            return PretrainedModel.Load(modelPath, options with { Device = Device.Cpu });
-        }
-    }
-
-    private ISpeechRecognizer LoadSpeechWithFallback(string modelPath, Device device)
-    {
-        var options = new SpeechModelOptions
-        {
-            Device = device
-        };
-
-        try
-        {
-            return SpeechModels.Load(modelPath, options);
-        }
-        catch (Exception ex) when (device.IsGpu)
-        {
-            _logger.LogWarning(ex, "Loading speech model {ModelPath} on {Device} failed; retrying on CPU.", modelPath, device);
-            return SpeechModels.Load(modelPath, options with { Device = Device.Cpu });
-        }
-    }
-
-    private void OnSettingsChanged(AppSettings updated)
-    {
-        bool dirChanged = !string.Equals(_lastModelsDir, updated.IdrakModelsDirectory, StringComparison.OrdinalIgnoreCase);
-        bool deviceChanged = _lastDevice != updated.PreferredIdrakDevice
-            || _lastTextDevice != updated.TextModelDevice
-            || _lastVisionDevice != updated.VisionModelDevice
-            || _lastSpeechDevice != updated.SpeechModelDevice
-            || _lastEmbeddingDevice != updated.EmbeddingModelDevice;
-        bool disabled = !updated.EnableAiFeatures;
-
-        _lastModelsDir = updated.IdrakModelsDirectory;
-        _lastDevice = updated.PreferredIdrakDevice;
-        _lastTextDevice = updated.TextModelDevice;
-        _lastVisionDevice = updated.VisionModelDevice;
-        _lastSpeechDevice = updated.SpeechModelDevice;
-        _lastEmbeddingDevice = updated.EmbeddingModelDevice;
-
-        if (dirChanged || deviceChanged || disabled)
-        {
-            InvalidateAll();
-        }
-    }
-
-    private void DisposeCachedModels()
-    {
-        DisposeMap(_textModels);
-        DisposeMap(_seq2SeqModels);
-        DisposeMap(_speechModels);
-        DisposeMap(_encoderModels);
-    }
-
-    private void DisposeMap<T>(Dictionary<string, CachedEntry<T>> map) where T : class, IDisposable
-    {
-        foreach (CachedEntry<T> entry in map.Values)
+        foreach (Entry entry in removed)
         {
             try
             {
                 entry.Model.Dispose();
+                _logger.LogInformation("Unloaded {Role} model {Name}.", entry.Role, entry.Name);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                _logger.LogDebug(ex, "Error disposing cached model '{Name}'.", entry.Name);
+                _logger.LogDebug(ex, "Error disposing model {Name}.", entry.Name);
             }
+
+            ModelUnloaded?.Invoke(entry.Path);
         }
 
-        map.Clear();
+        ReleaseMemory();
+        LoadedModelsChanged?.Invoke();
+        return removed.Count;
+    }
+
+    /// <summary>Returns Idrak's pooled blocks and compacts the heap (large-object heap included).</summary>
+    public static void ReleaseMemory()
+    {
+        try
+        {
+            ComputeResources.ReleaseCachedMemory();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
+        {
+            // A device that cannot release its cache keeps it.
+        }
+
+        GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        GC.WaitForPendingFinalizers();
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+    }
+
+    private void OnSettingsChanged(AppSettings updated)
+    {
+        string signature = DeviceSignature(updated);
+        bool changed = signature != _deviceSignature || updated.ModelTier != _tier || !updated.EnableAiFeatures;
+        _deviceSignature = signature;
+        _tier = updated.ModelTier;
+        if (changed)
+        {
+            UnloadWhere(_ => true);
+        }
+    }
+
+    private static string DeviceSignature(AppSettings s) =>
+        $"{s.PreferredIdrakDevice}|{s.TextModelDevice}|{s.VisionModelDevice}|{s.SpeechModelDevice}|{s.EmbeddingModelDevice}";
+
+    private static string DisplayName(string fullPath)
+    {
+        string trimmed = fullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        string leaf = Path.GetFileName(trimmed);
+        bool revision = leaf.Length is >= 7 and <= 40 && leaf.All(Uri.IsHexDigit);
+        return revision && Directory.GetParent(trimmed) is { } parent ? parent.Name : leaf;
+    }
+
+    private static long WeightBytes(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                return new FileInfo(path).Length;
+            }
+
+            return Directory.Exists(path)
+                ? Directory.EnumerateFiles(path, "*.safetensors", SearchOption.TopDirectoryOnly).Sum(f => new FileInfo(f).Length)
+                : 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return 0;
+        }
     }
 
     public void Dispose()
@@ -509,7 +422,25 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
         _disposed = true;
         _idleSweeper.Dispose();
         _settingsService.SettingsChanged -= OnSettingsChanged;
-        DisposeCachedModels();
+        List<Entry> all;
+        lock (_mapLock)
+        {
+            all = [.. _entries.Values];
+            _entries.Clear();
+        }
+
+        foreach (Entry entry in all)
+        {
+            try
+            {
+                entry.Model.Dispose();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                _logger.LogDebug(ex, "Error disposing model {Name}.", entry.Name);
+            }
+        }
+
         _loadGate.Dispose();
     }
 }

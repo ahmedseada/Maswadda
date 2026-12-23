@@ -1,35 +1,20 @@
-using Idrak.Abstraction.Generation;
-using Idrak.Models;
-using Idrak.Text.Retrieval;
+using Maswadda.Application.Ai;
 using Maswadda.Application.Ports;
 using Microsoft.Extensions.Logging;
 
 namespace Maswadda.Ai.Idrak.Voice;
 
 /// <summary>
-/// Sentence embeddings from the local multilingual encoder (paraphrase-multilingual-MiniLM-L12-v2 when installed), mean
-/// pooled and unit length, through Idrak's <see cref="TextEncoder"/>. Used to compare a spoken answer with the expected
-/// one (L4.13).
+/// The app's one <see cref="ITextEmbeddingPort"/>: sentence vectors from the tier's local multilingual encoder (e.g.
+/// paraphrase-multilingual-MiniLM-L12-v2), on the shared adapter base: the same readiness gate, model resolution and
+/// leased encoder (<see cref="LeasingEmbedder"/>) as search by meaning. Used to compare a spoken answer with the expected
+/// one (L4.13) and by the MCP <c>maswadda_model</c> "embed" mode.
 /// </summary>
-// WAVE2-MERGE: E1's adapter base and model leases (IdrakModelHost.LeaseEncoderAsync) should own the encoder lifetime;
-// fold this into the single embed port chosen on main (see ITextEmbeddingPort).
-public sealed class IdrakTextEmbeddingService : ITextEmbeddingPort
+public sealed class IdrakTextEmbeddingService : IdrakAiServiceBase, ITextEmbeddingPort
 {
-    private readonly ISettingsService _settings;
-    private readonly IdrakModelLocator _locator;
-    private readonly IdrakModelHost _host;
-    private readonly ILogger<IdrakTextEmbeddingService> _logger;
-
-    public IdrakTextEmbeddingService(
-        ISettingsService settings,
-        IdrakModelLocator locator,
-        IdrakModelHost host,
-        ILogger<IdrakTextEmbeddingService> logger)
+    public IdrakTextEmbeddingService(IdrakAiContext ai)
+        : base(ai)
     {
-        _settings = settings ?? throw new ArgumentNullException(nameof(settings));
-        _locator = locator ?? throw new ArgumentNullException(nameof(locator));
-        _host = host ?? throw new ArgumentNullException(nameof(host));
-        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
     public async Task<AiResult<TextEmbeddings>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken ct = default)
@@ -40,31 +25,18 @@ public sealed class IdrakTextEmbeddingService : ITextEmbeddingPort
             return AiResult<TextEmbeddings>.Ok(new TextEmbeddings([], string.Empty));
         }
 
-        if (!_settings.Current.EnableAiFeatures)
+        // The embedding slot is the one hybrid search uses; "ready with fallback" there means keyword-only, so no encoder.
+        AiFeatureReadiness readiness = Ai.Readiness.Check(AiFeatureId.HybridSearch);
+        if (readiness.State != AiReadinessState.Ready || Ai.Readiness.ResolveModel(AiFeatureId.HybridSearch) is not { } model)
         {
-            return AiResult<TextEmbeddings>.NotConfigured("Idrak (AI features are off)");
-        }
-
-        DiscoveredIdrakModel? model = _locator.FindEmbeddingModel();
-        if (model is null)
-        {
-            return AiResult<TextEmbeddings>.NotConfigured("Idrak (no local embedding model, e.g. paraphrase-multilingual-MiniLM-L12-v2)");
+            return NotReady<TextEmbeddings>(readiness);
         }
 
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(_logger);
-            PretrainedEncoderModel encoderModel = await _host.GetOrLoadEncoderAsync(model.Path, ct).ConfigureAwait(false);
-            if (encoderModel.Tokenizer is not IPretrainedTokenizer tokenizer)
-            {
-                return AiResult<TextEmbeddings>.Fail($"The embedding model {model.Name} has no usable tokenizer.");
-            }
-
-            int padId = tokenizer.IdOf("<pad>") ?? tokenizer.IdOf("[PAD]") ?? 0;
-            int maxLength = Math.Min(128, encoderModel.Encoder.MaxPositions);
-            var encoder = new TextEncoder(encoderModel.Encoder, tokenizer, maxLength, padId) { SpecialTokens = true };
+            IdrakPluginBootstrapper.EnsureRegistered(Logger);
             List<string> inputs = texts.Select(t => string.IsNullOrWhiteSpace(t) ? " " : t.Trim()).ToList();
-            float[][] vectors = await Task.Run(async () => await encoder.EmbedAsync(inputs, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+            float[][] vectors = await new LeasingEmbedder(Ai.Host, model.Path).EmbedAsync(inputs, ct).ConfigureAwait(false);
             return AiResult<TextEmbeddings>.Ok(new TextEmbeddings(vectors, model.Name));
         }
         catch (OperationCanceledException)
@@ -73,7 +45,7 @@ public sealed class IdrakTextEmbeddingService : ITextEmbeddingPort
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            _logger.LogWarning(ex, "Embedding with {Model} failed.", model.Name);
+            Logger.LogWarning(ex, "Embedding with {Model} failed.", model.Name);
             return AiResult<TextEmbeddings>.Fail($"Embedding failed: {ex.Message}");
         }
     }

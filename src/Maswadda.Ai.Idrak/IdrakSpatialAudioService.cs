@@ -2,6 +2,7 @@ using Idrak.Abstraction;
 using Idrak.Audio;
 using Idrak.Audio.Abstractions;
 using Idrak.Audio.Plugins.Vits;
+using Maswadda.Application.Ai;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Microsoft.Extensions.Logging;
@@ -17,29 +18,14 @@ namespace Maswadda.Ai.Idrak;
 /// Arabic &amp; English Neural Text-to-Speech (<see cref="VitsSynthesizer"/> + <see cref="UromanArabicRomanizer"/>),
 /// and Word-Level Forced Audio-to-Script Highlighter (<see cref="CtcAlignment"/> / <see cref="SpeechAlignments"/>).
 /// </summary>
-public sealed class IdrakSpatialAudioService : ISpatialAudioWorkflowPort
+public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudioWorkflowPort
 {
-    private readonly ISettingsService _settingsService;
-    private readonly IdrakModelLocator _modelLocator;
-    private readonly IdrakModelHost _modelHost;
     private readonly IVaultStorageService _vault;
-    private readonly IOperationTracker _operations;
-    private readonly ILogger<IdrakSpatialAudioService> _logger;
 
-    public IdrakSpatialAudioService(
-        ISettingsService settingsService,
-        IdrakModelLocator modelLocator,
-        IdrakModelHost modelHost,
-        IVaultStorageService vault,
-        IOperationTracker operations,
-        ILogger<IdrakSpatialAudioService> logger)
+    public IdrakSpatialAudioService(IdrakAiContext ai, IVaultStorageService vault)
+        : base(ai)
     {
-        _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
-        _modelLocator = modelLocator ?? throw new ArgumentNullException(nameof(modelLocator));
-        _modelHost = modelHost ?? throw new ArgumentNullException(nameof(modelHost));
         _vault = vault ?? throw new ArgumentNullException(nameof(vault));
-        _operations = operations ?? throw new ArgumentNullException(nameof(operations));
-        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
     /// <inheritdoc />
@@ -61,10 +47,10 @@ public sealed class IdrakSpatialAudioService : ISpatialAudioWorkflowPort
         }
 
         string fileName = Path.GetFileName(audioFilePath);
-        using IOperationHandle op = _operations.Begin("Split Audio by Silence", fileName, 10);
+        using IOperationHandle op = Ai.Operations.Begin("Split Audio by Silence", fileName, 10);
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(_logger);
+            IdrakPluginBootstrapper.EnsureRegistered(Logger);
             if (!AudioCodecs.CanDecode(audioFilePath))
             {
                 op.Fail("Unsupported audio format");
@@ -133,7 +119,7 @@ public sealed class IdrakSpatialAudioService : ISpatialAudioWorkflowPort
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "SplitAudioBySilenceAsync failed for {Path}.", audioFilePath);
+            Logger.LogWarning(ex, "SplitAudioBySilenceAsync failed for {Path}.", audioFilePath);
             op.Fail(ex.Message, ex);
             return AiResult<IReadOnlyList<SplitAudioSegmentResult>>.Fail($"Audio splitting failed: {ex.Message}");
         }
@@ -149,23 +135,19 @@ public sealed class IdrakSpatialAudioService : ISpatialAudioWorkflowPort
             return AiResult<IReadOnlyList<TimestampedTranscriptSegment>>.Fail($"Audio file not found: '{audioFilePath}'.");
         }
 
-        AppSettings settings = _settingsService.Current;
-        if (!settings.EnableAiFeatures || !settings.EnableVoiceTranscription)
-        {
-            return AiResult<IReadOnlyList<TimestampedTranscriptSegment>>.NotConfigured("Idrak");
-        }
-
-        DiscoveredIdrakModel? whisperModel = _modelLocator.FindTinyWhisperModel();
+        AppSettings settings = Settings;
+        AiFeatureReadiness readiness = Ai.Readiness.Check(AiFeatureId.TimestampedTranscript);
+        DiscoveredIdrakModel? whisperModel = readiness.CanRun ? Ai.Readiness.ResolveModel(AiFeatureId.TimestampedTranscript) : null;
         if (whisperModel is null)
         {
-            return AiResult<IReadOnlyList<TimestampedTranscriptSegment>>.NotConfigured("Idrak (no tiny local Whisper model, tiny or base, found)");
+            return NotReady<IReadOnlyList<TimestampedTranscriptSegment>>(readiness);
         }
 
         string fileName = Path.GetFileName(audioFilePath);
-        using IOperationHandle op = _operations.Begin("Timestamped Whisper Scrubber", fileName, 10);
+        using IOperationHandle op = Ai.Operations.Begin("Timestamped transcript", fileName, 10);
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(_logger);
+            IdrakPluginBootstrapper.EnsureRegistered(Logger);
             if (!AudioCodecs.CanDecode(audioFilePath))
             {
                 op.Fail("Unsupported audio format");
@@ -176,7 +158,8 @@ public sealed class IdrakSpatialAudioService : ISpatialAudioWorkflowPort
             AudioData audio = await Task.Run(() => AudioCodecs.Decode(audioFilePath), ct).ConfigureAwait(false);
 
             op.Report(40, $"Loading {whisperModel.Name}");
-            ISpeechRecognizer recognizer = await _modelHost.GetOrLoadSpeechAsync(whisperModel.Path, ct).ConfigureAwait(false);
+            using ModelLease<ISpeechRecognizer> lease = await Ai.Host.LeaseSpeechAsync(whisperModel.Path, ct).ConfigureAwait(false);
+            ISpeechRecognizer recognizer = lease.Model;
 
             bool preferArabic = settings.DefaultRtlText && recognizer.Languages.Contains("ar");
             var options = new TranscriptionOptions
@@ -221,7 +204,7 @@ public sealed class IdrakSpatialAudioService : ISpatialAudioWorkflowPort
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "TranscribeWithTimestampsAsync failed for {Path}.", audioFilePath);
+            Logger.LogError(ex, "TranscribeWithTimestampsAsync failed for {Path}.", audioFilePath);
             op.Fail(ex.Message, ex);
             return AiResult<IReadOnlyList<TimestampedTranscriptSegment>>.Fail($"Timestamped transcription failed: {ex.Message}");
         }
@@ -285,23 +268,21 @@ public sealed class IdrakSpatialAudioService : ISpatialAudioWorkflowPort
             return AiResult<SpeechSynthesisResult>.Fail("Text to speak cannot be empty.");
         }
 
-        AppSettings settings = _settingsService.Current;
-        if (!settings.EnableAiFeatures)
-        {
-            return AiResult<SpeechSynthesisResult>.NotConfigured("Idrak");
-        }
-
+        AiFeatureReadiness readiness = Ai.Readiness.Check(AiFeatureId.TextToSpeech);
         // S-B7/L4.13: honour the language hint (mms-tts-ara for Arabic, mms-tts-eng for English).
-        DiscoveredIdrakModel? vitsModel = Voice.IdrakVoiceModels.FindVitsModel(_modelLocator, languageHint);
+        DiscoveredIdrakModel? vitsModel = readiness.CanRun
+            ? Voice.IdrakVoiceModels.FindVitsModelFor(Ai.Locator.DiscoverInstalledModels(), languageHint)
+              ?? Ai.Readiness.ResolveModel(AiFeatureId.TextToSpeech)
+            : null;
         if (vitsModel is null)
         {
-            return AiResult<SpeechSynthesisResult>.NotConfigured("Idrak (no local VITS neural TTS model found)");
+            return NotReady<SpeechSynthesisResult>(readiness);
         }
 
-        using IOperationHandle op = _operations.Begin("Idrak Neural TTS (VITS)", vitsModel.Name, 10);
+        using IOperationHandle op = Ai.Operations.Begin("Read aloud (TTS)", vitsModel.Name, 10);
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(_logger);
+            IdrakPluginBootstrapper.EnsureRegistered(Logger);
             op.Report(25, $"Loading {vitsModel.Name}");
 
             string spokenText = text.Trim();
@@ -340,7 +321,7 @@ public sealed class IdrakSpatialAudioService : ISpatialAudioWorkflowPort
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "SynthesizeSpeechAsync failed.");
+            Logger.LogError(ex, "SynthesizeSpeechAsync failed.");
             op.Fail(ex.Message, ex);
             return AiResult<SpeechSynthesisResult>.Fail($"Neural TTS failed: {ex.Message}");
         }
@@ -364,10 +345,10 @@ public sealed class IdrakSpatialAudioService : ISpatialAudioWorkflowPort
             return AiResult<IReadOnlyList<AlignedScriptWord>>.Fail("Script text has no words to align.");
         }
 
-        using IOperationHandle op = _operations.Begin("Forced Audio-to-Script Alignment", Path.GetFileName(audioFilePath), 10);
+        using IOperationHandle op = Ai.Operations.Begin("Forced Audio-to-Script Alignment", Path.GetFileName(audioFilePath), 10);
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(_logger);
+            IdrakPluginBootstrapper.EnsureRegistered(Logger);
             if (!AudioCodecs.CanDecode(audioFilePath))
             {
                 op.Fail("Unsupported audio format");
@@ -377,8 +358,8 @@ public sealed class IdrakSpatialAudioService : ISpatialAudioWorkflowPort
             AudioData decoded = await Task.Run(() => AudioCodecs.Decode(audioFilePath), ct).ConfigureAwait(false);
 
             // 1. Try real IdrakAudio CTC Viterbi alignment if a CTC speech model is installed.
-            DiscoveredIdrakModel? ctcModelInfo = _settingsService.Current.EnableAiFeatures
-                ? _modelLocator.FindCtcSpeechModel()
+            DiscoveredIdrakModel? ctcModelInfo = Settings.EnableAiFeatures
+                ? Ai.Locator.FindCtcSpeechModel()
                 : null;
             if (ctcModelInfo is not null)
             {
@@ -392,7 +373,7 @@ public sealed class IdrakSpatialAudioService : ISpatialAudioWorkflowPort
             }
 
             // 2. Fall back to Whisper timed segments if Whisper model is installed.
-            if (_settingsService.Current.EnableAiFeatures && _settingsService.Current.EnableVoiceTranscription && _modelLocator.FindTinyWhisperModel() is not null)
+            if (Ai.Readiness.Check(AiFeatureId.TimestampedTranscript).CanRun)
             {
                 AiResult<IReadOnlyList<TimestampedTranscriptSegment>> whisperResult =
                     await TranscribeWithTimestampsAsync(audioFilePath, ct).ConfigureAwait(false);
@@ -429,7 +410,7 @@ public sealed class IdrakSpatialAudioService : ISpatialAudioWorkflowPort
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "AlignAudioToScriptAsync failed for {Path}.", audioFilePath);
+            Logger.LogWarning(ex, "AlignAudioToScriptAsync failed for {Path}.", audioFilePath);
             op.Fail(ex.Message, ex);
             return AiResult<IReadOnlyList<AlignedScriptWord>>.Fail($"Audio-to-script alignment failed: {ex.Message}");
         }
@@ -449,7 +430,7 @@ public sealed class IdrakSpatialAudioService : ISpatialAudioWorkflowPort
         }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "CTC alignment model fallback triggered.");
+            Logger.LogDebug(ex, "CTC alignment model fallback triggered.");
             return null;
         }
     }

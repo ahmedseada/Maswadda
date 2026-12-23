@@ -28,13 +28,10 @@ public sealed class SettingsViewModel : DrawerViewModelBase
     private readonly IDialogService? _dialog;
     private readonly IVoiceInputService? _voiceInput;
     private IEcoModePort? _ecoMode;
-    private IModelFitAdvisorPort? _modelFit;
     private IAiDoctorPort? _aiDoctor;
     private EcoModeOptions? _appliedEco;
     private EcoModeStatus? _ecoStatus;
-    private string? _modelCheckSummary;
     private string? _doctorSummary;
-    private bool _modelsChecked;
     private readonly SemaphoreSlim _saveGate = new(1, 1);
     private readonly Dictionary<string, SettingRowViewModel> _rowsByKey = new(StringComparer.Ordinal);
     private readonly Dictionary<SettingCategory, List<SettingRowViewModel>> _rowsByCategory = [];
@@ -86,7 +83,6 @@ public sealed class SettingsViewModel : DrawerViewModelBase
             }
         });
         ClearSearchCommand = new RelayCommand(() => SearchText = string.Empty);
-        CheckModelsCommand = new AsyncRelayCommand(CheckModelsAsync, onError: ex => _notifications.ReportCrash("Check Models", ex));
         CheckVoiceReadinessCommand = new RelayCommand(() => RefreshRows(SettingsCatalog.CheckVoiceReadinessAction), onError: ex => _notifications.ReportCrash("Check Voice Input", ex));
         RunAiDoctorCommand = new AsyncRelayCommand(RunAiDoctorAsync, onError: ex => _notifications.ReportCrash("AI Doctor", ex));
         ReleaseAiMemoryCommand = new RelayCommand(() =>
@@ -124,7 +120,6 @@ public sealed class SettingsViewModel : DrawerViewModelBase
     public ICommand UnloadIdleModelsCommand { get; }
     public ICommand SelectCategoryCommand { get; }
     public ICommand ClearSearchCommand { get; }
-    public ICommand CheckModelsCommand { get; }
 
     /// <summary>Settings › AI &amp; Models › Voice "Check again": re-reads whether voice input can run.</summary>
     public ICommand CheckVoiceReadinessCommand { get; }
@@ -170,10 +165,6 @@ public sealed class SettingsViewModel : DrawerViewModelBase
             if (value is not null && SetProperty(ref _selectedCategory, value))
             {
                 RebuildVisibleSections();
-                if (value.Id == SettingCategory.AiModels && !_modelsChecked && _modelFit is not null)
-                {
-                    _ = CheckModelsSafeAsync();
-                }
             }
         }
     }
@@ -203,8 +194,15 @@ public sealed class SettingsViewModel : DrawerViewModelBase
             OnPropertyChanged(nameof(HasNoResults));
             OnPropertyChanged(nameof(PageTitle));
             OnPropertyChanged(nameof(PageSubtitle));
+            OnPropertyChanged(nameof(ShowsAiModelsPanel));
         }
     }
+
+    /// <summary>
+    /// AI &amp; Models hosts the self-contained AI models panel (tier, per-feature "can run here", downloads, linked folders,
+    /// per-slot devices, loaded models and search index) above its rows.
+    /// </summary>
+    public bool ShowsAiModelsPanel => !IsSearching && _selectedCategory.Id == SettingCategory.AiModels;
 
     public bool HasNoResults => IsSearching && _visibleSections.Count == 0;
 
@@ -235,10 +233,10 @@ public sealed class SettingsViewModel : DrawerViewModelBase
             : "On · local Idrak runtime";
 
     /// <summary>
-    /// Connects the AI diagnostics services (eco mode, model fit, AI Doctor). They start the AI runtime, so the app attaches
+    /// Connects the AI diagnostics services (eco mode, AI Doctor). They start the AI runtime, so the app attaches
     /// them after the window is up (see App startup) instead of resolving them while the page is built.
     /// </summary>
-    public void AttachAiDiagnostics(IEcoModePort? ecoMode, IModelFitAdvisorPort? modelFit, IAiDoctorPort? aiDoctor)
+    public void AttachAiDiagnostics(IEcoModePort? ecoMode, IAiDoctorPort? aiDoctor)
     {
         if (_ecoMode is not null)
         {
@@ -246,7 +244,6 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         }
 
         _ecoMode = ecoMode;
-        _modelFit = modelFit;
         _aiDoctor = aiDoctor;
         _appliedEco = null;
         if (_ecoMode is not null)
@@ -256,7 +253,7 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         }
 
         ApplyEcoMode(_working);
-        RefreshRows(SettingsCatalog.CheckModelsAction, SettingsCatalog.RunAiDoctorAction, SettingsCatalog.EcoStatusInfo);
+        RefreshRows(SettingsCatalog.RunAiDoctorAction, SettingsCatalog.EcoStatusInfo);
     }
 
     /// <summary>Shows one category (clearing any search).</summary>
@@ -440,7 +437,6 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         SettingsCatalog.ProbeHardwareAction => (RefreshHardwareInfoCommand, () => DetectedDevicesSummary),
         SettingsCatalog.UnloadIdleModelsAction => (UnloadIdleModelsCommand, () => LoadedModelsSummary),
         SettingsCatalog.ResetAllAction => (ResetToDefaultsCommand, null),
-        SettingsCatalog.CheckModelsAction => (CheckModelsCommand, () => _modelFit is null ? "Model checks are not available in this build." : _modelCheckSummary),
         SettingsCatalog.RunAiDoctorAction => (RunAiDoctorCommand, () => _aiDoctor is null ? "AI Doctor is not available in this build." : _doctorSummary),
         SettingsCatalog.ReleaseAiMemoryAction => (ReleaseAiMemoryCommand, null),
         SettingsCatalog.CheckVoiceReadinessAction => (CheckVoiceReadinessCommand, () => VoiceReadinessSummary),
@@ -497,72 +493,6 @@ public sealed class SettingsViewModel : DrawerViewModelBase
             OnPropertyChanged(nameof(EcoSummary));
             FindRow(SettingsCatalog.EcoStatusInfo)?.Refresh();
         });
-
-    private async Task CheckModelsSafeAsync()
-    {
-        try
-        {
-            await CheckModelsAsync();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Model fit check failed.");
-        }
-    }
-
-    /// <summary>Assesses every installed model and lists them with a verdict badge under the "Check models" button.</summary>
-    private async Task CheckModelsAsync()
-    {
-        if (_modelFit is null)
-        {
-            return;
-        }
-
-        _modelsChecked = true;
-        _modelCheckSummary = "Checking…";
-        RefreshRows(SettingsCatalog.CheckModelsAction);
-        AiResult<IReadOnlyList<ModelFitAssessment>> result = await _modelFit.AssessInstalledAsync();
-        await _deliveryBus.RunOnUiAsync(() =>
-        {
-            if (!result.IsSuccess || result.Value is null)
-            {
-                _modelCheckSummary = result.Message ?? "Could not check the installed models.";
-                ReplaceDynamicRows(SettingCategory.AiModels, SettingsCatalog.CheckModelsAction, []);
-            }
-            else
-            {
-                IReadOnlyList<ModelFitAssessment> models = result.Value;
-                _modelCheckSummary = models.Count == 0
-                    ? "No models installed yet. Add them in the models folder above."
-                    : $"{models.Count(m => m.Verdict == ModelFitVerdict.Tiny)} of {models.Count} model(s) are tiny enough for AI features.";
-                ReplaceDynamicRows(SettingCategory.AiModels, SettingsCatalog.CheckModelsAction, models.Select(m => (SettingRowViewModel)new InfoSettingRow(
-                    "ModelFit:" + m.Path,
-                    string.IsNullOrWhiteSpace(m.Role) ? m.Name : $"{m.Name} ({m.Role})",
-                    m.Suggestion is { Length: > 0 } suggestion ? $"{m.Reason} {suggestion}" : m.Reason,
-                    () => VerdictLabel(m.Verdict))
-                {
-                    Section = SettingsCatalog.InstalledModelsSection,
-                    Tone = m.Verdict switch
-                    {
-                        ModelFitVerdict.Tiny => BadgeTone.Good,
-                        ModelFitVerdict.TooLargeForTinyRule => BadgeTone.Warning,
-                        ModelFitVerdict.TooBig => BadgeTone.Problem,
-                        _ => BadgeTone.Neutral
-                    }
-                }).ToList());
-            }
-
-            RefreshRows(SettingsCatalog.CheckModelsAction);
-        });
-    }
-
-    private static string VerdictLabel(ModelFitVerdict verdict) => verdict switch
-    {
-        ModelFitVerdict.Tiny => "Tiny",
-        ModelFitVerdict.TooLargeForTinyRule => "Too large for the tiny rule",
-        ModelFitVerdict.TooBig => "Too big for this PC",
-        _ => "Size unknown"
-    };
 
     /// <summary>Runs the AI Doctor and lists each check (with its fix) under the button.</summary>
     private async Task RunAiDoctorAsync()
