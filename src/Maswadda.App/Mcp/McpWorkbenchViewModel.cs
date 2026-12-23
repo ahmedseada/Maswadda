@@ -93,8 +93,13 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
         INotificationCenter notifications,
         ILogger<McpWorkbenchViewModel> logger,
         IIdrakModelCatalogPort? modelCatalog = null,
-        Maswadda.Infrastructure.Configuration.MaswaddaStorageOptions? storage = null)
+        Maswadda.Infrastructure.Configuration.MaswaddaStorageOptions? storage = null,
+        ViewModels.SettingsViewModel? settingsPage = null)
     {
+        // The MCP switches live in ONE place, Settings › AI & Models › MCP; this panel shows them and links there.
+        OpenMcpSettingsCommand = new RelayCommand(
+            () => settingsPage?.OpenAt(nameof(Application.Models.AppSettings.McpServerStartWithApp)),
+            () => settingsPage is not null);
         _server = server;
         _hub = hub;
         _monitor = monitor;
@@ -154,6 +159,14 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
     public ObservableCollection<McpHubCallRow> HubCalls { get; } = [];
 
     public ICommand ToggleServerCommand { get; }
+
+    /// <summary>Opens Settings › AI &amp; Models › MCP (start with the app, write tools, confirmations, port).</summary>
+    public ICommand OpenMcpSettingsCommand { get; }
+
+    /// <summary>The MCP settings as one read-only line ("Starts with Maswadda: off · Write tools: allowed, asks first").</summary>
+    public string SettingsSummary =>
+        $"Starts with Maswadda: {(StartWithApp ? "on" : "off")} · Write tools: "
+        + (!AllowWriteTools ? "off (read-only)" : ConfirmWriteTools ? "allowed, asks before each change" : "allowed without asking");
     public ICommand CopyClaudeCodeConfigCommand { get; }
     public ICommand CopyStdioConfigCommand { get; }
     public ICommand RegenerateTokenCommand { get; }
@@ -920,6 +933,7 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(StartWithApp));
         OnPropertyChanged(nameof(AllowWriteTools));
         OnPropertyChanged(nameof(ConfirmWriteTools));
+        OnPropertyChanged(nameof(SettingsSummary));
         OnPropertyChanged(nameof(HasExternalServers));
         NotifyCommands(CopyClaudeCodeConfigCommand, CopyStdioConfigCommand, ProbeAllCommand);
     }

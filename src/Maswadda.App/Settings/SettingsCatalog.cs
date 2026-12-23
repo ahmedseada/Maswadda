@@ -72,6 +72,11 @@ public static class SettingsCatalog
     public static IReadOnlyList<(string Action, string Keys, string Section)> Shortcuts { get; } =
         Actions.ShortcutCatalog.All.Select(s => (s.Label, s.Keys, s.Section)).ToList();
 
+    // WAVE2-MERGE: (B1 one-place pass) D2-UI's GIF picker (branch worktree-agent-ad7c03ab83b51c620) still has its own GIPHY
+    // API-key box and rating/language controls, which repeat the Settings › Integrations rows. Keep the Settings rows. In
+    // the picker: remove the key box and the rating/language controls; show the current rating and language as a read-only
+    // hint with an "Integrations settings…" link (SettingsViewModel.OpenAt(<the GIPHY key setting's key>)); when no key is
+    // set, show a "Set up GIPHY in Settings" call to action (same OpenAt) instead of the search box.
     public static IReadOnlyList<SettingDescriptor> All { get; } = Build();
 
     public static SettingDescriptor? Find(string key) =>

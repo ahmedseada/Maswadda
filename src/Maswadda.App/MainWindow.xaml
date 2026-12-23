@@ -1325,25 +1325,6 @@
                                                         </StackPanel>
 
                                                         <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,6,0,8"/>
-                                                        <TextBlock Text="AI PERSONA" Style="{StaticResource SectionHeaderStyle}" Margin="0"
-                                                                   Visibility="{Binding Persona, Converter={StaticResource NullToVisibility}}"/>
-                                                        <DockPanel Margin="0,4,0,8" Visibility="{Binding Persona, Converter={StaticResource NullToVisibility}}">
-                                                            <Button DockPanel.Dock="Right"
-                                                                    Content="AI persona…"
-                                                                    Command="{Binding Persona.OpenEditorCommand}"
-                                                                    Style="{StaticResource CustomToolButtonStyle}"
-                                                                    FontSize="11.5"
-                                                                    Padding="8,4"
-                                                                    AutomationProperties.Name="AI persona"
-                                                                    ToolTip="{Binding Persona.ChipToolTip}"/>
-                                                            <TextBlock Text="{Binding Persona.ChipLabel}"
-                                                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                                                       FontSize="11.5"
-                                                                       TextTrimming="CharacterEllipsis"
-                                                                       VerticalAlignment="Center"/>
-                                                        </DockPanel>
-                                                        <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,8"
-                                                                Visibility="{Binding Persona, Converter={StaticResource NullToVisibility}}"/>
                                                         <TextBlock Text="SNAP GRID" Style="{StaticResource SectionHeaderStyle}" Margin="0"/>
                                                         <ItemsControl ItemsSource="{Binding PadOptions.Rows}" Focusable="False"/>
                                                         <DockPanel Margin="0,8,0,0">

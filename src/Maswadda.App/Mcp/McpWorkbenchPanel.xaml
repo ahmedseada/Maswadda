@@ -73,18 +73,21 @@
                             Padding="8,4"
                             Margin="0,0,6,4"/>
                 </WrapPanel>
-                <CheckBox Content="Start the server when Maswadda starts"
-                          IsChecked="{Binding StartWithApp, Mode=TwoWay}"
-                          ToolTip="Off by default. The server only listens on this computer."
-                          Style="{StaticResource McpCheck}"/>
-                <CheckBox Content="Allow write tools (create/move cards, connect, run repo commands)"
-                          IsChecked="{Binding AllowWriteTools, Mode=TwoWay}"
-                          ToolTip="When off, MCP clients can only read boards"
-                          Style="{StaticResource McpCheck}"/>
-                <CheckBox Content="Ask me before each change an MCP client makes"
-                          IsChecked="{Binding ConfirmWriteTools, Mode=TwoWay}"
-                          ToolTip="Shows a confirmation in Maswadda for every write tool call"
-                          Style="{StaticResource McpCheck}"/>
+                <!-- The switches themselves are Settings › AI & Models › MCP rows (one place); this shows them and links there. -->
+                <DockPanel LastChildFill="True" Margin="0,4,0,0">
+                    <Button DockPanel.Dock="Right"
+                            Content="MCP settings…"
+                            Command="{Binding OpenMcpSettingsCommand}"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            ToolTip="Start with Maswadda, write tools, confirmations and the port are in Settings › AI &amp; Models › MCP"
+                            AutomationProperties.Name="MCP settings"
+                            Padding="8,4"
+                            Margin="6,0,0,0"/>
+                    <TextBlock Text="{Binding SettingsSummary}"
+                               Style="{StaticResource McpHint}"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center"/>
+                </DockPanel>
                 <Expander Header="Served tools" Margin="0,8,0,0" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5">
                     <ItemsControl ItemsSource="{Binding ServedTools}" Margin="0,4,0,0">
                         <ItemsControl.ItemTemplate>
