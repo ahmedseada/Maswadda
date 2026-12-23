@@ -1,0 +1,413 @@
+using System.Windows.Input;
+using Maswadda.Application.CardGraph;
+using Maswadda.Application.Ports;
+using Maswadda.Domain.Entities;
+
+namespace Maswadda.App.ViewModels;
+
+/// <summary>
+/// The board's side of the ONE undo system (<see cref="ICanvasChangeHistory"/>, one stack per pad): every card
+/// operation of the board (create, delete, move, resize, style, fold, task, frameless, reactions, rename, text edits,
+/// links, duplicates, moves to another pad and conversions) is written through the shared <see cref="ICardGraphRewriter"/>
+/// or recorded as a <see cref="CanvasChangeSet"/>, and Ctrl+Z / Ctrl+Y mirror the reverted state into the view.
+/// </summary>
+public sealed partial class BoardViewModel
+{
+    /// <summary>True inside an operation the board started: it updates its own view, so history events are ignored.</summary>
+    private static readonly AsyncLocal<bool> s_boardOperation = new();
+
+    /// <summary>True inside <see cref="RunAsOneStepAsync{T}"/>: inner steps are not recorded; the whole run becomes one step.</summary>
+    private static readonly AsyncLocal<bool> s_oneStep = new();
+
+    private ICardGraphRewriter? _cardGraph;
+    private ICanvasChangeHistory? _history;
+    private INotifyCanExecute? _undoCommand;
+    private INotifyCanExecute? _redoCommand;
+
+    /// <summary>Ctrl+Z: reverts the last change on this pad (card operations, conversions, merges, Ask Maswadda runs).</summary>
+    public ICommand UndoCommand => _undoCommand ??= new AsyncRelayCommand(UndoAsync, () => CanUndo, ex => ReportFault("Undo", ex));
+
+    /// <summary>Ctrl+Y / Ctrl+Shift+Z: re-applies the last undone change on this pad.</summary>
+    public ICommand RedoCommand => _redoCommand ??= new AsyncRelayCommand(RedoAsync, () => CanRedo, ex => ReportFault("Redo", ex));
+
+    public bool CanUndo => _history?.CanUndo ?? false;
+
+    public bool CanRedo => _history?.CanRedo ?? false;
+
+    /// <summary>The shared card-graph writer (null in tests that build the board without it).</summary>
+    public ICardGraphRewriter? CardGraph => _cardGraph;
+
+    /// <summary>The per-pad undo history (null in tests that build the board without it).</summary>
+    public ICanvasChangeHistory? History => _history;
+
+    public string UndoToolTip => _history?.UndoDescription is { } d ? $"Undo: {d} (Ctrl+Z)" : "Nothing to undo on this pad";
+
+    public string RedoToolTip => _history?.RedoDescription is { } d
+        ? _history.RedoBlockedReason ?? $"Redo: {d} (Ctrl+Y)"
+        : "Nothing to redo on this pad";
+
+    /// <summary>Connects the shared card-graph writer and history (constructor and DI).</summary>
+    public void AttachHistory(ICardGraphRewriter? cardGraph, ICanvasChangeHistory? history)
+    {
+        if (_history is not null)
+        {
+            _history.Changed -= OnHistoryChanged;
+        }
+
+        _cardGraph = cardGraph;
+        _history = history;
+        if (_history is not null)
+        {
+            _history.Changed += OnHistoryChanged;
+            _history.ActivePadId = ActiveBoard?.Id;
+        }
+
+        NotifyHistoryState();
+    }
+
+    /// <summary>Undoes the last step of this pad and mirrors it into the view.</summary>
+    public async Task<bool> UndoAsync()
+    {
+        if (_history is null || ActiveBoard is null)
+        {
+            return false;
+        }
+
+        await CommitAllEditsAsync();
+        CanvasChangeSet? change = await RunAsBoardOperationAsync(() => _history.UndoAsync());
+        if (change is null)
+        {
+            _notifications.Publish("Nothing to undo", "There is no change on this pad to undo.", ToastSeverity.Info, NotificationCategory.Feature);
+            return false;
+        }
+
+        ApplyChangeToView(change.Inverse());
+        NotifyHistoryState();
+        _notifications.Publish("Undone", change.Description, ToastSeverity.Info, NotificationCategory.Feature);
+        return true;
+    }
+
+    /// <summary>Re-applies the last undone step of this pad and mirrors it into the view.</summary>
+    public async Task<bool> RedoAsync()
+    {
+        if (_history is null || ActiveBoard is null)
+        {
+            return false;
+        }
+
+        if (_history.RedoBlockedReason is { } blocked)
+        {
+            _notifications.Publish("Can't redo", blocked, ToastSeverity.Info, NotificationCategory.Feature);
+            return false;
+        }
+
+        await CommitAllEditsAsync();
+        CanvasChangeSet? change = await RunAsBoardOperationAsync(() => _history.RedoAsync());
+        if (change is null)
+        {
+            _notifications.Publish("Nothing to redo", "There is no undone change on this pad.", ToastSeverity.Info, NotificationCategory.Feature);
+            return false;
+        }
+
+        ApplyChangeToView(change);
+        NotifyHistoryState();
+        _notifications.Publish("Redone", change.Description, ToastSeverity.Info, NotificationCategory.Feature);
+        return true;
+    }
+
+    /// <summary>
+    /// Saves cards the board mutated in memory as ONE undo step (the rewriter snapshots their stored state first).
+    /// Falls back to a plain save when the history is not wired (tests).
+    /// </summary>
+    internal async Task SaveCardsAsync(string description, IReadOnlyList<CanvasItem> models)
+    {
+        if (models.Count == 0)
+        {
+            return;
+        }
+
+        if (_cardGraph is null || s_oneStep.Value)
+        {
+            await _selectionService.SaveMovedItemsAsync(models);
+            return;
+        }
+
+        await RunAsBoardOperationAsync(() => _cardGraph.ApplyAsync(CardGraphEdit.Of(description, models)));
+        NotifyHistoryState();
+    }
+
+    /// <summary>Writes an edit through the shared rewriter as one undo step and, when asked, mirrors it into the view.</summary>
+    internal async Task<CardGraphResult?> CommitGraphEditAsync(CardGraphEdit edit, bool syncView)
+    {
+        ArgumentNullException.ThrowIfNull(edit);
+        if (_cardGraph is null)
+        {
+            return null;
+        }
+
+        CardGraphResult result = await RunAsBoardOperationAsync(() => _cardGraph.ApplyAsync(edit));
+        if (syncView)
+        {
+            ApplyChangeToView(result.Change);
+        }
+
+        NotifyHistoryState();
+        return result;
+    }
+
+    /// <summary>Records cards (and lines) that were just created and saved, so Undo removes them and Redo restores them.</summary>
+    internal CanvasChangeSet? RecordCreated(string description, IEnumerable<CanvasItem> created, IEnumerable<CanvasConnection>? lines = null)
+    {
+        if (_history is null || s_oneStep.Value)
+        {
+            return null;
+        }
+
+        var change = new CanvasChangeSet(
+            description,
+            [],
+            created.Select(CanvasItemCopy.Clone).ToList(),
+            [],
+            (lines ?? []).Select(CanvasItemCopy.Clone).ToList());
+        RecordAsBoardOperation(change);
+        return change;
+    }
+
+    /// <summary>Records an in-place change that was already saved (before/after value copies of the same cards).</summary>
+    internal void RecordUpdated(string description, IReadOnlyList<CanvasItem> before, IReadOnlyList<CanvasItem> after)
+    {
+        if (_history is null || s_oneStep.Value)
+        {
+            return;
+        }
+
+        RecordAsBoardOperation(CanvasChangeSet.Between(description, before, after, [], []));
+    }
+
+    /// <summary>Records a change computed by the caller (Ask Maswadda runs) without writing it.</summary>
+    internal void RecordAsBoardOperation(CanvasChangeSet change)
+    {
+        if (_history is null || change.IsEmpty)
+        {
+            return;
+        }
+
+        bool previous = s_boardOperation.Value;
+        s_boardOperation.Value = true;
+        try
+        {
+            _history.ActivePadId = ActiveBoard?.Id ?? _history.ActivePadId;
+            _history.Record(change);
+        }
+        finally
+        {
+            s_boardOperation.Value = previous;
+        }
+
+        NotifyHistoryState();
+    }
+
+    /// <summary>
+    /// Runs a multi-part operation (an Ask Maswadda run, an AI action that adds cards and lines) as ONE undo step: the
+    /// open pad is snapshotted before and after, inner steps are not recorded, and the difference is recorded once.
+    /// </summary>
+    public async Task<T> RunAsOneStepAsync<T>(string description, Func<Task<T>> work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        if (_history is null || ActiveBoard is null || s_oneStep.Value)
+        {
+            return await work();
+        }
+
+        (IReadOnlyList<CanvasItem> itemsBefore, IReadOnlyList<CanvasConnection> linesBefore) = CaptureGraphSnapshot();
+        T result;
+        s_oneStep.Value = true;
+        try
+        {
+            result = await work();
+        }
+        finally
+        {
+            s_oneStep.Value = false;
+        }
+
+        (IReadOnlyList<CanvasItem> itemsAfter, IReadOnlyList<CanvasConnection> linesAfter) = CaptureGraphSnapshot();
+        RecordAsBoardOperation(CanvasChangeSet.Between(description, itemsBefore, itemsAfter, linesBefore, linesAfter));
+        return result;
+    }
+
+    /// <summary>Value copies of every card and line on the open pad (before/after snapshots of multi-step operations).</summary>
+    public (IReadOnlyList<CanvasItem> Items, IReadOnlyList<CanvasConnection> Lines) CaptureGraphSnapshot() =>
+        (Items.Select(i => CanvasItemCopy.Clone(i.Model)).ToList(), Connections.Select(c => CanvasItemCopy.Clone(c.Model)).ToList());
+
+    /// <summary>
+    /// Mirrors an applied change into the view models of the open pad: cards that appear are added, cards that change
+    /// are refreshed (or rebuilt when their type changed), cards that leave the pad are removed, and lines follow.
+    /// </summary>
+    public void ApplyChangeToView(CanvasChangeSet applied)
+    {
+        ArgumentNullException.ThrowIfNull(applied);
+        Guid? boardId = ActiveBoard?.Id;
+        if (boardId is null)
+        {
+            return;
+        }
+
+        Dictionary<Guid, CanvasItem> after = applied.ItemsAfter.Where(i => i.BoardId == boardId).ToDictionary(i => i.Id);
+        var removedIds = applied.ItemsBefore
+            .Where(i => i.BoardId == boardId && !after.ContainsKey(i.Id))
+            .Select(i => i.Id)
+            .ToHashSet();
+        var rebuiltIds = new HashSet<Guid>();
+        var touched = new List<CanvasItemViewModel>();
+
+        foreach (CanvasItemViewModel vm in Items.Where(i => removedIds.Contains(i.Id)).ToList())
+        {
+            RemoveItemViewModel(vm);
+        }
+
+        foreach (CanvasItem state in after.Values)
+        {
+            CanvasItemViewModel? existing = Items.FirstOrDefault(i => i.Id == state.Id);
+            if (existing is not null && existing.ItemType == state.ItemType)
+            {
+                existing.IsEditing = false;
+                existing.RefreshFromModel(CanvasItemCopy.Clone(state));
+                touched.Add(existing);
+                continue;
+            }
+
+            if (existing is not null)
+            {
+                rebuiltIds.Add(existing.Id);
+                RemoveItemViewModel(existing);
+            }
+
+            touched.Add(AddItemViewModel(CanvasItemCopy.Clone(state)));
+        }
+
+        // Lines: drop the ones that disappear and the ones whose card view model was rebuilt, then add what belongs.
+        var linesAfter = applied.ConnectionsAfter.Where(c => c.BoardId == boardId).ToDictionary(c => c.Id);
+        var linesGone = applied.ConnectionsBefore.Where(c => !linesAfter.ContainsKey(c.Id)).Select(c => c.Id).ToHashSet();
+        var rebuildLines = new List<CanvasConnection>();
+        for (int i = Connections.Count - 1; i >= 0; i--)
+        {
+            ConnectionViewModel line = Connections[i];
+            bool endpointGone = removedIds.Contains(line.Source.Id) || removedIds.Contains(line.Target.Id);
+            bool endpointRebuilt = rebuiltIds.Contains(line.Source.Id) || rebuiltIds.Contains(line.Target.Id);
+            if (!linesGone.Contains(line.Id) && !endpointGone && !endpointRebuilt)
+            {
+                continue;
+            }
+
+            if (endpointRebuilt && !linesGone.Contains(line.Id) && !endpointGone)
+            {
+                rebuildLines.Add(line.Model);
+            }
+
+            if (ReferenceEquals(SelectedConnection, line))
+            {
+                SelectedConnection = null;
+            }
+
+            line.Dispose();
+            Connections.RemoveAt(i);
+        }
+
+        var lookup = Items.ToDictionary(i => i.Id);
+        var present = Connections.Select(c => c.Id).ToHashSet();
+        foreach (CanvasConnection line in rebuildLines.Concat(linesAfter.Values))
+        {
+            if (present.Add(line.Id) &&
+                lookup.TryGetValue(line.SourceItemId, out CanvasItemViewModel? source) &&
+                lookup.TryGetValue(line.TargetItemId, out CanvasItemViewModel? target))
+            {
+                Connections.Add(new ConnectionViewModel(CanvasItemCopy.Clone(line), source, target));
+            }
+        }
+
+        // Show the user what changed: the touched cards become the selection.
+        ClearSelection();
+        CanvasItemViewModel? last = null;
+        foreach (CanvasItemViewModel vm in touched.Where(Items.Contains))
+        {
+            vm.IsSelected = true;
+            last = vm;
+        }
+
+        PrimarySelectedItem = last;
+        OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(IsEmptyBoard));
+        NotifyTaskStatsChanged();
+        ((AsyncRelayCommand)DeleteSelectedCommand).NotifyCanExecuteChanged();
+        RefreshSelectionTokenBudget();
+    }
+
+    private void RemoveItemViewModel(CanvasItemViewModel vm)
+    {
+        if (_preview.CurrentItem is not null && _preview.CurrentItem.Id == vm.Id)
+        {
+            _preview.Close();
+        }
+
+        if (PendingConnectionSource is not null && PendingConnectionSource.Id == vm.Id)
+        {
+            CancelConnectMode();
+        }
+
+        if (ReferenceEquals(PrimarySelectedItem, vm))
+        {
+            PrimarySelectedItem = null;
+        }
+
+        vm.IsSelected = false;
+        Items.Remove(vm);
+        vm.Dispose();
+    }
+
+    private static async Task<T> RunAsBoardOperationAsync<T>(Func<Task<T>> operation)
+    {
+        bool previous = s_boardOperation.Value;
+        s_boardOperation.Value = true;
+        try
+        {
+            return await operation();
+        }
+        finally
+        {
+            s_boardOperation.Value = previous;
+        }
+    }
+
+    /// <summary>
+    /// Changes written by others (organiser layouts, near-duplicate merges, auto-file moves) arrive here: the board
+    /// mirrors them into the open pad. Its own operations update the view themselves and are skipped.
+    /// </summary>
+    private void OnHistoryChanged(CanvasChangeEvent evt)
+    {
+        if (s_boardOperation.Value)
+        {
+            return;
+        }
+
+        _ = _deliveryBus.RunOnUiAsync(() =>
+        {
+            if (ActiveBoard is { } board && evt.Change.AffectedBoardIds.Contains(board.Id))
+            {
+                ApplyChangeToView(evt.Kind == CanvasChangeKind.Undone ? evt.Change.Inverse() : evt.Change);
+            }
+
+            NotifyHistoryState();
+        });
+    }
+
+    private void NotifyHistoryState()
+    {
+        OnPropertyChanged(nameof(CanUndo));
+        OnPropertyChanged(nameof(CanRedo));
+        OnPropertyChanged(nameof(UndoToolTip));
+        OnPropertyChanged(nameof(RedoToolTip));
+        _undoCommand?.NotifyCanExecuteChanged();
+        _redoCommand?.NotifyCanExecuteChanged();
+    }
+}

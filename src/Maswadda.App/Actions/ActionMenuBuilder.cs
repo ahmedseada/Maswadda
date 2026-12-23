@@ -47,16 +47,23 @@ public static class ActionMenuBuilder
         ArgumentNullException.ThrowIfNull(action);
         var item = new MenuItem
         {
-            Header = action.Label,
+            Header = action.Label.Replace("_", "__", StringComparison.Ordinal), // pad and card names may contain "_"
             IsEnabled = action.IsEnabled,
             InputGestureText = action.Shortcut ?? string.Empty,
             ToolTip = action.ToolTip,
             Tag = action.Id
         };
 
+        if (!action.IsEnabled && action.ToolTip is not null)
+        {
+            ToolTipService.SetShowOnDisabled(item, true); // a greyed-out entry says why
+        }
+
         if (action.IsChecked.HasValue)
         {
-            item.IsCheckable = false;
+            // Sticky options toggle in place and leave their submenu open; other checks just show the state.
+            item.IsCheckable = action.KeepsMenuOpen;
+            item.StaysOpenOnClick = action.KeepsMenuOpen;
             item.IsChecked = action.IsChecked.Value;
         }
 
@@ -72,7 +79,35 @@ public static class ActionMenuBuilder
             item.Icon = path;
         }
 
-        if (action.HasChildren)
+        if (action.LazyChildren is { } lazy)
+        {
+            // Built when the submenu opens (live previews are costly), rebuilt on every opening.
+            item.Items.Add(new MenuItem { Header = "…", IsEnabled = false });
+            item.SubmenuOpened += (_, e) =>
+            {
+                if (!ReferenceEquals(e.OriginalSource, item))
+                {
+                    return;
+                }
+
+                item.Items.Clear();
+                IReadOnlyList<ActionDescriptor> children;
+                try
+                {
+                    children = lazy();
+                }
+                catch (Exception ex)
+                {
+                    children = [new ActionDescriptor($"{action.Id}.error", "Not available") { IsEnabled = false, ToolTip = ex.Message }];
+                }
+
+                foreach (object child in BuildItems(children.Count > 0 ? children : [new ActionDescriptor($"{action.Id}.empty", "Nothing to offer") { IsEnabled = false }], resourceScope))
+                {
+                    item.Items.Add(child);
+                }
+            };
+        }
+        else if (action.HasChildren)
         {
             foreach (object child in BuildItems(action.Children, resourceScope))
             {

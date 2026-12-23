@@ -107,7 +107,31 @@ public sealed record ActionDescriptor
     /// <summary>Sub-actions (a submenu, or a "▾" dropdown in the popover).</summary>
     public IReadOnlyList<ActionDescriptor> Children { get; init; } = [];
 
-    public bool HasChildren => Children.Count > 0;
+    /// <summary>
+    /// Sub-actions built only when the submenu opens (costly lists such as "Convert to ▸" with live previews).
+    /// Takes precedence over <see cref="Children"/>.
+    /// </summary>
+    public Func<IReadOnlyList<ActionDescriptor>>? LazyChildren { get; init; }
+
+    public bool HasChildren => Children.Count > 0 || LazyChildren is not null;
+
+    /// <summary>Compact label for the popover and toolbars ("B", "✓ Task", "✦ Idrak"); menus use <see cref="Label"/>.</summary>
+    public string? ShortLabel { get; init; }
+
+    /// <summary>How the popover/toolbar renders the action (menus ignore it).</summary>
+    public ActionPresentation Presentation { get; init; } = ActionPresentation.Auto;
+
+    /// <summary>The current value a value-presenting action shows (the colour hex of a colour picker).</summary>
+    public object? Value { get; init; }
+
+    /// <summary>A checkable option that keeps its menu open when toggled (sticky choices under a submenu).</summary>
+    public bool KeepsMenuOpen { get; init; }
+
+    /// <summary>The label hosts with little room show.</summary>
+    public string DisplayLabel => ShortLabel ?? Label;
+
+    /// <summary>The sub-actions, building lazy ones now.</summary>
+    public IReadOnlyList<ActionDescriptor> ResolveChildren() => LazyChildren?.Invoke() ?? Children;
 
     public bool IsCheckable => IsChecked.HasValue;
 
@@ -124,14 +148,36 @@ public sealed record ActionDescriptor
     }
 }
 
+/// <summary>How a popover or toolbar draws an action.</summary>
+public enum ActionPresentation
+{
+    /// <summary>A text button (<see cref="ActionDescriptor.DisplayLabel"/>); a "▾" dropdown when it has children; highlighted when checked.</summary>
+    Auto = 0,
+
+    /// <summary>An icon-only button (<see cref="ActionDescriptor.IconKey"/>) with the label as tooltip.</summary>
+    Icon = 1,
+
+    /// <summary>A colour swatch that opens the colour picker; <see cref="ActionDescriptor.Value"/> is the current hex.</summary>
+    ColorPicker = 2
+}
+
 /// <summary>Well-known action groups, in display order.</summary>
 public static class ActionGroups
 {
     public const string Open = "Open";
+
+    /// <summary>Copy ▸, Duplicate, Move to pad ▸.</summary>
+    public const string Edit = "Edit";
+
+    /// <summary>Convert to ▸, Split into cards ▸, Combine into ▸.</summary>
+    public const string Convert = "Convert";
     public const string Card = "Card";
     public const string Element = "Element";
     public const string Format = "Format";
     public const string Arrange = "Arrange";
+
+    /// <summary>Organize by meaning: auto-file, near-duplicates (works without AI, better with it).</summary>
+    public const string Organize = "Organize";
     public const string Ai = "AI";
     public const string Danger = "Danger";
 
@@ -142,8 +188,11 @@ public static class ActionGroups
         Card => 1,
         Element => 2,
         Format => 3,
-        Arrange => 4,
-        Ai => 5,
+        Edit => 4,
+        Convert => 5,
+        Arrange => 6,
+        Organize => 7,
+        Ai => 8,
         Danger => 99,
         _ => 50
     };

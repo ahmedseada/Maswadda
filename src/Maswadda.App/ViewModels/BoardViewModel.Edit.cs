@@ -1,0 +1,374 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Windows.Input;
+using Maswadda.App.Actions;
+using Maswadda.App.Conversion;
+using Maswadda.Application.CardGraph;
+using Maswadda.Application.Ports;
+using Maswadda.Domain.Enums;
+
+namespace Maswadda.App.ViewModels;
+
+/// <summary>A pad offered by "Move to pad ▸".</summary>
+public sealed record PadChoice(Guid Id, string Title);
+
+/// <summary>One slot of the floating card popover: an action, or a separator between action groups.</summary>
+public sealed record PopoverSlot(ActionDescriptor? Action)
+{
+    public static PopoverSlot Separator { get; } = new((ActionDescriptor?)null);
+
+    public bool IsSeparator => Action is null;
+}
+
+/// <summary>
+/// The board's shell card actions: Copy ▸ (plain, with format, and the Arabic-safe variants), Duplicate, Move to pad ▸,
+/// the conversion entries and organise actions, plus the floating popover's action list (built from the selected
+/// card's descriptors, <see cref="ActionPlacement.Popover"/>).
+/// </summary>
+public sealed partial class BoardViewModel
+{
+    private const double DuplicateOffset = 24.0;
+
+    private IClipboardPort? _clipboard;
+    private IBidiTextPort? _bidi;
+    private CanvasItemViewModel? _observedPrimary;
+    private bool _popoverRefreshQueued;
+
+    /// <summary>Copy ▸ Plain text (Ctrl+C on a selected card): each selected card's plain text, in reading order.</summary>
+    public ICommand CopyPlainCommand { get; private set; } = null!;
+
+    /// <summary>Copy ▸ With format (Ctrl+Shift+C): Markdown (headings, fenced code, real list items, tables).</summary>
+    public ICommand CopyFormattedCommand { get; private set; } = null!;
+
+    /// <summary>Copy ▸ Bidi-safe text: Unicode direction marks so mixed Arabic/English shows right in other apps.</summary>
+    public ICommand CopyBidiSafeCommand { get; private set; } = null!;
+
+    /// <summary>Copy ▸ Pre-shaped Arabic: joined letter forms in visual order, for apps that cannot shape Arabic.</summary>
+    public ICommand CopyPreShapedCommand { get; private set; } = null!;
+
+    /// <summary>Duplicate (Ctrl+D): copies of the selected cards (and the lines between them), offset a little.</summary>
+    public ICommand DuplicateSelectedCommand { get; private set; } = null!;
+
+    /// <summary>Move to pad ▸ (parameter: the target pad id): moves the selected cards to another pad.</summary>
+    public ICommand MoveSelectedToPadCommand { get; private set; } = null!;
+
+    /// <summary>B2's "Set as pad background" for Image cards; registered by <see cref="PadOptionsViewModel"/>.</summary>
+    public ICommand? SetCardImageAsBackgroundCommand { get; set; }
+
+    /// <summary>The pads "Move to pad ▸" offers (set by the main view model; the open pad is left out).</summary>
+    public Func<IReadOnlyList<PadChoice>>? PadDirectory { get; set; }
+
+    /// <summary>Card actions of features outside the board (K1's auto-file and near-duplicates), set by the main view model.</summary>
+    public Func<CanvasItemViewModel, IEnumerable<ActionDescriptor>>? ShellCardActions { get; set; }
+
+    /// <summary>The floating popover's controls for the selected card (see <see cref="CardActionLayout"/>).</summary>
+    public ObservableCollection<PopoverSlot> PopoverActions { get; } = [];
+
+    /// <summary>Connects the clipboard and the Arabic text port used by Copy ▸ (constructor and tests).</summary>
+    public void AttachClipboard(IClipboardPort? clipboard, IBidiTextPort? bidi)
+    {
+        _clipboard = clipboard;
+        _bidi = bidi;
+    }
+
+    private void InitializeEditCommands()
+    {
+        CopyPlainCommand = new RelayCommand(() => CopySelected(CardCopyFormat.Plain), () => HasSelection, ex => ReportFault("Copy", ex));
+        CopyFormattedCommand = new RelayCommand(() => CopySelected(CardCopyFormat.Markdown), () => HasSelection, ex => ReportFault("Copy with Format", ex));
+        CopyBidiSafeCommand = new RelayCommand(() => CopySelected(CardCopyFormat.BidiSafe), () => HasSelection, ex => ReportFault("Copy Bidi-safe", ex));
+        CopyPreShapedCommand = new RelayCommand(() => CopySelected(CardCopyFormat.PreShaped), () => HasSelection, ex => ReportFault("Copy Pre-shaped Arabic", ex));
+        DuplicateSelectedCommand = new AsyncRelayCommand(DuplicateSelectedAsync, () => HasSelection, ex => ReportFault("Duplicate", ex));
+        MoveSelectedToPadCommand = new AsyncRelayCommand<object>(p => MoveSelectedToPadAsync(p), _ => HasSelection, ex => ReportFault("Move to Pad", ex));
+        PropertyChanged += OnBoardPropertyChangedForPopover;
+    }
+
+    // ---------------------------------------------------------------- copy
+
+    /// <summary>The text Copy ▸ puts on the clipboard for the selected cards (reading order, blank line between cards).</summary>
+    public string BuildCopyText(CardCopyFormat format)
+    {
+        List<CanvasItemViewModel> cards = GetSelectedItems().OrderBy(i => i.Y).ThenBy(i => i.X).ToList();
+        string joined = string.Join(
+            "\n\n",
+            cards.Select(c => format == CardCopyFormat.Markdown ? c.ToMarkdown().TrimEnd() : c.ToPlainText().TrimEnd())
+                .Where(t => t.Length > 0));
+        return format switch
+        {
+            CardCopyFormat.BidiSafe when _bidi is not null => _bidi.ToBidiSafe(joined),
+            CardCopyFormat.PreShaped when _bidi is not null => _bidi.ToPreShaped(joined),
+            _ => joined
+        };
+    }
+
+    /// <summary>True when the selected cards contain Arabic or Hebrew letters (the Arabic-safe copies are offered then).</summary>
+    public bool SelectionHasRightToLeftText(CanvasItemViewModel? card = null)
+    {
+        if (_bidi is null)
+        {
+            return false;
+        }
+
+        IEnumerable<CanvasItemViewModel> cards = card is not null && !card.IsSelected ? [card] : GetSelectedItems();
+        return cards.Any(c => _bidi.ContainsRightToLeft(c.ToPlainText()) || _bidi.ContainsRightToLeft(c.Title));
+    }
+
+    private void CopySelected(CardCopyFormat format)
+    {
+        string text = BuildCopyText(format);
+        if (string.IsNullOrEmpty(text))
+        {
+            _notifications.Publish("Nothing to copy", "The selected cards have no text.", ToastSeverity.Info);
+            return;
+        }
+
+        if (_clipboard is null)
+        {
+            return;
+        }
+
+        _clipboard.SetText(text);
+        string what = format switch
+        {
+            CardCopyFormat.Markdown => "with format (Markdown)",
+            CardCopyFormat.BidiSafe => "as bidi-safe text",
+            CardCopyFormat.PreShaped => "as pre-shaped Arabic",
+            _ => "as plain text"
+        };
+        _notifications.Publish("Copied", $"Copied {GetSelectedItems().Count} card(s) {what}.", ToastSeverity.Success);
+    }
+
+    // ---------------------------------------------------------------- duplicate and move
+
+    private async Task DuplicateSelectedAsync()
+    {
+        IReadOnlyList<CanvasItemViewModel> selected = GetSelectedItems();
+        if (selected.Count == 0 || ActiveBoard is null)
+        {
+            return;
+        }
+
+        if (_cardGraph is null)
+        {
+            _notifications.Publish("Can't duplicate", "The card-graph service is not available.", ToastSeverity.Warning);
+            return;
+        }
+
+        await CommitAllEditsAsync();
+        string label = selected.Count == 1 ? $"Duplicate “{selected[0].Title}”" : $"Duplicate {selected.Count} cards";
+        try
+        {
+            CardGraphResult result = await RunAsBoardOperationAsync(() => _cardGraph.TransferAsync(new CardTransferRequest(
+                selected.Select(s => s.Id).ToList(),
+                ActiveBoard.Id,
+                Copy: true,
+                TargetTopLeft: (selected.Min(s => s.X) + DuplicateOffset, selected.Min(s => s.Y) + DuplicateOffset),
+                Description: label)));
+            ApplyChangeToView(result.Change);
+            SelectByIds(result.CreatedItemIds);
+            NotifyHistoryState();
+        }
+        catch (CardGraphException ex)
+        {
+            _notifications.Publish("Can't duplicate", ex.Message, ToastSeverity.Info);
+        }
+    }
+
+    private async Task MoveSelectedToPadAsync(object? parameter)
+    {
+        Guid? target = parameter switch
+        {
+            Guid id => id,
+            PadChoice choice => choice.Id,
+            string text when Guid.TryParse(text, out Guid parsed) => parsed,
+            _ => null
+        };
+        IReadOnlyList<CanvasItemViewModel> selected = GetSelectedItems();
+        if (target is null || selected.Count == 0 || ActiveBoard is null || target == ActiveBoard.Id || _cardGraph is null)
+        {
+            return;
+        }
+
+        await CommitAllEditsAsync();
+        string padTitle = PadDirectory?.Invoke().FirstOrDefault(p => p.Id == target)?.Title ?? "another pad";
+        string label = selected.Count == 1 ? $"Move “{selected[0].Title}” to {padTitle}" : $"Move {selected.Count} cards to {padTitle}";
+        try
+        {
+            CardGraphResult result = await RunAsBoardOperationAsync(() => _cardGraph.TransferAsync(new CardTransferRequest(
+                selected.Select(s => s.Id).ToList(), target.Value, Copy: false, Description: label)));
+            ApplyChangeToView(result.Change);
+            NotifyHistoryState();
+            string notes = result.Notes.Count == 0 ? string.Empty : " " + string.Join(" ", result.Notes);
+            _notifications.Publish("Moved", $"{label}.{notes} Ctrl+Z on this pad brings them back.", ToastSeverity.Success, NotificationCategory.Feature);
+        }
+        catch (CardGraphException ex)
+        {
+            _notifications.Publish("Can't move", ex.Message, ToastSeverity.Info);
+        }
+    }
+
+    // ---------------------------------------------------------------- shell card actions
+
+    /// <summary>
+    /// Adds the board's common card actions to an element's list (called first by the base element, so an element can
+    /// still replace or remove them): Copy ▸, Duplicate, Move to pad ▸, Convert ▸ / Split / Combine and organise.
+    /// </summary>
+    public void ContributeShellCardActions(ActionList actions, CanvasItemViewModel element)
+    {
+        ArgumentNullException.ThrowIfNull(actions);
+        ArgumentNullException.ThrowIfNull(element);
+        const ActionPlacement MenuAndPalette = ActionPlacement.ContextMenu | ActionPlacement.CommandPalette;
+
+        var copyChoices = new List<ActionDescriptor>
+        {
+            new("edit.copy.plain", "Plain text", CopyPlainCommand) { Shortcut = "Ctrl+C", ToolTip = "The cards' text without formatting" },
+            new("edit.copy.markdown", "With format (Markdown)", CopyFormattedCommand)
+            {
+                Shortcut = "Ctrl+Shift+C",
+                ToolTip = "Headings, fenced code with its language, real list items, [ ] tasks, links and tables as Markdown"
+            }
+        };
+        if (SelectionHasRightToLeftText(element))
+        {
+            copyChoices.Add(new ActionDescriptor("edit.copy.bidi", "Bidi-safe text", CopyBidiSafeCommand)
+            {
+                Group = "Arabic",
+                ToolTip = "Adds direction marks so mixed Arabic and English look the same in apps that guess direction"
+            });
+            copyChoices.Add(new ActionDescriptor("edit.copy.preshaped", "Pre-shaped Arabic", CopyPreShapedCommand)
+            {
+                Group = "Arabic",
+                ToolTip = "Joined letter forms in display order, for apps that cannot join Arabic letters (some terminals)"
+            });
+        }
+
+        actions.Add(new ActionDescriptor("edit.copy", "Copy")
+        {
+            Group = ActionGroups.Edit, Order = 0, Placement = ActionPlacement.ContextMenu, Children = copyChoices,
+            ToolTip = "Copy the selected cards' text"
+        });
+        foreach (ActionDescriptor choice in copyChoices)
+        {
+            // The palette lists each copy format on its own.
+            actions.Add(new ActionDescriptor(choice.Id + ".palette", $"Copy {choice.Label.ToLowerInvariant()}", choice.Command)
+            {
+                Shortcut = choice.Shortcut, ToolTip = choice.ToolTip, Group = ActionGroups.Edit, Order = 1, Placement = ActionPlacement.CommandPalette
+            });
+        }
+
+        actions.Add(new ActionDescriptor("edit.duplicate", "Duplicate", DuplicateSelectedCommand)
+        {
+            Group = ActionGroups.Edit, Order = 10, Placement = MenuAndPalette, Shortcut = "Ctrl+D",
+            ToolTip = "Copies of the selected cards (and the lines between them) next to them"
+        });
+
+        IReadOnlyList<PadChoice> pads = (PadDirectory?.Invoke() ?? []).Where(p => p.Id != ActiveBoard?.Id).ToList();
+        actions.Add(new ActionDescriptor("edit.moveToPad", "Move to Pad")
+        {
+            Group = ActionGroups.Edit,
+            Order = 20,
+            Placement = ActionPlacement.ContextMenu,
+            IsEnabled = pads.Count > 0,
+            ToolTip = pads.Count > 0 ? "Move the selected cards to another pad (lines to cards left behind are removed; Ctrl+Z restores)" : "There is no other pad yet",
+            Children = pads.Select(p => new ActionDescriptor($"edit.moveToPad.{p.Id:N}", p.Title, MoveSelectedToPadCommand, p.Id)).ToList()
+        });
+
+        foreach (ActionDescriptor conversion in ConversionActions.ForCard(this, element))
+        {
+            actions.Add(conversion);
+        }
+
+        foreach (ActionDescriptor shell in ShellCardActions?.Invoke(element) ?? [])
+        {
+            actions.Add(shell);
+        }
+    }
+
+    // ---------------------------------------------------------------- popover
+
+    /// <summary>Rebuilds the popover's controls from the selected card's popover actions (separators between groups).</summary>
+    public void RefreshPopoverActions()
+    {
+        _popoverRefreshQueued = false;
+        PopoverActions.Clear();
+        if (PrimarySelectedItem is not { Host: not null } card)
+        {
+            return;
+        }
+
+        string? previousGroup = null;
+        foreach (ActionDescriptor action in card.GetActions(CreateActionContext(), ActionPlacement.Popover))
+        {
+            if (previousGroup is not null && previousGroup != action.Group)
+            {
+                PopoverActions.Add(PopoverSlot.Separator);
+            }
+
+            previousGroup = action.Group;
+            PopoverActions.Add(new PopoverSlot(action));
+        }
+    }
+
+    private void QueuePopoverRefresh()
+    {
+        if (_popoverRefreshQueued)
+        {
+            return;
+        }
+
+        if (System.Windows.Application.Current?.Dispatcher is { } dispatcher && dispatcher.CheckAccess())
+        {
+            _popoverRefreshQueued = true;
+            dispatcher.BeginInvoke(RefreshPopoverActions, System.Windows.Threading.DispatcherPriority.Background);
+        }
+        else
+        {
+            RefreshPopoverActions();
+        }
+    }
+
+    private void OnBoardPropertyChangedForPopover(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(PrimarySelectedItem))
+        {
+            return;
+        }
+
+        if (_observedPrimary is not null)
+        {
+            _observedPrimary.PropertyChanged -= OnPrimaryCardPropertyChanged;
+        }
+
+        _observedPrimary = PrimarySelectedItem;
+        if (_observedPrimary is not null)
+        {
+            _observedPrimary.PropertyChanged += OnPrimaryCardPropertyChanged;
+        }
+
+        QueuePopoverRefresh();
+    }
+
+    private static readonly HashSet<string> IgnoredCardProperties = new(StringComparer.Ordinal)
+    {
+        nameof(CanvasItemViewModel.X), nameof(CanvasItemViewModel.Y), nameof(CanvasItemViewModel.Width), nameof(CanvasItemViewModel.Height),
+        nameof(CanvasItemViewModel.EffectiveHeight), nameof(CanvasItemViewModel.ZIndex), nameof(CanvasItemViewModel.TextContent),
+        nameof(CanvasItemViewModel.IsSelected), nameof(CanvasItemViewModel.IsEditing), nameof(CanvasItemViewModel.IsRenamingTitle),
+        nameof(CanvasItemViewModel.Title)
+    };
+
+    private void OnPrimaryCardPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is null || !IgnoredCardProperties.Contains(e.PropertyName))
+        {
+            QueuePopoverRefresh();
+        }
+    }
+}
+
+/// <summary>The formats of Copy ▸.</summary>
+public enum CardCopyFormat
+{
+    Plain = 0,
+    Markdown = 1,
+    BidiSafe = 2,
+    PreShaped = 3
+}

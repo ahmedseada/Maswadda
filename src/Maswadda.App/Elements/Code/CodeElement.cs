@@ -219,17 +219,18 @@ public sealed class CodeElementViewModel : CanvasItemViewModel
 
         actions.Add(new ActionDescriptor("code.lineNumbers", "Code Line Numbers")
         {
+            ShortLabel = "Line #",
+            ToolTip = "Line numbers for this card (the default is in Settings › Elements)",
             Group = ActionGroups.Element,
             Order = 0,
+            Placement = ActionPlacement.Popover | ActionPlacement.CommandPalette,
             Children =
             [
-                Child("code.lineNumbers.inherit", "Inherit Pad Setting", b.SetPrimaryCodeLineNumbersOverrideCommand, "Inherit", ShowCodeLineNumbersOverride is null),
+                Child("code.lineNumbers.inherit", "Default (Settings)", b.SetPrimaryCodeLineNumbersOverrideCommand, "Inherit", ShowCodeLineNumbersOverride is null),
                 Child("code.lineNumbers.show", "Always Show", b.SetPrimaryCodeLineNumbersOverrideCommand, "Show", ShowCodeLineNumbersOverride == true),
                 Child("code.lineNumbers.hide", "Always Hide", b.SetPrimaryCodeLineNumbersOverrideCommand, "Hide", ShowCodeLineNumbersOverride == false)
             ]
         });
-        actions.Add("code.lineNumbers.cycle", "Line #", b.SetPrimaryCodeLineNumbersOverrideCommand, ActionGroups.Element, 1, ActionPlacement.Popover,
-            parameter: "cycle", toolTip: "Cycle Line Numbers Override (Inherit / Show / Hide)");
 
         actions.Add("code.verifySyntax", "Verify C# Syntax (Roslyn)", b.VerifyPrimaryCodeSyntaxCommand, ActionGroups.Ai, 0, Everywhere,
             toolTip: "Verify C# syntax & missing usings");

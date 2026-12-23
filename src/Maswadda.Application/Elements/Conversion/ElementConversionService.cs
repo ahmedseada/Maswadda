@@ -1,3 +1,4 @@
+using Maswadda.Application.CardGraph;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
@@ -7,8 +8,9 @@ namespace Maswadda.Application.Elements.Conversion;
 
 /// <summary>
 /// Plans every conversion through <see cref="ElementContent"/>: convert cards in place, combine several cards into one,
-/// split one card into many, and turn selected text into a new card. Plans are undoable <see cref="CardGraphChange"/>s;
-/// nothing is applied here (see <see cref="CardGraphChangeApplier"/>).
+/// split one card into many, and turn selected text into a new card. Plans are <see cref="CardGraphChange"/>s; nothing is
+/// applied here: the board writes a plan through the shared <see cref="CardGraph.ICardGraphRewriter"/>, which records it
+/// as one step of the per-pad undo history. Connection lines are re-pointed by the shared <see cref="ConnectionRepointer"/>.
 /// </summary>
 public sealed class ElementConversionService
 {
@@ -22,18 +24,15 @@ public sealed class ElementConversionService
     };
 
     private readonly ElementConversionRegistry _registry;
-    private readonly ICardGraphRewriter _rewriter;
     private readonly IDateTimeProvider _clock;
     private readonly ISecretProtector? _secretProtector;
 
     public ElementConversionService(
         ElementConversionRegistry registry,
-        ICardGraphRewriter rewriter,
         IDateTimeProvider clock,
         ISecretProtector? secretProtector = null)
     {
         _registry = registry ?? throw new ArgumentNullException(nameof(registry));
-        _rewriter = rewriter ?? throw new ArgumentNullException(nameof(rewriter));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         _secretProtector = secretProtector;
     }
@@ -261,16 +260,20 @@ public sealed class ElementConversionService
         var warnings = new ConversionLosses();
         warnings.AddRange(result.Losses);
         IReadOnlyList<CanvasItem> removed = [];
-        EdgeRewrite edges = EdgeRewrite.None;
+        RepointPlan edges = new([], []);
         if (!options.KeepOriginals)
         {
             removed = ordered.Select(CanvasItemFields.Snapshot).ToList();
-            edges = _rewriter.Repoint(board.Connections, ordered.Select(c => c.Id).ToList(), [combined.Id], _clock.UtcNow);
+            edges = Repoint(board.Connections, ordered.Select(c => c.Id).ToList(), [combined.Id]);
         }
 
         var change = new CardGraphChange([combined], [], removed, edges.Added, edges.Removed);
         return new ConversionPlan(change, $"Combine {ordered.Count} cards into {adapter.DisplayName}", warnings.ToList(), [combined.Id]);
     }
+
+    /// <summary>Lines of the replaced cards move to the replacement(s) (the shared re-pointing rules of every merge).</summary>
+    private RepointPlan Repoint(IReadOnlyList<CanvasConnection> connections, IReadOnlyList<Guid> replacedIds, IReadOnlyList<Guid> replacementIds) =>
+        ConnectionRepointer.Plan(connections, replacedIds.Distinct().ToDictionary(id => id, _ => replacementIds), _clock.UtcNow);
 
     // ── Split ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -402,7 +405,7 @@ public sealed class ElementConversionService
         else
         {
             removed = [CanvasItemFields.Snapshot(card)];
-            EdgeRewrite edges = _rewriter.Repoint(board.Connections, [card.Id], addedIds, _clock.UtcNow);
+            RepointPlan edges = Repoint(board.Connections, [card.Id], addedIds);
             addedConnections.AddRange(edges.Added);
             removedConnections.AddRange(edges.Removed);
         }

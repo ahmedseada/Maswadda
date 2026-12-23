@@ -1,4 +1,5 @@
 using System.Text;
+using Maswadda.Application.CardGraph;
 using Maswadda.Application.Elements.Conversion;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
@@ -8,37 +9,22 @@ using Maswadda.Domain.ValueObjects;
 namespace Maswadda.App.ViewModels;
 
 /// <summary>
-/// "Convert to ▸", Split and Combine on the active board: plans come from <see cref="ElementConversionService"/>, are
-/// persisted by <see cref="CardGraphChangeApplier"/>, mirrored into the card/connection view models, and recorded as ONE
-/// undo step each.
+/// "Convert to ▸", Split and Combine on the active board: plans come from <see cref="ElementConversionService"/> and are
+/// written through the shared <see cref="ICardGraphRewriter"/>, which records each one as ONE step of the pad's undo
+/// history (Ctrl+Z / Ctrl+Y); the board mirrors the result into its view models.
 /// </summary>
 public sealed partial class BoardViewModel
 {
-    private const int MaxConversionUndo = 20;
     private const int ConfirmSplitAbove = 30;
 
-    private readonly List<ConversionUndoEntry> _conversionUndo = [];
     private ElementConversionService? _conversion;
-    private CardGraphChangeApplier? _graphApplier;
-
-    /// <summary>Raised after a conversion is applied or undone (menus refresh their Undo entry).</summary>
-    public event EventHandler? ConversionHistoryChanged;
 
     /// <summary>The conversion planner, once <see cref="AttachConversion"/> has run (null in tests without it).</summary>
     public ElementConversionService? Conversion => _conversion;
 
-    /// <summary>True when the last conversion on this pad can be undone.</summary>
-    public bool CanUndoConversion => LastUndoEntry() is not null;
-
-    /// <summary>Label of the conversion "Undo" would revert, e.g. "Convert to Task list".</summary>
-    public string? LastConversionLabel => LastUndoEntry()?.Label;
-
-    /// <summary>Connects the conversion services (called once by the DI registration).</summary>
-    public void AttachConversion(ElementConversionService conversion, CardGraphChangeApplier applier)
-    {
+    /// <summary>Connects the conversion planner (called once by the DI registration).</summary>
+    public void AttachConversion(ElementConversionService conversion) =>
         _conversion = conversion ?? throw new ArgumentNullException(nameof(conversion));
-        _graphApplier = applier ?? throw new ArgumentNullException(nameof(applier));
-    }
 
     /// <summary>The card's entity with its unsaved state (live text, title, position and size) for planning.</summary>
     public CanvasItem SnapshotForConversion(CanvasItemViewModel item)
@@ -88,7 +74,7 @@ public sealed partial class BoardViewModel
             message.Append("\nPreview:\n").Append(option.Preview);
         }
 
-        message.Append("\n\nYou can undo it from the card menu (Undo conversion).");
+        message.Append("\n\nYou can undo it with Ctrl+Z.");
         return await _dialogService.ConfirmAsync(title, message.ToString(), "Convert", "Cancel", DialogTone.Warning);
     }
 
@@ -229,7 +215,7 @@ public sealed partial class BoardViewModel
         switch (command.Kind)
         {
             case ConversionCommandKind.UndoConversion:
-                return await UndoLastConversionAsync();
+                return await UndoAsync();
             case ConversionCommandKind.Convert when command.Target is { } target && HasSelection:
                 await ConvertCardsAsync(target);
                 return true;
@@ -245,7 +231,7 @@ public sealed partial class BoardViewModel
         }
     }
 
-    /// <summary>Persists a plan, mirrors it into the view and records it as one undo step.</summary>
+    /// <summary>Writes a plan through the shared rewriter (one undo step) and mirrors it into the view.</summary>
     public async Task<bool> ApplyConversionPlanAsync(ConversionPlan plan)
     {
         ArgumentNullException.ThrowIfNull(plan);
@@ -255,146 +241,52 @@ public sealed partial class BoardViewModel
             return false;
         }
 
-        if (_graphApplier is null || ActiveBoard is null)
+        if (ActiveBoard is null)
         {
             return false;
         }
 
-        // WAVE2-MERGE: B1's global undo stack should receive (plan.Summary, plan.Change.Invert()) instead of this local list.
-        await _graphApplier.ApplyAsync(plan.Change);
-        SyncViewWithGraphChange(plan.Change, plan.ResultItemIds);
-        _conversionUndo.Add(new ConversionUndoEntry(ActiveBoard.Id, plan.Summary, plan.Change.Invert()));
-        if (_conversionUndo.Count > MaxConversionUndo)
+        CardGraphChange change = plan.Change;
+        var edit = new CardGraphEdit(
+            plan.Summary,
+            [.. change.AddedItems, .. change.UpdatedItems.Select(u => u.After)],
+            [.. change.RemovedItems.Select(i => i.Id)],
+            change.AddedConnections,
+            change.RemovedConnections);
+        if (await CommitGraphEditAsync(edit, syncView: true) is null)
         {
-            _conversionUndo.RemoveAt(0);
+            _notifications.Publish("Can't convert", "The card-graph service is not available.", ToastSeverity.Warning, NotificationCategory.Feature);
+            return false;
         }
 
-        ConversionHistoryChanged?.Invoke(this, EventArgs.Empty);
+        SelectByIds(plan.ResultItemIds);
         string message = plan.Warnings.Count == 0
-            ? "Undo it from the card menu: Undo conversion."
-            : string.Join(" ", plan.Warnings) + " Undo it from the card menu: Undo conversion.";
+            ? "Undo it with Ctrl+Z."
+            : string.Join(" ", plan.Warnings) + " Undo it with Ctrl+Z.";
         _notifications.Publish(plan.Summary, message, plan.Warnings.Count == 0 ? ToastSeverity.Success : ToastSeverity.Info, NotificationCategory.Feature);
         return true;
     }
 
-    /// <summary>Reverts the last conversion on this pad in one step.</summary>
-    public async Task<bool> UndoLastConversionAsync()
+    /// <summary>Selects the cards with the given ids (the result of a conversion, duplicate or paste).</summary>
+    public void SelectByIds(IEnumerable<Guid> ids)
     {
-        ConversionUndoEntry? entry = LastUndoEntry();
-        if (entry is null || _graphApplier is null)
+        var wanted = ids.ToHashSet();
+        if (wanted.Count == 0)
         {
-            _notifications.Publish("Nothing to undo", "No conversion on this pad to undo.", ToastSeverity.Info, NotificationCategory.Feature);
-            return false;
-        }
-
-        try
-        {
-            await CommitAllEditsAsync();
-            _conversionUndo.Remove(entry);
-            await _graphApplier.ApplyAsync(entry.Undo);
-            IReadOnlyList<Guid> restored = entry.Undo.AddedItems.Select(i => i.Id).Concat(entry.Undo.UpdatedItems.Select(u => u.After.Id)).ToList();
-            SyncViewWithGraphChange(entry.Undo, restored);
-            ConversionHistoryChanged?.Invoke(this, EventArgs.Empty);
-            _notifications.Publish("Undone", entry.Label, ToastSeverity.Info, NotificationCategory.Feature);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            ReportFault("Undo Conversion", ex);
-            return false;
-        }
-    }
-
-    private ConversionUndoEntry? LastUndoEntry()
-    {
-        Guid? boardId = ActiveBoard?.Id;
-        return boardId is null ? null : _conversionUndo.LastOrDefault(e => e.BoardId == boardId);
-    }
-
-    /// <summary>
-    /// Mirrors an applied change into <see cref="BoardViewModel.Items"/> and <see cref="BoardViewModel.Connections"/>: removed
-    /// and updated cards lose their view models (updated ones come back with the new type), connection lines are rebuilt for
-    /// the cards they touch, and the result cards are selected.
-    /// </summary>
-    private void SyncViewWithGraphChange(CardGraphChange change, IReadOnlyList<Guid> selectIds)
-    {
-        var removedItemIds = change.RemovedItems.Select(i => i.Id).ToHashSet();
-        var replacedIds = change.UpdatedItems.Select(u => u.After.Id).ToHashSet();
-        var removedConnectionIds = change.RemovedConnections.Select(c => c.Id).ToHashSet();
-        var keepAndRebuild = new List<CanvasConnection>();
-
-        for (int i = Connections.Count - 1; i >= 0; i--)
-        {
-            ConnectionViewModel connection = Connections[i];
-            bool touchesRemoved = removedItemIds.Contains(connection.Source.Id) || removedItemIds.Contains(connection.Target.Id);
-            bool touchesReplaced = replacedIds.Contains(connection.Source.Id) || replacedIds.Contains(connection.Target.Id);
-            if (!removedConnectionIds.Contains(connection.Id) && !touchesRemoved && !touchesReplaced)
-            {
-                continue;
-            }
-
-            if (!removedConnectionIds.Contains(connection.Id) && !touchesRemoved)
-            {
-                keepAndRebuild.Add(connection.Model);
-            }
-
-            if (ReferenceEquals(SelectedConnection, connection))
-            {
-                SelectedConnection = null;
-            }
-
-            connection.Dispose();
-            Connections.RemoveAt(i);
-        }
-
-        foreach (CanvasItemViewModel vm in Items.Where(i => removedItemIds.Contains(i.Id) || replacedIds.Contains(i.Id)).ToList())
-        {
-            if (_preview.CurrentItem is not null && _preview.CurrentItem.Id == vm.Id)
-            {
-                _preview.Close();
-            }
-
-            if (PendingConnectionSource is not null && PendingConnectionSource.Id == vm.Id)
-            {
-                CancelConnectMode();
-            }
-
-            vm.Dispose();
-            Items.Remove(vm);
-        }
-
-        foreach (CanvasItem entity in change.AddedItems.Concat(change.UpdatedItems.Select(u => u.After)))
-        {
-            AddItemViewModel(entity);
-        }
-
-        var lookup = Items.ToDictionary(i => i.Id);
-        foreach (CanvasConnection connection in keepAndRebuild.Concat(change.AddedConnections))
-        {
-            if (lookup.TryGetValue(connection.SourceItemId, out CanvasItemViewModel? source) &&
-                lookup.TryGetValue(connection.TargetItemId, out CanvasItemViewModel? target))
-            {
-                Connections.Add(new ConnectionViewModel(connection, source, target));
-            }
+            return;
         }
 
         ClearSelection();
         CanvasItemViewModel? last = null;
-        foreach (Guid id in selectIds)
+        foreach (CanvasItemViewModel vm in Items.Where(i => wanted.Contains(i.Id)))
         {
-            if (lookup.TryGetValue(id, out CanvasItemViewModel? vm))
-            {
-                vm.IsSelected = true;
-                last = vm;
-            }
+            vm.IsSelected = true;
+            last = vm;
         }
 
         PrimarySelectedItem = last;
         OnPropertyChanged(nameof(HasSelection));
-        OnPropertyChanged(nameof(IsEmptyBoard));
-        NotifyTaskStatsChanged();
         ((AsyncRelayCommand)DeleteSelectedCommand).NotifyCanExecuteChanged();
+        RefreshSelectionTokenBudget();
     }
-
-    private sealed record ConversionUndoEntry(Guid BoardId, string Label, CardGraphChange Undo);
 }

@@ -126,3 +126,19 @@ public sealed record CardGraphChange(
         RemovedConnections,
         AddedConnections);
 }
+
+/// <summary>Bridges a conversion plan to the shared card-graph history.</summary>
+public static class CardGraphChangeExtensions
+{
+    /// <summary>The plan as a <see cref="CardGraph.CanvasChangeSet"/> (value copies) for <see cref="CardGraph.CanvasChangeApplier"/>.</summary>
+    public static CardGraph.CanvasChangeSet ToChangeSet(this CardGraphChange change, string description)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        return new CardGraph.CanvasChangeSet(
+            description,
+            [.. change.RemovedItems.Select(CardGraph.CanvasItemCopy.Clone), .. change.UpdatedItems.Select(u => CardGraph.CanvasItemCopy.Clone(u.Before))],
+            [.. change.AddedItems.Select(CardGraph.CanvasItemCopy.Clone), .. change.UpdatedItems.Select(u => CardGraph.CanvasItemCopy.Clone(u.After))],
+            [.. change.RemovedConnections.Select(CardGraph.CanvasItemCopy.Clone)],
+            [.. change.AddedConnections.Select(CardGraph.CanvasItemCopy.Clone)]);
+    }
+}

@@ -1,9 +1,16 @@
 using Maswadda.Application.Ports;
+using Maswadda.Domain.Entities;
+using Maswadda.Domain.Enums;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maswadda.Application.CardGraph;
 
 /// <summary>Raised after a change was recorded, undone or redone.</summary>
-public sealed record CanvasChangeEvent(CanvasChangeSet Change, CanvasChangeKind Kind);
+/// <param name="Change">The step as recorded (for an undo, the view moves to its "before" state).</param>
+/// <param name="Kind">What happened.</param>
+/// <param name="PadId">The pad whose history holds the step.</param>
+public sealed record CanvasChangeEvent(CanvasChangeSet Change, CanvasChangeKind Kind, Guid PadId);
 
 /// <summary>What happened to a <see cref="CanvasChangeSet"/>.</summary>
 public enum CanvasChangeKind
@@ -13,10 +20,18 @@ public enum CanvasChangeKind
     Redone = 2
 }
 
-/// <summary>Undo/redo stack of card-graph changes (merges, splits, moves, layouts, generated cards).</summary>
+/// <summary>
+/// The ONE undo/redo history of the app (Ctrl+Z / Ctrl+Y): one stack per pad, holding every card-graph step — card
+/// create, delete, move, resize, style, fold, task, frameless and reactions, conversions (Convert / Split / Combine),
+/// merges, organiser layouts, moves between pads and Ask Maswadda runs. <see cref="CanUndo"/>, <see cref="UndoAsync"/>
+/// and the rest act on <see cref="ActivePadId"/> (the open pad).
+/// </summary>
 public interface ICanvasChangeHistory
 {
     event Action<CanvasChangeEvent>? Changed;
+
+    /// <summary>The pad whose stack Undo/Redo use (the open pad); null falls back to the pad recorded last.</summary>
+    Guid? ActivePadId { get; set; }
 
     bool CanUndo { get; }
     bool CanRedo { get; }
@@ -27,42 +42,88 @@ public interface ICanvasChangeHistory
     /// <summary>Description of the step Redo would re-apply, or null.</summary>
     string? RedoDescription { get; }
 
-    /// <summary>Records a change that was already written to storage (clears the redo stack).</summary>
+    /// <summary>Why Redo is unavailable although a step was undone (part of it can only be undone), else null.</summary>
+    string? RedoBlockedReason { get; }
+
+    /// <summary>Records a change that was already written to storage on the active pad (clears that pad's redo stack).</summary>
     void Record(CanvasChangeSet change);
 
-    /// <summary>Reverts the latest change; returns it, or null when there is nothing to undo.</summary>
+    /// <summary>
+    /// Drops <paramref name="change"/> when it is still the newest step of its pad (an action abandoned right after it was
+    /// recorded, such as an empty quick note that was discarded). Returns whether it was dropped.
+    /// </summary>
+    bool Withdraw(CanvasChangeSet change);
+
+    /// <summary>Reverts the latest change of the active pad; returns it, or null when there is nothing to undo.</summary>
     Task<CanvasChangeSet?> UndoAsync(CancellationToken ct = default);
 
-    /// <summary>Re-applies the latest undone change; returns it, or null when there is nothing to redo.</summary>
+    /// <summary>Re-applies the latest undone change of the active pad; returns it, or null when there is nothing to redo.</summary>
     Task<CanvasChangeSet?> RedoAsync(CancellationToken ct = default);
+
+    /// <summary>Forgets a pad's steps without touching storage (the pad itself was deleted).</summary>
+    void ForgetPad(Guid padId);
+
+    /// <summary>
+    /// Expires every step (the app is closing): vault files kept only so a deletion could be undone are released now.
+    /// </summary>
+    Task ExpireAllAsync(CancellationToken ct = default);
 }
 
-// WAVE2-MERGE: B1 owns app-wide Undo/Redo (Ctrl+Z / Ctrl+Y). Wire it to this history (or fold these change sets into
-// B1's stack) so merges, splits, auto-file moves and organiser layouts undo with the same shortcut.
-
-/// <summary>Bounded in-memory <see cref="ICanvasChangeHistory"/> writing through the repositories.</summary>
+/// <summary>
+/// Bounded in-memory <see cref="ICanvasChangeHistory"/> writing through the repositories. Deleting a card never deletes
+/// its vault file; the file is released (deleted when no card still uses it) only when the step that removed the card
+/// expires: it falls off the bottom of the stack, a new action discards it from the redo stack, or the app closes.
+/// </summary>
 public sealed class CanvasChangeHistory : ICanvasChangeHistory
 {
-    private const int MaxDepth = 50;
+    /// <summary>Steps kept per pad.</summary>
+    public const int MaxDepth = 100;
 
     private readonly ICanvasItemRepository _items;
     private readonly IConnectionRepository _connections;
-    private readonly LinkedList<CanvasChangeSet> _undo = new();
-    private readonly Stack<CanvasChangeSet> _redo = new();
+    private readonly IVaultStorageService? _vault;
+    private readonly ILogger _logger;
+    private readonly Dictionary<Guid, PadStacks> _pads = [];
+    private readonly object _sync = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private Guid? _lastRecordedPad;
 
-    public CanvasChangeHistory(ICanvasItemRepository items, IConnectionRepository connections)
+    public CanvasChangeHistory(
+        ICanvasItemRepository items,
+        IConnectionRepository connections,
+        IVaultStorageService? vault = null,
+        ILogger<CanvasChangeHistory>? logger = null)
     {
         _items = items ?? throw new ArgumentNullException(nameof(items));
         _connections = connections ?? throw new ArgumentNullException(nameof(connections));
+        _vault = vault;
+        _logger = (ILogger?)logger ?? NullLogger.Instance;
     }
 
     public event Action<CanvasChangeEvent>? Changed;
 
-    public bool CanUndo => _undo.Count > 0;
-    public bool CanRedo => _redo.Count > 0;
-    public string? UndoDescription => _undo.Last?.Value.Description;
-    public string? RedoDescription => _redo.Count > 0 ? _redo.Peek().Description : null;
+    public Guid? ActivePadId { get; set; }
+
+    public bool CanUndo => Peek(s => s.Undo.Last?.Value) is not null;
+
+    public bool CanRedo => Peek(s => s.Redo.Count > 0 ? s.Redo.Peek() : null) is { CanReapply: true };
+
+    public string? UndoDescription => Peek(s => s.Undo.Last?.Value)?.Description;
+
+    public string? RedoDescription => Peek(s => s.Redo.Count > 0 ? s.Redo.Peek() : null)?.Description;
+
+    public string? RedoBlockedReason => Peek(s => s.Redo.Count > 0 ? s.Redo.Peek() : null) is { CanReapply: false } blocked
+        ? $"“{blocked.Description}” can't be redone: {blocked.Workspace?.Summary}"
+        : null;
+
+    /// <summary>Number of undo steps of a pad (tests and diagnostics).</summary>
+    public int UndoCount(Guid padId)
+    {
+        lock (_sync)
+        {
+            return _pads.TryGetValue(padId, out PadStacks? s) ? s.Undo.Count : 0;
+        }
+    }
 
     public void Record(CanvasChangeSet change)
     {
@@ -72,63 +133,239 @@ public sealed class CanvasChangeHistory : ICanvasChangeHistory
             return;
         }
 
-        _undo.AddLast(change);
-        while (_undo.Count > MaxDepth)
+        Guid pad = ActivePadId ?? change.AffectedBoardIds.FirstOrDefault();
+        var expired = new List<(CanvasChangeSet Step, bool Undone)>();
+        lock (_sync)
         {
-            _undo.RemoveFirst();
+            PadStacks stacks = StacksFor(pad);
+            stacks.Undo.AddLast(change);
+            while (stacks.Undo.Count > MaxDepth)
+            {
+                expired.Add((stacks.Undo.First!.Value, false));
+                stacks.Undo.RemoveFirst();
+            }
+
+            while (stacks.Redo.Count > 0)
+            {
+                expired.Add((stacks.Redo.Pop(), true));
+            }
+
+            _lastRecordedPad = pad;
         }
 
-        _redo.Clear();
-        Changed?.Invoke(new CanvasChangeEvent(change, CanvasChangeKind.Applied));
+        Changed?.Invoke(new CanvasChangeEvent(change, CanvasChangeKind.Applied, pad));
+        if (expired.Count > 0)
+        {
+            _ = ReleaseSafeAsync(expired, CancellationToken.None);
+        }
+    }
+
+    public bool Withdraw(CanvasChangeSet change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        lock (_sync)
+        {
+            foreach (PadStacks stacks in _pads.Values)
+            {
+                if (ReferenceEquals(stacks.Undo.Last?.Value, change))
+                {
+                    stacks.Undo.RemoveLast();
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     public async Task<CanvasChangeSet?> UndoAsync(CancellationToken ct = default)
     {
+        // No ConfigureAwait(false): the caller (the UI) gets its context back, and workspace steps touch the UI.
+        await _gate.WaitAsync(ct);
         CanvasChangeSet? change;
-        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        Guid pad;
         try
         {
-            change = _undo.Last?.Value;
+            lock (_sync)
+            {
+                pad = CurrentPad();
+                change = _pads.TryGetValue(pad, out PadStacks? s) ? s.Undo.Last?.Value : null;
+            }
+
             if (change is null)
             {
                 return null;
             }
 
-            await CanvasChangeApplier.ApplyAsync(change.Inverse(), _items, _connections, ct).ConfigureAwait(false);
-            _undo.RemoveLast();
-            _redo.Push(change);
+            CanvasChangeSet inverse = change.Inverse();
+            await CanvasChangeApplier.ApplyAsync(inverse, _items, _connections, ct);
+            if (inverse.Workspace?.Apply is { } revertWorkspace)
+            {
+                await revertWorkspace(ct);
+            }
+
+            lock (_sync)
+            {
+                PadStacks stacks = StacksFor(pad);
+                if (ReferenceEquals(stacks.Undo.Last?.Value, change))
+                {
+                    stacks.Undo.RemoveLast();
+                }
+
+                stacks.Redo.Push(change);
+            }
         }
         finally
         {
             _gate.Release();
         }
 
-        Changed?.Invoke(new CanvasChangeEvent(change, CanvasChangeKind.Undone));
+        Changed?.Invoke(new CanvasChangeEvent(change, CanvasChangeKind.Undone, pad));
         return change;
     }
 
     public async Task<CanvasChangeSet?> RedoAsync(CancellationToken ct = default)
     {
+        await _gate.WaitAsync(ct);
         CanvasChangeSet? change;
-        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        Guid pad;
         try
         {
-            if (_redo.Count == 0)
+            lock (_sync)
+            {
+                pad = CurrentPad();
+                change = _pads.TryGetValue(pad, out PadStacks? s) && s.Redo.Count > 0 ? s.Redo.Peek() : null;
+            }
+
+            if (change is null || !change.CanReapply)
             {
                 return null;
             }
 
-            change = _redo.Peek();
-            await CanvasChangeApplier.ApplyAsync(change, _items, _connections, ct).ConfigureAwait(false);
-            _redo.Pop();
-            _undo.AddLast(change);
+            await CanvasChangeApplier.ApplyAsync(change, _items, _connections, ct);
+            if (change.Workspace?.Apply is { } applyWorkspace)
+            {
+                await applyWorkspace(ct);
+            }
+
+            lock (_sync)
+            {
+                PadStacks stacks = StacksFor(pad);
+                if (stacks.Redo.Count > 0 && ReferenceEquals(stacks.Redo.Peek(), change))
+                {
+                    stacks.Redo.Pop();
+                }
+
+                stacks.Undo.AddLast(change);
+            }
         }
         finally
         {
             _gate.Release();
         }
 
-        Changed?.Invoke(new CanvasChangeEvent(change, CanvasChangeKind.Redone));
+        Changed?.Invoke(new CanvasChangeEvent(change, CanvasChangeKind.Redone, pad));
         return change;
+    }
+
+    public void ForgetPad(Guid padId)
+    {
+        lock (_sync)
+        {
+            _pads.Remove(padId);
+        }
+    }
+
+    public async Task ExpireAllAsync(CancellationToken ct = default)
+    {
+        var expired = new List<(CanvasChangeSet Step, bool Undone)>();
+        lock (_sync)
+        {
+            foreach (PadStacks stacks in _pads.Values)
+            {
+                expired.AddRange(stacks.Undo.Select(s => (s, false)));
+                expired.AddRange(stacks.Redo.Select(s => (s, true)));
+            }
+
+            _pads.Clear();
+        }
+
+        await ReleaseSafeAsync(expired, ct);
+    }
+
+    /// <summary>
+    /// The vault files an expired step was keeping alive: files of cards that are gone in the step's current state
+    /// (deleted cards of a done step, created cards of an undone one, the old copy of a card moved to another pad).
+    /// </summary>
+    public static IReadOnlyList<CanvasItem> FilesHeldBy(CanvasChangeSet step, bool undone)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        IReadOnlyList<CanvasItem> inactive = undone ? step.ItemsAfter : step.ItemsBefore;
+        IReadOnlyList<CanvasItem> active = undone ? step.ItemsBefore : step.ItemsAfter;
+        HashSet<string> stillUsed = active
+            .Where(IsVaultFile)
+            .Select(i => i.FilePath!)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return inactive.Where(i => IsVaultFile(i) && !stillUsed.Contains(i.FilePath!)).ToList();
+    }
+
+    private static bool IsVaultFile(CanvasItem item) =>
+        item.StorageMode == StorageMode.VaultManaged && !string.IsNullOrWhiteSpace(item.FilePath);
+
+    private async Task ReleaseSafeAsync(IReadOnlyList<(CanvasChangeSet Step, bool Undone)> expired, CancellationToken ct)
+    {
+        if (_vault is null)
+        {
+            return;
+        }
+
+        foreach ((CanvasChangeSet step, bool undone) in expired)
+        {
+            foreach (CanvasItem held in FilesHeldBy(step, undone))
+            {
+                try
+                {
+                    // Keep the file while any card of its pad still uses it (a duplicate, or the card came back).
+                    IReadOnlyList<CanvasItem> live = await _items.GetByBoardIdAsync(held.BoardId, ct).ConfigureAwait(false);
+                    if (live.Any(i => string.Equals(i.FilePath, held.FilePath, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        continue;
+                    }
+
+                    await _vault.DeleteManagedFileAsync(held.FilePath!, ct).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogWarning(ex, "Could not release vault file {Path} of an expired undo step.", held.FilePath);
+                }
+            }
+        }
+    }
+
+    private Guid CurrentPad() => ActivePadId ?? _lastRecordedPad ?? Guid.Empty;
+
+    private CanvasChangeSet? Peek(Func<PadStacks, CanvasChangeSet?> pick)
+    {
+        lock (_sync)
+        {
+            return _pads.TryGetValue(CurrentPad(), out PadStacks? stacks) ? pick(stacks) : null;
+        }
+    }
+
+    private PadStacks StacksFor(Guid pad)
+    {
+        if (!_pads.TryGetValue(pad, out PadStacks? stacks))
+        {
+            stacks = new PadStacks();
+            _pads[pad] = stacks;
+        }
+
+        return stacks;
+    }
+
+    private sealed class PadStacks
+    {
+        public LinkedList<CanvasChangeSet> Undo { get; } = new();
+        public Stack<CanvasChangeSet> Redo { get; } = new();
     }
 }

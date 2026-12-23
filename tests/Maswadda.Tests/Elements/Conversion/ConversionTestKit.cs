@@ -26,7 +26,7 @@ internal sealed class ConversionTestKit
         Clock = new FakeDateTimeProvider(new DateTimeOffset(2026, 12, 23, 10, 0, 0, TimeSpan.Zero));
         Protector = withProtector ? new TestSecretProtector() : null;
         Registry = ElementConversionRegistry.CreateDefault();
-        Service = new ElementConversionService(Registry, new CardGraphRewriter(), Clock, Protector);
+        Service = new ElementConversionService(Registry, Clock, Protector);
         Context = new ElementConversionContext(Clock, Protector);
     }
 

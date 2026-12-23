@@ -10,8 +10,6 @@ namespace Maswadda.Application.CardGraph;
 /// </summary>
 public static class CanvasItemCopy
 {
-    // WAVE2-MERGE: F adds CanvasItem.Metadata (reactions etc.). Copy it here too, or undo and moves lose reactions.
-
     /// <summary>An exact, independent copy of <paramref name="item"/>.</summary>
     public static CanvasItem Clone(CanvasItem item) => With(item);
 
@@ -61,7 +59,8 @@ public static class CanvasItemCopy
             item.BorderColor,
             item.CodeLanguage,
             item.ShowCodeLineNumbers,
-            item.BulletMarkerStyle);
+            item.BulletMarkerStyle,
+            item.Metadata);
     }
 
     /// <summary>An exact, independent copy of <paramref name="connection"/>.</summary>
@@ -107,6 +106,7 @@ public static class CanvasItemCopy
             && a.BorderColor == b.BorderColor
             && a.CodeLanguage == b.CodeLanguage
             && a.ShowCodeLineNumbers == b.ShowCodeLineNumbers
-            && a.BulletMarkerStyle == b.BulletMarkerStyle;
+            && a.BulletMarkerStyle == b.BulletMarkerStyle
+            && a.Metadata == b.Metadata;
     }
 }

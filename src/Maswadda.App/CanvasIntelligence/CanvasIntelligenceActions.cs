@@ -1,4 +1,6 @@
 using System.Windows.Input;
+using Maswadda.App.Actions;
+using Maswadda.App.ViewModels;
 
 namespace Maswadda.App.CanvasIntelligence;
 
@@ -38,15 +40,13 @@ public sealed record CanvasIntelligenceAction(
 /// <summary>The feature's action list (one place; every entry point reads it).</summary>
 public static class CanvasIntelligenceActions
 {
-    // WAVE2-MERGE: F/B1 — map these records onto ActionDescriptor (Group = ActionGroups.Ai, Scope Canvas/Card) and let
-    // the card/canvas context menus, the Pad ▾ menu (B2) and the command palette consume them instead of the
-    // hand-written entries added for now in SpatialCanvasControl.xaml, AiWorkbenchDrawer.xaml and MainViewModel's Quick Open.
+    // Every entry point renders these through the shared ActionDescriptor model: ToCardDescriptors feeds the card
+    // context menu (BoardViewModel.ShellCardActions), ToDescriptors the command palette and Quick Open.
 
     public const string OrganizeId = "ai.organize";
     public const string TableOfContentsId = "ai.toc";
     public const string FindDuplicatesId = "ai.duplicates";
     public const string AutoFileId = "ai.autofile";
-    public const string UndoId = "ai.canvasUndo";
 
     public static IReadOnlyList<CanvasIntelligenceAction> Build(CanvasIntelligenceViewModel vm)
     {
@@ -76,14 +76,42 @@ public static class CanvasIntelligenceActions
                 "Rank your other pads for the selected card, with the closest cards as the reason; move or copy in one click.",
                 vm.AutoFileSelectedNowCommand,
                 CanvasIntelligencePlacement.CardContextMenu | CanvasIntelligencePlacement.CommandPalette
-                    | CanvasIntelligencePlacement.QuickOpen | CanvasIntelligencePlacement.AiWorkbench),
-            new(UndoId,
-                "Undo Last Organize / Merge / Move",
-                "Revert the last canvas-intelligence change (layout, merge, move, copy or table of contents).",
-                vm.UndoCommand,
-                CanvasIntelligencePlacement.CommandPalette | CanvasIntelligencePlacement.QuickOpen,
-                RequiresAi: false)
+                    | CanvasIntelligencePlacement.QuickOpen | CanvasIntelligencePlacement.AiWorkbench)
         ];
+    }
+
+    /// <summary>The pad-level actions as descriptors for the command palette / Quick Open (organise, table of contents, duplicates).</summary>
+    public static IReadOnlyList<ActionDescriptor> ToDescriptors(IReadOnlyList<CanvasIntelligenceAction> actions) =>
+        actions
+            .Where(a => (a.Placement & (CanvasIntelligencePlacement.CommandPalette | CanvasIntelligencePlacement.QuickOpen)) != 0)
+            .Select(a => new ActionDescriptor(a.Id, a.Label.TrimEnd('…'), a.Command)
+            {
+                ToolTip = a.ToolTip,
+                Group = ActionGroups.Organize,
+                Scope = ActionScope.Canvas,
+                Placement = ActionPlacement.CommandPalette | ActionPlacement.QuickOpen
+            })
+            .ToList();
+
+    /// <summary>Card context-menu entries for <paramref name="card"/>: auto-file and near-duplicates of this card.</summary>
+    public static IEnumerable<ActionDescriptor> ToCardDescriptors(CanvasIntelligenceViewModel vm, CanvasItemViewModel card)
+    {
+        ArgumentNullException.ThrowIfNull(vm);
+        ArgumentNullException.ThrowIfNull(card);
+        yield return new ActionDescriptor($"{AutoFileId}.card", "Suggest a Pad for This Card…", new AsyncRelayCommand(() => vm.AutoFileCardAsync(card.Id)))
+        {
+            Group = ActionGroups.Organize,
+            Order = 0,
+            Placement = ActionPlacement.ContextMenu,
+            ToolTip = "Rank your other pads for this card, with the closest cards as the reason; move or copy in one click"
+        };
+        yield return new ActionDescriptor($"{FindDuplicatesId}.card", "Find Duplicates of This Card…", new AsyncRelayCommand(() => vm.FindDuplicatesOfCardAsync(card.Id)))
+        {
+            Group = ActionGroups.Organize,
+            Order = 10,
+            Placement = ActionPlacement.ContextMenu,
+            ToolTip = "Look for cards on this and other pads that say the same thing; merge only on confirmation"
+        };
     }
 
     /// <summary>The actions for one placement, in list order.</summary>

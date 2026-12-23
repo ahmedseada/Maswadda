@@ -102,11 +102,12 @@ public sealed class BulletListElementViewModel : StructuredListElementViewModel
         BoardViewModel b = context.Board;
         actions.Add(new ActionDescriptor("bullets.marker", "Bullet Marker Style")
         {
+            ShortLabel = "Marker",
+            ToolTip = "Bullet marker style",
             Group = ActionGroups.Element,
             Order = 0,
+            Placement = ActionPlacement.Popover | ActionPlacement.CommandPalette,
             Children = MarkerStyles.Select(m => Child($"bullets.marker.{m.Value}", m.Label, b.SetPrimaryBulletMarkerCommand, m.Value, m.Value == BulletMarkerStyle)).ToList()
         });
-        actions.Add("bullets.marker.quick", "Marker", b.SetPrimaryBulletMarkerCommand, ActionGroups.Element, 1, ActionPlacement.Popover,
-            parameter: "Numbered", toolTip: "Switch Bullet Marker (Right-click for all marker styles)");
     }
 }

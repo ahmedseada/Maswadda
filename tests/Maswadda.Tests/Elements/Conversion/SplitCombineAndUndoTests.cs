@@ -1,4 +1,5 @@
 using Maswadda.Application.Elements;
+using Maswadda.Application.CardGraph;
 using Maswadda.Application.Elements.Conversion;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
@@ -229,7 +230,6 @@ public sealed class SplitCombineAndUndoTests
     {
         var items = new InMemoryCanvasItemRepository();
         var connections = new InMemoryConnectionRepository();
-        var applier = new CardGraphChangeApplier(items, connections);
         CanvasItem a = _kit.Card(CanvasItemType.Text, "one\ntwo", "A", y: 0);
         CanvasItem b = _kit.Card(CanvasItemType.TaskList, "[x] t", "B", y: 300);
         CanvasItem c = _kit.Card(CanvasItemType.Text, "other", "C", x: 900);
@@ -253,9 +253,11 @@ public sealed class SplitCombineAndUndoTests
         foreach (ConversionPlan plan in plans)
         {
             Assert.True(plan.Succeeded, plan.FailureReason);
-            await applier.ApplyAsync(plan.Change);
+            // Plans are written through the shared card-graph applier (the same path as the per-pad undo history).
+            CanvasChangeSet step = plan.Change.ToChangeSet(plan.Summary);
+            await CanvasChangeApplier.ApplyAsync(step, items, connections);
             Assert.NotEqual(before, await Describe(items, connections));
-            await applier.ApplyAsync(plan.Change.Invert());
+            await CanvasChangeApplier.ApplyAsync(step.Inverse(), items, connections);
             Assert.Equal(before, await Describe(items, connections));
         }
     }
@@ -267,7 +269,7 @@ public sealed class SplitCombineAndUndoTests
         CanvasConnection xy = CanvasConnection.Create(_kit.BoardId, x, y, _kit.Clock.UtcNow);
         CanvasConnection zx = CanvasConnection.Create(_kit.BoardId, z, x, _kit.Clock.UtcNow);
         CanvasConnection zy = CanvasConnection.Create(_kit.BoardId, z, y, _kit.Clock.UtcNow);
-        EdgeRewrite rewrite = new CardGraphRewriter().Repoint([xy, zx, zy], [x, y], [merged], _kit.Clock.UtcNow);
+        RepointPlan rewrite = ConnectionRepointer.Plan([xy, zx, zy], new Dictionary<Guid, Guid> { [x] = merged, [y] = merged }, _kit.Clock.UtcNow);
         Assert.Equal(3, rewrite.Removed.Count);
         CanvasConnection kept = Assert.Single(rewrite.Added);
         Assert.Equal((z, merged), (kept.SourceItemId, kept.TargetItemId));

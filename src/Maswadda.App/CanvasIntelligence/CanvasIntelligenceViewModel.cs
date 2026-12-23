@@ -43,7 +43,6 @@ public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIn
     public const int DuplicatesTab = 1;
     public const int AutoFileTab = 2;
 
-    private readonly BoardWorkspaceService _workspace;
     private readonly ICanvasChangeHistory _history;
     private readonly INotificationCenter _notifications;
     private readonly IUiDeliveryBus _ui;
@@ -76,7 +75,7 @@ public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIn
         : base(ex => notifications.ReportCrash("Canvas intelligence", ex))
     {
         Board = board ?? throw new ArgumentNullException(nameof(board));
-        _workspace = workspace ?? throw new ArgumentNullException(nameof(workspace));
+        ArgumentNullException.ThrowIfNull(workspace);
         _history = history ?? throw new ArgumentNullException(nameof(history));
         _notifications = notifications ?? throw new ArgumentNullException(nameof(notifications));
         _ui = ui ?? throw new ArgumentNullException(nameof(ui));
@@ -97,8 +96,9 @@ public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIn
         AutoFileSelectedNowCommand = new AsyncRelayCommand(() => AutoFileCardAsync(Board.PrimarySelectedItem?.Id), onError: onError);
         InsertTableOfContentsCommand = new AsyncRelayCommand(async () => { OpenTab(OrganizeTab); await Organizer.InsertTableOfContentsAsync(); }, onError: onError);
         CancelJobCommand = new RelayCommand(() => _jobCts?.Cancel(), () => IsBusy, onError);
-        UndoCommand = new AsyncRelayCommand(UndoAsync, () => _history.CanUndo && !IsBusy, onError);
-        RedoCommand = new AsyncRelayCommand(RedoAsync, () => _history.CanRedo && !IsBusy, onError);
+        // One undo system: these run the pad's Ctrl+Z / Ctrl+Y history (organise, merge, auto-file and every card edit).
+        UndoCommand = new AsyncRelayCommand(() => Board.UndoAsync(), () => _history.CanUndo && !IsBusy, onError);
+        RedoCommand = new AsyncRelayCommand(() => Board.RedoAsync(), () => _history.CanRedo && !IsBusy, onError);
 
         Actions = CanvasIntelligenceActions.Build(this);
 
@@ -340,62 +340,21 @@ public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIn
         }
     }
 
-    private async Task UndoAsync()
-    {
-        CanvasChangeSet? change = await _history.UndoAsync();
-        if (change is not null)
-        {
-            Notify("Undone", change.Description);
-        }
-    }
-
-    private async Task RedoAsync()
-    {
-        CanvasChangeSet? change = await _history.RedoAsync();
-        if (change is not null)
-        {
-            Notify("Redone", change.Description);
-        }
-    }
-
     private void OnHistoryChanged(CanvasChangeEvent evt) =>
         _ = _ui.RunOnUiAsync(async () =>
         {
             OnPropertyChanged(nameof(UndoToolTip));
             OnPropertyChanged(nameof(RedoToolTip));
             NotifyCommands(UndoCommand, RedoCommand);
-            if (ActiveBoardId is { } active && evt.Change.AffectedBoardIds.Contains(active))
-            {
-                await ReloadActiveBoardAsync(active);
-            }
 
+            // The board mirrors every change into the open pad itself (BoardViewModel.ApplyChangeToView).
+            await Task.CompletedTask;
             Organizer.OnCanvasChanged(evt.Change);
             if (evt.Kind != CanvasChangeKind.Applied)
             {
                 Duplicates.OnCanvasChanged(evt.Change);
             }
         });
-
-    /// <summary>Reloads the open pad after a rewrite, keeping the user's pan and zoom.</summary>
-    private async Task ReloadActiveBoardAsync(Guid boardId)
-    {
-        try
-        {
-            (double panX, double panY, double zoom) = (Board.PanX, Board.PanY, Board.Zoom);
-            BoardSnapshot? snapshot = await _workspace.LoadBoardAsync(boardId);
-            if (snapshot is null || ActiveBoardId != boardId)
-            {
-                return;
-            }
-
-            Board.LoadSnapshot(snapshot);
-            Board.ApplyViewport(panX, panY, zoom, persist: false);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Could not refresh pad {BoardId} after a canvas change.", boardId);
-        }
-    }
 
     private void OnBoardItemsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {

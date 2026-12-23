@@ -64,6 +64,14 @@ public sealed class ImageElementViewModel : FileElementViewModel
         const ActionPlacement Everywhere = ActionPlacement.Popover | ActionPlacement.ContextMenu | ActionPlacement.CommandPalette;
 
         actions.Add("ai.ocr", "OCR / Extract Caption (Idrak)", b.OcrPrimaryItemCommand, ActionGroups.Ai, 0, Everywhere, requiresAi: true);
+
+        // B2's Pad ▾ command, offered on the card it applies to (structural, so in the context menu).
+        if (b.SetCardImageAsBackgroundCommand is { } setBackground)
+        {
+            actions.Add("image.setBackground", "Set as Pad Background", setBackground, ActionGroups.Open, 60,
+                ActionPlacement.ContextMenu | ActionPlacement.CommandPalette, parameter: this,
+                toolTip: "Use this image as the pad's background (Pad ▾ adjusts fill, dim and blur)");
+        }
         actions.Add("image.optimize", "Optimize Vault Image Size (Idrak)", b.CompactPrimaryImageCommand, ActionGroups.Ai, 10, Everywhere,
             toolTip: "Compact image to optimized JPEG in vault (Idrak.Imaging)");
         actions.Add(new ActionDescriptor("image.vision", "Image Spatial Workflows (Idrak)")

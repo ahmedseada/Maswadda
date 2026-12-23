@@ -216,6 +216,13 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         CanvasIntelligence = canvasIntelligence;
         CanvasIntelligence?.AttachNavigation(id => NavigateToBoardAsync(id, pushHistory: true));
 
+        // Card context menu: "Move to pad ▸" lists the pads; K1's auto-file and near-duplicates join the Organize group.
+        Board.PadDirectory = () => Boards.Select(b => new PadChoice(b.Id, b.Title)).ToList();
+        if (CanvasIntelligence is { } intelligence)
+        {
+            Board.ShellCardActions = card => CanvasIntelligenceActions.ToCardDescriptors(intelligence, card);
+        }
+
         InitializePadCommands();
         InitializeTabCommands(clipboard);
         ExportBoardPngCommand = new RelayCommand(() => ExportBoardImageRequested?.Invoke(this, EventArgs.Empty), onError: ex => ReportFault("Export Board Image", ex));

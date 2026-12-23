@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using Maswadda.Application.Ai.Commands;
+using Maswadda.Application.CardGraph;
 using Maswadda.Application.Ports;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -38,6 +39,7 @@ public sealed class AskMaswaddaViewModel : ObservableObject
     private readonly IBoardCommandSurface _surface;
     private readonly INotificationCenter _notifications;
     private readonly ILogger<AskMaswaddaViewModel> _logger;
+    private readonly BoardViewModel? _board;
 
     private string _request = string.Empty;
     private string? _plannedRequest;
@@ -48,6 +50,7 @@ public sealed class AskMaswaddaViewModel : ObservableObject
     private string? _note;
     private string _sourceBadge = string.Empty;
     private BoardCommandUndoEntry? _lastUndo;
+    private string? _lastRunLabel;
     private CancellationTokenSource? _planCts;
 
     public AskMaswaddaViewModel(
@@ -55,13 +58,27 @@ public sealed class AskMaswaddaViewModel : ObservableObject
         BoardCommandExecutor executor,
         IBoardCommandSurface surface,
         INotificationCenter notifications,
-        ILogger<AskMaswaddaViewModel>? logger = null)
+        ILogger<AskMaswaddaViewModel>? logger = null,
+        BoardViewModel? board = null)
     {
         _planner = planner;
         _executor = executor;
         _surface = surface;
         _notifications = notifications;
         _logger = logger ?? NullLogger<AskMaswaddaViewModel>.Instance;
+        _board = board;
+        if (_board is not null)
+        {
+            _board.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(BoardViewModel.CanUndo))
+                {
+                    OnPropertyChanged(nameof(CanUndo));
+                    OnPropertyChanged(nameof(UndoLabel));
+                    RefreshCommands();
+                }
+            };
+        }
 
         PlanCommand = new AsyncRelayCommand(PlanAsync, () => !IsBusy && !string.IsNullOrWhiteSpace(Request), ex => Report("Ask Maswadda", ex));
         RunCommand = new AsyncRelayCommand(RunAsync, () => !IsBusy && CanRun, ex => Report("Ask Maswadda: Run", ex));
@@ -172,12 +189,15 @@ public sealed class AskMaswaddaViewModel : ObservableObject
 
     public bool HasSuggestions => Suggestions.Count > 0;
 
-    public bool CanUndo => _lastUndo is { IsUndone: false } && _surface.CaptureState()?.BoardId == _lastUndo.BoardId;
+    /// <summary>
+    /// Undo is the pad's ONE history (Ctrl+Z): the panel's button is offered while this run is the newest step there.
+    /// Without the board (tests), the run's own undo entry is used.
+    /// </summary>
+    public bool CanUndo => _board?.History is { } history
+        ? _lastRunLabel is not null && history.CanUndo && history.UndoDescription == _lastRunLabel
+        : _lastUndo is { IsUndone: false } && _surface.CaptureState()?.BoardId == _lastUndo.BoardId;
 
-    public string UndoLabel => _lastUndo is null ? "Undo" : $"Undo {_lastUndo.ChangeCount} change(s)";
-
-    /// <summary>The last run, for "Undo last Ask Maswadda change" in Quick Open.</summary>
-    public BoardCommandUndoEntry? LastUndo => _lastUndo is { IsUndone: false } ? _lastUndo : null;
+    public string UndoLabel => _board?.History is not null ? "Undo (Ctrl+Z)" : _lastUndo is null ? "Undo" : $"Undo {_lastUndo.ChangeCount} change(s)";
 
     /// <summary>Help text shown before the first request: the model status line and what Ask Maswadda can do.</summary>
     public string IntroText
@@ -274,14 +294,31 @@ public sealed class AskMaswaddaViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            BoardCommandRunResult result = await _executor.ExecuteAsync(preview, _surface);
+            string label = $"Ask Maswadda: {preview.Plan.Request}";
+            bool changesPadsOrFolders = preview.Operations.Any(o => o is CreateFolderOperation or MovePadOperation);
+            BoardCommandRunResult result = _board?.History is null || changesPadsOrFolders
+                ? await _executor.ExecuteAsync(preview, _surface)
+                : await _board.RunAsOneStepAsync(label, () => _executor.ExecuteAsync(preview, _surface));
             _preview = null;
             Steps.Clear();
             RaisePreviewChanged();
             if (result.Succeeded)
             {
-                _lastUndo = result.Undo;
-                ShowMessage($"{result.Message} Press Undo to revert them all at once.", AskMaswaddaMessageKind.Success);
+                if (_board?.History is null)
+                {
+                    _lastUndo = result.Undo;
+                }
+                else if (changesPadsOrFolders && result.Undo is { } undo)
+                {
+                    // Folder and pad changes are not card-graph changes: the run's own journal reverts them (undo only).
+                    _board.RecordAsBoardOperation(new CanvasChangeSet(label, [], [], [], [])
+                    {
+                        Workspace = new CanvasWorkspaceStep("folder and pad changes made by Ask Maswadda can be undone but not redone.", null, ct => undo.UndoAsync(ct))
+                    });
+                }
+
+                _lastRunLabel = label;
+                ShowMessage($"{result.Message} Ctrl+Z reverts them all at once.", AskMaswaddaMessageKind.Success);
                 _notifications.Publish("Ask Maswadda", $"{result.Message} ({preview.Plan.Request})", ToastSeverity.Success, NotificationCategory.Feature);
             }
             else
@@ -294,7 +331,6 @@ public sealed class AskMaswaddaViewModel : ObservableObject
             IsBusy = false;
             OnPropertyChanged(nameof(CanUndo));
             OnPropertyChanged(nameof(UndoLabel));
-            OnPropertyChanged(nameof(LastUndo));
             RefreshCommands();
         }
     }
@@ -302,6 +338,18 @@ public sealed class AskMaswaddaViewModel : ObservableObject
     /// <summary>Undoes the last run (all of its changes) as one step.</summary>
     public async Task UndoAsync()
     {
+        if (_board?.History is not null)
+        {
+            if (CanUndo)
+            {
+                await _board.UndoAsync();
+            }
+
+            OnPropertyChanged(nameof(CanUndo));
+            RefreshCommands();
+            return;
+        }
+
         if (_lastUndo is not { } undo)
         {
             return;
@@ -324,7 +372,6 @@ public sealed class AskMaswaddaViewModel : ObservableObject
             IsBusy = false;
             OnPropertyChanged(nameof(CanUndo));
             OnPropertyChanged(nameof(UndoLabel));
-            OnPropertyChanged(nameof(LastUndo));
             RefreshCommands();
         }
     }

@@ -146,16 +146,6 @@ public sealed class QuickOpenViewModel : ObservableObject
                 "Describe a change to this pad in plain words; preview it, then run or cancel",
                 AskPrefix,
                 () => EnterAskMode(string.Empty)));
-            if (Ask.LastUndo is { } undo)
-            {
-                _allEntries.Add(new QuickOpenEntry(
-                    QuickOpenKind.Command,
-                    "ASK",
-                    $"Undo last Ask Maswadda change ({undo.ChangeCount})",
-                    undo.Label,
-                    null,
-                    () => _ = Ask.UndoAsync()));
-            }
         }
 
         _allEntries.AddRange(entries);

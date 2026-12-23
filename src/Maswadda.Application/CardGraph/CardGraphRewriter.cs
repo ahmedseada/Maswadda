@@ -56,8 +56,11 @@ public sealed class CardGraphRewriter : ICardGraphRewriter
             throw new CardGraphException("The merged card must keep the survivor's id and pad.");
         }
 
-        // WAVE2-MERGE: when CanvasItem.Metadata lands (F), set the merged metadata to
-        // CardMergeRules.MergeReactionsJson([survivor.Metadata, ..others.Select(o => o.Metadata)]) so reactions are unioned.
+        // Reactions of every merged card are unioned onto the survivor (its other metadata, e.g. frameless, is kept).
+        if (request.MergedState is null)
+        {
+            merged.SetMetadata(CardMergeRules.MergeReactionsJson([survivor.Metadata, .. others.Select(o => o.Metadata)]), now);
+        }
 
         var upserts = new List<CanvasItem> { merged };
         var deletes = new List<Guid>();

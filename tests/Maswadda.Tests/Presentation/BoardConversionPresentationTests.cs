@@ -1,4 +1,5 @@
 using Maswadda.App.ViewModels;
+using Maswadda.Application.CardGraph;
 using Maswadda.Application.Elements.Conversion;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
@@ -59,10 +60,12 @@ public sealed class BoardConversionPresentationTests : IDisposable
         var capture = new ItemCaptureService(items, connections, vault, _clipboard, _clock, NullLogger<ItemCaptureService>.Instance, ops);
         var selection = new SpatialSelectionService(items, connections, vault, _clock, ops);
         using var preview = new QuickPreviewViewModel(new QuickPreviewResolver(vault), _shell, settings, bus, notifications, NullLogger<QuickPreviewViewModel>.Instance);
-        using var board = new BoardViewModel(workspace, capture, selection, vault, _shell, _clock, settings, ops, bus, notifications, preview, NullLogger<BoardViewModel>.Instance);
-        board.AttachConversion(
-            new ElementConversionService(ElementConversionRegistry.CreateDefault(), new CardGraphRewriter(), _clock),
-            new CardGraphChangeApplier(items, connections));
+        // ONE undo system: conversions go through the shared card-graph rewriter and the per-pad history.
+        var history = new CanvasChangeHistory(items, connections, vault);
+        var rewriter = new CardGraphRewriter(items, connections, vault, _clock, history, DefaultCardPlainTextProvider.Instance);
+        using var board = new BoardViewModel(workspace, capture, selection, vault, _shell, _clock, settings, ops, bus, notifications, preview,
+            NullLogger<BoardViewModel>.Instance, cardGraph: rewriter, history: history);
+        board.AttachConversion(new ElementConversionService(ElementConversionRegistry.CreateDefault(), _clock));
 
         Board pad = await workspace.CreateBoardAsync("Convert pad");
         CanvasItem a = CanvasItem.Create(pad.Id, CanvasItemType.Text, "Shopping", CanvasRect.Create(0, 0, 280, 170), StorageMode.Inline, _clock.UtcNow, "milk\neggs");
@@ -81,20 +84,26 @@ public sealed class BoardConversionPresentationTests : IDisposable
         Assert.Equal("[ ] milk\n[ ] eggs", converted.TextContent);
         Assert.Same(converted, board.Connections.Single().Target);
         Assert.Equal(CanvasItemType.TaskList, (await items.GetByIdAsync(a.Id))!.ItemType);
-        Assert.True(board.CanUndoConversion);
-        Assert.Equal("Convert to Task list", board.LastConversionLabel);
+        Assert.True(board.CanUndo);
+        Assert.Equal("Convert to Task list", history.UndoDescription);
 
-        Assert.True(await board.UndoLastConversionAsync());
+        Assert.True(await board.UndoAsync());
         Assert.Equal(CanvasItemType.Text, board.Items.Single(i => i.Id == a.Id).ItemType);
         Assert.Equal(original, await Describe(items, connections, pad.Id));
-        Assert.False(board.CanUndoConversion);
+        Assert.False(board.CanUndo);
+
+        // Redo re-applies exactly; undo again restores.
+        Assert.True(await board.RedoAsync());
+        Assert.Equal(CanvasItemType.TaskList, board.Items.Single(i => i.Id == a.Id).ItemType);
+        Assert.True(await board.UndoAsync());
+        Assert.Equal(original, await Describe(items, connections, pad.Id));
 
         // Split: pieces beside the card, connected to it.
         await board.SplitCardAsync(board.Items.Single(i => i.Id == a.Id), new SplitOptions(SplitMode.Lines));
         Assert.Equal(5, board.Items.Count);
         Assert.Equal(3, board.Connections.Count);
         Assert.Equal(2, board.GetSelectedItems().Count);
-        Assert.True(await board.UndoLastConversionAsync());
+        Assert.True(await board.UndoAsync());
         Assert.Equal(3, board.Items.Count);
         Assert.Equal(original, await Describe(items, connections, pad.Id));
 
@@ -106,7 +115,7 @@ public sealed class BoardConversionPresentationTests : IDisposable
         CanvasItemViewModel combined = board.Items.Single(i => i.Id != c.Id);
         Assert.Equal("Shopping\n  milk\n  eggs\ncall mom", combined.TextContent);
         Assert.Same(combined, board.Connections.Single().Target);
-        Assert.True(await board.UndoLastConversionAsync());
+        Assert.True(await board.UndoAsync());
         Assert.Equal(original, await Describe(items, connections, pad.Id));
         Assert.Equal(3, board.Items.Count);
         Assert.Equal(a.Id, board.Connections.Single().Target.Id);
