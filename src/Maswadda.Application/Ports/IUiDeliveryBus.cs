@@ -75,6 +75,22 @@ public interface IUiDeliveryBus
     /// <summary>Marshals an arbitrary UI mutation onto the UI thread safely.</summary>
     Task RunOnUiAsync(Action uiAction, CancellationToken ct = default);
 
+    /// <summary>
+    /// Marshals an asynchronous UI mutation onto the UI thread and completes only after the whole of it (every await
+    /// inside it) has finished, so <c>await RunOnUiAsync(async () =&gt; ...)</c> no longer runs as a fire-and-forget
+    /// <c>async void</c> lambda. Exceptions thrown inside it propagate to the caller.
+    /// </summary>
+    async Task RunOnUiAsync(Func<Task> uiWork, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(uiWork);
+        Task? pending = null;
+        await RunOnUiAsync(() => { pending = uiWork(); }, ct).ConfigureAwait(false);
+        if (pending is not null)
+        {
+            await pending.ConfigureAwait(false);
+        }
+    }
+
     /// <summary>Subscribes a UI-thread handler for messages of type <typeparamref name="TMessage"/>.</summary>
     IDisposable Subscribe<TMessage>(Action<TMessage> handler) where TMessage : class;
 }

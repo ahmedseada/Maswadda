@@ -45,6 +45,10 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
     private readonly IVaultImageCompactorPort? _imageCompactor;
     private readonly IAudioProcessingPort? _audioProcessing;
     private readonly ICodeSyntaxVerifierPort? _codeSyntaxVerifier;
+    private readonly ISpatialConversationPort? _spatialConversation;
+    private readonly ISpatialVisionWorkflowPort? _spatialVision;
+    private readonly ISpatialAudioWorkflowPort? _spatialAudio;
+    private readonly IBatchEnrichmentQueuePort? _batchEnrichment;
 
     private TokenBudgetEstimate _selectionTokenBudget = new(0, TokenBudgetEstimator.DefaultContextLimit, false, null);
 
@@ -89,7 +93,11 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         ICardClassifierPort? cardClassifier = null,
         IVaultImageCompactorPort? imageCompactor = null,
         IAudioProcessingPort? audioProcessing = null,
-        ICodeSyntaxVerifierPort? codeSyntaxVerifier = null)
+        ICodeSyntaxVerifierPort? codeSyntaxVerifier = null,
+        ISpatialConversationPort? spatialConversation = null,
+        ISpatialVisionWorkflowPort? spatialVision = null,
+        ISpatialAudioWorkflowPort? spatialAudio = null,
+        IBatchEnrichmentQueuePort? batchEnrichment = null)
     {
         _workspace = workspace;
         _capture = capture;
@@ -115,6 +123,15 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         _imageCompactor = imageCompactor;
         _audioProcessing = audioProcessing;
         _codeSyntaxVerifier = codeSyntaxVerifier;
+        _spatialConversation = spatialConversation;
+        _spatialVision = spatialVision;
+        _spatialAudio = spatialAudio;
+        _batchEnrichment = batchEnrichment;
+
+        if (_batchEnrichment is not null)
+        {
+            _batchEnrichment.ItemEnriched += OnBatchItemEnriched;
+        }
 
         ToggleGridSnapCommand = new AsyncRelayCommand(ToggleGridSnapAsync, onError: ex => ReportFault("Toggle Grid Snap", ex));
         TogglePanToolCommand = new RelayCommand(() => IsPanToolActive = !IsPanToolActive, onError: ex => ReportFault("Toggle Pan Tool", ex));
@@ -173,6 +190,19 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         CleanPrimaryAudioCommand = new AsyncRelayCommand(CleanPrimaryAudioAsync, () => PrimarySelectedItem?.CanProcessAudio ?? false, ex => ReportFault("Clean Audio", ex));
         ExportPrimaryAudioAsMp3Command = new AsyncRelayCommand(ExportPrimaryAudioAsMp3Async, () => PrimarySelectedItem?.CanProcessAudio ?? false, ex => ReportFault("Export Audio MP3", ex));
         VerifyPrimaryCodeSyntaxCommand = new RelayCommand(VerifyPrimaryCodeSyntax, () => PrimarySelectedItem?.IsCodeCard ?? false, ex => ReportFault("Verify C# Syntax", ex));
+
+        // Level 2 Spatial Canvas Workflows
+        BranchConversationFromPrimaryCommand = new AsyncRelayCommand(() => PrimarySelectedItem is not null ? BranchConversationAsync(PrimarySelectedItem) : Task.CompletedTask, () => PrimarySelectedItem is not null, ex => ReportFault("Branch Conversation", ex));
+        RectifyPrimaryImageCommand = new AsyncRelayCommand(RectifyPrimaryImageAsync, () => PrimarySelectedItem?.IsImageCard ?? false, ex => ReportFault("Deskew Image", ex));
+        IsolatePrimaryInkCommand = new AsyncRelayCommand(IsolatePrimaryInkAsync, () => PrimarySelectedItem?.IsImageCard ?? false, ex => ReportFault("Isolate Ink", ex));
+        SplitPrimaryImageRegionsCommand = new AsyncRelayCommand(SplitPrimaryImageRegionsAsync, () => PrimarySelectedItem?.IsImageCard ?? false, ex => ReportFault("Split UI Regions", ex));
+        CutoutPrimarySubjectCommand = new AsyncRelayCommand(CutoutPrimarySubjectAsync, () => PrimarySelectedItem?.IsImageCard ?? false, ex => ReportFault("Cutout Subject", ex));
+        ClassifyPrimaryImageGridCommand = new AsyncRelayCommand(ClassifyPrimaryImageGridAsync, () => PrimarySelectedItem?.IsImageCard ?? false, ex => ReportFault("Classify Grid", ex));
+        ApplyPrimaryImagePaletteCommand = new AsyncRelayCommand(ApplyPrimaryImagePaletteAsync, () => PrimarySelectedItem?.IsImageCard ?? false, ex => ReportFault("Apply Palette Harmony", ex));
+        NormalizePrimaryScanCommand = new AsyncRelayCommand(NormalizePrimaryScanAsync, () => PrimarySelectedItem?.IsImageCard ?? false, ex => ReportFault("Normalize Scan", ex));
+        SplitPrimaryAudioBySilenceCommand = new AsyncRelayCommand(SplitPrimaryAudioBySilenceAsync, () => PrimarySelectedItem?.CanProcessAudio ?? false, ex => ReportFault("Split Audio by Silence", ex));
+        SynthesizeSpeechFromPrimaryCommand = new AsyncRelayCommand(SynthesizeSpeechFromPrimaryAsync, () => PrimarySelectedItem is not null && (PrimarySelectedItem.IsTextCard || PrimarySelectedItem.IsCodeCard), ex => ReportFault("Neural TTS", ex));
+        BatchEnrichSelectedCommand = new RelayCommand(BatchEnrichSelected, () => HasSelection, ex => ReportFault("Batch Enrich", ex));
     }
 
     public event EventHandler? ViewportChanged;
@@ -240,6 +270,17 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
     public ICommand CleanPrimaryAudioCommand { get; }
     public ICommand ExportPrimaryAudioAsMp3Command { get; }
     public ICommand VerifyPrimaryCodeSyntaxCommand { get; }
+    public ICommand BranchConversationFromPrimaryCommand { get; }
+    public ICommand RectifyPrimaryImageCommand { get; }
+    public ICommand IsolatePrimaryInkCommand { get; }
+    public ICommand SplitPrimaryImageRegionsCommand { get; }
+    public ICommand CutoutPrimarySubjectCommand { get; }
+    public ICommand ClassifyPrimaryImageGridCommand { get; }
+    public ICommand ApplyPrimaryImagePaletteCommand { get; }
+    public ICommand NormalizePrimaryScanCommand { get; }
+    public ICommand SplitPrimaryAudioBySilenceCommand { get; }
+    public ICommand SynthesizeSpeechFromPrimaryCommand { get; }
+    public ICommand BatchEnrichSelectedCommand { get; }
 
     public Board? ActiveBoard
     {
@@ -994,6 +1035,14 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
 
         SelectCreatedItems(created);
         _notifications.Publish("Files Added", $"Added {created.Count} file(s) onto the canvas.", ToastSeverity.Success);
+
+        if (created.Count(IsBatchEnrichable) >= 3
+            && _batchEnrichment is not null
+            && _settings.Current.EnableAiFeatures
+            && _settings.Current.EnableBatchDropEnrichment)
+        {
+            EnqueueForBatchEnrichment(created);
+        }
     }
 
     public async Task AddVoiceNoteAsync(string vaultRelativeWavPath, long durationMs, double x, double y)
@@ -2295,6 +2344,17 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         ((AsyncRelayCommand)CleanPrimaryAudioCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)ExportPrimaryAudioAsMp3Command).NotifyCanExecuteChanged();
         ((RelayCommand)VerifyPrimaryCodeSyntaxCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)BranchConversationFromPrimaryCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)RectifyPrimaryImageCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)IsolatePrimaryInkCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)SplitPrimaryImageRegionsCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)CutoutPrimarySubjectCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)ClassifyPrimaryImageGridCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)ApplyPrimaryImagePaletteCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)NormalizePrimaryScanCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)SplitPrimaryAudioBySilenceCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)SynthesizeSpeechFromPrimaryCommand).NotifyCanExecuteChanged();
+        ((RelayCommand)BatchEnrichSelectedCommand).NotifyCanExecuteChanged();
     }
 
     private void ScheduleViewportSave()
@@ -2363,7 +2423,723 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (_batchEnrichment is not null)
+        {
+            _batchEnrichment.ItemEnriched -= OnBatchItemEnriched;
+        }
+
         CancelPendingViewportSave();
         ClearItemsAndConnections();
+    }
+
+    // =========================================================================
+    // Level 2 Spatial Canvas Workflows (L2.01-L2.21)
+    // =========================================================================
+
+    /// <summary>Materializes a Prompt-to-Spatial-Mind-Map graph into positioned cards + labeled edges (L2.01).</summary>
+    public async Task<IReadOnlyList<CanvasItemViewModel>> MaterializeMindMapAsync(
+        MindMapGraphResult graph,
+        double centerX,
+        double centerY)
+    {
+        ArgumentNullException.ThrowIfNull(graph);
+        if (ActiveBoard is null || graph.Nodes.Count == 0)
+        {
+            return [];
+        }
+
+        IReadOnlyDictionary<string, PositionedMindMapNode> layout =
+            SpatialGraphService.ComputeMindMapLayout(centerX - 130, centerY - 75, graph.Nodes, graph.Edges);
+
+        var createdByKey = new Dictionary<string, CanvasItemViewModel>(StringComparer.OrdinalIgnoreCase);
+        var createdList = new List<CanvasItemViewModel>(graph.Nodes.Count);
+
+        foreach (MindMapNodeSpec spec in graph.Nodes)
+        {
+            PositionedMindMapNode placed = layout[spec.Key];
+            CanvasItemType itemType = Enum.TryParse(spec.ItemTypeHint, ignoreCase: true, out CanvasItemType parsedType)
+                ? parsedType
+                : CanvasItemType.Text;
+            (double w, double h) = FileTypeClassifier.GetDefaultSize(itemType);
+
+            CanvasItem entity = CanvasItem.Create(
+                ActiveBoard.Id,
+                itemType,
+                spec.Title,
+                CanvasRect.Create(SnapCoordinate(placed.X), SnapCoordinate(placed.Y), w, h),
+                StorageMode.Inline,
+                _clock.UtcNow,
+                textContent: spec.Content,
+                zIndex: GetNextZIndex(),
+                accentColor: spec.AccentColorHex,
+                borderColor: spec.AccentColorHex);
+
+            await _selectionService.SaveMovedItemsAsync([entity]);
+            CanvasItemViewModel vm = AddItemViewModel(entity);
+            createdByKey[spec.Key] = vm;
+            createdList.Add(vm);
+        }
+
+        foreach (MindMapEdgeSpec edge in graph.Edges)
+        {
+            if (createdByKey.TryGetValue(edge.FromKey, out CanvasItemViewModel? src)
+                && createdByKey.TryGetValue(edge.ToKey, out CanvasItemViewModel? dst)
+                && src.Id != dst.Id)
+            {
+                await AddConnectionAsync(src, dst, edge.Label, ConnectionStyle.Curved);
+            }
+        }
+
+        ClearSelection();
+        foreach (CanvasItemViewModel vm in createdList)
+        {
+            vm.IsSelected = true;
+        }
+
+        PrimarySelectedItem = createdList.FirstOrDefault();
+        OnPropertyChanged(nameof(HasSelection));
+        ((AsyncRelayCommand)DeleteSelectedCommand).NotifyCanExecuteChanged();
+        return createdList;
+    }
+
+    /// <summary>
+    /// Branches a conversation from <paramref name="source"/> by traversing its ancestor CanvasConnection DAG chain (L2.03)
+    /// and optionally spawning a collapsed minimal Reasoning Trace child card with dashed edge (L2.02).
+    /// </summary>
+    public async Task BranchConversationAsync(CanvasItemViewModel source, string? promptOverride = null)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (!EnsureAiEnabled() || ActiveBoard is null)
+        {
+            return;
+        }
+
+        if (_spatialConversation is null)
+        {
+            ReportAiFailure("Branch Conversation", AiResult<BranchedReplyResult>.NotConfigured());
+            return;
+        }
+
+        string branchPrompt = !string.IsNullOrWhiteSpace(promptOverride)
+            ? promptOverride.Trim()
+            : string.IsNullOrWhiteSpace(source.TextContent)
+                ? source.Title
+                : source.TextContent!;
+
+        IReadOnlyList<CanvasItem> allEntities = Items.Select(i => i.Model).ToList();
+        IReadOnlyList<CanvasConnection> allEdges = Connections.Select(c => c.Model).ToList();
+        IReadOnlyList<ConversationTurnInput> chain =
+            SpatialGraphService.BuildAncestorConversationChain(source.Id, allEntities, allEdges);
+
+        // The chain ends with the source card itself; when its text is the prompt, send it once (as the new turn).
+        IReadOnlyList<ConversationTurnInput> ancestorHistory = string.IsNullOrWhiteSpace(promptOverride) && chain.Count > 0
+            ? chain.Take(chain.Count - 1).ToList()
+            : chain;
+
+        bool enableThink = _settings.Current.EnableThinkingReasoningCards;
+        using IOperationHandle op = _operations.Begin("Branching AI Thread (Idrak)", source.Title);
+        AiResult<BranchedReplyResult> result = await Task.Run(() =>
+            _spatialConversation.GenerateBranchedReplyAsync(ancestorHistory, branchPrompt, enableThink))
+            .ConfigureAwait(false);
+
+        await _deliveryBus.RunOnUiAsync(async () =>
+        {
+            if (!result.IsSuccess)
+            {
+                op.Fail(result.Message ?? "Branch conversation failed");
+                ReportAiFailure("Branch Conversation", result);
+                return;
+            }
+
+            BranchedReplyResult reply = result.Value!;
+            double replyX = SnapCoordinate(source.X + source.Width + 60);
+            double replyY = SnapCoordinate(source.Y);
+            CanvasItemViewModel? replyCard = await CreateTextNoteWithContentAsync(
+                replyX,
+                replyY,
+                $"AI Reply: {source.Title}",
+                reply.Answer,
+                select: true);
+
+            if (replyCard is not null)
+            {
+                await AddConnectionAsync(source, replyCard, "Branch", ConnectionStyle.Curved);
+
+                if (enableThink && !string.IsNullOrWhiteSpace(reply.ReasoningTrace))
+                {
+                    CanvasItem reasoningEntity = CanvasItem.Create(
+                        ActiveBoard.Id,
+                        CanvasItemType.Text,
+                        "Reasoning Trace",
+                        CanvasRect.Create(SnapCoordinate(replyX), SnapCoordinate(replyY + replyCard.Height + 28), 240, 120),
+                        StorageMode.Inline,
+                        _clock.UtcNow,
+                        textContent: reply.ReasoningTrace,
+                        zIndex: GetNextZIndex(),
+                        accentColor: "#64748B",
+                        isMinimal: true,
+                        isCollapsed: true);
+
+                    await _selectionService.SaveMovedItemsAsync([reasoningEntity]);
+                    CanvasItemViewModel reasoningVm = AddItemViewModel(reasoningEntity);
+                    await AddConnectionAsync(replyCard, reasoningVm, "Reasoning", ConnectionStyle.Dashed);
+                }
+            }
+
+            op.Complete("Branch reply created");
+            _notifications.Publish(
+                "Branch Reply Ready",
+                string.IsNullOrWhiteSpace(reply.ReasoningTrace)
+                    ? "Created linked branch reply card."
+                    : "Created branch reply + collapsed Reasoning Trace card.",
+                ToastSeverity.Success,
+                NotificationCategory.Feature);
+        });
+    }
+
+    private async Task RectifyPrimaryImageAsync()
+    {
+        if (PrimarySelectedItem is not { IsImageCard: true } item || ActiveBoard is null || string.IsNullOrWhiteSpace(item.ResolvedFilePath))
+        {
+            return;
+        }
+
+        if (_spatialVision is null)
+        {
+            ReportAiFailure("Deskew Image", AiResult<byte[]>.NotConfigured());
+            return;
+        }
+
+        using IOperationHandle op = _operations.Begin("Deskewing image (Idrak.Vision)", item.Title);
+        AiResult<byte[]> result = await Task.Run(() => _spatialVision.RectifyPerspectiveAsync(item.ResolvedFilePath)).ConfigureAwait(false);
+        await ApplyTransformedVaultImageAsync(item, result, "Deskewed", op, "Deskew Image");
+    }
+
+    private async Task NormalizePrimaryScanAsync()
+    {
+        if (PrimarySelectedItem is not { IsImageCard: true } item || ActiveBoard is null || string.IsNullOrWhiteSpace(item.ResolvedFilePath))
+        {
+            return;
+        }
+
+        if (_spatialVision is null)
+        {
+            ReportAiFailure("Normalize Scan", AiResult<byte[]>.NotConfigured());
+            return;
+        }
+
+        bool darkTarget = _settings.Current.IsDarkTheme;
+        using IOperationHandle op = _operations.Begin("Normalizing scan lighting", item.Title);
+        AiResult<byte[]> result = await Task.Run(() => _spatialVision.NormalizeScanLightingAsync(item.ResolvedFilePath, darkTarget)).ConfigureAwait(false);
+        await ApplyTransformedVaultImageAsync(item, result, "Normalized Scan", op, "Normalize Scan");
+    }
+
+    private async Task IsolatePrimaryInkAsync()
+    {
+        if (PrimarySelectedItem is not { IsImageCard: true } item || ActiveBoard is null || string.IsNullOrWhiteSpace(item.ResolvedFilePath))
+        {
+            return;
+        }
+
+        if (_spatialVision is null)
+        {
+            ReportAiFailure("Isolate Ink", AiResult<byte[]>.NotConfigured());
+            return;
+        }
+
+        using IOperationHandle op = _operations.Begin("Isolating foreground ink", item.Title);
+        AiResult<byte[]> result = await Task.Run(() => _spatialVision.IsolateForegroundInkAsync(item.ResolvedFilePath)).ConfigureAwait(false);
+        await SpawnVaultImageChildAsync(item, result, $"Ink: {item.Title}", "Ink Cutout", op, "Isolate Ink");
+    }
+
+    private async Task CutoutPrimarySubjectAsync()
+    {
+        if (PrimarySelectedItem is not { IsImageCard: true } item || ActiveBoard is null || string.IsNullOrWhiteSpace(item.ResolvedFilePath))
+        {
+            return;
+        }
+
+        if (_spatialVision is null)
+        {
+            ReportAiFailure("Cutout Subject", AiResult<byte[]>.NotConfigured());
+            return;
+        }
+
+        using IOperationHandle op = _operations.Begin("Creating subject alpha cutout", item.Title);
+        AiResult<byte[]> result = await Task.Run(() => _spatialVision.CutoutSubjectMaskAsync(item.ResolvedFilePath)).ConfigureAwait(false);
+        await SpawnVaultImageChildAsync(item, result, $"Cutout: {item.Title}", "Subject Cutout", op, "Cutout Subject");
+    }
+
+    private async Task SplitPrimaryImageRegionsAsync()
+    {
+        if (PrimarySelectedItem is not { IsImageCard: true } item || ActiveBoard is null || string.IsNullOrWhiteSpace(item.ResolvedFilePath))
+        {
+            return;
+        }
+
+        if (_spatialVision is null)
+        {
+            ReportAiFailure("Split UI Regions", AiResult<IReadOnlyList<CroppedRegionResult>>.NotConfigured());
+            return;
+        }
+
+        using IOperationHandle op = _operations.Begin("Splitting screenshot regions", item.Title);
+        AiResult<IReadOnlyList<CroppedRegionResult>> result = await Task.Run(() => _spatialVision.DetectAndCropUiRegionsAsync(item.ResolvedFilePath)).ConfigureAwait(false);
+
+        await _deliveryBus.RunOnUiAsync(async () =>
+        {
+            if (!result.IsSuccess || result.Value!.Count == 0)
+            {
+                op.Fail(result.Message ?? "No regions detected");
+                ReportAiFailure("Split UI Regions", result);
+                return;
+            }
+
+            double startX = item.X + item.Width + 50;
+            double startY = item.Y;
+            for (int i = 0; i < result.Value.Count; i++)
+            {
+                CroppedRegionResult region = result.Value[i];
+                string relPath = await _vault.SaveBytesAsync(ActiveBoard.Id, ".png", region.PngBytes);
+                double cardW = Math.Clamp(region.Width, 140, 320);
+                double cardH = Math.Clamp(region.Height, 100, 240);
+                double x = SnapCoordinate(startX + (i % 3) * (cardW + 24));
+                double y = SnapCoordinate(startY + (i / 3) * (cardH + 28));
+
+                CanvasItem child = CanvasItem.Create(
+                    ActiveBoard.Id,
+                    CanvasItemType.Image,
+                    region.Label,
+                    CanvasRect.Create(x, y, cardW, cardH),
+                    StorageMode.VaultManaged,
+                    _clock.UtcNow,
+                    filePath: relPath,
+                    originalFileName: Path.GetFileName(relPath),
+                    mimeType: "image/png",
+                    fileSizeBytes: region.PngBytes.LongLength,
+                    zIndex: GetNextZIndex());
+
+                await _selectionService.SaveMovedItemsAsync([child]);
+                CanvasItemViewModel childVm = AddItemViewModel(child);
+                await AddConnectionAsync(item, childVm, "Region", ConnectionStyle.Curved);
+            }
+
+            op.Complete($"Split {result.Value.Count} region(s)");
+            _notifications.Publish("UI Regions Split", $"Created {result.Value.Count} cropped child image card(s).", ToastSeverity.Success, NotificationCategory.Feature);
+        });
+    }
+
+    private async Task ClassifyPrimaryImageGridAsync()
+    {
+        if (PrimarySelectedItem is not { IsImageCard: true } item || ActiveBoard is null || string.IsNullOrWhiteSpace(item.ResolvedFilePath))
+        {
+            return;
+        }
+
+        if (_spatialVision is null)
+        {
+            ReportAiFailure("Classify Grid", AiResult<IReadOnlyList<ClassifiedGridSymbol>>.NotConfigured());
+            return;
+        }
+
+        using IOperationHandle op = _operations.Begin("Classifying handwritten grid", item.Title);
+        AiResult<IReadOnlyList<ClassifiedGridSymbol>> result = await Task.Run(() => _spatialVision.ClassifyGridAndSymbolsAsync(item.ResolvedFilePath)).ConfigureAwait(false);
+
+        await _deliveryBus.RunOnUiAsync(async () =>
+        {
+            if (!result.IsSuccess || result.Value!.Count == 0)
+            {
+                op.Fail(result.Message ?? "No grid symbols detected");
+                ReportAiFailure("Classify Grid", result);
+                return;
+            }
+
+            bool hasCheckboxes = result.Value.Any(s => s.IsCheckbox);
+            CanvasItemType targetType = hasCheckboxes ? CanvasItemType.TaskList : CanvasItemType.Text;
+            string body = string.Join(Environment.NewLine, result.Value.Select(s =>
+                hasCheckboxes
+                    ? $"- [{(s.IsChecked ? 'x' : ' ')}] {s.Label} ({s.Confidence:P0})"
+                    : $"• #{s.Index}: {s.Label} ({s.Confidence:P0}) [{s.X},{s.Y}]"));
+
+            (double w, double h) = FileTypeClassifier.GetDefaultSize(targetType);
+            CanvasItem created = CanvasItem.Create(
+                ActiveBoard.Id,
+                targetType,
+                $"Grid: {item.Title}",
+                CanvasRect.Create(SnapCoordinate(item.X + item.Width + 44), SnapCoordinate(item.Y), w, h),
+                StorageMode.Inline,
+                _clock.UtcNow,
+                textContent: body,
+                zIndex: GetNextZIndex());
+
+            await _selectionService.SaveMovedItemsAsync([created]);
+            CanvasItemViewModel vm = AddItemViewModel(created);
+            await AddConnectionAsync(item, vm, "Classified", ConnectionStyle.Curved);
+            SelectItem(vm, additive: false);
+
+            op.Complete($"Classified {result.Value.Count} item(s)");
+            _notifications.Publish("Grid Classified", $"Created {targetType} card with {result.Value.Count} symbol(s).", ToastSeverity.Success, NotificationCategory.Feature);
+        });
+    }
+
+    private async Task ApplyPrimaryImagePaletteAsync()
+    {
+        if (PrimarySelectedItem is not { IsImageCard: true } item || ActiveBoard is null || string.IsNullOrWhiteSpace(item.ResolvedFilePath))
+        {
+            return;
+        }
+
+        if (_spatialVision is null)
+        {
+            ReportAiFailure("Palette Harmony", AiResult<BoardPaletteHarmony>.NotConfigured());
+            return;
+        }
+
+        bool darkSurface = _settings.Current.IsDarkTheme;
+        using IOperationHandle op = _operations.Begin("Sampling palette harmony", item.Title);
+        AiResult<BoardPaletteHarmony> result = await Task.Run(() => _spatialVision.SamplePaletteHarmonyAsync(item.ResolvedFilePath, darkSurface)).ConfigureAwait(false);
+
+        await _deliveryBus.RunOnUiAsync(async () =>
+        {
+            if (!result.IsSuccess)
+            {
+                op.Fail(result.Message ?? "Palette sampling failed");
+                ReportAiFailure("Palette Harmony", result);
+                return;
+            }
+
+            BoardPaletteHarmony palette = result.Value!;
+            var targets = new HashSet<CanvasItemViewModel>(GetSelectedItems()) { item };
+            foreach (ConnectionViewModel conn in Connections)
+            {
+                if (conn.Source.Id == item.Id)
+                {
+                    targets.Add(conn.Target);
+                }
+                else if (conn.Target.Id == item.Id)
+                {
+                    targets.Add(conn.Source);
+                }
+            }
+
+            DateTimeOffset now = _clock.UtcNow;
+            var modified = new List<CanvasItem>(targets.Count);
+            foreach (CanvasItemViewModel target in targets)
+            {
+                target.Model.SetAccentColor(palette.AccentColorHex, now);
+                target.Model.SetBorderColor(palette.BorderColorHex, now);
+                if (!target.IsImageCard)
+                {
+                    target.Model.SetBackgroundColor(palette.BackgroundColorHex, now);
+                }
+
+                target.RefreshFromModel();
+                modified.Add(target.Model);
+            }
+
+            await _selectionService.SaveMovedItemsAsync(modified);
+            op.Complete($"Applied to {modified.Count} card(s)");
+            _notifications.Publish(
+                "Palette Harmony Applied",
+                $"Styled {modified.Count} card(s) ({palette.AccentColorHex}, {palette.ContrastRatio:0.0}:1 contrast).",
+                ToastSeverity.Success,
+                NotificationCategory.Feature);
+        });
+    }
+
+    private async Task SplitPrimaryAudioBySilenceAsync()
+    {
+        if (PrimarySelectedItem is not { CanProcessAudio: true } item || ActiveBoard is null || string.IsNullOrWhiteSpace(item.ResolvedFilePath))
+        {
+            return;
+        }
+
+        if (_spatialAudio is null)
+        {
+            ReportAiFailure("Split Audio", AiResult<IReadOnlyList<SplitAudioSegmentResult>>.NotConfigured());
+            return;
+        }
+
+        double minSilence = _settings.Current.SilenceSplitMinSilenceSeconds;
+        using IOperationHandle op = _operations.Begin("Splitting audio by silence", item.Title);
+        AiResult<IReadOnlyList<SplitAudioSegmentResult>> result = await Task.Run(() =>
+            _spatialAudio.SplitAudioBySilenceAsync(ActiveBoard.Id, item.ResolvedFilePath, minSilence))
+            .ConfigureAwait(false);
+
+        await _deliveryBus.RunOnUiAsync(async () =>
+        {
+            if (!result.IsSuccess || result.Value!.Count == 0)
+            {
+                op.Fail(result.Message ?? "Audio split failed");
+                ReportAiFailure("Split Audio", result);
+                return;
+            }
+
+            CanvasItemViewModel prev = item;
+            (double w, double h) = FileTypeClassifier.GetDefaultSize(CanvasItemType.Audio);
+            for (int i = 0; i < result.Value.Count; i++)
+            {
+                SplitAudioSegmentResult seg = result.Value[i];
+                double x = SnapCoordinate(item.X + ((i + 1) * (w + 36)));
+                double y = SnapCoordinate(item.Y);
+                CanvasItem clip = CanvasItem.Create(
+                    ActiveBoard.Id,
+                    CanvasItemType.Audio,
+                    $"{item.Title} • Part {seg.Index}",
+                    CanvasRect.Create(x, y, w, h),
+                    StorageMode.VaultManaged,
+                    _clock.UtcNow,
+                    filePath: seg.VaultRelativePath,
+                    originalFileName: Path.GetFileName(seg.VaultRelativePath),
+                    mimeType: "audio/wav",
+                    fileSizeBytes: seg.FileSizeBytes,
+                    durationMs: (long)Math.Round(seg.DurationSeconds * 1000.0),
+                    zIndex: GetNextZIndex());
+
+                await _selectionService.SaveMovedItemsAsync([clip]);
+                CanvasItemViewModel clipVm = AddItemViewModel(clip);
+                await AddConnectionAsync(prev, clipVm, $"#{seg.Index}", ConnectionStyle.Curved);
+                prev = clipVm;
+            }
+
+            op.Complete($"Split into {result.Value.Count} clip(s)");
+            _notifications.Publish("Audio Split", $"Created {result.Value.Count} sequential Audio cards.", ToastSeverity.Success, NotificationCategory.Feature);
+        });
+    }
+
+    private Task SynthesizeSpeechFromPrimaryAsync()
+    {
+        if (PrimarySelectedItem is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        string text = string.IsNullOrWhiteSpace(PrimarySelectedItem.TextContent)
+            ? PrimarySelectedItem.Title
+            : PrimarySelectedItem.TextContent!;
+        return SynthesizeSpeechCardAsync(text, PrimarySelectedItem);
+    }
+
+    /// <summary>Synthesizes <paramref name="text"/> via VITS TTS into a playable Audio card on the board (L2.18).</summary>
+    public async Task<CanvasItemViewModel?> SynthesizeSpeechCardAsync(
+        string text,
+        CanvasItemViewModel? sourceCard = null,
+        double? targetX = null,
+        double? targetY = null)
+    {
+        if (!EnsureAiEnabled() || ActiveBoard is null || string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        if (_spatialAudio is null)
+        {
+            ReportAiFailure("Neural TTS", AiResult<SpeechSynthesisResult>.NotConfigured());
+            return null;
+        }
+
+        using IOperationHandle op = _operations.Begin("Synthesizing Neural TTS (VITS)", sourceCard?.Title ?? "Text Card");
+        AiResult<SpeechSynthesisResult> result = await Task.Run(() =>
+            _spatialAudio.SynthesizeSpeechAsync(ActiveBoard.Id, text, _settings.Current.DefaultRtlText ? "ar" : null))
+            .ConfigureAwait(false);
+
+        CanvasItemViewModel? createdVm = null;
+        await _deliveryBus.RunOnUiAsync(async () =>
+        {
+            if (!result.IsSuccess)
+            {
+                op.Fail(result.Message ?? "Neural TTS failed");
+                ReportAiFailure("Neural TTS", result);
+                return;
+            }
+
+            SpeechSynthesisResult tts = result.Value!;
+            (double w, double h) = FileTypeClassifier.GetDefaultSize(CanvasItemType.Audio);
+            double x = SnapCoordinate(targetX ?? (sourceCard is not null ? sourceCard.X + sourceCard.Width + 44 : GetViewportCenterWorld().X - w * 0.5));
+            double y = SnapCoordinate(targetY ?? (sourceCard is not null ? sourceCard.Y : GetViewportCenterWorld().Y - h * 0.5));
+
+            CanvasItem audioItem = CanvasItem.Create(
+                ActiveBoard.Id,
+                CanvasItemType.Audio,
+                sourceCard is not null ? $"Voice: {sourceCard.Title}" : "Neural Voice Note",
+                CanvasRect.Create(x, y, w, h),
+                StorageMode.VaultManaged,
+                _clock.UtcNow,
+                filePath: tts.VaultRelativePath,
+                originalFileName: Path.GetFileName(tts.VaultRelativePath),
+                mimeType: "audio/wav",
+                fileSizeBytes: tts.FileSizeBytes,
+                durationMs: tts.DurationMs,
+                zIndex: GetNextZIndex());
+
+            await _selectionService.SaveMovedItemsAsync([audioItem]);
+            createdVm = AddItemViewModel(audioItem);
+            if (sourceCard is not null)
+            {
+                await AddConnectionAsync(sourceCard, createdVm, "Voice", ConnectionStyle.Curved);
+            }
+
+            SelectItem(createdVm, additive: false);
+            op.Complete("Voice card ready");
+            _notifications.Publish("Voice Note Generated", "Synthesized playable VITS Audio card.", ToastSeverity.Success, NotificationCategory.Feature);
+        });
+
+        return createdVm;
+    }
+
+    private void BatchEnrichSelected()
+    {
+        if (!EnsureAiEnabled())
+        {
+            return;
+        }
+
+        IReadOnlyList<CanvasItem> selected = GetSelectedItems().Select(i => i.Model).ToList();
+        if (selected.Count == 0)
+        {
+            return;
+        }
+
+        EnqueueForBatchEnrichment(selected);
+    }
+
+    private void EnqueueForBatchEnrichment(IReadOnlyList<CanvasItem> items)
+    {
+        if (_batchEnrichment is null || items.Count == 0)
+        {
+            return;
+        }
+
+        // Only cards the queue can read text from (images: line OCR, PDFs: text layer, audio: tiny Whisper).
+        var requests = items
+            .Where(IsBatchEnrichable)
+            .Select(i => new BatchEnrichItemRequest(i.BoardId, i.Id, i.ItemType, _vault.ResolveAbsolutePath(i.FilePath!), i.TextContent, i.Title))
+            .ToList();
+
+        if (requests.Count == 0)
+        {
+            _notifications.Publish("Batch Enrichment", "None of these cards are images, PDFs or audio clips, so there is no text to extract.", ToastSeverity.Info, NotificationCategory.Feature);
+            return;
+        }
+
+        _batchEnrichment.EnqueueItems(requests);
+        _notifications.Publish("Batch Enrichment Queued", $"Extracting text from {requests.Count} card(s) in the background (OCR, PDF text, transcripts).", ToastSeverity.Info, NotificationCategory.Feature);
+    }
+
+    private static bool IsBatchEnrichable(CanvasItem item) =>
+        item.ItemType is CanvasItemType.Image or CanvasItemType.Pdf or CanvasItemType.Audio
+        && !string.IsNullOrWhiteSpace(item.FilePath);
+
+    private void OnBatchItemEnriched(BatchItemEnrichedEvent evt)
+    {
+        _ = _deliveryBus.RunOnUiAsync(async () =>
+        {
+            try
+            {
+                CanvasItemViewModel? vm = Items.FirstOrDefault(i => i.Id == evt.ItemId);
+                if (vm is null || !string.IsNullOrWhiteSpace(vm.TextContent))
+                {
+                    return;
+                }
+
+                vm.Model.UpdateText(evt.ExtractedText, _clock.UtcNow);
+                vm.RefreshFromModel();
+                await _selectionService.SaveMovedItemsAsync([vm.Model]);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Applying batch-enriched text to item {ItemId} failed.", evt.ItemId);
+            }
+        });
+    }
+
+    private async Task ApplyTransformedVaultImageAsync(
+        CanvasItemViewModel item,
+        AiResult<byte[]> result,
+        string actionLabel,
+        IOperationHandle op,
+        string featureName)
+    {
+        await _deliveryBus.RunOnUiAsync(async () =>
+        {
+            if (!result.IsSuccess || ActiveBoard is null)
+            {
+                op.Fail(result.Message ?? $"{actionLabel} failed");
+                ReportAiFailure(featureName, result);
+                return;
+            }
+
+            string relPath = await _vault.SaveBytesAsync(ActiveBoard.Id, ".png", result.Value!);
+            item.Model.ConvertToVaultManaged(relPath, result.Value!.LongLength, _clock.UtcNow);
+            await _selectionService.SaveMovedItemsAsync([item.Model]);
+            item.RefreshFromModel();
+            item.ReloadThumbnail();
+            RefreshSelectionCommandStates();
+            op.Complete($"{actionLabel} saved");
+            _notifications.Publish(featureName, $"{actionLabel} saved in local vault.", ToastSeverity.Success, NotificationCategory.Feature);
+        });
+    }
+
+    private async Task SpawnVaultImageChildAsync(
+        CanvasItemViewModel source,
+        AiResult<byte[]> result,
+        string title,
+        string edgeLabel,
+        IOperationHandle op,
+        string featureName)
+    {
+        await _deliveryBus.RunOnUiAsync(async () =>
+        {
+            if (!result.IsSuccess || ActiveBoard is null)
+            {
+                op.Fail(result.Message ?? $"{featureName} failed");
+                ReportAiFailure(featureName, result);
+                return;
+            }
+
+            string relPath = await _vault.SaveBytesAsync(ActiveBoard.Id, ".png", result.Value!);
+            CanvasItem child = CanvasItem.Create(
+                ActiveBoard.Id,
+                CanvasItemType.Image,
+                title,
+                CanvasRect.Create(SnapCoordinate(source.X + source.Width + 44), SnapCoordinate(source.Y), source.Width, source.Height),
+                StorageMode.VaultManaged,
+                _clock.UtcNow,
+                filePath: relPath,
+                originalFileName: Path.GetFileName(relPath),
+                mimeType: "image/png",
+                fileSizeBytes: result.Value!.LongLength,
+                zIndex: GetNextZIndex());
+
+            await _selectionService.SaveMovedItemsAsync([child]);
+            CanvasItemViewModel childVm = AddItemViewModel(child);
+            await AddConnectionAsync(source, childVm, edgeLabel, ConnectionStyle.Curved);
+            SelectItem(childVm, additive: false);
+            op.Complete($"{edgeLabel} created");
+            _notifications.Publish(featureName, $"Created linked {edgeLabel} card.", ToastSeverity.Success, NotificationCategory.Feature);
+        });
+    }
+
+    /// <summary>Creates a persisted connection between two cards on the active board.</summary>
+    public Task ConnectCardsAsync(
+        CanvasItemViewModel source,
+        CanvasItemViewModel target,
+        string? label = null,
+        ConnectionStyle style = ConnectionStyle.Curved) =>
+        AddConnectionAsync(source, target, label, style);
+
+    private async Task AddConnectionAsync(
+        CanvasItemViewModel source,
+        CanvasItemViewModel target,
+        string? label,
+        ConnectionStyle style)
+    {
+        if (ActiveBoard is null || source.Id == target.Id)
+        {
+            return;
+        }
+
+        CanvasConnection conn = await _capture.ConnectItemsAsync(ActiveBoard.Id, source.Id, target.Id, label, style);
+        Connections.Add(new ConnectionViewModel(conn, source, target));
     }
 }

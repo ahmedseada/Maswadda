@@ -88,6 +88,11 @@ public static class DependencyInjection
         services.AddSingleton<IImageEnhancementPort>(sp => sp.GetRequiredService<NoOpAiServices>());
         services.AddSingleton<IAudioProcessingPort>(sp => sp.GetRequiredService<NoOpAiServices>());
         services.AddSingleton<IModelLeaseManagerPort>(sp => sp.GetRequiredService<NoOpAiServices>());
+        services.AddSingleton<ISpatialConversationPort>(sp => sp.GetRequiredService<NoOpAiServices>());
+        services.AddSingleton<ISpatialVisionWorkflowPort>(sp => sp.GetRequiredService<NoOpAiServices>());
+        services.AddSingleton<IBoardRasterExportPort>(sp => sp.GetRequiredService<NoOpAiServices>());
+        services.AddSingleton<ISpatialAudioWorkflowPort>(sp => sp.GetRequiredService<NoOpAiServices>());
+        services.AddSingleton<IBatchEnrichmentQueuePort>(sp => sp.GetRequiredService<NoOpAiServices>());
         services.AddSingleton<ITokenCounterPort, HeuristicTokenCounterService>();
         services.AddSingleton<ICodeSyntaxVerifierPort, BasicCodeSyntaxVerifier>();
         services.AddSingleton<IComputeDeviceCatalogPort, CpuOnlyDeviceCatalog>();

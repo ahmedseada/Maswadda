@@ -431,6 +431,67 @@
                                                VerticalAlignment="Center"/>
                                 </DockPanel>
 
+                                <!-- L2.02, L2.13, L2.14, L2.15, L2.21: Level 2 Spatial Workflow Controls -->
+                                <TextBlock Text="SPATIAL WORKFLOWS (LEVEL 2)"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           FontSize="10.5"
+                                           FontWeight="Bold"
+                                           Margin="0,2,0,6"/>
+
+                                <CheckBox Content="Spawn Collapsible Reasoning Trace Child Cards (Think Mode)"
+                                          IsChecked="{Binding EnableThinkingReasoningCards}"
+                                          Foreground="{DynamicResource TextSecondaryBrush}"
+                                          IsEnabled="{Binding EnableAiFeatures}"
+                                          Margin="0,0,0,6"/>
+
+                                <CheckBox Content="Batch Drop-to-Enrich Multimodal Queue (3+ Dropped Files)"
+                                          IsChecked="{Binding EnableBatchDropEnrichment}"
+                                          Foreground="{DynamicResource TextSecondaryBrush}"
+                                          IsEnabled="{Binding EnableAiFeatures}"
+                                          Margin="0,0,0,8"/>
+
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="140"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Default Study Sheet Paper Style"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Column="1"
+                                              ItemsSource="{Binding StudySheetPaperStyles}"
+                                              SelectedItem="{Binding DefaultStudySheetPaperStyle}"
+                                              Padding="8,4"/>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,6" IsEnabled="{Binding EnableAiFeatures}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="100"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Live Dictation Silence Branch (sec)"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               VerticalAlignment="Center"/>
+                                    <TextBox Grid.Column="1"
+                                             Text="{Binding LiveDictationSilenceSeconds, UpdateSourceTrigger=PropertyChanged}"
+                                             Style="{StaticResource ModernSearchBoxStyle}"
+                                             Padding="8,4"/>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="100"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Audio Silence Splitter Gap (sec)"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               VerticalAlignment="Center"/>
+                                    <TextBox Grid.Column="1"
+                                             Text="{Binding SilenceSplitMinSilenceSeconds, UpdateSourceTrigger=PropertyChanged}"
+                                             Style="{StaticResource ModernSearchBoxStyle}"
+                                             Padding="8,4"/>
+                                </Grid>
+
                                 <StackPanel IsEnabled="{Binding EnableAiFeatures}">
                                     <TextBlock Text="Idrak Models Directory"
                                                Foreground="{DynamicResource TextSecondaryBrush}"

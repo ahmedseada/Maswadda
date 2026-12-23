@@ -21,6 +21,16 @@ public enum IdrakComputeDevice
     Hip = 4
 }
 
+/// <summary>Skeuomorphic paper background style for board and study sheet exports (L2.13).</summary>
+public enum StudySheetPaperStyle
+{
+    Clean = 0,
+    Lined = 1,
+    Grid = 2,
+    Sticky = 3,
+    Archive = 4
+}
+
 /// <summary>Comprehensive persisted user preferences covering UI, canvas, storage, media, and Idrak AI toggles.</summary>
 public sealed record AppSettings
 {
@@ -79,6 +89,14 @@ public sealed record AppSettings
     public IdrakComputeDevice SpeechModelDevice { get; init; } = IdrakComputeDevice.Auto;
     public IdrakComputeDevice EmbeddingModelDevice { get; init; } = IdrakComputeDevice.Auto;
     public string? IdrakModelsDirectory { get; init; }
+
+    // AI & Idrak Level 2 Spatial Workflow Controls
+    public bool EnableThinkingReasoningCards { get; init; } = true;
+    public bool EnableBatchDropEnrichment { get; init; } = true;
+    public double LiveDictationStepSeconds { get; init; } = 1.0;
+    public double LiveDictationSilenceSeconds { get; init; } = 1.2;
+    public double SilenceSplitMinSilenceSeconds { get; init; } = 0.6;
+    public StudySheetPaperStyle DefaultStudySheetPaperStyle { get; init; } = StudySheetPaperStyle.Clean;
 
     public static AppSettings Default { get; } = new();
 }

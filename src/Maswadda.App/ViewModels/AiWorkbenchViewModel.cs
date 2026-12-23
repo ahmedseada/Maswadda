@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Input;
 using Maswadda.Application.Ports;
+using Maswadda.Domain.Enums;
 using Microsoft.Extensions.Logging;
 
 namespace Maswadda.App.ViewModels;
@@ -28,8 +29,18 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
     private readonly IMcpToolHubPort? _mcpHub;
     private readonly IIdrakModelCatalogPort? _modelCatalog;
     private readonly IModelLeaseManagerPort? _leaseManager;
+    private readonly ISpatialConversationPort? _spatialConversation;
+    private readonly ISpatialAudioWorkflowPort? _spatialAudio;
 
     private bool _isOpen;
+    private string _mindMapPromptInput = string.Empty;
+    private int _mindMapMaxNodes = 7;
+    private string _mindMapStatusText = string.Empty;
+    private bool _isLiveDictating;
+    private string _liveDictationStatusText = "Idle";
+    private string _liveDictationPreviewText = string.Empty;
+    private string _ttsInputText = string.Empty;
+    private CancellationTokenSource? _liveDictationCts;
     private CodingIdeaOutputKind _selectedOutputKind = CodingIdeaOutputKind.CopyableCode;
     private string _targetStackHint = "C# / .NET 10";
     private string _pipelineOutput = string.Empty;
@@ -65,7 +76,9 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
         IScratchpadToCodePipeline? scratchpadPipeline = null,
         IMcpToolHubPort? mcpHub = null,
         IIdrakModelCatalogPort? modelCatalog = null,
-        IModelLeaseManagerPort? leaseManager = null)
+        IModelLeaseManagerPort? leaseManager = null,
+        ISpatialConversationPort? spatialConversation = null,
+        ISpatialAudioWorkflowPort? spatialAudio = null)
     {
         _settingsService = settingsService;
         _aiCapabilities = aiCapabilities;
@@ -82,6 +95,8 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
         _mcpHub = mcpHub;
         _modelCatalog = modelCatalog;
         _leaseManager = leaseManager;
+        _spatialConversation = spatialConversation;
+        _spatialAudio = spatialAudio;
 
         ToggleDrawerCommand = new RelayCommand(ToggleDrawer, onError: ReportFault);
         CloseDrawerCommand = new RelayCommand(Close, onError: ReportFault);
@@ -111,6 +126,10 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
         FetchModelCommand = new AsyncRelayCommand(FetchModelAsync, onError: ReportFault);
         UnloadIdleModelsCommand = new AsyncRelayCommand(UnloadIdleModelsAsync, onError: ReportFault);
 
+        GenerateMindMapCommand = new AsyncRelayCommand(GenerateMindMapAsync, onError: ReportFault);
+        ToggleLiveDictationCommand = new AsyncRelayCommand(ToggleLiveDictationAsync, onError: ReportFault);
+        SpeakTextAsCardCommand = new AsyncRelayCommand(SpeakTextAsCardAsync, onError: ReportFault);
+
         _settingsService.SettingsChanged += OnSettingsChanged;
     }
 
@@ -138,6 +157,59 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
     public ICommand RefreshLocalModelsCommand { get; }
     public ICommand FetchModelCommand { get; }
     public ICommand UnloadIdleModelsCommand { get; }
+    public ICommand GenerateMindMapCommand { get; }
+    public ICommand ToggleLiveDictationCommand { get; }
+    public ICommand SpeakTextAsCardCommand { get; }
+
+    public string MindMapPromptInput
+    {
+        get => _mindMapPromptInput;
+        set => SetProperty(ref _mindMapPromptInput, value);
+    }
+
+    public int MindMapMaxNodes
+    {
+        get => _mindMapMaxNodes;
+        set => SetProperty(ref _mindMapMaxNodes, Math.Clamp(value, 2, 16));
+    }
+
+    public string MindMapStatusText
+    {
+        get => _mindMapStatusText;
+        private set => SetProperty(ref _mindMapStatusText, value);
+    }
+
+    public bool IsLiveDictating
+    {
+        get => _isLiveDictating;
+        private set
+        {
+            if (SetProperty(ref _isLiveDictating, value))
+            {
+                OnPropertyChanged(nameof(LiveDictationButtonLabel));
+            }
+        }
+    }
+
+    public string LiveDictationButtonLabel => IsLiveDictating ? "■ Stop Dictation" : "🎙 Start Live Dictation";
+
+    public string LiveDictationStatusText
+    {
+        get => _liveDictationStatusText;
+        private set => SetProperty(ref _liveDictationStatusText, value);
+    }
+
+    public string LiveDictationPreviewText
+    {
+        get => _liveDictationPreviewText;
+        private set => SetProperty(ref _liveDictationPreviewText, value);
+    }
+
+    public string TtsInputText
+    {
+        get => _ttsInputText;
+        set => SetProperty(ref _ttsInputText, value);
+    }
 
     public bool EnableSpeculativeDecoding
     {
@@ -733,6 +805,209 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
             return;
         }
 
+        _liveDictationCts?.Cancel();
+        _liveDictationCts?.Dispose();
         _settingsService.SettingsChanged -= OnSettingsChanged;
+    }
+
+    private async Task GenerateMindMapAsync()
+    {
+        if (!EnsureAiEnabled() || _board.ActiveBoard is null)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(MindMapPromptInput))
+        {
+            _notifications.Publish("Prompt Required", "Enter a topic or goal to materialize a spatial mind map.", ToastSeverity.Info, NotificationCategory.Feature);
+            return;
+        }
+
+        if (_spatialConversation is null)
+        {
+            PublishNotConfigured("Mind-Map Graph Generator");
+            return;
+        }
+
+        string prompt = MindMapPromptInput.Trim();
+        int maxNodes = MindMapMaxNodes;
+        using IOperationHandle op = _operations.Begin("Generating Spatial Mind Map", prompt);
+        AiResult<MindMapGraphResult> result = await Task.Run(() =>
+            _spatialConversation.GenerateMindMapGraphAsync(prompt, maxNodes))
+            .ConfigureAwait(false);
+
+        await _deliveryBus.RunOnUiAsync(async () =>
+        {
+            if (!result.IsSuccess)
+            {
+                op.Fail(result.Message ?? "Mind-map generation failed");
+                PublishAiResultFailure("Mind-Map Generator", result);
+                return;
+            }
+
+            Point center = _board.GetViewportCenterWorld();
+            IReadOnlyList<CanvasItemViewModel> created = await _board.MaterializeMindMapAsync(result.Value!, center.X, center.Y);
+            MindMapStatusText = $"Created {created.Count} card(s), {result.Value!.Edges.Count} edge(s)" +
+                                (result.Value.JsonWasRepaired ? " (JSON repaired)" : string.Empty);
+            op.Complete(MindMapStatusText);
+            _notifications.Publish("Mind Map Created", MindMapStatusText, ToastSeverity.Success, NotificationCategory.Feature);
+        });
+    }
+
+    private async Task ToggleLiveDictationAsync()
+    {
+        if (IsLiveDictating)
+        {
+            _liveDictationCts?.Cancel();
+            IsLiveDictating = false;
+            LiveDictationStatusText = "Stopped";
+            return;
+        }
+
+        if (!EnsureAiEnabled() || _board.ActiveBoard is null)
+        {
+            return;
+        }
+
+        if (_spatialAudio is null)
+        {
+            PublishNotConfigured("Live Streaming Dictation");
+            return;
+        }
+
+        _liveDictationCts?.Cancel();
+        _liveDictationCts?.Dispose();
+        _liveDictationCts = new CancellationTokenSource();
+        await RunLiveDictationInternalAsync(_spatialAudio.StreamMicrophoneDictationAsync(_liveDictationCts.Token), _liveDictationCts.Token);
+    }
+
+    /// <summary>
+    /// Consumes a <see cref="LiveDictationUpdate"/> stream, updating a live Text card and spawning
+    /// connected branch cards whenever silence completes a segment (L2.14).
+    /// </summary>
+    public async Task RunLiveDictationStreamAsync(IAsyncEnumerable<LiveDictationUpdate> stream, CancellationToken ct = default)
+    {
+        await RunLiveDictationInternalAsync(stream, ct);
+    }
+
+    private async Task RunLiveDictationInternalAsync(IAsyncEnumerable<LiveDictationUpdate> stream, CancellationToken ct)
+    {
+        if (_board.ActiveBoard is null)
+        {
+            return;
+        }
+
+        IsLiveDictating = true;
+        LiveDictationStatusText = "Listening...";
+        LiveDictationPreviewText = string.Empty;
+
+        CanvasItemViewModel? currentCard = null;
+        CanvasItemViewModel? previousCard = null;
+        string committedSoFar = string.Empty;
+        int segmentCount = 0;
+
+        try
+        {
+            await foreach (LiveDictationUpdate update in stream.WithCancellation(ct).ConfigureAwait(false))
+            {
+                await _deliveryBus.RunOnUiAsync(async () =>
+                {
+                    if (currentCard is null)
+                    {
+                        segmentCount++;
+                        Point center = _board.GetViewportCenterWorld();
+                        double x = previousCard is not null ? previousCard.X + previousCard.Width + 44 : center.X - 130;
+                        double y = previousCard is not null ? previousCard.Y : center.Y - 75;
+                        currentCard = await _board.CreateTextNoteWithContentAsync(x, y, $"Dictation #{segmentCount}", string.Empty);
+                        if (previousCard is not null && currentCard is not null)
+                        {
+                            await _board.ConnectCardsAsync(previousCard, currentCard, "Next", ConnectionStyle.Curved);
+                        }
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(update.CommittedText))
+                    {
+                        committedSoFar = string.IsNullOrWhiteSpace(committedSoFar)
+                            ? update.CommittedText.Trim()
+                            : $"{committedSoFar} {update.CommittedText.Trim()}";
+                    }
+
+                    string display = update.SegmentEnded && !string.IsNullOrWhiteSpace(update.FullSegment)
+                        ? update.FullSegment.Trim()
+                        : string.IsNullOrWhiteSpace(update.TentativeText)
+                            ? committedSoFar
+                            : string.IsNullOrWhiteSpace(committedSoFar)
+                                ? update.TentativeText.Trim()
+                                : $"{committedSoFar} {update.TentativeText.Trim()}";
+
+                    LiveDictationPreviewText = display;
+                    if (currentCard is not null && !string.IsNullOrWhiteSpace(display))
+                    {
+                        currentCard.TextContent = display;
+                        await _board.SaveItemTextAsync(currentCard);
+                    }
+
+                    if (update.SegmentEnded)
+                    {
+                        previousCard = currentCard;
+                        currentCard = null;
+                        committedSoFar = string.Empty;
+                        LiveDictationStatusText = $"Committed segment #{segmentCount}; ready for next thought";
+                    }
+                    else
+                    {
+                        LiveDictationStatusText = $"Streaming ({update.EndSeconds:0.0}s)";
+                    }
+                }, ct).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Clean stop.
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Live dictation stream ended with error.");
+            await _deliveryBus.RunOnUiAsync(() =>
+            {
+                _notifications.Publish("Live Dictation", ex.Message, ToastSeverity.Warning, NotificationCategory.Feature);
+            });
+        }
+        finally
+        {
+            await _deliveryBus.RunOnUiAsync(() =>
+            {
+                IsLiveDictating = false;
+                if (LiveDictationStatusText == "Listening...")
+                {
+                    LiveDictationStatusText = segmentCount > 0 ? $"Completed {segmentCount} card(s)" : "No speech captured";
+                }
+
+                if (segmentCount == 0 && !ct.IsCancellationRequested)
+                {
+                    // The stream ends at once when there is no tiny Whisper model, transcription is off, or no microphone.
+                    _notifications.Publish(
+                        "Live Dictation",
+                        "Nothing was transcribed. Live dictation needs a tiny local Whisper model (tiny or base), Voice Transcription turned on in Settings, and a working microphone.",
+                        ToastSeverity.Info,
+                        NotificationCategory.Feature);
+                }
+            });
+        }
+    }
+
+    private async Task SpeakTextAsCardAsync()
+    {
+        string text = !string.IsNullOrWhiteSpace(TtsInputText)
+            ? TtsInputText.Trim()
+            : _board.PrimarySelectedItem?.TextContent ?? _board.PrimarySelectedItem?.Title ?? string.Empty;
+
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            _notifications.Publish("Text Required", "Enter text or select a card to synthesize voice audio.", ToastSeverity.Info, NotificationCategory.Feature);
+            return;
+        }
+
+        await _board.SynthesizeSpeechCardAsync(text, _board.PrimarySelectedItem);
     }
 }

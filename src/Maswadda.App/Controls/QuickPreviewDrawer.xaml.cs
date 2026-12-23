@@ -48,6 +48,7 @@ public partial class QuickPreviewDrawer : UserControl
         if (_viewModel is not null)
         {
             _viewModel.PreviewTargetChanged -= OnPreviewTargetChanged;
+            _viewModel.MediaSeekRequested -= OnMediaSeekRequested;
         }
 
         _viewModel = e.NewValue as QuickPreviewViewModel;
@@ -55,6 +56,22 @@ public partial class QuickPreviewDrawer : UserControl
         if (_viewModel is not null)
         {
             _viewModel.PreviewTargetChanged += OnPreviewTargetChanged;
+            _viewModel.MediaSeekRequested += OnMediaSeekRequested;
+        }
+    }
+
+    private void OnMediaSeekRequested(object? sender, double seconds)
+    {
+        try
+        {
+            if (PreviewMediaElement.Source is not null)
+            {
+                PreviewMediaElement.Position = TimeSpan.FromSeconds(Math.Max(0, seconds));
+            }
+        }
+        catch
+        {
+            // Ignore seek failures on non-seekable streams.
         }
     }
 

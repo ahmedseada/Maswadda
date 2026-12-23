@@ -49,6 +49,13 @@ public static class DependencyInjection
         services.Replace(ServiceDescriptor.Singleton<IMcpToolHubPort, IdrakMcpToolHubService>());
         services.Replace(ServiceDescriptor.Singleton<IIdrakModelCatalogPort, IdrakModelCatalogService>());
 
+        // Level 2 Interactive Spatial Canvas Workflows (L2.01-L2.21)
+        services.Replace(ServiceDescriptor.Singleton<ISpatialConversationPort, IdrakSpatialConversationService>());
+        services.Replace(ServiceDescriptor.Singleton<ISpatialVisionWorkflowPort, IdrakSpatialVisionService>());
+        services.Replace(ServiceDescriptor.Singleton<IBoardRasterExportPort, IdrakBoardRasterizerService>());
+        services.Replace(ServiceDescriptor.Singleton<ISpatialAudioWorkflowPort, IdrakSpatialAudioService>());
+        services.Replace(ServiceDescriptor.Singleton<IBatchEnrichmentQueuePort, IdrakBatchEnrichmentQueueService>());
+
         return services;
     }
 }

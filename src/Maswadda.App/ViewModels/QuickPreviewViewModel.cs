@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
@@ -5,10 +6,80 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
+using Maswadda.App.Services;
 using Maswadda.Application.Services;
 using Microsoft.Extensions.Logging;
+using Microsoft.Win32;
 
 namespace Maswadda.App.ViewModels;
+
+/// <summary>Clickable OCR line bounding box shown over previewed images (L2.04).</summary>
+public sealed class OcrLineOverlayItemViewModel : ObservableObject
+{
+    public OcrLineOverlayItemViewModel(DetectedOcrLine line)
+    {
+        Line = line;
+    }
+
+    public DetectedOcrLine Line { get; }
+    public int Index => Line.Index;
+    public double X => Line.X;
+    public double Y => Line.Y;
+    public double Width => Line.Width;
+    public double Height => Line.Height;
+    public string Text => Line.Text;
+    public bool IsRightToLeft => Line.IsRightToLeft;
+    public string ToolTipText => $"Click to spawn card: {Line.Text}";
+}
+
+/// <summary>Timestamped transcript row synced with media playback position (L2.16).</summary>
+public sealed class TranscriptSegmentItemViewModel : ObservableObject
+{
+    private bool _isActive;
+
+    public TranscriptSegmentItemViewModel(TimestampedTranscriptSegment segment)
+    {
+        Segment = segment;
+    }
+
+    public TimestampedTranscriptSegment Segment { get; }
+    public int Index => Segment.Index;
+    public double StartSeconds => Segment.StartSeconds;
+    public double EndSeconds => Segment.EndSeconds;
+    public string Text => Segment.Text;
+    public string TimeLabel => $"{TimeSpan.FromSeconds(StartSeconds):mm\\:ss}";
+
+    public bool IsActive
+    {
+        get => _isActive;
+        set => SetProperty(ref _isActive, value);
+    }
+}
+
+/// <summary>Word token highlighted during forced audio-to-script playback (L2.19).</summary>
+public sealed class AlignedWordViewModel : ObservableObject
+{
+    private bool _isActive;
+
+    public AlignedWordViewModel(AlignedScriptWord word)
+    {
+        Word = word;
+    }
+
+    public AlignedScriptWord Word { get; }
+    public string Text => Word.Word;
+    public double StartSeconds => Word.StartSeconds;
+    public double EndSeconds => Word.EndSeconds;
+
+    public bool IsActive
+    {
+        get => _isActive;
+        set => SetProperty(ref _isActive, value);
+    }
+}
+
+/// <summary>Payload emitted when a user clicks an OCR line in Quick Preview to spawn a card on the board (L2.04).</summary>
+public sealed record SpawnCardFromPreviewRequest(string Title, string Content, bool IsRightToLeft);
 
 /// <summary>
 /// ViewModel for the slide-over Quick Preview drawer supporting Text, Image, Audio, Video, and PDF
@@ -16,6 +87,8 @@ namespace Maswadda.App.ViewModels;
 /// </summary>
 public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
 {
+    private const int ScrubberWaveformBarCount = 64;
+
     private readonly QuickPreviewResolver _resolver;
     private readonly IShellLauncherPort _shellLauncher;
     private readonly ISettingsService _settings;
@@ -23,6 +96,9 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
     private readonly INotificationCenter _notifications;
     private readonly ILogger<QuickPreviewViewModel> _logger;
     private readonly IImageEnhancementPort? _imageEnhancement;
+    private readonly ISpatialVisionWorkflowPort? _spatialVision;
+    private readonly ISpatialAudioWorkflowPort? _spatialAudio;
+    private readonly IOperationTracker? _operations;
 
     private bool _isOpen;
     private bool _isExpandedFullSize;
@@ -42,6 +118,12 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
     private double _mediaPositionSeconds;
     private double _mediaDurationSeconds;
     private FlowDirection _textDirection = FlowDirection.LeftToRight;
+    private double _ocrOverlayImageWidth = 100;
+    private double _ocrOverlayImageHeight = 100;
+    private string _activeSubtitleText = string.Empty;
+    private string _lastSubtitlesContent = string.Empty;
+    private string _lastSubtitlesExtension = ".srt";
+    private string _alignmentScriptInput = string.Empty;
     private CancellationTokenSource? _imageLoadCts;
     private int _disposed;
 
@@ -52,7 +134,10 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
         IUiDeliveryBus deliveryBus,
         INotificationCenter notifications,
         ILogger<QuickPreviewViewModel> logger,
-        IImageEnhancementPort? imageEnhancement = null)
+        IImageEnhancementPort? imageEnhancement = null,
+        ISpatialVisionWorkflowPort? spatialVision = null,
+        ISpatialAudioWorkflowPort? spatialAudio = null,
+        IOperationTracker? operations = null)
     {
         _resolver = resolver;
         _shellLauncher = shellLauncher;
@@ -61,6 +146,9 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
         _notifications = notifications;
         _logger = logger;
         _imageEnhancement = imageEnhancement;
+        _spatialVision = spatialVision;
+        _spatialAudio = spatialAudio;
+        _operations = operations;
 
         CloseCommand = new RelayCommand(Close, onError: ex => _notifications.ReportCrash("Close Preview", ex));
         ToggleExpandCommand = new RelayCommand(() => IsExpandedFullSize = !IsExpandedFullSize, onError: ex => _notifications.ReportCrash("Toggle Full Preview", ex));
@@ -70,9 +158,28 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
         ZoomImageOutCommand = new RelayCommand(() => ImageZoom = Math.Max(0.25, Math.Round(ImageZoom - 0.25, 2)), () => IsImagePreview, ex => _notifications.ReportCrash("Image Zoom", ex));
         ResetImageZoomCommand = new RelayCommand(() => ImageZoom = 1.0, () => IsImagePreview, ex => _notifications.ReportCrash("Image Zoom", ex));
         EnhanceImageCommand = new AsyncRelayCommand<string>(ApplyImageEnhancementAsync, _ => IsImagePreview && HasFileOnDisk && !IsEnhancingImage, ex => _notifications.ReportCrash("Image Enhancement", ex));
+
+        DetectOcrLinesCommand = new AsyncRelayCommand(DetectOcrLinesAsync, () => IsImagePreview && HasFileOnDisk, ex => _notifications.ReportCrash("Interactive OCR", ex));
+        SpawnCardFromOcrLineCommand = new RelayCommand<OcrLineOverlayItemViewModel>(SpawnCardFromOcrLine, onError: ex => _notifications.ReportCrash("Spawn OCR Line Card", ex));
+        ClearOcrOverlayCommand = new RelayCommand(ClearOcrOverlay, onError: ex => _notifications.ReportCrash("Clear OCR Overlay", ex));
+
+        LoadTimestampedTranscriptCommand = new AsyncRelayCommand(LoadTimestampedTranscriptAsync, () => IsMediaPreview && HasFileOnDisk, ex => _notifications.ReportCrash("Timestamped Transcript", ex));
+        SeekToSegmentCommand = new RelayCommand<TranscriptSegmentItemViewModel>(SeekToSegment, onError: ex => _notifications.ReportCrash("Seek Segment", ex));
+        GenerateSubtitlesCommand = new AsyncRelayCommand<string>(GenerateSubtitlesAsync, _ => IsMediaPreview && HasFileOnDisk, ex => _notifications.ReportCrash("Generate Subtitles", ex));
+        ExportSubtitlesCommand = new RelayCommand(ExportSubtitles, () => !string.IsNullOrWhiteSpace(LastSubtitlesContent), ex => _notifications.ReportCrash("Export Subtitles", ex));
+        AlignScriptCommand = new AsyncRelayCommand(AlignScriptAsync, () => IsMediaPreview && HasFileOnDisk, ex => _notifications.ReportCrash("Align Script", ex));
     }
 
     public event EventHandler? PreviewTargetChanged;
+    public event EventHandler<double>? MediaSeekRequested;
+    public event EventHandler<SpawnCardFromPreviewRequest>? SpawnTextCardRequested;
+
+    public ObservableCollection<OcrLineOverlayItemViewModel> OcrOverlayLines { get; } = [];
+    public ObservableCollection<TranscriptSegmentItemViewModel> TranscriptSegments { get; } = [];
+    public ObservableCollection<AlignedWordViewModel> AlignedWords { get; } = [];
+
+    /// <summary>Waveform bars (AudioSpectrumBuilder) shown above the timestamped transcript; played bars light up (L2.16).</summary>
+    public ObservableCollection<SpectrumBarViewModel> ScrubberWaveformBars { get; } = [];
 
     public ICommand CloseCommand { get; }
     public ICommand ToggleExpandCommand { get; }
@@ -82,6 +189,14 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
     public ICommand ZoomImageOutCommand { get; }
     public ICommand ResetImageZoomCommand { get; }
     public ICommand EnhanceImageCommand { get; }
+    public ICommand DetectOcrLinesCommand { get; }
+    public ICommand SpawnCardFromOcrLineCommand { get; }
+    public ICommand ClearOcrOverlayCommand { get; }
+    public ICommand LoadTimestampedTranscriptCommand { get; }
+    public ICommand SeekToSegmentCommand { get; }
+    public ICommand GenerateSubtitlesCommand { get; }
+    public ICommand ExportSubtitlesCommand { get; }
+    public ICommand AlignScriptCommand { get; }
 
     public bool IsOpen
     {
@@ -133,6 +248,10 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
                 ((RelayCommand)ZoomImageOutCommand).NotifyCanExecuteChanged();
                 ((RelayCommand)ResetImageZoomCommand).NotifyCanExecuteChanged();
                 ((AsyncRelayCommand<string>)EnhanceImageCommand).NotifyCanExecuteChanged();
+                ((AsyncRelayCommand)DetectOcrLinesCommand).NotifyCanExecuteChanged();
+                ((AsyncRelayCommand)LoadTimestampedTranscriptCommand).NotifyCanExecuteChanged();
+                ((AsyncRelayCommand<string>)GenerateSubtitlesCommand).NotifyCanExecuteChanged();
+                ((AsyncRelayCommand)AlignScriptCommand).NotifyCanExecuteChanged();
             }
         }
     }
@@ -260,8 +379,56 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _mediaPositionSeconds, value))
             {
                 OnPropertyChanged(nameof(MediaTimeDisplay));
+                SyncActivePlaybackOverlays(value);
             }
         }
+    }
+
+    public double OcrOverlayImageWidth
+    {
+        get => _ocrOverlayImageWidth;
+        private set => SetProperty(ref _ocrOverlayImageWidth, Math.Max(1.0, value));
+    }
+
+    public double OcrOverlayImageHeight
+    {
+        get => _ocrOverlayImageHeight;
+        private set => SetProperty(ref _ocrOverlayImageHeight, Math.Max(1.0, value));
+    }
+
+    public bool HasOcrOverlayLines => OcrOverlayLines.Count > 0;
+    public bool HasTranscriptSegments => TranscriptSegments.Count > 0;
+    public bool HasAlignedWords => AlignedWords.Count > 0;
+    public bool HasActiveSubtitle => !string.IsNullOrWhiteSpace(ActiveSubtitleText);
+
+    public string ActiveSubtitleText
+    {
+        get => _activeSubtitleText;
+        private set
+        {
+            if (SetProperty(ref _activeSubtitleText, value))
+            {
+                OnPropertyChanged(nameof(HasActiveSubtitle));
+            }
+        }
+    }
+
+    public string LastSubtitlesContent
+    {
+        get => _lastSubtitlesContent;
+        private set
+        {
+            if (SetProperty(ref _lastSubtitlesContent, value))
+            {
+                ((RelayCommand)ExportSubtitlesCommand).NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    public string AlignmentScriptInput
+    {
+        get => _alignmentScriptInput;
+        set => SetProperty(ref _alignmentScriptInput, value);
     }
 
     public double MediaDurationSeconds
@@ -352,6 +519,8 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
             IsMediaPlaying = false;
             MediaPositionSeconds = 0;
             MediaDurationSeconds = 0;
+            ClearOcrOverlay();
+            ClearMediaOverlays();
             Kind = descriptor.Kind;
             IsOpen = true;
 
@@ -380,6 +549,8 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
         WebViewFallbackMessage = null;
         StatusMessage = null;
         CurrentItem = null;
+        ClearOcrOverlay();
+        ClearMediaOverlays();
         Kind = PreviewKind.None;
         PreviewTargetChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -617,5 +788,284 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
         }
 
         CancelPendingImageLoad();
+    }
+
+    /// <summary>Runs line-by-line interactive OCR bounding-box detection on the previewed image (L2.04).</summary>
+    public async Task DetectOcrLinesAsync()
+    {
+        if (!IsImagePreview || string.IsNullOrWhiteSpace(ResolvedPath) || !File.Exists(ResolvedPath))
+        {
+            return;
+        }
+
+        if (_spatialVision is null)
+        {
+            _notifications.Publish("OCR Overlay Unavailable", "Interactive line OCR service is not wired.", ToastSeverity.Info);
+            return;
+        }
+
+        string path = ResolvedPath;
+        using IOperationHandle? op = _operations?.Begin("Interactive OCR Overlay", Title);
+        AiResult<OcrLineOverlayResult> result = await Task.Run(() => _spatialVision.ExtractInteractiveOcrLinesAsync(path)).ConfigureAwait(false);
+
+        await _deliveryBus.RunOnUiAsync(() =>
+        {
+            if (!result.IsSuccess)
+            {
+                op?.Fail(result.Message ?? "OCR failed");
+                _notifications.Publish("Line OCR", result.Message ?? "Could not detect text lines.", ToastSeverity.Warning);
+                return;
+            }
+
+            OcrOverlayLines.Clear();
+            OcrOverlayImageWidth = result.Value!.ImageWidth;
+            OcrOverlayImageHeight = result.Value.ImageHeight;
+            foreach (DetectedOcrLine line in result.Value.Lines)
+            {
+                OcrOverlayLines.Add(new OcrLineOverlayItemViewModel(line));
+            }
+
+            OnPropertyChanged(nameof(HasOcrOverlayLines));
+            op?.Complete($"Found {OcrOverlayLines.Count} line(s)");
+            _notifications.Publish("OCR Overlay Ready", $"Detected {OcrOverlayLines.Count} clickable text line(s).", ToastSeverity.Success, NotificationCategory.Feature);
+        });
+    }
+
+    private void SpawnCardFromOcrLine(OcrLineOverlayItemViewModel? lineVm)
+    {
+        if (lineVm is null || string.IsNullOrWhiteSpace(lineVm.Text))
+        {
+            return;
+        }
+
+        string title = lineVm.Text.Length <= 32 ? lineVm.Text : $"{lineVm.Text[..29]}...";
+        SpawnTextCardRequested?.Invoke(this, new SpawnCardFromPreviewRequest(title, lineVm.Text, lineVm.IsRightToLeft));
+    }
+
+    private void ClearOcrOverlay()
+    {
+        OcrOverlayLines.Clear();
+        OnPropertyChanged(nameof(HasOcrOverlayLines));
+    }
+
+    /// <summary>Loads timestamped Whisper transcript segments for click-to-seek scrubbing (L2.16).</summary>
+    public async Task LoadTimestampedTranscriptAsync()
+    {
+        if (!IsMediaPreview || string.IsNullOrWhiteSpace(ResolvedPath) || !File.Exists(ResolvedPath))
+        {
+            return;
+        }
+
+        if (_spatialAudio is null)
+        {
+            _notifications.Publish("Whisper Scrubber Unavailable", "Timestamped transcription service is not wired.", ToastSeverity.Info);
+            return;
+        }
+
+        string path = ResolvedPath;
+        using IOperationHandle? op = _operations?.Begin("Timestamped Whisper Scrubber", Title);
+        AiResult<IReadOnlyList<TimestampedTranscriptSegment>> result = await Task.Run(() => _spatialAudio.TranscribeWithTimestampsAsync(path)).ConfigureAwait(false);
+        IReadOnlyList<double> waveform = result.IsSuccess
+            ? await Task.Run(() => AudioSpectrumBuilder.BuildSpectrum(path, ScrubberWaveformBarCount)).ConfigureAwait(false)
+            : [];
+
+        await _deliveryBus.RunOnUiAsync(() =>
+        {
+            if (!result.IsSuccess)
+            {
+                op?.Fail(result.Message ?? "Transcription failed");
+                _notifications.Publish("Timestamped Transcript", result.Message ?? "Could not transcribe media.", ToastSeverity.Warning);
+                return;
+            }
+
+            TranscriptSegments.Clear();
+            foreach (TimestampedTranscriptSegment seg in result.Value!)
+            {
+                TranscriptSegments.Add(new TranscriptSegmentItemViewModel(seg));
+            }
+
+            ScrubberWaveformBars.Clear();
+            foreach (double height in waveform)
+            {
+                ScrubberWaveformBars.Add(new SpectrumBarViewModel(height));
+            }
+
+            OnPropertyChanged(nameof(HasTranscriptSegments));
+            SyncActivePlaybackOverlays(MediaPositionSeconds);
+            op?.Complete($"{TranscriptSegments.Count} segment(s)");
+        });
+    }
+
+    private void SeekToSegment(TranscriptSegmentItemViewModel? seg)
+    {
+        if (seg is null)
+        {
+            return;
+        }
+
+        MediaPositionSeconds = seg.StartSeconds;
+        MediaSeekRequested?.Invoke(this, seg.StartSeconds);
+    }
+
+    /// <summary>Generates .srt or .vtt subtitles and populates live caption overlay (L2.17).</summary>
+    public async Task GenerateSubtitlesAsync(string? formatArg)
+    {
+        if (!IsMediaPreview || string.IsNullOrWhiteSpace(ResolvedPath) || !File.Exists(ResolvedPath))
+        {
+            return;
+        }
+
+        if (_spatialAudio is null)
+        {
+            _notifications.Publish("Subtitles Unavailable", "Subtitle generator service is not wired.", ToastSeverity.Info);
+            return;
+        }
+
+        bool vtt = string.Equals(formatArg, "vtt", StringComparison.OrdinalIgnoreCase);
+
+        // Transcribe once into the scrubber list first, so the same timed segments drive the live caption overlay.
+        if (TranscriptSegments.Count == 0)
+        {
+            await LoadTimestampedTranscriptAsync().ConfigureAwait(false);
+            if (TranscriptSegments.Count == 0)
+            {
+                return;
+            }
+        }
+
+        IReadOnlyList<TimestampedTranscriptSegment> existing = TranscriptSegments.Select(t => t.Segment).ToList();
+
+        string path = ResolvedPath;
+        AiResult<SubtitleExportResult> result = await Task.Run(() =>
+            _spatialAudio.GenerateSubtitlesAsync(path, existing, vtt))
+            .ConfigureAwait(false);
+
+        await _deliveryBus.RunOnUiAsync(() =>
+        {
+            if (!result.IsSuccess)
+            {
+                _notifications.Publish("Subtitles Failed", result.Message ?? "Could not generate subtitles.", ToastSeverity.Warning);
+                return;
+            }
+
+            _lastSubtitlesExtension = result.Value!.SuggestedExtension;
+            LastSubtitlesContent = result.Value.Content;
+            _notifications.Publish("Subtitles Ready", $"Generated {result.Value.Format} ({result.Value.SuggestedExtension}) subtitles.", ToastSeverity.Success, NotificationCategory.Feature);
+        });
+    }
+
+    private void ExportSubtitles()
+    {
+        if (string.IsNullOrWhiteSpace(LastSubtitlesContent))
+        {
+            return;
+        }
+
+        string safeTitle = string.IsNullOrWhiteSpace(Title) ? "captions" : Title;
+        foreach (char c in Path.GetInvalidFileNameChars())
+        {
+            safeTitle = safeTitle.Replace(c, '_');
+        }
+
+        var dialog = new SaveFileDialog
+        {
+            Title = "Export Subtitles",
+            Filter = _lastSubtitlesExtension == ".vtt"
+                ? "WebVTT Subtitles (*.vtt)|*.vtt|SubRip Subtitles (*.srt)|*.srt"
+                : "SubRip Subtitles (*.srt)|*.srt|WebVTT Subtitles (*.vtt)|*.vtt",
+            FileName = $"{safeTitle}{_lastSubtitlesExtension}"
+        };
+
+        if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.FileName))
+        {
+            File.WriteAllText(dialog.FileName, LastSubtitlesContent);
+            _notifications.Publish("Subtitles Saved", $"Exported {Path.GetFileName(dialog.FileName)}.", ToastSeverity.Success, NotificationCategory.Feature);
+        }
+    }
+
+    /// <summary>Runs forced audio-to-script word alignment for live word highlighting (L2.19).</summary>
+    public async Task AlignScriptAsync()
+    {
+        if (!IsMediaPreview || string.IsNullOrWhiteSpace(ResolvedPath) || !File.Exists(ResolvedPath))
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(AlignmentScriptInput))
+        {
+            _notifications.Publish("Script Required", "Paste or enter the spoken script text to align words.", ToastSeverity.Info);
+            return;
+        }
+
+        if (_spatialAudio is null)
+        {
+            _notifications.Publish("Alignment Unavailable", "Speech alignment service is not wired.", ToastSeverity.Info);
+            return;
+        }
+
+        string path = ResolvedPath;
+        string script = AlignmentScriptInput.Trim();
+        AiResult<IReadOnlyList<AlignedScriptWord>> result = await Task.Run(() =>
+            _spatialAudio.AlignAudioToScriptAsync(path, script))
+            .ConfigureAwait(false);
+
+        await _deliveryBus.RunOnUiAsync(() =>
+        {
+            if (!result.IsSuccess)
+            {
+                _notifications.Publish("Alignment Failed", result.Message ?? "Could not align script.", ToastSeverity.Warning);
+                return;
+            }
+
+            AlignedWords.Clear();
+            foreach (AlignedScriptWord word in result.Value!)
+            {
+                AlignedWords.Add(new AlignedWordViewModel(word));
+            }
+
+            OnPropertyChanged(nameof(HasAlignedWords));
+            SyncActivePlaybackOverlays(MediaPositionSeconds);
+            _notifications.Publish("Script Aligned", $"Aligned {AlignedWords.Count} word(s) to audio.", ToastSeverity.Success, NotificationCategory.Feature);
+        });
+    }
+
+    private void SyncActivePlaybackOverlays(double positionSeconds)
+    {
+        string? subtitle = null;
+        foreach (TranscriptSegmentItemViewModel seg in TranscriptSegments)
+        {
+            bool active = positionSeconds >= seg.StartSeconds && positionSeconds <= Math.Max(seg.StartSeconds + 0.1, seg.EndSeconds);
+            seg.IsActive = active;
+            if (active && subtitle is null)
+            {
+                subtitle = seg.Text;
+            }
+        }
+
+        ActiveSubtitleText = subtitle ?? string.Empty;
+
+        double duration = MediaDurationSeconds > 0
+            ? MediaDurationSeconds
+            : TranscriptSegments.Count > 0 ? TranscriptSegments[^1].EndSeconds : 0;
+        for (int i = 0; i < ScrubberWaveformBars.Count; i++)
+        {
+            ScrubberWaveformBars[i].IsActive = duration > 0 && positionSeconds >= duration * i / ScrubberWaveformBars.Count;
+        }
+
+        foreach (AlignedWordViewModel word in AlignedWords)
+        {
+            word.IsActive = positionSeconds >= word.StartSeconds && positionSeconds <= Math.Max(word.StartSeconds + 0.08, word.EndSeconds);
+        }
+    }
+
+    private void ClearMediaOverlays()
+    {
+        TranscriptSegments.Clear();
+        AlignedWords.Clear();
+        ScrubberWaveformBars.Clear();
+        ActiveSubtitleText = string.Empty;
+        LastSubtitlesContent = string.Empty;
+        OnPropertyChanged(nameof(HasTranscriptSegments));
+        OnPropertyChanged(nameof(HasAlignedWords));
     }
 }

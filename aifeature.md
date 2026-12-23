@@ -30,28 +30,28 @@ Maswadda AI Features (Powered by Idrak)
 │   ├── [✅] L1.14  Live GPU VRAM & Tokens/s Hardware Telemetry Pill — Real-time hardware utilization and throughput HUD
 │   └── [✅] L1.15  Smart Model Lease & Idle Keep-Alive Manager — Keeps tiny FIM/embedder models warm while unloading heavy VLMs cleanly
 │
-├── Level 2: Interactive Spatial Canvas Workflows (Multi-Card, Media & UI Orchestrations)
-│   ├── [ ] L2.01  Prompt-to-Spatial-Mind-Map Graph Generator — Materializes JSON topic breakdowns into positioned connected cards
-│   ├── [ ] L2.02  Collapsible "Reasoning Trace" Minimal Child Cards — Captures Think-mode reasoning traces as linked foldable sub-cards
-│   ├── [ ] L2.03  Branching Spatial Conversation Forks — Uses ancestor CanvasConnection chains as parallel ChatGenerator contexts
-│   ├── [ ] L2.04  Interactive Line-by-Line Arabic/Latin OCR Overlay — Clickable CTC-recognized text lines over Images in QuickPreview
-│   ├── [ ] L2.05  Perspective Sticky-Note & Receipt Deskew Rectifier — Flattens angled phone photos into crisp rectangular document cards
-│   ├── [ ] L2.06  Foreground Sketch & Signature Isolator — Extracts clean ink strokes from shadowed paper captures onto the board
-│   ├── [ ] L2.07  Screenshot-to-UI Region Splitter — Detects buttons, charts, and tables in images and crops them into child cards
-│   ├── [ ] L2.08  Pixel-Accurate Subject Cutout Masker — Saves isolated foreground objects back into the local vault with clean alpha
-│   ├── [ ] L2.09  Handwritten Grid & Symbol Batch Classifier — Classifies pasted flowchart shapes, checkboxes, and Arabic/Latin numerals
-│   ├── [ ] L2.10  Image-Driven Board Palette Harmony Picker — Extracts dominant contrast-safe colors to style linked borders/backgrounds
-│   ├── [ ] L2.11  Scan Shadow Cleanup & Contrast Normalizer — Removes desk glare and paper grain for Light/Dark readability
-│   ├── [ ] L2.12  Exact Arabic/Bidi High-DPI Board Rasterizer — Headless UAX #9 shaped rendering for publication-grade board exports
-│   ├── [ ] L2.13  Skeuomorphic Paper & Study Sheet Exporter — Renders notes onto ruled, grid, or archive paper styles for print
-│   ├── [ ] L2.14  Live Microphone Streaming Dictation -> Auto-Spawned Cards — Streams speech to Text cards with silence-split branching
-│   ├── [ ] L2.15  Silence-Based Long Recording Splitter — Slices long lecture/interview audio files into linked mini voice cards
-│   ├── [ ] L2.16  Timestamped Bilingual Whisper Scrubber — Click-to-seek audio transcripts synced with AudioSpectrumBuilder waveforms
-│   ├── [ ] L2.17  Automatic .srt / .vtt Subtitle Generator — Exports downloadable caption tracks synced inside the popup video previewer
-│   ├── [ ] L2.18  Arabic & English Neural Text-to-Speech (VITS) Cards — Converts any Text or Summary card into a playable voice note
-│   ├── [ ] L2.19  Word-Level Forced Audio-to-Script Highlighter — Highlights script words live during voice narration playback
+├── Level 2: Interactive Spatial Canvas Workflows (14/21 Complete ✅, 6 Partial ◐)
+│   ├── [✅] L2.01  Prompt-to-Spatial-Mind-Map Graph Generator — Materializes JSON topic breakdowns into positioned connected cards
+│   ├── [✅] L2.02  Collapsible "Reasoning Trace" Minimal Child Cards — Captures Think-mode reasoning traces as linked foldable sub-cards
+│   ├── [✅] L2.03  Branching Spatial Conversation Forks — Uses ancestor CanvasConnection chains as parallel ChatGenerator contexts
+│   ├── [◐] L2.04  Interactive Line-by-Line Arabic/Latin OCR Overlay — Clickable CTC-recognized text lines over Images in QuickPreview
+│   ├── [✅] L2.05  Perspective Sticky-Note & Receipt Deskew Rectifier — Flattens angled phone photos into crisp rectangular document cards
+│   ├── [✅] L2.06  Foreground Sketch & Signature Isolator — Extracts clean ink strokes from shadowed paper captures onto the board
+│   ├── [◐] L2.07  Screenshot-to-UI Region Splitter — Detects buttons, charts, and tables in images and crops them into child cards
+│   ├── [◐] L2.08  Pixel-Accurate Subject Cutout Masker — Saves isolated foreground objects back into the local vault with clean alpha
+│   ├── [◐] L2.09  Handwritten Grid & Symbol Batch Classifier — Classifies pasted flowchart shapes, checkboxes, and Arabic/Latin numerals
+│   ├── [✅] L2.10  Image-Driven Board Palette Harmony Picker — Extracts dominant contrast-safe colors to style linked borders/backgrounds
+│   ├── [✅] L2.11  Scan Shadow Cleanup & Contrast Normalizer — Removes desk glare and paper grain for Light/Dark readability
+│   ├── [✅] L2.12  Exact Arabic/Bidi High-DPI Board Rasterizer — Headless UAX #9 shaped rendering for publication-grade board exports
+│   ├── [✅] L2.13  Skeuomorphic Paper & Study Sheet Exporter — Renders notes onto ruled, grid, or archive paper styles for print
+│   ├── [✅] L2.14  Live Microphone Streaming Dictation -> Auto-Spawned Cards — Streams speech to Text cards with silence-split branching
+│   ├── [✅] L2.15  Silence-Based Long Recording Splitter — Slices long lecture/interview audio files into linked mini voice cards
+│   ├── [✅] L2.16  Timestamped Bilingual Whisper Scrubber — Click-to-seek audio transcripts synced with AudioSpectrumBuilder waveforms
+│   ├── [✅] L2.17  Automatic .srt / .vtt Subtitle Generator — Exports downloadable caption tracks synced inside the popup video previewer
+│   ├── [✅] L2.18  Arabic & English Neural Text-to-Speech (VITS) Cards — Converts any Text or Summary card into a playable voice note
+│   ├── [◐] L2.19  Word-Level Forced Audio-to-Script Highlighter — Highlights script words live during voice narration playback
 │   ├── [ ] L2.20  Quantized KV-Cache Long-Board Context Mode — Enables int8/bfloat16 KV compression to double context capacity on 6-8 GB GPUs
-│   └── [ ] L2.21  Batch Drop-to-Enrich Multimodal Background Queue — Coalesces bulk dropped images, PDFs, audio, and data files on GPU
+│   └── [◐] L2.21  Batch Drop-to-Enrich Multimodal Background Queue — Coalesces bulk dropped images, PDFs, audio, and data files on GPU
 │
 ├── Level 3: Deep Multimodal, Hybrid RAG & MCP Systems (Knowledge Graphs & Agents)
 │   ├── [ ] L3.01  High-Res Whiteboard Pan-and-Scan Topology Exploder — Turns photographed whiteboards into editable connected card diagrams

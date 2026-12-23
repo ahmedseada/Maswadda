@@ -1099,6 +1099,13 @@
                                                 </StackPanel>
                                             </Button>
 
+                                            <Button Command="{Binding ExportStudySheetCommand}"
+                                                    Style="{StaticResource CustomToolButtonStyle}"
+                                                    ToolTip="Export Arabic/Bidi High-DPI Study Sheet PNG (Idrak.Imaging L2.12/L2.13)"
+                                                    Margin="0,0,2,0">
+                                                <TextBlock Text="Study Sheet" Foreground="{DynamicResource AccentBrush}"/>
+                                            </Button>
+
                                             <Button Command="{Binding Board.DeleteSelectedCommand}"
                                                     Style="{StaticResource CustomToolButtonStyle}"
                                                     ToolTip="Delete Selected Cards or Link (Del)">

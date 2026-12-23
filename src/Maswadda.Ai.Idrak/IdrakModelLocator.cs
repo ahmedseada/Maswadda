@@ -14,7 +14,13 @@ public enum IdrakModelRole
     VisionOcr = 3,
     SpeechWhisper = 4,
     Embedding = 5,
-    Seq2Seq = 6
+    Seq2Seq = 6,
+    SpeechVits = 7,
+    LineOcrCrnn = 8,
+    VisionDetector = 9,
+    VisionSegmenter = 10,
+    ImageClassifier = 11,
+    SpeechCtc = 12
 }
 
 /// <summary>Metadata describing a discovered local model folder or GGUF file.</summary>
@@ -174,6 +180,103 @@ public sealed class IdrakModelLocator
         IReadOnlyList<DiscoveredIdrakModel> all = DiscoverInstalledModels();
         return all.FirstOrDefault(m => m.Role == IdrakModelRole.Seq2Seq);
     }
+
+    /// <summary>
+    /// The largest weights (on disk) a Level 2 workflow will load: about a 1B-parameter model in bfloat16, or a quantized
+    /// model of similar size, so every Level 2 feature runs on a CPU-only 8 GB laptop.
+    /// </summary>
+    public const long TinyModelMaxBytes = 2_400L * 1024 * 1024;
+
+    private static readonly string[] WeightFilePatterns = ["*.safetensors", "*.gguf", "*.bin", "*.pt", "*.onnx"];
+
+    /// <summary>The bytes of <paramref name="model"/>'s weight files (0 when none are found, e.g. a synthetic test model).</summary>
+    public static long EstimateWeightBytes(DiscoveredIdrakModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        try
+        {
+            if (model.IsGguf || File.Exists(model.Path))
+            {
+                return File.Exists(model.Path) ? new FileInfo(model.Path).Length : 0;
+            }
+
+            if (!Directory.Exists(model.Path))
+            {
+                return 0;
+            }
+
+            long total = 0;
+            foreach (string pattern in WeightFilePatterns)
+            {
+                foreach (string file in Directory.EnumerateFiles(model.Path, pattern, SearchOption.AllDirectories))
+                {
+                    total += new FileInfo(file).Length;
+                }
+            }
+
+            return total;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return 0;
+        }
+    }
+
+    /// <summary>
+    /// The smallest installed model of the first of <paramref name="roles"/> that has one within
+    /// <see cref="TinyModelMaxBytes"/>; null when only larger models (or none) are installed. Level 2 workflows use this
+    /// so they default to tiny, CPU-friendly models and never pick a large one.
+    /// </summary>
+    public DiscoveredIdrakModel? FindTinyModel(params IdrakModelRole[] roles)
+    {
+        ArgumentNullException.ThrowIfNull(roles);
+        IReadOnlyList<DiscoveredIdrakModel> all = DiscoverInstalledModels();
+        foreach (IdrakModelRole role in roles)
+        {
+            DiscoveredIdrakModel? smallest = all
+                .Where(m => m.Role == role)
+                .Select(m => (Model: m, Bytes: EstimateWeightBytes(m)))
+                .Where(x => x.Bytes <= TinyModelMaxBytes)
+                .OrderBy(x => x.Bytes)
+                .ThenBy(x => x.Model.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(x => x.Model)
+                .FirstOrDefault();
+            if (smallest is not null)
+            {
+                return smallest;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The smallest tiny chat-capable text model (chat, then coder, then FIM) for Level 2 graph and branch workflows (L2.01–L2.03).</summary>
+    public DiscoveredIdrakModel? FindTinyChatModel() =>
+        FindTinyModel(IdrakModelRole.Chat, IdrakModelRole.Coding, IdrakModelRole.FillInMiddle);
+
+    /// <summary>The smallest tiny Whisper model (tiny/base) for Level 2 dictation, scrubbing and subtitles (L2.14, L2.16, L2.17).</summary>
+    public DiscoveredIdrakModel? FindTinyWhisperModel() => FindTinyModel(IdrakModelRole.SpeechWhisper);
+
+    /// <summary>The smallest tiny vision-language model (e.g. a 256M–500M VLM), used only as a line-reading fallback (L2.04).</summary>
+    public DiscoveredIdrakModel? FindTinyVisionModel() => FindTinyModel(IdrakModelRole.VisionOcr);
+
+    /// <summary>Finds the smallest installed VITS neural Text-to-Speech model (L2.18).</summary>
+    public DiscoveredIdrakModel? FindVitsModel() => FindTinyModel(IdrakModelRole.SpeechVits);
+
+    /// <summary>Finds the smallest installed CRNN line-recognition OCR model (L2.04).</summary>
+    public DiscoveredIdrakModel? FindCrnnModel() => FindTinyModel(IdrakModelRole.LineOcrCrnn);
+
+    /// <summary>Finds the smallest installed object detection model for UI region splitting (L2.07).</summary>
+    public DiscoveredIdrakModel? FindDetectorModel() => FindTinyModel(IdrakModelRole.VisionDetector);
+
+    /// <summary>Finds the smallest installed pixel segmentation model for subject cutouts (L2.08).</summary>
+    public DiscoveredIdrakModel? FindSegmenterModel() => FindTinyModel(IdrakModelRole.VisionSegmenter);
+
+    /// <summary>Finds the smallest installed region/image classification model (L2.09).</summary>
+    public DiscoveredIdrakModel? FindClassifierModel() => FindTinyModel(IdrakModelRole.ImageClassifier);
+
+    /// <summary>Finds the smallest installed IdrakAudio CTC speech model for forced alignment (L2.19).</summary>
+    public DiscoveredIdrakModel? FindCtcSpeechModel() => FindTinyModel(IdrakModelRole.SpeechCtc);
 
     /// <summary>
     /// Finds a smaller compatible draft model for speculative decoding alongside <paramref name="target"/> (L1.02).
@@ -404,6 +507,40 @@ public sealed class IdrakModelLocator
         if (string.Equals(arch, "WhisperForConditionalGeneration", StringComparison.OrdinalIgnoreCase))
         {
             return IdrakModelRole.SpeechWhisper;
+        }
+
+        if (string.Equals(arch, "VitsModel", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(arch, "Vits", StringComparison.OrdinalIgnoreCase))
+        {
+            return IdrakModelRole.SpeechVits;
+        }
+
+        // Idrak.Vision.Plugins' CRNN line recognizer (CrnnPlugin.Architecture).
+        if (string.Equals(arch, "CrnnForLineRecognition", StringComparison.OrdinalIgnoreCase))
+        {
+            return IdrakModelRole.LineOcrCrnn;
+        }
+
+        if (string.Equals(arch, "DetrForObjectDetection", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(arch, "YolosForObjectDetection", StringComparison.OrdinalIgnoreCase))
+        {
+            return IdrakModelRole.VisionDetector;
+        }
+
+        if (string.Equals(arch, "SegformerForSemanticSegmentation", StringComparison.OrdinalIgnoreCase))
+        {
+            return IdrakModelRole.VisionSegmenter;
+        }
+
+        if (string.Equals(arch, "ResNetForImageClassification", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(arch, "ViTForImageClassification", StringComparison.OrdinalIgnoreCase))
+        {
+            return IdrakModelRole.ImageClassifier;
+        }
+
+        if (string.Equals(arch, "IdrakAudio", StringComparison.OrdinalIgnoreCase))
+        {
+            return IdrakModelRole.SpeechCtc;
         }
 
         if (hasVisionConfig || (arch is not null && VlmArchitectures.Contains(arch)))

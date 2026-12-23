@@ -39,6 +39,85 @@
         <controls:DrawerFrame.BodyContent>
             <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14">
                 <StackPanel>
+                    <!-- 0. SPATIAL MIND-MAP, LIVE DICTATION & NEURAL TTS (LEVEL 2) -->
+                    <TextBlock Text="SPATIAL MIND-MAP &amp; VOICE WORKFLOWS (LEVEL 2)"
+                               Foreground="{DynamicResource AccentBrush}"
+                               FontSize="11"
+                               FontWeight="Bold"
+                               Margin="0,0,0,6"/>
+                    <Border Background="{DynamicResource SurfaceSubtleBrush}"
+                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="12"
+                            Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBox Text="{Binding MindMapPromptInput, UpdateSourceTrigger=PropertyChanged}"
+                                     Style="{StaticResource ModernSearchBoxStyle}"
+                                     ToolTip="Describe a topic to materialize into connected cards (L2.01)"
+                                     Padding="8,5"
+                                     Margin="0,0,0,6"/>
+                            <DockPanel LastChildFill="False" Margin="0,0,0,8">
+                                <TextBlock Text="Max Nodes:"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           FontSize="11.5"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,6,0"/>
+                                <TextBox Text="{Binding MindMapMaxNodes, UpdateSourceTrigger=PropertyChanged}"
+                                         Width="44"
+                                         Style="{StaticResource ModernSearchBoxStyle}"
+                                         Padding="6,3"
+                                         Margin="0,0,8,0"/>
+                                <Button DockPanel.Dock="Right"
+                                        Content="Generate Mind Map"
+                                        Command="{Binding GenerateMindMapCommand}"
+                                        Style="{StaticResource PrimaryAccentButtonStyle}"
+                                        Padding="10,5"/>
+                            </DockPanel>
+                            <TextBlock Text="{Binding MindMapStatusText}"
+                                       Visibility="{Binding MindMapStatusText, Converter={StaticResource NullToVisibility}}"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       FontSize="11"
+                                       Margin="0,0,0,8"/>
+
+                            <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,2,0,8"/>
+
+                            <DockPanel LastChildFill="True" Margin="0,0,0,4">
+                                <Button DockPanel.Dock="Right"
+                                        Content="{Binding LiveDictationButtonLabel}"
+                                        Command="{Binding ToggleLiveDictationCommand}"
+                                        Style="{StaticResource ToolbarButtonStyle}"
+                                        Foreground="{DynamicResource AccentBrush}"
+                                        Padding="10,5"
+                                        Margin="6,0,0,0"/>
+                                <TextBlock Text="{Binding LiveDictationStatusText}"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           FontSize="11.5"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                            <TextBlock Text="{Binding LiveDictationPreviewText}"
+                                       Visibility="{Binding LiveDictationPreviewText, Converter={StaticResource NullToVisibility}}"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       FontSize="11.5"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,8"/>
+
+                            <DockPanel LastChildFill="True" Margin="0,4,0,0">
+                                <Button DockPanel.Dock="Right"
+                                        Content="Speak Card (VITS)"
+                                        Command="{Binding SpeakTextAsCardCommand}"
+                                        Style="{StaticResource ToolbarButtonStyle}"
+                                        Padding="9,4"
+                                        Margin="6,0,0,0"/>
+                                <TextBox Text="{Binding TtsInputText, UpdateSourceTrigger=PropertyChanged}"
+                                         Style="{StaticResource ModernSearchBoxStyle}"
+                                         ToolTip="Text to synthesize (or leave blank to speak selected card)"
+                                         Padding="8,4"/>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+
                     <!-- 1. SCRATCHPAD -> CODE / AGENT PROMPT -->
                     <TextBlock Text="SCRATCHPAD → CODE / AGENT PROMPT"
                                Foreground="{DynamicResource AccentBrush}"

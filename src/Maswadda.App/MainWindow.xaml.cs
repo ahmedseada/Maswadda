@@ -37,11 +37,13 @@ public partial class MainWindow : Window
         DataContext = viewModel;
         _viewModel.ThemeChanged += OnThemeChanged;
         _viewModel.ExportBoardImageRequested += OnExportBoardImageRequested;
+        _viewModel.ExportStudySheetRequested += OnExportStudySheetRequested;
         StateChanged += OnWindowStateChanged;
         Closed += (_, _) =>
         {
             _viewModel.ThemeChanged -= OnThemeChanged;
             _viewModel.ExportBoardImageRequested -= OnExportBoardImageRequested;
+            _viewModel.ExportStudySheetRequested -= OnExportStudySheetRequested;
             StateChanged -= OnWindowStateChanged;
             _hwndSource?.RemoveHook(WndProc);
             ReleaseNativeIcons();
@@ -571,6 +573,31 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             _viewModel.Notifications.ReportCrash("Export Scratchpad PNG", ex);
+        }
+    }
+
+    private async void OnExportStudySheetRequested(object? sender, EventArgs e)
+    {
+        try
+        {
+            var dialog = new SaveFileDialog
+            {
+                Title = "Export High-DPI Arabic/Bidi Study Sheet (Idrak.Imaging)",
+                Filter = "PNG Image (*.png)|*.png",
+                DefaultExt = ".png",
+                FileName = $"{_viewModel.Board.BoardTitle.Replace(' ', '_')}_StudySheet.png"
+            };
+
+            if (dialog.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dialog.FileName))
+            {
+                return;
+            }
+
+            await _viewModel.ExportStudySheetAsync(dialog.FileName);
+        }
+        catch (Exception ex)
+        {
+            _viewModel.Notifications.ReportCrash("Export Study Sheet", ex);
         }
     }
 }

@@ -57,6 +57,12 @@ public sealed class SettingsViewModel : DrawerViewModelBase
     private IdrakComputeDevice _speechModelDevice;
     private IdrakComputeDevice _embeddingModelDevice;
     private string? _idrakModelsDirectory;
+    private bool _enableThinkingReasoningCards;
+    private bool _enableBatchDropEnrichment;
+    private double _liveDictationStepSeconds;
+    private double _liveDictationSilenceSeconds;
+    private double _silenceSplitMinSilenceSeconds;
+    private StudySheetPaperStyle _defaultStudySheetPaperStyle;
     private string _detectedDevicesSummary = "CPU";
     private string _loadedModelsSummary = "No models currently loaded";
 
@@ -100,6 +106,9 @@ public sealed class SettingsViewModel : DrawerViewModelBase
 
     public IReadOnlyList<IdrakComputeDevice> ComputeDevices { get; } =
         Enum.GetValues<IdrakComputeDevice>();
+
+    public IReadOnlyList<StudySheetPaperStyle> StudySheetPaperStyles { get; } =
+        Enum.GetValues<StudySheetPaperStyle>();
 
     public ICommand OpenSettingsCommand { get; }
     public ICommand CloseSettingsCommand { get; }
@@ -344,6 +353,42 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         set => SetProperty(ref _idrakModelsDirectory, value);
     }
 
+    public bool EnableThinkingReasoningCards
+    {
+        get => _enableThinkingReasoningCards;
+        set => SetProperty(ref _enableThinkingReasoningCards, value);
+    }
+
+    public bool EnableBatchDropEnrichment
+    {
+        get => _enableBatchDropEnrichment;
+        set => SetProperty(ref _enableBatchDropEnrichment, value);
+    }
+
+    public double LiveDictationStepSeconds
+    {
+        get => _liveDictationStepSeconds;
+        set => SetProperty(ref _liveDictationStepSeconds, Math.Clamp(value, 0.3, 5.0));
+    }
+
+    public double LiveDictationSilenceSeconds
+    {
+        get => _liveDictationSilenceSeconds;
+        set => SetProperty(ref _liveDictationSilenceSeconds, Math.Clamp(value, 0.3, 5.0));
+    }
+
+    public double SilenceSplitMinSilenceSeconds
+    {
+        get => _silenceSplitMinSilenceSeconds;
+        set => SetProperty(ref _silenceSplitMinSilenceSeconds, Math.Clamp(value, 0.15, 5.0));
+    }
+
+    public StudySheetPaperStyle DefaultStudySheetPaperStyle
+    {
+        get => _defaultStudySheetPaperStyle;
+        set => SetProperty(ref _defaultStudySheetPaperStyle, value);
+    }
+
     public string AiStatusSummary => !EnableAiFeatures
         ? "AI Features Disabled"
         : _aiCapabilities.IsConfigured
@@ -396,6 +441,12 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         SpeechModelDevice = settings.SpeechModelDevice;
         EmbeddingModelDevice = settings.EmbeddingModelDevice;
         IdrakModelsDirectory = settings.IdrakModelsDirectory;
+        EnableThinkingReasoningCards = settings.EnableThinkingReasoningCards;
+        EnableBatchDropEnrichment = settings.EnableBatchDropEnrichment;
+        LiveDictationStepSeconds = settings.LiveDictationStepSeconds;
+        LiveDictationSilenceSeconds = settings.LiveDictationSilenceSeconds;
+        SilenceSplitMinSilenceSeconds = settings.SilenceSplitMinSilenceSeconds;
+        DefaultStudySheetPaperStyle = settings.DefaultStudySheetPaperStyle;
         OnPropertyChanged(nameof(AiStatusSummary));
     }
 
@@ -433,7 +484,13 @@ public sealed class SettingsViewModel : DrawerViewModelBase
             VisionModelDevice = VisionModelDevice,
             SpeechModelDevice = SpeechModelDevice,
             EmbeddingModelDevice = EmbeddingModelDevice,
-            IdrakModelsDirectory = string.IsNullOrWhiteSpace(IdrakModelsDirectory) ? null : IdrakModelsDirectory.Trim()
+            IdrakModelsDirectory = string.IsNullOrWhiteSpace(IdrakModelsDirectory) ? null : IdrakModelsDirectory.Trim(),
+            EnableThinkingReasoningCards = EnableThinkingReasoningCards,
+            EnableBatchDropEnrichment = EnableBatchDropEnrichment,
+            LiveDictationStepSeconds = LiveDictationStepSeconds,
+            LiveDictationSilenceSeconds = LiveDictationSilenceSeconds,
+            SilenceSplitMinSilenceSeconds = SilenceSplitMinSilenceSeconds,
+            DefaultStudySheetPaperStyle = DefaultStudySheetPaperStyle
         };
 
     private async Task SaveAsync()

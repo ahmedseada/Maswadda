@@ -1,3 +1,4 @@
+using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 
 namespace Maswadda.Infrastructure.Ai;
@@ -22,7 +23,12 @@ public sealed class NoOpAiServices :
     IVaultImageCompactorPort,
     IImageEnhancementPort,
     IAudioProcessingPort,
-    IModelLeaseManagerPort
+    IModelLeaseManagerPort,
+    ISpatialConversationPort,
+    ISpatialVisionWorkflowPort,
+    IBoardRasterExportPort,
+    ISpatialAudioWorkflowPort,
+    IBatchEnrichmentQueuePort
 {
     private const string DefaultProvider = "Idrak";
 
@@ -148,6 +154,121 @@ public sealed class NoOpAiServices :
     public Task<int> UnloadIdleModelsAsync(CancellationToken ct = default) => Task.FromResult(0);
 
     public Task UnloadAllModelsAsync(CancellationToken ct = default) => Task.CompletedTask;
+
+    // Level 2 Spatial Conversation (L2.01-L2.03)
+    public Task<AiResult<MindMapGraphResult>> GenerateMindMapGraphAsync(string prompt, int maxNodes = 8, CancellationToken ct = default) =>
+        NotConfiguredAsync<MindMapGraphResult>();
+
+    public Task<AiResult<BranchedReplyResult>> GenerateBranchedReplyAsync(
+        IReadOnlyList<ConversationTurnInput> ancestorHistory,
+        string prompt,
+        bool enableThinking = true,
+        CancellationToken ct = default) =>
+        NotConfiguredAsync<BranchedReplyResult>();
+
+    // Level 2 Spatial Vision & Imaging (L2.04-L2.11)
+    public Task<AiResult<OcrLineOverlayResult>> ExtractInteractiveOcrLinesAsync(string imagePath, CancellationToken ct = default) =>
+        NotConfiguredAsync<OcrLineOverlayResult>();
+
+    public Task<AiResult<byte[]>> RectifyPerspectiveAsync(string imagePath, CancellationToken ct = default) =>
+        NotConfiguredAsync<byte[]>();
+
+    public Task<AiResult<byte[]>> IsolateForegroundInkAsync(string imagePath, CancellationToken ct = default) =>
+        NotConfiguredAsync<byte[]>();
+
+    public Task<AiResult<IReadOnlyList<CroppedRegionResult>>> DetectAndCropUiRegionsAsync(string imagePath, CancellationToken ct = default) =>
+        NotConfiguredAsync<IReadOnlyList<CroppedRegionResult>>();
+
+    public Task<AiResult<byte[]>> CutoutSubjectMaskAsync(string imagePath, CancellationToken ct = default) =>
+        NotConfiguredAsync<byte[]>();
+
+    public Task<AiResult<IReadOnlyList<ClassifiedGridSymbol>>> ClassifyGridAndSymbolsAsync(string imagePath, CancellationToken ct = default) =>
+        NotConfiguredAsync<IReadOnlyList<ClassifiedGridSymbol>>();
+
+    public Task<AiResult<BoardPaletteHarmony>> SamplePaletteHarmonyAsync(string imagePath, bool darkSurface = false, CancellationToken ct = default) =>
+        NotConfiguredAsync<BoardPaletteHarmony>();
+
+    public Task<AiResult<byte[]>> NormalizeScanLightingAsync(string imagePath, bool darkModeTarget = false, CancellationToken ct = default) =>
+        NotConfiguredAsync<byte[]>();
+
+    // Level 2 Board Rasterizer & Paper Export (L2.12-L2.13)
+    public Task<AiResult<byte[]>> RasterizeBoardAsync(
+        IReadOnlyList<BoardRasterCard> cards,
+        IReadOnlyList<BoardRasterEdge> edges,
+        BoardRasterExportOptions options,
+        CancellationToken ct = default) =>
+        NotConfiguredAsync<byte[]>();
+
+    // Level 2 Audio Workflows (L2.14-L2.19)
+    public async IAsyncEnumerable<LiveDictationUpdate> StreamLiveDictationAsync(
+        IAsyncEnumerable<LiveAudioChunk> audioChunks,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+    {
+        await Task.CompletedTask;
+        yield break;
+    }
+
+    public async IAsyncEnumerable<LiveDictationUpdate> StreamMicrophoneDictationAsync(
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+    {
+        await Task.CompletedTask;
+        yield break;
+    }
+
+    public Task<AiResult<IReadOnlyList<SplitAudioSegmentResult>>> SplitAudioBySilenceAsync(
+        Guid boardId,
+        string audioFilePath,
+        double minSilenceSeconds = 0.6,
+        double maxSegmentSeconds = 45.0,
+        CancellationToken ct = default) =>
+        NotConfiguredAsync<IReadOnlyList<SplitAudioSegmentResult>>();
+
+    public Task<AiResult<IReadOnlyList<TimestampedTranscriptSegment>>> TranscribeWithTimestampsAsync(
+        string audioFilePath,
+        CancellationToken ct = default) =>
+        NotConfiguredAsync<IReadOnlyList<TimestampedTranscriptSegment>>();
+
+    public Task<AiResult<SubtitleExportResult>> GenerateSubtitlesAsync(
+        string mediaFilePath,
+        IReadOnlyList<TimestampedTranscriptSegment>? existingSegments = null,
+        bool vtt = false,
+        CancellationToken ct = default) =>
+        NotConfiguredAsync<SubtitleExportResult>();
+
+    public Task<AiResult<SpeechSynthesisResult>> SynthesizeSpeechAsync(
+        Guid boardId,
+        string text,
+        string? languageHint = null,
+        float rate = 1.0f,
+        CancellationToken ct = default) =>
+        NotConfiguredAsync<SpeechSynthesisResult>();
+
+    public Task<AiResult<IReadOnlyList<AlignedScriptWord>>> AlignAudioToScriptAsync(
+        string audioFilePath,
+        string scriptText,
+        CancellationToken ct = default) =>
+        NotConfiguredAsync<IReadOnlyList<AlignedScriptWord>>();
+
+    // Level 2 Batch Enrichment Queue (L2.21)
+    public BatchEnrichProgressSnapshot CurrentProgress => new(0, 0, 0, false);
+
+    public event Action<BatchEnrichProgressSnapshot>? ProgressChanged
+    {
+        add { }
+        remove { }
+    }
+
+    public event Action<BatchItemEnrichedEvent>? ItemEnriched
+    {
+        add { }
+        remove { }
+    }
+
+    public void EnqueueItems(IEnumerable<BatchEnrichItemRequest> items)
+    {
+    }
+
+    public Task FlushAsync(CancellationToken ct = default) => Task.CompletedTask;
 
     private static Task<AiResult<T>> NotConfiguredAsync<T>() =>
         Task.FromResult(AiResult<T>.NotConfigured(DefaultProvider));

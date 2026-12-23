@@ -105,6 +105,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private readonly IUiDeliveryBus _deliveryBus;
     private readonly ILogger<MainViewModel> _logger;
     private readonly IHardwareTelemetryPort? _telemetry;
+    private readonly IBoardRasterExportPort? _boardRasterizer;
     private readonly IDisposable _recordingSub;
     private readonly IDisposable _itemUpdatedSub;
 
@@ -143,7 +144,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         ILogger<MainViewModel> logger,
         DialogViewModel? dialog = null,
         QuickOpenViewModel? quickOpen = null,
-        IHardwareTelemetryPort? telemetry = null)
+        IHardwareTelemetryPort? telemetry = null,
+        IBoardRasterExportPort? boardRasterizer = null)
     {
         _workspace = workspace;
         _vault = vault;
@@ -163,6 +165,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         QuickOpen = quickOpen ?? new QuickOpenViewModel(notifications);
         _logger = logger;
         _telemetry = telemetry;
+        _boardRasterizer = boardRasterizer;
 
         CreateBoardCommand = new AsyncRelayCommand(CreateBoardAsync, onError: ex => ReportFault("Create Board", ex));
         CreateFolderCommand = new AsyncRelayCommand(CreateFolderAsync, onError: ex => ReportFault("Create Folder", ex));
@@ -182,6 +185,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         MoveBoardDownCommand = new AsyncRelayCommand<BoardListItemViewModel>(b => ReorderBoardAsync(b ?? SelectedBoard, 1), onError: ex => ReportFault("Reorder Board", ex));
         NavigateBackBoardCommand = new AsyncRelayCommand(NavigateBackBoardAsync, () => CanGoBackBoard, ex => ReportFault("Navigate Back", ex));
         ExportBoardPngCommand = new RelayCommand(() => ExportBoardImageRequested?.Invoke(this, EventArgs.Empty), onError: ex => ReportFault("Export Board Image", ex));
+        ExportStudySheetCommand = new RelayCommand(() => ExportStudySheetRequested?.Invoke(this, EventArgs.Empty), onError: ex => ReportFault("Export Study Sheet", ex));
 
         NewNoteCommand = new AsyncRelayCommand(CreateNoteAtCenterAsync, onError: ex => ReportFault("Create Note", ex));
         NewBulletListCommand = new AsyncRelayCommand(() => CreatePresetAtCenterAsync(CanvasItemType.BulletList), onError: ex => ReportFault("Create Bullet List", ex));
@@ -208,6 +212,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         ClearSearchCommand = new RelayCommand(() => { SearchQuery = string.Empty; SearchResults.Clear(); IsSearchPopupOpen = false; }, onError: ex => ReportFault("Clear Search", ex));
 
         Board.NavigateToBoardRequested += (_, targetBoardId) => _ = NavigateToBoardAsync(targetBoardId, pushHistory: true);
+        Preview.SpawnTextCardRequested += OnPreviewSpawnTextCardRequested;
         _recordingSub = _deliveryBus.Subscribe<RecordingStateMessage>(OnRecordingStateReceived);
         _itemUpdatedSub = _deliveryBus.Subscribe<CanvasItemUpdatedMessage>(OnCanvasItemUpdatedReceived);
         _settingsService.SettingsChanged += OnSettingsChanged;
@@ -220,6 +225,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public event EventHandler<AppTheme>? ThemeChanged;
     public event EventHandler? ExportBoardImageRequested;
+    public event EventHandler? ExportStudySheetRequested;
 
     public IReadOnlyList<AppTheme> AvailableThemes { get; } = Enum.GetValues<AppTheme>();
 
@@ -303,6 +309,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public ICommand MoveBoardDownCommand { get; }
     public ICommand NavigateBackBoardCommand { get; }
     public ICommand ExportBoardPngCommand { get; }
+    public ICommand ExportStudySheetCommand { get; }
 
     public ICommand NewNoteCommand { get; }
     public ICommand NewBulletListCommand { get; }
@@ -1388,6 +1395,104 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private void ReportFault(string operation, Exception ex) =>
         Notifications.ReportCrash(operation, ex);
 
+    private void OnPreviewSpawnTextCardRequested(object? sender, SpawnCardFromPreviewRequest req)
+    {
+        _ = _deliveryBus.RunOnUiAsync(async () =>
+        {
+            if (Board.ActiveBoard is null)
+            {
+                return;
+            }
+
+            Point center = Board.GetViewportCenterWorld();
+            CanvasItemViewModel? vm = await Board.CreateTextNoteWithContentAsync(
+                center.X - 140,
+                center.Y - 80,
+                req.Title,
+                req.Content,
+                select: true);
+
+            if (vm is not null && req.IsRightToLeft)
+            {
+                vm.ApplyDirectionFromText(req.Content);
+            }
+
+            Notifications.Publish("OCR Line Card", $"Created \"{req.Title}\" on board.", ToastSeverity.Success, NotificationCategory.Feature);
+        });
+    }
+
+    /// <summary>
+    /// Exports the active board as a headless pure-C# Arabic/Bidi high-DPI PNG or skeuomorphic paper study sheet (L2.12, L2.13).
+    /// </summary>
+    public async Task<bool> ExportStudySheetAsync(
+        string outputFilePath,
+        StudySheetPaperStyle? styleOverride = null,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(outputFilePath) || Board.ActiveBoard is null)
+        {
+            return false;
+        }
+
+        if (_boardRasterizer is null)
+        {
+            Notifications.Publish("Study Sheet Exporter Unavailable", "Headless Idrak.Imaging rasterizer is not wired.", ToastSeverity.Info);
+            return false;
+        }
+
+        StudySheetPaperStyle style = styleOverride ?? _settingsService.Current.DefaultStudySheetPaperStyle;
+        var cards = Board.Items.Select(i => new BoardRasterCard(
+            i.Title,
+            i.TextContent ?? string.Empty,
+            i.X,
+            i.Y,
+            i.Width,
+            i.EffectiveHeight,
+            i.AccentColor,
+            i.BorderColor,
+            i.BackgroundColor,
+            i.Direction == FlowDirection.RightToLeft)).ToList();
+
+        var edges = Board.Connections.Select(c => new BoardRasterEdge(
+            c.Source.X + c.Source.Width * 0.5,
+            c.Source.Y + c.Source.EffectiveHeight * 0.5,
+            c.Target.X + c.Target.Width * 0.5,
+            c.Target.Y + c.Target.EffectiveHeight * 0.5,
+            c.Label,
+            c.Style == ConnectionStyle.Dashed)).ToList();
+
+        var options = new BoardRasterExportOptions(
+            Width: 1600,
+            Height: 1200,
+            Dpi: 150,
+            PaperStyle: style,
+            DarkTheme: _settingsService.Current.IsDarkTheme,
+            HeaderTitle: Board.BoardTitle);
+
+        AiResult<byte[]> result = await Task.Run(() => _boardRasterizer.RasterizeBoardAsync(cards, edges, options, ct), ct).ConfigureAwait(false);
+        if (!result.IsSuccess)
+        {
+            await _deliveryBus.RunOnUiAsync(() =>
+            {
+                Notifications.Publish("Study Sheet Export Failed", result.Message ?? "Could not rasterize board.", ToastSeverity.Warning);
+            }, ct).ConfigureAwait(false);
+            return false;
+        }
+
+        string? dir = Path.GetDirectoryName(Path.GetFullPath(outputFilePath));
+        if (!string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        await File.WriteAllBytesAsync(outputFilePath, result.Value!, ct).ConfigureAwait(false);
+        await _deliveryBus.RunOnUiAsync(() =>
+        {
+            Notifications.Publish("Study Sheet Exported", $"Saved {style} high-DPI PNG to \"{Path.GetFileName(outputFilePath)}\".", ToastSeverity.Success, NotificationCategory.Feature);
+        }, ct).ConfigureAwait(false);
+        return true;
+    }
+
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
@@ -1398,6 +1503,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         StopRecordingTimer();
         _searchCts?.Cancel();
         _searchCts?.Dispose();
+        Preview.SpawnTextCardRequested -= OnPreviewSpawnTextCardRequested;
         _recordingSub.Dispose();
         _itemUpdatedSub.Dispose();
         _settingsService.SettingsChanged -= OnSettingsChanged;

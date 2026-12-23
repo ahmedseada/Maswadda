@@ -384,6 +384,9 @@
                                     <MenuItem Header="Export as MP3... (Idrak.Audio)"
                                               Visibility="{Binding IsAudioCard, Converter={StaticResource BoolToVisibility}}"
                                               Click="OnContextExportMp3Click"/>
+                                    <MenuItem Header="Split by Silence into Cards"
+                                              Visibility="{Binding IsAudioCard, Converter={StaticResource BoolToVisibility}}"
+                                              Click="OnContextSplitSilenceClick"/>
                                     <Separator Visibility="{Binding IsOcrCapableCard, Converter={StaticResource BoolToVisibility}}"/>
                                     <MenuItem Header="OCR / Extract Caption (Idrak)"
                                               Visibility="{Binding IsOcrCapableCard, Converter={StaticResource BoolToVisibility}}"
@@ -391,6 +394,16 @@
                                     <MenuItem Header="Optimize Vault Image Size (Idrak)"
                                               Visibility="{Binding IsImageCard, Converter={StaticResource BoolToVisibility}}"
                                               Click="OnContextOptimizeImageClick"/>
+                                    <MenuItem Header="Image Spatial Workflows (Idrak)"
+                                              Visibility="{Binding IsImageCard, Converter={StaticResource BoolToVisibility}}">
+                                        <MenuItem Header="Flatten Photo / Deskew" Click="OnContextRectifyImageClick"/>
+                                        <MenuItem Header="Isolate Sketch / Ink PNG" Click="OnContextIsolateInkClick"/>
+                                        <MenuItem Header="Split Screenshot into UI Regions" Click="OnContextSplitRegionsClick"/>
+                                        <MenuItem Header="Subject Cutout Mask PNG" Click="OnContextCutoutSubjectClick"/>
+                                        <MenuItem Header="Classify Handwritten Grid / Checkboxes" Click="OnContextClassifyGridClick"/>
+                                        <MenuItem Header="Sample &amp; Apply Palette Harmony" Click="OnContextApplyPaletteClick"/>
+                                        <MenuItem Header="Normalize Scan Lighting &amp; Shadows" Click="OnContextNormalizeScanClick"/>
+                                    </MenuItem>
                                     <Separator Visibility="{Binding IsCodeCard, Converter={StaticResource BoolToVisibility}}"/>
                                     <MenuItem Header="Verify C# Syntax (Roslyn)"
                                               Visibility="{Binding IsCodeCard, Converter={StaticResource BoolToVisibility}}"
@@ -420,6 +433,13 @@
                                     <MenuItem Header="Summarize to Linked Card (Idrak)"
                                               Visibility="{Binding IsTextCard, Converter={StaticResource BoolToVisibility}}"
                                               Click="OnContextSummarizeClick"/>
+                                    <MenuItem Header="Branch AI Thread + Reasoning Trace"
+                                              Click="OnContextBranchConversationClick"/>
+                                    <MenuItem Header="Speak Card via Neural TTS"
+                                              Visibility="{Binding IsTextCard, Converter={StaticResource BoolToVisibility}}"
+                                              Click="OnContextSpeakCardClick"/>
+                                    <MenuItem Header="Extract Text from Selected (Background)"
+                                              Click="OnContextBatchEnrichClick"/>
                                     <MenuItem Header="Fill-in-the-Middle Complete (Ctrl+Space)"
                                               Visibility="{Binding IsTextCard, Converter={StaticResource BoolToVisibility}}"
                                               Click="OnContextFimClick"/>
@@ -1407,6 +1427,12 @@
                                     Style="{StaticResource ToolbarButtonStyle}"
                                     Padding="7,3" FontSize="11.5"
                                     ToolTip="Export audio clip as MP3 (Idrak.Audio)"/>
+                            <Button Content="Split Silence"
+                                    Command="{Binding SplitPrimaryAudioBySilenceCommand}"
+                                    Foreground="{DynamicResource AccentBrush}"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    Padding="7,3" FontSize="11.5"
+                                    ToolTip="Split recording into sequential linked Audio cards at pauses (L2.15)"/>
                         </StackPanel>
 
                         <Button Content="OCR"
@@ -1416,12 +1442,32 @@
                                 Style="{StaticResource ToolbarButtonStyle}"
                                 Padding="7,3" FontSize="11.5"/>
 
-                        <Button Content="Optimize"
-                                Command="{Binding CompactPrimaryImageCommand}"
-                                Visibility="{Binding PrimarySelectedItem.IsImageCard, Converter={StaticResource BoolToVisibility}}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="7,3" FontSize="11.5"
-                                ToolTip="Compact image to optimized JPEG in vault (Idrak.Imaging)"/>
+                        <StackPanel Orientation="Horizontal"
+                                    Visibility="{Binding PrimarySelectedItem.IsImageCard, Converter={StaticResource BoolToVisibility}}">
+                            <Button Content="Optimize"
+                                    Command="{Binding CompactPrimaryImageCommand}"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    Padding="7,3" FontSize="11.5"
+                                    ToolTip="Compact image to optimized JPEG in vault (Idrak.Imaging)"/>
+                            <Button Content="Vision ▾"
+                                    Click="OnRewriteMenuButtonClick"
+                                    Foreground="{DynamicResource AccentBrush}"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    Padding="7,3" FontSize="11.5"
+                                    ToolTip="Level 2 Spatial Vision Workflows (L2.05–L2.11)">
+                                <Button.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Flatten Photo / Deskew" Command="{Binding RectifyPrimaryImageCommand}"/>
+                                        <MenuItem Header="Isolate Sketch / Ink PNG" Command="{Binding IsolatePrimaryInkCommand}"/>
+                                        <MenuItem Header="Split UI Regions" Command="{Binding SplitPrimaryImageRegionsCommand}"/>
+                                        <MenuItem Header="Subject Cutout Mask PNG" Command="{Binding CutoutPrimarySubjectCommand}"/>
+                                        <MenuItem Header="Classify Grid / Checkboxes" Command="{Binding ClassifyPrimaryImageGridCommand}"/>
+                                        <MenuItem Header="Apply Palette Harmony" Command="{Binding ApplyPrimaryImagePaletteCommand}"/>
+                                        <MenuItem Header="Normalize Scan Lighting" Command="{Binding NormalizePrimaryScanCommand}"/>
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                            </Button>
+                        </StackPanel>
 
                         <StackPanel Orientation="Horizontal"
                                     Visibility="{Binding PrimarySelectedItem.IsCodeCard, Converter={StaticResource BoolToVisibility}}">
@@ -1481,6 +1527,17 @@
                                     Style="{StaticResource ToolbarButtonStyle}"
                                     Padding="6,3" FontSize="11.5"
                                     ToolTip="Create linked summary card (Idrak)"/>
+                            <Button Content="Branch AI"
+                                    Command="{Binding BranchConversationFromPrimaryCommand}"
+                                    Foreground="{DynamicResource AccentBrush}"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    Padding="6,3" FontSize="11.5"
+                                    ToolTip="Branch DAG conversation + collapsible Reasoning Trace (L2.02/L2.03)"/>
+                            <Button Content="Speak"
+                                    Command="{Binding SynthesizeSpeechFromPrimaryCommand}"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    Padding="6,3" FontSize="11.5"
+                                    ToolTip="Synthesize playable VITS Audio card (L2.18)"/>
                             <Button Content="FIM"
                                     Command="{Binding FimCompletePrimaryCommand}"
                                     Foreground="{DynamicResource AccentBrush}"

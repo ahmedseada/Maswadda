@@ -910,6 +910,39 @@ public partial class SpatialCanvasControl : UserControl
     private void OnContextSummarizeClick(object sender, RoutedEventArgs e) =>
         ExecuteBoardCommandForContext(sender, b => b.SummarizePrimaryTextCommand);
 
+    private void OnContextBranchConversationClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.BranchConversationFromPrimaryCommand);
+
+    private void OnContextSpeakCardClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.SynthesizeSpeechFromPrimaryCommand);
+
+    private void OnContextBatchEnrichClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.BatchEnrichSelectedCommand);
+
+    private void OnContextSplitSilenceClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.SplitPrimaryAudioBySilenceCommand);
+
+    private void OnContextRectifyImageClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.RectifyPrimaryImageCommand);
+
+    private void OnContextIsolateInkClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.IsolatePrimaryInkCommand);
+
+    private void OnContextSplitRegionsClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.SplitPrimaryImageRegionsCommand);
+
+    private void OnContextCutoutSubjectClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.CutoutPrimarySubjectCommand);
+
+    private void OnContextClassifyGridClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.ClassifyPrimaryImageGridCommand);
+
+    private void OnContextApplyPaletteClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.ApplyPrimaryImagePaletteCommand);
+
+    private void OnContextNormalizeScanClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.NormalizePrimaryScanCommand);
+
     private void OnContextFimClick(object sender, RoutedEventArgs e) =>
         ExecuteBoardCommandForContext(sender, b => b.FimCompletePrimaryCommand);
 
