@@ -88,7 +88,7 @@ public sealed record TimerTickResult(bool JustFinished, bool FinishedWhileAway, 
 /// Timer element core: Pomodoro (25/5, 50/10, custom), countdown and stopwatch with start/pause/reset. All time maths
 /// uses the injected clock and stored absolute times, so a running timer survives switching pads and restarting.
 /// </summary>
-public sealed class TimerElementCore : ElementCoreBase<TimerElementData>
+public sealed partial class TimerElementCore : ElementCoreBase<TimerElementData>
 {
     public const int MaxDurationSeconds = 24 * 60 * 60;
 

@@ -8,6 +8,15 @@
              UseLayoutRounding="True"
              SnapsToDevicePixels="True">
 
+    <UserControl.Resources>
+        <!-- Results grouped Pads / Cards / Commands / Settings (Recent pads / Pinned pads / Recent cards when the query is empty). -->
+        <CollectionViewSource x:Key="GroupedResults" Source="{Binding FilteredEntries}">
+            <CollectionViewSource.GroupDescriptions>
+                <PropertyGroupDescription PropertyName="Group"/>
+            </CollectionViewSource.GroupDescriptions>
+        </CollectionViewSource>
+    </UserControl.Resources>
+
     <!-- Translucent Spotlight Scrim -->
     <Grid Background="#55090D16" MouseLeftButtonDown="OnScrimMouseDown">
         <!-- Dynamic Island Floating Capsule -->
@@ -52,6 +61,12 @@
                                    FontWeight="SemiBold"
                                    VerticalAlignment="Center"
                                    Margin="10,0,0,0"/>
+                        <TextBlock DockPanel.Dock="Right"
+                                   Text="{Binding StatusText}"
+                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   FontSize="10.5"
+                                   VerticalAlignment="Center"
+                                   Margin="10,0,0,0"/>
 
                         <Grid VerticalAlignment="Center">
                             <TextBox x:Name="PaletteInputBox"
@@ -81,11 +96,22 @@
                     <aictl:AskMaswaddaPanel DataContext="{Binding Ask}"/>
                 </Border>
 
+                <!-- Zero hits: say so and suggest what to try -->
+                <TextBlock Grid.Row="1"
+                           Text="{Binding EmptyStateText}"
+                           Visibility="{Binding IsEmptyResult, Converter={StaticResource BoolToVisibility}}"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           FontSize="12.5"
+                           TextWrapping="Wrap"
+                           LineHeight="19"
+                           Margin="22,18,22,20"/>
+
                 <!-- Results List -->
-                <ScrollViewer Grid.Row="1" MaxHeight="380" VerticalScrollBarVisibility="Auto"
+                <ScrollViewer Grid.Row="1" MaxHeight="460" VerticalScrollBarVisibility="Auto"
                               Visibility="{Binding IsAskMode, Converter={StaticResource InverseBoolToVisibility}}">
                     <ListBox x:Name="ResultsListBox"
-                             ItemsSource="{Binding FilteredEntries}"
+                             ItemsSource="{Binding Source={StaticResource GroupedResults}}"
+                             AutomationProperties.Name="Quick Open results"
                              SelectedItem="{Binding SelectedEntry, Mode=TwoWay}"
                              Background="Transparent"
                              BorderThickness="0"
@@ -122,6 +148,19 @@
                                 </Setter>
                             </Style>
                         </ListBox.ItemContainerStyle>
+                        <ListBox.GroupStyle>
+                            <GroupStyle>
+                                <GroupStyle.HeaderTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Name}"
+                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   FontSize="10.5"
+                                                   FontWeight="Bold"
+                                                   Margin="10,8,0,3"/>
+                                    </DataTemplate>
+                                </GroupStyle.HeaderTemplate>
+                            </GroupStyle>
+                        </ListBox.GroupStyle>
                         <ListBox.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:QuickOpenEntry}">
                                 <DockPanel LastChildFill="True">
@@ -152,17 +191,38 @@
                                                    FontFamily="Consolas"/>
                                     </Border>
 
+                                    <TextBlock DockPanel.Dock="Right"
+                                               Text="{Binding Detail}"
+                                               Visibility="{Binding Detail, Converter={StaticResource NullToVisibility}}"
+                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               FontSize="10.5"
+                                               MaxWidth="140"
+                                               TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center"
+                                               Margin="8,0,0,0"/>
+
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding Title}"
-                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                        <!-- Title with the match highlighted -->
+                                        <TextBlock Foreground="{DynamicResource TextPrimaryBrush}"
                                                    FontSize="13"
                                                    FontWeight="SemiBold"
-                                                   TextTrimming="CharacterEllipsis"/>
+                                                   TextTrimming="CharacterEllipsis">
+                                            <Run Text="{Binding TitleParts.Before, Mode=OneWay}"/><Run Text="{Binding TitleParts.Match, Mode=OneWay}"
+                                                 Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource AccentSoftBrush}"/><Run Text="{Binding TitleParts.After, Mode=OneWay}"/>
+                                        </TextBlock>
                                         <TextBlock Text="{Binding Subtitle}"
-                                                   Visibility="{Binding Subtitle, Converter={StaticResource NullToVisibility}}"
+                                                   Visibility="{Binding ShowSubtitle, Converter={StaticResource BoolToVisibility}}"
                                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                                    FontSize="11"
                                                    TextTrimming="CharacterEllipsis"/>
+                                        <!-- Content snippet with the match highlighted -->
+                                        <TextBlock Visibility="{Binding HasSnippet, Converter={StaticResource BoolToVisibility}}"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   FontSize="11"
+                                                   TextTrimming="CharacterEllipsis">
+                                            <Run Text="{Binding Snippet.Before, Mode=OneWay}"/><Run Text="{Binding Snippet.Match, Mode=OneWay}"
+                                                 Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" Background="{DynamicResource AccentSoftBrush}"/><Run Text="{Binding Snippet.After, Mode=OneWay}"/>
+                                        </TextBlock>
                                     </StackPanel>
                                 </DockPanel>
                             </DataTemplate>

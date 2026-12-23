@@ -114,7 +114,7 @@ public sealed class GiphyElementRegistryTests
             CanvasItemViewModel note = board.Items.Single(i => i.ItemType == CanvasItemType.Text);
             CanvasItemViewModel photo = board.Items.Single(i => i.ItemType == CanvasItemType.Image);
 
-            ActionDescriptor react = note.GetActions(context, ActionPlacement.ContextMenu).Single(a => a.Id == "card.reactGif");
+            ActionDescriptor react = note.GetActions(context).Single(a => a.Id == "card.reactGif");
             Assert.True((react.Placement & ActionPlacement.Popover) != 0);
             Assert.Same(note, react.CommandParameter);
             Assert.True(react.Command!.CanExecute(react.CommandParameter));

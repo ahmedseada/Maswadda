@@ -29,12 +29,6 @@ public partial class GiphyPickerPanel : UserControl
     /// <summary>Puts the caret in the search box (Ctrl+F, and when the picker opens).</summary>
     public void FocusSearch()
     {
-        if (_viewModel?.ShowKeyPanel == true)
-        {
-            ApiKeyBox.Focus();
-            return;
-        }
-
         SearchBox.Focus();
         SearchBox.SelectAll();
     }
@@ -57,11 +51,7 @@ public partial class GiphyPickerPanel : UserControl
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(GiphyPickerViewModel.ApiKeyInput) && _viewModel?.ApiKeyInput.Length == 0 && ApiKeyBox.Password.Length > 0)
-        {
-            ApiKeyBox.Clear();
-        }
-        else if (e.PropertyName == nameof(GiphyPickerViewModel.ShowResults) && _viewModel?.ShowResults == true)
+        if (e.PropertyName == nameof(GiphyPickerViewModel.ShowResults) && _viewModel?.ShowResults == true)
         {
             ScheduleVisibleTiles();
         }
@@ -254,24 +244,6 @@ public partial class GiphyPickerPanel : UserControl
         if (e.Key == Key.Enter && _viewModel?.SuggestCommand.CanExecute(null) == true)
         {
             _viewModel.SuggestCommand.Execute(null);
-            e.Handled = true;
-        }
-    }
-
-    private void OnApiKeyChanged(object sender, RoutedEventArgs e)
-    {
-        if (_viewModel is not null)
-        {
-            _viewModel.ApiKeyInput = ApiKeyBox.Password;
-        }
-    }
-
-    private void OnApiKeyKeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter && _viewModel?.SaveKeyCommand.CanExecute(null) == true)
-        {
-            _viewModel.SaveKeyCommand.Execute(null);
-            ApiKeyBox.Clear();
             e.Handled = true;
         }
     }

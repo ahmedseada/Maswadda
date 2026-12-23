@@ -107,7 +107,25 @@ public sealed class GiphyPickerViewModel : ObservableObject, IDisposable
         OpenDevelopersCommand = new RelayCommand(() => _shell?.OpenInDefaultApp(GiphyMessages.DevelopersUrl), onError: OnError);
         SelectKindCommand = new RelayCommand<string>(k => { if (Enum.TryParse(k, out GiphyMediaKind kind)) { SelectedKind = kind; } }, onError: OnError);
         CloseCommand = new RelayCommand(() => CloseRequested?.Invoke(this, EventArgs.Empty), onError: OnError);
+        OpenIntegrationsSettingsCommand = new RelayCommand(() =>
+        {
+            OpenSettingsRequested?.Invoke(this, EventArgs.Empty);
+            CloseRequested?.Invoke(this, EventArgs.Empty);
+        }, onError: OnError);
     }
+
+    /// <summary>
+    /// The GIPHY key, rating and language live in ONE place, Settings › Integrations: the picker shows them read-only and
+    /// this asks the launcher to open that page (the picker closes).
+    /// </summary>
+    public event EventHandler? OpenSettingsRequested;
+
+    /// <summary>"Integrations settings…" and "Set up GIPHY in Settings".</summary>
+    public ICommand OpenIntegrationsSettingsCommand { get; }
+
+    /// <summary>The content options in use, read-only ("Rating PG · English"); change them in Settings › Integrations.</summary>
+    public string ContentOptionsHint =>
+        $"Rating {_rating.ToUpperInvariant()} · {(string.Equals(_language, "ar", StringComparison.OrdinalIgnoreCase) ? "Arabic" : "English")}";
 
     public event EventHandler<GiphyInsertRequestedEventArgs>? InsertRequested;
 
@@ -442,6 +460,12 @@ public sealed class GiphyPickerViewModel : ObservableObject, IDisposable
     {
         ArgumentNullException.ThrowIfNull(context);
         Context = context;
+        // Settings › Integrations may have changed the rating or language since the last open.
+        _rating = GiphyContentOptions.NormalizeRating(_settings.Current.GiphyContentRating);
+        _language = GiphyContentOptions.NormalizeLanguage(_settings.Current.GiphyLanguage);
+        OnPropertyChanged(nameof(Rating));
+        OnPropertyChanged(nameof(Language));
+        OnPropertyChanged(nameof(ContentOptionsHint));
         DescribeText = string.Empty;
         SuggestedPhrases.Clear();
         SuggestedMood = null;

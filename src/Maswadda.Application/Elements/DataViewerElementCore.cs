@@ -21,7 +21,7 @@ public sealed class DataViewerElementData
 /// DataViewer element core: JSON/YAML source with a parsed tree, value types, search/filter, validation errors with
 /// line and column, pretty-print, minify and JSON↔YAML conversion.
 /// </summary>
-public sealed class DataViewerElementCore : ElementCoreBase<DataViewerElementData>
+public sealed partial class DataViewerElementCore : ElementCoreBase<DataViewerElementData>
 {
     public const string DefaultSample =
         "{\n" +

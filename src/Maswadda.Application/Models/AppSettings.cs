@@ -73,6 +73,9 @@ public sealed record AppSettings
     public double GridSize { get; init; } = 24.0;
     public double ZoomStep { get; init; } = 0.12;
     public bool ConfirmBeforeDelete { get; init; } = false;
+
+    /// <summary>Clean every paste (invisible characters, odd spaces, BOMs). Off by default; Ctrl+Shift+V cleans one paste.</summary>
+    public bool CleanTextOnPaste { get; init; } = false;
     public bool OpenPreviewOnDoubleClick { get; init; } = true;
 
     /// <summary>Background given to new pads: a pattern preset id, or a serialized background spec (pattern + image).</summary>
@@ -188,6 +191,10 @@ public sealed record AppSettings
     public string? GiphyApiKeyProtected { get; init; }
     public string GiphyContentRating { get; init; } = "pg";
     public string GiphyLanguage { get; init; } = "en";
+
+    // Canvas intelligence (K1). WAVE2-MERGE: B2 — add a Settings row (AI › Auto-file); the Auto-file panel binds it too.
+    /// <summary>Suggest a destination pad when a card lands in a pad named "Inbox" (off by default).</summary>
+    public bool AutoFileSuggestOnInboxPaste { get; init; } = false;
 
     // MCP server (L3.17) and external client hub (L3.18). The server binds to 127.0.0.1 only and always requires the token.
     // The Settings page shows these under AI & Models > MCP (SettingsCatalog).

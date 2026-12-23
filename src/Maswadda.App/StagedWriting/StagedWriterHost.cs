@@ -207,10 +207,10 @@ public sealed class StagedWriterHost : IDisposable
 }
 
 /// <summary>
-/// Card actions of the staged executors on task cards (text, code, lists) and Folder cards, in the popover, the context
-/// menu and the command palette: "Write Code for This Task…" (agent P) and "Write &amp; Run Tests for This Task…" (agent Q).
-/// The card becomes the task, or the folder becomes the target. Opening only shows the window; every step there is the
-/// user's. Registered by <see cref="StagedWriterHost"/>.
+/// Card actions of the staged executors on task cards (text, code, lists) and Folder cards, in the context menu and the
+/// command palette (a rare, structural action under B1's popover / context-menu split): "Write Code for This Task…"
+/// (agent P) and "Write &amp; Run Tests for This Task…" (agent Q). The card becomes the task, or the folder becomes the
+/// target. Opening only shows the window; every step there is the user's. Registered by <see cref="StagedWriterHost"/>.
 /// </summary>
 public sealed class StagedWriterCardActions : ICardActionProvider
 {
@@ -273,7 +273,7 @@ public sealed class StagedWriterCardActions : ICardActionProvider
                 new RelayCommand(() => _open(element, current.ExecutorId)),
                 ActionGroups.Element,
                 order++,
-                ActionPlacement.Popover | ActionPlacement.ContextMenu | ActionPlacement.CommandPalette,
+                ActionPlacement.ContextMenu | ActionPlacement.CommandPalette,
                 toolTip: current.ToolTip);
         }
     }

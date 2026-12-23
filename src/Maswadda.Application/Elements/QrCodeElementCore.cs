@@ -61,7 +61,7 @@ public sealed record QrRenderResult(QrMatrix? Matrix, byte[]? Png, string? Error
 /// QrCode element core: text or URL to a QR symbol (QRCoder), size and error-correction options, PNG bytes for
 /// copy/save, and "QR from link".
 /// </summary>
-public sealed class QrCodeElementCore : ElementCoreBase<QrCodeElementData>
+public sealed partial class QrCodeElementCore : ElementCoreBase<QrCodeElementData>
 {
     public const int DefaultSizePx = 256;
 

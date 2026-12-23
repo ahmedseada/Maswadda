@@ -4,6 +4,8 @@ using System.Windows;
 using System.Windows.Input;
 using Maswadda.App.Actions;
 using Maswadda.App.Elements;
+using Maswadda.Application.Elements;
+using Maswadda.Application.CardGraph;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
@@ -70,6 +72,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     private double _viewportWidth = 1100;
     private double _viewportHeight = 720;
     private int _disposed;
+    private readonly Dictionary<Guid, CanvasChangeSet> _quickNoteSteps = [];
 
     public BoardViewModel(
         BoardWorkspaceService workspace,
@@ -102,7 +105,15 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         IBatchEnrichmentQueuePort? batchEnrichment = null,
         IServiceProvider? appServices = null,
         IAiFeatureReadinessPort? aiReadiness = null,
-        ElementTools? elementTools = null)
+        ElementTools? elementTools = null,
+        ILinkPreviewService? linkPreviews = null,
+        IJsonRepairPort? jsonRepair = null,
+        ITemplateRenderPort? templateRenderer = null,
+        ICardGraphRewriter? cardGraph = null,
+        ICanvasChangeHistory? history = null,
+        IClipboardPort? clipboard = null,
+        IBidiTextPort? bidi = null,
+        ITextCleanerPort? cleaner = null)
     {
         AiActions = new AiActionReadiness(aiReadiness);
         _workspace = workspace;
@@ -135,6 +146,9 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         _batchEnrichment = batchEnrichment;
         AppServices = appServices;
         _elementTools = elementTools;
+        LinkPreviews = linkPreviews;
+        JsonRepair = jsonRepair;
+        TemplateRenderer = templateRenderer;
 
         if (_batchEnrichment is not null)
         {
@@ -157,7 +171,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
 
         // Contextual toolset commands for PrimarySelectedItem
         PreviewPrimaryCommand = new RelayCommand(PreviewPrimary, () => PrimarySelectedItem?.CanPreviewInApp ?? false, ex => ReportFault("Preview Item", ex));
-        EditPrimaryCommand = new RelayCommand(StartEditingPrimary, () => PrimarySelectedItem is not null, ex => ReportFault("Edit Item", ex));
+        EditPrimaryCommand = new RelayCommand(StartEditingPrimary, () => PrimaryEditAction() is not null, ex => ReportFault("Edit Item", ex));
         RenamePrimaryCommand = new RelayCommand(StartRenamingPrimary, () => PrimarySelectedItem is not null, ex => ReportFault("Rename Item", ex));
         BeginRenameItemCommand = new RelayCommand<CanvasItemViewModel>(BeginRenameItem, onError: ex => ReportFault("Rename Card", ex));
         CommitRenameItemCommand = new AsyncRelayCommand<CanvasItemViewModel>(CommitRenameItemAsync, onError: ex => ReportFault("Rename Card", ex), allowReentrancy: true);
@@ -189,6 +203,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         StartConnectFromPrimaryCommand = new RelayCommand(StartConnectFromPrimary, () => PrimarySelectedItem is not null, ex => ReportFault("Start Link", ex));
         TogglePrimaryDirectionCommand = new RelayCommand(() => PrimarySelectedItem?.ToggleDirection(), () => PrimarySelectedItem is not null, ex => ReportFault("Toggle RTL/LTR", ex));
         TogglePrimaryMinimalCommand = new AsyncRelayCommand(TogglePrimaryMinimalAsync, () => PrimarySelectedItem?.SupportsMinimal ?? false, ex => ReportFault("Toggle Minimal Card", ex));
+        ToggleSelectedFramelessCommand = new AsyncRelayCommand(ToggleSelectedFramelessAsync, () => HasSelection, ex => ReportFault("Frameless Card", ex));
         TranscribePrimaryAudioCommand = new AsyncRelayCommand(TranscribePrimaryAudioAsync, () => PrimarySelectedItem?.CanTranscribeWithIdrak ?? false, ex => ReportFault("Idrak Transcription", ex));
         OcrPrimaryItemCommand = new AsyncRelayCommand(OcrPrimaryItemAsync, () => PrimarySelectedItem?.CanOcrWithIdrak ?? false, ex => ReportFault("Idrak OCR", ex));
         SummarizePrimaryTextCommand = new AsyncRelayCommand(SummarizePrimaryTextAsync, () => PrimarySelectedItem?.IsTextCard ?? false, ex => ReportFault("Idrak Summarize", ex));
@@ -201,7 +216,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         CompactPrimaryImageCommand = new AsyncRelayCommand(CompactPrimaryImageAsync, () => PrimarySelectedItem?.CanOptimizeImage ?? false, ex => ReportFault("Optimize Vault Image", ex));
         CleanPrimaryAudioCommand = new AsyncRelayCommand(CleanPrimaryAudioAsync, () => PrimarySelectedItem?.CanProcessAudio ?? false, ex => ReportFault("Clean Audio", ex));
         ExportPrimaryAudioAsMp3Command = new AsyncRelayCommand(ExportPrimaryAudioAsMp3Async, () => PrimarySelectedItem?.CanProcessAudio ?? false, ex => ReportFault("Export Audio MP3", ex));
-        VerifyPrimaryCodeSyntaxCommand = new RelayCommand(VerifyPrimaryCodeSyntax, () => PrimarySelectedItem?.IsCodeCard ?? false, ex => ReportFault("Verify C# Syntax", ex));
+        VerifyPrimaryCodeSyntaxCommand = new RelayCommand(VerifyPrimaryCodeSyntax, () => PrimarySelectedItem is CodeElementViewModel { CanCheckSyntax: true }, ex => ReportFault("Check Syntax", ex));
 
         // Level 2 Spatial Canvas Workflows
         BranchConversationFromPrimaryCommand = new AsyncRelayCommand(() => PrimarySelectedItem is not null ? BranchConversationAsync(PrimarySelectedItem) : Task.CompletedTask, () => PrimarySelectedItem is not null, ex => ReportFault("Branch Conversation", ex));
@@ -215,7 +230,23 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         SplitPrimaryAudioBySilenceCommand = new AsyncRelayCommand(SplitPrimaryAudioBySilenceAsync, () => PrimarySelectedItem?.CanProcessAudio ?? false, ex => ReportFault("Split Audio by Silence", ex));
         SynthesizeSpeechFromPrimaryCommand = new AsyncRelayCommand(SynthesizeSpeechFromPrimaryAsync, () => PrimarySelectedItem is not null && (PrimarySelectedItem.IsTextCard || PrimarySelectedItem.IsCodeCard), ex => ReportFault("Neural TTS", ex));
         BatchEnrichSelectedCommand = new RelayCommand(BatchEnrichSelected, () => HasSelection, ex => ReportFault("Batch Enrich", ex));
+        InitializeEditCommands();
+        AttachClipboard(clipboard, bidi);
+        _cleaner = cleaner;
+        AttachHistory(cardGraph, history);
     }
+
+    /// <summary>
+    /// Page previews for Link cards (title, description, favicon, image; cached in the vault). Link cards fetch only when
+    /// the user creates a link, edits its URL or presses Refresh. Null when unavailable (tests).
+    /// </summary>
+    public ILinkPreviewService? LinkPreviews { get; }
+
+    /// <summary>"Repair JSON" on Code cards with language json (G's model-free repair); null when unavailable.</summary>
+    public IJsonRepairPort? JsonRepair { get; }
+
+    /// <summary>Jinja "Template mode" on Code cards (G's renderer); null when unavailable.</summary>
+    public ITemplateRenderPort? TemplateRenderer { get; }
 
     public event EventHandler? ViewportChanged;
     public event EventHandler? CanvasBackgroundChanged;
@@ -271,6 +302,9 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     public ICommand StartConnectFromPrimaryCommand { get; }
     public ICommand TogglePrimaryDirectionCommand { get; }
     public ICommand TogglePrimaryMinimalCommand { get; }
+
+    /// <summary>Toggles the per-card "Frame" property (Standard | Frameless) on every selected card (Ctrl+Shift+B).</summary>
+    public ICommand ToggleSelectedFramelessCommand { get; }
     public ICommand TranscribePrimaryAudioCommand { get; }
     public ICommand OcrPrimaryItemCommand { get; }
     public ICommand SummarizePrimaryTextCommand { get; }
@@ -373,8 +407,14 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         }
     }
 
-    public int TotalTasksCount => Items.Count(i => i.IsTask);
-    public int FinishedTasksCount => Items.Count(i => i.IsTask && i.IsTaskDone);
+    /// <summary>Tasks on this pad under the app's one rule (cards marked as tasks plus Task List rows; see TaskCountService).</summary>
+    public int TotalTasksCount => CurrentTaskCount.Total;
+    public int FinishedTasksCount => CurrentTaskCount.Done;
+
+    private PadTaskCount CurrentTaskCount => TaskCountService.Count(ActiveBoard?.Id ?? Guid.Empty, Items.Select(i => i.Model));
+
+    /// <summary>The shared task count (set by DI); the open pad's live numbers are pushed into it.</summary>
+    public TaskCountService? TaskCounts { get; set; }
     public bool HasTasks => TotalTasksCount > 0;
     public double TaskCompletionPercent => TotalTasksCount == 0 ? 0 : (FinishedTasksCount * 100.0 / TotalTasksCount);
     public string TasksDashboardSummary => TotalTasksCount == 0 ? "0 / 0 Tasks" : $"{FinishedTasksCount} / {TotalTasksCount} Tasks";
@@ -529,6 +569,11 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         ClearItemsAndConnections();
 
         ActiveBoard = snapshot.Board;
+        if (_history is not null)
+        {
+            _history.ActivePadId = snapshot.Board.Id;
+        }
+
         // New pads get the "snap" default when created (BoardWorkspaceService), so the stored flag is the truth here.
         IsGridSnapEnabled = snapshot.Board.IsGridSnapEnabled;
         BoardShowCodeLineNumbers = _settings.Current.DefaultShowCodeLineNumbers;
@@ -555,6 +600,12 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         OnPropertyChanged(nameof(IsEmptyBoard));
         NotifyTaskStatsChanged();
         ClearSelection();
+
+        // Portal cards follow pads renamed while this pad was closed.
+        if (BoardTitleResolver is not null && Items.Any(i => i is BoardPortalElementViewModel))
+        {
+            _ = RunGuardedAsync("Portal Titles", RefreshPortalTitlesAsync);
+        }
     }
 
     /// <summary>Clears the canvas when no pad is open (every tab was closed); the pad itself is untouched.</summary>
@@ -563,6 +614,11 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         FlushPendingViewportSave();
         ClearItemsAndConnections();
         ActiveBoard = null;
+        if (_history is not null)
+        {
+            _history.ActivePadId = null;
+        }
+
         OnPropertyChanged(nameof(IsEmptyBoard));
         NotifyTaskStatsChanged();
         ClearSelection();
@@ -709,6 +765,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             clickedItem.Id);
 
         Connections.Add(new ConnectionViewModel(conn, PendingConnectionSource, clickedItem));
+        RecordCreated("Link two cards", [], [conn]);
         CancelConnectMode();
         _notifications.Publish("Cards Linked", "Mind-map connection saved.", ToastSeverity.Success, NotificationCategory.Feature);
     }
@@ -723,7 +780,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         try
         {
             List<CanvasItem> entities = movedItems.Select(vm => vm.Model).ToList();
-            await _selectionService.SaveMovedItemsAsync(entities);
+            await SaveCardsAsync(entities.Count == 1 ? $"Move “{movedItems[0].Title}”" : $"Move {entities.Count} cards", entities);
         }
         catch (Exception ex)
         {
@@ -735,7 +792,8 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     {
         try
         {
-            await _selectionService.ResizeItemAsync(item.Model, item.Width, item.Height);
+            item.Model.Resize(item.Width, item.Height, _clock.UtcNow);
+            await SaveCardsAsync($"Resize “{item.Title}”", [item.Model]);
         }
         catch (Exception ex)
         {
@@ -747,8 +805,14 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     {
         try
         {
+            bool changed = !string.Equals(item.Model.TextContent ?? string.Empty, item.TextContent ?? string.Empty, StringComparison.Ordinal);
+            CanvasItem before = CanvasItemCopy.Clone(item.Model);
             item.Model.UpdateText(item.TextContent, _clock.UtcNow);
             await _capture.UpdateItemTextAsync(item.Id, item.TextContent);
+            if (changed)
+            {
+                RecordUpdated($"Edit “{item.Title}”", [before], [CanvasItemCopy.Clone(item.Model)]);
+            }
             if (item.IsSelected)
             {
                 RefreshSelectionTokenBudget();
@@ -775,8 +839,10 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
                 return;
             }
 
+            CanvasItem before = CanvasItemCopy.Clone(item.Model);
             await _capture.RenameItemAsync(item.Id, item.Title);
             item.Model.Rename(item.Title, _clock.UtcNow);
+            RecordUpdated($"Rename to “{item.Title}”", [before], [CanvasItemCopy.Clone(item.Model)]);
         }
         catch (Exception ex)
         {
@@ -808,6 +874,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             zIndex: GetNextZIndex());
 
         CanvasItemViewModel vm = AddItemViewModel(item);
+        RecordCreated($"Add “{item.Title}”", [item]);
         if (select)
         {
             SelectItem(vm, additive: false);
@@ -852,6 +919,12 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             fontSize: DefaultNoteFontSize);
 
         CanvasItemViewModel vm = AddItemViewModel(item);
+        if (RecordCreated(isMinimal ? "Add quick text" : $"Add “{item.Title}”", [item]) is { } step && isMinimal)
+        {
+            // An empty quick note is discarded when editing ends; its creation step goes with it.
+            _quickNoteSteps[item.Id] = step;
+        }
+
         if (_settings.Current.DefaultRtlText)
         {
             // The chosen direction is stored on the card, so an empty RTL note still reloads RTL (D09).
@@ -887,8 +960,19 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             title: title);
 
         CanvasItemViewModel vm = AddItemViewModel(item);
+        RecordCreated($"Add link “{item.Title}”", [item]);
         SelectItem(vm, additive: false);
+        FetchPreviewsForNewLinks([vm]);
         return vm;
+    }
+
+    /// <summary>A link the user just created (Link button, paste) fetches its page preview once, visibly on the card.</summary>
+    private static void FetchPreviewsForNewLinks(IEnumerable<CanvasItemViewModel> created)
+    {
+        foreach (LinkElementViewModel link in created.OfType<LinkElementViewModel>())
+        {
+            _ = link.RefreshPreviewAsync(isNewLink: true);
+        }
     }
 
     public async Task<CanvasItemViewModel?> CreateElementAtAsync(
@@ -932,6 +1016,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             height: resolvedSize.Height);
 
         CanvasItemViewModel vm = AddItemViewModel(item);
+        RecordCreated($"Add {ElementRegistry.Default.Get(item.ItemType).DisplayName} “{item.Title}”", [item]);
         SelectItem(vm, additive: false);
         if (enterEditMode && vm.CanEditText)
         {
@@ -962,6 +1047,12 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         }
 
         await _selectionService.DeleteItemsAsync([item.Model]);
+        if (_quickNoteSteps.Remove(item.Id, out CanvasChangeSet? step))
+        {
+            _history?.Withdraw(step);
+            NotifyHistoryState();
+        }
+
         Items.Remove(item);
         item.Dispose();
         if (ReferenceEquals(PrimarySelectedItem, item))
@@ -991,7 +1082,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         }
     }
 
-    public async Task PasteAtAsync(double x, double y)
+    public async Task PasteAtAsync(double x, double y, bool clean = false)
     {
         if (ActiveBoard is null)
         {
@@ -1011,6 +1102,14 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         }
 
         SelectCreatedItems(created);
+        RecordCreated(created.Count == 1 ? $"Paste “{created[0].Title}”" : $"Paste {created.Count} items", created);
+        FetchPreviewsForNewLinks(Items.Where(i => created.Any(c => c.Id == i.Id)));
+        if ((clean || _settings.Current.CleanTextOnPaste) && await CleanPastedTextAsync(created) is { } cleaned)
+        {
+            _notifications.Publish("Pasted clean text", $"{cleaned}. Ctrl+Z restores the text exactly as pasted.", ToastSeverity.Success);
+            return;
+        }
+
         _notifications.Publish("Pasted", $"Added {created.Count} item(s) to board.", ToastSeverity.Success);
     }
 
@@ -1037,6 +1136,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         }
 
         SelectCreatedItems(created);
+        RecordCreated(created.Count == 1 ? $"Add “{created[0].Title}”" : $"Add {created.Count} files", created);
         _notifications.Publish("Files Added", $"Added {created.Count} file(s) onto the canvas.", ToastSeverity.Success);
 
         if (_settings.Current.EnableAiFeatures && _settings.Current.AutoCompactLargeVaultImages)
@@ -1078,6 +1178,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             GetNextZIndex());
 
         CanvasItemViewModel vm = AddItemViewModel(item);
+        RecordCreated("Add voice note", [item]);
         SelectItem(vm, additive: false);
         _notifications.Publish("Voice Note Saved", $"Recorded {vm.FormattedDuration} voice note.", ToastSeverity.Success);
     }
@@ -1230,11 +1331,27 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         }
     }
 
+    /// <summary>
+    /// D15: Edit does what the selected element's own "card.edit" action does (edit text, caption or URL, change a
+    /// folder/app/portal target); null (Edit disabled) for elements with nothing to edit, such as lists edited in place.
+    /// </summary>
+    private ActionDescriptor? PrimaryEditAction() =>
+        PrimarySelectedItem?.GetActions(CreateActionContext()).FirstOrDefault(a => a.Id == "card.edit" && a.IsEnabled);
+
     private void StartEditingPrimary()
     {
-        if (PrimarySelectedItem is not null)
+        if (PrimarySelectedItem is not { } item || PrimaryEditAction() is not { } action)
         {
-            PrimarySelectedItem.IsEditing = true;
+            return;
+        }
+
+        if (ReferenceEquals(action.Command, EditPrimaryCommand))
+        {
+            item.IsEditing = item.CanEditText || item.CanEditCaption;
+        }
+        else
+        {
+            action.TryExecute();
         }
     }
 
@@ -1249,7 +1366,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         {
             PrimarySelectedItem.Model.SetMinimal(false, _clock.UtcNow);
             PrimarySelectedItem.RefreshFromModel();
-            _ = _selectionService.SaveMovedItemsAsync([PrimarySelectedItem.Model]);
+            _ = SaveCardsAsync($"Show header of “{PrimarySelectedItem.Title}”", [PrimarySelectedItem.Model]);
         }
 
         PrimarySelectedItem.IsRenamingTitle = true;
@@ -1291,7 +1408,8 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         item.IsRenamingTitle = false;
     }
 
-    private async Task ApplyToSelectedItemsAsync(Action<CanvasItem, DateTimeOffset> mutate)
+    /// <summary>Mutates every selected card and saves them as ONE undo step named <paramref name="description"/>.</summary>
+    private async Task ApplyToSelectedItemsAsync(Action<CanvasItem, DateTimeOffset> mutate, string description)
     {
         IReadOnlyList<CanvasItemViewModel> targets = GetSelectedItems();
         if (targets.Count == 0)
@@ -1308,7 +1426,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             models.Add(vm.Model);
         }
 
-        await _selectionService.SaveMovedItemsAsync(models);
+        await SaveCardsAsync(models.Count == 1 ? $"{description}: “{targets[0].Title}”" : $"{description} ({models.Count} cards)", models);
     }
 
     private Task SetPrimaryAlignmentAsync(string? alignmentName)
@@ -1319,7 +1437,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             return Task.CompletedTask;
         }
 
-        return ApplyToSelectedItemsAsync((model, now) => model.SetTextAlignment(parsed, now));
+        return ApplyToSelectedItemsAsync((model, now) => model.SetTextAlignment(parsed, now), "Align text");
     }
 
     private Task SetPrimaryFontFamilyAsync(string? fontFamily)
@@ -1330,10 +1448,10 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             string current = PrimarySelectedItem?.FontFamilyName ?? "Default";
             int idx = Array.FindIndex(fonts, f => string.Equals(f, current, StringComparison.OrdinalIgnoreCase));
             string next = fonts[(idx + 1) % fonts.Length];
-            return ApplyToSelectedItemsAsync((model, now) => model.SetFontFamily(next, now));
+            return ApplyToSelectedItemsAsync((model, now) => model.SetFontFamily(next, now), "Change font");
         }
 
-        return ApplyToSelectedItemsAsync((model, now) => model.SetFontFamily(fontFamily, now));
+        return ApplyToSelectedItemsAsync((model, now) => model.SetFontFamily(fontFamily, now), "Change font");
     }
 
     private Task SetPrimaryFontSizeAsync(string? sizeSpec)
@@ -1356,34 +1474,34 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             parsedSize = size;
         }
 
-        return ApplyToSelectedItemsAsync((model, now) => model.SetFontSize(parsedSize, now));
+        return ApplyToSelectedItemsAsync((model, now) => model.SetFontSize(parsedSize, now), "Change text size");
     }
 
     private Task TogglePrimaryBoldAsync()
     {
         bool next = !(PrimarySelectedItem?.IsBold ?? false);
-        return ApplyToSelectedItemsAsync((model, now) => model.SetBold(next, now));
+        return ApplyToSelectedItemsAsync((model, now) => model.SetBold(next, now), "Bold");
     }
 
     private Task TogglePrimaryItalicAsync()
     {
         bool next = !(PrimarySelectedItem?.IsItalic ?? false);
-        return ApplyToSelectedItemsAsync((model, now) => model.SetItalic(next, now));
+        return ApplyToSelectedItemsAsync((model, now) => model.SetItalic(next, now), "Italic");
     }
 
     private Task SetPrimaryTextColorAsync(string? hexColor) =>
-        ApplyToSelectedItemsAsync((model, now) => model.SetTextColor(hexColor, now));
+        ApplyToSelectedItemsAsync((model, now) => model.SetTextColor(hexColor, now), "Text colour");
 
     private Task SetPrimaryBackgroundColorAsync(string? hexColor) =>
-        ApplyToSelectedItemsAsync((model, now) => model.SetBackgroundColor(hexColor, now));
+        ApplyToSelectedItemsAsync((model, now) => model.SetBackgroundColor(hexColor, now), "Card background");
 
     private Task SetPrimaryBorderColorAsync(string? hexColor) =>
-        ApplyToSelectedItemsAsync((model, now) => model.SetBorderColor(hexColor, now));
+        ApplyToSelectedItemsAsync((model, now) => model.SetBorderColor(hexColor, now), "Border colour");
 
     private Task TogglePrimaryFoldAsync()
     {
         bool targetCollapsed = !(PrimarySelectedItem?.IsCollapsed ?? false);
-        return ApplyToSelectedItemsAsync((model, now) => model.SetCollapsed(targetCollapsed, now));
+        return ApplyToSelectedItemsAsync((model, now) => model.SetCollapsed(targetCollapsed, now), "Fold / unfold");
     }
 
     private async Task ToggleItemFoldAsync(CanvasItemViewModel? item)
@@ -1395,7 +1513,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
 
         item.Model.SetCollapsed(!item.IsCollapsed, _clock.UtcNow);
         item.RefreshFromModel();
-        await _selectionService.SaveMovedItemsAsync([item.Model]);
+        await SaveCardsAsync($"{(item.IsCollapsed ? "Fold" : "Unfold")} “{item.Title}”", [item.Model]);
     }
 
     private async Task SetAllCollapsedAsync(bool collapsed)
@@ -1414,7 +1532,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             models.Add(item.Model);
         }
 
-        await _selectionService.SaveMovedItemsAsync(models);
+        await SaveCardsAsync(collapsed ? "Fold all cards" : "Unfold all cards", models);
     }
 
     private async Task TogglePrimaryTaskAsync()
@@ -1425,7 +1543,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         }
 
         bool next = !PrimarySelectedItem.IsTask;
-        await ApplyToSelectedItemsAsync((model, now) => model.SetTask(next, now));
+        await ApplyToSelectedItemsAsync((model, now) => model.SetTask(next, now), "Mark as task");
         NotifyTaskStatsChanged();
     }
 
@@ -1438,12 +1556,12 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
 
         item.Model.SetTaskDone(!item.IsTaskDone, _clock.UtcNow);
         item.RefreshFromModel();
-        await _selectionService.SaveMovedItemsAsync([item.Model]);
+        await SaveCardsAsync($"{(item.IsTaskDone ? "Complete" : "Reopen")} task “{item.Title}”", [item.Model]);
         NotifyTaskStatsChanged();
     }
 
     private Task SetPrimaryCodeLanguageAsync(string? language) =>
-        ApplyToSelectedItemsAsync((model, now) => model.SetCodeLanguage(language, now));
+        ApplyToSelectedItemsAsync((model, now) => model.SetCodeLanguage(language, now), "Code language");
 
     private Task SetPrimaryCodeLineNumbersOverrideAsync(string? mode)
     {
@@ -1460,11 +1578,11 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             _ => null
         };
 
-        return ApplyToSelectedItemsAsync((model, now) => model.SetShowCodeLineNumbers(value, now));
+        return ApplyToSelectedItemsAsync((model, now) => model.SetShowCodeLineNumbers(value, now), "Line numbers");
     }
 
     private Task SetPrimaryBulletMarkerAsync(string? markerStyle) =>
-        ApplyToSelectedItemsAsync((model, now) => model.SetBulletMarkerStyle(markerStyle, now));
+        ApplyToSelectedItemsAsync((model, now) => model.SetBulletMarkerStyle(markerStyle, now), "Bullet marker");
 
     private async Task SetCanvasBackgroundStyleAsync(string? style)
     {
@@ -1503,6 +1621,11 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
 
     public void NotifyTaskStatsChanged()
     {
+        if (ActiveBoard is { } board)
+        {
+            TaskCounts?.UpdatePad(board.Id, Items.Select(i => i.Model));
+        }
+
         OnPropertyChanged(nameof(TotalTasksCount));
         OnPropertyChanged(nameof(FinishedTasksCount));
         OnPropertyChanged(nameof(HasTasks));
@@ -1564,8 +1687,33 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         }
 
         PrimarySelectedItem.Model.SetMinimal(!PrimarySelectedItem.IsMinimal, _clock.UtcNow);
-        await _selectionService.SaveMovedItemsAsync([PrimarySelectedItem.Model]);
+        await SaveCardsAsync($"Toggle header of “{PrimarySelectedItem.Title}”", [PrimarySelectedItem.Model]);
         PrimarySelectedItem.RefreshFromModel();
+    }
+
+    /// <summary>
+    /// Frameless on/off for the selection: the primary card decides the new state (frameless unless it already is), and
+    /// every selected card takes it, so a mixed selection becomes uniform. Saved in one batch.
+    /// </summary>
+    public async Task ToggleSelectedFramelessAsync()
+    {
+        IReadOnlyList<CanvasItemViewModel> targets = GetSelectedItems();
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        CanvasItemViewModel lead = PrimarySelectedItem is { } primary && targets.Contains(primary) ? primary : targets[0];
+        CardFrame next = lead.IsFrameless ? CardFrame.Standard : CardFrame.Frameless;
+        DateTimeOffset now = _clock.UtcNow;
+        foreach (CanvasItemViewModel item in targets)
+        {
+            item.ApplyFrame(next, now);
+        }
+
+        // One undo step (Ctrl+Z restores the previous frame of every card toggled).
+        string what = targets.Count == 1 ? $"“{targets[0].Title}”" : $"{targets.Count} cards";
+        await SaveCardsAsync(next == CardFrame.Frameless ? $"Frameless {what}" : $"Standard frame for {what}", targets.Select(t => t.Model).ToList());
     }
 
     private async Task BringPrimaryToFrontAsync()
@@ -1575,8 +1723,10 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             return;
         }
 
-        await _selectionService.BringToFrontAsync(PrimarySelectedItem.Model, Items.Select(i => i.Model).ToList());
-        PrimarySelectedItem.ZIndex = PrimarySelectedItem.Model.ZIndex;
+        CanvasItemViewModel item = PrimarySelectedItem;
+        item.Model.SetZIndex(Items.Max(i => i.Model.ZIndex) + 1, _clock.UtcNow);
+        item.ZIndex = item.Model.ZIndex;
+        await SaveCardsAsync($"Bring “{item.Title}” to front", [item.Model]);
     }
 
     private async Task SendPrimaryToBackAsync()
@@ -1586,12 +1736,14 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             return;
         }
 
-        await _selectionService.SendToBackAsync(PrimarySelectedItem.Model, Items.Select(i => i.Model).ToList());
-        PrimarySelectedItem.ZIndex = PrimarySelectedItem.Model.ZIndex;
+        CanvasItemViewModel item = PrimarySelectedItem;
+        item.Model.SetZIndex(Items.Min(i => i.Model.ZIndex) - 1, _clock.UtcNow);
+        item.ZIndex = item.Model.ZIndex;
+        await SaveCardsAsync($"Send “{item.Title}” to back", [item.Model]);
     }
 
     private Task SetAccentColorAsync(string? hexColor) =>
-        ApplyToSelectedItemsAsync((model, now) => model.SetAccentColor(hexColor, now));
+        ApplyToSelectedItemsAsync((model, now) => model.SetAccentColor(hexColor, now), "Accent bar colour");
 
     private async Task DeleteSelectedAsync()
     {
@@ -1628,7 +1780,17 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             _preview.Close();
         }
 
-        await _selectionService.DeleteItemsAsync(selected.Select(s => s.Model).ToList());
+        // Deleting through the shared rewriter keeps vault files until the undo step expires (Ctrl+Z brings cards back intact).
+        string deleteLabel = selected.Count == 1 ? $"Delete “{selected[0].Title}”" : $"Delete {selected.Count} cards";
+        if (_cardGraph is not null)
+        {
+            await CommitGraphEditAsync(new CardGraphEdit(deleteLabel, [], deletedIds.ToList(), [], []), syncView: false);
+        }
+        else
+        {
+            await _selectionService.DeleteItemsAsync(selected.Select(s => s.Model).ToList());
+        }
+
         op.Complete($"Deleted {selected.Count} item(s)");
 
         for (int i = Connections.Count - 1; i >= 0; i--)
@@ -1657,12 +1819,20 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         OnPropertyChanged(nameof(IsEmptyBoard));
         NotifyTaskStatsChanged();
         ((AsyncRelayCommand)DeleteSelectedCommand).NotifyCanExecuteChanged();
-        _notifications.Publish("Deleted", $"Removed {selected.Count} item(s) from board.", ToastSeverity.Info);
+        _notifications.Publish("Deleted", $"Removed {selected.Count} item(s) from the pad. Ctrl+Z brings them back.", ToastSeverity.Info);
     }
 
     private async Task DeleteConnectionAsync(ConnectionViewModel conn)
     {
-        await _capture.DeleteConnectionAsync(conn.Id);
+        if (_cardGraph is not null)
+        {
+            await CommitGraphEditAsync(new CardGraphEdit("Remove link", [], [], [], [conn.Model]), syncView: false);
+        }
+        else
+        {
+            await _capture.DeleteConnectionAsync(conn.Id);
+        }
+
         if (ReferenceEquals(SelectedConnection, conn))
         {
             SelectedConnection = null;
@@ -2342,6 +2512,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         });
     }
 
+    /// <summary>Check Syntax for the selected Code card, with the checker of its language (D21).</summary>
     private void VerifyPrimaryCodeSyntax()
     {
         if (PrimarySelectedItem is not CodeElementViewModel item)
@@ -2349,17 +2520,21 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             return;
         }
 
-        if (_codeSyntaxVerifier is null)
+        if (!item.CanCheckSyntax)
         {
-            _notifications.Publish("Syntax Verifier Unavailable", "C# syntax verifier service is not configured.", ToastSeverity.Info);
+            _notifications.Publish("Check Syntax", $"There is no syntax check for \"{item.EffectiveCodeLanguage}\" cards.", ToastSeverity.Info);
             return;
         }
 
-        CodeSyntaxCheckResult result = _codeSyntaxVerifier.VerifyCSharpSyntax(item.TextContent ?? string.Empty);
-        item.SetSyntaxDiagnostics(result);
+        CodeSyntaxCheckResult? result = item.RunSyntaxCheck(_codeSyntaxVerifier);
+        if (result is null)
+        {
+            _notifications.Publish("Syntax Verifier Unavailable", "The C# syntax verifier is not available in this build.", ToastSeverity.Info);
+            return;
+        }
 
         ToastSeverity severity = result.IsValid ? ToastSeverity.Success : ToastSeverity.Warning;
-        _notifications.Publish("C# Syntax Check", result.Summary, severity, NotificationCategory.Feature);
+        _notifications.Publish($"{item.CheckLanguageName} Syntax Check", result.Summary, severity, NotificationCategory.Feature);
     }
 
     public void RefreshSelectionTokenBudget()
@@ -2449,6 +2624,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         ((RelayCommand)StartConnectFromPrimaryCommand).NotifyCanExecuteChanged();
         ((RelayCommand)TogglePrimaryDirectionCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)TogglePrimaryMinimalCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)ToggleSelectedFramelessCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)TranscribePrimaryAudioCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)OcrPrimaryItemCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)SummarizePrimaryTextCommand).NotifyCanExecuteChanged();
@@ -2573,6 +2749,33 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     /// </summary>
     public IServiceProvider? AppServices { get; }
 
+    /// <summary>
+    /// Asks the user to approve a change an element is about to make to their content (rule 8: preview, then apply).
+    /// True when approved; true without asking only where no dialog exists (unit tests).
+    /// </summary>
+    public Task<bool> ConfirmChangeAsync(string title, string message, string confirmLabel = "Apply") =>
+        _dialogService is null
+            ? Task.FromResult(true)
+            : _dialogService.ConfirmAsync(title, message, confirmLabel, "Cancel", DialogTone.Info);
+
+    /// <summary>Prompts and pickers elements use outside creation (e.g. a portal's "Change Target Pad…"); set by the main window's view model.</summary>
+    public IElementCreationServices? CreationServices { get; set; }
+
+    /// <summary>Current title of a pad by id (portal cards show it live); set by the main window's view model.</summary>
+    public Func<Guid, string?>? BoardTitleResolver { get; set; }
+
+    /// <summary>The live title of pad <paramref name="boardId"/>, or null when unknown or deleted.</summary>
+    public string? ResolveBoardTitle(Guid? boardId) => boardId is { } id ? BoardTitleResolver?.Invoke(id) : null;
+
+    /// <summary>Portal cards re-read their target pad's title (after a pad rename, and when a pad loads).</summary>
+    public async Task RefreshPortalTitlesAsync()
+    {
+        foreach (BoardPortalElementViewModel portal in Items.OfType<BoardPortalElementViewModel>().ToList())
+        {
+            await portal.SyncTargetTitleAsync();
+        }
+    }
+
     /// <summary>"Can this AI action run here?": disables AI actions that cannot run, with the reason and fix (rule 5).</summary>
     public AiActionReadiness AiActions { get; }
 
@@ -2595,7 +2798,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             : SaveItemTextAsync(element));
 
     Task IElementHost.SaveElementAsync(CanvasItemViewModel element) =>
-        RunGuardedAsync("Save Card", () => _selectionService.SaveMovedItemsAsync([element.Model]));
+        RunGuardedAsync("Save Card", () => SaveCardsAsync($"Edit “{element.Title}”", [element.Model]));
 
     Task IElementHost.SaveElementTitleAsync(CanvasItemViewModel element) =>
         RunGuardedAsync("Rename Card", () => SaveItemTitleAsync(element));

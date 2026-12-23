@@ -69,6 +69,49 @@
                         </DockPanel>
                     </Border>
 
+                    <!-- WAVE2-MERGE: E2/B1 — K1 canvas intelligence entry (from CanvasIntelligenceActions, AiWorkbench placement) -->
+                    <TextBlock Text="ORGANIZE, DUPLICATES &amp; AUTO-FILE (LEVEL 3)"
+                               Foreground="{DynamicResource AccentBrush}"
+                               FontSize="11"
+                               FontWeight="Bold"
+                               Margin="0,0,0,6"/>
+                    <Border Background="{DynamicResource SurfaceSubtleBrush}"
+                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="12"
+                            Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="Group cards by topic, merge near-duplicates and file cards to the right pad with the local MiniLM embedder (keyword matching when it can't run)."
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       FontSize="11.5"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,8"/>
+                            <WrapPanel>
+                                <Button Content="Organize pad…"
+                                        Tag="organize" Click="OnCanvasIntelligenceClick"
+                                        Style="{StaticResource CustomToolButtonStyle}"
+                                        Padding="10,5" Margin="0,0,6,6"
+                                        ToolTip="Cluster this pad's cards by meaning and preview a tidy layout (Apply / Undo)"/>
+                                <Button Content="Table of contents"
+                                        Tag="toc" Click="OnCanvasIntelligenceClick"
+                                        Style="{StaticResource CustomToolButtonStyle}"
+                                        Padding="10,5" Margin="0,0,6,6"
+                                        ToolTip="Add a foldable TreeView card listing this pad's topic groups and cards"/>
+                                <Button Content="Find duplicates…"
+                                        Tag="duplicates" Click="OnCanvasIntelligenceClick"
+                                        Style="{StaticResource CustomToolButtonStyle}"
+                                        Padding="10,5" Margin="0,0,6,6"
+                                        ToolTip="List near-duplicate cards with scores; merge on confirmation"/>
+                                <Button Content="Auto-file selected card…"
+                                        Tag="autofile" Click="OnCanvasIntelligenceClick"
+                                        Style="{StaticResource CustomToolButtonStyle}"
+                                        Padding="10,5" Margin="0,0,6,6"
+                                        ToolTip="Suggest the best pad for the selected card and move or copy it"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
                     <!-- 0. SPATIAL MIND-MAP, LIVE DICTATION & NEURAL TTS (LEVEL 2) -->
                     <TextBlock Text="SPATIAL MIND-MAP &amp; VOICE WORKFLOWS (LEVEL 2)"
                                Foreground="{DynamicResource AccentBrush}"

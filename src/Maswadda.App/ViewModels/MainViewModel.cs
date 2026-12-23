@@ -6,6 +6,7 @@ using System.Windows.Input;
 using Maswadda.App.Elements;
 using Maswadda.App.Services;
 using Maswadda.App.ViewModels.Ai;
+using Maswadda.App.CanvasIntelligence;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
@@ -152,8 +153,6 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
 
     private HardwareTelemetrySnapshot? _telemetrySnapshot;
 
-    private string _searchQuery = string.Empty;
-    private bool _isSearchPopupOpen;
     private bool _isSidebarOpen = true;
     private AppTheme _selectedTheme = AppTheme.Light;
     private bool _isRecording;
@@ -161,7 +160,6 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
     private string? _activeRecordingRelativePath;
     private Point _activeRecordingTarget;
     private CancellationTokenSource? _recordingTimerCts;
-    private CancellationTokenSource? _searchCts;
     private int _disposed;
 
     public MainViewModel(
@@ -190,7 +188,9 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         IClipboardPort? clipboard = null,
         Voice.VoiceExperiencesViewModel? voice = null,
         AiPersonaViewModel? persona = null,
-        ModelArenaLauncher? arenaLauncher = null)
+        ModelArenaLauncher? arenaLauncher = null,
+        CanvasIntelligenceViewModel? canvasIntelligence = null,
+        IPlaceholderTextPort? placeholderText = null)
     {
         Voice = voice;
         if (Voice is not null)
@@ -222,9 +222,15 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         Tasks = tasks;
         PadOptions = padOptions;
         _arenaLauncher = arenaLauncher;
+        CanvasIntelligence = canvasIntelligence;
+        CanvasIntelligence?.AttachNavigation(id => NavigateToBoardAsync(id, pushHistory: true));
+
+        // Card context menu: "Move to pad ▸" lists the pads (K1's card actions come through ICardActionProvider).
+        Board.PadDirectory = () => Boards.Select(b => new PadChoice(b.Id, b.Title)).ToList();
 
         InitializePadCommands();
         InitializeTabCommands(clipboard);
+        InitializeAppCommands(placeholderText);
         ExportBoardPngCommand = new RelayCommand(() => ExportBoardImageRequested?.Invoke(this, EventArgs.Empty), onError: ex => ReportFault("Export Board Image", ex));
         ExportStudySheetCommand = new RelayCommand<object>(p => ExportStudySheetRequested?.Invoke(this, ParsePaperStyle(p)), onError: ex => ReportFault("Export Study Sheet", ex));
 
@@ -238,10 +244,16 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         ToggleThemeCommand = new AsyncRelayCommand(CycleThemeAsync, onError: ex => ReportFault("Switch Theme", ex));
         ToggleSidebarCommand = new RelayCommand(() => IsSidebarOpen = !IsSidebarOpen, onError: ex => ReportFault("Toggle Sidebar", ex));
         OpenLogsFolderCommand = new RelayCommand(OpenLogsFolder, onError: ex => ReportFault("Open Logs", ex));
-        JumpToSearchMatchCommand = new AsyncRelayCommand<SearchMatch>(m => m is not null ? JumpToSearchMatchAsync(m) : Task.CompletedTask, onError: ex => ReportFault("Jump to Search Match", ex));
-        ClearSearchCommand = new RelayCommand(() => { SearchQuery = string.Empty; SearchResults.Clear(); IsSearchPopupOpen = false; }, onError: ex => ReportFault("Clear Search", ex));
 
         Board.NavigateToBoardRequested += (_, targetBoardId) => _ = NavigateSafeAsync(targetBoardId);
+        Board.CreationServices = this;
+        Board.BoardTitleResolver = id => Boards.FirstOrDefault(b => b.Id == id)?.Title;
+
+        if (Board.TaskCounts is { } sharedTaskCounts)
+        {
+            sharedTaskCounts.Changed += () => _ = _deliveryBus.RunOnUiAsync(ApplySharedTaskCounts);
+        }
+
         if (Tasks is not null)
         {
             Tasks.OpenCardRequested += OnTaskOpenCardRequested;
@@ -299,6 +311,9 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
     public DialogViewModel Dialog { get; }
     public QuickOpenViewModel QuickOpen { get; }
 
+    /// <summary>Organize / Duplicates / Auto-file drawer (null in tests that do not wire it).</summary>
+    public CanvasIntelligenceViewModel? CanvasIntelligence { get; }
+
     /// <summary>Per-pad AI persona (Pad ▾ › AI persona…) and its editor (L3.26); null when not wired (tests).</summary>
     public AiPersonaViewModel? Persona { get; }
 
@@ -313,7 +328,6 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
 
     /// <summary>Paper styles offered under Export ▾ › Study sheet.</summary>
     public IReadOnlyList<StudySheetPaperStyle> StudySheetPaperStyles { get; } = Enum.GetValues<StudySheetPaperStyle>();
-    public ObservableCollection<SearchMatch> SearchResults { get; } = [];
 
     public string AiStatusBadge => !_settingsService.Current.EnableAiFeatures
         ? "Idrak AI (Off)"
@@ -378,26 +392,6 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
     public ICommand ToggleThemeCommand { get; }
     public ICommand ToggleSidebarCommand { get; }
     public ICommand OpenLogsFolderCommand { get; }
-    public ICommand JumpToSearchMatchCommand { get; }
-    public ICommand ClearSearchCommand { get; }
-
-    public string SearchQuery
-    {
-        get => _searchQuery;
-        set
-        {
-            if (SetProperty(ref _searchQuery, value))
-            {
-                TriggerDebouncedSearch(value);
-            }
-        }
-    }
-
-    public bool IsSearchPopupOpen
-    {
-        get => _isSearchPopupOpen;
-        set => SetProperty(ref _isSearchPopupOpen, value);
-    }
 
     public bool IsSidebarOpen
     {
@@ -495,160 +489,36 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
 
     async Task<ElementBoardChoice?> IElementCreationServices.PickBoardAsync(string title)
     {
-        // WAVE2-MERGE: replace the free-text prompt with a list picker (elements-qa D22, owned by C).
-        List<BoardListItemViewModel> others = Boards.Where(b => b.Id != Board.ActiveBoard?.Id).ToList();
-        if (others.Count == 0)
+        // D22: a real list picker (filterable, pinned first) instead of the free-text prompt; cancel returns null.
+        List<PadPickerEntry> pads = Boards
+            .Select(b => new PadPickerEntry(b.Id, b.Title, b.IsPinned, Folders.FirstOrDefault(f => f.Id == b.FolderId)?.Name))
+            .ToList();
+        DialogChoice? picked = await Dialog.PickAsync(
+            title,
+            "Choose the pad this portal opens:",
+            PadPicker.BuildChoices(pads, Board.ActiveBoard?.Id),
+            confirmLabel: "Link Pad",
+            filterPlaceholder: "Type to filter pads");
+        if (picked is null)
         {
-            Board extra = await _workspace.CreateBoardAsync($"Sub-Pad {Boards.Count + 1}");
-            var newVm = new BoardListItemViewModel(extra);
-            Boards.Add(newVm);
-            RebuildSidebarGroups();
-            others.Add(newVm);
+            return null;
         }
 
-        BoardListItemViewModel target = others[0];
-        if (others.Count > 1)
+        if (picked.Key != PadPicker.NewPadKey)
         {
-            string? picked = await Dialog.PromptAsync(
-                title,
-                $"Target board name (available: {string.Join(", ", others.Select(o => o.Title))}):",
-                initialValue: target.Title,
-                confirmLabel: "Create Pad Link",
-                cancelLabel: "Cancel");
-            if (string.IsNullOrWhiteSpace(picked))
-            {
-                return null;
-            }
-
-            target = others.FirstOrDefault(o => string.Equals(o.Title, picked.Trim(), StringComparison.OrdinalIgnoreCase))
-                ?? others.FirstOrDefault(o => o.Title.Contains(picked.Trim(), StringComparison.OrdinalIgnoreCase))
-                ?? target;
+            return PadPicker.Resolve(picked, pads);
         }
 
-        return new ElementBoardChoice(target.Id, target.Title);
-    }
-
-    /// <summary>Extra command entries (voice input adds "Voice: …" commands); asked each time the palette opens.</summary>
-    /// <remarks>WAVE2-MERGE: B1/F replace this and <see cref="BuildCommandEntries"/> with F's action descriptors.</remarks>
-    public List<Func<IEnumerable<QuickOpenEntry>>> CommandEntryProviders { get; } = [];
-
-    /// <summary>Opens Quick Open with <paramref name="query"/> typed in (voice commands that match no action land here).</summary>
-    public void OpenQuickOpenWithQuery(string query)
-    {
-        _ = OpenQuickOpenAsync(commandMode: false);
-        QuickOpen.Query = query ?? string.Empty;
-    }
-
-    /// <summary>The command palette's commands (also what voice commands match against).</summary>
-    public IReadOnlyList<QuickOpenEntry> BuildCommandEntries()
-    {
-        List<QuickOpenEntry> entries = [];
-
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Theme: Cycle Light / Dark / Dracula", "Appearance", "Alt+T", () => ToggleThemeCommand.Execute(null)));
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Export Scratchpad as PNG Image", "Render full board to image file", "Ctrl+E", () => ExportBoardPngCommand.Execute(null)));
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Fold All Elements", "Collapse all cards on current pad", null, () => Board.FoldAllCommand.Execute(null)));
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Unfold All Elements", "Expand all cards on current pad", null, () => Board.UnfoldAllCommand.Execute(null)));
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Fit All Elements to Screen", "Auto-zoom viewport", "Ctrl+0", () => Board.FitToContentCommand.Execute(null)));
-        foreach (ElementDefinition element in ElementSliderEntries)
+        string? name = await Dialog.PromptAsync("New Pad", "Name of the new pad:", $"Sub-Pad {Boards.Count + 1}", confirmLabel: "Create Pad");
+        if (string.IsNullOrWhiteSpace(name))
         {
-            ElementDefinition captured = element;
-            entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "NEW", $"New {captured.DisplayName}", captured.Description, captured.Shortcut,
-                () => CreateElementCommand.Execute(captured)));
+            return null;
         }
 
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "New Folder Group (Sidebar)", "Group boards cleanly into a folder", null, () => CreateFolderCommand.Execute(null)));
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Open Idrak AI Workbench", "Run local AI assistant", null, () => AiWorkbench.ToggleDrawerCommand.Execute(null)));
-        if (Persona is not null)
-        {
-            entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "AI", $"AI Persona for This Pad… ({Persona.ActivePersonaName})", "Choose or edit the prompt preset every AI action on this pad uses", null, () => Persona.OpenEditorCommand.Execute(null)));
-        }
-
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Open Settings & AI Preferences", "Configure app and Idrak device", "Ctrl+,", () => Settings.OpenSettingsCommand.Execute(null)));
-        if (_arenaLauncher is { } arena)
-        {
-            foreach (ArenaEntryPoint action in (IEnumerable<ArenaEntryPoint>)[ModelArenaActions.QuickOpen, .. ModelArenaActions.QuickOpenPerTask])
-            {
-                entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "AI", action.Label, action.Tooltip, null, () => arena.Open(action.Task)));
-            }
-        }
-
-        foreach (Func<IEnumerable<QuickOpenEntry>> provider in CommandEntryProviders)
-        {
-            entries.AddRange(provider());
-        }
-
-        return entries;
-    }
-
-    private async Task OpenQuickOpenAsync(bool commandMode)
-    {
-        List<QuickOpenEntry> entries = [.. BuildCommandEntries()];
-
-        if (!commandMode)
-        {
-            foreach (CanvasItemViewModel item in Board.Items)
-            {
-                CanvasItemViewModel capturedItem = item;
-                string plain = capturedItem.ToPlainText();
-                string previewSub = string.IsNullOrWhiteSpace(plain)
-                    ? (capturedItem.OriginalFileName ?? "Active Board Element")
-                    : plain.Replace('\n', ' ');
-                if (previewSub.Length > 72)
-                {
-                    previewSub = $"{previewSub[..69]}...";
-                }
-
-                entries.Add(new QuickOpenEntry(
-                    QuickOpenKind.Element,
-                    capturedItem.TypeBadge,
-                    capturedItem.Title,
-                    previewSub,
-                    null,
-                    () => Board.CenterOnItem(capturedItem.Id)));
-            }
-
-            foreach (BoardListItemViewModel b in Boards)
-            {
-                BoardListItemViewModel capturedBoard = b;
-                entries.Add(new QuickOpenEntry(
-                    QuickOpenKind.Board,
-                    capturedBoard.IsPinned ? "PIN" : "PAD",
-                    capturedBoard.Title,
-                    "Switch to scratchpad",
-                    null,
-                    () => _ = NavigateToBoardAsync(capturedBoard.Id, pushHistory: true)));
-            }
-
-            foreach (BoardFolderViewModel f in Folders)
-            {
-                BoardFolderViewModel capturedFolder = f;
-                entries.Add(new QuickOpenEntry(
-                    QuickOpenKind.Folder,
-                    "GRP",
-                    capturedFolder.Name,
-                    $"{capturedFolder.Rows.Count} pad(s)",
-                    null,
-                    () => { IsSidebarOpen = true; capturedFolder.IsCollapsed = false; }));
-            }
-        }
-
-        QuickOpen.Open(commandMode, entries);
-        await Task.CompletedTask;
-    }
-
-    public void ReopenSearchPopup()
-    {
-        if (!string.IsNullOrWhiteSpace(SearchQuery))
-        {
-            if (SearchResults.Count > 0)
-            {
-                IsSearchPopupOpen = true;
-            }
-            else
-            {
-                TriggerDebouncedSearch(SearchQuery);
-            }
-        }
+        Board created = await _workspace.CreateBoardAsync(name.Trim());
+        Boards.Add(new BoardListItemViewModel(created));
+        RebuildSidebarGroups();
+        return new ElementBoardChoice(created.Id, created.Title);
     }
 
     private async Task PasteAtCenterAsync()
@@ -787,63 +657,6 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         }
     }
 
-    private void TriggerDebouncedSearch(string query)
-    {
-        _searchCts?.Cancel();
-        _searchCts?.Dispose();
-
-        if (string.IsNullOrWhiteSpace(query))
-        {
-            SearchResults.Clear();
-            IsSearchPopupOpen = false;
-            return;
-        }
-
-        _searchCts = new CancellationTokenSource();
-        CancellationToken ct = _searchCts.Token;
-
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                await Task.Delay(180, ct).ConfigureAwait(false);
-                IReadOnlyList<SearchMatch> matches = await _workspace.SearchAsync(query.Trim(), boardId: null, ct).ConfigureAwait(false);
-
-                await _deliveryBus.RunOnUiAsync(() =>
-                {
-                    if (ct.IsCancellationRequested)
-                    {
-                        return;
-                    }
-
-                    SearchResults.Clear();
-                    foreach (SearchMatch match in matches)
-                    {
-                        SearchResults.Add(match);
-                    }
-
-                    IsSearchPopupOpen = SearchResults.Count > 0;
-                }, ct).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                // Superseded by newer keystroke.
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "FTS5 search failed for query '{Query}'.", query);
-            }
-        }, ct);
-    }
-
-    private async Task JumpToSearchMatchAsync(SearchMatch match)
-    {
-        IsSearchPopupOpen = false;
-
-        await NavigateToBoardAsync(match.BoardId);
-        Board.CenterOnItem(match.ItemId);
-    }
-
     private async Task CycleThemeAsync()
     {
         AppTheme next = SelectedTheme switch
@@ -928,12 +741,6 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         if (Dialog.IsOpen)
         {
             Dialog.Cancel();
-            return;
-        }
-
-        if (IsSearchPopupOpen)
-        {
-            IsSearchPopupOpen = false;
             return;
         }
 
@@ -1123,8 +930,6 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         }
 
         StopRecordingTimer();
-        _searchCts?.Cancel();
-        _searchCts?.Dispose();
         Preview.SpawnTextCardRequested -= OnPreviewSpawnTextCardRequested;
         if (Tasks is not null)
         {

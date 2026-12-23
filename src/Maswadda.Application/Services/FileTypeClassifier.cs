@@ -73,7 +73,7 @@ public static class FileTypeClassifier
             CanvasItemType.Audio => (320, 148),
             CanvasItemType.Video => (320, 224),
             CanvasItemType.Pdf => (260, 145),
-            CanvasItemType.Link => (300, 130),
+            CanvasItemType.Link => (340, 280),
             CanvasItemType.Code => (380, 240),
             CanvasItemType.BulletList => (300, 210),
             CanvasItemType.TreeView => (320, 240),

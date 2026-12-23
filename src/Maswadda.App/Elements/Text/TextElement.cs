@@ -116,8 +116,8 @@ public sealed class TextElementViewModel : CanvasItemViewModel
                 new ActionDescriptor("ai.rewrite.actionChecklist", "Action Checklist", b.RewritePrimaryAsCommand, "ActionChecklist")
             ]
         });
-        actions.Add("ai.suggestBullets", "Suggest Bullet List (Idrak)", b.SuggestBulletsForPrimaryCommand, ActionGroups.Ai, 30, Everywhere,
-            toolTip: "Suggest bullet list from note title (Idrak)", requiresAi: true);
+        // "Suggest Bullet List" is not offered here: Rewrite As ▸ Executive Bullets / Action Checklist and the AI
+        // workbench's Suggest Bullets cover it (one place each; shell QA C5).
         actions.Add("ai.summarize", "Summarize to Linked Card (Idrak)", b.SummarizePrimaryTextCommand, ActionGroups.Ai, 40, Everywhere,
             toolTip: "Create linked summary card (Idrak)", requiresAi: true);
         actions.Add("ai.speak", "Speak Card via Neural TTS", b.SynthesizeSpeechFromPrimaryCommand, ActionGroups.Ai, 50, Everywhere,

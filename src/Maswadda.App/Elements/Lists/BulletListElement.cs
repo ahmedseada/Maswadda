@@ -112,6 +112,7 @@ public sealed class BulletListElementViewModel : StructuredListElementViewModel
         // D08: one "Marker ▾" whose choices set exactly the marker picked (no more "always Numbered" quick button).
         actions.Add(new ActionDescriptor("bullets.marker", "Marker ▾")
         {
+            ShortLabel = "Marker",
             Group = ActionGroups.Element,
             Order = 0,
             Placement = ActionPlacement.Popover | ActionPlacement.ContextMenu | ActionPlacement.CommandPalette,

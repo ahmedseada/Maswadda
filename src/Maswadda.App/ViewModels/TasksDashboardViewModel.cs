@@ -93,6 +93,7 @@ public sealed class TaskDashboardPadViewModel : ObservableObject
 public sealed class TasksDashboardViewModel : DrawerViewModelBase, IDisposable
 {
     private readonly TaskDashboardService _service;
+    private readonly TaskCountService? _counts;
     private readonly BoardViewModel _board;
     private readonly IUiDeliveryBus _deliveryBus;
     private readonly INotificationCenter _notifications;
@@ -109,9 +110,16 @@ public sealed class TasksDashboardViewModel : DrawerViewModelBase, IDisposable
         BoardViewModel board,
         IUiDeliveryBus deliveryBus,
         INotificationCenter notifications,
-        ILogger<TasksDashboardViewModel> logger)
+        ILogger<TasksDashboardViewModel> logger,
+        TaskCountService? counts = null)
     {
         _service = service;
+        _counts = counts;
+        if (counts is not null)
+        {
+            board.TaskCounts = counts;
+        }
+
         _board = board;
         _deliveryBus = deliveryBus;
         _notifications = notifications;
@@ -200,7 +208,8 @@ public sealed class TasksDashboardViewModel : DrawerViewModelBase, IDisposable
         IsLoading = true;
         try
         {
-            TaskDashboard dashboard = await _service.LoadAsync(ct);
+            // The shared task count reads storage once; the pill, this list and the pad badges all use it.
+            TaskDashboard dashboard = _counts is not null ? await _counts.RefreshAsync(ct) : await _service.LoadAsync(ct);
             await _deliveryBus.RunOnUiAsync(() => Apply(dashboard), ct);
         }
         finally

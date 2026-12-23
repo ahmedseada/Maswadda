@@ -657,17 +657,6 @@ public partial class SpatialCanvasControl : UserControl
         }
     }
 
-    private void OnRewriteMenuButtonClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { ContextMenu: { } menu } btn)
-        {
-            menu.PlacementTarget = btn;
-            menu.DataContext = _board;
-            menu.IsOpen = true;
-            e.Handled = true;
-        }
-    }
-
     private async void OnCardMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (_board is null || sender is not FrameworkElement cardElement || cardElement.DataContext is not CanvasItemViewModel item)

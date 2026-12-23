@@ -249,6 +249,9 @@ public sealed class ClaudeReviewLauncherTests
             Task.FromResult<string?>(initialValue);
 
         public Task AlertAsync(string title, string message, string buttonLabel = "OK", DialogTone tone = DialogTone.Info) => Task.CompletedTask;
+
+        public Task<DialogChoice?> PickAsync(string title, string message, IReadOnlyList<DialogChoice> choices, string confirmLabel = "Choose", string? selectedKey = null, string filterPlaceholder = "Type to filter") =>
+            Task.FromResult(choices.Count > 0 ? choices[0] : null);
     }
 
     internal sealed class SilentNotifications : INotificationCenter

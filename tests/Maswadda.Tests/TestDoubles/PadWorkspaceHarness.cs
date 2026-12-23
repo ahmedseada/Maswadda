@@ -1,4 +1,5 @@
 using Maswadda.App.ViewModels;
+using Maswadda.Application.CardGraph;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
 using Maswadda.Domain.Entities;
@@ -44,6 +45,11 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
     public BoardWorkspaceService Workspace { get; }
     public MainViewModel Main { get; private set; } = null!;
     public BoardViewModel Board => Main.Board;
+
+    /// <summary>The per-pad undo history of the last built main view model (as in the app).</summary>
+    public CanvasChangeHistory History { get; private set; } = null!;
+
+    public IVaultStorageService Vault => _services.GetRequiredService<IVaultStorageService>();
 
     public static async Task<PadWorkspaceHarness> CreateAsync(Func<IBoardRepository, IBoardRepository>? wrapBoards = null)
     {
@@ -131,7 +137,13 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
         var preview = new QuickPreviewViewModel(new QuickPreviewResolver(vault), Shell, settings, Bus, notifications, NullLogger<QuickPreviewViewModel>.Instance);
         var capture = new ItemCaptureService(items, connections, vault, Clipboard, Clock, NullLogger<ItemCaptureService>.Instance, ops);
         var selection = new SpatialSelectionService(items, connections, vault, Clock, ops);
-        var board = new BoardViewModel(Workspace, capture, selection, vault, Shell, Clock, settings, ops, Bus, notifications, preview, NullLogger<BoardViewModel>.Instance);
+        // As in the app: the ONE undo history and the shared card-graph rewriter, the clipboard and the Arabic text tools.
+        History = new CanvasChangeHistory(items, connections, vault);
+        var rewriter = new CardGraphRewriter(items, connections, vault, Clock, History, DefaultCardPlainTextProvider.Instance);
+        var board = new BoardViewModel(Workspace, capture, selection, vault, Shell, Clock, settings, ops, Bus, notifications, preview, NullLogger<BoardViewModel>.Instance,
+            cardGraph: rewriter, history: History, clipboard: Clipboard, bidi: _services.GetService<IBidiTextPort>(), cleaner: _services.GetService<ITextCleanerPort>());
+        board.AttachConversion(new Maswadda.Application.Elements.Conversion.ElementConversionService(
+            Maswadda.Application.Elements.Conversion.ElementConversionRegistry.CreateDefault(), Clock));
         var settingsVm = new SettingsViewModel(settings, ai, Shell, Bus, notifications, NullLogger<SettingsViewModel>.Instance);
         var operations = new OperationsProgressViewModel(Bus, ops, NullLogger<OperationsProgressViewModel>.Instance);
         var workbench = new AiWorkbenchViewModel(settings, ai, ops, Clipboard, Bus, notifications, board, settingsVm, NullLogger<AiWorkbenchViewModel>.Instance);
@@ -152,6 +164,7 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
             workbench,
             NullLogger<MainViewModel>.Instance,
             uiState: _services.GetRequiredService<IUiStateStore>(),
-            clipboard: Clipboard);
+            clipboard: Clipboard,
+            placeholderText: _services.GetService<IPlaceholderTextPort>());
     }
 }

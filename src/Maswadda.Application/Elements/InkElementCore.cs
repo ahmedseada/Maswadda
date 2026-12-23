@@ -61,7 +61,7 @@ public sealed record InkElementData
 /// Ink element core: freehand strokes with pen colours and thickness, a highlighter, a stroke eraser and Clear.
 /// Toolkit-neutral (phase 2 maps strokes to and from a WPF InkCanvas <c>StrokeCollection</c>); exports SVG.
 /// </summary>
-public sealed class InkElementCore : ElementCoreBase<InkElementData>
+public sealed partial class InkElementCore : ElementCoreBase<InkElementData>
 {
     public const string DefaultPenColor = "#1F2937";
     public const double DefaultPenThickness = 2.5;

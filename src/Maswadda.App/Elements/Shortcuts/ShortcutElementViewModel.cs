@@ -1,5 +1,7 @@
+using System.IO;
 using System.Windows.Input;
 using System.Windows.Media;
+using Maswadda.App.Actions;
 using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements;
@@ -16,6 +18,71 @@ public abstract class ShortcutElementViewModel : CanvasItemViewModel
     protected ShortcutElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
         : base(definition, model, services)
     {
+        ChangeTargetCommand = new AsyncRelayCommand(ChangeTargetAsync, onError: ex => Notifications.ReportCrash(ChangeTargetLabel, ex));
+    }
+
+    /// <summary>The shortcut's Edit: pick another folder or app (D15: Edit always does something meaningful).</summary>
+    public ICommand ChangeTargetCommand { get; }
+
+    /// <summary>Label of <see cref="ChangeTargetCommand"/> ("Change Folder…", "Change App…").</summary>
+    public abstract string ChangeTargetLabel { get; }
+
+    /// <summary>Label of "show it in its parent folder" (Explorer with the item selected).</summary>
+    public abstract string RevealLabel { get; }
+
+    /// <summary>Asks for the new target through the board's pickers; null when cancelled.</summary>
+    protected abstract string? PickTarget(IElementCreationServices services);
+
+    /// <summary>Points the shortcut at another folder/app; an automatic title (the old name) follows the new one.</summary>
+    private async Task ChangeTargetAsync()
+    {
+        if (Host?.CreateActionContext().Board is not { CreationServices: { } services })
+        {
+            return;
+        }
+
+        string? path = PickTarget(services);
+        if (string.IsNullOrWhiteSpace(path) || string.Equals(path, TargetPath, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        string oldName = NameOf(TargetPath);
+        string newName = NameOf(path);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        Model.RelinkExternal(path, newName, now);
+        if (string.Equals(Title, oldName, StringComparison.OrdinalIgnoreCase) || string.Equals(Title, TargetPath, StringComparison.OrdinalIgnoreCase))
+        {
+            Model.Rename(newName, now);
+        }
+
+        RefreshFromModel();
+        ReloadThumbnail();
+        await Host.SaveElementAsync(this);
+    }
+
+    /// <summary>The folder or file name the card shows for <paramref name="path"/>.</summary>
+    protected virtual string NameOf(string path)
+    {
+        string trimmed = path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        string name = IsFolder ? Path.GetFileName(trimmed) : Path.GetFileNameWithoutExtension(trimmed);
+        return string.IsNullOrWhiteSpace(name) ? path : name;
+    }
+
+    protected override void ContributeActions(ActionList actions, ElementActionContext context)
+    {
+        base.ContributeActions(actions, context);
+        const ActionPlacement Everywhere = ActionPlacement.Popover | ActionPlacement.ContextMenu | ActionPlacement.CommandPalette;
+        BoardViewModel b = context.Board;
+        if (HasFileOnDisk)
+        {
+            actions.Add("card.openExternal", OpenLabel, b.OpenPrimaryExternalCommand, ActionGroups.Open, 0, Everywhere, iconKey: "IconExternal",
+                toolTip: TargetPath);
+            actions.Add("card.reveal", RevealLabel, b.RevealPrimaryCommand, ActionGroups.Open, 40, Everywhere, iconKey: "IconFolder");
+        }
+
+        actions.Add("card.edit", ChangeTargetLabel, ChangeTargetCommand, ActionGroups.Open, 10, Everywhere, iconKey: "IconEdit",
+            toolTip: HasFileOnDisk ? $"Now: {TargetPath}" : $"Not found on disk: {TargetPath}");
     }
 
     /// <summary>The target path (file path column, else the text).</summary>

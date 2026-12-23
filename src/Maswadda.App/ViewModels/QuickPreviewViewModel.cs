@@ -180,6 +180,7 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
         GenerateSubtitlesCommand = new AsyncRelayCommand<string>(GenerateSubtitlesAsync, _ => IsMediaPreview && HasFileOnDisk, ex => _notifications.ReportCrash("Generate Subtitles", ex));
         ExportSubtitlesCommand = new RelayCommand(ExportSubtitles, () => !string.IsNullOrWhiteSpace(LastSubtitlesContent), ex => _notifications.ReportCrash("Export Subtitles", ex));
         AlignScriptCommand = new AsyncRelayCommand(AlignScriptAsync, () => IsMediaPreview && HasFileOnDisk, ex => _notifications.ReportCrash("Align Script", ex));
+        SaveBrowserUrlToCardCommand = new AsyncRelayCommand(SaveBrowserUrlToCardAsync, () => CanSaveBrowserUrlToCard, ex => _notifications.ReportCrash("Save URL to Card", ex));
     }
 
     public event EventHandler? PreviewTargetChanged;
@@ -210,6 +211,16 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
     public ICommand ExportSubtitlesCommand { get; }
     public ICommand AlignScriptCommand { get; }
 
+    /// <summary>D28: points the Link card at the page browsed in the popup (and fetches its preview).</summary>
+    public ICommand SaveBrowserUrlToCardCommand { get; }
+
+    /// <summary>True when the popup browsed away from the Link card's URL.</summary>
+    public bool CanSaveBrowserUrlToCard =>
+        CurrentItem is Elements.LinkElementViewModel link &&
+        Application.Elements.HttpUrl.TryParse(BrowserUrl, assumeHttps: false, out Uri? browsed) &&
+        !(Application.Elements.HttpUrl.TryParse(link.Url, assumeHttps: true, out Uri? stored) &&
+          string.Equals(browsed.AbsoluteUri, stored.AbsoluteUri, StringComparison.Ordinal));
+
     public bool IsOpen
     {
         get => _isOpen;
@@ -233,7 +244,25 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
     public string BrowserUrl
     {
         get => _browserUrl;
-        set => SetProperty(ref _browserUrl, value);
+        set
+        {
+            if (SetProperty(ref _browserUrl, value))
+            {
+                OnPropertyChanged(nameof(CanSaveBrowserUrlToCard));
+                (SaveBrowserUrlToCardCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    private async Task SaveBrowserUrlToCardAsync()
+    {
+        if (CurrentItem is Elements.LinkElementViewModel link && await link.ChangeUrlAsync(BrowserUrl))
+        {
+            Title = link.Title;
+            OnPropertyChanged(nameof(CanSaveBrowserUrlToCard));
+            (SaveBrowserUrlToCardCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
+            _notifications.Publish("Saved to Card", "The card now points at this page.", ToastSeverity.Success);
+        }
     }
 
     public CanvasItemViewModel? CurrentItem
@@ -486,6 +515,12 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
             if (string.IsNullOrWhiteSpace(ResolvedPath))
             {
                 return false;
+            }
+
+            // D30: the element knows what "on disk" means (a folder card checks Directory.Exists).
+            if (CurrentItem is { } item && string.Equals(item.ResolvedFilePath, ResolvedPath, StringComparison.OrdinalIgnoreCase))
+            {
+                return item.HasFileOnDisk;
             }
 
             try

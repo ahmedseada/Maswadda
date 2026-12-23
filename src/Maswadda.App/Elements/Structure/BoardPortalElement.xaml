@@ -2,16 +2,34 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:elements="clr-namespace:Maswadda.App.Elements">
 
-    <!-- Body of the Pad Portal element. -->
+    <!-- Body of the Pad Portal element: the target pad's live name, open, and change target. -->
     <DataTemplate DataType="{x:Type elements:BoardPortalElementViewModel}">
         <Border Style="{StaticResource ElementInsetPanelStyle}">
             <DockPanel LastChildFill="True">
-                <Button DockPanel.Dock="Bottom"
-                        Content="Open Scratchpad →"
-                        Command="{Binding PrimaryActionCommand}"
-                        Style="{StaticResource ElementActionButtonStyle}"
-                        HorizontalAlignment="Left"/>
-                <TextBlock Text="Linked nested workspace portal" FontSize="11.5" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal">
+                    <Button Content="Open Scratchpad →"
+                            Command="{Binding PrimaryActionCommand}"
+                            Style="{StaticResource ElementActionButtonStyle}"
+                            ToolTip="Open the linked pad (or double-click the card)"
+                            IsEnabled="{Binding CanOpenTarget}"/>
+                    <Button Content="Change…"
+                            Command="{Binding ChangeTargetCommand}"
+                            Style="{StaticResource ElementInlineButtonStyle}"
+                            ToolTip="Point this portal at another pad"
+                            Margin="6,6,0,0"/>
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Opens pad" Style="{StaticResource ElementMutedTextStyle}"/>
+                    <TextBlock Text="{Binding TargetLabel}"
+                               Style="{StaticResource ElementPrimaryTextStyle}"
+                               FontSize="15"
+                               FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Pick another pad with Change…"
+                               Foreground="{DynamicResource WarningBrush}"
+                               FontSize="11"
+                               Visibility="{Binding IsTargetMissing, Converter={StaticResource BoolToVisibility}}"/>
+                </StackPanel>
             </DockPanel>
         </Border>
     </DataTemplate>

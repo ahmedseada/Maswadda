@@ -43,7 +43,8 @@ public sealed class GiphyPickerLauncher
         INotificationCenter notifications,
         IOperationTracker operations,
         ISpatialVisionWorkflowPort? vision = null,
-        ILogger<GiphyPickerLauncher>? logger = null)
+        ILogger<GiphyPickerLauncher>? logger = null,
+        SettingsViewModel? settings = null)
     {
         _board = board;
         _picker = picker;
@@ -55,6 +56,7 @@ public sealed class GiphyPickerLauncher
 
         _picker.InsertRequested += OnInsertRequested;
         _picker.CloseRequested += (_, _) => _window?.Close();
+        _picker.OpenSettingsRequested += (_, _) => settings?.OpenAt(Settings.SettingsCatalog.SetGiphyKeyAction);
 
         OpenCommand = new RelayCommand(() => Open(), onError: ex => _notifications.ReportCrash("Open GIF picker", ex));
         ReactWithGifCommand = new RelayCommand(
