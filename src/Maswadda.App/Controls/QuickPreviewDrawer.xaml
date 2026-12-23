@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
              xmlns:elements="clr-namespace:Maswadda.App.Elements"
+             xmlns:controls="clr-namespace:Maswadda.App.Controls"
              xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
              Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}}"
              UseLayoutRounding="True"
@@ -306,6 +307,13 @@
                                                HorizontalAlignment="Center"/>
                                 </StackPanel>
 
+                                <!-- Spectrogram (click to jump, drag to select, cut selection to a new card) -->
+                                <Border Background="{DynamicResource SurfaceSubtleBrush}"
+                                        Padding="8"
+                                        Visibility="{Binding IsSpectrogramVisible, Converter={StaticResource BoolToVisibility}}">
+                                    <controls:AudioSpectrogramPanel/>
+                                </Border>
+
                                 <!-- Live Synced Subtitle Overlay (L2.17) -->
                                 <Border VerticalAlignment="Bottom"
                                         HorizontalAlignment="Center"
@@ -345,8 +353,19 @@
                                             Style="{StaticResource ToolbarButtonStyle}" Padding="10,5" Margin="0,0,6,0"/>
                                     <Button DockPanel.Dock="Left" Content="■ Stop" Click="OnStopMediaClick"
                                             Style="{StaticResource ToolbarButtonStyle}" Padding="10,5" Margin="0,0,8,0"/>
+                                    <Button DockPanel.Dock="Left"
+                                            Content="{Binding SpectrogramToggleLabel}"
+                                            Command="{Binding ToggleSpectrogramCommand}"
+                                            Visibility="{Binding IsAudioPreview, Converter={StaticResource BoolToVisibility}}"
+                                            ToolTip="{Binding SpectrogramToolTip}"
+                                            ToolTipService.ShowOnDisabled="True"
+                                            Style="{StaticResource ToolbarButtonStyle}" Padding="8,5" FontSize="11.5" Margin="0,0,4,0"/>
                                     <Button DockPanel.Dock="Left" Content="Transcript Scrubber"
                                             Command="{Binding LoadTimestampedTranscriptCommand}"
+                                            Style="{StaticResource ToolbarButtonStyle}" Padding="8,5" FontSize="11.5" Margin="0,0,4,0"/>
+                                    <Button DockPanel.Dock="Left" Content="Find"
+                                            Command="{Binding OpenTranscriptSearchCommand}"
+                                            ToolTip="Find in the transcript (Ctrl+F): Arabic-aware, romanized and typo-tolerant"
                                             Style="{StaticResource ToolbarButtonStyle}" Padding="8,5" FontSize="11.5" Margin="0,0,4,0"/>
                                     <Button DockPanel.Dock="Left" Content=".SRT"
                                             Command="{Binding GenerateSubtitlesCommand}" CommandParameter="srt"
@@ -374,6 +393,30 @@
                                 BorderThickness="1">
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
                                 <StackPanel>
+                                    <!-- Find in transcript (Ctrl+F): Enter = next, Shift+Enter = previous; the match plays from its start -->
+                                    <DockPanel LastChildFill="True" Margin="0,0,0,6"
+                                               Visibility="{Binding IsTranscriptSearchOpen, Converter={StaticResource BoolToVisibility}}">
+                                        <Button DockPanel.Dock="Right" Content="×" Command="{Binding CloseTranscriptSearchCommand}"
+                                                ToolTip="Close search" Style="{StaticResource ToolbarButtonStyle}" Padding="6,2" Margin="4,0,0,0"/>
+                                        <Button DockPanel.Dock="Right" Content="▼" Command="{Binding FindNextInTranscriptCommand}"
+                                                ToolTip="Next match (Enter)" Style="{StaticResource ToolbarButtonStyle}" Padding="6,2" Margin="2,0,0,0"/>
+                                        <Button DockPanel.Dock="Right" Content="▲" Command="{Binding FindPreviousInTranscriptCommand}"
+                                                ToolTip="Previous match (Shift+Enter)" Style="{StaticResource ToolbarButtonStyle}" Padding="6,2" Margin="4,0,0,0"/>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding TranscriptSearchStatus}" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="6,0,0,0"/>
+                                        <TextBox Text="{Binding TranscriptSearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                                 Style="{StaticResource ModernSearchBoxStyle}"
+                                                 FontSize="11.5" Padding="6,3"
+                                                 AutomationProperties.Name="Find in transcript"
+                                                 ToolTip="Find in the transcript: Arabic-aware, romanized and typo-tolerant"
+                                                 elements:ElementBehaviors.FocusWhenVisible="True">
+                                            <TextBox.InputBindings>
+                                                <KeyBinding Key="Enter" Command="{Binding FindNextInTranscriptCommand}"/>
+                                                <KeyBinding Key="Enter" Modifiers="Shift" Command="{Binding FindPreviousInTranscriptCommand}"/>
+                                            </TextBox.InputBindings>
+                                        </TextBox>
+                                    </DockPanel>
+
                                     <!-- Waveform (AudioSpectrumBuilder) paired with the timed transcript: played bars light up (L2.16) -->
                                     <ItemsControl ItemsSource="{Binding ScrubberWaveformBars}"
                                                   Visibility="{Binding HasTranscriptSegments, Converter={StaticResource BoolToVisibility}}"
@@ -411,8 +454,16 @@
                                                         CommandParameter="{Binding}"
                                                         HorizontalContentAlignment="Left"
                                                         Padding="6,3"
-                                                        Margin="0,1"
-                                                        Style="{StaticResource ToolbarButtonStyle}">
+                                                        Margin="0,1">
+                                                    <Button.Style>
+                                                        <Style TargetType="Button" BasedOn="{StaticResource ToolbarButtonStyle}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsSearchMatch}" Value="True">
+                                                                    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Button.Style>
                                                     <StackPanel Orientation="Horizontal">
                                                         <TextBlock Text="{Binding TimeLabel}" Foreground="{DynamicResource AccentBrush}" FontFamily="Consolas" FontSize="11" Margin="0,0,8,0"/>
                                                         <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="12"/>

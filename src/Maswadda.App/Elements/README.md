@@ -168,11 +168,24 @@ Common card actions (base): `card.preview`, `card.edit`, `card.rename` (F2), `ca
 `card.embed`, `card.fold`, `card.task`, `card.react`, `card.reactions.hide`, `card.connect`, `card.minimal`,
 `card.direction`, `format.align`, `format.typography`, `format.border`, `format.textColor`, `format.background`,
 `card.front`, `card.back`, `ai.autoClassify`, `ai.branch`, `ai.batchEnrich`, `card.delete`.
-Element actions: Text `text.stylePreset`, `ai.translate`, `ai.autoTitle`, `ai.rewrite`, `ai.suggestBullets`,
-`ai.summarize`, `ai.speak`, `ai.fim`; Code `code.lineNumbers`, `code.lineNumbers.cycle`, `code.verifySyntax`, `ai.fim`;
-Bullets `bullets.marker`, `bullets.marker.quick`; Image `ai.ocr`, `image.optimize`, `image.vision` (7 workflows);
-PDF `ai.ocr`; Audio `audio.transcribe`, `audio.clean`, `audio.exportMp3`, `audio.splitSilence`; Portal `portal.open`;
+Element actions: Text `text.stylePreset`, `text.clean` (Clean Text, previewed), `text.copyAsImage` (Arabic-shaped
+sticker PNG), `ai.translate`, `ai.autoTitle`, `ai.rewrite`, `ai.suggestBullets`, `ai.summarize`, `ai.speak`, `ai.fim`;
+Code `code.lineNumbers`, `code.lineNumbers.cycle`, `code.verifySyntax`, `ai.fim`;
+Bullets `bullets.marker` ("Marker ▾", one child per style; the card's own marker button uses the same list);
+Image `ai.ocr`, `image.optimize`, `image.vision` (7 workflows); PDF `ai.ocr`;
+Audio `audio.transcribe`, `audio.enhance` ("Enhance ▸" presets; Clean voice replaces the old `audio.clean`),
+`audio.trimSilence`, `audio.exportMp3`, `audio.splitSilence`; Portal `portal.open`;
 Folder `folder.openTerminal` (integrated terminal, also the body's "Terminal" button).
+
+Long-running element actions (Enhance, Trim silence, Copy as image) run through the card's `Job` (`ElementJob`): the
+body shows what runs and a Cancel button (`Elements/ElementJob.xaml`, host it with `<ContentPresenter Content="{Binding Job}"/>`),
+and results that add or change content are shown for approval first (`ElementTools.ConfirmAsync`). Tools come from
+`ElementServices.Tools` (`ElementTools`: G's text/audio/image/font ports, settings, dialogs, clipboard), null in tests.
+
+Row elements (Bullets, Task List, Tree View) share `StructuredListElementViewModel` + `ListRowViewModel` (nesting,
+checks, fold) and `Elements/Lists/ListRows.xaml`: Enter adds / splits a row, Backspace on an empty row removes it,
+Tab / Shift+Tab indent, Alt+↑/↓ or the drag grip (`RowGrip` + `DragReorder`) move a row with its children; lines are
+stored with two spaces per level (a folded tree node starts with "▸ ").
 
 ## Shared styles and behaviours (use them; do not restyle per element)
 
@@ -183,7 +196,8 @@ Styles (in `ElementChrome.xaml`): `ElementInsetPanelStyle` (translucent inset wh
 Header extras: a `DataTemplate` keyed `"{ViewModelTypeName}.HeaderExtras"` in your dictionary (see `CodeElement.xaml`).
 
 Behaviours (`ElementBehaviors`): `CommitOnLostFocus`, `FocusWhenVisible`, `FimShortcut` (Ctrl+Space),
-`LostFocusCommand`, `ReactPickerOnClick`.
+`LostFocusCommand`, `ReactPickerOnClick`, `RowEditing` (the row keyboard of list elements), `ActionsMenuOnClick`
+(a button that opens a menu of `ActionDescriptor`s).
 
 Rule: **no code-behind event handlers in element templates** (the XAML compiler cannot wire template events on
 controls defined in this assembly); use commands and the behaviours above.
@@ -194,8 +208,12 @@ controls defined in this assembly); use commands and the behaviours above.
 * Element data lives in `text_content`, in the format each element already uses (lines for lists/tasks/trees, URL for
   links, caption for files) or as JSON through its core (`ElementCoreBase<T>`, `ElementJson`).
 * **Common card metadata** is JSON in the `canvas_items.metadata` column (schema v7, nullable), owned by
-  `CardMetadata`: `reactions` (`[{emoji, count}]`) and `reactionsHidden`; unknown properties are preserved, so
-  other per-card settings can be added there without another column.
+  `CardMetadata`: `reactions` (`[{emoji, count}]`), `reactionsHidden` and `direction` (`"rtl"`/`"ltr"` once the user
+  or an action they ran chose the card's direction; null = detected from the text on load); unknown properties are
+  preserved, so other per-card settings can be added there without another column.
+* **Direction:** setting `CanvasItemViewModel.Direction` stores the choice; `TextAlign` is the WPF value (Left/Right
+  mirrored on RTL cards) of the on-screen `VisualTextAlign`; code typed into an RTL card switches it to LTR once
+  (`TextDirectionRules`, Application layer), and list rows that read as code are laid out LTR on their own.
 
 ## Reactions
 

@@ -1,3 +1,4 @@
+using System.Windows.Input;
 using Maswadda.App.Actions;
 using Maswadda.App.ViewModels;
 using Maswadda.Domain.Entities;
@@ -15,7 +16,8 @@ public sealed class BulletListElementDefinition : ElementDefinition
     public override string IconKey => "IconBulletList";
     public override ElementCategory Category => ElementCategory.Lists;
     public override int SliderOrder => 0;
-    public override ElementCapabilities Capabilities => ElementCapabilities.TextFormatting;
+    // Direction: Arabic lists read right-to-left (markers, checkboxes and indents on the right) and the choice is saved (D06/D09).
+    public override ElementCapabilities Capabilities => ElementCapabilities.TextFormatting | ElementCapabilities.Direction;
     public override string? ResourceDictionaryPath => "Elements/Lists/BulletListElement.xaml";
 
     protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
@@ -44,6 +46,7 @@ public sealed class BulletListElementViewModel : StructuredListElementViewModel
     public BulletListElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
         : base(definition, model, services)
     {
+        SetMarkerCommand = new AsyncRelayCommand<string>(SetMarkerAsync, onError: ex => Notifications.ReportCrash("Set Bullet Marker", ex));
     }
 
     public static IReadOnlyList<(string Label, string Value)> MarkerStyles { get; } =
@@ -57,6 +60,9 @@ public sealed class BulletListElementViewModel : StructuredListElementViewModel
         ("✓ Check", "Check")
     ];
 
+    /// <summary>Sets this card's marker style (parameter: the style value, e.g. "Numbered") and saves it.</summary>
+    public ICommand SetMarkerCommand { get; }
+
     public string BulletMarkerStyle
     {
         get => string.IsNullOrWhiteSpace(_bulletMarkerStyle) ? "Disc" : _bulletMarkerStyle;
@@ -65,30 +71,33 @@ public sealed class BulletListElementViewModel : StructuredListElementViewModel
             if (SetProperty(ref _bulletMarkerStyle, value))
             {
                 OnPropertyChanged(nameof(BulletMarkerLabel));
-                foreach (StructuredListRowViewModel row in Rows)
-                {
-                    row.MarkerStyle = BulletMarkerStyle;
-                }
+                Refresh();
             }
         }
     }
 
     public string BulletMarkerLabel => MarkerStyles.FirstOrDefault(m => m.Value == BulletMarkerStyle).Label ?? "• Disc";
 
+    /// <summary>The "Marker ▾" choices (the card's marker button, the popover and the context menu share them).</summary>
+    public IReadOnlyList<ActionDescriptor> MarkerActions =>
+        MarkerStyles.Select(m => Child($"bullets.marker.{m.Value}", m.Label, SetMarkerCommand, m.Value, m.Value == BulletMarkerStyle)).ToList();
+
     protected override string NewRowText => "New item";
 
     protected override string RowMarkerStyle => BulletMarkerStyle;
 
-    protected override (string Text, bool IsChecked)? ParseLine(string line, int lineCount)
+    protected override int MarkdownIndentWidth => BulletMarkerStyle == "Numbered" ? 3 : 2;
+
+    protected override ParsedListRow? ParseLine(string content, int depth, int lineCount)
     {
-        string clean = StripLeadingBulletMarker(line);
-        return lineCount == 1 && string.IsNullOrWhiteSpace(clean) ? null : (clean, false);
+        string clean = StripLeadingBulletMarker(content);
+        return lineCount == 1 && string.IsNullOrWhiteSpace(clean) ? null : new ParsedListRow(clean, depth);
     }
 
-    protected override string FormatLine(StructuredListRowViewModel row) => row.Text;
+    protected override string FormatLine(ListRowViewModel row) => row.Text;
 
-    protected override string ToMarkdownLine(StructuredListRowViewModel row) =>
-        BulletMarkerStyle == "Numbered" ? $"{row.RowIndex + 1}. {row.Text}" : $"- {row.Text}";
+    protected override string ToMarkdownLine(ListRowViewModel row) =>
+        BulletMarkerStyle == "Numbered" ? $"{row.Number}. {row.Text}" : $"- {row.Text}";
 
     protected override void LoadElementData()
     {
@@ -99,14 +108,31 @@ public sealed class BulletListElementViewModel : StructuredListElementViewModel
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);
-        BoardViewModel b = context.Board;
-        actions.Add(new ActionDescriptor("bullets.marker", "Bullet Marker Style")
+
+        // D08: one "Marker ▾" whose choices set exactly the marker picked (no more "always Numbered" quick button).
+        actions.Add(new ActionDescriptor("bullets.marker", "Marker ▾")
         {
             Group = ActionGroups.Element,
             Order = 0,
-            Children = MarkerStyles.Select(m => Child($"bullets.marker.{m.Value}", m.Label, b.SetPrimaryBulletMarkerCommand, m.Value, m.Value == BulletMarkerStyle)).ToList()
+            Placement = ActionPlacement.Popover | ActionPlacement.ContextMenu | ActionPlacement.CommandPalette,
+            ToolTip = "Choose the bullet marker: disc, circle, square, dash, arrow, numbered or check",
+            Children = MarkerActions
         });
-        actions.Add("bullets.marker.quick", "Marker", b.SetPrimaryBulletMarkerCommand, ActionGroups.Element, 1, ActionPlacement.Popover,
-            parameter: "Numbered", toolTip: "Switch Bullet Marker (Right-click for all marker styles)");
+    }
+
+    /// <summary>Sets the marker style on this card and saves it.</summary>
+    public async Task SetMarkerAsync(string? style)
+    {
+        if (string.IsNullOrWhiteSpace(style) || MarkerStyles.All(m => m.Value != style) || style == BulletMarkerStyle)
+        {
+            return;
+        }
+
+        Model.SetBulletMarkerStyle(style, DateTimeOffset.UtcNow);
+        BulletMarkerStyle = style;
+        if (Host is not null)
+        {
+            await Host.SaveElementAsync(this);
+        }
     }
 }

@@ -2,7 +2,12 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:elements="clr-namespace:Maswadda.App.Elements">
 
-    <!-- Generic file body (PDF, any file, and any FileElementViewModel subclass without its own template). -->
+    <!-- The shared file panel lives in FileParts.xaml, merged locally so its lookup never depends on merge order. -->
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Files/FileParts.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+
+    <!-- Generic file body (any FileElementViewModel subclass without its own template). -->
     <DataTemplate DataType="{x:Type elements:FileElementViewModel}">
         <Grid>
             <Grid.RowDefinitions>
@@ -10,20 +15,41 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <Border Grid.Row="0" Style="{StaticResource ElementInsetPanelStyle}">
-                <StackPanel>
-                    <TextBlock Text="{Binding DisplayFileName}" FontSize="12" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                        <TextBlock Text="{Binding FormattedSize}" Opacity="0.62" FontSize="11"/>
-                        <TextBlock Text="  •  Missing on disk"
-                                   Visibility="{Binding HasFileOnDisk, Converter={StaticResource InverseBoolToVisibility}}"
-                                   Foreground="{DynamicResource WarningBrush}"
-                                   FontSize="11"/>
-                    </StackPanel>
-                </StackPanel>
-            </Border>
-
+            <ContentPresenter Grid.Row="0" Content="{Binding}" ContentTemplate="{StaticResource FileInfoPanelTemplate}"/>
             <ContentPresenter Grid.Row="1" Content="{Binding}" ContentTemplate="{StaticResource ElementCaptionTemplate}"/>
+        </Grid>
+    </DataTemplate>
+
+    <!--
+        Any other file. Font files (.ttf, .otf, .ttc) show a rendered Arabic + Latin sample and what the font covers
+        (G's font preview); the popup shows the same body.
+    -->
+    <DataTemplate DataType="{x:Type elements:GenericFileElementViewModel}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <ContentPresenter Grid.Row="0" Content="{Binding}" ContentTemplate="{StaticResource FileInfoPanelTemplate}"/>
+
+            <StackPanel Grid.Row="1" Margin="0,6,0,0" Visibility="{Binding HasFontPreview, Converter={StaticResource BoolToVisibility}}">
+                <Border Background="White" CornerRadius="6" Padding="6" ClipToBounds="True">
+                    <Image Source="{Binding FontSample}" Stretch="Uniform" MaxHeight="140"
+                           RenderOptions.BitmapScalingMode="HighQuality"
+                           AutomationProperties.Name="Font sample"/>
+                </Border>
+                <TextBlock Text="{Binding FontSummary}" Style="{StaticResource ElementSecondaryTextStyle}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+            </StackPanel>
+
+            <TextBlock Grid.Row="1"
+                       Text="{Binding FontPreviewStatus}"
+                       Visibility="{Binding FontPreviewStatus, Converter={StaticResource NullToVisibility}}"
+                       Style="{StaticResource ElementMutedTextStyle}"
+                       Margin="0,6,0,0"/>
+
+            <ContentPresenter Grid.Row="2" Content="{Binding}" ContentTemplate="{StaticResource ElementCaptionTemplate}"/>
         </Grid>
     </DataTemplate>
 </ResourceDictionary>

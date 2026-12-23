@@ -175,6 +175,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<OperationsProgressViewModel>();
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<AiWorkbenchViewModel>();
+        services.AddSingleton<ElementTools>();
         services.AddSingleton<QuickPreviewViewModel>();
         services.AddSingleton<BoardViewModel>();
         services.AddSingleton<TasksDashboardViewModel>();

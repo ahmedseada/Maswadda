@@ -15,7 +15,17 @@ public static class VideoThumbnailExtractor
     private static readonly Guid ShellItemImageFactoryGuid = new("bcc18b79-ba16-442f-80c4-8a59c30c463b");
 
     /// <summary>Extracts a frozen poster <see cref="ImageSource"/> for a video file, or <c>null</c> if unavailable.</summary>
-    public static ImageSource? TryExtractPoster(string? filePath, int width = 480, int height = 320)
+    public static ImageSource? TryExtractPoster(string? filePath, int width = 480, int height = 320) =>
+        TryExtract(filePath, width, height, allowIconFallback: true);
+
+    /// <summary>
+    /// The Windows Shell thumbnail of any file (a PDF's first page when a PDF thumbnail handler is installed), never the
+    /// file-type icon; <c>null</c> when Windows has no thumbnail for it.
+    /// </summary>
+    public static ImageSource? TryExtractThumbnailOnly(string? filePath, int width = 480, int height = 320) =>
+        TryExtract(filePath, width, height, allowIconFallback: false);
+
+    private static ImageSource? TryExtract(string? filePath, int width, int height, bool allowIconFallback)
     {
         if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
         {
@@ -36,13 +46,18 @@ public static class VideoThumbnailExtractor
 
             var size = new NativeSize { Width = width, Height = height };
             hr = factory.GetImage(size, SiigbfThumbnailOnly | SiigbfBiggerSizeOk, out hBitmap);
-            if (hr != 0 || hBitmap == IntPtr.Zero)
+            if ((hr != 0 || hBitmap == IntPtr.Zero) && allowIconFallback)
             {
                 hr = factory.GetImage(size, SiigbfBiggerSizeOk, out hBitmap);
                 if (hr != 0 || hBitmap == IntPtr.Zero)
                 {
                     return null;
                 }
+            }
+
+            if (hr != 0 || hBitmap == IntPtr.Zero)
+            {
+                return null;
             }
 
             BitmapSource source = Imaging.CreateBitmapSourceFromHBitmap(
