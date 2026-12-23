@@ -151,8 +151,6 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
 
     private HardwareTelemetrySnapshot? _telemetrySnapshot;
 
-    private string _searchQuery = string.Empty;
-    private bool _isSearchPopupOpen;
     private bool _isSidebarOpen = true;
     private AppTheme _selectedTheme = AppTheme.Light;
     private bool _isRecording;
@@ -160,7 +158,6 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
     private string? _activeRecordingRelativePath;
     private Point _activeRecordingTarget;
     private CancellationTokenSource? _recordingTimerCts;
-    private CancellationTokenSource? _searchCts;
     private int _disposed;
 
     public MainViewModel(
@@ -188,7 +185,8 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         PadOptionsViewModel? padOptions = null,
         IClipboardPort? clipboard = null,
         AiPersonaViewModel? persona = null,
-        CanvasIntelligenceViewModel? canvasIntelligence = null)
+        CanvasIntelligenceViewModel? canvasIntelligence = null,
+        IPlaceholderTextPort? placeholderText = null)
     {
         _workspace = workspace;
         _vault = vault;
@@ -225,6 +223,7 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
 
         InitializePadCommands();
         InitializeTabCommands(clipboard);
+        InitializeAppCommands(placeholderText);
         ExportBoardPngCommand = new RelayCommand(() => ExportBoardImageRequested?.Invoke(this, EventArgs.Empty), onError: ex => ReportFault("Export Board Image", ex));
         ExportStudySheetCommand = new RelayCommand<object>(p => ExportStudySheetRequested?.Invoke(this, ParsePaperStyle(p)), onError: ex => ReportFault("Export Study Sheet", ex));
 
@@ -238,10 +237,13 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         ToggleThemeCommand = new AsyncRelayCommand(CycleThemeAsync, onError: ex => ReportFault("Switch Theme", ex));
         ToggleSidebarCommand = new RelayCommand(() => IsSidebarOpen = !IsSidebarOpen, onError: ex => ReportFault("Toggle Sidebar", ex));
         OpenLogsFolderCommand = new RelayCommand(OpenLogsFolder, onError: ex => ReportFault("Open Logs", ex));
-        JumpToSearchMatchCommand = new AsyncRelayCommand<SearchMatch>(m => m is not null ? JumpToSearchMatchAsync(m) : Task.CompletedTask, onError: ex => ReportFault("Jump to Search Match", ex));
-        ClearSearchCommand = new RelayCommand(() => { SearchQuery = string.Empty; SearchResults.Clear(); IsSearchPopupOpen = false; }, onError: ex => ReportFault("Clear Search", ex));
 
         Board.NavigateToBoardRequested += (_, targetBoardId) => _ = NavigateSafeAsync(targetBoardId);
+        if (Board.TaskCounts is { } sharedTaskCounts)
+        {
+            sharedTaskCounts.Changed += () => _ = _deliveryBus.RunOnUiAsync(ApplySharedTaskCounts);
+        }
+
         if (Tasks is not null)
         {
             Tasks.OpenCardRequested += OnTaskOpenCardRequested;
@@ -313,7 +315,6 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
 
     /// <summary>Paper styles offered under Export ▾ › Study sheet.</summary>
     public IReadOnlyList<StudySheetPaperStyle> StudySheetPaperStyles { get; } = Enum.GetValues<StudySheetPaperStyle>();
-    public ObservableCollection<SearchMatch> SearchResults { get; } = [];
 
     public string AiStatusBadge => !_settingsService.Current.EnableAiFeatures
         ? "Idrak AI (Off)"
@@ -378,26 +379,6 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
     public ICommand ToggleThemeCommand { get; }
     public ICommand ToggleSidebarCommand { get; }
     public ICommand OpenLogsFolderCommand { get; }
-    public ICommand JumpToSearchMatchCommand { get; }
-    public ICommand ClearSearchCommand { get; }
-
-    public string SearchQuery
-    {
-        get => _searchQuery;
-        set
-        {
-            if (SetProperty(ref _searchQuery, value))
-            {
-                TriggerDebouncedSearch(value);
-            }
-        }
-    }
-
-    public bool IsSearchPopupOpen
-    {
-        get => _isSearchPopupOpen;
-        set => SetProperty(ref _isSearchPopupOpen, value);
-    }
 
     public bool IsSidebarOpen
     {
@@ -526,108 +507,6 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         }
 
         return new ElementBoardChoice(target.Id, target.Title);
-    }
-
-    private async Task OpenQuickOpenAsync(bool commandMode)
-    {
-        List<QuickOpenEntry> entries = [];
-
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Theme: Cycle Light / Dark / Dracula", "Appearance", "Alt+T", () => ToggleThemeCommand.Execute(null)));
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Export Scratchpad as PNG Image", "Render full board to image file", "Ctrl+E", () => ExportBoardPngCommand.Execute(null)));
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Fold All Elements", "Collapse all cards on current pad", null, () => Board.FoldAllCommand.Execute(null)));
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Unfold All Elements", "Expand all cards on current pad", null, () => Board.UnfoldAllCommand.Execute(null)));
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Fit All Elements to Screen", "Auto-zoom viewport", "Ctrl+0", () => Board.FitToContentCommand.Execute(null)));
-        foreach (ElementDefinition element in ElementSliderEntries)
-        {
-            ElementDefinition captured = element;
-            entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "NEW", $"New {captured.DisplayName}", captured.Description, captured.Shortcut,
-                () => CreateElementCommand.Execute(captured)));
-        }
-
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "New Folder Group (Sidebar)", "Group boards cleanly into a folder", null, () => CreateFolderCommand.Execute(null)));
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Open Idrak AI Workbench", "Run local AI assistant", null, () => AiWorkbench.ToggleDrawerCommand.Execute(null)));
-        if (Persona is not null)
-        {
-            entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "AI", $"AI Persona for This Pad… ({Persona.ActivePersonaName})", "Choose or edit the prompt preset every AI action on this pad uses", null, () => Persona.OpenEditorCommand.Execute(null)));
-        }
-
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Open Settings & AI Preferences", "Configure app and Idrak device", "Ctrl+,", () => Settings.OpenSettingsCommand.Execute(null)));
-
-        // WAVE2-MERGE: B1 — Quick Open/palette commands should come from action descriptors; these come from K1's list.
-        if (CanvasIntelligence is not null)
-        {
-            foreach (CanvasIntelligenceAction action in CanvasIntelligenceActions.For(CanvasIntelligence.Actions, CanvasIntelligencePlacement.QuickOpen))
-            {
-                CanvasIntelligenceAction captured = action;
-                entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "AI", captured.Label.TrimEnd('…'), captured.ToolTip, null, () => captured.Command.Execute(null)));
-            }
-        }
-
-        if (!commandMode)
-        {
-            foreach (CanvasItemViewModel item in Board.Items)
-            {
-                CanvasItemViewModel capturedItem = item;
-                string plain = capturedItem.ToPlainText();
-                string previewSub = string.IsNullOrWhiteSpace(plain)
-                    ? (capturedItem.OriginalFileName ?? "Active Board Element")
-                    : plain.Replace('\n', ' ');
-                if (previewSub.Length > 72)
-                {
-                    previewSub = $"{previewSub[..69]}...";
-                }
-
-                entries.Add(new QuickOpenEntry(
-                    QuickOpenKind.Element,
-                    capturedItem.TypeBadge,
-                    capturedItem.Title,
-                    previewSub,
-                    null,
-                    () => Board.CenterOnItem(capturedItem.Id)));
-            }
-
-            foreach (BoardListItemViewModel b in Boards)
-            {
-                BoardListItemViewModel capturedBoard = b;
-                entries.Add(new QuickOpenEntry(
-                    QuickOpenKind.Board,
-                    capturedBoard.IsPinned ? "PIN" : "PAD",
-                    capturedBoard.Title,
-                    "Switch to scratchpad",
-                    null,
-                    () => _ = NavigateToBoardAsync(capturedBoard.Id, pushHistory: true)));
-            }
-
-            foreach (BoardFolderViewModel f in Folders)
-            {
-                BoardFolderViewModel capturedFolder = f;
-                entries.Add(new QuickOpenEntry(
-                    QuickOpenKind.Folder,
-                    "GRP",
-                    capturedFolder.Name,
-                    $"{capturedFolder.Rows.Count} pad(s)",
-                    null,
-                    () => { IsSidebarOpen = true; capturedFolder.IsCollapsed = false; }));
-            }
-        }
-
-        QuickOpen.Open(commandMode, entries);
-        await Task.CompletedTask;
-    }
-
-    public void ReopenSearchPopup()
-    {
-        if (!string.IsNullOrWhiteSpace(SearchQuery))
-        {
-            if (SearchResults.Count > 0)
-            {
-                IsSearchPopupOpen = true;
-            }
-            else
-            {
-                TriggerDebouncedSearch(SearchQuery);
-            }
-        }
     }
 
     private async Task PasteAtCenterAsync()
@@ -766,63 +645,6 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         }
     }
 
-    private void TriggerDebouncedSearch(string query)
-    {
-        _searchCts?.Cancel();
-        _searchCts?.Dispose();
-
-        if (string.IsNullOrWhiteSpace(query))
-        {
-            SearchResults.Clear();
-            IsSearchPopupOpen = false;
-            return;
-        }
-
-        _searchCts = new CancellationTokenSource();
-        CancellationToken ct = _searchCts.Token;
-
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                await Task.Delay(180, ct).ConfigureAwait(false);
-                IReadOnlyList<SearchMatch> matches = await _workspace.SearchAsync(query.Trim(), boardId: null, ct).ConfigureAwait(false);
-
-                await _deliveryBus.RunOnUiAsync(() =>
-                {
-                    if (ct.IsCancellationRequested)
-                    {
-                        return;
-                    }
-
-                    SearchResults.Clear();
-                    foreach (SearchMatch match in matches)
-                    {
-                        SearchResults.Add(match);
-                    }
-
-                    IsSearchPopupOpen = SearchResults.Count > 0;
-                }, ct).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                // Superseded by newer keystroke.
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "FTS5 search failed for query '{Query}'.", query);
-            }
-        }, ct);
-    }
-
-    private async Task JumpToSearchMatchAsync(SearchMatch match)
-    {
-        IsSearchPopupOpen = false;
-
-        await NavigateToBoardAsync(match.BoardId);
-        Board.CenterOnItem(match.ItemId);
-    }
-
     private async Task CycleThemeAsync()
     {
         AppTheme next = SelectedTheme switch
@@ -907,12 +729,6 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         if (Dialog.IsOpen)
         {
             Dialog.Cancel();
-            return;
-        }
-
-        if (IsSearchPopupOpen)
-        {
-            IsSearchPopupOpen = false;
             return;
         }
 
@@ -1102,8 +918,6 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         }
 
         StopRecordingTimer();
-        _searchCts?.Cancel();
-        _searchCts?.Dispose();
         Preview.SpawnTextCardRequested -= OnPreviewSpawnTextCardRequested;
         if (Tasks is not null)
         {

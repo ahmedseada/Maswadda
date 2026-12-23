@@ -11,6 +11,7 @@ using Maswadda.App.ViewModels.Ai;
 using Maswadda.Application.Ai.Commands;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Services;
 using Maswadda.Infrastructure;
 using Maswadda.Infrastructure.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -184,6 +185,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<AiWorkbenchViewModel>();
         services.AddSingleton<QuickPreviewViewModel>();
         services.AddSingleton<BoardViewModel>();
+        services.AddSingleton<TaskCountService>(); // the ONE task count (pill, dashboard, pad badges)
         services.AddSingleton<TasksDashboardViewModel>();
         services.AddSingleton<PadOptionsViewModel>();
         services.AddMaswaddaConversion();

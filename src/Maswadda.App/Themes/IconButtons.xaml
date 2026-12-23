@@ -15,6 +15,8 @@
       IconButton (28x28) / IconButton.Large (32x32)   flat square button for one icon; hover and pressed states.
       IconToggleButton.Large                           same look for ToggleButtons (e.g. a flyout opener).
       IconBadge                                        small count pill (open tasks, counts).
+      IconTextButton / IconTextToggleButton            the same look for an icon plus a short label (28 px tall, auto
+                                                       width): toolbar buttons such as "Pad ▾", "Export ▾", "Fit".
 
     Geometries (16x16 design grid): IconMoreHorizontal, IconChevronRight, IconPad, IconGrip, IconTasks, IconFolderPlus,
       IconFolderGlyph, IconPinGlyph, IconSearchGlyph, IconSidebarGlyph, IconPlusGlyph.
@@ -148,6 +150,71 @@
         <Setter Property="SnapsToDevicePixels" Value="True"/>
         <Setter Property="UseLayoutRounding" Value="True"/>
         <Setter Property="Template" Value="{StaticResource IconButtonTemplate}"/>
+    </Style>
+
+    <ControlTemplate x:Key="IconTextButtonTemplate" TargetType="{x:Type ButtonBase}">
+        <Border x:Name="Bd"
+                Background="{TemplateBinding Background}"
+                BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}"
+                CornerRadius="6"
+                SnapsToDevicePixels="True">
+            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" SnapsToDevicePixels="True"/>
+        </Border>
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+            </Trigger>
+            <Trigger Property="ToggleButton.IsChecked" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.38"/>
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <Style x:Key="IconTextButton" TargetType="{x:Type Button}">
+        <Setter Property="Height" Value="{StaticResource IconButtonSize}"/>
+        <Setter Property="MinWidth" Value="{StaticResource IconButtonSize}"/>
+        <Setter Property="Padding" Value="8,0"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
+        <Setter Property="UseLayoutRounding" Value="True"/>
+        <Setter Property="Template" Value="{StaticResource IconTextButtonTemplate}"/>
+    </Style>
+
+    <Style x:Key="IconTextToggleButton" TargetType="{x:Type ToggleButton}">
+        <Setter Property="Height" Value="{StaticResource IconButtonSize}"/>
+        <Setter Property="MinWidth" Value="{StaticResource IconButtonSize}"/>
+        <Setter Property="Padding" Value="8,0"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
+        <Setter Property="UseLayoutRounding" Value="True"/>
+        <Setter Property="Template" Value="{StaticResource IconTextButtonTemplate}"/>
     </Style>
 
     <Style x:Key="IconBadge" TargetType="{x:Type Border}">

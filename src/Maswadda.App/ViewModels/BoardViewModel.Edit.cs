@@ -31,6 +31,7 @@ public sealed partial class BoardViewModel
 
     private IClipboardPort? _clipboard;
     private IBidiTextPort? _bidi;
+    private ITextCleanerPort? _cleaner;
     private CanvasItemViewModel? _observedPrimary;
     private bool _popoverRefreshQueued;
 
@@ -135,6 +136,49 @@ public sealed partial class BoardViewModel
             _ => "as plain text"
         };
         _notifications.Publish("Copied", $"Copied {GetSelectedItems().Count} card(s) {what}.", ToastSeverity.Success);
+    }
+
+    /// <summary>
+    /// Cleans the text of freshly pasted cards (invisible characters, odd spaces, BOMs) as its own undo step, so Ctrl+Z
+    /// restores the text exactly as pasted. Returns a summary of the fixes, or null when nothing needed cleaning.
+    /// </summary>
+    private async Task<string?> CleanPastedTextAsync(IReadOnlyList<Domain.Entities.CanvasItem> created)
+    {
+        if (_cleaner is null)
+        {
+            return null;
+        }
+
+        var before = new List<Domain.Entities.CanvasItem>();
+        var after = new List<Domain.Entities.CanvasItem>();
+        var fixes = new Dictionary<TextCleanOptions, int>();
+        foreach (CanvasItemViewModel vm in Items.Where(i => created.Any(c => c.Id == i.Id) && !string.IsNullOrEmpty(i.Model.TextContent)
+                     && i.ItemType is CanvasItemType.Text or CanvasItemType.Code or CanvasItemType.Link))
+        {
+            TextCleanResult result = _cleaner.Clean(vm.Model.TextContent!);
+            if (!result.Changed)
+            {
+                continue;
+            }
+
+            before.Add(CanvasItemCopy.Clone(vm.Model));
+            vm.Model.UpdateText(result.Text, _clock.UtcNow);
+            vm.RefreshFromModel();
+            await _capture.UpdateItemTextAsync(vm.Id, result.Text);
+            after.Add(CanvasItemCopy.Clone(vm.Model));
+            foreach ((TextCleanOptions kind, int count) in result.Fixes)
+            {
+                fixes[kind] = fixes.GetValueOrDefault(kind) + count;
+            }
+        }
+
+        if (after.Count == 0)
+        {
+            return null;
+        }
+
+        RecordUpdated("Clean pasted text", before, after);
+        return new TextCleanResult(string.Empty, fixes).Describe();
     }
 
     // ---------------------------------------------------------------- duplicate and move

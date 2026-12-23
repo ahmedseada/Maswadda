@@ -62,6 +62,9 @@ public sealed record AppSettings
     public double GridSize { get; init; } = 24.0;
     public double ZoomStep { get; init; } = 0.12;
     public bool ConfirmBeforeDelete { get; init; } = false;
+
+    /// <summary>Clean every paste (invisible characters, odd spaces, BOMs). Off by default; Ctrl+Shift+V cleans one paste.</summary>
+    public bool CleanTextOnPaste { get; init; } = false;
     public bool OpenPreviewOnDoubleClick { get; init; } = true;
 
     /// <summary>Background given to new pads: a pattern preset id, or a serialized background spec (pattern + image).</summary>

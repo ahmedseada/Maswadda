@@ -456,7 +456,7 @@
                                    Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                         <Button Grid.Column="2" Style="{StaticResource IconButton}"
                                 Command="{Binding ToggleSidebarCommand}"
-                                ToolTip="Collapse to the icon rail (Ctrl+B)"
+                                ToolTip="Collapse to the icon rail (Ctrl+\)"
                                 AutomationProperties.Name="Collapse sidebar">
                             <Path Style="{StaticResource IconGlyph}" Data="{StaticResource IconSidebarGlyph}"/>
                         </Button>
@@ -487,44 +487,6 @@
                             <Path Style="{StaticResource IconGlyph.Large}" Data="{StaticResource IconFolderPlus}"/>
                         </Button>
                     </Grid>
-
-                    <!-- 2. Search entry: opens Quick Open -->
-                    <Button DockPanel.Dock="Top" Margin="12,0,12,6"
-                            Style="{StaticResource SidebarSearchBoxStyle}"
-                            Command="{Binding OpenQuickOpenCommand}"
-                            ToolTip="Search pads, cards and commands (Ctrl+P)">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="{StaticResource SidebarIconColumn}"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <Path Grid.Column="0" Style="{StaticResource IconGlyph.Small}" Data="{StaticResource IconSearchGlyph}"/>
-                            <TextBlock Grid.Column="1" Text="Search pads and cards" FontSize="12.5" VerticalAlignment="Center"
-                                       Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis"/>
-                            <Border Grid.Column="2" Margin="0,0,6,0" Padding="5,1" CornerRadius="4" VerticalAlignment="Center"
-                                    BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
-                                <TextBlock Text="Ctrl+P" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}"/>
-                            </Border>
-                        </Grid>
-                    </Button>
-
-                    <!-- 8. Footer: tasks summary -->
-                    <Border DockPanel.Dock="Bottom" Padding="6,6" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0">
-                        <Button Style="{StaticResource SidebarFlatButtonStyle}"
-                                Command="{Binding OpenTasksDashboardCommand}"
-                                ToolTip="{Binding TasksSummaryToolTip}"
-                                AutomationProperties.Name="Tasks">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="{StaticResource SidebarIconColumn}"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <Path Grid.Column="0" Style="{StaticResource IconGlyph.Small}" Data="{StaticResource IconTasks}"/>
-                                <TextBlock Grid.Column="1" Text="{Binding TasksSummaryText}" FontSize="12.5" VerticalAlignment="Center" Margin="2,0,0,0"/>
-                            </Grid>
-                        </Button>
-                    </Border>
 
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                         <StackPanel Margin="8,0,8,8">
@@ -714,7 +676,7 @@
                     <StackPanel DockPanel.Dock="Top" HorizontalAlignment="Center" Margin="0,10,0,0">
                         <Button Style="{StaticResource IconButton.Large}"
                                 Command="{Binding ToggleSidebarCommand}"
-                                ToolTip="Expand the pads sidebar (Ctrl+B)"
+                                ToolTip="Expand the pads sidebar (Ctrl+\)"
                                 AutomationProperties.Name="Expand sidebar">
                             <Path Style="{StaticResource IconGlyph.Large}" Data="{StaticResource IconSidebarGlyph}"/>
                         </Button>
@@ -728,30 +690,8 @@
                                 AutomationProperties.Name="New pad">
                             <Path Style="{StaticResource IconGlyph.Large}" Data="{StaticResource IconPlusGlyph}" Stroke="White"/>
                         </Button>
-                        <Button Style="{StaticResource IconButton.Large}" Margin="0,6,0,0"
-                                Command="{Binding OpenQuickOpenCommand}"
-                                ToolTip="Search pads and cards (Ctrl+P)"
-                                AutomationProperties.Name="Search">
-                            <Path Style="{StaticResource IconGlyph.Large}" Data="{StaticResource IconSearchGlyph}"/>
-                        </Button>
                         <Border Style="{StaticResource RailSeparatorStyle}"/>
                     </StackPanel>
-
-                    <Border DockPanel.Dock="Bottom" Padding="0,6,0,10" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0">
-                        <Grid HorizontalAlignment="Center">
-                            <Button Style="{StaticResource IconButton.Large}"
-                                    Command="{Binding OpenTasksDashboardCommand}"
-                                    ToolTip="{Binding TasksSummaryToolTip}"
-                                AutomationProperties.Name="Tasks">
-                                <Path Style="{StaticResource IconGlyph.Large}" Data="{StaticResource IconTasks}"/>
-                            </Button>
-                            <Border Style="{StaticResource IconBadge}" Height="16" MinWidth="16" Padding="3,0" HorizontalAlignment="Right" VerticalAlignment="Top"
-                                    Margin="0,-4,-6,0" IsHitTestVisible="False" Background="{DynamicResource AccentBrush}"
-                                    Visibility="{Binding HasOpenTasksAnywhere, Converter={StaticResource BoolToVisibility}}">
-                                <TextBlock Text="{Binding TotalOpenTasks}" FontSize="10" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center"/>
-                            </Border>
-                        </Grid>
-                    </Border>
 
                     <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                         <StackPanel HorizontalAlignment="Center">
@@ -786,17 +726,6 @@
                                 BorderThickness="0,0,0,1">
                             <DockPanel LastChildFill="True">
                                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Border Style="{StaticResource ToolbarGroupBorderStyle}" Margin="0,0,10,0">
-                                        <Button Command="{Binding ToggleSidebarCommand}"
-                                                Style="{StaticResource CustomToolButtonStyle}"
-                                                ToolTip="Collapse / Expand Side Menu"
-                                                Padding="8,5">
-                                            <Path Data="{StaticResource IconSidebar}"
-                                                  Width="15" Height="15" Stretch="Uniform"
-                                                  Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.5"/>
-                                        </Button>
-                                    </Border>
-
                                     <!-- Pad history (owned by the pads agent): Back / Forward through every pad you opened. -->
                                     <Button Command="{Binding NavigateBackBoardCommand}"
                                             Visibility="{Binding CanGoBackBoard, Converter={StaticResource BoolToVisibility}}"
@@ -816,129 +745,33 @@
                                             Margin="0,0,8,0"
                                             ToolTip="{Binding ForwardToolTip}"/>
 
-                                    <Grid Width="245" Margin="0,0,8,0">
-                                        <TextBox x:Name="GlobalSearchBox"
-                                                 Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
-                                                 GotKeyboardFocus="OnGlobalSearchGotFocus"
-                                                 PreviewMouseLeftButtonDown="OnGlobalSearchMouseDown"
-                                                 LostKeyboardFocus="OnGlobalSearchLostFocus"
-                                                 ToolTip="Search across all boards (Ctrl+F)"
-                                                 Padding="30,6,28,6"/>
-                                        <Path Data="{StaticResource IconSearch}"
-                                              Width="13" Height="13" Stretch="Uniform"
-                                              Stroke="{DynamicResource TextMutedBrush}" StrokeThickness="1.6"
-                                              HorizontalAlignment="Left"
-                                              VerticalAlignment="Center"
-                                              Margin="10,0,0,0"
-                                              IsHitTestVisible="False"/>
-                                        <TextBlock Text="Search (Ctrl+F)..."
-                                                   Foreground="{DynamicResource TextMutedBrush}"
-                                                   FontSize="12"
-                                                   IsHitTestVisible="False"
-                                                   VerticalAlignment="Center"
-                                                   Margin="30,0,0,0"
-                                                   Visibility="{Binding SearchQuery, Converter={StaticResource NullToVisibility}, ConverterParameter=Invert}"/>
-                                        <Button HorizontalAlignment="Right"
-                                                VerticalAlignment="Center"
-                                                Margin="0,0,4,0"
-                                                Command="{Binding ClearSearchCommand}"
-                                                Visibility="{Binding SearchQuery, Converter={StaticResource NullToVisibility}}"
-                                                Style="{StaticResource CustomToolButtonStyle}"
-                                                Padding="5,4">
-                                            <Path Data="{StaticResource IconClose}"
-                                                  Width="10" Height="10" Stretch="Uniform"
-                                                  Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.6"/>
-                                        </Button>
 
-                                        <Popup x:Name="SearchResultsPopup"
-                                               IsOpen="{Binding IsSearchPopupOpen, Mode=TwoWay}"
-                                               PlacementTarget="{Binding ElementName=GlobalSearchBox}"
-                                               Placement="Bottom"
-                                               StaysOpen="True"
-                                               AllowsTransparency="True">
-                                            <Border Width="400"
-                                                    MaxHeight="340"
-                                                    Margin="0,4,0,0"
-                                                    Background="{DynamicResource SurfaceElevatedBrush}"
-                                                    BorderBrush="{DynamicResource BorderStrongBrush}"
-                                                    BorderThickness="1"
-                                                    CornerRadius="10"
-                                                    Padding="6">
-                                                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                                    <ItemsControl ItemsSource="{Binding SearchResults}">
-                                                        <ItemsControl.ItemTemplate>
-                                                            <DataTemplate DataType="{x:Type models:SearchMatch}">
-                                                                <Button Command="{Binding DataContext.JumpToSearchMatchCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                        CommandParameter="{Binding}"
-                                                                        Style="{StaticResource CustomToolButtonStyle}"
-                                                                        HorizontalContentAlignment="Stretch"
-                                                                        Padding="8,7"
-                                                                        Margin="0,1">
-                                                                    <StackPanel>
-                                                                        <DockPanel LastChildFill="True">
-                                                                            <TextBlock DockPanel.Dock="Right"
-                                                                                       Text="{Binding BoardTitle}"
-                                                                                       Foreground="{DynamicResource TextMutedBrush}"
-                                                                                       FontSize="11"/>
-                                                                            <Border DockPanel.Dock="Left"
-                                                                                    Background="{Binding ItemType, Converter={StaticResource ItemTypeToBadgeBrush}}"
-                                                                                    CornerRadius="4"
-                                                                                    Padding="5,1"
-                                                                                    Margin="0,0,6,0">
-                                                                                <TextBlock Text="{Binding ItemType}"
-                                                                                           Foreground="White"
-                                                                                           FontSize="9.5"
-                                                                                           FontWeight="Bold"/>
-                                                                            </Border>
-                                                                            <TextBlock Text="{Binding ItemTitle}"
-                                                                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                                                                       FontWeight="SemiBold"
-                                                                                       FontSize="12.5"
-                                                                                       TextTrimming="CharacterEllipsis"/>
-                                                                        </DockPanel>
-                                                                        <TextBlock Text="{Binding Snippet}"
-                                                                                   Visibility="{Binding Snippet, Converter={StaticResource NullToVisibility}}"
-                                                                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                                                                   FontSize="11.5"
-                                                                                   TextTrimming="CharacterEllipsis"
-                                                                                   Margin="0,3,0,0"/>
-                                                                    </StackPanel>
-                                                                </Button>
-                                                            </DataTemplate>
-                                                        </ItemsControl.ItemTemplate>
-                                                    </ItemsControl>
-                                                </ScrollViewer>
-                                            </Border>
-                                        </Popup>
-                                    </Grid>
-
-                                    <!-- Dynamic Island Quick Open / Command Palette Trigger -->
+                                    <!-- The ONE search: Quick Open over pads, every card's text, commands and settings (Ctrl+P / Ctrl+F) -->
                                     <Button Command="{Binding OpenQuickOpenCommand}"
-                                            Style="{StaticResource CustomToolButtonStyle}"
+                                            Style="{StaticResource IconTextButton}"
                                             Background="{DynamicResource SurfaceSubtleBrush}"
                                             BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                            BorderThickness="1"
-                                            Padding="12,5"
+                                            Width="300"
+                                            HorizontalContentAlignment="Stretch"
+                                            Padding="10,0"
                                             Margin="0,0,8,0"
-                                            ToolTip="Quick Open Elements &amp; Boards (Ctrl+P) | Command Palette (Ctrl+Shift+P)">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Path Data="{StaticResource IconSparkle}" Width="12" Height="12" Stretch="Uniform" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" Margin="0,0,6,0"/>
-                                            <TextBlock Text="Quick Open" FontSize="12" FontWeight="Medium" Margin="0,0,8,0"/>
-                                            <Border Background="{DynamicResource ControlHoverBrush}" CornerRadius="4" Padding="5,1">
+                                            AutomationProperties.Name="Search"
+                                            ToolTip="Search pads, the text of every card, commands and settings (Ctrl+P or Ctrl+F). Commands only: Ctrl+Shift+P. Ask Maswadda: type ?">
+                                        <DockPanel Width="278" LastChildFill="True">
+                                            <Border DockPanel.Dock="Right" Background="{DynamicResource ControlHoverBrush}" CornerRadius="4" Padding="5,1" VerticalAlignment="Center">
                                                 <TextBlock Text="Ctrl+P" FontSize="10" FontFamily="Consolas" Foreground="{DynamicResource TextMutedBrush}"/>
                                             </Border>
-                                        </StackPanel>
+                                            <Path DockPanel.Dock="Left" Style="{StaticResource IconGlyph.Small}" Data="{StaticResource IconSearchGlyph}" Margin="0,0,8,0"/>
+                                            <TextBlock Text="Search pads, cards, commands…" FontSize="12" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis"/>
+                                        </DockPanel>
                                     </Button>
 
-                                    <!-- Tasks pill: totals across all pads; opens the tasks dashboard -->
-                                    <!-- WAVE2-MERGE: switch to shared IconButton style (A) -->
+                                    <!-- Tasks pill: the ONE tasks summary (totals across all pads, shared task count); opens the dashboard -->
                                     <Button Command="{Binding Tasks.ToggleDrawerCommand}"
-                                            MinHeight="28"
-                                            Style="{StaticResource CustomToolButtonStyle}"
+                                            Style="{StaticResource IconTextButton}"
                                             Background="{DynamicResource SurfaceBrush}"
                                             BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                            BorderThickness="1"
-                                            Padding="8,4"
                                             Margin="0,0,8,0"
                                             ToolTip="{Binding Tasks.PillTooltip}"
                                             AutomationProperties.Name="Tasks dashboard">
@@ -958,13 +791,10 @@
                                     </Button>
 
                                     <!-- Eco mode leaf: shown while eco mode caps AI work; opens Settings › Performance -->
-                                    <!-- WAVE2-MERGE: switch to shared IconButton style (A) -->
                                     <Button Command="{Binding Settings.OpenCategoryCommand}"
                                             CommandParameter="Performance"
                                             Visibility="{Binding Settings.IsEcoActive, Converter={StaticResource BoolToVisibility}}"
-                                            Style="{StaticResource CustomToolButtonStyle}"
-                                            MinHeight="28"
-                                            Padding="7,4"
+                                            Style="{StaticResource IconButton}"
                                             Margin="0,0,8,0"
                                             ToolTip="{Binding Settings.EcoSummary}"
                                             AutomationProperties.Name="Eco mode">
@@ -1255,38 +1085,31 @@
                                 Visibility="{Binding Settings.IsOpen, Converter={StaticResource InverseBoolToVisibility}}"
                                 IsEnabled="{Binding Board.HasActiveBoard}">
                             <DockPanel LastChildFill="True">
-                                <!-- Right: Custom Viewport & Zoom Pill Group -->
-                                <!-- WAVE2-MERGE: switch to shared IconButton style (A) -->
+                                <!-- Right: zoom -, 100 %, +, Fit (shared icon-button styles) -->
                                 <Border DockPanel.Dock="Right" Style="{StaticResource ToolbarGroupBorderStyle}" Margin="0">
                                     <StackPanel Orientation="Horizontal">
                                         <Button Command="{Binding Board.ZoomOutCommand}"
-                                                Style="{StaticResource CustomToolButtonStyle}"
-                                                MinHeight="28"
-                                                Padding="8,5"
-                                                ToolTip="Zoom out (step size: Settings › Canvas)">
-                                            <Path Data="{StaticResource IconMinus}"
-                                                  Width="16" Height="16" Stretch="Uniform"
-                                                  Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.7"/>
+                                                Style="{StaticResource IconButton}"
+                                                AutomationProperties.Name="Zoom out"
+                                                ToolTip="Zoom out (Ctrl+-; step size: Settings › Canvas)">
+                                            <Path Style="{StaticResource IconGlyph.Small}" Data="{StaticResource IconMinus}"/>
                                         </Button>
                                         <Button Content="{Binding Board.ZoomPercentageText}"
                                                 Command="{Binding Board.ResetZoomCommand}"
-                                                Style="{StaticResource CustomToolButtonStyle}"
-                                                MinHeight="28"
+                                                Style="{StaticResource IconTextButton}"
                                                 MinWidth="48"
-                                                Padding="6,4"
+                                                Padding="6,0"
+                                                AutomationProperties.Name="Reset zoom"
                                                 ToolTip="Current zoom. Click to go back to 100 % without moving away from what you are looking at"/>
                                         <Button Command="{Binding Board.ZoomInCommand}"
-                                                Style="{StaticResource CustomToolButtonStyle}"
-                                                MinHeight="28"
-                                                Padding="8,5"
-                                                ToolTip="Zoom in (step size: Settings › Canvas)">
-                                            <Path Data="{StaticResource IconPlus}"
-                                                  Width="16" Height="16" Stretch="Uniform"
-                                                  Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.7"/>
+                                                Style="{StaticResource IconButton}"
+                                                AutomationProperties.Name="Zoom in"
+                                                ToolTip="Zoom in (Ctrl+=; step size: Settings › Canvas)">
+                                            <Path Style="{StaticResource IconGlyph.Small}" Data="{StaticResource IconPlus}"/>
                                         </Button>
                                         <Button Command="{Binding Board.FitToContentCommand}"
-                                                Style="{StaticResource CustomToolButtonStyle}"
-                                                MinHeight="28"
+                                                Style="{StaticResource IconTextButton}"
+                                                AutomationProperties.Name="Fit all cards"
                                                 ToolTip="Fit all cards in view (Ctrl+0)">
                                             <StackPanel Orientation="Horizontal">
                                                 <Path Data="{StaticResource IconFit}"
@@ -1301,29 +1124,14 @@
 
                                 <!-- Left: Elements Slider + Canvas & Export Controls -->
                                 <DockPanel LastChildFill="True" VerticalAlignment="Center">
-                                    <!-- Canvas tools: Connect, Pad ▾ (background + snap grid), Export ▾ -->
-                                    <!-- WAVE2-MERGE: switch to shared IconButton style (A) -->
+                                    <!-- Pad tools: Pad ▾ (background, snap grid, AI persona) and Export ▾. Connecting cards lives on the
+                                         card popover ("Connect"); deleting in the card menu and the Del key. -->
                                     <Border DockPanel.Dock="Right" Style="{StaticResource ToolbarGroupBorderStyle}" Margin="6,0,8,0">
                                         <StackPanel Orientation="Horizontal">
-                                            <ToggleButton IsChecked="{Binding Board.IsConnectMode, Mode=OneWay}"
-                                                          Command="{Binding Board.ToggleConnectModeCommand}"
-                                                          Style="{StaticResource CustomToolToggleStyle}"
-                                                          MinHeight="28"
-                                                          ToolTip="Connect two cards with a mind-map link: click this, then the first card, then the second (Esc cancels)"
-                                                          Margin="0,0,2,0">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Path Data="{StaticResource IconLink}" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center"
-                                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
-                                                          StrokeThickness="1.5" Margin="0,0,5,0"/>
-                                                    <TextBlock Text="Connect"/>
-                                                </StackPanel>
-                                            </ToggleButton>
-
                                             <ToggleButton x:Name="PadOptionsButton"
                                                           IsChecked="{Binding PadOptions.IsOpen, Mode=TwoWay}"
                                                           IsHitTestVisible="{Binding IsOpen, ElementName=PadOptionsPopup, Converter={StaticResource InverseBoolean}}"
-                                                          Style="{StaticResource CustomToolToggleStyle}"
-                                                          MinHeight="28"
+                                                          Style="{StaticResource IconTextToggleButton}"
                                                           ToolTip="{Binding PadOptions.ButtonTooltip}"
                                                           AutomationProperties.Name="Pad options"
                                                           Margin="0,0,2,0">
@@ -1481,6 +1289,25 @@
                                                                       Visibility="{Binding PadOptions.HasImage, Converter={StaticResource BoolToVisibility}}"/>
 
                                                         <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,6,0,8"/>
+                                                        <TextBlock Text="AI PERSONA" Style="{StaticResource SectionHeaderStyle}" Margin="0"
+                                                                   Visibility="{Binding Persona, Converter={StaticResource NullToVisibility}}"/>
+                                                        <DockPanel Margin="0,4,0,8" Visibility="{Binding Persona, Converter={StaticResource NullToVisibility}}">
+                                                            <Button DockPanel.Dock="Right"
+                                                                    Content="AI persona…"
+                                                                    Command="{Binding Persona.OpenEditorCommand}"
+                                                                    Style="{StaticResource CustomToolButtonStyle}"
+                                                                    FontSize="11.5"
+                                                                    Padding="8,4"
+                                                                    AutomationProperties.Name="AI persona"
+                                                                    ToolTip="{Binding Persona.ChipToolTip}"/>
+                                                            <TextBlock Text="{Binding Persona.ChipLabel}"
+                                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                       FontSize="11.5"
+                                                                       TextTrimming="CharacterEllipsis"
+                                                                       VerticalAlignment="Center"/>
+                                                        </DockPanel>
+                                                        <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,8"
+                                                                Visibility="{Binding Persona, Converter={StaticResource NullToVisibility}}"/>
                                                         <TextBlock Text="SNAP GRID" Style="{StaticResource SectionHeaderStyle}" Margin="0"/>
                                                         <ItemsControl ItemsSource="{Binding PadOptions.Rows}" Focusable="False"/>
                                                         <DockPanel Margin="0,8,0,0">
@@ -1504,8 +1331,7 @@
 
                                             <Button x:Name="ExportMenuButton"
                                                     Click="OnExportMenuClick"
-                                                    Style="{StaticResource CustomToolButtonStyle}"
-                                                    MinHeight="28"
+                                                    Style="{StaticResource IconTextButton}"
                                                     ToolTip="Export this pad as a PNG image or a printable study sheet"
                                                     AutomationProperties.Name="Export">
                                                 <StackPanel Orientation="Horizontal">

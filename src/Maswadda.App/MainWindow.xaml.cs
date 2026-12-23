@@ -296,84 +296,19 @@ public partial class MainWindow : Window
             }
 
             bool isTypingInTextBox = Keyboard.FocusedElement is TextBoxBase;
-            bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
-            bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+            bool inCardEditor = isTypingInTextBox && Keyboard.FocusedElement is DependencyObject focused && Elements.ElementChrome.GetOwner(focused) is not null;
+            Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+            ModifierKeys modifiers = Keyboard.Modifiers;
 
-            if (ctrl && e.Key == Key.OemComma)
-            {
-                _viewModel.Settings.OpenSettingsCommand.Execute(null);
-                e.Handled = true;
-                return;
-            }
-
-            // The Settings page owns the keyboard while it is open; only Esc (back to the board) is global.
-            if (_viewModel.Settings.IsOpen && e.Key != Key.Escape)
+            // The Settings page owns the keyboard while it is open: only Esc (back to the board) and Ctrl+, are global.
+            if (_viewModel.Settings.IsOpen && e.Key != Key.Escape && !(key == Key.OemComma && modifiers == ModifierKeys.Control))
             {
                 return;
             }
 
-            // Pads sidebar keys and Escape-cancels-rename (pads, folders, card titles) run first.
+            // Pads sidebar keys, tab keys and Escape-cancels-rename (pads, folders, card titles) run first.
             if (TryHandlePadKeys(e))
             {
-                return;
-            }
-
-            if (ctrl && e.Key == Key.P)
-            {
-                if (shift)
-                {
-                    _viewModel.OpenCommandPaletteCommand.Execute(null);
-                }
-                else
-                {
-                    _viewModel.OpenQuickOpenCommand.Execute(null);
-                }
-
-                e.Handled = true;
-                return;
-            }
-
-            if (ctrl && e.Key == Key.K)
-            {
-                _viewModel.OpenCommandPaletteCommand.Execute(null);
-                e.Handled = true;
-                return;
-            }
-
-            if (ctrl && e.Key == Key.F)
-            {
-                GlobalSearchBox.Focus();
-                GlobalSearchBox.SelectAll();
-                _viewModel.ReopenSearchPopup();
-                e.Handled = true;
-                return;
-            }
-
-            if (ctrl && e.Key == Key.N)
-            {
-                _viewModel.NewNoteCommand.Execute(null);
-                e.Handled = true;
-                return;
-            }
-
-            if (ctrl && e.Key == Key.E)
-            {
-                _viewModel.ExportBoardPngCommand.Execute(null);
-                e.Handled = true;
-                return;
-            }
-
-            if (ctrl && e.Key == Key.B)
-            {
-                _viewModel.ToggleSidebarCommand.Execute(null);
-                e.Handled = true;
-                return;
-            }
-
-            if (ctrl && (e.Key == Key.D0 || e.Key == Key.NumPad0))
-            {
-                _viewModel.Board.FitToContentCommand.Execute(null);
-                e.Handled = true;
                 return;
             }
 
@@ -390,29 +325,9 @@ public partial class MainWindow : Window
                 return;
             }
 
-            if (isTypingInTextBox)
+            // Every other shortcut comes from the one shortcut catalog (also shown in the palette and Settings › Shortcuts).
+            if (_viewModel.TryRunShortcut(key, modifiers, isTypingInTextBox, inCardEditor))
             {
-                return;
-            }
-
-            if (ctrl && e.Key == Key.V)
-            {
-                _viewModel.PasteCommand.Execute(null);
-                e.Handled = true;
-            }
-            else if (ctrl && e.Key == Key.A)
-            {
-                _viewModel.Board.SelectAllCommand.Execute(null);
-                e.Handled = true;
-            }
-            else if (e.Key == Key.F2)
-            {
-                _viewModel.Board.RenamePrimaryCommand.Execute(null);
-                e.Handled = true;
-            }
-            else if (e.Key == Key.Delete)
-            {
-                _viewModel.Board.DeleteSelectedCommand.Execute(null);
                 e.Handled = true;
             }
         }
@@ -420,24 +335,6 @@ public partial class MainWindow : Window
         {
             _viewModel.Notifications.ReportCrash("Keyboard Shortcut", ex);
         }
-    }
-
-    private void OnGlobalSearchGotFocus(object sender, RoutedEventArgs e) =>
-        _viewModel.ReopenSearchPopup();
-
-    private void OnGlobalSearchMouseDown(object sender, MouseButtonEventArgs e) =>
-        _viewModel.ReopenSearchPopup();
-
-    private void OnGlobalSearchLostFocus(object sender, KeyboardFocusChangedEventArgs e)
-    {
-        Dispatcher.BeginInvoke(() =>
-        {
-            bool searchFocused = GlobalSearchBox.IsKeyboardFocusWithin || SearchResultsPopup.IsKeyboardFocusWithin || SearchResultsPopup.IsMouseOver;
-            if (!searchFocused)
-            {
-                _viewModel.IsSearchPopupOpen = false;
-            }
-        });
     }
 
     private void OnExportMenuClick(object sender, RoutedEventArgs e)

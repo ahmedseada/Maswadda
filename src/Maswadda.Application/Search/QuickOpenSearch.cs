@@ -1,0 +1,207 @@
+using Maswadda.Application.Ports;
+using Maswadda.Domain.Enums;
+
+namespace Maswadda.Application.Search;
+
+/// <summary>A card Quick Open can find: its title, ALL its searchable text, where it lives and when it last changed.</summary>
+/// <param name="Id">The card.</param>
+/// <param name="BoardId">Its pad.</param>
+/// <param name="BoardTitle">Its pad's name (shown next to the hit).</param>
+/// <param name="Title">The card title.</param>
+/// <param name="Body">Everything else Quick Open matches: text, code, list/task/tree rows, link titles and URLs, file names, captions.</param>
+/// <param name="TypeLabel">The badge shown on the hit ("NOTE", "CODE").</param>
+/// <param name="ItemType">The element type.</param>
+/// <param name="UpdatedAt">Last change (recent cards, ranking ties).</param>
+/// <param name="IsOnOpenPad">On the pad that is open now (ranked a little higher).</param>
+public sealed record SearchableCard(
+    Guid Id,
+    Guid BoardId,
+    string BoardTitle,
+    string Title,
+    string Body,
+    string TypeLabel,
+    CanvasItemType ItemType,
+    DateTimeOffset UpdatedAt,
+    bool IsOnOpenPad);
+
+/// <summary>A card that matched: lower <see cref="Score"/> is better; the hits point into the title and body for highlighting.</summary>
+public sealed record CardSearchHit(SearchableCard Card, int Score, TextSearchHit? TitleHit, TextSearchHit? BodyHit);
+
+/// <summary>
+/// Finds cards for Quick Open. The default is <see cref="KeywordCardSearchProvider"/> (Arabic-aware, typo-tolerant
+/// keyword matching); E1's hybrid (keyword + embedding) search replaces it by registering its own implementation.
+/// </summary>
+public interface ICardSearchProvider
+{
+    Task<IReadOnlyList<CardSearchHit>> SearchAsync(string query, IReadOnlyList<SearchableCard> cards, int limit, CancellationToken ct = default);
+}
+
+/// <summary>A text split around one highlighted match ("Before" + "Match" + "After").</summary>
+public sealed record TextHighlight(string Before, string Match, string After)
+{
+    public static TextHighlight Plain(string? text) => new(text ?? string.Empty, string.Empty, string.Empty);
+
+    public bool HasMatch => Match.Length > 0;
+
+    public override string ToString() => Before + Match + After;
+
+    /// <summary>The text with the match marked by <paramref name="hit"/> (no change when there is none).</summary>
+    public static TextHighlight Of(string? text, TextSearchHit? hit)
+    {
+        string value = text ?? string.Empty;
+        if (hit is null || hit.Start < 0 || hit.Start >= value.Length)
+        {
+            return Plain(value);
+        }
+
+        int length = Math.Min(hit.Length, value.Length - hit.Start);
+        return new TextHighlight(value[..hit.Start], value.Substring(hit.Start, length), value[(hit.Start + length)..]);
+    }
+
+    /// <summary>A one-line excerpt of <paramref name="text"/> around the hit, with "…" where it was cut.</summary>
+    public static TextHighlight Snippet(string? text, TextSearchHit? hit, int context = 46)
+    {
+        string value = text ?? string.Empty;
+        if (hit is null || hit.Start < 0 || hit.Start >= value.Length)
+        {
+            return Plain(OneLine(value.Length > context * 2 ? value[..(context * 2)] + "…" : value));
+        }
+
+        int length = Math.Min(hit.Length, value.Length - hit.Start);
+        int from = Math.Max(0, hit.Start - context);
+        int to = Math.Min(value.Length, hit.Start + length + context);
+        string before = (from > 0 ? "…" : string.Empty) + value[from..hit.Start];
+        string after = value[(hit.Start + length)..to] + (to < value.Length ? "…" : string.Empty);
+        return new TextHighlight(OneLine(before), OneLine(value.Substring(hit.Start, length)), OneLine(after));
+    }
+
+    private static string OneLine(string text) => text.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ').Replace('\t', ' ');
+}
+
+/// <summary>
+/// Scores a query against a text with <see cref="ITextSearchMatcherPort"/> (exact, Arabic-folded, romanized, typo-tolerant):
+/// the whole query first, otherwise every word must match. Lower scores are better.
+/// </summary>
+public sealed class QuickOpenMatcher
+{
+    /// <summary>Texts longer than this are matched without typo tolerance (fuzzy matching is O(query × text)).</summary>
+    public const int FuzzyBodyLimit = 6000;
+
+    private readonly ITextSearchMatcherPort _matcher;
+
+    public QuickOpenMatcher(ITextSearchMatcherPort matcher)
+    {
+        _matcher = matcher ?? throw new ArgumentNullException(nameof(matcher));
+    }
+
+    public ITextSearchMatcherPort Port => _matcher;
+
+    /// <summary>The best hit of <paramref name="query"/> in <paramref name="text"/> with its score, or null when it does not match.</summary>
+    public (int Score, TextSearchHit Hit)? Match(string query, string? text, bool allowTypos = true)
+    {
+        if (string.IsNullOrWhiteSpace(query) || string.IsNullOrEmpty(text))
+        {
+            return null;
+        }
+
+        TextSearchOptions options = allowTypos && text.Length <= FuzzyBodyLimit ? TextSearchOptions.Default : TextSearchOptions.NoTypos;
+        string trimmed = query.Trim();
+        if (_matcher.Find(trimmed, text, 0, options) is { } phrase)
+        {
+            return (Score(phrase, text), phrase);
+        }
+
+        string[] words = trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length < 2)
+        {
+            return null;
+        }
+
+        TextSearchHit? first = null;
+        int total = 0;
+        foreach (string word in words)
+        {
+            TextSearchHit? hit = _matcher.Find(word, text, 0, word.Length >= 4 ? options : TextSearchOptions.NoTypos);
+            if (hit is null)
+            {
+                return null;
+            }
+
+            first ??= hit;
+            total += Score(hit, text);
+        }
+
+        return (total + 100, first!);
+    }
+
+    /// <summary>Kind first (exact, folded, romanized, typo), then a bonus for matching at the start or at a word start.</summary>
+    private static int Score(TextSearchHit hit, string text)
+    {
+        int score = hit.Rank;
+        if (hit.Start == 0)
+        {
+            score -= 300;
+        }
+        else if (hit.Start > 0 && hit.Start < text.Length && !char.IsLetterOrDigit(text[hit.Start - 1]))
+        {
+            score -= 150;
+        }
+
+        return score;
+    }
+}
+
+/// <summary>
+/// Default card search: a title hit beats a body hit, cards on the open pad come first among equals, then the most
+/// recently changed. Every word of a multi-word query must appear in the title or the body.
+/// </summary>
+public sealed class KeywordCardSearchProvider : ICardSearchProvider
+{
+    private const int BodyPenalty = 600;
+    private const int OpenPadBonus = 60;
+
+    private readonly QuickOpenMatcher _matcher;
+
+    public KeywordCardSearchProvider(ITextSearchMatcherPort matcher)
+    {
+        _matcher = new QuickOpenMatcher(matcher);
+    }
+
+    public Task<IReadOnlyList<CardSearchHit>> SearchAsync(string query, IReadOnlyList<SearchableCard> cards, int limit, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(cards);
+        var hits = new List<CardSearchHit>();
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return Task.FromResult<IReadOnlyList<CardSearchHit>>(hits);
+        }
+
+        foreach (SearchableCard card in cards)
+        {
+            ct.ThrowIfCancellationRequested();
+            (int Score, TextSearchHit Hit)? title = _matcher.Match(query, card.Title);
+            (int Score, TextSearchHit Hit)? body = title is null || title.Value.Hit.Kind != TextSearchMatchKind.Exact
+                ? _matcher.Match(query, card.Body)
+                : null;
+            if (title is null && body is null)
+            {
+                continue;
+            }
+
+            int score = Math.Min(title?.Score ?? int.MaxValue, (body?.Score ?? (int.MaxValue - BodyPenalty)) + BodyPenalty);
+            if (card.IsOnOpenPad)
+            {
+                score -= OpenPadBonus;
+            }
+
+            hits.Add(new CardSearchHit(card, score, title?.Hit, body?.Hit));
+        }
+
+        IReadOnlyList<CardSearchHit> ranked = hits
+            .OrderBy(h => h.Score)
+            .ThenByDescending(h => h.Card.UpdatedAt)
+            .Take(Math.Max(1, limit))
+            .ToList();
+        return Task.FromResult(ranked);
+    }
+}

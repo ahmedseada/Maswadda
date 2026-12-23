@@ -79,7 +79,6 @@ public sealed class PadSidebarOrganizationTests
         Assert.Equal(2, busyPad.OpenTaskCount);
         Assert.True(busyPad.HasOpenTasks);
         Assert.False(vm.Boards.Single(p => p.Id == quiet.Id).HasOpenTasks);
-        Assert.Equal("2 open · 1 done", vm.TasksSummaryText);
 
         await Run(vm.OpenTasksDashboardCommand, null);
         Assert.Equal(busy.Id, h.Board.ActiveBoard!.Id);

@@ -104,7 +104,8 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         ICardGraphRewriter? cardGraph = null,
         ICanvasChangeHistory? history = null,
         IClipboardPort? clipboard = null,
-        IBidiTextPort? bidi = null)
+        IBidiTextPort? bidi = null,
+        ITextCleanerPort? cleaner = null)
     {
         _workspace = workspace;
         _capture = capture;
@@ -216,6 +217,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         BatchEnrichSelectedCommand = new RelayCommand(BatchEnrichSelected, () => HasSelection, ex => ReportFault("Batch Enrich", ex));
         InitializeEditCommands();
         AttachClipboard(clipboard, bidi);
+        _cleaner = cleaner;
         AttachHistory(cardGraph, history);
     }
 
@@ -375,8 +377,14 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         }
     }
 
-    public int TotalTasksCount => Items.Count(i => i.IsTask);
-    public int FinishedTasksCount => Items.Count(i => i.IsTask && i.IsTaskDone);
+    /// <summary>Tasks on this pad under the app's one rule (cards marked as tasks plus Task List rows; see TaskCountService).</summary>
+    public int TotalTasksCount => CurrentTaskCount.Total;
+    public int FinishedTasksCount => CurrentTaskCount.Done;
+
+    private PadTaskCount CurrentTaskCount => TaskCountService.Count(ActiveBoard?.Id ?? Guid.Empty, Items.Select(i => i.Model));
+
+    /// <summary>The shared task count (set by DI); the open pad's live numbers are pushed into it.</summary>
+    public TaskCountService? TaskCounts { get; set; }
     public bool HasTasks => TotalTasksCount > 0;
     public double TaskCompletionPercent => TotalTasksCount == 0 ? 0 : (FinishedTasksCount * 100.0 / TotalTasksCount);
     public string TasksDashboardSummary => TotalTasksCount == 0 ? "0 / 0 Tasks" : $"{FinishedTasksCount} / {TotalTasksCount} Tasks";
@@ -1023,7 +1031,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         }
     }
 
-    public async Task PasteAtAsync(double x, double y)
+    public async Task PasteAtAsync(double x, double y, bool clean = false)
     {
         if (ActiveBoard is null)
         {
@@ -1044,6 +1052,12 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
 
         SelectCreatedItems(created);
         RecordCreated(created.Count == 1 ? $"Paste “{created[0].Title}”" : $"Paste {created.Count} items", created);
+        if ((clean || _settings.Current.CleanTextOnPaste) && await CleanPastedTextAsync(created) is { } cleaned)
+        {
+            _notifications.Publish("Pasted clean text", $"{cleaned}. Ctrl+Z restores the text exactly as pasted.", ToastSeverity.Success);
+            return;
+        }
+
         _notifications.Publish("Pasted", $"Added {created.Count} item(s) to board.", ToastSeverity.Success);
     }
 
@@ -1539,6 +1553,11 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
 
     public void NotifyTaskStatsChanged()
     {
+        if (ActiveBoard is { } board)
+        {
+            TaskCounts?.UpdatePad(board.Id, Items.Select(i => i.Model));
+        }
+
         OnPropertyChanged(nameof(TotalTasksCount));
         OnPropertyChanged(nameof(FinishedTasksCount));
         OnPropertyChanged(nameof(HasTasks));
