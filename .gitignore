@@ -9,3 +9,4 @@ obj/
 logs/
 TestResults/
 test-output/
+.claude/
