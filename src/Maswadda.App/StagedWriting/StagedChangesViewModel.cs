@@ -4,140 +4,152 @@ using System.Text;
 using System.Windows.Input;
 using Maswadda.App.Terminal;
 using Maswadda.App.ViewModels;
+using Maswadda.Application.CodeCheck;
 using Maswadda.Application.Ports;
 using Maswadda.Application.StagedWriting;
-using Maswadda.Application.Validation;
 using Maswadda.Application.Workspaces;
 
 namespace Maswadda.App.StagedWriting;
 
 /// <summary>Services the staged-changes window uses (one bundle so the view model stays testable).</summary>
 public sealed record StagedWriterServices(
-    IIsolatedWorkspaceFactory Workspaces,
-    IStagedCodeModel Model,
+    StagedWriterExecutor Executor,
+    ICodeCheckModelPort? Model,
     ClaudeCodeReviewLauncher Launcher,
     TerminalSessionService Terminals,
     IDialogService Dialogs,
     INotificationCenter Notifications,
     IClipboardPort Clipboard,
     IShellLauncherPort Shell,
-    IStagedWriterBoardBridge Board,
-    IValidationRunner? Validation = null);
+    IStagedWriterBoardBridge Board);
+
+/// <summary>A model tier choice with its hardware note (agent J's tiers).</summary>
+public sealed record TierChoice(AiModelTier Tier, string Label, string Tooltip)
+{
+    public override string ToString() => Label;
+}
+
+/// <summary>One plan step as shown in the window.</summary>
+public sealed record StepRow(int Number, string Title, string Kind, string Description, string Files, string State)
+{
+    public string Header => $"{Number}. {Title}";
+}
 
 /// <summary>
-/// The staged writer, step by step, every step started by the user: 1 task and target → staging copy; 2 plan (model
-/// proposal, edit, approve); 3 write file by file with live diffs (approve / edit / regenerate / reject); 4 Claude Code
-/// review in a terminal tab (prompt typed, not sent) while the staging copy is watched and re-diffed; 5 check against the
-/// real folder and apply (with merge and conflict handling) or discard, then clean up and keep a record card.
+/// The staged-changes window: it drives agent J's <see cref="CodeTaskExecutionSession"/> with the
+/// <see cref="StagedWriterExecutor"/> (plan → approve → one step at a time → approve / redo / skip → apply) and shows the
+/// staging copy's per-file diffs, the Claude Code review step and Apply. It is also the session's
+/// <see cref="ICodeTaskExecutionHost"/> (terminal tab, confirmations) and <see cref="IClaudeCodeReviewHost"/> (Claude Code
+/// tab with the prompt typed in; a non-blocking "Collect changes" when the user is done). Nothing runs unless the user
+/// clicks; long steps show progress and Cancel.
 /// </summary>
-public sealed class StagedChangesViewModel : ObservableObject, IDisposable
+public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICodeTaskExecutionHost, IClaudeCodeReviewHost
 {
     private readonly StagedWriterServices _services;
-    private readonly StagedWritingSession _session;
     private readonly Action<Action> _post;
-    private readonly SemaphoreSlim _refreshGate = new(1, 1);
+    private readonly Func<Func<Task>, Task> _runOnUi;
     private readonly List<ICommand> _commands = [];
     private readonly Dictionary<string, StagedFileViewModel> _fileIndex = new(StringComparer.OrdinalIgnoreCase);
-    private IReadOnlyList<StagedFileDiff> _lastDiffs = [];
-    private IReadOnlyList<ApplyOutcome> _lastOutcomes = [];
-    private CancellationTokenSource? _operationCts;
+    private readonly SemaphoreSlim _refreshGate = new(1, 1);
+    private CodeTaskPacket _packet = new();
+    private CheckerResult? _findings;
+    private CodeTaskExecutionSession? _execution;
+    private TaskCompletionSource<bool>? _reviewWait;
     private StagingFolderWatcher? _watcher;
     private TerminalSession? _claudeSession;
-    private ReviewBundleResult? _bundle;
+    private IReadOnlyList<StagedFileDiff> _lastDiffs = [];
     private bool _refreshQueued;
-    private string? _diffSignature;
     private bool _disposed;
 
+    private string _goal = string.Empty;
+    private string _criteriaText = string.Empty;
     private string _targetFolder = string.Empty;
     private FolderChoice? _selectedFolderChoice;
-    private string _taskTitle = string.Empty;
-    private string _taskPrompt = string.Empty;
-    private string _acceptanceCriteriaText = string.Empty;
-    private IReadOnlyList<CodeTaskContextItem> _context = [];
-    private Guid? _boardId;
-    private Guid? _sourceItemId;
-    private string _stagingSummary = "No staging copy yet.";
-    private bool _isStaged;
-    private string? _modelUnavailableReason;
-    private CoderModelOption? _selectedModel;
-    private bool _isPlanApproved;
-    private string _planProblems = string.Empty;
+    private TierChoice _selectedTier;
+    private string _readinessText = string.Empty;
+    private string _planSummary = string.Empty;
+    private string _planRisks = string.Empty;
+    private string _currentStepText = string.Empty;
+    private string _pendingSummary = string.Empty;
+    private string _testSummary = string.Empty;
+    private bool _isAwaitingReview;
+    private string _claudeStatus = string.Empty;
+    private bool _claudeMissing;
+    private string _applySummary = string.Empty;
+    private bool _recordSaved;
+    private string _statusMessage = "Check the task and the target folder, then propose a plan. Your folder is not changed until you apply.";
+    private string _busyText = string.Empty;
     private StagedFileViewModel? _selectedFile;
     private IReadOnlyList<DiffLineViewModel> _diffLines = [];
     private bool _changesOnly = true;
-    private bool _isEditing;
-    private string _editText = string.Empty;
-    private string _liveOutput = string.Empty;
-    private bool _isShowingLiveOutput;
-    private bool _isBusy;
-    private string _busyText = string.Empty;
-    private double _progressValue;
-    private bool _isProgressIndeterminate = true;
-    private string _statusMessage = "Pick a folder, describe the task, then create the staging copy. Your folder is not changed until you apply.";
-    private string _bundleSummary = string.Empty;
-    private string _bundleWarnings = string.Empty;
-    private string _claudeStatus = string.Empty;
-    private bool _claudeMissing;
-    private bool _isWatching;
-    private string _applySummary = string.Empty;
-    private bool _hasApplyChecks;
-    private bool _hasApplied;
-    private bool _recordSaved;
-    private string _testSummary = string.Empty;
-    private string? _testResults;
+    private string _previewText = string.Empty;
+    private bool _isShowingPreview;
 
-    public StagedChangesViewModel(StagedWriterServices services, Action<Action>? post = null, Func<DateTimeOffset>? clock = null)
+    public StagedChangesViewModel(StagedWriterServices services, Action<Action>? post = null, Func<Func<Task>, Task>? runOnUi = null)
     {
         _services = services ?? throw new ArgumentNullException(nameof(services));
-        _session = new StagedWritingSession(services.Workspaces, services.Model, clock);
         _post = post ?? (action => System.Windows.Application.Current?.Dispatcher.BeginInvoke(action));
+        _runOnUi = runOnUi ?? (work => System.Windows.Application.Current is { } app
+            ? app.Dispatcher.InvokeAsync(work).Task.Unwrap()
+            : work());
 
-        CreateStagingCommand = Track(new AsyncRelayCommand(CreateStagingAsync, () => !IsBusy && !IsStaged && !string.IsNullOrWhiteSpace(TargetFolder), ReportError));
-        OpenStagingFolderCommand = Track(new RelayCommand(() => _services.Shell.OpenInDefaultApp(_session.Workspace!.RootPath), () => IsStaged, ReportError));
-        OpenStagingTerminalCommand = Track(new RelayCommand(OpenStagingTerminal, () => IsStaged, ReportError));
-        RefreshModelsCommand = Track(new AsyncRelayCommand(RefreshModelsAsync, () => !IsBusy, ReportError));
-        ProposePlanCommand = Track(new AsyncRelayCommand(ProposePlanAsync, () => !IsBusy && IsStaged && !IsPlanApproved && SelectedModel is { CanRun: true }, ReportError));
-        AddPlanRowCommand = Track(new RelayCommand(AddPlanRow, () => IsStaged && !IsPlanApproved, ReportError));
-        RemovePlanRowCommand = Track(new RelayCommand<PlanRowViewModel>(row => { if (row is not null) { PlanRows.Remove(row); RefreshCommands(); } }, _ => !IsPlanApproved, ReportError));
-        ApprovePlanCommand = Track(new AsyncRelayCommand(ApprovePlanAsync, () => !IsBusy && IsStaged && !IsPlanApproved && PlanRows.Count > 0, ReportError));
-        EditPlanCommand = Track(new RelayCommand(() => { IsPlanApproved = false; RefreshCommands(); }, () => !IsBusy && IsPlanApproved && !HasApplied, ReportError));
-        WriteAllCommand = Track(new AsyncRelayCommand(WriteAllAsync, () => !IsBusy && IsPlanApproved && Files.Any(f => f.Status == StagedFileStatus.Planned), ReportError));
-        WriteSelectedCommand = Track(new AsyncRelayCommand(() => WriteOneAsync(SelectedFile, null), () => !IsBusy && IsPlanApproved && SelectedFile is { Status: StagedFileStatus.Planned or StagedFileStatus.Failed }, ReportError));
-        RegenerateCommand = Track(new AsyncRelayCommand(RegenerateAsync, () => !IsBusy && IsPlanApproved && SelectedFile is not null && IsInPlan(SelectedFile) && SelectedFile.Status is not StagedFileStatus.Planned, ReportError));
-        ApproveFileCommand = Track(new AsyncRelayCommand(ApproveSelectedAsync, () => !IsBusy && SelectedFile is { HasChanges: true } && SelectedFile.Status != StagedFileStatus.Approved, ReportError));
-        RejectFileCommand = Track(new AsyncRelayCommand(RejectSelectedAsync, () => !IsBusy && SelectedFile is { HasChanges: true }, ReportError));
-        StartEditCommand = Track(new AsyncRelayCommand(StartEditAsync, () => !IsBusy && IsStaged && SelectedFile is not null && !IsEditing && SelectedFile.Diff?.IsBinary != true, ReportError));
-        SaveEditCommand = Track(new AsyncRelayCommand(SaveEditAsync, () => !IsBusy && IsEditing, ReportError));
-        CancelEditCommand = Track(new RelayCommand(() => { IsEditing = false; RefreshCommands(); }, () => IsEditing, ReportError));
-        CancelCommand = Track(new RelayCommand(() => _operationCts?.Cancel(), () => IsBusy && _operationCts is not null, ReportError));
-        RefreshDiffCommand = Track(new AsyncRelayCommand(() => RefreshDiffsAsync(CancellationToken.None), () => IsStaged && !IsBusy, ReportError));
-        BuildBundleCommand = Track(new AsyncRelayCommand(BuildBundleAsync, () => !IsBusy && IsStaged, ReportError));
-        SendToClaudeCommand = Track(new AsyncRelayCommand(SendToClaudeAsync, () => !IsBusy && IsStaged, ReportError));
-        CopyPromptCommand = Track(new AsyncRelayCommand(CopyPromptAsync, () => !IsBusy && IsStaged, ReportError));
-        TypePromptAgainCommand = Track(new RelayCommand(TypePromptAgain, () => _claudeSession is not null && _services.Terminals.Sessions.Contains(_claudeSession), ReportError));
-        ToggleWatchCommand = Track(new RelayCommand(() => SetWatching(!IsWatching), () => IsStaged, ReportError));
-        CheckApplyCommand = Track(new AsyncRelayCommand(CheckApplyAsync, () => !IsBusy && IsStaged && Files.Any(f => f.IsApplySelected && f.HasChanges), ReportError));
-        ApplyCommand = Track(new AsyncRelayCommand(ApplyAsync, () => !IsBusy && IsStaged && HasApplyChecks, ReportError));
-        DiscardCommand = Track(new AsyncRelayCommand(DiscardAsync, () => !IsBusy && IsStaged, ReportError));
-        SaveRecordCommand = Track(new AsyncRelayCommand(SaveRecordAsync, () => !IsBusy && (HasApplied || _lastDiffs.Count > 0) && !RecordSaved, ReportError));
-        RunTestsCommand = Track(new AsyncRelayCommand(RunTestsAsync, () => !IsBusy && IsStaged && _services.Validation is not null, ReportError));
+        TierOptions =
+        [
+            new TierChoice(AiModelTier.Tiny, "Tiny (default)", "About 1B parameters or less: runs on any CPU (about 2–3 GB of free RAM). Drafts small edits; Claude Code's review matters most here."),
+            new TierChoice(AiModelTier.Standard, "Standard (opt-in)", "About 1.5B–4B parameters: better plans and code; needs about 6–12 GB of free RAM or a GPU.")
+        ];
+        _selectedTier = TierOptions[0];
+
+        ProposePlanCommand = Track(new AsyncRelayCommand(ProposePlanAsync, () => !IsBusy && CanStartPlanning, ReportError));
+        RevisePlanCommand = Track(new AsyncRelayCommand(RevisePlanAsync, () => !IsBusy && State == CodeTaskSessionState.AwaitingPlanApproval, ReportError));
+        ApprovePlanCommand = Track(new RelayCommand(() => Do(s => s.ApprovePlan()), () => !IsBusy && State == CodeTaskSessionState.AwaitingPlanApproval, ReportError));
+        RunStepCommand = Track(new AsyncRelayCommand(() => _execution!.RunNextStepAsync(), () => !IsBusy && State == CodeTaskSessionState.ReadyForStep, ReportError));
+        ApproveStepCommand = Track(new RelayCommand(() => Do(s => s.ApproveStep()), () => !IsBusy && State == CodeTaskSessionState.AwaitingStepApproval && _execution?.PendingResult is { Succeeded: true }, ReportError));
+        RedoStepCommand = Track(new AsyncRelayCommand(RedoStepAsync, () => !IsBusy && State == CodeTaskSessionState.AwaitingStepApproval, ReportError));
+        SkipStepCommand = Track(new RelayCommand(() => Do(s => s.SkipStep()), () => !IsBusy && State is CodeTaskSessionState.ReadyForStep or CodeTaskSessionState.AwaitingStepApproval, ReportError));
+        CollectReviewCommand = Track(new RelayCommand(() => FinishReview(true), () => IsAwaitingReview, ReportError));
+        SkipReviewCommand = Track(new RelayCommand(() => FinishReview(false), () => IsAwaitingReview, ReportError));
+        TypePromptAgainCommand = Track(new RelayCommand(TypePromptAgain, () => _claudeSession is not null && _services.Terminals.Sessions.Contains(_claudeSession) && ReviewPrompt is not null, ReportError));
+        CopyPromptCommand = Track(new RelayCommand(CopyPrompt, () => ReviewPrompt is not null, ReportError));
+        ApplyCommand = Track(new AsyncRelayCommand(ApplyAsync, () => !IsBusy && State == CodeTaskSessionState.ReadyToApply, ReportError));
+        CancelCommand = Track(new RelayCommand(CancelRunning, () => IsBusy, ReportError));
+        RefreshDiffCommand = Track(new AsyncRelayCommand(RefreshDiffsAsync, () => Staging is not null && (!IsBusy || IsAwaitingReview), ReportError));
+        OpenStagingFolderCommand = Track(new RelayCommand(() => _services.Shell.OpenInDefaultApp(Staging!.Workspace!.RootPath), () => Staging?.Workspace is not null, ReportError));
+        OpenStagingTerminalCommand = Track(new RelayCommand(() => OpenTerminalTab(Staging!.Workspace!.RootPath, null), () => Staging?.Workspace is not null, ReportError));
+        PreviewTaskCommand = Track(new RelayCommand(TogglePreview, onError: ReportError));
+        SaveRecordCommand = Track(new AsyncRelayCommand(SaveRecordAsync, () => !IsBusy && Staging is not null && !RecordSaved, ReportError));
+        DiscardCommand = Track(new AsyncRelayCommand(DiscardAsync, () => !IsBusy && (Staging?.Workspace is not null || _execution is not null), ReportError));
 
         foreach (FolderChoice choice in services.Board.GetFolderShortcuts())
         {
             FolderChoices.Add(choice);
         }
 
+        RefreshReadiness();
     }
 
-    // ------------------------------------------------------------------ state
+    // ------------------------------------------------------------------ bindable state
 
     public ObservableCollection<FolderChoice> FolderChoices { get; } = [];
 
-    public ObservableCollection<CoderModelOption> Models { get; } = [];
+    public IReadOnlyList<TierChoice> TierOptions { get; }
 
-    public ObservableCollection<PlanRowViewModel> PlanRows { get; } = [];
+    public ObservableCollection<StepRow> Steps { get; } = [];
 
     public ObservableCollection<StagedFileViewModel> Files { get; } = [];
+
+    public string Goal
+    {
+        get => _goal;
+        set => SetProperty(ref _goal, value ?? string.Empty);
+    }
+
+    /// <summary>One acceptance criterion per line.</summary>
+    public string CriteriaText
+    {
+        get => _criteriaText;
+        set => SetProperty(ref _criteriaText, value ?? string.Empty);
+    }
 
     public string TargetFolder
     {
@@ -146,6 +158,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
         {
             if (SetProperty(ref _targetFolder, value ?? string.Empty))
             {
+                OnPropertyChanged(nameof(AvailabilityText));
                 RefreshCommands();
             }
         }
@@ -156,7 +169,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
         get => _selectedFolderChoice;
         set
         {
-            if (SetProperty(ref _selectedFolderChoice, value) && value is not null && !IsStaged)
+            if (SetProperty(ref _selectedFolderChoice, value) && value is not null && CanEditTask)
             {
                 TargetFolder = value.Path;
             }
@@ -165,113 +178,148 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
 
     public bool HasFolderChoices => FolderChoices.Count > 0;
 
-    public string TaskTitle
-    {
-        get => _taskTitle;
-        set => SetProperty(ref _taskTitle, value ?? string.Empty);
-    }
+    /// <summary>The packet's other contents (errors, code, files) in one line.</summary>
+    public string ContextSummary =>
+        $"From the task packet: {_packet.Errors.Count} error(s), {_packet.Snippets.Count} snippet(s), {_packet.Files.Count(f => f.IsResolved)} file excerpt(s), {_packet.Constraints.Count} constraint(s)."
+        + (_findings is null ? string.Empty : " Checker findings are included.");
 
-    public string TaskPrompt
-    {
-        get => _taskPrompt;
-        set => SetProperty(ref _taskPrompt, value ?? string.Empty);
-    }
-
-    /// <summary>One acceptance criterion per line.</summary>
-    public string AcceptanceCriteriaText
-    {
-        get => _acceptanceCriteriaText;
-        set => SetProperty(ref _acceptanceCriteriaText, value ?? string.Empty);
-    }
-
-    /// <summary>"2 context cards (1 Secret card left out)".</summary>
-    public string ContextSummary
+    /// <summary>Why the writer can or cannot run for the current task (the executor's availability).</summary>
+    public string AvailabilityText
     {
         get
         {
-            int secrets = _context.Count(c => c.IsSecret);
-            int shared = _context.Count - secrets;
-            if (_context.Count == 0)
-            {
-                return string.Empty;
-            }
-
-            string text = $"{shared} context card{(shared == 1 ? "" : "s")} included";
-            return secrets > 0 ? text + $" ({secrets} Secret card{(secrets == 1 ? "" : "s")} left out)" : text;
+            CodeTaskExecutorAvailability availability = _services.Executor.GetAvailability(BuildPacket());
+            return availability.IsAvailable ? availability.Reason : availability.Reason + (availability.Fix is null ? string.Empty : " " + availability.Fix);
         }
     }
 
-    public string StagingSummary
+    public TierChoice SelectedTier
     {
-        get => _stagingSummary;
-        private set => SetProperty(ref _stagingSummary, value);
-    }
-
-    public bool IsStaged
-    {
-        get => _isStaged;
-        private set
-        {
-            if (SetProperty(ref _isStaged, value))
-            {
-                OnPropertyChanged(nameof(CanEditTarget));
-            }
-        }
-    }
-
-    public bool CanEditTarget => !IsStaged;
-
-    public string? ModelUnavailableReason
-    {
-        get => _modelUnavailableReason;
-        private set
-        {
-            if (SetProperty(ref _modelUnavailableReason, value))
-            {
-                OnPropertyChanged(nameof(HasModelUnavailableReason));
-            }
-        }
-    }
-
-    public bool HasModelUnavailableReason => !string.IsNullOrWhiteSpace(ModelUnavailableReason);
-
-    public CoderModelOption? SelectedModel
-    {
-        get => _selectedModel;
+        get => _selectedTier;
         set
         {
-            if (SetProperty(ref _selectedModel, value))
+            if (value is not null && SetProperty(ref _selectedTier, value))
             {
-                OnPropertyChanged(nameof(ModelNote));
+                RefreshReadiness();
+            }
+        }
+    }
+
+    /// <summary>"✔ Can run · Tiny tier: …" or "✖ Can't run … Fix: …" for writing code (agent J's readiness report).</summary>
+    public string ReadinessText
+    {
+        get => _readinessText;
+        private set => SetProperty(ref _readinessText, value);
+    }
+
+    /// <summary>The task fields lock once planning starts (a new plan starts over).</summary>
+    public bool CanEditTask => _execution is null || _execution.IsFinished;
+
+    public CodeTaskSessionState State => _execution?.State ?? CodeTaskSessionState.NotStarted;
+
+    public string StateLabel => State switch
+    {
+        CodeTaskSessionState.NotStarted => "Not started",
+        CodeTaskSessionState.Planning => "Planning…",
+        CodeTaskSessionState.AwaitingPlanApproval => "Plan ready: approve or revise it",
+        CodeTaskSessionState.ReadyForStep => "Ready for the next step",
+        CodeTaskSessionState.RunningStep => IsAwaitingReview ? "Claude Code review in progress" : "Running a step…",
+        CodeTaskSessionState.AwaitingStepApproval => "Step done: approve, redo or skip it",
+        CodeTaskSessionState.ReadyToApply => "All steps done: apply when ready",
+        CodeTaskSessionState.Applying => "Applying…",
+        CodeTaskSessionState.Completed => "Applied",
+        CodeTaskSessionState.Cancelled => "Cancelled",
+        _ => "Failed"
+    };
+
+    public bool IsBusy => _execution?.IsBusy == true;
+
+    /// <summary>Busy and not just waiting for the user to finish the Claude Code review.</summary>
+    public bool IsWorking => IsBusy && !IsAwaitingReview;
+
+    public string BusyText
+    {
+        get => _busyText;
+        private set => SetProperty(ref _busyText, value);
+    }
+
+    public string StatusMessage
+    {
+        get => _statusMessage;
+        private set => SetProperty(ref _statusMessage, value);
+    }
+
+    public string PlanSummary
+    {
+        get => _planSummary;
+        private set => SetProperty(ref _planSummary, value);
+    }
+
+    public string PlanRisks
+    {
+        get => _planRisks;
+        private set => SetProperty(ref _planRisks, value);
+    }
+
+    public string CurrentStepText
+    {
+        get => _currentStepText;
+        private set => SetProperty(ref _currentStepText, value);
+    }
+
+    public string PendingSummary
+    {
+        get => _pendingSummary;
+        private set => SetProperty(ref _pendingSummary, value);
+    }
+
+    public string TestSummary
+    {
+        get => _testSummary;
+        private set => SetProperty(ref _testSummary, value);
+    }
+
+    public bool IsAwaitingReview
+    {
+        get => _isAwaitingReview;
+        private set
+        {
+            if (SetProperty(ref _isAwaitingReview, value))
+            {
+                OnPropertyChanged(nameof(IsWorking));
+                OnPropertyChanged(nameof(StateLabel));
                 RefreshCommands();
             }
         }
     }
 
-    /// <summary>Fit and quality note for the selected model (shown under the picker).</summary>
-    public string ModelNote => SelectedModel is null
-        ? (Models.Count > 0 ? "Pick a model. Larger tiers are opt-in and need more memory." : string.Empty)
-        : SelectedModel.FitNote + Environment.NewLine + SelectedModel.QualityNote;
-
-    public bool IsPlanApproved
+    public string ClaudeStatus
     {
-        get => _isPlanApproved;
-        private set
-        {
-            if (SetProperty(ref _isPlanApproved, value))
-            {
-                OnPropertyChanged(nameof(IsPlanEditable));
-            }
-        }
+        get => _claudeStatus;
+        private set => SetProperty(ref _claudeStatus, value);
     }
 
-    public bool IsPlanEditable => IsStaged && !IsPlanApproved;
-
-    public string PlanProblems
+    public bool ClaudeMissing
     {
-        get => _planProblems;
-        private set => SetProperty(ref _planProblems, value);
+        get => _claudeMissing;
+        private set => SetProperty(ref _claudeMissing, value);
     }
+
+    public string ApplySummary
+    {
+        get => _applySummary;
+        private set => SetProperty(ref _applySummary, value);
+    }
+
+    public bool RecordSaved
+    {
+        get => _recordSaved;
+        private set => SetProperty(ref _recordSaved, value);
+    }
+
+    public string StagingSummary => Staging?.Workspace is { } ws
+        ? $"Staging copy: {ws.RootPath}\n({Staging.WorkspaceDescription}; your folder {ws.SourceFolder} is untouched until you apply)"
+        : "The staging copy is made when the first step runs.";
 
     public StagedFileViewModel? SelectedFile
     {
@@ -280,18 +328,18 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
         {
             if (SetProperty(ref _selectedFile, value))
             {
-                IsEditing = false;
-                IsShowingLiveOutput = false;
+                IsShowingPreview = false;
                 RebuildDiffLines();
                 OnPropertyChanged(nameof(SelectedFileTitle));
-                RefreshCommands();
             }
         }
     }
 
-    public string SelectedFileTitle => SelectedFile is null
-        ? "Select a file to see its diff"
-        : $"{SelectedFile.RelativePath}  ({SelectedFile.ActionLabel}, {SelectedFile.StatusLabel}{(string.IsNullOrEmpty(SelectedFile.Stats) ? "" : ", " + SelectedFile.Stats)})";
+    public string SelectedFileTitle => IsShowingPreview
+        ? "Task packet (what the model and Claude Code are given)"
+        : SelectedFile is null
+            ? "Select a file to see its diff"
+            : $"{SelectedFile.RelativePath}  ({SelectedFile.ActionLabel}{(string.IsNullOrEmpty(SelectedFile.Stats) ? "" : ", " + SelectedFile.Stats)})";
 
     public IReadOnlyList<DiffLineViewModel> DiffLines
     {
@@ -319,523 +367,441 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
         }
     }
 
-    public bool IsEditing
+    public string PreviewText
     {
-        get => _isEditing;
+        get => _previewText;
+        private set => SetProperty(ref _previewText, value);
+    }
+
+    public bool IsShowingPreview
+    {
+        get => _isShowingPreview;
         private set
         {
-            if (SetProperty(ref _isEditing, value))
+            if (SetProperty(ref _isShowingPreview, value))
             {
                 OnPropertyChanged(nameof(IsShowingDiff));
+                OnPropertyChanged(nameof(SelectedFileTitle));
             }
         }
     }
 
-    public string EditText
-    {
-        get => _editText;
-        set => SetProperty(ref _editText, value ?? string.Empty);
-    }
+    public bool IsShowingDiff => !IsShowingPreview;
 
-    /// <summary>The model's reply while it streams.</summary>
-    public string LiveOutput
-    {
-        get => _liveOutput;
-        private set => SetProperty(ref _liveOutput, value);
-    }
+    /// <summary>The staging session behind the current request (null before the first step).</summary>
+    public StagedWritingSession? Staging => _execution is null ? null : _services.Executor.SessionFor(_execution.Request);
 
-    public bool IsShowingLiveOutput
-    {
-        get => _isShowingLiveOutput;
-        private set
-        {
-            if (SetProperty(ref _isShowingLiveOutput, value))
-            {
-                OnPropertyChanged(nameof(IsShowingDiff));
-            }
-        }
-    }
+    public string? ReviewPrompt => _execution is null ? null : _services.Executor.ReviewPromptFor(_execution.Request);
 
-    public bool IsShowingDiff => !IsEditing && !IsShowingLiveOutput;
-
-    public bool IsBusy
-    {
-        get => _isBusy;
-        private set
-        {
-            if (SetProperty(ref _isBusy, value))
-            {
-                RefreshCommands();
-            }
-        }
-    }
-
-    public string BusyText
-    {
-        get => _busyText;
-        private set => SetProperty(ref _busyText, value);
-    }
-
-    public double ProgressValue
-    {
-        get => _progressValue;
-        private set => SetProperty(ref _progressValue, value);
-    }
-
-    public bool IsProgressIndeterminate
-    {
-        get => _isProgressIndeterminate;
-        private set => SetProperty(ref _isProgressIndeterminate, value);
-    }
-
-    public string StatusMessage
-    {
-        get => _statusMessage;
-        private set => SetProperty(ref _statusMessage, value);
-    }
-
-    public string BundleSummary
-    {
-        get => _bundleSummary;
-        private set => SetProperty(ref _bundleSummary, value);
-    }
-
-    public string BundleWarnings
-    {
-        get => _bundleWarnings;
-        private set
-        {
-            if (SetProperty(ref _bundleWarnings, value))
-            {
-                OnPropertyChanged(nameof(HasBundleWarnings));
-            }
-        }
-    }
-
-    public bool HasBundleWarnings => !string.IsNullOrWhiteSpace(BundleWarnings);
-
-    public string ClaudeStatus
-    {
-        get => _claudeStatus;
-        private set => SetProperty(ref _claudeStatus, value);
-    }
-
-    public bool ClaudeMissing
-    {
-        get => _claudeMissing;
-        private set => SetProperty(ref _claudeMissing, value);
-    }
-
-    public bool IsWatching
-    {
-        get => _isWatching;
-        private set
-        {
-            if (SetProperty(ref _isWatching, value))
-            {
-                OnPropertyChanged(nameof(WatchButtonLabel));
-            }
-        }
-    }
-
-    public string WatchButtonLabel => IsWatching ? "Stop watching" : "Watch staging copy";
-
-    public string ApplySummary
-    {
-        get => _applySummary;
-        private set => SetProperty(ref _applySummary, value);
-    }
-
-    public bool HasApplyChecks
-    {
-        get => _hasApplyChecks;
-        private set
-        {
-            if (SetProperty(ref _hasApplyChecks, value))
-            {
-                RefreshCommands();
-            }
-        }
-    }
-
-    public bool HasApplied
-    {
-        get => _hasApplied;
-        private set => SetProperty(ref _hasApplied, value);
-    }
-
-    public bool RecordSaved
-    {
-        get => _recordSaved;
-        private set => SetProperty(ref _recordSaved, value);
-    }
-
-    /// <summary>Headline of the last test run in the staging copy (L's validation runner).</summary>
-    public string TestSummary
-    {
-        get => _testSummary;
-        private set => SetProperty(ref _testSummary, value);
-    }
-
-    public StagedWritingSession Session => _session;
-
-    /// <summary>The bundle prompt (single line) typed into Claude Code.</summary>
-    public string ReviewPrompt => _bundle?.Prompt ?? ClaudeReviewPrompt.Build();
+    public CodeTaskExecutionSession? Execution => _execution;
 
     /// <summary>Raised when a terminal tab was opened (the host brings the main window and terminal forward).</summary>
     public event EventHandler<TerminalSession>? TerminalTabOpened;
 
+    private bool CanStartPlanning => (_execution is null || _execution.IsFinished) && _services.Executor.GetAvailability(BuildPacket()).IsAvailable;
+
     // ------------------------------------------------------------------ commands
 
-    public ICommand CreateStagingCommand { get; }
-    public ICommand OpenStagingFolderCommand { get; }
-    public ICommand OpenStagingTerminalCommand { get; }
-    public ICommand RefreshModelsCommand { get; }
     public ICommand ProposePlanCommand { get; }
-    public ICommand AddPlanRowCommand { get; }
-    public ICommand RemovePlanRowCommand { get; }
+    public ICommand RevisePlanCommand { get; }
     public ICommand ApprovePlanCommand { get; }
-    public ICommand EditPlanCommand { get; }
-    public ICommand WriteAllCommand { get; }
-    public ICommand WriteSelectedCommand { get; }
-    public ICommand RegenerateCommand { get; }
-    public ICommand ApproveFileCommand { get; }
-    public ICommand RejectFileCommand { get; }
-    public ICommand StartEditCommand { get; }
-    public ICommand SaveEditCommand { get; }
-    public ICommand CancelEditCommand { get; }
+    public ICommand RunStepCommand { get; }
+    public ICommand ApproveStepCommand { get; }
+    public ICommand RedoStepCommand { get; }
+    public ICommand SkipStepCommand { get; }
+    public ICommand CollectReviewCommand { get; }
+    public ICommand SkipReviewCommand { get; }
+    public ICommand TypePromptAgainCommand { get; }
+    public ICommand CopyPromptCommand { get; }
+    public ICommand ApplyCommand { get; }
     public ICommand CancelCommand { get; }
     public ICommand RefreshDiffCommand { get; }
-    public ICommand BuildBundleCommand { get; }
-    public ICommand SendToClaudeCommand { get; }
-    public ICommand CopyPromptCommand { get; }
-    public ICommand TypePromptAgainCommand { get; }
-    public ICommand ToggleWatchCommand { get; }
-    public ICommand CheckApplyCommand { get; }
-    public ICommand ApplyCommand { get; }
-    public ICommand DiscardCommand { get; }
+    public ICommand OpenStagingFolderCommand { get; }
+    public ICommand OpenStagingTerminalCommand { get; }
+    public ICommand PreviewTaskCommand { get; }
     public ICommand SaveRecordCommand { get; }
-    public ICommand RunTestsCommand { get; }
+    public ICommand DiscardCommand { get; }
 
-    // ------------------------------------------------------------------ setup
+    // ------------------------------------------------------------------ task
 
-    /// <summary>Fills the task from a packet (a card, or J's task packet) and an optional target folder.</summary>
-    public void LoadTask(CodeTaskPacket packet, string? targetFolder)
+    /// <summary>Loads a task: agent J's packet (from the Checker or a card), its findings and tier.</summary>
+    public void LoadRequest(StagedWriterRequest request)
     {
-        ArgumentNullException.ThrowIfNull(packet);
-        TaskTitle = packet.Title;
-        TaskPrompt = packet.Prompt;
-        AcceptanceCriteriaText = string.Join(Environment.NewLine, packet.AcceptanceCriteria);
-        _context = packet.Context;
-        _boardId = packet.BoardId;
-        _sourceItemId = packet.SourceItemId;
+        ArgumentNullException.ThrowIfNull(request);
+        _packet = request.Packet;
+        _findings = request.Findings;
+        Goal = request.Packet.Goal;
+        CriteriaText = string.Join(Environment.NewLine, request.Packet.AcceptanceCriteria);
+        SelectedTier = TierOptions.FirstOrDefault(t => t.Tier == request.Tier) ?? TierOptions[0];
+        string? target = request.Packet.TargetRepoFolder ?? request.Packet.LinkedFolders.FirstOrDefault() ?? FolderChoices.FirstOrDefault()?.Path;
+        TargetFolder = target ?? string.Empty;
+        SelectedFolderChoice = FolderChoices.FirstOrDefault(f => string.Equals(f.Path, target, StringComparison.OrdinalIgnoreCase));
         OnPropertyChanged(nameof(ContextSummary));
-        if (!string.IsNullOrWhiteSpace(targetFolder) && !IsStaged)
+        if (IsShowingPreview)
         {
-            TargetFolder = targetFolder;
-            SelectedFolderChoice = FolderChoices.FirstOrDefault(f => string.Equals(f.Path, targetFolder, StringComparison.OrdinalIgnoreCase));
+            PreviewText = CodeTaskMarkdown.RenderPacketPreview(BuildPacket());
         }
     }
 
-    public CodeTaskPacket BuildPacket() => new(
-        TaskTitle.Trim(),
-        TaskPrompt.Trim(),
-        AcceptanceCriteriaText.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+    /// <summary>The packet with the window's edits (goal, criteria, target folder) applied.</summary>
+    public CodeTaskPacket BuildPacket()
+    {
+        CodeTaskPacket p = _packet;
+        string goal = Goal.Trim();
+        if (!string.Equals(goal, p.Goal, StringComparison.Ordinal))
+        {
+            p = p with { Goal = goal, GoalSource = goal.Length == 0 ? PacketFieldSource.Missing : PacketFieldSource.EditedByUser };
+        }
+
+        List<string> criteria = CriteriaText.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(line => line.TrimStart('-', '*', '•', ' ').Replace("[ ]", string.Empty, StringComparison.Ordinal).Trim())
             .Where(line => line.Length > 0)
-            .ToList(),
-        _context,
-        _boardId,
-        _sourceItemId);
-
-    // ------------------------------------------------------------------ step 1: staging
-
-    private async Task CreateStagingAsync()
-    {
-        string folder = TargetFolder.Trim().Trim('"');
-        if (!Directory.Exists(folder))
+            .ToList();
+        if (!criteria.SequenceEqual(p.AcceptanceCriteria, StringComparer.Ordinal))
         {
-            StatusMessage = $"Folder not found: {folder}";
-            return;
+            p = p with { AcceptanceCriteria = criteria, CriteriaSource = criteria.Count == 0 ? PacketFieldSource.Missing : PacketFieldSource.EditedByUser };
         }
 
-        if (string.IsNullOrWhiteSpace(TaskPrompt))
+        string target = TargetFolder.Trim().Trim('"');
+        if (target.Length > 0 && !string.Equals(target, p.TargetRepoFolder, StringComparison.OrdinalIgnoreCase))
         {
-            StatusMessage = "Describe the task first: the model and Claude Code both work from it.";
-            return;
+            p = p with
+            {
+                TargetRepoFolder = target,
+                LinkedFolders = p.LinkedFolders.Contains(target, StringComparer.OrdinalIgnoreCase) ? p.LinkedFolders : [.. p.LinkedFolders, target]
+            };
         }
 
-        _session.Packet = BuildPacket();
-        await RunBusyAsync("Creating the staging copy…", async (ct, progress) =>
-        {
-            IIsolatedWorkspace info = await _session.StageAsync(folder, new Progress<string>(text => BusyText = text), ct);
-            IsStaged = true;
-            StagingSummary = $"Staging copy: {info.RootPath}\n({_session.WorkspaceDescription}; your folder {info.SourceFolder} is untouched until you apply)"
-                + (info.Notes.Count > 0 ? "\n" + string.Join("\n", info.Notes) : string.Empty);
-            StatusMessage = "Staging copy ready. Next: propose a plan with the local model, or add the files yourself.";
-        });
-
-        if (IsStaged)
-        {
-            await RefreshModelsAsync();
-        }
+        return p;
     }
 
-    private void OpenStagingTerminal()
+    private void RefreshReadiness() =>
+        ReadinessText = _services.Model?.CheckReadiness(SelectedTier.Tier, CodeModelPurpose.WriteCode).StatusLine
+            ?? "No local AI is set up: plan from the task's files and let Claude Code write the change in the review step.";
+
+    private void TogglePreview()
     {
-        TerminalSession? session = _services.Terminals.CreateSession(null, _session.Workspace!.RootPath);
-        if (session is not null)
-        {
-            TerminalTabOpened?.Invoke(this, session);
-        }
+        PreviewText = CodeTaskMarkdown.RenderPacketPreview(BuildPacket());
+        IsShowingPreview = !IsShowingPreview;
     }
 
-    // ------------------------------------------------------------------ step 2: plan
-
-    public async Task RefreshModelsAsync()
-    {
-        CoderModelCatalog catalog = await _services.Model.ListModelsAsync();
-        string? previous = SelectedModel?.Id;
-        Models.Clear();
-        foreach (CoderModelOption option in catalog.Models)
-        {
-            Models.Add(option);
-        }
-
-        ModelUnavailableReason = catalog.UnavailableReason;
-        SelectedModel = Models.FirstOrDefault(m => m.Id == previous) ?? catalog.Default;
-        OnPropertyChanged(nameof(ModelNote));
-        RefreshCommands();
-    }
+    // ------------------------------------------------------------------ plan and steps
 
     private async Task ProposePlanAsync()
     {
-        CoderModelOption model = SelectedModel!;
-        _session.Packet = BuildPacket();
-        LiveOutput = string.Empty;
-        IsShowingLiveOutput = true;
-        await RunBusyAsync($"{model.DisplayName} is proposing a plan…", async (ct, _) =>
+        if (_execution is not null)
         {
-            AiResult<IReadOnlyList<PlannedFileChange>> result = await _session.ProposePlanAsync(model, new Progress<string>(text => LiveOutput = text), ct);
-            if (!result.IsSuccess || result.Value is null)
-            {
-                StatusMessage = result.Message ?? "No plan.";
-                return;
-            }
+            await _services.Executor.DiscardAsync(_execution.Request); // a new plan starts over in a fresh staging copy
+            Detach(_execution);
+        }
 
-            PlanRows.Clear();
-            foreach (PlannedFileChange step in result.Value)
-            {
-                PlanRows.Add(new PlanRowViewModel(step));
-            }
-
-            StatusMessage = $"Proposed {result.Value.Count} file change(s). Edit the plan, then approve it.";
-        });
-        IsShowingLiveOutput = false;
-        RefreshCommands();
+        CodeTaskPacket packet = BuildPacket();
+        var request = new CodeTaskExecutionRequest(packet, _findings, ClaudeCodePromptRenderer.Render(packet, _findings), SelectedTier.Tier);
+        _execution = new CodeTaskExecutionSession(_services.Executor, request, this);
+        _execution.Changed += OnExecutionChanged;
+        _execution.ProgressReported += OnExecutionProgress;
+        RecordSaved = false;
+        ApplySummary = string.Empty;
+        OnExecutionChanged(_execution);
+        await _execution.PlanAsync();
     }
 
-    private void AddPlanRow()
+    private async Task RevisePlanAsync()
     {
-        PlanRows.Add(new PlanRowViewModel(new PlannedFileChange("path/to/file.cs", PlannedChangeAction.Modify, string.Empty)));
-        RefreshCommands();
-    }
-
-    private async Task ApprovePlanAsync()
-    {
-        _session.Packet = BuildPacket();
-        IReadOnlyList<PlannedFileChange> fixedSteps = _session.FixActions(PlanRows
-            .Select(r => r.ToStep())
-            .Where(s => s.RelativePath.Length > 0)
-            .Select(s => StagedPlanParser.NormalizePath(s.RelativePath) is { } path ? s with { RelativePath = path } : s)
-            .ToList());
-        IReadOnlyList<string> problems = await _session.ApprovePlanAsync(fixedSteps);
-        PlanProblems = string.Join(Environment.NewLine, problems);
-        PlanRows.Clear();
-        foreach (PlannedFileChange step in _session.Plan)
+        string? feedback = await _services.Dialogs.PromptAsync(
+            "Revise the plan",
+            "What should change? One edit per line works without a model: \"add path\", \"edit path\", \"delete path\", \"drop path\" (append \": reason\" if you like). Anything else is passed to the model.",
+            placeholder: "add src/Feature.cs: new service",
+            confirmLabel: "Revise");
+        if (!string.IsNullOrWhiteSpace(feedback))
         {
-            PlanRows.Add(new PlanRowViewModel(step));
-        }
-
-        if (_session.Plan.Count == 0)
-        {
-            StatusMessage = "The plan has no usable file. Fix the paths and approve again.";
-            return;
-        }
-
-        IsPlanApproved = true;
-        await RefreshDiffsAsync(CancellationToken.None);
-        SelectedFile ??= Files.FirstOrDefault();
-        StatusMessage = problems.Count == 0
-            ? "Plan approved. Write the files one by one (or all), and review each diff."
-            : "Plan approved with problems (see below). Write the files one by one (or all), and review each diff.";
-    }
-
-    // ------------------------------------------------------------------ step 3: write
-
-    private async Task WriteAllAsync()
-    {
-        List<StagedFileViewModel> pending = Files.Where(f => f.Status == StagedFileStatus.Planned).ToList();
-        if (SelectedModel is not { CanRun: true } && pending.Any(f => f.ActionLabel != "delete"))
-        {
-            StatusMessage = ModelUnavailableReason ?? "Pick a model this PC can run, or select a file and use Edit to write it yourself.";
-            return;
-        }
-
-        await RunBusyAsync("Writing files…", async (ct, _) =>
-        {
-            for (int i = 0; i < pending.Count; i++)
-            {
-                ct.ThrowIfCancellationRequested();
-                StagedFileViewModel file = pending[i];
-                SelectedFile = file;
-                BusyText = $"Writing {i + 1} of {pending.Count}: {file.RelativePath}";
-                IsProgressIndeterminate = false;
-                ProgressValue = 100.0 * i / pending.Count;
-                await WriteCoreAsync(file, null, ct);
-            }
-
-            ProgressValue = 100;
-            StatusMessage = "All planned files are written. Review each diff: approve, edit, regenerate or reject.";
-        });
-    }
-
-    private async Task WriteOneAsync(StagedFileViewModel? file, string? extraInstruction)
-    {
-        if (file is null)
-        {
-            return;
-        }
-
-        await RunBusyAsync($"Writing {file.RelativePath}…", (ct, _) => WriteCoreAsync(file, extraInstruction, ct));
-    }
-
-    private async Task WriteCoreAsync(StagedFileViewModel file, string? extraInstruction, CancellationToken ct)
-    {
-        StagedFileEntry? entry = _session.Files.FirstOrDefault(f => f.RelativePath.Equals(file.RelativePath, StringComparison.OrdinalIgnoreCase));
-        if (entry is null)
-        {
-            return;
-        }
-
-        if (entry.Action != PlannedChangeAction.Delete && SelectedModel is not { CanRun: true })
-        {
-            StatusMessage = ModelUnavailableReason ?? "Pick a model this PC can run, or use Edit to write the file yourself.";
-            return;
-        }
-
-        LiveOutput = string.Empty;
-        IsShowingLiveOutput = entry.Action != PlannedChangeAction.Delete;
-        file.Update(entry, file.Diff);
-        try
-        {
-            AiResult<string> result = await _session.WriteFileAsync(file.RelativePath, SelectedModel, extraInstruction, new Progress<string>(text => LiveOutput = text), ct);
-            if (!result.IsSuccess)
-            {
-                StatusMessage = $"{file.RelativePath}: {result.Message}";
-            }
-        }
-        finally
-        {
-            IsShowingLiveOutput = false;
-            await RefreshDiffsAsync(CancellationToken.None);
+            await _execution!.PlanAsync(feedback);
         }
     }
 
-    private async Task RegenerateAsync()
+    private async Task RedoStepAsync()
     {
-        StagedFileViewModel? file = SelectedFile;
-        if (file is null)
+        string? feedback = await _services.Dialogs.PromptAsync(
+            "Redo this step",
+            "What should be different this time? (For the Claude Code review this is added to its prompt.)",
+            confirmLabel: "Redo");
+        if (feedback is not null)
         {
-            return;
+            await _execution!.RedoStepAsync(feedback);
         }
-
-        string? instruction = await _services.Dialogs.PromptAsync(
-            "Regenerate " + file.FileName,
-            "Optional: tell the model what to do differently (leave empty to just try again). The current staged version is replaced.",
-            placeholder: "e.g. keep the public API unchanged",
-            confirmLabel: "Regenerate");
-        if (instruction is null)
-        {
-            return; // cancelled
-        }
-
-        await WriteOneAsync(file, instruction);
     }
 
-    private async Task ApproveSelectedAsync()
+    private void Do(Action<CodeTaskExecutionSession> action)
     {
-        if (SelectedFile is null)
+        if (_execution is not null)
         {
-            return;
+            action(_execution);
         }
-
-        _session.Approve(SelectedFile.RelativePath);
-        await RefreshDiffsAsync(CancellationToken.None);
-        SelectNextToReview();
     }
 
-    private async Task RejectSelectedAsync()
+    private async Task ApplyAsync()
     {
-        StagedFileViewModel? file = SelectedFile;
-        if (file is null)
-        {
-            return;
-        }
-
+        CodeTaskExecutionSession execution = _execution!;
+        List<string> files = execution.ApprovedResults.SelectMany(r => r.Changes).Select(c => c.RelativePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        string folder = execution.Request.TargetRepoFolder ?? string.Empty;
         bool confirmed = await _services.Dialogs.ConfirmAsync(
-            "Reject " + file.FileName,
-            $"Put the original {file.RelativePath} back into the staging copy (a new file is removed)? Your real folder is not touched.",
-            confirmLabel: "Reject",
-            cancelLabel: "Keep");
+            "Apply the approved changes",
+            files.Count == 0
+                ? "No approved step changed a file. Finish anyway?"
+                : $"Write {files.Count} approved file(s) to {folder}?\n\n" + string.Join("\n", files.Select(f => "• " + f))
+                  + "\n\nFiles you changed since staging are merged; clashes and files that look like credentials are asked about first.",
+            confirmLabel: "Apply",
+            cancelLabel: "Not yet",
+            tone: DialogTone.Warning);
         if (!confirmed)
         {
             return;
         }
 
-        await _session.RejectAsync(file.RelativePath);
-        await RefreshDiffsAsync(CancellationToken.None);
+        await execution.ApplyAsync();
+        IReadOnlyList<ApplyOutcome> outcomes = _services.Executor.OutcomesFor(execution.Request);
+        ApplySummary = (execution.ApplyResult?.Summary ?? execution.LastError ?? string.Empty)
+            + (outcomes.Count == 0 ? string.Empty : Environment.NewLine + string.Join(Environment.NewLine, outcomes.Select(o => $"{(o.Applied ? "✓" : "–")} {o.RelativePath}: {o.Message}")));
+        if (execution.State == CodeTaskSessionState.Completed)
+        {
+            _services.Notifications.Publish("Staged changes applied", execution.ApplyResult!.Summary, ToastSeverity.Success);
+            StatusMessage = "Applied. Save a record card, then clean up the staging copy.";
+        }
     }
 
-    private async Task StartEditAsync()
+    private void CancelRunning()
     {
-        if (SelectedFile is null)
+        _reviewWait?.TrySetCanceled();
+        _execution?.Cancel();
+        StatusMessage = "Cancelled. The staging copy is kept until you discard it or propose a new plan.";
+    }
+
+    private void OnExecutionProgress(CodeTaskProgress progress) =>
+        _post(() => BusyText = progress.Message);
+
+    private void OnExecutionChanged(CodeTaskExecutionSession session) =>
+        _post(() =>
         {
-            return;
+            if (!ReferenceEquals(session, _execution))
+            {
+                return;
+            }
+
+            SyncFromExecution();
+            if (!session.IsBusy)
+            {
+                _ = RefreshDiffsAsync();
+            }
+        });
+
+    private void SyncFromExecution()
+    {
+        CodeTaskExecutionSession? s = _execution;
+        Steps.Clear();
+        if (s?.Plan is { } plan)
+        {
+            for (int i = 0; i < plan.Steps.Count; i++)
+            {
+                CodeTaskPlanStep step = plan.Steps[i];
+                string state = s.ApprovedResults.Any(r => r.StepId == step.Id) ? "approved"
+                    : s.SkippedStepIds.Contains(step.Id) ? "skipped"
+                    : i == s.StepIndex && s.State == CodeTaskSessionState.RunningStep ? "running"
+                    : i == s.StepIndex && s.State == CodeTaskSessionState.AwaitingStepApproval ? "waiting for you"
+                    : i == s.StepIndex && s.State == CodeTaskSessionState.ReadyForStep ? "next"
+                    : "pending";
+                Steps.Add(new StepRow(i + 1, step.Title, step.Kind.ToString(), step.Description, string.Join(", ", step.TargetFiles), state));
+            }
+
+            PlanSummary = plan.Summary;
+            PlanRisks = string.Join(Environment.NewLine, plan.Risks.Select(r => "• " + r));
+        }
+        else
+        {
+            PlanSummary = string.Empty;
+            PlanRisks = string.Empty;
         }
 
-        EditText = await _session.ReadStagedTextAsync(SelectedFile.RelativePath) ?? string.Empty;
-        IsEditing = true;
+        CurrentStepText = s?.CurrentStep is { } current ? $"Step {s.StepIndex + 1} of {s.Plan!.Steps.Count}: {current.Title}" : string.Empty;
+        CodeTaskStepResult? pending = s?.PendingResult;
+        PendingSummary = pending is null
+            ? string.Empty
+            : (pending.Succeeded ? "✔ " : "✖ ") + pending.Summary + (string.IsNullOrWhiteSpace(pending.Log) ? string.Empty : Environment.NewLine + pending.Log);
+        CodeTaskStepResult? lastValidation = pending?.Validation is not null ? pending : s?.ApprovedResults.LastOrDefault(r => r.Validation is not null);
+        TestSummary = lastValidation?.Summary ?? string.Empty;
+
+        if (s is not null)
+        {
+            StatusMessage = s.State switch
+            {
+                CodeTaskSessionState.AwaitingPlanApproval => "Check the plan. Approve it, or revise it (add/drop files, or tell the model what to change).",
+                CodeTaskSessionState.ReadyForStep => $"Next: {s.CurrentStep?.Title}. Run it, or skip it.",
+                CodeTaskSessionState.AwaitingStepApproval => "Check the result and the diffs. Approve it, redo it with an instruction, or skip it (its changes are rolled back).",
+                CodeTaskSessionState.ReadyToApply => "All steps are done. Apply writes only the approved changes to your folder.",
+                CodeTaskSessionState.Failed => "Failed: " + s.LastError,
+                _ => StatusMessage
+            };
+        }
+
+        if (s?.IsBusy != true)
+        {
+            BusyText = string.Empty;
+        }
+
+        OnPropertyChanged(nameof(State));
+        OnPropertyChanged(nameof(StateLabel));
+        OnPropertyChanged(nameof(IsBusy));
+        OnPropertyChanged(nameof(IsWorking));
+        OnPropertyChanged(nameof(CanEditTask));
+        OnPropertyChanged(nameof(StagingSummary));
         RefreshCommands();
     }
 
-    private async Task SaveEditAsync()
+    private void Detach(CodeTaskExecutionSession session)
     {
-        if (SelectedFile is null)
-        {
-            return;
-        }
-
-        await _session.SaveEditAsync(SelectedFile.RelativePath, EditText);
-        IsEditing = false;
-        await RefreshDiffsAsync(CancellationToken.None);
-        StatusMessage = $"Saved your edit of {SelectedFile?.RelativePath} in the staging copy.";
+        session.Changed -= OnExecutionChanged;
+        session.ProgressReported -= OnExecutionProgress;
     }
 
-    private void SelectNextToReview() =>
-        SelectedFile = Files.FirstOrDefault(f => f.Status is StagedFileStatus.Written) ?? SelectedFile;
+    // ------------------------------------------------------------------ ICodeTaskExecutionHost / IClaudeCodeReviewHost (called by the executor on any thread)
 
-    // ------------------------------------------------------------------ diffs
+    public Task OpenTerminalAsync(string workingDirectory, string? commandLine, CancellationToken ct = default) =>
+        _runOnUi(() =>
+        {
+            OpenTerminalTab(workingDirectory, commandLine);
+            return Task.CompletedTask;
+        });
 
-    /// <summary>Re-reads the staging copy and refreshes every file's diff (coalesces overlapping calls).</summary>
-    public async Task RefreshDiffsAsync(CancellationToken ct)
+    public async Task<bool> ConfirmAsync(string title, string message, CancellationToken ct = default)
     {
-        if (!IsStaged || _session.Workspace is null)
+        bool answer = false;
+        await _runOnUi(async () => answer = await _services.Dialogs.ConfirmAsync(title, message, "Yes", "No", DialogTone.Warning));
+        return answer;
+    }
+
+    public async Task<string> StartClaudeReviewAsync(string workingDirectory, string prompt, CancellationToken ct = default)
+    {
+        string status = string.Empty;
+        await _runOnUi(async () =>
+        {
+            SetWatching(true);
+            ClaudeMissing = false;
+            var progress = new Progress<string>(text => ClaudeStatus = text);
+            Task<ClaudeLaunchResult> launch = _services.Launcher.LaunchAsync(workingDirectory, prompt, progress, ct);
+            if (_services.Terminals.ActiveSession is { } opened && _services.Terminals.Sessions.Contains(opened))
+            {
+                TerminalTabOpened?.Invoke(this, opened);
+            }
+
+            ClaudeLaunchResult result = await launch;
+            _claudeSession = result.Session ?? _claudeSession;
+            ClaudeMissing = result.Outcome == ClaudeLaunchOutcome.NotInstalled;
+            ClaudeStatus = result.Outcome == ClaudeLaunchOutcome.NotInstalled
+                ? result.Message + " You can still run it yourself in the staging copy, then collect the changes here."
+                : result.Message;
+            if (_claudeSession is not null)
+            {
+                TerminalTabOpened?.Invoke(this, _claudeSession);
+            }
+
+            status = ClaudeStatus;
+            RefreshCommands();
+        });
+        return status;
+    }
+
+    public async Task<bool> WaitForReviewFinishedAsync(CancellationToken ct = default)
+    {
+        var wait = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await _runOnUi(() =>
+        {
+            _reviewWait = wait;
+            IsAwaitingReview = true;
+            StatusMessage = "Claude Code works in the terminal tab (press Enter there to send the prompt). The diffs refresh as it edits (CC marks). Click \"Collect Claude Code's changes\" when it has finished.";
+            _ = RefreshDiffsAsync();
+            return Task.CompletedTask;
+        });
+        using CancellationTokenRegistration registration = ct.Register(() => wait.TrySetCanceled(ct));
+        try
+        {
+            return await wait.Task.ConfigureAwait(false);
+        }
+        finally
+        {
+            await _runOnUi(() =>
+            {
+                IsAwaitingReview = false;
+                _reviewWait = null;
+                return Task.CompletedTask;
+            });
+        }
+    }
+
+    private void FinishReview(bool collect)
+    {
+        SetWatching(false);
+        _reviewWait?.TrySetResult(collect);
+    }
+
+    private void OpenTerminalTab(string workingDirectory, string? commandLine)
+    {
+        TerminalSession? session = _services.Terminals.CreateSession(_services.Launcher.PickProfile(), workingDirectory);
+        if (session is null)
         {
             return;
         }
 
-        if (!await _refreshGate.WaitAsync(0, ct))
+        if (!string.IsNullOrWhiteSpace(commandLine))
+        {
+            _ = TypeWhenReadyAsync(session, ClaudeReviewPrompt.ToSingleLine(commandLine));
+        }
+
+        TerminalTabOpened?.Invoke(this, session);
+    }
+
+    /// <summary>Types a command line for the user to run (never Enter) once the shell has drawn its prompt.</summary>
+    private static async Task TypeWhenReadyAsync(TerminalSession session, string line)
+    {
+        for (int i = 0; i < 40 && string.IsNullOrWhiteSpace(session.Buffer.GetScreenText()); i++)
+        {
+            await Task.Delay(150);
+        }
+
+        await Task.Delay(400);
+        session.Write(line);
+    }
+
+    private void TypePromptAgain()
+    {
+        if (_claudeSession is not null && ReviewPrompt is { } prompt && _services.Terminals.Sessions.Contains(_claudeSession))
+        {
+            ClaudeCodeReviewLauncher.TypePrompt(_claudeSession, prompt);
+            ClaudeStatus = "Prompt typed into the Claude Code tab (not sent). Press Enter there to start.";
+            TerminalTabOpened?.Invoke(this, _claudeSession);
+        }
+    }
+
+    private void CopyPrompt()
+    {
+        if (ReviewPrompt is not { } prompt)
+        {
+            return;
+        }
+
+        _services.Clipboard.SetText(prompt);
+        ClaudeStatus = $"Prompt copied. Open a terminal in {Staging?.Workspace?.RootPath}, run claude there and paste it (it reads {ReviewBundleBuilder.BundleRelativePath}).";
+    }
+
+    // ------------------------------------------------------------------ diffs and watching
+
+    public async Task RefreshDiffsAsync()
+    {
+        StagedWritingSession? staging = Staging;
+        if (staging?.Workspace is null || (IsBusy && !IsAwaitingReview))
+        {
+            return;
+        }
+
+        if (!await _refreshGate.WaitAsync(0))
         {
             _refreshQueued = true;
             return;
@@ -846,10 +812,10 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
             do
             {
                 _refreshQueued = false;
-                IReadOnlyList<StagedFileDiff> diffs = await _session.ComputeDiffsAsync(ct);
-                ApplyDiffs(diffs);
+                IReadOnlyList<StagedFileDiff> diffs = await staging.ComputeDiffsAsync();
+                ApplyDiffs(staging, diffs);
             }
-            while (_refreshQueued && !ct.IsCancellationRequested);
+            while (_refreshQueued);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
@@ -861,62 +827,31 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void ApplyDiffs(IReadOnlyList<StagedFileDiff> diffs)
+    private void ApplyDiffs(StagedWritingSession staging, IReadOnlyList<StagedFileDiff> diffs)
     {
-        string signature = string.Join("\u0001", diffs.Select(d => $"{d.RelativePath}|{d.Kind}|{d.Added}|{d.Removed}|{d.UnifiedDiff}|{d.ChangedSinceReview}"));
-        bool contentChanged = !string.Equals(signature, _diffSignature, StringComparison.Ordinal);
-        _diffSignature = signature;
         _lastDiffs = diffs;
+        HashSet<string> pending = _execution?.PendingResult?.Changes.Select(c => c.RelativePath).ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
         var byPath = diffs.ToDictionary(d => d.RelativePath, StringComparer.OrdinalIgnoreCase);
-        var wanted = new List<string>();
-        foreach (StagedFileEntry entry in _session.Files)
-        {
-            wanted.Add(entry.RelativePath);
-        }
-
-        foreach (StagedFileDiff diff in diffs.Where(d => !wanted.Contains(d.RelativePath, StringComparer.OrdinalIgnoreCase)))
-        {
-            wanted.Add(diff.RelativePath);
-        }
-
-        foreach (StagedFileViewModel stale in Files.Where(f => !wanted.Contains(f.RelativePath, StringComparer.OrdinalIgnoreCase)).ToList())
+        foreach (StagedFileViewModel stale in Files.Where(f => !byPath.ContainsKey(f.RelativePath)).ToList())
         {
             Files.Remove(stale);
             _fileIndex.Remove(stale.RelativePath);
         }
 
-        foreach (string path in wanted)
+        foreach (StagedFileDiff diff in diffs)
         {
-            if (!_fileIndex.TryGetValue(path, out StagedFileViewModel? vm))
+            if (!_fileIndex.TryGetValue(diff.RelativePath, out StagedFileViewModel? vm))
             {
-                vm = new StagedFileViewModel(path);
-                vm.PropertyChanged += (_, e) =>
-                {
-                    if (e.PropertyName == nameof(StagedFileViewModel.IsApplySelected))
-                    {
-                        RefreshCommands();
-                    }
-                };
-                _fileIndex[path] = vm;
+                vm = new StagedFileViewModel(diff.RelativePath);
+                _fileIndex[diff.RelativePath] = vm;
                 Files.Add(vm);
             }
 
-            StagedFileEntry? entry = _session.Files.FirstOrDefault(f => f.RelativePath.Equals(path, StringComparison.OrdinalIgnoreCase));
-            vm.Update(entry, byPath.GetValueOrDefault(path));
+            StagedFileEntry? entry = staging.Files.FirstOrDefault(f => f.RelativePath.Equals(diff.RelativePath, StringComparison.OrdinalIgnoreCase));
+            vm.Update(entry, diff, pending.Contains(diff.RelativePath));
         }
 
-        if (HasApplyChecks && contentChanged)
-        {
-            // Content moved on since the check: the user must check again before applying.
-            HasApplyChecks = false;
-            foreach (StagedFileViewModel file in Files)
-            {
-                file.SetApplyCheck(null);
-            }
-
-            ApplySummary = "The staging copy changed since the last check: check against your folder again before applying.";
-        }
-
+        SelectedFile ??= Files.FirstOrDefault();
         OnPropertyChanged(nameof(SelectedFileTitle));
         RebuildDiffLines();
         RefreshCommands();
@@ -925,317 +860,98 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
     private void RebuildDiffLines() =>
         DiffLines = DiffLineBuilder.Build(SelectedFile?.Diff, ChangesOnly);
 
-    private bool IsInPlan(StagedFileViewModel file) =>
-        _session.Plan.Any(p => p.RelativePath.Equals(file.RelativePath, StringComparison.OrdinalIgnoreCase));
-
-    // ------------------------------------------------------------------ step 4: Claude Code review
-
-    private async Task BuildBundleAsync()
-    {
-        await RunBusyAsync("Writing the review bundle…", async (ct, _) =>
-        {
-            _session.Packet = BuildPacket();
-            _bundle = await _session.WriteReviewBundleAsync(_testResults, ct);
-            BundleSummary = $"{ReviewBundleBuilder.BundleRelativePath} written in the staging copy: task, criteria, plan and the full diff of {_bundle.FileCount} file(s).";
-            BundleWarnings = string.Join(Environment.NewLine, _bundle.Warnings);
-            OnPropertyChanged(nameof(ReviewPrompt));
-            await RefreshDiffsAsync(ct);
-        });
-    }
-
-    /// <summary>Builds and tests the staging copy with the shared validation runner (visible output, cancellable); the result goes into the review bundle.</summary>
-    private async Task RunTestsAsync()
-    {
-        IValidationRunner runner = _services.Validation!;
-        await RunBusyAsync("Running the build and tests in the staging copy…", async (ct, _) =>
-        {
-            var progress = new Progress<ValidationProgress>(p => BusyText = p.Stage ?? p.Line ?? BusyText);
-            ValidationResult result = await runner.RunInWorkspaceAsync(_session.Workspace!, null, progress, ct);
-            TestSummary = ValidationReportFormatter.Headline(result);
-            _testResults = ValidationReportFormatter.ToMarkdown(result, "staging copy");
-            StatusMessage = "Build and tests in the staging copy: " + TestSummary + ". The result goes into the review bundle.";
-        });
-    }
-
-    private async Task SendToClaudeAsync()
-    {
-        if (_services.Launcher.Locate() is null)
-        {
-            ClaudeMissing = true;
-            ClaudeStatus = ClaudeCodeReviewLauncher.NotInstalledMessage;
-            return;
-        }
-
-        ClaudeMissing = false;
-        await BuildBundleAsync();
-        if (_bundle is null)
-        {
-            return;
-        }
-
-        await _session.MarkReviewStartedAsync();
-        SetWatching(true);
-        await RunBusyAsync("Starting Claude Code…", async (ct, _) =>
-        {
-            var status = new Progress<string>(text =>
-            {
-                ClaudeStatus = text;
-                BusyText = text;
-            });
-            Task<ClaudeLaunchResult> launch = _services.Launcher.LaunchAsync(_session.Workspace!.RootPath, _bundle.Prompt, status, ct);
-            // Show the tab as soon as it exists (the launcher creates it first).
-            TerminalSession? opened = _services.Terminals.ActiveSession;
-            if (opened is not null)
-            {
-                TerminalTabOpened?.Invoke(this, opened);
-            }
-
-            ClaudeLaunchResult result = await launch;
-            _claudeSession = result.Session ?? _claudeSession;
-            ClaudeStatus = result.Message;
-            ClaudeMissing = result.Outcome == ClaudeLaunchOutcome.NotInstalled;
-            StatusMessage = result.Outcome == ClaudeLaunchOutcome.PromptTyped
-                ? "Claude Code has the prompt typed in. Press Enter in the terminal to start; changes it makes are marked \"CC\" in the diffs."
-                : result.Message;
-            if (_claudeSession is not null)
-            {
-                TerminalTabOpened?.Invoke(this, _claudeSession);
-            }
-        });
-        RefreshCommands();
-    }
-
-    private async Task CopyPromptAsync()
-    {
-        if (_bundle is null)
-        {
-            await BuildBundleAsync();
-        }
-
-        if (_bundle is null)
-        {
-            return;
-        }
-
-        if (!_session.ReviewStarted)
-        {
-            await _session.MarkReviewStartedAsync();
-        }
-
-        _services.Clipboard.SetText(_bundle.Prompt);
-        ClaudeStatus = $"Prompt copied. Open a terminal in {_session.Workspace!.RootPath}, run claude there and paste it (it reads {ReviewBundleBuilder.BundleRelativePath}).";
-    }
-
-    private void TypePromptAgain()
-    {
-        if (_claudeSession is null || !_services.Terminals.Sessions.Contains(_claudeSession))
-        {
-            return;
-        }
-
-        ClaudeCodeReviewLauncher.TypePrompt(_claudeSession, ReviewPrompt);
-        ClaudeStatus = "Prompt typed into the Claude Code tab (not sent). Press Enter there to start.";
-        TerminalTabOpened?.Invoke(this, _claudeSession);
-    }
-
     public void SetWatching(bool watch)
     {
-        if (watch == IsWatching)
+        if (watch && _watcher is null && Staging?.Workspace is { } ws)
         {
-            return;
-        }
-
-        if (watch && _session.Workspace is not null)
-        {
-            _watcher = new StagingFolderWatcher(_session.Workspace.RootPath);
+            _watcher = new StagingFolderWatcher(ws.RootPath);
             _watcher.Changed += OnStagingChanged;
             _watcher.Start();
-            IsWatching = true;
         }
-        else
+        else if (!watch && _watcher is not null)
         {
-            if (_watcher is not null)
-            {
-                _watcher.Changed -= OnStagingChanged;
-                _watcher.Dispose();
-                _watcher = null;
-            }
-
-            IsWatching = false;
+            _watcher.Changed -= OnStagingChanged;
+            _watcher.Dispose();
+            _watcher = null;
         }
     }
 
     private void OnStagingChanged(object? sender, IReadOnlyCollection<string> paths) =>
-        _post(() => _ = RefreshFromWatcherAsync());
+        _post(() => _ = RefreshDiffsAsync());
 
-    private async Task RefreshFromWatcherAsync()
-    {
-        if (_disposed)
-        {
-            return;
-        }
-
-        await RefreshDiffsAsync(CancellationToken.None);
-        int changed = Files.Count(f => f.ChangedByReview);
-        if (changed > 0)
-        {
-            StatusMessage = $"Claude Code changed {changed} file(s) in the staging copy (marked CC). Review the diffs, then check against your folder and apply.";
-        }
-    }
-
-    // ------------------------------------------------------------------ step 5: apply / discard
-
-    private async Task CheckApplyAsync()
-    {
-        await RunBusyAsync("Comparing with your folder…", async (ct, _) =>
-        {
-            await RefreshDiffsAsync(ct);
-            List<StagedFileViewModel> selected = Files.Where(f => f.IsApplySelected && f.HasChanges).ToList();
-            IReadOnlyList<ApplyCheck> checks = await _session.CheckApplyAsync(selected.Select(f => f.RelativePath), ct);
-            foreach (StagedFileViewModel file in Files)
-            {
-                file.SetApplyCheck(checks.FirstOrDefault(c => c.RelativePath.Equals(file.RelativePath, StringComparison.OrdinalIgnoreCase)));
-            }
-
-            HasApplyChecks = checks.Any(c => c.NeedsWrite);
-            ApplySummary = Summarize(checks);
-        });
-    }
-
-    private static string Summarize(IReadOnlyList<ApplyCheck> checks)
-    {
-        if (checks.Count == 0)
-        {
-            return "Nothing selected to apply.";
-        }
-
-        var parts = new List<string>();
-        void Add(ApplyState state, string label)
-        {
-            int count = checks.Count(c => c.State == state);
-            if (count > 0)
-            {
-                parts.Add($"{count} {label}");
-            }
-        }
-
-        Add(ApplyState.Clean, "ready to apply");
-        Add(ApplyState.MergedCleanly, "merge with changes made in your folder since staging");
-        Add(ApplyState.Conflict, "conflict (choose per file: skip, conflict markers or overwrite)");
-        Add(ApplyState.AlreadyApplied, "already in your folder");
-        Add(ApplyState.NothingToApply, "with nothing to apply");
-        return string.Join(" · ", parts) + ".";
-    }
-
-    private async Task ApplyAsync()
-    {
-        List<StagedFileViewModel> toApply = Files.Where(f => f.IsApplySelected && f.ApplyCheck is { NeedsWrite: true }).ToList();
-        List<ApplyDecision> decisions = toApply
-            .Select(f => new ApplyDecision(f.ApplyCheck!, f.SelectedApplyChoice?.Choice ?? ApplyChoice.Skip))
-            .ToList();
-        List<ApplyDecision> writes = decisions.Where(d => d.Choice != ApplyChoice.Skip).ToList();
-        if (writes.Count == 0)
-        {
-            ApplySummary = "Nothing to write: every selected file is skipped or already applied.";
-            return;
-        }
-
-        var message = new StringBuilder();
-        message.Append("Write ").Append(writes.Count).Append(" file(s) to ").Append(_session.Workspace!.SourceFolder).AppendLine("?");
-        message.AppendLine();
-        foreach (ApplyDecision decision in writes)
-        {
-            message.Append("• ").Append(decision.Check.RelativePath).Append(": ").Append(decision.Choice switch
-            {
-                ApplyChoice.OverwriteWithStaged => "OVERWRITE (your newer edits in this file are lost)",
-                ApplyChoice.WriteWithConflictMarkers => "write with conflict markers to resolve",
-                _ when decision.Check.State == ApplyState.MergedCleanly => "merge with your changes",
-                _ when decision.Check.Kind == StagedChangeKind.Deleted => "delete",
-                _ when decision.Check.Kind == StagedChangeKind.Added => "create",
-                _ => "replace with the staged version"
-            });
-            if (decision.Check.CredentialReason is not null)
-            {
-                message.Append("  ⚠ looks like credentials");
-            }
-
-            message.AppendLine();
-        }
-
-        bool overwrite = writes.Any(d => d.Choice == ApplyChoice.OverwriteWithStaged);
-        bool confirmed = await _services.Dialogs.ConfirmAsync(
-            "Apply staged changes",
-            message.ToString().TrimEnd(),
-            confirmLabel: "Apply",
-            cancelLabel: "Cancel",
-            tone: overwrite ? DialogTone.Danger : DialogTone.Warning);
-        if (!confirmed)
-        {
-            return;
-        }
-
-        await RunBusyAsync("Applying to your folder…", async (ct, _) =>
-        {
-            _lastOutcomes = await _session.ApplyAsync(decisions, ct);
-            int applied = _lastOutcomes.Count(o => o.Applied);
-            HasApplied = applied > 0 || HasApplied;
-            HasApplyChecks = false;
-            ApplySummary = string.Join(Environment.NewLine, _lastOutcomes.Select(o => $"{(o.Applied ? "✓" : "–")} {o.RelativePath}: {o.Message}"));
-            StatusMessage = $"Applied {applied} file(s) to your folder. Save a record card, then clean up the staging copy.";
-            _services.Notifications.Publish("Staged changes applied", $"{applied} file(s) written to {_session.Workspace!.SourceFolder}.", ToastSeverity.Success);
-            foreach (StagedFileViewModel file in Files)
-            {
-                file.SetApplyCheck(null);
-            }
-        });
-    }
+    // ------------------------------------------------------------------ record, discard, close
 
     private async Task SaveRecordAsync()
     {
-        string summary = HasApplied
-            ? $"Applied {_lastOutcomes.Count(o => o.Applied)} of {_lastDiffs.Count} changed file(s)"
-            : $"Not applied ({_lastDiffs.Count} changed file(s) in staging)";
-        string markdown = _session.BuildRecordMarkdown(_lastDiffs, _lastOutcomes, summary);
-        string title = "Staged change: " + (string.IsNullOrWhiteSpace(TaskTitle) ? "code task" : TaskTitle.Trim());
-        bool added = await _services.Board.AddRecordCardAsync(title, markdown);
-        RecordSaved = added;
-        StatusMessage = added ? "Record card added to the pad." : "Open a pad to save the record card.";
+        StagedWritingSession staging = Staging!;
+        IReadOnlyList<ApplyOutcome> outcomes = _services.Executor.OutcomesFor(_execution!.Request);
+        string summary = State == CodeTaskSessionState.Completed
+            ? $"Applied {outcomes.Count(o => o.Applied)} file(s)"
+            : $"Not applied ({StateLabel})";
+        string markdown = staging.BuildRecordMarkdown(_lastDiffs, outcomes, summary);
+        string title = "Staged change: " + (string.IsNullOrWhiteSpace(Goal) ? "code task" : Goal.Trim().Split('\n')[0]);
+        RecordSaved = await _services.Board.AddRecordCardAsync(title, markdown);
+        StatusMessage = RecordSaved ? "Record card added to the pad." : "Open a pad to save the record card.";
         RefreshCommands();
     }
 
     private async Task DiscardAsync()
     {
-        bool applied = HasApplied;
+        bool applied = State == CodeTaskSessionState.Completed;
         bool confirmed = await _services.Dialogs.ConfirmAsync(
-            applied ? "Clean up the staging copy" : "Discard staged changes",
+            applied ? "Clean up the staging copy" : "Discard the staged work",
             applied
                 ? "Remove the staging copy (and its temporary branch)? The changes you applied stay in your folder."
-                : "Remove the staging copy and every staged change (and its temporary branch)? Your folder is not changed.",
+                : "Stop this task and remove the staging copy with every unapplied change (and its temporary branch)? Your folder is not changed.",
             confirmLabel: applied ? "Clean up" : "Discard",
             cancelLabel: "Keep",
             tone: applied ? DialogTone.Warning : DialogTone.Danger);
-        if (!confirmed || !await CloseStagingTabsAsync(StagingRootFolder(_session.Workspace!)))
+        if (confirmed)
         {
-            return;
+            await RemoveStagingAsync();
         }
-
-        await RunBusyAsync("Removing the staging copy…", async (ct, _) =>
-        {
-            SetWatching(false);
-            await _session.DiscardAsync(ct);
-            IsStaged = false;
-            StagingSummary = applied ? "Staging copy removed." : "Staging copy discarded.";
-            StatusMessage = applied ? "Done. The staging copy is removed." : "Discarded. Your folder was not changed.";
-            HasApplyChecks = false;
-            _claudeSession = null;
-        });
-        RefreshCommands();
     }
 
-    /// <summary>Terminal tabs whose folder is inside the staging copy must close before it can be removed (their shells hold it open).</summary>
-    private async Task<bool> CloseStagingTabsAsync(string rootFolder)
+    private async Task<bool> RemoveStagingAsync()
     {
-        string root = Path.GetFullPath(rootFolder).TrimEnd('\\') + "\\";
+        CodeTaskExecutionSession? execution = _execution;
+        if (execution is null)
+        {
+            return true;
+        }
+
+        if (Staging?.Workspace is { } ws && !await CloseStagingTabsAsync(ws))
+        {
+            return false;
+        }
+
+        SetWatching(false);
+        _reviewWait?.TrySetCanceled();
+        execution.Cancel();
+        try
+        {
+            await _services.Executor.DiscardAsync(execution.Request);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            _services.Notifications.Publish("Staged writer", ex.Message, ToastSeverity.Warning);
+        }
+
+        Detach(execution);
+        _execution = null;
+        Files.Clear();
+        _fileIndex.Clear();
+        SelectedFile = null;
+        _claudeSession = null;
+        StatusMessage = execution.State == CodeTaskSessionState.Completed ? "Done. The staging copy is removed." : "Discarded. Your folder was not changed.";
+        SyncFromExecution();
+        return true;
+    }
+
+    /// <summary>Terminal tabs inside the staging copy must close before it can be removed (their shells hold it open).</summary>
+    private async Task<bool> CloseStagingTabsAsync(IIsolatedWorkspace workspace)
+    {
+        string root = (Path.GetDirectoryName(workspace.TempDirectory.TrimEnd('\\', '/')) ?? workspace.RootPath).TrimEnd('\\') + "\\";
         List<TerminalSession> tabs = _services.Terminals.Sessions
             .Where(s => (s.WorkingDirectory + "\\").StartsWith(root, StringComparison.OrdinalIgnoreCase)
                 || (s.StartDirectory + "\\").StartsWith(root, StringComparison.OrdinalIgnoreCase))
@@ -1264,85 +980,27 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
         return true;
     }
 
-    /// <summary>The workspace's own folder (holds the staging copy, its temp and artefacts folders).</summary>
-    private static string StagingRootFolder(IIsolatedWorkspace workspace) =>
-        Path.GetDirectoryName(workspace.TempDirectory.TrimEnd('\\', '/')) ?? workspace.RootPath;
-
-    /// <summary>Asked when the window closes with a staging copy still on disk.</summary>
+    /// <summary>Asked when the window closes: closing removes the staging copy (unapplied work is lost).</summary>
     public async Task<bool> ConfirmCloseAsync()
     {
-        if (IsBusy)
-        {
-            bool stop = await _services.Dialogs.ConfirmAsync("Work in progress", "Cancel the running step and close?", "Cancel and close", "Stay");
-            if (!stop)
-            {
-                return false;
-            }
-
-            _operationCts?.Cancel();
-        }
-
-        if (!IsStaged)
+        if (_execution is null || (Staging?.Workspace is null && !IsBusy))
         {
             return true;
         }
 
+        bool applied = State == CodeTaskSessionState.Completed;
         bool remove = await _services.Dialogs.ConfirmAsync(
             "Close the staged writer",
-            HasApplied
+            applied
                 ? "Closing removes the staging copy (and its temporary branch). The changes you applied stay in your folder."
-                : "Closing removes the staging copy and its UNAPPLIED changes (and its temporary branch). Your folder is not changed.",
+                : "Closing stops this task and removes the staging copy with its UNAPPLIED changes (and its temporary branch). Your folder is not changed.",
             confirmLabel: "Remove and close",
             cancelLabel: "Stay",
-            tone: HasApplied ? DialogTone.Warning : DialogTone.Danger);
-        if (!remove || !await CloseStagingTabsAsync(StagingRootFolder(_session.Workspace!)))
-        {
-            return false;
-        }
-
-        try
-        {
-            SetWatching(false);
-            await _session.DiscardAsync();
-            IsStaged = false;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
-        {
-            _services.Notifications.Publish("Staged writer", ex.Message, ToastSeverity.Warning);
-        }
-
-        return true;
+            tone: applied ? DialogTone.Warning : DialogTone.Danger);
+        return remove && await RemoveStagingAsync();
     }
 
     // ------------------------------------------------------------------ plumbing
-
-    private async Task RunBusyAsync(string text, Func<CancellationToken, IProgress<string>, Task> work)
-    {
-        using var cts = new CancellationTokenSource();
-        _operationCts = cts;
-        BusyText = text;
-        IsProgressIndeterminate = true;
-        ProgressValue = 0;
-        IsBusy = true;
-        try
-        {
-            await work(cts.Token, new Progress<string>(t => BusyText = t));
-        }
-        catch (OperationCanceledException)
-        {
-            StatusMessage = "Cancelled.";
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
-        {
-            StatusMessage = ex.Message;
-        }
-        finally
-        {
-            _operationCts = null;
-            IsBusy = false;
-            BusyText = string.Empty;
-        }
-    }
 
     private T Track<T>(T command) where T : ICommand
     {
@@ -1359,7 +1017,10 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
     private void ReportError(Exception ex)
     {
         StatusMessage = ex.Message;
-        _services.Notifications.ReportCrash("Staged writer", ex);
+        if (ex is not InvalidOperationException)
+        {
+            _services.Notifications.ReportCrash("Staged writer", ex);
+        }
     }
 
     public void Dispose()
@@ -1370,7 +1031,8 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
         }
 
         _disposed = true;
-        _operationCts?.Cancel();
+        _reviewWait?.TrySetCanceled();
+        _execution?.Cancel();
         SetWatching(false);
         _refreshGate.Dispose();
     }

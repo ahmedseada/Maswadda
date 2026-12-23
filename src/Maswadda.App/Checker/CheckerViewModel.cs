@@ -76,6 +76,8 @@ public sealed class CheckerViewModel : DrawerViewModelBase, IDisposable
     private readonly INotificationCenter _notifications;
     private readonly ILogger<CheckerViewModel> _logger;
     private readonly IValidationRunner? _validationRunner;
+    private readonly StagedWriting.StagedWriterOpener? _stagedWriter;
+    private readonly CodeTaskExecutorRegistry? _executors;
     private readonly List<INotifyCanExecute> _commands = [];
 
     private CancellationTokenSource? _cts;
@@ -115,7 +117,9 @@ public sealed class CheckerViewModel : DrawerViewModelBase, IDisposable
         IClipboardPort clipboard,
         INotificationCenter notifications,
         ILogger<CheckerViewModel> logger,
-        IValidationRunner? validationRunner = null)
+        IValidationRunner? validationRunner = null,
+        StagedWriting.StagedWriterOpener? stagedWriter = null,
+        CodeTaskExecutorRegistry? executors = null)
         : base(ex => notifications.ReportCrash("Checker", ex))
     {
         _board = board ?? throw new ArgumentNullException(nameof(board));
@@ -144,6 +148,9 @@ public sealed class CheckerViewModel : DrawerViewModelBase, IDisposable
         AddResultCardCommand = Track(new AsyncRelayCommand(AddResultCardAsync, () => !IsBusy && HasResult && _board.HasActiveBoard, ReportFault));
         CopyResultCommand = Track(new RelayCommand(CopyResult, () => HasResult, ReportFault));
         CopyClaudePromptCommand = Track(new AsyncRelayCommand(CopyClaudePromptAsync, () => !IsBusy && HasAnyInput, ReportFault));
+        _stagedWriter = stagedWriter;
+        _executors = executors;
+        WriteCodeCommand = Track(new AsyncRelayCommand(WriteCodeAsync, () => !IsBusy && HasAnyInput && _stagedWriter is not null && WriteCodeExecutor is not null, ReportFault));
         WriteSnippetCommand = Track(new AsyncRelayCommand((_, ct) => WriteSnippetAsync(ct), _ => !IsBusy && HasAnyInput && CanWriteCode, ReportFault));
         ApplyProposalCommand = Track(new AsyncRelayCommand(ApplyProposalAsync, () => !IsBusy && HasProposal && _board.HasActiveBoard, ReportFault));
         CopyProposalCommand = Track(new RelayCommand(CopyProposal, () => HasProposal, ReportFault));
@@ -174,6 +181,11 @@ public sealed class CheckerViewModel : DrawerViewModelBase, IDisposable
     public ICommand AddResultCardCommand { get; }
     public ICommand CopyResultCommand { get; }
     public ICommand CopyClaudePromptCommand { get; }
+
+    /// <summary>Opens agent P's staged writer (the first real <see cref="ICodeTaskExecutor"/>) with this packet.</summary>
+    public ICommand WriteCodeCommand { get; }
+
+    private ICodeTaskExecutor? WriteCodeExecutor => _executors?.Find(Maswadda.Application.StagedWriting.StagedWriterExecutor.ExecutorId);
     public ICommand WriteSnippetCommand { get; }
     public ICommand ApplyProposalCommand { get; }
     public ICommand CopyProposalCommand { get; }
@@ -656,6 +668,25 @@ public sealed class CheckerViewModel : DrawerViewModelBase, IDisposable
             _clipboard.SetText(ClaudePrompt);
             StatusText = $"Claude Code prompt copied ({ClaudePrompt.Length:N0} characters). Paste it into Claude Code.";
             _notifications.Publish("Claude Code prompt copied", "Paste it into Claude Code.", ToastSeverity.Success, NotificationCategory.Feature);
+        });
+    }
+
+    /// <summary>"Write code for this task…": hands the packet, the last findings and the tier to the staged writer (it only opens; every step there is the user's).</summary>
+    private async Task WriteCodeAsync()
+    {
+        await RunBusyAsync("Preparing the task for the staged writer…", async _ =>
+        {
+            await EnsurePacketAsync(force: false);
+            CodeTaskPacket packet = CurrentPacket()!;
+            CodeTaskExecutorAvailability availability = WriteCodeExecutor!.GetAvailability(packet);
+            if (!availability.IsAvailable)
+            {
+                StatusText = availability.Reason + (availability.Fix is null ? string.Empty : " " + availability.Fix);
+                return;
+            }
+
+            _stagedWriter!.TryOpen(new StagedWriting.StagedWriterRequest(packet, _result, _selectedTier.Tier));
+            StatusText = "Opened the staged writer for this task: propose a plan there.";
         });
     }
 

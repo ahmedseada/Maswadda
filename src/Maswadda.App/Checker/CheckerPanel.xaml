@@ -321,6 +321,18 @@
                                 <TextBox Text="{Binding ClaudePrompt, Mode=OneWay}" Style="{StaticResource CheckerMono}" MaxHeight="260" Margin="0,4,0,0"/>
                             </Expander>
 
+                            <!-- Agent P: the staged writer, registered as this panel's first ICodeTaskExecutor -->
+                            <TextBlock Text="Write code for this task" FontWeight="SemiBold" FontSize="12.5" Margin="0,12,0,0" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            <TextBlock Text="Plan → write file by file in a staging copy → Claude Code review in a terminal tab → build and test → apply only what you approve. Needs a target repo folder."
+                                       Style="{StaticResource CheckerHint}" Margin="0,2,0,6"/>
+                            <Button Content="Write code for this task…"
+                                    Command="{Binding WriteCodeCommand}"
+                                    Style="{StaticResource PrimaryAccentButtonStyle}"
+                                    Padding="10,6"
+                                    HorizontalAlignment="Left"
+                                    ToolTipService.ShowOnDisabled="True"
+                                    ToolTip="Opens the staged writer with this packet, the last findings and the tier. Nothing is written until you approve each step and click Apply there."/>
+
                             <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,12,0,10"/>
 
                             <TextBlock Text="B · Write it (one snippet)" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}"/>

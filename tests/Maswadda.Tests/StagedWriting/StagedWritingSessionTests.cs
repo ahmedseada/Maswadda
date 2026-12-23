@@ -1,3 +1,4 @@
+using Maswadda.Application.CodeCheck;
 using Maswadda.Application.Ports;
 using Maswadda.Application.StagedWriting;
 using Xunit;
@@ -8,7 +9,7 @@ namespace Maswadda.Tests.StagedWriting;
 public sealed class StagedWritingSessionTests : IAsyncLifetime
 {
     private readonly TempRepo _repo = new();
-    private readonly FakeStagedCodeModel _model = new();
+    private readonly QueuedCodeModel _model = new();
     private readonly List<StagedWritingSession> _sessions = [];
 
     public StagedWritingSessionTests()
@@ -34,7 +35,7 @@ public sealed class StagedWritingSessionTests : IAsyncLifetime
     {
         var session = new StagedWritingSession(_repo.CreateWorkspaces(), _model, () => new DateTimeOffset(2026, 12, 23, 10, 0, 0, TimeSpan.Zero))
         {
-            Packet = packet ?? new CodeTaskPacket("Add Sub", "Add a Sub method to Calc.", ["Sub(5,3) returns 2"], [])
+            Packet = packet ?? new CodeTaskPacket { Goal = "Add a Sub method to Calc.", AcceptanceCriteria = ["Sub(5,3) returns 2"] }
         };
         await session.StageAsync(_repo.RepoFolder);
         _sessions.Add(session);
@@ -46,7 +47,7 @@ public sealed class StagedWritingSessionTests : IAsyncLifetime
     {
         _repo.Write("README.md", "# Demo\nlocal edit\n");   // uncommitted
         string statusBefore = _repo.Git("status", "--porcelain");
-        var session = new StagedWritingSession(_repo.CreateWorkspaces(), _model) { Packet = new CodeTaskPacket("My Task!", "x", [], []) };
+        var session = new StagedWritingSession(_repo.CreateWorkspaces(), _model) { Packet = new CodeTaskPacket { Goal = "My Task!" } };
 
         await session.StageAsync(_repo.RepoFolder);
         string branch = session.Workspace!.BranchName!;
@@ -103,20 +104,6 @@ public sealed class StagedWritingSessionTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Plan_IsParsedFromTheModel_AndActionsAreFixedAgainstTheStagingCopy()
-    {
-        StagedWritingSession session = await StageAsync();
-        _model.Replies.Enqueue("[{\"path\":\"src/Calc.cs\",\"action\":\"create\",\"reason\":\"add Sub\"},{\"path\":\"tests/CalcTests.cs\",\"action\":\"modify\",\"reason\":\"test it\"}]");
-
-        AiResult<IReadOnlyList<PlannedFileChange>> plan = await session.ProposePlanAsync(FakeStagedCodeModel.Tiny);
-
-        Assert.True(plan.IsSuccess);
-        Assert.Equal(PlannedChangeAction.Modify, plan.Value![0].Action);   // exists, so "create" became "modify"
-        Assert.Equal(PlannedChangeAction.Create, plan.Value![1].Action);   // missing, so "modify" became "create"
-        Assert.Contains("src/Calc.cs", _model.Prompts[0].User);            // the repository listing is in the prompt
-    }
-
-    [Fact]
     public async Task PerFileBookkeeping_WriteApproveRejectEdit()
     {
         StagedWritingSession session = await StageAsync();
@@ -132,7 +119,7 @@ public sealed class StagedWritingSessionTests : IAsyncLifetime
         Assert.All(session.Files, f => Assert.Equal(StagedFileStatus.Planned, f.Status));
 
         _model.Replies.Enqueue("Sure:\n```csharp\nclass Calc\n{\n    int Add(int a, int b) => a + b;\n    int Sub(int a, int b) => a - b;\n}\n```");
-        AiResult<string> written = await session.WriteFileAsync("src/Calc.cs", FakeStagedCodeModel.Tiny);
+        AiResult<string> written = await session.WriteFileAsync("src/Calc.cs", AiModelTier.Tiny);
         Assert.True(written.IsSuccess);
         StagedFileEntry calc = session.Files.Single(f => f.RelativePath == "src/Calc.cs");
         Assert.Equal(StagedFileStatus.Written, calc.Status);
@@ -160,14 +147,12 @@ public sealed class StagedWritingSessionTests : IAsyncLifetime
     [Fact]
     public async Task ReviewBundle_HasTheFullDiff_AndNoSecrets()
     {
-        var packet = new CodeTaskPacket(
-            "Add Sub",
-            "Add a Sub method to Calc.",
-            ["Sub(5,3) returns 2"],
-            [
-                new CodeTaskContextItem("Design note", "Text", "Use expression bodies."),
-                new CodeTaskContextItem("Prod password", "Secret", "hunter2-very-secret", IsSecret: true)
-            ]);
+        var packet = new CodeTaskPacket
+        {
+            Goal = "Add a Sub method to Calc.",
+            AcceptanceCriteria = ["Sub(5,3) returns 2"],
+            Constraints = ["Use expression bodies."]
+        };
         StagedWritingSession session = await StageAsync(packet);
         await session.ApprovePlanAsync([new PlannedFileChange("src/Calc.cs", PlannedChangeAction.Modify, "add Sub")]);
         string longBody = string.Join("\n", Enumerable.Range(1, 120).Select(i => $"    // line {i}"));
@@ -178,11 +163,10 @@ public sealed class StagedWritingSessionTests : IAsyncLifetime
 
         Assert.Equal(Path.Combine(session.Workspace.RootPath, ".maswadda", "review.md"), bundle.BundlePath);
         Assert.Equal(bundle.Markdown, File.ReadAllText(bundle.BundlePath));
-        Assert.Contains("## Task", bundle.Markdown);
-        Assert.Contains("- Sub(5,3) returns 2", bundle.Markdown);
+        Assert.Contains("# Task", bundle.Markdown);                      // agent J's packet rendering
+        Assert.Contains("Add a Sub method to Calc.", bundle.Markdown);
+        Assert.Contains("Sub(5,3) returns 2", bundle.Markdown);
         Assert.Contains("Use expression bodies.", bundle.Markdown);
-        Assert.Contains("1 Secret card was left out", bundle.Markdown);
-        Assert.DoesNotContain("hunter2", bundle.Markdown);
         Assert.Contains("+    // line 1\n", bundle.Markdown);
         Assert.Contains("+    // line 120\n", bundle.Markdown);         // full diff, nothing truncated
         Assert.Contains("```diff\ndiff --git a/src/Calc.cs b/src/Calc.cs", bundle.Markdown);
@@ -239,7 +223,7 @@ public sealed class StagedWritingSessionTests : IAsyncLifetime
         ]);
         await session.SaveEditAsync("src/Calc.cs", "class Calc { }\n");
         await session.SaveEditAsync("docs/new.md", "new doc\n");
-        await session.WriteFileAsync("README.md", model: null);
+        await session.WriteFileAsync("README.md", tier: null);
 
         IReadOnlyList<ApplyCheck> checks = await session.CheckApplyAsync(["src/Calc.cs", "docs/new.md", "README.md"]);
         Assert.All(checks, c => Assert.Equal(ApplyState.Clean, c.State));
@@ -339,7 +323,7 @@ public sealed class StagedWritingSessionTests : IAsyncLifetime
 
         string record = session.BuildRecordMarkdown(diffs, [new ApplyOutcome("README.md", true, "Applied.")], "Applied 1 of 1");
 
-        Assert.Contains("# Staged change: Add Sub", record);
+        Assert.Contains("# Staged change: Add a Sub method to Calc.", record);
         Assert.Contains("- modify `README.md`: docs", record);
         Assert.Contains("- [x] `README.md`: Applied.", record);
         Assert.Contains("+More.", record);

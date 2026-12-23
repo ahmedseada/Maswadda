@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Maswadda.Application.CodeCheck;
 using Maswadda.Application.Ports;
 using Maswadda.Application.StagedWriting.Diff;
 using Maswadda.Application.Validation;
@@ -21,21 +22,26 @@ public sealed partial class StagedWritingSession
     };
 
     private readonly IIsolatedWorkspaceFactory _workspaces;
-    private readonly IStagedCodeModel _model;
+    private readonly ICodeCheckModelPort? _model;
     private readonly Func<DateTimeOffset> _clock;
     private readonly List<StagedFileEntry> _files = [];
     private readonly List<PlannedFileChange> _plan = [];
     private Dictionary<string, string?>? _reviewSnapshot;
     private StagingBaseline? _baseline;
+    private readonly SemaphoreSlim _gate = new(1, 1);
 
-    public StagedWritingSession(IIsolatedWorkspaceFactory workspaces, IStagedCodeModel model, Func<DateTimeOffset>? clock = null)
+    public StagedWritingSession(IIsolatedWorkspaceFactory workspaces, ICodeCheckModelPort? model, Func<DateTimeOffset>? clock = null)
     {
         _workspaces = workspaces ?? throw new ArgumentNullException(nameof(workspaces));
-        _model = model ?? throw new ArgumentNullException(nameof(model));
+        _model = model;
         _clock = clock ?? (() => DateTimeOffset.Now);
     }
 
-    public CodeTaskPacket Packet { get; set; } = CodeTaskPacket.Empty;
+    /// <summary>The task (agent J's packet).</summary>
+    public CodeTaskPacket Packet { get; set; } = new();
+
+    /// <summary>The Checker's findings for the task, when it ran (added to the review bundle as hints).</summary>
+    public CheckerResult? Findings { get; set; }
 
     /// <summary>The staging copy (the shared isolated workspace, agent L's implementation).</summary>
     public IIsolatedWorkspace? Workspace { get; private set; }
@@ -66,14 +72,17 @@ public sealed partial class StagedWritingSession
 
     // ---------------------------------------------------------------- staging
 
-    public async Task<IIsolatedWorkspace> StageAsync(string folder, IProgress<string>? progress = null, CancellationToken ct = default)
+    public Task<IIsolatedWorkspace> StageAsync(string folder, IProgress<string>? progress = null, CancellationToken ct = default) =>
+        Locked(() => StageCoreAsync(folder, progress, ct), ct);
+
+    private async Task<IIsolatedWorkspace> StageCoreAsync(string folder, IProgress<string>? progress, CancellationToken ct)
     {
         if (Workspace is not null)
         {
             throw new InvalidOperationException("A staging copy already exists for this session.");
         }
 
-        string slug = Slug(Packet.Title);
+        string slug = Slug(Packet.Goal.Split('\n')[0]);
         var options = new IsolatedWorkspaceOptions
         {
             BranchName = CommandAllowlist.WorkspaceBranchPrefix + "staged-" + Guid.NewGuid().ToString("N")[..8] + (slug.Length > 0 ? "-" + slug : string.Empty),
@@ -88,7 +97,9 @@ public sealed partial class StagedWritingSession
     }
 
     /// <summary>Removes the staging copy (discard, or clean up after apply). The real folder is not touched.</summary>
-    public async Task DiscardAsync(CancellationToken ct = default)
+    public Task DiscardAsync(CancellationToken ct = default) => Locked(() => DiscardCoreAsync(ct), ct);
+
+    private async Task DiscardCoreAsync(CancellationToken ct)
     {
         if (Workspace is null)
         {
@@ -103,12 +114,11 @@ public sealed partial class StagedWritingSession
     }
 
     /// <summary>Repository paths for the plan prompt (build output and tool folders skipped), at most <paramref name="max"/>.</summary>
-    public IReadOnlyList<string> ListRepositoryFiles(int max = 2000)
+    public static IReadOnlyList<string> ListRepositoryFiles(string root, int max = 2000)
     {
-        IIsolatedWorkspace workspace = RequireWorkspace();
         var results = new List<string>();
         var queue = new Queue<string>();
-        queue.Enqueue(workspace.RootPath);
+        queue.Enqueue(root);
         while (queue.Count > 0 && results.Count < max)
         {
             string directory = queue.Dequeue();
@@ -116,7 +126,7 @@ public sealed partial class StagedWritingSession
             {
                 foreach (string file in Directory.EnumerateFiles(directory).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
                 {
-                    results.Add(ToRelative(workspace.RootPath, file));
+                    results.Add(ToRelative(root, file));
                     if (results.Count >= max)
                     {
                         break;
@@ -142,37 +152,12 @@ public sealed partial class StagedWritingSession
 
     // ---------------------------------------------------------------- plan
 
-    public async Task<AiResult<IReadOnlyList<PlannedFileChange>>> ProposePlanAsync(
-        CoderModelOption model,
-        IProgress<string>? partialReply = null,
-        CancellationToken ct = default)
+    /// <summary>Plan steps whose action does not match <paramref name="root"/> are corrected (modify a missing file becomes create).</summary>
+    public static IReadOnlyList<PlannedFileChange> FixActions(IReadOnlyList<PlannedFileChange> plan, string root)
     {
-        ArgumentNullException.ThrowIfNull(model);
-        RequireWorkspace();
-        (string system, string user) = StagedWriterPrompts.Plan(Packet, ListRepositoryFiles(), RepositoryName);
-        AiResult<string> reply = await _model.GenerateAsync(model.Id, system, user, maxTokens: 768, partialReply, ct).ConfigureAwait(false);
-        if (!reply.IsSuccess)
-        {
-            return AiResult<IReadOnlyList<PlannedFileChange>>.Fail(reply.Message ?? "The model did not return a plan.");
-        }
-
-        IReadOnlyList<PlannedFileChange> plan = StagedPlanParser.Parse(reply.Value);
-        if (plan.Count == 0)
-        {
-            return AiResult<IReadOnlyList<PlannedFileChange>>.Fail(
-                "The model's reply had no usable file list. Add the files yourself, or try a larger model.");
-        }
-
-        return AiResult<IReadOnlyList<PlannedFileChange>>.Ok(FixActions(plan));
-    }
-
-    /// <summary>Plan steps whose action does not match the staging copy are corrected (modify a missing file becomes create).</summary>
-    public IReadOnlyList<PlannedFileChange> FixActions(IReadOnlyList<PlannedFileChange> plan)
-    {
-        IIsolatedWorkspace workspace = RequireWorkspace();
         return plan.Select(step =>
         {
-            bool exists = File.Exists(ResolveInside(workspace.RootPath, step.RelativePath));
+            bool exists = File.Exists(ResolveInside(root, step.RelativePath));
             return step.Action switch
             {
                 PlannedChangeAction.Modify when !exists => step with { Action = PlannedChangeAction.Create },
@@ -186,7 +171,10 @@ public sealed partial class StagedWritingSession
     /// Approves the (possibly edited) plan: the steps become the per-file list. Returns problems that kept steps out
     /// (unsafe paths, deleting a file that does not exist); an empty list means every step was accepted.
     /// </summary>
-    public async Task<IReadOnlyList<string>> ApprovePlanAsync(IReadOnlyList<PlannedFileChange> plan, CancellationToken ct = default)
+    public Task<IReadOnlyList<string>> ApprovePlanAsync(IReadOnlyList<PlannedFileChange> plan, CancellationToken ct = default) =>
+        Locked(() => ApprovePlanCoreAsync(plan, ct), ct);
+
+    private async Task<IReadOnlyList<string>> ApprovePlanCoreAsync(IReadOnlyList<PlannedFileChange> plan, CancellationToken ct)
     {
         IIsolatedWorkspace workspace = RequireWorkspace();
         var problems = new List<string>();
@@ -248,14 +236,12 @@ public sealed partial class StagedWritingSession
 
     /// <summary>
     /// Writes one planned file into the staging copy: the model writes create/modify steps (a delete step needs no model).
-    /// <paramref name="model"/> may be null only for delete steps.
+    /// <paramref name="tier"/> may be null only for delete steps.
     /// </summary>
-    public async Task<AiResult<string>> WriteFileAsync(
-        string relativePath,
-        CoderModelOption? model,
-        string? extraInstruction = null,
-        IProgress<string>? partialReply = null,
-        CancellationToken ct = default)
+    public Task<AiResult<string>> WriteFileAsync(string relativePath, AiModelTier? tier, string? extraInstruction = null, CancellationToken ct = default) =>
+        Locked(() => WriteFileCoreAsync(relativePath, tier, extraInstruction, ct), ct);
+
+    private async Task<AiResult<string>> WriteFileCoreAsync(string relativePath, AiModelTier? tier, string? extraInstruction, CancellationToken ct)
     {
         IIsolatedWorkspace workspace = RequireWorkspace();
         StagedFileEntry entry = Find(relativePath) ?? throw new InvalidOperationException($"{relativePath} is not in the plan.");
@@ -274,9 +260,9 @@ public sealed partial class StagedWritingSession
             return AiResult<string>.Ok(string.Empty);
         }
 
-        if (model is null)
+        if (tier is null || _model is null)
         {
-            return AiResult<string>.Fail("Pick a model first, or edit the file yourself.");
+            return AiResult<string>.Fail("No local model is set up: skip this step and let Claude Code write the file in the review step.");
         }
 
         byte[]? baseBytes = (await Baseline.ReadAsync(entry.RelativePath, null, ct).ConfigureAwait(false)).Bytes;
@@ -302,10 +288,11 @@ public sealed partial class StagedWritingSession
         entry.Message = null;
         PlannedFileChange step = new(entry.RelativePath, entry.Action, entry.Reason);
         (string system, string user) = StagedWriterPrompts.WriteFile(Packet, _plan, step, current, extraInstruction);
-        AiResult<string> reply;
+        AiResult<CodeModelReply> reply;
         try
         {
-            reply = await _model.GenerateAsync(model.Id, system, user, maxTokens: 3072, partialReply, ct).ConfigureAwait(false);
+            // Purpose WriteCode: the adapter picks an instruct coder or a chat model of the tier (base coders echo prompts).
+            reply = await _model.GenerateAsync(new CodeModelRequest(tier.Value, CodeModelPurpose.WriteCode, system, user, MaxTokens: 2048, Temperature: 0.1f), ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -314,14 +301,14 @@ public sealed partial class StagedWritingSession
             throw;
         }
 
-        if (!reply.IsSuccess || string.IsNullOrWhiteSpace(reply.Value))
+        if (!reply.IsSuccess || reply.Value is null || string.IsNullOrWhiteSpace(reply.Value.Text))
         {
             entry.Status = StagedFileStatus.Failed;
             entry.Message = reply.Message ?? "The model returned nothing.";
             return AiResult<string>.Fail(entry.Message);
         }
 
-        string code = StagedWriterPrompts.ExtractCode(reply.Value);
+        string code = StagedWriterPrompts.ExtractCode(reply.Value.Text);
         if (string.IsNullOrWhiteSpace(code))
         {
             entry.Status = StagedFileStatus.Failed;
@@ -331,8 +318,8 @@ public sealed partial class StagedWritingSession
 
         await WriteStagedTextAsync(workspace, entry.RelativePath, code, stagedBytes ?? baseBytes, ct).ConfigureAwait(false);
         entry.Status = StagedFileStatus.Written;
-        entry.Message = $"Written by {model.DisplayName}.";
-        WrittenWith = model.DisplayName;
+        entry.Message = $"Written by {reply.Value.ModelName}.";
+        WrittenWith = reply.Value.ModelName;
         return AiResult<string>.Ok(code);
     }
 
@@ -344,7 +331,9 @@ public sealed partial class StagedWritingSession
     }
 
     /// <summary>Puts the original back into the staging copy (or removes a new file) and marks the file rejected.</summary>
-    public async Task RejectAsync(string relativePath, CancellationToken ct = default)
+    public Task RejectAsync(string relativePath, CancellationToken ct = default) => Locked(() => RejectCoreAsync(relativePath, ct), ct);
+
+    private async Task RejectCoreAsync(string relativePath, CancellationToken ct)
     {
         IIsolatedWorkspace workspace = RequireWorkspace();
         StagedFileEntry entry = FindOrAdd(relativePath);
@@ -372,7 +361,9 @@ public sealed partial class StagedWritingSession
     }
 
     /// <summary>Saves the user's own edit of a file into the staging copy.</summary>
-    public async Task SaveEditAsync(string relativePath, string content, CancellationToken ct = default)
+    public Task SaveEditAsync(string relativePath, string content, CancellationToken ct = default) => Locked(() => SaveEditCoreAsync(relativePath, content, ct), ct);
+
+    private async Task SaveEditCoreAsync(string relativePath, string content, CancellationToken ct)
     {
         IIsolatedWorkspace workspace = RequireWorkspace();
         StagedFileEntry entry = FindOrAdd(relativePath);
@@ -390,8 +381,37 @@ public sealed partial class StagedWritingSession
         entry.Message = "Edited by you.";
     }
 
+    /// <summary>Sets a staged file to <paramref name="content"/> (null deletes it), keeping its line-break style and BOM.</summary>
+    public Task RestoreAsync(string relativePath, string? content, CancellationToken ct = default) => Locked(() => RestoreCoreAsync(relativePath, content, ct), ct);
+
+    private async Task RestoreCoreAsync(string relativePath, string? content, CancellationToken ct)
+    {
+        IIsolatedWorkspace workspace = RequireWorkspace();
+        string fullPath = ResolveInside(workspace.RootPath, relativePath);
+        await Baseline.KeepAsync(relativePath, ct).ConfigureAwait(false);
+        if (content is null)
+        {
+            if (File.Exists(fullPath))
+            {
+                File.Delete(fullPath);
+            }
+
+            return;
+        }
+
+        byte[]? existing = await FileBytes.ReadOrNullAsync(fullPath, ct).ConfigureAwait(false)
+            ?? (await Baseline.ReadAsync(relativePath, null, ct).ConfigureAwait(false)).Bytes;
+        await WriteStagedTextAsync(workspace, relativePath, content, existing, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>A file's text when the review was sent to Claude Code (<paramref name="fallback"/> when it was untouched then).</summary>
+    public string? TextBeforeReview(string relativePath, string? fallback) =>
+        _reviewSnapshot is not null && _reviewSnapshot.TryGetValue(relativePath.Replace('\\', '/'), out string? text) ? text : fallback;
+
     /// <summary>The staged text of a file (null when it does not exist or is binary).</summary>
-    public async Task<string?> ReadStagedTextAsync(string relativePath, CancellationToken ct = default)
+    public Task<string?> ReadStagedTextAsync(string relativePath, CancellationToken ct = default) => Locked(() => ReadStagedTextCoreAsync(relativePath, ct), ct);
+
+    private async Task<string?> ReadStagedTextCoreAsync(string relativePath, CancellationToken ct)
     {
         IIsolatedWorkspace workspace = RequireWorkspace();
         byte[]? bytes = await FileBytes.ReadOrNullAsync(ResolveInside(workspace.RootPath, relativePath), ct).ConfigureAwait(false);
@@ -401,7 +421,9 @@ public sealed partial class StagedWritingSession
     // ---------------------------------------------------------------- diffs
 
     /// <summary>Every file whose staged content differs from the original, with its full diff. Files that changed but are not in the plan are added to <see cref="Files"/>.</summary>
-    public async Task<IReadOnlyList<StagedFileDiff>> ComputeDiffsAsync(CancellationToken ct = default)
+    public Task<IReadOnlyList<StagedFileDiff>> ComputeDiffsAsync(CancellationToken ct = default) => Locked(() => ComputeDiffsCoreAsync(ct), ct);
+
+    private async Task<IReadOnlyList<StagedFileDiff>> ComputeDiffsCoreAsync(CancellationToken ct)
     {
         IIsolatedWorkspace workspace = RequireWorkspace();
         Dictionary<string, WorkspaceChangeKind> changes = await GetChangesAsync(workspace, ct).ConfigureAwait(false);
@@ -502,10 +524,13 @@ public sealed partial class StagedWritingSession
     // ---------------------------------------------------------------- Claude Code review
 
     /// <summary>Writes <c>.maswadda/review.md</c> into the staging copy and returns it with the prompt to type.</summary>
-    public async Task<ReviewBundleResult> WriteReviewBundleAsync(string? testResults = null, CancellationToken ct = default)
+    public Task<ReviewBundleResult> WriteReviewBundleAsync(string? testResults = null, CancellationToken ct = default) =>
+        Locked(() => WriteReviewBundleCoreAsync(testResults, ct), ct);
+
+    private async Task<ReviewBundleResult> WriteReviewBundleCoreAsync(string? testResults, CancellationToken ct)
     {
         IIsolatedWorkspace workspace = RequireWorkspace();
-        IReadOnlyList<StagedFileDiff> diffs = await ComputeDiffsAsync(ct).ConfigureAwait(false);
+        IReadOnlyList<StagedFileDiff> diffs = await ComputeDiffsCoreAsync(ct).ConfigureAwait(false);
         var warnings = new List<string>();
         var files = new List<ReviewBundleFile>();
         foreach (StagedFileDiff diff in diffs)
@@ -525,14 +550,9 @@ public sealed partial class StagedWritingSession
                 planReason));
         }
 
-        int secrets = Packet.Context.Count(c => c.IsSecret);
-        if (secrets > 0)
-        {
-            warnings.Add(secrets == 1 ? "1 Secret card was left out of the bundle." : $"{secrets} Secret cards were left out of the bundle.");
-        }
-
         string markdown = ReviewBundleBuilder.Build(new ReviewBundleInput(
             Packet,
+            Findings,
             _plan,
             files,
             RepositoryName,
@@ -547,10 +567,12 @@ public sealed partial class StagedWritingSession
     }
 
     /// <summary>Remembers the staged content now, so later changes (by Claude Code) can be marked.</summary>
-    public async Task MarkReviewStartedAsync(CancellationToken ct = default)
+    public Task MarkReviewStartedAsync(CancellationToken ct = default) => Locked(() => MarkReviewStartedCoreAsync(ct), ct);
+
+    private async Task MarkReviewStartedCoreAsync(CancellationToken ct)
     {
         IIsolatedWorkspace workspace = RequireWorkspace();
-        IReadOnlyList<StagedFileDiff> diffs = await ComputeDiffsAsync(ct).ConfigureAwait(false);
+        IReadOnlyList<StagedFileDiff> diffs = await ComputeDiffsCoreAsync(ct).ConfigureAwait(false);
         var snapshot = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         foreach (StagedFileDiff diff in diffs)
         {
@@ -575,7 +597,10 @@ public sealed partial class StagedWritingSession
     // ---------------------------------------------------------------- apply
 
     /// <summary>Compares each file's original, staged and current real content and says what applying would do. Writes nothing.</summary>
-    public async Task<IReadOnlyList<ApplyCheck>> CheckApplyAsync(IEnumerable<string> relativePaths, CancellationToken ct = default)
+    public Task<IReadOnlyList<ApplyCheck>> CheckApplyAsync(IEnumerable<string> relativePaths, CancellationToken ct = default) =>
+        Locked(() => CheckApplyCoreAsync(relativePaths, ct), ct);
+
+    private async Task<IReadOnlyList<ApplyCheck>> CheckApplyCoreAsync(IEnumerable<string> relativePaths, CancellationToken ct)
     {
         IIsolatedWorkspace workspace = RequireWorkspace();
         Dictionary<string, WorkspaceChangeKind> changes = await GetChangesAsync(workspace, ct).ConfigureAwait(false);
@@ -698,7 +723,10 @@ public sealed partial class StagedWritingSession
     /// Writes the user's decisions into the real folder. A file is skipped (not overwritten) if it changed again after it
     /// was checked; conflicts are only written when the user explicitly chose how.
     /// </summary>
-    public async Task<IReadOnlyList<ApplyOutcome>> ApplyAsync(IEnumerable<ApplyDecision> decisions, CancellationToken ct = default)
+    public Task<IReadOnlyList<ApplyOutcome>> ApplyAsync(IEnumerable<ApplyDecision> decisions, CancellationToken ct = default) =>
+        Locked(() => ApplyCoreAsync(decisions, ct), ct);
+
+    private async Task<IReadOnlyList<ApplyOutcome>> ApplyCoreAsync(IEnumerable<ApplyDecision> decisions, CancellationToken ct)
     {
         IIsolatedWorkspace workspace = RequireWorkspace();
         var outcomes = new List<ApplyOutcome>();
@@ -782,7 +810,7 @@ public sealed partial class StagedWritingSession
     public string BuildRecordMarkdown(IReadOnlyList<StagedFileDiff> diffs, IReadOnlyList<ApplyOutcome> outcomes, string summary, int maxDiffChars = 60_000)
     {
         var md = new StringBuilder();
-        md.Append("# Staged change: ").AppendLine(string.IsNullOrWhiteSpace(Packet.Title) ? "untitled task" : Packet.Title.Trim());
+        md.Append("# Staged change: ").AppendLine(string.IsNullOrWhiteSpace(Packet.Goal) ? "untitled task" : Packet.Goal.Trim().Split('\n')[0]);
         md.AppendLine();
         md.Append(summary.Trim()).Append(" · ").AppendLine(_clock().ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
         if (Workspace is not null)
@@ -792,7 +820,7 @@ public sealed partial class StagedWritingSession
 
         md.AppendLine();
         md.AppendLine("## Task");
-        md.AppendLine(string.IsNullOrWhiteSpace(Packet.Prompt) ? "(no description)" : Packet.Prompt.Trim());
+        md.AppendLine(string.IsNullOrWhiteSpace(Packet.Goal) ? "(no goal written)" : Packet.Goal.Trim());
         if (Packet.AcceptanceCriteria.Count > 0)
         {
             md.AppendLine();
@@ -894,6 +922,26 @@ public sealed partial class StagedWritingSession
 
     private IIsolatedWorkspace RequireWorkspace() =>
         Workspace ?? throw new InvalidOperationException("Create the staging copy first.");
+
+    /// <summary>One operation at a time: the UI's diff refresh and the executor's steps share this session.</summary>
+    private async Task<T> Locked<T>(Func<Task<T>> work, CancellationToken ct)
+    {
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            return await work().ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private Task Locked(Func<Task> work, CancellationToken ct) => Locked(async () =>
+    {
+        await work().ConfigureAwait(false);
+        return true;
+    }, ct);
 
     private StagingBaseline Baseline =>
         _baseline ?? throw new InvalidOperationException("Create the staging copy first.");

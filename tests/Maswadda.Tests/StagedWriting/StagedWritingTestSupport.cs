@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using Maswadda.App.Validation;
+using Maswadda.Application.CodeCheck;
 using Maswadda.Application.Ports;
 using Maswadda.Application.StagedWriting;
 using Maswadda.Application.Validation;
@@ -112,24 +113,29 @@ internal sealed class TempRepo : IDisposable
     }
 }
 
-/// <summary>A coder model that returns canned replies and records the prompts it was given.</summary>
-internal sealed class FakeStagedCodeModel : IStagedCodeModel
+/// <summary>Agent J's model port with queued replies (records the requests it was given).</summary>
+internal sealed class QueuedCodeModel : ICodeCheckModelPort
 {
-    public static readonly CoderModelOption Tiny = new("fake-model", "Fake-Coder-0.5B", CoderModelTier.Tiny, 1_000_000, IsCoder: true, CanRun: true, "Can run here.", "Tiny.", IsDefault: true);
+    public const string ModelName = "Fake-Coder-0.5B-Instruct";
 
     public Queue<string> Replies { get; } = new();
 
-    public List<(string System, string User)> Prompts { get; } = [];
+    public List<CodeModelRequest> Requests { get; } = [];
 
-    public Task<CoderModelCatalog> ListModelsAsync(CancellationToken ct = default) =>
-        Task.FromResult(new CoderModelCatalog([Tiny], null));
+    public bool CanRun { get; set; } = true;
 
-    public Task<AiResult<string>> GenerateAsync(string modelId, string systemPrompt, string userPrompt, int maxTokens, IProgress<string>? partialReply = null, CancellationToken ct = default)
+    public AiModelReadiness CheckReadiness(AiModelTier tier, CodeModelPurpose purpose = CodeModelPurpose.Analyze) =>
+        CanRun
+            ? new AiModelReadiness(tier, true, ModelName, 1_000_000, 2_000_000, 8_000_000_000, 4096, "CPU", "ready", null)
+            : AiModelReadiness.Unavailable(tier, "no model", "install one");
+
+    public Task<AiResult<CodeModelReply>> GenerateAsync(CodeModelRequest request, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        Prompts.Add((systemPrompt, userPrompt));
+        Requests.Add(request);
         string reply = Replies.Count > 0 ? Replies.Dequeue() : string.Empty;
-        partialReply?.Report(reply);
-        return Task.FromResult(reply.Length == 0 ? AiResult<string>.Fail("empty") : AiResult<string>.Ok(reply));
+        return Task.FromResult(reply.Length == 0
+            ? AiResult<CodeModelReply>.Fail("empty")
+            : AiResult<CodeModelReply>.Ok(new CodeModelReply(reply, ModelName, request.Tier, 10)));
     }
 }

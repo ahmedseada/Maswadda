@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Maswadda.Application.CodeCheck;
 
 namespace Maswadda.Application.StagedWriting;
 
@@ -12,7 +13,7 @@ public static partial class StagedWriterPrompts
     /// <summary>How many repository paths the plan prompt lists.</summary>
     public const int MaxRepoPathsInPlanPrompt = 250;
 
-    public static (string System, string User) Plan(CodeTaskPacket task, IReadOnlyList<string> repoFiles, string repoName)
+    public static (string System, string User) Plan(CodeTaskPacket task, IReadOnlyList<string> repoFiles, string repoName, string? feedback = null)
     {
         const string system =
             "You are a careful senior software engineer. You plan code changes before anyone writes them. " +
@@ -32,6 +33,12 @@ public static partial class StagedWriterPrompts
         if (repoFiles.Count > MaxRepoPathsInPlanPrompt)
         {
             user.AppendLine($"- ... and {repoFiles.Count - MaxRepoPathsInPlanPrompt} more");
+        }
+
+        if (!string.IsNullOrWhiteSpace(feedback))
+        {
+            user.AppendLine();
+            user.Append("The user's comment on the previous plan: ").AppendLine(feedback.Trim());
         }
 
         user.AppendLine();
@@ -172,36 +179,53 @@ public static partial class StagedWriterPrompts
         _ => string.Empty
     };
 
+    /// <summary>A compact rendering of agent J's task packet for a small model's context window.</summary>
     private static void AppendTask(StringBuilder user, CodeTaskPacket task)
     {
-        if (!string.IsNullOrWhiteSpace(task.Title))
-        {
-            user.Append("Task title: ").AppendLine(task.Title.Trim());
-        }
-
         user.AppendLine("Task:");
-        user.AppendLine(string.IsNullOrWhiteSpace(task.Prompt) ? "(no description)" : task.Prompt.Trim());
-        if (task.AcceptanceCriteria.Count > 0)
+        user.AppendLine(string.IsNullOrWhiteSpace(task.Goal) ? "(no goal written: infer it from the errors and code below)" : task.Goal.Trim());
+        AppendList(user, "Acceptance criteria:", task.AcceptanceCriteria);
+        AppendList(user, "Constraints:", task.Constraints);
+
+        foreach (ParsedError error in task.Errors.Take(2))
         {
             user.AppendLine();
-            user.AppendLine("Acceptance criteria:");
-            foreach (string criterion in task.AcceptanceCriteria)
+            user.Append("Error: ").AppendLine(error.Headline);
+            if (error.TopUserFrame is { } frame)
             {
-                user.Append("- ").AppendLine(criterion.Trim());
+                user.Append("At: ").AppendLine(task.DisplayLocationFor(frame));
             }
         }
 
-        IReadOnlyList<CodeTaskContextItem> context = task.ShareableContext;
-        if (context.Count > 0)
+        if (task.Notes.Length > 0)
         {
             user.AppendLine();
-            user.AppendLine("Context:");
-            foreach (CodeTaskContextItem item in context.Take(6))
-            {
-                string text = item.Text.Length > 2000 ? item.Text[..2000] + " ..." : item.Text;
-                user.Append("## ").Append(item.Title).Append(" (").Append(item.Kind).AppendLine(")");
-                user.AppendLine(text.Trim());
-            }
+            user.AppendLine("Notes:");
+            user.AppendLine(task.Notes.Length > 1500 ? task.Notes[..1500] + " ..." : task.Notes.Trim());
+        }
+
+        foreach (CodeSnippet snippet in task.Snippets.Take(2))
+        {
+            string code = snippet.Code.Length > 2000 ? snippet.Code[..2000] + "\n// ..." : snippet.Code;
+            user.AppendLine();
+            user.Append("Code (").Append(snippet.Title ?? snippet.Language).AppendLine("):");
+            string fence = Fence(code);
+            user.Append(fence).AppendLine(snippet.Language).AppendLine(code.TrimEnd()).AppendLine(fence);
+        }
+    }
+
+    private static void AppendList(StringBuilder user, string heading, IReadOnlyList<string> items)
+    {
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        user.AppendLine();
+        user.AppendLine(heading);
+        foreach (string item in items)
+        {
+            user.Append("- ").AppendLine(item.Trim());
         }
     }
 

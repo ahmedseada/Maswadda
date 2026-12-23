@@ -2,6 +2,7 @@ using System.Text;
 using Maswadda.App.StagedWriting;
 using Maswadda.App.Terminal;
 using Maswadda.App.ViewModels;
+using Maswadda.Application.CodeCheck;
 using Maswadda.Application.Ports;
 using Maswadda.Application.StagedWriting;
 using Maswadda.Tests.TestDoubles;
@@ -90,17 +91,19 @@ public sealed class ClaudeReviewLauncherTests
     }
 
     [Fact]
-    public async Task ViewModel_SendWithoutClaude_ExplainsAndOffersCopyPrompt()
+    public async Task ViewModel_DrivesTheSession_AndTheReviewStepWithoutClaude_OffersCopyPrompt_ThenApplies()
     {
         using var repo = new TempRepo();
         repo.Write("a.txt", "a\n");
         repo.Commit();
         var factory = new ScriptedPtyFactory();
         using var terminals = new TerminalSessionService(new ShellProfileCatalog(new PowerShellOnlyEnvironment()), factory, _ => null);
+        var model = new QueuedCodeModel { CanRun = false };   // no model: plan from the task's files, Claude Code writes
+        var executor = new StagedWriterExecutor(repo.CreateWorkspaces(), model);
         var clipboard = new FakeClipboardPort();
         var services = new StagedWriterServices(
-            repo.CreateWorkspaces(),
-            new UnavailableStagedCodeModel(),
+            executor,
+            model,
             new ClaudeCodeReviewLauncher(terminals, () => null, Fast),
             terminals,
             new AlwaysYesDialogs(),
@@ -108,23 +111,45 @@ public sealed class ClaudeReviewLauncherTests
             clipboard,
             new FakeShellLauncher(),
             new NullStagedWriterBoardBridge());
-        using var vm = new StagedChangesViewModel(services, post: action => action());
-        vm.LoadTask(new CodeTaskPacket("Task", "Do it", [], []), repo.RepoFolder);
+        using var vm = new StagedChangesViewModel(services, post: action => action(), runOnUi: work => work());
+        vm.LoadRequest(new StagedWriterRequest(new CodeTaskPacket { Goal = "Fix a.txt", TargetRepoFolder = repo.RepoFolder }));
+        Assert.Contains("Can't run", vm.ReadinessText);
 
-        await ((AsyncRelayCommand)vm.CreateStagingCommand).ExecuteAsync();
-        Assert.True(vm.IsStaged);
-        Assert.True(vm.HasModelUnavailableReason);       // no model: explained, the rest still works
+        await ((AsyncRelayCommand)vm.ProposePlanCommand).ExecuteAsync();
+        Assert.Equal(CodeTaskSessionState.AwaitingPlanApproval, vm.State);
+        Assert.Equal("Review", Assert.Single(vm.Steps).Kind);
+        vm.ApprovePlanCommand.Execute(null);
+        Assert.Equal(CodeTaskSessionState.ReadyForStep, vm.State);
 
-        await ((AsyncRelayCommand)vm.SendToClaudeCommand).ExecuteAsync();
+        Task review = ((AsyncRelayCommand)vm.RunStepCommand).ExecuteAsync();
+        DateTime deadline = DateTime.UtcNow.AddSeconds(20);
+        while (!vm.IsAwaitingReview)
+        {
+            Assert.True(DateTime.UtcNow < deadline, "the review step never started");
+            await Task.Delay(20);
+        }
+
         Assert.True(vm.ClaudeMissing);
         Assert.Contains("not installed", vm.ClaudeStatus);
         Assert.Empty(terminals.Sessions);
+        vm.CopyPromptCommand.Execute(null);
+        Assert.Contains(".maswadda/review.md", clipboard.LastSetText);
 
-        await ((AsyncRelayCommand)vm.CopyPromptCommand).ExecuteAsync();
-        Assert.Equal(ClaudeReviewPrompt.Build(), clipboard.LastSetText);
-        Assert.True(File.Exists(Path.Combine(vm.Session.Workspace!.RootPath, ".maswadda", "review.md")));
+        // The user ran claude themselves in the staging copy; then collects the result.
+        File.WriteAllText(Path.Combine(vm.Staging!.Workspace!.RootPath, "a.txt"), "fixed\n");
+        vm.CollectReviewCommand.Execute(null);
+        await review;
+        Assert.Equal(CodeTaskSessionState.AwaitingStepApproval, vm.State);
+        Assert.Contains("a.txt", vm.PendingSummary);
+        Assert.Equal("a\n", repo.Read("a.txt"));
 
-        await vm.Session.DiscardAsync();
+        vm.ApproveStepCommand.Execute(null);
+        Assert.Equal(CodeTaskSessionState.ReadyToApply, vm.State);
+        await ((AsyncRelayCommand)vm.ApplyCommand).ExecuteAsync();
+        Assert.True(vm.State == CodeTaskSessionState.Completed, $"{vm.State}: {vm.Execution!.LastError} / {vm.ApplySummary} / {vm.StatusMessage}");
+        Assert.Equal("fixed\n", repo.Read("a.txt"));
+
+        await executor.DiscardAsync(vm.Execution!.Request);
     }
 
     private sealed class PowerShellOnlyEnvironment : IShellEnvironment

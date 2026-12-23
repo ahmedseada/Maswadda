@@ -4,78 +4,15 @@ using Maswadda.Application.StagedWriting;
 
 namespace Maswadda.App.StagedWriting;
 
-/// <summary>An editable plan row (file, action, reason).</summary>
-public sealed class PlanRowViewModel : ObservableObject
-{
-    private string _path;
-    private PlannedChangeAction _action;
-    private string _reason;
-
-    public PlanRowViewModel(PlannedFileChange step)
-    {
-        _path = step.RelativePath;
-        _action = step.Action;
-        _reason = step.Reason;
-    }
-
-    public static IReadOnlyList<PlannedChangeAction> Actions { get; } = [PlannedChangeAction.Create, PlannedChangeAction.Modify, PlannedChangeAction.Delete];
-
-    public string Path
-    {
-        get => _path;
-        set => SetProperty(ref _path, value ?? string.Empty);
-    }
-
-    public PlannedChangeAction Action
-    {
-        get => _action;
-        set => SetProperty(ref _action, value);
-    }
-
-    public string Reason
-    {
-        get => _reason;
-        set => SetProperty(ref _reason, value ?? string.Empty);
-    }
-
-    public PlannedFileChange ToStep() => new(Path.Trim(), Action, Reason.Trim());
-}
-
-/// <summary>A choice in a file's apply drop-down.</summary>
-public sealed record ApplyChoiceOption(ApplyChoice Choice, string Label)
-{
-    public override string ToString() => Label;
-}
-
-/// <summary>One file in the staged list: plan status, diff stats, review marks and apply decision.</summary>
+/// <summary>One changed file in the staging copy: what changed, review marks and approval state.</summary>
 public sealed class StagedFileViewModel : ObservableObject
 {
-    private static readonly ApplyChoiceOption[] CleanChoices =
-    [
-        new(ApplyChoice.Apply, "Apply"),
-        new(ApplyChoice.Skip, "Skip")
-    ];
-
-    private static readonly ApplyChoiceOption[] ConflictChoices =
-    [
-        new(ApplyChoice.Skip, "Skip (keep my folder's file)"),
-        new(ApplyChoice.WriteWithConflictMarkers, "Write with conflict markers"),
-        new(ApplyChoice.OverwriteWithStaged, "Overwrite with staged version")
-    ];
-
-    private string _statusLabel = string.Empty;
     private string _actionLabel = string.Empty;
     private string _stats = string.Empty;
     private string _flags = string.Empty;
     private string? _message;
-    private bool _isApplySelected = true;
-    private ApplyCheck? _applyCheck;
-    private ApplyChoiceOption? _selectedApplyChoice;
     private bool _changedByReview;
-    private bool _hasChanges;
-    private bool _isCredential;
-    private StagedFileStatus _status;
-    private bool _credentialDefaultApplied;
+    private bool _isPending;
 
     public StagedFileViewModel(string relativePath)
     {
@@ -85,18 +22,6 @@ public sealed class StagedFileViewModel : ObservableObject
     public string RelativePath { get; }
 
     public string FileName => System.IO.Path.GetFileName(RelativePath);
-
-    public StagedFileStatus Status
-    {
-        get => _status;
-        private set => SetProperty(ref _status, value);
-    }
-
-    public string StatusLabel
-    {
-        get => _statusLabel;
-        private set => SetProperty(ref _statusLabel, value);
-    }
 
     public string ActionLabel
     {
@@ -111,7 +36,7 @@ public sealed class StagedFileViewModel : ObservableObject
         private set => SetProperty(ref _stats, value);
     }
 
-    /// <summary>Marks such as "changed by Claude Code", "not in plan", "looks like credentials".</summary>
+    /// <summary>Marks such as "waiting for your approval", "changed by Claude Code", "not in plan", "looks like credentials".</summary>
     public string Flags
     {
         get => _flags;
@@ -130,131 +55,55 @@ public sealed class StagedFileViewModel : ObservableObject
         private set => SetProperty(ref _changedByReview, value);
     }
 
-    public bool HasChanges
+    /// <summary>Changed by the step that waits for the user's approval.</summary>
+    public bool IsPending
     {
-        get => _hasChanges;
-        private set => SetProperty(ref _hasChanges, value);
-    }
-
-    public bool IsCredential
-    {
-        get => _isCredential;
-        private set => SetProperty(ref _isCredential, value);
-    }
-
-    /// <summary>Included in "Check against my folder" and "Apply".</summary>
-    public bool IsApplySelected
-    {
-        get => _isApplySelected;
-        set => SetProperty(ref _isApplySelected, value);
+        get => _isPending;
+        private set => SetProperty(ref _isPending, value);
     }
 
     public StagedFileDiff? Diff { get; private set; }
 
-    public ApplyCheck? ApplyCheck
-    {
-        get => _applyCheck;
-        private set
-        {
-            if (SetProperty(ref _applyCheck, value))
-            {
-                OnPropertyChanged(nameof(ApplyStateLabel));
-                OnPropertyChanged(nameof(ApplyChoices));
-                OnPropertyChanged(nameof(HasApplyCheck));
-                OnPropertyChanged(nameof(IsConflict));
-            }
-        }
-    }
-
-    public bool HasApplyCheck => ApplyCheck is not null;
-
-    public bool IsConflict => ApplyCheck?.State == ApplyState.Conflict;
-
-    public string ApplyStateLabel => ApplyCheck is null ? string.Empty : ApplyCheck.State switch
-    {
-        ApplyState.Clean => "Ready to apply",
-        ApplyState.MergedCleanly => "Merges with your changes",
-        ApplyState.Conflict => $"Conflict ({Math.Max(1, ApplyCheck.ConflictCount)})",
-        ApplyState.AlreadyApplied => "Already in your folder",
-        _ => "Nothing to apply"
-    };
-
-    public IReadOnlyList<ApplyChoiceOption> ApplyChoices => ApplyCheck is null || !ApplyCheck.NeedsWrite
-        ? []
-        : ApplyCheck.State == ApplyState.Conflict ? ConflictChoices : CleanChoices;
-
-    public ApplyChoiceOption? SelectedApplyChoice
-    {
-        get => _selectedApplyChoice;
-        set => SetProperty(ref _selectedApplyChoice, value);
-    }
-
-    public void Update(StagedFileEntry? entry, StagedFileDiff? diff)
+    public void Update(StagedFileEntry? entry, StagedFileDiff diff, bool pendingApproval)
     {
         Diff = diff;
-        HasChanges = diff is not null;
-        Status = entry?.Status ?? StagedFileStatus.Written;
-        StatusLabel = Status switch
+        ActionLabel = diff.Kind switch
         {
-            StagedFileStatus.Planned => "Not written",
-            StagedFileStatus.Writing => "Writing…",
-            StagedFileStatus.Written => diff is null ? "No changes" : "To review",
-            StagedFileStatus.Approved => "Approved",
-            StagedFileStatus.Edited => "Edited by you",
-            StagedFileStatus.Rejected => "Rejected",
-            StagedFileStatus.Failed => "Failed",
-            _ => Status.ToString()
+            StagedChangeKind.Added => "added",
+            StagedChangeKind.Deleted => "deleted",
+            _ => "modified"
         };
-        PlannedChangeAction action = entry?.Action ?? (diff?.Kind switch
-        {
-            StagedChangeKind.Added => PlannedChangeAction.Create,
-            StagedChangeKind.Deleted => PlannedChangeAction.Delete,
-            _ => PlannedChangeAction.Modify
-        });
-        ActionLabel = action switch
-        {
-            PlannedChangeAction.Create => "create",
-            PlannedChangeAction.Delete => "delete",
-            _ => "modify"
-        };
-        Stats = diff is null ? string.Empty : diff.IsBinary ? "binary" : $"+{diff.Added} −{diff.Removed}";
-        ChangedByReview = diff?.ChangedSinceReview == true;
-        IsCredential = diff?.CredentialReason is not null;
+        Stats = diff.IsBinary ? "binary" : $"+{diff.Added} −{diff.Removed}";
+        ChangedByReview = diff.ChangedSinceReview;
+        IsPending = pendingApproval;
         var flags = new List<string>();
+        if (pendingApproval)
+        {
+            flags.Add("waiting for your approval");
+        }
+
         if (ChangedByReview)
         {
             flags.Add("changed by Claude Code");
         }
 
-        if (entry is { InPlan: false } || (entry is null && diff is { InPlan: false }))
+        if (entry is { InPlan: false } || (entry is null && !diff.InPlan))
         {
             flags.Add("not in plan");
         }
 
-        if (diff is { OriginalKept: false })
+        if (!diff.OriginalKept)
         {
             flags.Add("original not kept: compared with your folder now");
         }
 
-        if (diff?.CredentialReason is { } credential)
+        if (diff.CredentialReason is { } credential)
         {
             flags.Add("looks like credentials: " + credential);
         }
 
         Flags = string.Join(" · ", flags);
         Message = entry?.Message;
-        if (IsCredential && !_credentialDefaultApplied)
-        {
-            // Files that look like credentials start unticked (once); the user can still tick them.
-            _credentialDefaultApplied = true;
-            IsApplySelected = false;
-        }
-    }
-
-    public void SetApplyCheck(ApplyCheck? check)
-    {
-        ApplyCheck = check;
-        SelectedApplyChoice = ApplyChoices.FirstOrDefault();
     }
 }
 

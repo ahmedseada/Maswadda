@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
-using System.Windows.Controls;
 using Maswadda.App.ViewModels;
 using Microsoft.Win32;
 
@@ -47,14 +46,6 @@ public partial class StagedChangesWindow : Window
         if (dialog.ShowDialog(this) == true)
         {
             _viewModel.TargetFolder = dialog.FolderName;
-        }
-    }
-
-    private void OnLiveOutputChanged(object sender, TextChangedEventArgs e)
-    {
-        if (sender is TextBox box)
-        {
-            box.ScrollToEnd();
         }
     }
 
