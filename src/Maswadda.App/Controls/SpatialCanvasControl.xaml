@@ -378,18 +378,49 @@
                                     <MenuItem Header="Transcribe Voice Note (Idrak)"
                                               Visibility="{Binding IsAudioCard, Converter={StaticResource BoolToVisibility}}"
                                               Click="OnContextTranscribeClick"/>
+                                    <MenuItem Header="Clean Audio / Denoise (Idrak)"
+                                              Visibility="{Binding IsAudioCard, Converter={StaticResource BoolToVisibility}}"
+                                              Click="OnContextCleanAudioClick"/>
+                                    <MenuItem Header="Export as MP3... (Idrak.Audio)"
+                                              Visibility="{Binding IsAudioCard, Converter={StaticResource BoolToVisibility}}"
+                                              Click="OnContextExportMp3Click"/>
                                     <Separator Visibility="{Binding IsOcrCapableCard, Converter={StaticResource BoolToVisibility}}"/>
                                     <MenuItem Header="OCR / Extract Caption (Idrak)"
                                               Visibility="{Binding IsOcrCapableCard, Converter={StaticResource BoolToVisibility}}"
                                               Click="OnContextOcrClick"/>
+                                    <MenuItem Header="Optimize Vault Image Size (Idrak)"
+                                              Visibility="{Binding IsImageCard, Converter={StaticResource BoolToVisibility}}"
+                                              Click="OnContextOptimizeImageClick"/>
+                                    <Separator Visibility="{Binding IsCodeCard, Converter={StaticResource BoolToVisibility}}"/>
+                                    <MenuItem Header="Verify C# Syntax (Roslyn)"
+                                              Visibility="{Binding IsCodeCard, Converter={StaticResource BoolToVisibility}}"
+                                              Click="OnContextVerifyCodeClick"/>
+                                    <MenuItem Header="Fill-in-the-Middle Complete (Ctrl+Space)"
+                                              Visibility="{Binding IsCodeCard, Converter={StaticResource BoolToVisibility}}"
+                                              Click="OnContextFimClick"/>
+                                    <MenuItem Header="Auto-Classify &amp; Tag (Idrak)"
+                                              Click="OnContextAutoClassifyClick"/>
                                     <Separator Visibility="{Binding IsTextCard, Converter={StaticResource BoolToVisibility}}"/>
+                                    <MenuItem Header="Translate Arabic ↔ English (Idrak)"
+                                              Visibility="{Binding IsTextCard, Converter={StaticResource BoolToVisibility}}"
+                                              Click="OnContextTranslateClick"/>
+                                    <MenuItem Header="Condense Auto-Title (Idrak)"
+                                              Visibility="{Binding IsTextCard, Converter={StaticResource BoolToVisibility}}"
+                                              Click="OnContextAutoTitleClick"/>
+                                    <MenuItem Header="Rewrite As (Idrak)"
+                                              Visibility="{Binding IsTextCard, Converter={StaticResource BoolToVisibility}}">
+                                        <MenuItem Header="Formal Arabic" Click="OnContextRewritePresetClick" Tag="FormalArabic"/>
+                                        <MenuItem Header="Executive Bullets" Click="OnContextRewritePresetClick" Tag="ExecutiveBullets"/>
+                                        <MenuItem Header="Markdown Table" Click="OnContextRewritePresetClick" Tag="MarkdownTable"/>
+                                        <MenuItem Header="Action Checklist" Click="OnContextRewritePresetClick" Tag="ActionChecklist"/>
+                                    </MenuItem>
                                     <MenuItem Header="Suggest Bullet List (Idrak)"
                                               Visibility="{Binding IsTextCard, Converter={StaticResource BoolToVisibility}}"
                                               Click="OnContextBulletsClick"/>
                                     <MenuItem Header="Summarize to Linked Card (Idrak)"
                                               Visibility="{Binding IsTextCard, Converter={StaticResource BoolToVisibility}}"
                                               Click="OnContextSummarizeClick"/>
-                                    <MenuItem Header="Fill-in-the-Middle Complete (Idrak)"
+                                    <MenuItem Header="Fill-in-the-Middle Complete (Ctrl+Space)"
                                               Visibility="{Binding IsTextCard, Converter={StaticResource BoolToVisibility}}"
                                               Click="OnContextFimClick"/>
                                     <Separator/>
@@ -544,6 +575,7 @@
                                                  Style="{StaticResource CardCustomEditorStyle}"
                                                  FontSize="{Binding BodyFontSize}"
                                                  IsVisibleChanged="OnNoteBodyEditorVisibleChanged"
+                                                 PreviewKeyDown="OnCardEditorPreviewKeyDown"
                                                  LostFocus="OnCardTextLostFocus"/>
                                     </Grid>
 
@@ -858,6 +890,7 @@
                                             <Grid.RowDefinitions>
                                                 <RowDefinition Height="Auto"/>
                                                 <RowDefinition Height="*"/>
+                                                <RowDefinition Height="Auto"/>
                                             </Grid.RowDefinitions>
 
                                             <Border Grid.Row="0"
@@ -878,6 +911,14 @@
                                                              FontSize="11"
                                                              FontFamily="Consolas"
                                                              LostFocus="OnCodeLanguageLostFocus"/>
+                                                    <Button DockPanel.Dock="Right"
+                                                            Content="Check Syntax"
+                                                            Click="OnCardVerifyCodeSyntaxClick"
+                                                            Style="{StaticResource ToolbarButtonStyle}"
+                                                            Padding="6,1"
+                                                            FontSize="10"
+                                                            Margin="6,0,0,0"
+                                                            ToolTip="Verify C# syntax &amp; missing usings (L1.12)"/>
                                                     <TextBlock DockPanel.Dock="Right"
                                                                Text="{Binding CodeLineNumbersOverrideLabel}"
                                                                Foreground="{DynamicResource TextMutedBrush}"
@@ -912,9 +953,55 @@
                                                              FlowDirection="LeftToRight"
                                                              TextAlignment="Left"
                                                              AcceptsTab="True"
+                                                             PreviewKeyDown="OnCardEditorPreviewKeyDown"
                                                              LostFocus="OnCardTextLostFocus"/>
                                                 </Grid>
                                             </ScrollViewer>
+
+                                            <!-- L1.12: Inline C# Syntax Diagnostic Status Banner -->
+                                            <Border Grid.Row="2"
+                                                    Visibility="{Binding HasSyntaxDiagnostics, Converter={StaticResource BoolToVisibility}}"
+                                                    Padding="8,4"
+                                                    CornerRadius="0,0,7,7"
+                                                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                    BorderThickness="0,1,0,0">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsSyntaxValid}" Value="False">
+                                                                <Setter Property="Background" Value="#22F43F5E"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsSyntaxValid}" Value="True">
+                                                                <Setter Property="Background" Value="#1E10B981"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding SyntaxStatusText}"
+                                                               FontSize="10.5"
+                                                               FontWeight="SemiBold"
+                                                               TextWrapping="Wrap">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsSyntaxValid}" Value="False">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <TextBlock Text="{Binding SyntaxSuggestedUsingsText}"
+                                                               Visibility="{Binding HasSyntaxSuggestedUsings, Converter={StaticResource BoolToVisibility}}"
+                                                               Foreground="{DynamicResource TextMutedBrush}"
+                                                               FontSize="10"
+                                                               FontFamily="Consolas"
+                                                               TextWrapping="Wrap"/>
+                                                </StackPanel>
+                                            </Border>
                                         </Grid>
                                     </Border>
 
@@ -1062,9 +1149,10 @@
                                                 Margin="0,4,0,0"/>
                                     </Grid>
 
-                                    <!-- FOLDER SHORTCUT CARD -->
+                                    <!-- FOLDER SHORTCUT CARD (Real Windows Shell Icon; path hidden cleanly to tooltip) -->
                                     <Border Visibility="{Binding IsFolderShortcutCard, Converter={StaticResource BoolToVisibility}}"
                                             Background="{DynamicResource SurfaceSubtleBrush}"
+                                            ToolTip="{Binding TextContent}"
                                             CornerRadius="8"
                                             Padding="10,8">
                                         <DockPanel LastChildFill="True">
@@ -1073,17 +1161,24 @@
                                                     Click="OnCardRevealShortcutClick"
                                                     Style="{StaticResource PrimaryAccentButtonStyle}"
                                                     Padding="8,4" FontSize="11"
-                                                    HorizontalAlignment="Left" Margin="0,6,0,0"/>
-                                            <TextBlock Text="{Binding TextContent}"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                                       FontSize="11" TextWrapping="Wrap"
-                                                       TextTrimming="CharacterEllipsis"/>
+                                                    HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                                            <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <Image Source="{Binding ThumbnailSource}"
+                                                       Width="40" Height="40"
+                                                       RenderOptions.BitmapScalingMode="HighQuality"
+                                                       Visibility="{Binding ThumbnailSource, Converter={StaticResource NullToVisibility}}"/>
+                                                <Path Data="{StaticResource IconFolder}"
+                                                      Width="34" Height="34" Stretch="Uniform"
+                                                      Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.6"
+                                                      Visibility="{Binding ThumbnailSource, Converter={StaticResource NullToVisibility}, ConverterParameter=Invert}"/>
+                                            </Grid>
                                         </DockPanel>
                                     </Border>
 
-                                    <!-- APP SHORTCUT CARD -->
+                                    <!-- APP SHORTCUT CARD (Real OS Executable Icon; path hidden cleanly to tooltip) -->
                                     <Border Visibility="{Binding IsAppShortcutCard, Converter={StaticResource BoolToVisibility}}"
                                             Background="{DynamicResource SurfaceSubtleBrush}"
+                                            ToolTip="{Binding TextContent}"
                                             CornerRadius="8"
                                             Padding="10,8">
                                         <DockPanel LastChildFill="True">
@@ -1092,11 +1187,17 @@
                                                     Click="OnCardOpenExternalShortcutClick"
                                                     Style="{StaticResource PrimaryAccentButtonStyle}"
                                                     Padding="8,4" FontSize="11"
-                                                    HorizontalAlignment="Left" Margin="0,6,0,0"/>
-                                            <TextBlock Text="{Binding TextContent}"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                                       FontSize="11" TextWrapping="Wrap"
-                                                       TextTrimming="CharacterEllipsis"/>
+                                                    HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                                            <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <Image Source="{Binding ThumbnailSource}"
+                                                       Width="40" Height="40"
+                                                       RenderOptions.BitmapScalingMode="HighQuality"
+                                                       Visibility="{Binding ThumbnailSource, Converter={StaticResource NullToVisibility}}"/>
+                                                <Path Data="{StaticResource IconApp}"
+                                                      Width="34" Height="34" Stretch="Uniform"
+                                                      Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.6"
+                                                      Visibility="{Binding ThumbnailSource, Converter={StaticResource NullToVisibility}, ConverterParameter=Invert}"/>
+                                            </Grid>
                                         </DockPanel>
                                     </Border>
 
@@ -1143,8 +1244,44 @@
                                         </DockPanel>
                                     </Border>
 
-                                    <!-- Corner Resize Thumb (hidden while folded) -->
-                                    <Thumb Width="14"
+                                    <!-- 8-Direction Resize Handles (N, S, E, W edges + NW, NE, SW, SE corners) -->
+                                    <Thumb Tag="N" Height="6" VerticalAlignment="Top" HorizontalAlignment="Stretch" Margin="8,-12,8,0"
+                                           Cursor="SizeNS" Visibility="{Binding IsBodyExpanded, Converter={StaticResource BoolToVisibility}}"
+                                           DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted">
+                                        <Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent"/></ControlTemplate></Thumb.Template>
+                                    </Thumb>
+                                    <Thumb Tag="S" Height="6" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Margin="8,0,8,-12"
+                                           Cursor="SizeNS" Visibility="{Binding IsBodyExpanded, Converter={StaticResource BoolToVisibility}}"
+                                           DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted">
+                                        <Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent"/></ControlTemplate></Thumb.Template>
+                                    </Thumb>
+                                    <Thumb Tag="W" Width="6" HorizontalAlignment="Left" VerticalAlignment="Stretch" Margin="-12,4,0,4"
+                                           Cursor="SizeWE" Visibility="{Binding IsBodyExpanded, Converter={StaticResource BoolToVisibility}}"
+                                           DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted">
+                                        <Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent"/></ControlTemplate></Thumb.Template>
+                                    </Thumb>
+                                    <Thumb Tag="E" Width="6" HorizontalAlignment="Right" VerticalAlignment="Stretch" Margin="0,4,-12,4"
+                                           Cursor="SizeWE" Visibility="{Binding IsBodyExpanded, Converter={StaticResource BoolToVisibility}}"
+                                           DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted">
+                                        <Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent"/></ControlTemplate></Thumb.Template>
+                                    </Thumb>
+                                    <Thumb Tag="NW" Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-12,-14,0,0"
+                                           Cursor="SizeNWSE" Visibility="{Binding IsBodyExpanded, Converter={StaticResource BoolToVisibility}}"
+                                           DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted">
+                                        <Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent"/></ControlTemplate></Thumb.Template>
+                                    </Thumb>
+                                    <Thumb Tag="NE" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-14,-12,0"
+                                           Cursor="SizeNESW" Visibility="{Binding IsBodyExpanded, Converter={StaticResource BoolToVisibility}}"
+                                           DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted">
+                                        <Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent"/></ControlTemplate></Thumb.Template>
+                                    </Thumb>
+                                    <Thumb Tag="SW" Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-12,0,0,-12"
+                                           Cursor="SizeNESW" Visibility="{Binding IsBodyExpanded, Converter={StaticResource BoolToVisibility}}"
+                                           DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted">
+                                        <Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent"/></ControlTemplate></Thumb.Template>
+                                    </Thumb>
+                                    <Thumb Tag="SE"
+                                           Width="14"
                                            Height="14"
                                            HorizontalAlignment="Right"
                                            VerticalAlignment="Bottom"
@@ -1252,12 +1389,25 @@
                         <Rectangle Width="1" Height="16" Fill="{DynamicResource BorderSubtleBrush}" Margin="4,0"/>
 
                         <!-- Contextual Idrak AI actions -->
-                        <Button Content="Transcribe"
-                                Command="{Binding TranscribePrimaryAudioCommand}"
-                                Visibility="{Binding PrimarySelectedItem.IsAudioCard, Converter={StaticResource BoolToVisibility}}"
-                                Foreground="{DynamicResource AccentBrush}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="7,3" FontSize="11.5"/>
+                        <StackPanel Orientation="Horizontal"
+                                    Visibility="{Binding PrimarySelectedItem.IsAudioCard, Converter={StaticResource BoolToVisibility}}">
+                            <Button Content="Transcribe"
+                                    Command="{Binding TranscribePrimaryAudioCommand}"
+                                    Foreground="{DynamicResource AccentBrush}"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    Padding="7,3" FontSize="11.5"/>
+                            <Button Content="Clean Audio"
+                                    Command="{Binding CleanPrimaryAudioCommand}"
+                                    Foreground="{DynamicResource AccentBrush}"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    Padding="7,3" FontSize="11.5"
+                                    ToolTip="RNNoise / Spectral voice cleanup &amp; normalization"/>
+                            <Button Content="Export MP3"
+                                    Command="{Binding ExportPrimaryAudioAsMp3Command}"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    Padding="7,3" FontSize="11.5"
+                                    ToolTip="Export audio clip as MP3 (Idrak.Audio)"/>
+                        </StackPanel>
 
                         <Button Content="OCR"
                                 Command="{Binding OcrPrimaryItemCommand}"
@@ -1266,8 +1416,59 @@
                                 Style="{StaticResource ToolbarButtonStyle}"
                                 Padding="7,3" FontSize="11.5"/>
 
+                        <Button Content="Optimize"
+                                Command="{Binding CompactPrimaryImageCommand}"
+                                Visibility="{Binding PrimarySelectedItem.IsImageCard, Converter={StaticResource BoolToVisibility}}"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Padding="7,3" FontSize="11.5"
+                                ToolTip="Compact image to optimized JPEG in vault (Idrak.Imaging)"/>
+
+                        <StackPanel Orientation="Horizontal"
+                                    Visibility="{Binding PrimarySelectedItem.IsCodeCard, Converter={StaticResource BoolToVisibility}}">
+                            <Button Content="Check C#"
+                                    Command="{Binding VerifyPrimaryCodeSyntaxCommand}"
+                                    Foreground="{DynamicResource AccentBrush}"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    Padding="6,3" FontSize="11.5"
+                                    ToolTip="Verify C# syntax &amp; missing usings"/>
+                            <Button Content="FIM"
+                                    Command="{Binding FimCompletePrimaryCommand}"
+                                    Foreground="{DynamicResource AccentBrush}"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    Padding="6,3" FontSize="11.5"
+                                    ToolTip="Neighbor-aware Fill-in-the-Middle (Ctrl+Space)"/>
+                        </StackPanel>
+
                         <StackPanel Orientation="Horizontal"
                                     Visibility="{Binding PrimarySelectedItem.IsTextCard, Converter={StaticResource BoolToVisibility}}">
+                            <Button Content="AR↔EN"
+                                    Command="{Binding TranslatePrimaryCardCommand}"
+                                    CommandParameter="AutoFlip"
+                                    Foreground="{DynamicResource AccentBrush}"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    Padding="6,3" FontSize="11.5"
+                                    ToolTip="Translate Arabic ↔ English &amp; flip RTL/LTR (Idrak)"/>
+                            <Button Content="Title"
+                                    Command="{Binding AutoTitlePrimaryCardCommand}"
+                                    Foreground="{DynamicResource AccentBrush}"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    Padding="6,3" FontSize="11.5"
+                                    ToolTip="Condense card into crisp 4-6 word title (Idrak)"/>
+                            <Button Content="Rewrite ▾"
+                                    Click="OnRewriteMenuButtonClick"
+                                    Foreground="{DynamicResource AccentBrush}"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    Padding="6,3" FontSize="11.5"
+                                    ToolTip="Rewrite card format/register (Idrak)">
+                                <Button.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Formal Arabic" Command="{Binding RewritePrimaryAsCommand}" CommandParameter="FormalArabic"/>
+                                        <MenuItem Header="Executive Bullets" Command="{Binding RewritePrimaryAsCommand}" CommandParameter="ExecutiveBullets"/>
+                                        <MenuItem Header="Markdown Table" Command="{Binding RewritePrimaryAsCommand}" CommandParameter="MarkdownTable"/>
+                                        <MenuItem Header="Action Checklist" Command="{Binding RewritePrimaryAsCommand}" CommandParameter="ActionChecklist"/>
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                            </Button>
                             <Button Content="AI Bullets"
                                     Command="{Binding SuggestBulletsForPrimaryCommand}"
                                     Foreground="{DynamicResource AccentBrush}"
@@ -1285,8 +1486,15 @@
                                     Foreground="{DynamicResource AccentBrush}"
                                     Style="{StaticResource ToolbarButtonStyle}"
                                     Padding="6,3" FontSize="11.5"
-                                    ToolTip="Fill-in-the-Middle autocomplete (Idrak)"/>
+                                    ToolTip="Neighbor-aware Fill-in-the-Middle (Ctrl+Space)"/>
                         </StackPanel>
+
+                        <Button Content="Auto-Tag"
+                                Command="{Binding AutoClassifySelectedCommand}"
+                                Foreground="{DynamicResource AccentBrush}"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Padding="6,3" FontSize="11.5"
+                                ToolTip="Auto-classify selected cards into Task/Decision/Risk/Idea &amp; apply colors"/>
 
                         <Button Content="Delete"
                                 Command="{Binding DeleteSelectedCommand}"
@@ -1438,6 +1646,47 @@
                         <controls:ColorPickerButton Label="Pick Top Accent Bar"
                                                     SelectedColorHex="{Binding PrimarySelectedItem.AccentColor}"
                                                     ApplyCommand="{Binding SetAccentColorCommand}"/>
+
+                        <!-- L1.06: Selection Token-Budget & Context Fit Pill -->
+                        <Border Visibility="{Binding HasSelectionTokens, Converter={StaticResource BoolToVisibility}}"
+                                Margin="6,0,0,0"
+                                Padding="6,2"
+                                CornerRadius="6"
+                                BorderThickness="1"
+                                ToolTip="{Binding SelectionTokenTooltip}">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}"/>
+                                    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsSelectionNearTokenLimit}" Value="True">
+                                            <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsSelectionOverTokenBudget}" Value="True">
+                                            <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="{Binding SelectionTokenBadgeText}"
+                                       FontSize="10.5"
+                                       FontFamily="Consolas"
+                                       FontWeight="SemiBold">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsSelectionNearTokenLimit}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsSelectionOverTokenBudget}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Border>
                     </StackPanel>
                 </StackPanel>
             </Border>

@@ -82,6 +82,16 @@ public static class DependencyInjection
         services.AddSingleton<IScratchpadToCodePipeline>(sp => sp.GetRequiredService<NoOpAiServices>());
         services.AddSingleton<IMcpToolHubPort>(sp => sp.GetRequiredService<NoOpAiServices>());
         services.AddSingleton<IIdrakModelCatalogPort>(sp => sp.GetRequiredService<NoOpAiServices>());
+        services.AddSingleton<ICardLanguagePort>(sp => sp.GetRequiredService<NoOpAiServices>());
+        services.AddSingleton<ICardClassifierPort>(sp => sp.GetRequiredService<NoOpAiServices>());
+        services.AddSingleton<IVaultImageCompactorPort>(sp => sp.GetRequiredService<NoOpAiServices>());
+        services.AddSingleton<IImageEnhancementPort>(sp => sp.GetRequiredService<NoOpAiServices>());
+        services.AddSingleton<IAudioProcessingPort>(sp => sp.GetRequiredService<NoOpAiServices>());
+        services.AddSingleton<IModelLeaseManagerPort>(sp => sp.GetRequiredService<NoOpAiServices>());
+        services.AddSingleton<ITokenCounterPort, HeuristicTokenCounterService>();
+        services.AddSingleton<ICodeSyntaxVerifierPort, BasicCodeSyntaxVerifier>();
+        services.AddSingleton<IComputeDeviceCatalogPort, CpuOnlyDeviceCatalog>();
+        services.AddSingleton<IHardwareTelemetryPort, ProcessHardwareTelemetryService>();
 
         return services;
     }

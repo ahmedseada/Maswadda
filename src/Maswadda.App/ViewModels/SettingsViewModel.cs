@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Windows.Input;
 using Maswadda.Application.Models;
@@ -21,6 +22,8 @@ public sealed class SettingsViewModel : DrawerViewModelBase
     private readonly IUiDeliveryBus _deliveryBus;
     private readonly INotificationCenter _notifications;
     private readonly ILogger<SettingsViewModel> _logger;
+    private readonly IComputeDeviceCatalogPort? _deviceCatalog;
+    private readonly IModelLeaseManagerPort? _leaseManager;
 
     private AppTheme _selectedTheme;
     private bool _defaultRtlText;
@@ -43,8 +46,19 @@ public sealed class SettingsViewModel : DrawerViewModelBase
     private bool _enableSmartSummariesAndRewrite;
     private bool _enableSemanticAutoConnect;
     private bool _enableLocalRagSearch;
+    private bool _enableSpeculativeDecoding;
+    private string? _speculativeDraftModelName;
+    private bool _autoCompactLargeVaultImages;
+    private bool _keepTinyModelsWarm;
+    private int _heavyModelIdleMinutes;
     private IdrakComputeDevice _preferredIdrakDevice;
+    private IdrakComputeDevice _textModelDevice;
+    private IdrakComputeDevice _visionModelDevice;
+    private IdrakComputeDevice _speechModelDevice;
+    private IdrakComputeDevice _embeddingModelDevice;
     private string? _idrakModelsDirectory;
+    private string _detectedDevicesSummary = "CPU";
+    private string _loadedModelsSummary = "No models currently loaded";
 
     public SettingsViewModel(
         ISettingsService settingsService,
@@ -52,7 +66,9 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         IShellLauncherPort shellLauncher,
         IUiDeliveryBus deliveryBus,
         INotificationCenter notifications,
-        ILogger<SettingsViewModel> logger)
+        ILogger<SettingsViewModel> logger,
+        IComputeDeviceCatalogPort? deviceCatalog = null,
+        IModelLeaseManagerPort? leaseManager = null)
     {
         _settingsService = settingsService;
         _aiCapabilities = aiCapabilities;
@@ -60,6 +76,8 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         _deliveryBus = deliveryBus;
         _notifications = notifications;
         _logger = logger;
+        _deviceCatalog = deviceCatalog;
+        _leaseManager = leaseManager;
 
         OpenSettingsCommand = new RelayCommand(Open, onError: ex => _notifications.ReportCrash("Open Settings", ex));
         CloseSettingsCommand = new RelayCommand(Close, onError: ex => _notifications.ReportCrash("Close Settings", ex));
@@ -68,8 +86,11 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         OpenDataFolderCommand = new RelayCommand(() => OpenDirectory(DataDirectory, "Data"), onError: ex => _notifications.ReportCrash("Open Data Folder", ex));
         OpenLogsFolderCommand = new RelayCommand(() => OpenDirectory(LogsDirectory, "Logs"), onError: ex => _notifications.ReportCrash("Open Logs Folder", ex));
         BrowseModelsDirectoryCommand = new RelayCommand(BrowseModelsDirectory, onError: ex => _notifications.ReportCrash("Browse Models Directory", ex));
+        RefreshHardwareInfoCommand = new RelayCommand(RefreshHardwareInfo, onError: ex => _notifications.ReportCrash("Inspect Hardware", ex));
+        UnloadIdleModelsCommand = new AsyncRelayCommand(UnloadIdleModelsAsync, onError: ex => _notifications.ReportCrash("Unload Idle Models", ex));
 
         LoadFromModel(_settingsService.Current);
+        RefreshHardwareInfo();
     }
 
     public IReadOnlyList<AppTheme> AvailableThemes { get; } = Enum.GetValues<AppTheme>();
@@ -87,6 +108,8 @@ public sealed class SettingsViewModel : DrawerViewModelBase
     public ICommand OpenDataFolderCommand { get; }
     public ICommand OpenLogsFolderCommand { get; }
     public ICommand BrowseModelsDirectoryCommand { get; }
+    public ICommand RefreshHardwareInfoCommand { get; }
+    public ICommand UnloadIdleModelsCommand { get; }
 
     public string DataDirectory => MaswaddaStorageOptions.Default.DataDirectory;
     public string VaultDirectory => MaswaddaStorageOptions.Default.VaultDirectory;
@@ -249,6 +272,72 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         set => SetProperty(ref _preferredIdrakDevice, value);
     }
 
+    public IdrakComputeDevice TextModelDevice
+    {
+        get => _textModelDevice;
+        set => SetProperty(ref _textModelDevice, value);
+    }
+
+    public IdrakComputeDevice VisionModelDevice
+    {
+        get => _visionModelDevice;
+        set => SetProperty(ref _visionModelDevice, value);
+    }
+
+    public IdrakComputeDevice SpeechModelDevice
+    {
+        get => _speechModelDevice;
+        set => SetProperty(ref _speechModelDevice, value);
+    }
+
+    public IdrakComputeDevice EmbeddingModelDevice
+    {
+        get => _embeddingModelDevice;
+        set => SetProperty(ref _embeddingModelDevice, value);
+    }
+
+    public bool EnableSpeculativeDecoding
+    {
+        get => _enableSpeculativeDecoding;
+        set => SetProperty(ref _enableSpeculativeDecoding, value);
+    }
+
+    public string? SpeculativeDraftModelName
+    {
+        get => _speculativeDraftModelName;
+        set => SetProperty(ref _speculativeDraftModelName, value);
+    }
+
+    public bool AutoCompactLargeVaultImages
+    {
+        get => _autoCompactLargeVaultImages;
+        set => SetProperty(ref _autoCompactLargeVaultImages, value);
+    }
+
+    public bool KeepTinyModelsWarm
+    {
+        get => _keepTinyModelsWarm;
+        set => SetProperty(ref _keepTinyModelsWarm, value);
+    }
+
+    public int HeavyModelIdleMinutes
+    {
+        get => _heavyModelIdleMinutes;
+        set => SetProperty(ref _heavyModelIdleMinutes, Math.Clamp(value, -1, 240));
+    }
+
+    public string DetectedDevicesSummary
+    {
+        get => _detectedDevicesSummary;
+        private set => SetProperty(ref _detectedDevicesSummary, value);
+    }
+
+    public string LoadedModelsSummary
+    {
+        get => _loadedModelsSummary;
+        private set => SetProperty(ref _loadedModelsSummary, value);
+    }
+
     public string? IdrakModelsDirectory
     {
         get => _idrakModelsDirectory;
@@ -261,7 +350,11 @@ public sealed class SettingsViewModel : DrawerViewModelBase
             ? $"{_aiCapabilities.ProviderName} Runtime Ready"
             : "Enabled • Idrak Runtime Planned (Phase 2)";
 
-    protected override void OnOpened() => LoadFromModel(_settingsService.Current);
+    protected override void OnOpened()
+    {
+        LoadFromModel(_settingsService.Current);
+        RefreshHardwareInfo();
+    }
 
     public void LoadFromModel(AppSettings settings)
     {
@@ -292,7 +385,16 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         EnableSmartSummariesAndRewrite = settings.EnableSmartSummariesAndRewrite;
         EnableSemanticAutoConnect = settings.EnableSemanticAutoConnect;
         EnableLocalRagSearch = settings.EnableLocalRagSearch;
+        EnableSpeculativeDecoding = settings.EnableSpeculativeDecoding;
+        SpeculativeDraftModelName = settings.SpeculativeDraftModelName;
+        AutoCompactLargeVaultImages = settings.AutoCompactLargeVaultImages;
+        KeepTinyModelsWarm = settings.KeepTinyModelsWarm;
+        HeavyModelIdleMinutes = settings.HeavyModelIdleMinutes;
         PreferredIdrakDevice = settings.PreferredIdrakDevice;
+        TextModelDevice = settings.TextModelDevice;
+        VisionModelDevice = settings.VisionModelDevice;
+        SpeechModelDevice = settings.SpeechModelDevice;
+        EmbeddingModelDevice = settings.EmbeddingModelDevice;
         IdrakModelsDirectory = settings.IdrakModelsDirectory;
         OnPropertyChanged(nameof(AiStatusSummary));
     }
@@ -321,7 +423,16 @@ public sealed class SettingsViewModel : DrawerViewModelBase
             EnableSmartSummariesAndRewrite = EnableSmartSummariesAndRewrite,
             EnableSemanticAutoConnect = EnableSemanticAutoConnect,
             EnableLocalRagSearch = EnableLocalRagSearch,
+            EnableSpeculativeDecoding = EnableSpeculativeDecoding,
+            SpeculativeDraftModelName = string.IsNullOrWhiteSpace(SpeculativeDraftModelName) ? null : SpeculativeDraftModelName.Trim(),
+            AutoCompactLargeVaultImages = AutoCompactLargeVaultImages,
+            KeepTinyModelsWarm = KeepTinyModelsWarm,
+            HeavyModelIdleMinutes = HeavyModelIdleMinutes,
             PreferredIdrakDevice = PreferredIdrakDevice,
+            TextModelDevice = TextModelDevice,
+            VisionModelDevice = VisionModelDevice,
+            SpeechModelDevice = SpeechModelDevice,
+            EmbeddingModelDevice = EmbeddingModelDevice,
             IdrakModelsDirectory = string.IsNullOrWhiteSpace(IdrakModelsDirectory) ? null : IdrakModelsDirectory.Trim()
         };
 
@@ -382,5 +493,48 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         {
             IdrakModelsDirectory = dialog.FolderName;
         }
+    }
+
+    public void RefreshHardwareInfo()
+    {
+        if (_deviceCatalog is not null)
+        {
+            IReadOnlyList<DetectedComputeDevice> devices = _deviceCatalog.GetDetectedDevices();
+            List<string> available = devices
+                .Where(d => d.IsAvailable)
+                .Select(d => d.MemoryBytes is > 0
+                    ? string.Create(CultureInfo.InvariantCulture, $"{d.Backend}: {d.Name} ({d.MemoryBytes.Value / (1024.0 * 1024.0 * 1024.0):0.0} GB)")
+                    : $"{d.Backend}: {d.Name}")
+                .ToList();
+            DetectedDevicesSummary = available.Count > 0 ? string.Join(" | ", available) : "CPU fallback";
+        }
+        else
+        {
+            DetectedDevicesSummary = $"CPU ({Environment.ProcessorCount} logical cores)";
+        }
+
+        if (_leaseManager is not null)
+        {
+            IReadOnlyList<LoadedModelLeaseInfo> leases = _leaseManager.GetLoadedModels();
+            LoadedModelsSummary = leases.Count == 0
+                ? "0 models currently cached in RAM/VRAM"
+                : $"{leases.Count} cached: " + string.Join(", ", leases.Select(l => l.IsPinnedWarm ? $"{l.Name} [Warm]" : l.Name));
+        }
+    }
+
+    private async Task UnloadIdleModelsAsync()
+    {
+        if (_leaseManager is null)
+        {
+            return;
+        }
+
+        int unloaded = await _leaseManager.UnloadIdleModelsAsync();
+        RefreshHardwareInfo();
+        _notifications.Publish(
+            "Model Cache",
+            unloaded > 0 ? $"Unloaded {unloaded} idle heavy model(s)." : "No idle non-pinned models to unload.",
+            ToastSeverity.Info,
+            NotificationCategory.System);
     }
 }

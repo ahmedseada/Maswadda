@@ -274,15 +274,42 @@
                                               Margin="0,0,0,6"/>
                                     <CheckBox Content="Local RAG Search"
                                               IsChecked="{Binding EnableLocalRagSearch}"
-                                              Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                              Foreground="{DynamicResource TextSecondaryBrush}"
+                                              Margin="0,0,0,6"/>
+                                    <CheckBox Content="Turbo Scratch (Speculative Decoding)"
+                                              IsChecked="{Binding EnableSpeculativeDecoding}"
+                                              Foreground="{DynamicResource TextSecondaryBrush}"
+                                              ToolTip="Use a smaller draft model to accelerate text/code generation"/>
                                 </StackPanel>
 
                                 <Grid Margin="0,0,0,8" IsEnabled="{Binding EnableAiFeatures}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="170"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Speculative Draft Model (optional)"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               VerticalAlignment="Center"/>
+                                    <TextBox Grid.Column="1"
+                                             Text="{Binding SpeculativeDraftModelName, UpdateSourceTrigger=PropertyChanged}"
+                                             Style="{StaticResource ModernSearchBoxStyle}"
+                                             Padding="8,4"
+                                             ToolTip="Leave blank to auto-pick a compatible tiny model"/>
+                                </Grid>
+
+                                <!-- L1.13: Compute Backend Picker per Workload -->
+                                <TextBlock Text="COMPUTE BACKENDS PER WORKLOAD"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           FontSize="10.5"
+                                           FontWeight="Bold"
+                                           Margin="0,4,0,6"/>
+
+                                <Grid Margin="0,0,0,6" IsEnabled="{Binding EnableAiFeatures}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="140"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="Preferred Idrak Compute Device"
+                                    <TextBlock Text="Default Compute Device"
                                                Foreground="{DynamicResource TextSecondaryBrush}"
                                                VerticalAlignment="Center"/>
                                     <ComboBox Grid.Column="1"
@@ -290,6 +317,119 @@
                                               SelectedItem="{Binding PreferredIdrakDevice}"
                                               Padding="8,4"/>
                                 </Grid>
+
+                                <Grid Margin="0,0,0,6" IsEnabled="{Binding EnableAiFeatures}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="140"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Text / Chat / FIM Backend"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Column="1"
+                                              ItemsSource="{Binding ComputeDevices}"
+                                              SelectedItem="{Binding TextModelDevice}"
+                                              Padding="8,4"/>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,6" IsEnabled="{Binding EnableAiFeatures}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="140"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Vision / VLM OCR Backend"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Column="1"
+                                              ItemsSource="{Binding ComputeDevices}"
+                                              SelectedItem="{Binding VisionModelDevice}"
+                                              Padding="8,4"/>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,6" IsEnabled="{Binding EnableAiFeatures}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="140"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Speech / Whisper Backend"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Column="1"
+                                              ItemsSource="{Binding ComputeDevices}"
+                                              SelectedItem="{Binding SpeechModelDevice}"
+                                              Padding="8,4"/>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,8" IsEnabled="{Binding EnableAiFeatures}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="140"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Embeddings Backend"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Column="1"
+                                              ItemsSource="{Binding ComputeDevices}"
+                                              SelectedItem="{Binding EmbeddingModelDevice}"
+                                              Padding="8,4"/>
+                                </Grid>
+
+                                <DockPanel Margin="0,0,0,10" LastChildFill="True">
+                                    <Button DockPanel.Dock="Right"
+                                            Content="Probe GPUs"
+                                            Command="{Binding RefreshHardwareInfoCommand}"
+                                            Style="{StaticResource ToolbarButtonStyle}"
+                                            Padding="8,3"
+                                            FontSize="11"
+                                            Margin="6,0,0,0"/>
+                                    <TextBlock Text="{Binding DetectedDevicesSummary}"
+                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               FontSize="11"
+                                               TextWrapping="Wrap"
+                                               VerticalAlignment="Center"/>
+                                </DockPanel>
+
+                                <!-- L1.15: Smart Model Lease & Idle Keep-Alive -->
+                                <TextBlock Text="MODEL LEASE &amp; KEEP-ALIVE"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           FontSize="10.5"
+                                           FontWeight="Bold"
+                                           Margin="0,2,0,6"/>
+
+                                <CheckBox Content="Keep Tiny FIM / Embedding Models Warm"
+                                          IsChecked="{Binding KeepTinyModelsWarm}"
+                                          Foreground="{DynamicResource TextSecondaryBrush}"
+                                          IsEnabled="{Binding EnableAiFeatures}"
+                                          Margin="0,0,0,6"/>
+
+                                <Grid Margin="0,0,0,8" IsEnabled="{Binding EnableAiFeatures}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="100"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Heavy Model Idle Timeout (min, -1=keep)"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               VerticalAlignment="Center"/>
+                                    <TextBox Grid.Column="1"
+                                             Text="{Binding HeavyModelIdleMinutes, UpdateSourceTrigger=PropertyChanged}"
+                                             Style="{StaticResource ModernSearchBoxStyle}"
+                                             Padding="8,4"/>
+                                </Grid>
+
+                                <DockPanel Margin="0,0,0,10" LastChildFill="True">
+                                    <Button DockPanel.Dock="Right"
+                                            Content="Unload Idle"
+                                            Command="{Binding UnloadIdleModelsCommand}"
+                                            Style="{StaticResource ToolbarButtonStyle}"
+                                            Padding="8,3"
+                                            FontSize="11"
+                                            Margin="6,0,0,0"/>
+                                    <TextBlock Text="{Binding LoadedModelsSummary}"
+                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               FontSize="11"
+                                               TextWrapping="Wrap"
+                                               VerticalAlignment="Center"/>
+                                </DockPanel>
 
                                 <StackPanel IsEnabled="{Binding EnableAiFeatures}">
                                     <TextBlock Text="Idrak Models Directory"

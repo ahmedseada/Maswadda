@@ -61,14 +61,23 @@ public sealed record AppSettings
     public bool AutoPlayMediaInPreview { get; init; } = false;
     public int MaxVoiceNoteMinutes { get; init; } = 15;
 
-    // AI & Idrak (Phase 2 Controls)
+    // AI & Idrak (Phase 2 & Level 1 Controls)
     public bool EnableAiFeatures { get; init; } = false;
     public bool EnableVoiceTranscription { get; init; } = true;
     public bool EnableImageAndPdfOcr { get; init; } = true;
     public bool EnableSmartSummariesAndRewrite { get; init; } = true;
     public bool EnableSemanticAutoConnect { get; init; } = true;
     public bool EnableLocalRagSearch { get; init; } = true;
+    public bool EnableSpeculativeDecoding { get; init; } = false;
+    public string? SpeculativeDraftModelName { get; init; }
+    public bool AutoCompactLargeVaultImages { get; init; } = false;
+    public bool KeepTinyModelsWarm { get; init; } = true;
+    public int HeavyModelIdleMinutes { get; init; } = 5;
     public IdrakComputeDevice PreferredIdrakDevice { get; init; } = IdrakComputeDevice.Auto;
+    public IdrakComputeDevice TextModelDevice { get; init; } = IdrakComputeDevice.Auto;
+    public IdrakComputeDevice VisionModelDevice { get; init; } = IdrakComputeDevice.Auto;
+    public IdrakComputeDevice SpeechModelDevice { get; init; } = IdrakComputeDevice.Auto;
+    public IdrakComputeDevice EmbeddingModelDevice { get; init; } = IdrakComputeDevice.Auto;
     public string? IdrakModelsDirectory { get; init; }
 
     public static AppSettings Default { get; } = new();

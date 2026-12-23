@@ -22,6 +22,7 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
     private readonly IUiDeliveryBus _deliveryBus;
     private readonly INotificationCenter _notifications;
     private readonly ILogger<QuickPreviewViewModel> _logger;
+    private readonly IImageEnhancementPort? _imageEnhancement;
 
     private bool _isOpen;
     private bool _isExpandedFullSize;
@@ -35,6 +36,8 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
     private string? _webViewFallbackMessage;
     private ImageSource? _previewImage;
     private double _imageZoom = 1.0;
+    private ImageEnhancementPreset _activeEnhancement = ImageEnhancementPreset.Reset;
+    private bool _isEnhancingImage;
     private bool _isMediaPlaying;
     private double _mediaPositionSeconds;
     private double _mediaDurationSeconds;
@@ -48,7 +51,8 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
         ISettingsService settings,
         IUiDeliveryBus deliveryBus,
         INotificationCenter notifications,
-        ILogger<QuickPreviewViewModel> logger)
+        ILogger<QuickPreviewViewModel> logger,
+        IImageEnhancementPort? imageEnhancement = null)
     {
         _resolver = resolver;
         _shellLauncher = shellLauncher;
@@ -56,6 +60,7 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
         _deliveryBus = deliveryBus;
         _notifications = notifications;
         _logger = logger;
+        _imageEnhancement = imageEnhancement;
 
         CloseCommand = new RelayCommand(Close, onError: ex => _notifications.ReportCrash("Close Preview", ex));
         ToggleExpandCommand = new RelayCommand(() => IsExpandedFullSize = !IsExpandedFullSize, onError: ex => _notifications.ReportCrash("Toggle Full Preview", ex));
@@ -64,6 +69,7 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
         ZoomImageInCommand = new RelayCommand(() => ImageZoom = Math.Min(4.0, Math.Round(ImageZoom + 0.25, 2)), () => IsImagePreview, ex => _notifications.ReportCrash("Image Zoom", ex));
         ZoomImageOutCommand = new RelayCommand(() => ImageZoom = Math.Max(0.25, Math.Round(ImageZoom - 0.25, 2)), () => IsImagePreview, ex => _notifications.ReportCrash("Image Zoom", ex));
         ResetImageZoomCommand = new RelayCommand(() => ImageZoom = 1.0, () => IsImagePreview, ex => _notifications.ReportCrash("Image Zoom", ex));
+        EnhanceImageCommand = new AsyncRelayCommand<string>(ApplyImageEnhancementAsync, _ => IsImagePreview && HasFileOnDisk && !IsEnhancingImage, ex => _notifications.ReportCrash("Image Enhancement", ex));
     }
 
     public event EventHandler? PreviewTargetChanged;
@@ -75,6 +81,7 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
     public ICommand ZoomImageInCommand { get; }
     public ICommand ZoomImageOutCommand { get; }
     public ICommand ResetImageZoomCommand { get; }
+    public ICommand EnhanceImageCommand { get; }
 
     public bool IsOpen
     {
@@ -105,7 +112,13 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
     public CanvasItemViewModel? CurrentItem
     {
         get => _currentItem;
-        private set => SetProperty(ref _currentItem, value);
+        private set
+        {
+            if (SetProperty(ref _currentItem, value))
+            {
+                NotifyPreviewKindFlags();
+            }
+        }
     }
 
     public PreviewKind Kind
@@ -115,20 +128,31 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
         {
             if (SetProperty(ref _kind, value))
             {
-                OnPropertyChanged(nameof(IsTextPreview));
-                OnPropertyChanged(nameof(IsImagePreview));
-                OnPropertyChanged(nameof(IsAudioPreview));
-                OnPropertyChanged(nameof(IsVideoPreview));
-                OnPropertyChanged(nameof(IsMediaPreview));
-                OnPropertyChanged(nameof(IsPdfPreview));
-                OnPropertyChanged(nameof(IsWebPreview));
-                OnPropertyChanged(nameof(IsWebViewHostVisible));
-                OnPropertyChanged(nameof(IsFallbackPreview));
+                NotifyPreviewKindFlags();
                 ((RelayCommand)ZoomImageInCommand).NotifyCanExecuteChanged();
                 ((RelayCommand)ZoomImageOutCommand).NotifyCanExecuteChanged();
                 ((RelayCommand)ResetImageZoomCommand).NotifyCanExecuteChanged();
+                ((AsyncRelayCommand<string>)EnhanceImageCommand).NotifyCanExecuteChanged();
             }
         }
+    }
+
+    private void NotifyPreviewKindFlags()
+    {
+        OnPropertyChanged(nameof(IsTextPreview));
+        OnPropertyChanged(nameof(IsCodePreview));
+        OnPropertyChanged(nameof(IsBulletPreview));
+        OnPropertyChanged(nameof(IsTaskListPreview));
+        OnPropertyChanged(nameof(IsTreePreview));
+        OnPropertyChanged(nameof(IsPlainTextPreview));
+        OnPropertyChanged(nameof(IsImagePreview));
+        OnPropertyChanged(nameof(IsAudioPreview));
+        OnPropertyChanged(nameof(IsVideoPreview));
+        OnPropertyChanged(nameof(IsMediaPreview));
+        OnPropertyChanged(nameof(IsPdfPreview));
+        OnPropertyChanged(nameof(IsWebPreview));
+        OnPropertyChanged(nameof(IsWebViewHostVisible));
+        OnPropertyChanged(nameof(IsFallbackPreview));
     }
 
     public string Title
@@ -194,6 +218,34 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
         set => SetProperty(ref _imageZoom, Math.Clamp(value, 0.25, 4.0));
     }
 
+    public ImageEnhancementPreset ActiveEnhancement
+    {
+        get => _activeEnhancement;
+        private set
+        {
+            if (SetProperty(ref _activeEnhancement, value))
+            {
+                OnPropertyChanged(nameof(EnhancementStatusLabel));
+            }
+        }
+    }
+
+    public bool IsEnhancingImage
+    {
+        get => _isEnhancingImage;
+        private set
+        {
+            if (SetProperty(ref _isEnhancingImage, value))
+            {
+                ((AsyncRelayCommand<string>)EnhanceImageCommand).NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    public string EnhancementStatusLabel => ActiveEnhancement == ImageEnhancementPreset.Reset
+        ? "Original"
+        : $"Filter: {ActiveEnhancement}";
+
     public bool IsMediaPlaying
     {
         get => _isMediaPlaying;
@@ -234,6 +286,11 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
         $"{FormatSeconds(MediaPositionSeconds)} / {FormatSeconds(MediaDurationSeconds)}";
 
     public bool IsTextPreview => Kind == PreviewKind.Text;
+    public bool IsCodePreview => Kind == PreviewKind.Text && CurrentItem?.IsCodeCard == true;
+    public bool IsBulletPreview => Kind == PreviewKind.Text && CurrentItem?.IsBulletListCard == true;
+    public bool IsTaskListPreview => Kind == PreviewKind.Text && CurrentItem?.IsTaskListCard == true;
+    public bool IsTreePreview => Kind == PreviewKind.Text && CurrentItem?.IsTreeViewCard == true;
+    public bool IsPlainTextPreview => Kind == PreviewKind.Text && !IsCodePreview && !IsBulletPreview && !IsTaskListPreview && !IsTreePreview;
     public bool IsImagePreview => Kind == PreviewKind.Image;
     public bool IsAudioPreview => Kind == PreviewKind.Audio;
     public bool IsVideoPreview => Kind == PreviewKind.Video;
@@ -291,6 +348,7 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
             WebViewFallbackMessage = null;
             PreviewImage = null;
             ImageZoom = 1.0;
+            ActiveEnhancement = ImageEnhancementPreset.Reset;
             IsMediaPlaying = false;
             MediaPositionSeconds = 0;
             MediaDurationSeconds = 0;
@@ -466,6 +524,71 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
                 // Ignored cleanly.
             }
         }, ct);
+    }
+
+    private async Task ApplyImageEnhancementAsync(string? presetName)
+    {
+        if (!IsImagePreview || string.IsNullOrWhiteSpace(ResolvedPath) || !File.Exists(ResolvedPath))
+        {
+            return;
+        }
+
+        if (!Enum.TryParse(presetName, ignoreCase: true, out ImageEnhancementPreset preset))
+        {
+            preset = ImageEnhancementPreset.Reset;
+        }
+
+        if (preset == ImageEnhancementPreset.Reset || _imageEnhancement is null)
+        {
+            ActiveEnhancement = ImageEnhancementPreset.Reset;
+            LoadFullImageOffUiThread(ResolvedPath);
+            if (_imageEnhancement is null && preset != ImageEnhancementPreset.Reset)
+            {
+                _notifications.Publish("Enhancement Unavailable", "Image enhancement filter service is not wired.", ToastSeverity.Info);
+            }
+
+            return;
+        }
+
+        string filePath = ResolvedPath;
+        IsEnhancingImage = true;
+        try
+        {
+            AiResult<byte[]> result = await Task.Run(() => _imageEnhancement.ApplyEnhancementAsync(filePath, preset)).ConfigureAwait(false);
+            if (!result.IsSuccess)
+            {
+                await _deliveryBus.RunOnUiAsync(() =>
+                {
+                    _notifications.Publish("Enhancement Failed", result.Message ?? "Could not apply filter.", ToastSeverity.Warning);
+                });
+                return;
+            }
+
+            ImageSource? enhancedImage = await Task.Run(() =>
+            {
+                using var ms = new MemoryStream(result.Value!);
+                var bitmap = new BitmapImage();
+                bitmap.BeginInit();
+                bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                bitmap.StreamSource = ms;
+                bitmap.EndInit();
+                bitmap.Freeze();
+                return (ImageSource)bitmap;
+            }).ConfigureAwait(false);
+
+            await _deliveryBus.RunOnUiAsync(() =>
+            {
+                if (IsOpen && string.Equals(ResolvedPath, filePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    PreviewImage = enhancedImage;
+                    ActiveEnhancement = preset;
+                }
+            });
+        }
+        finally
+        {
+            await _deliveryBus.RunOnUiAsync(() => IsEnhancingImage = false);
+        }
     }
 
     private void CancelPendingImageLoad()

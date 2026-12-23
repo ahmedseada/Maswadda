@@ -512,6 +512,15 @@ public partial class QuickPreviewDrawer : UserControl
         }
     }
 
+    private void OnPreviewTreeExpandClick(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel?.CurrentItem is { } card && sender is FrameworkElement fe && fe.DataContext is TreeNodeRowViewModel node)
+        {
+            card.ToggleTreeNodeExpand(node);
+            e.Handled = true;
+        }
+    }
+
     private void SeekToSliderValue()
     {
         try

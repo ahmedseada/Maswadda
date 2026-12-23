@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
@@ -103,8 +104,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private readonly IOperationTracker _operationTracker;
     private readonly IUiDeliveryBus _deliveryBus;
     private readonly ILogger<MainViewModel> _logger;
+    private readonly IHardwareTelemetryPort? _telemetry;
     private readonly IDisposable _recordingSub;
     private readonly IDisposable _itemUpdatedSub;
+
+    private HardwareTelemetrySnapshot? _telemetrySnapshot;
 
     private BoardListItemViewModel? _selectedBoard;
     private string _searchQuery = string.Empty;
@@ -138,7 +142,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         AiWorkbenchViewModel aiWorkbench,
         ILogger<MainViewModel> logger,
         DialogViewModel? dialog = null,
-        QuickOpenViewModel? quickOpen = null)
+        QuickOpenViewModel? quickOpen = null,
+        IHardwareTelemetryPort? telemetry = null)
     {
         _workspace = workspace;
         _vault = vault;
@@ -157,6 +162,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Dialog = dialog ?? new DialogViewModel(deliveryBus);
         QuickOpen = quickOpen ?? new QuickOpenViewModel(notifications);
         _logger = logger;
+        _telemetry = telemetry;
 
         CreateBoardCommand = new AsyncRelayCommand(CreateBoardAsync, onError: ex => ReportFault("Create Board", ex));
         CreateFolderCommand = new AsyncRelayCommand(CreateFolderAsync, onError: ex => ReportFault("Create Folder", ex));
@@ -205,6 +211,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _recordingSub = _deliveryBus.Subscribe<RecordingStateMessage>(OnRecordingStateReceived);
         _itemUpdatedSub = _deliveryBus.Subscribe<CanvasItemUpdatedMessage>(OnCanvasItemUpdatedReceived);
         _settingsService.SettingsChanged += OnSettingsChanged;
+        if (_telemetry is not null)
+        {
+            _telemetrySnapshot = _telemetry.GetSnapshot();
+            _telemetry.SnapshotChanged += OnTelemetrySnapshotChanged;
+        }
     }
 
     public event EventHandler<AppTheme>? ThemeChanged;
@@ -234,6 +245,46 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         : _aiCapabilities.IsConfigured
             ? $"{_aiCapabilities.ProviderName} AI"
             : "Idrak AI";
+
+    public string TelemetryBadgeText
+    {
+        get
+        {
+            HardwareTelemetrySnapshot? s = _telemetrySnapshot ?? _telemetry?.GetSnapshot();
+            if (s is null)
+            {
+                return "CPU";
+            }
+
+            string mem = s.TotalMemoryBytes is > 0 && s.UsedMemoryBytes.HasValue
+                ? string.Create(CultureInfo.InvariantCulture, $" • {s.UsedMemoryBytes.Value / (1024.0 * 1024.0 * 1024.0):0.0}/{s.TotalMemoryBytes.Value / (1024.0 * 1024.0 * 1024.0):0.0}GB")
+                : s.UsedMemoryBytes is > 0
+                    ? string.Create(CultureInfo.InvariantCulture, $" • {s.UsedMemoryBytes.Value / (1024.0 * 1024.0):0}MB")
+                    : string.Empty;
+
+            string tok = s.LastTokensPerSecond > 0.05
+                ? string.Create(CultureInfo.InvariantCulture, $" • {s.LastTokensPerSecond:0.0} tok/s")
+                : string.Empty;
+
+            return $"{s.ActiveBackend}{mem}{tok}";
+        }
+    }
+
+    public string TelemetryTooltip
+    {
+        get
+        {
+            HardwareTelemetrySnapshot? s = _telemetrySnapshot ?? _telemetry?.GetSnapshot();
+            if (s is null)
+            {
+                return "Hardware Telemetry";
+            }
+
+            return string.Create(
+                CultureInfo.InvariantCulture,
+                $"Backend: {s.ActiveBackend} ({s.DeviceName})\nCached Models: {s.LoadedModelsCount}\nLast Throughput: {s.LastTokensPerSecond:0.0} tok/s");
+        }
+    }
 
     public ICommand CreateBoardCommand { get; }
     public ICommand CreateFolderCommand { get; }
@@ -1232,6 +1283,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private void OnSettingsChanged(AppSettings updated) =>
         _ = _deliveryBus.RunOnUiAsync(() => ApplySettings(updated));
 
+    private void OnTelemetrySnapshotChanged(HardwareTelemetrySnapshot snapshot) =>
+        _ = _deliveryBus.RunOnUiAsync(() =>
+        {
+            _telemetrySnapshot = snapshot;
+            OnPropertyChanged(nameof(TelemetryBadgeText));
+            OnPropertyChanged(nameof(TelemetryTooltip));
+        });
+
     private void ApplySettings(AppSettings settings)
     {
         SelectedTheme = settings.Theme;
@@ -1342,6 +1401,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _recordingSub.Dispose();
         _itemUpdatedSub.Dispose();
         _settingsService.SettingsChanged -= OnSettingsChanged;
+        if (_telemetry is not null)
+        {
+            _telemetry.SnapshotChanged -= OnTelemetrySnapshotChanged;
+        }
         Board.Dispose();
         Preview.Dispose();
         Notifications.Dispose();

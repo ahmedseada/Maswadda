@@ -20,12 +20,27 @@ public static class DependencyInjection
         services.TryAddSingleton<IdrakModelLocator>();
         services.TryAddSingleton<IdrakModelHost>();
 
+        services.Replace(ServiceDescriptor.Singleton<IComputeDeviceCatalogPort>(sp => sp.GetRequiredService<IdrakDeviceResolver>()));
+        services.Replace(ServiceDescriptor.Singleton<IModelLeaseManagerPort>(sp => sp.GetRequiredService<IdrakModelHost>()));
+        services.Replace(ServiceDescriptor.Singleton<IHardwareTelemetryPort, IdrakHardwareTelemetryService>());
+
         services.Replace(ServiceDescriptor.Singleton<IAiCapabilities, IdrakCapabilitiesService>());
 
         services.TryAddSingleton<IdrakTextAssistant>();
         services.Replace(ServiceDescriptor.Singleton<IAiTextAssistant>(sp => sp.GetRequiredService<IdrakTextAssistant>()));
         services.Replace(ServiceDescriptor.Singleton<IFillInTheMiddlePort>(sp => sp.GetRequiredService<IdrakTextAssistant>()));
         services.Replace(ServiceDescriptor.Singleton<IBulletSuggestionPort>(sp => sp.GetRequiredService<IdrakTextAssistant>()));
+        services.Replace(ServiceDescriptor.Singleton<ICardLanguagePort>(sp => sp.GetRequiredService<IdrakTextAssistant>()));
+
+        services.Replace(ServiceDescriptor.Singleton<ITokenCounterPort, IdrakTokenCounterService>());
+        services.Replace(ServiceDescriptor.Singleton<ICardClassifierPort, IdrakCardClassifierService>());
+
+        services.TryAddSingleton<IdrakImageService>();
+        services.Replace(ServiceDescriptor.Singleton<IVaultImageCompactorPort>(sp => sp.GetRequiredService<IdrakImageService>()));
+        services.Replace(ServiceDescriptor.Singleton<IImageEnhancementPort>(sp => sp.GetRequiredService<IdrakImageService>()));
+
+        services.Replace(ServiceDescriptor.Singleton<IAudioProcessingPort, IdrakAudioProcessingService>());
+        services.Replace(ServiceDescriptor.Singleton<ICodeSyntaxVerifierPort, IdrakCodeSyntaxVerifier>());
 
         services.Replace(ServiceDescriptor.Singleton<IAudioTranscriptionPort, IdrakAudioTranscriptionService>());
         services.Replace(ServiceDescriptor.Singleton<IVisionOcrPort, IdrakVisionOcrService>());

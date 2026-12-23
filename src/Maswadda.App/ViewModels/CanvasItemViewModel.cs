@@ -7,6 +7,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Maswadda.App.Services;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Services;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 using Microsoft.Extensions.Logging;
@@ -83,6 +84,9 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
     private DispatcherTimer? _audioProgressTimer;
     private CancellationTokenSource? _thumbnailCts;
     private CancellationTokenSource? _spectrumCts;
+    private string? _syntaxStatusText;
+    private bool _isSyntaxValid = true;
+    private string? _syntaxSuggestedUsingsText;
     private int _disposed;
 
     public CanvasItemViewModel(
@@ -113,7 +117,7 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
         ToggleDirectionCommand = new RelayCommand(ToggleDirection, onError: ex => _notifications.ReportCrash("Toggle Direction", ex));
         TogglePlayAudioCommand = new RelayCommand(TogglePlayAudio, () => CanPlayAudio, ex => _notifications.ReportCrash("Audio Playback", ex));
 
-        if (model.ItemType is CanvasItemType.Image or CanvasItemType.Video)
+        if (model.ItemType is CanvasItemType.Image or CanvasItemType.Video or CanvasItemType.FolderShortcut or CanvasItemType.AppShortcut)
         {
             StartAsyncThumbnailDecode();
         }
@@ -206,6 +210,11 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
                 if (IsCodeCard || (!IsRtl && ContainsCodeSyntax(value)))
                 {
                     Direction = FlowDirection.LeftToRight;
+                }
+
+                if (IsCodeCard && HasSyntaxDiagnostics)
+                {
+                    ClearSyntaxDiagnostics();
                 }
             }
         }
@@ -690,7 +699,89 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
     public bool CanEmbedToVault => IsExternalLinked && HasFileOnDisk && !IsFolderShortcutCard && !IsAppShortcutCard;
     public bool CanTranscribeWithIdrak => IsAudioCard && HasFileOnDisk;
     public bool CanOcrWithIdrak => IsOcrCapableCard && HasFileOnDisk;
+    public bool CanOptimizeImage => IsImageCard && HasFileOnDisk;
+    public bool CanProcessAudio => IsAudioCard && HasFileOnDisk;
     public string IdrakTooltip => "Run Idrak AI (configure in Settings)";
+
+    public string? SyntaxStatusText
+    {
+        get => _syntaxStatusText;
+        private set
+        {
+            if (SetProperty(ref _syntaxStatusText, value))
+            {
+                OnPropertyChanged(nameof(HasSyntaxDiagnostics));
+            }
+        }
+    }
+
+    public bool HasSyntaxDiagnostics => !string.IsNullOrWhiteSpace(SyntaxStatusText);
+
+    public bool IsSyntaxValid
+    {
+        get => _isSyntaxValid;
+        private set => SetProperty(ref _isSyntaxValid, value);
+    }
+
+    public string? SyntaxSuggestedUsingsText
+    {
+        get => _syntaxSuggestedUsingsText;
+        private set
+        {
+            if (SetProperty(ref _syntaxSuggestedUsingsText, value))
+            {
+                OnPropertyChanged(nameof(HasSyntaxSuggestedUsings));
+            }
+        }
+    }
+
+    public bool HasSyntaxSuggestedUsings => !string.IsNullOrWhiteSpace(SyntaxSuggestedUsingsText);
+
+    public void SetSyntaxDiagnostics(CodeSyntaxCheckResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        IsSyntaxValid = result.IsValid;
+        SyntaxStatusText = result.Summary;
+        SyntaxSuggestedUsingsText = result.SuggestedUsings.Count > 0
+            ? "Suggested: " + string.Join(" ", result.SuggestedUsings)
+            : null;
+    }
+
+    public void ClearSyntaxDiagnostics()
+    {
+        SyntaxStatusText = null;
+        SyntaxSuggestedUsingsText = null;
+        IsSyntaxValid = true;
+    }
+
+    public void ApplyDirectionFromText(string? text)
+    {
+        bool isArabic = ScriptDriftGuard.IsPrimarilyArabic(text);
+        Direction = isArabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+    }
+
+    public void RefreshAudioWaveform()
+    {
+        if (ItemType != CanvasItemType.Audio)
+        {
+            return;
+        }
+
+        StopAudio();
+        StartAsyncSpectrumLoad();
+    }
+
+    public void ReloadThumbnail()
+    {
+        if (ItemType is not (CanvasItemType.Image or CanvasItemType.Video))
+        {
+            return;
+        }
+
+        ThumbnailSource = null;
+        ImageLoadError = null;
+        StartAsyncThumbnailDecode();
+    }
 
     /// <summary>Updates in-memory spatial coordinates immediately during smooth canvas drags.</summary>
     public void UpdatePositionFromDrag(double x, double y, DateTimeOffset now)
@@ -698,6 +789,17 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
         _model.MoveTo(x, y, now);
         X = _model.Bounds.X;
         Y = _model.Bounds.Y;
+    }
+
+    /// <summary>Updates in-memory card position and dimensions together during 8-direction edge/corner resize.</summary>
+    public void UpdateBoundsFromResize(double x, double y, double width, double height, DateTimeOffset now)
+    {
+        _model.MoveTo(x, y, now);
+        _model.Resize(width, height, now);
+        X = _model.Bounds.X;
+        Y = _model.Bounds.Y;
+        Width = _model.Bounds.Width;
+        Height = _model.Bounds.Height;
     }
 
     /// <summary>Updates in-memory card dimensions immediately during corner thumb resize.</summary>
@@ -757,8 +859,15 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsMinimal));
         OnPropertyChanged(nameof(ShowStandardHeader));
         OnPropertyChanged(nameof(IsExternalLinked));
+        OnPropertyChanged(nameof(IsVaultManaged));
+        OnPropertyChanged(nameof(ResolvedFilePath));
         OnPropertyChanged(nameof(CanEmbedToVault));
         OnPropertyChanged(nameof(HasFileOnDisk));
+        OnPropertyChanged(nameof(FormattedSize));
+        OnPropertyChanged(nameof(CanPlayAudio));
+        OnPropertyChanged(nameof(CanOptimizeImage));
+        OnPropertyChanged(nameof(CanProcessAudio));
+        ((RelayCommand)TogglePlayAudioCommand).NotifyCanExecuteChanged();
     }
 
     private void SyncTypographyFromModel(CanvasItem source)
@@ -1192,10 +1301,10 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
 
     private void StartAsyncThumbnailDecode()
     {
-        string? path = ResolvedFilePath;
+        string? path = ResolvedFilePath ?? TextContent;
         if (string.IsNullOrWhiteSpace(path))
         {
-            ImageLoadError = "No image path attached.";
+            ImageLoadError = ItemType == CanvasItemType.Image ? "No image path attached." : null;
             return;
         }
 
@@ -1204,7 +1313,7 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
         _thumbnailCts = new CancellationTokenSource();
         CancellationToken ct = _thumbnailCts.Token;
 
-        IsThumbnailLoading = true;
+        IsThumbnailLoading = ItemType == CanvasItemType.Image;
         ImageLoadError = null;
 
         _ = Task.Run(async () =>
@@ -1214,7 +1323,11 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
 
             try
             {
-                if (!File.Exists(path))
+                if (ItemType is CanvasItemType.FolderShortcut or CanvasItemType.AppShortcut)
+                {
+                    decoded = ShellIconExtractor.TryExtractIcon(path, ItemType == CanvasItemType.FolderShortcut);
+                }
+                else if (!File.Exists(path))
                 {
                     error = ItemType == CanvasItemType.Image ? "Image file not found on disk." : null;
                 }

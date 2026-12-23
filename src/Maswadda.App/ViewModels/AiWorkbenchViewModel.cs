@@ -27,6 +27,7 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
     private readonly IScratchpadToCodePipeline? _scratchpadPipeline;
     private readonly IMcpToolHubPort? _mcpHub;
     private readonly IIdrakModelCatalogPort? _modelCatalog;
+    private readonly IModelLeaseManagerPort? _leaseManager;
 
     private bool _isOpen;
     private CodingIdeaOutputKind _selectedOutputKind = CodingIdeaOutputKind.CopyableCode;
@@ -63,7 +64,8 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
         IBulletSuggestionPort? bulletPort = null,
         IScratchpadToCodePipeline? scratchpadPipeline = null,
         IMcpToolHubPort? mcpHub = null,
-        IIdrakModelCatalogPort? modelCatalog = null)
+        IIdrakModelCatalogPort? modelCatalog = null,
+        IModelLeaseManagerPort? leaseManager = null)
     {
         _settingsService = settingsService;
         _aiCapabilities = aiCapabilities;
@@ -79,6 +81,7 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
         _scratchpadPipeline = scratchpadPipeline;
         _mcpHub = mcpHub;
         _modelCatalog = modelCatalog;
+        _leaseManager = leaseManager;
 
         ToggleDrawerCommand = new RelayCommand(ToggleDrawer, onError: ReportFault);
         CloseDrawerCommand = new RelayCommand(Close, onError: ReportFault);
@@ -106,6 +109,7 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
 
         RefreshLocalModelsCommand = new AsyncRelayCommand(RefreshLocalModelsAsync, onError: ReportFault);
         FetchModelCommand = new AsyncRelayCommand(FetchModelAsync, onError: ReportFault);
+        UnloadIdleModelsCommand = new AsyncRelayCommand(UnloadIdleModelsAsync, onError: ReportFault);
 
         _settingsService.SettingsChanged += OnSettingsChanged;
     }
@@ -133,6 +137,35 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
     public ICommand DropMcpOutputAsCardCommand { get; }
     public ICommand RefreshLocalModelsCommand { get; }
     public ICommand FetchModelCommand { get; }
+    public ICommand UnloadIdleModelsCommand { get; }
+
+    public bool EnableSpeculativeDecoding
+    {
+        get => _settingsService.Current.EnableSpeculativeDecoding;
+        set
+        {
+            if (_settingsService.Current.EnableSpeculativeDecoding != value)
+            {
+                _ = ToggleSpeculativeDecodingAsync(value);
+            }
+        }
+    }
+
+    public string LoadedLeaseSummary
+    {
+        get
+        {
+            if (_leaseManager is null)
+            {
+                return "0 active leases";
+            }
+
+            IReadOnlyList<LoadedModelLeaseInfo> leases = _leaseManager.GetLoadedModels();
+            return leases.Count == 0
+                ? "0 active leases"
+                : $"{leases.Count} cached ({leases.Count(l => l.IsPinnedWarm)} warm)";
+        }
+    }
 
     public bool IsOpen
     {
@@ -650,6 +683,41 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsAiDisabled));
         OnPropertyChanged(nameof(IsAiConfigured));
         OnPropertyChanged(nameof(StatusBannerText));
+        OnPropertyChanged(nameof(EnableSpeculativeDecoding));
+        OnPropertyChanged(nameof(LoadedLeaseSummary));
+    }
+
+    private async Task ToggleSpeculativeDecodingAsync(bool enabled)
+    {
+        try
+        {
+            Maswadda.Application.Models.AppSettings updated = _settingsService.Current with
+            {
+                EnableSpeculativeDecoding = enabled
+            };
+            await _settingsService.SaveAsync(updated);
+            OnPropertyChanged(nameof(EnableSpeculativeDecoding));
+        }
+        catch (Exception ex)
+        {
+            ReportFault(ex);
+        }
+    }
+
+    private async Task UnloadIdleModelsAsync()
+    {
+        if (_leaseManager is null)
+        {
+            return;
+        }
+
+        int unloaded = await _leaseManager.UnloadIdleModelsAsync();
+        OnPropertyChanged(nameof(LoadedLeaseSummary));
+        _notifications.Publish(
+            "Model Lease Cache",
+            unloaded > 0 ? $"Unloaded {unloaded} idle heavy model(s)." : "No idle heavy models to unload.",
+            ToastSeverity.Info,
+            NotificationCategory.Feature);
     }
 
     private void ReportFault(Exception ex)

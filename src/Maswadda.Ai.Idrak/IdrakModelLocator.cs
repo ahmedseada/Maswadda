@@ -13,7 +13,8 @@ public enum IdrakModelRole
     FillInMiddle = 2,
     VisionOcr = 3,
     SpeechWhisper = 4,
-    Embedding = 5
+    Embedding = 5,
+    Seq2Seq = 6
 }
 
 /// <summary>Metadata describing a discovered local model folder or GGUF file.</summary>
@@ -167,6 +168,93 @@ public sealed class IdrakModelLocator
         return all.FirstOrDefault(m => m.Role == IdrakModelRole.Embedding);
     }
 
+    /// <summary>Finds an installed T5 / mT5 encoder-decoder model for translation or condensing (L1.03).</summary>
+    public DiscoveredIdrakModel? FindSeq2SeqModel()
+    {
+        IReadOnlyList<DiscoveredIdrakModel> all = DiscoverInstalledModels();
+        return all.FirstOrDefault(m => m.Role == IdrakModelRole.Seq2Seq);
+    }
+
+    /// <summary>
+    /// Finds a smaller compatible draft model for speculative decoding alongside <paramref name="target"/> (L1.02).
+    /// </summary>
+    public DiscoveredIdrakModel? FindDraftModelFor(DiscoveredIdrakModel target, string? preferredDraftName = null)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        IReadOnlyList<DiscoveredIdrakModel> all = DiscoverInstalledModels();
+        var candidates = all
+            .Where(m => !string.Equals(m.Path, target.Path, StringComparison.OrdinalIgnoreCase)
+                        && m.Role is IdrakModelRole.Chat or IdrakModelRole.Coding or IdrakModelRole.FillInMiddle)
+            .ToList();
+
+        if (candidates.Count == 0)
+        {
+            return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(preferredDraftName))
+        {
+            DiscoveredIdrakModel? explicitMatch = candidates.FirstOrDefault(m =>
+                m.Name.Contains(preferredDraftName.Trim(), StringComparison.OrdinalIgnoreCase)
+                || string.Equals(m.Path, preferredDraftName.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (explicitMatch is not null)
+            {
+                return explicitMatch;
+            }
+        }
+
+        // Prefer tiny 0.5B / 1.5B / 1B models sharing the target's architecture or family name prefix.
+        string familyToken = ExtractFamilyToken(target.Name);
+        return candidates
+            .OrderByDescending(m => !string.IsNullOrEmpty(familyToken) && m.Name.Contains(familyToken, StringComparison.OrdinalIgnoreCase))
+            .ThenByDescending(m => m.Name.Contains("0.5b", StringComparison.OrdinalIgnoreCase)
+                                    || m.Name.Contains("1.5b", StringComparison.OrdinalIgnoreCase)
+                                    || m.Name.Contains("1b", StringComparison.OrdinalIgnoreCase)
+                                    || m.Name.Contains("mini", StringComparison.OrdinalIgnoreCase)
+                                    || m.Name.Contains("tiny", StringComparison.OrdinalIgnoreCase))
+            .FirstOrDefault();
+    }
+
+    /// <summary>Reads <c>max_position_embeddings</c> from config.json when available, defaulting to 4096.</summary>
+    public static int ReadMaxPositions(DiscoveredIdrakModel model, int fallback = 4096)
+    {
+        if (model.IsGguf || string.IsNullOrWhiteSpace(model.Path) || !Directory.Exists(model.Path))
+        {
+            return fallback;
+        }
+
+        try
+        {
+            string configPath = Path.Combine(model.Path, "config.json");
+            if (!File.Exists(configPath))
+            {
+                return fallback;
+            }
+
+            if (JsonNode.Parse(File.ReadAllText(configPath)) is JsonObject json)
+            {
+                int? maxPos = (int?)json["max_position_embeddings"] ?? (int?)json["n_positions"];
+                if (maxPos is > 128 and <= 1_048_576)
+                {
+                    return maxPos.Value;
+                }
+            }
+        }
+        catch
+        {
+            // Safe fallback.
+        }
+
+        return fallback;
+    }
+
+    private static string ExtractFamilyToken(string name)
+    {
+        string leaf = name.Contains('/') ? name.Split('/')[^1] : name;
+        int dash = leaf.IndexOfAny(['-', '_']);
+        return dash > 0 ? leaf[..dash] : leaf;
+    }
+
     private void ScanDirectory(
         string root,
         string current,
@@ -307,6 +395,12 @@ public sealed class IdrakModelLocator
 
     private static IdrakModelRole ClassifyModel(string name, string? arch, bool hasVisionConfig)
     {
+        if (string.Equals(arch, "T5ForConditionalGeneration", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(arch, "MT5ForConditionalGeneration", StringComparison.OrdinalIgnoreCase))
+        {
+            return IdrakModelRole.Seq2Seq;
+        }
+
         if (string.Equals(arch, "WhisperForConditionalGeneration", StringComparison.OrdinalIgnoreCase))
         {
             return IdrakModelRole.SpeechWhisper;

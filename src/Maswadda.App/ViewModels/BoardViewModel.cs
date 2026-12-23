@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using Maswadda.Application.Models;
@@ -8,6 +9,7 @@ using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 using Maswadda.Domain.ValueObjects;
 using Microsoft.Extensions.Logging;
+using Microsoft.Win32;
 
 namespace Maswadda.App.ViewModels;
 
@@ -37,13 +39,21 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
     private readonly IVisionOcrPort? _visionOcr;
     private readonly IBulletSuggestionPort? _bulletSuggestion;
     private readonly IFillInTheMiddlePort? _fimPort;
+    private readonly ICardLanguagePort? _cardLanguage;
+    private readonly ITokenCounterPort? _tokenCounter;
+    private readonly ICardClassifierPort? _cardClassifier;
+    private readonly IVaultImageCompactorPort? _imageCompactor;
+    private readonly IAudioProcessingPort? _audioProcessing;
+    private readonly ICodeSyntaxVerifierPort? _codeSyntaxVerifier;
+
+    private TokenBudgetEstimate _selectionTokenBudget = new(0, TokenBudgetEstimator.DefaultContextLimit, false, null);
 
     private Board? _activeBoard;
     private double _panX;
     private double _panY;
     private double _zoom = 1.0;
     private bool _isGridSnapEnabled;
-    private bool _isPanToolActive = true;
+    private bool _isPanToolActive;
     private bool _boardShowCodeLineNumbers = true;
     private string _canvasBackgroundStyle = "Doodle";
     private bool _isConnectMode;
@@ -73,7 +83,13 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         IAudioTranscriptionPort? audioTranscription = null,
         IVisionOcrPort? visionOcr = null,
         IBulletSuggestionPort? bulletSuggestion = null,
-        IFillInTheMiddlePort? fimPort = null)
+        IFillInTheMiddlePort? fimPort = null,
+        ICardLanguagePort? cardLanguage = null,
+        ITokenCounterPort? tokenCounter = null,
+        ICardClassifierPort? cardClassifier = null,
+        IVaultImageCompactorPort? imageCompactor = null,
+        IAudioProcessingPort? audioProcessing = null,
+        ICodeSyntaxVerifierPort? codeSyntaxVerifier = null)
     {
         _workspace = workspace;
         _capture = capture;
@@ -93,6 +109,12 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         _visionOcr = visionOcr;
         _bulletSuggestion = bulletSuggestion;
         _fimPort = fimPort;
+        _cardLanguage = cardLanguage;
+        _tokenCounter = tokenCounter;
+        _cardClassifier = cardClassifier;
+        _imageCompactor = imageCompactor;
+        _audioProcessing = audioProcessing;
+        _codeSyntaxVerifier = codeSyntaxVerifier;
 
         ToggleGridSnapCommand = new AsyncRelayCommand(ToggleGridSnapAsync, onError: ex => ReportFault("Toggle Grid Snap", ex));
         TogglePanToolCommand = new RelayCommand(() => IsPanToolActive = !IsPanToolActive, onError: ex => ReportFault("Toggle Pan Tool", ex));
@@ -142,7 +164,15 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         OcrPrimaryItemCommand = new AsyncRelayCommand(OcrPrimaryItemAsync, () => PrimarySelectedItem?.CanOcrWithIdrak ?? false, ex => ReportFault("Idrak OCR", ex));
         SummarizePrimaryTextCommand = new AsyncRelayCommand(SummarizePrimaryTextAsync, () => PrimarySelectedItem?.IsTextCard ?? false, ex => ReportFault("Idrak Summarize", ex));
         SuggestBulletsForPrimaryCommand = new AsyncRelayCommand(SuggestBulletsForPrimaryAsync, () => PrimarySelectedItem?.IsTextCard ?? false, ex => ReportFault("Idrak Bullet Suggest", ex));
-        FimCompletePrimaryCommand = new AsyncRelayCommand(FimCompletePrimaryAsync, () => PrimarySelectedItem?.IsTextCard ?? false, ex => ReportFault("Idrak FIM Complete", ex));
+        FimCompletePrimaryCommand = new AsyncRelayCommand(FimCompletePrimaryAsync, () => PrimarySelectedItem is not null && (PrimarySelectedItem.IsTextCard || PrimarySelectedItem.IsCodeCard), ex => ReportFault("Idrak FIM Complete", ex));
+        TranslatePrimaryCardCommand = new AsyncRelayCommand<string>(TranslatePrimaryCardAsync, _ => PrimarySelectedItem?.IsTextCard ?? false, ex => ReportFault("Idrak Translate", ex));
+        AutoTitlePrimaryCardCommand = new AsyncRelayCommand(AutoTitlePrimaryCardAsync, () => PrimarySelectedItem is not null && (PrimarySelectedItem.IsTextCard || PrimarySelectedItem.IsCodeCard), ex => ReportFault("Idrak Auto-Title", ex));
+        RewritePrimaryAsCommand = new AsyncRelayCommand<string>(RewritePrimaryAsAsync, _ => PrimarySelectedItem?.IsTextCard ?? false, ex => ReportFault("Idrak Rewrite Preset", ex));
+        AutoClassifySelectedCommand = new AsyncRelayCommand(AutoClassifySelectedAsync, () => HasSelection, ex => ReportFault("Idrak Auto-Classify", ex));
+        CompactPrimaryImageCommand = new AsyncRelayCommand(CompactPrimaryImageAsync, () => PrimarySelectedItem?.CanOptimizeImage ?? false, ex => ReportFault("Optimize Vault Image", ex));
+        CleanPrimaryAudioCommand = new AsyncRelayCommand(CleanPrimaryAudioAsync, () => PrimarySelectedItem?.CanProcessAudio ?? false, ex => ReportFault("Clean Audio", ex));
+        ExportPrimaryAudioAsMp3Command = new AsyncRelayCommand(ExportPrimaryAudioAsMp3Async, () => PrimarySelectedItem?.CanProcessAudio ?? false, ex => ReportFault("Export Audio MP3", ex));
+        VerifyPrimaryCodeSyntaxCommand = new RelayCommand(VerifyPrimaryCodeSyntax, () => PrimarySelectedItem?.IsCodeCard ?? false, ex => ReportFault("Verify C# Syntax", ex));
     }
 
     public event EventHandler? ViewportChanged;
@@ -202,6 +232,14 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
     public ICommand SummarizePrimaryTextCommand { get; }
     public ICommand SuggestBulletsForPrimaryCommand { get; }
     public ICommand FimCompletePrimaryCommand { get; }
+    public ICommand TranslatePrimaryCardCommand { get; }
+    public ICommand AutoTitlePrimaryCardCommand { get; }
+    public ICommand RewritePrimaryAsCommand { get; }
+    public ICommand AutoClassifySelectedCommand { get; }
+    public ICommand CompactPrimaryImageCommand { get; }
+    public ICommand CleanPrimaryAudioCommand { get; }
+    public ICommand ExportPrimaryAudioAsMp3Command { get; }
+    public ICommand VerifyPrimaryCodeSyntaxCommand { get; }
 
     public Board? ActiveBoard
     {
@@ -368,6 +406,41 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
     public bool HasSelection => Items.Any(i => i.IsSelected);
     public bool IsEmptyBoard => Items.Count == 0;
 
+    // L1.06: Live Selection Token-Budget & Context Fit Pill
+    public int SelectionTokenCount => _selectionTokenBudget.TokenCount;
+    public int SelectionTokenLimit => _selectionTokenBudget.ContextLimit;
+    public bool HasSelectionTokens => SelectionTokenCount > 0;
+    public bool IsSelectionNearTokenLimit => _selectionTokenBudget.IsNearLimit;
+    public bool IsSelectionOverTokenBudget => _selectionTokenBudget.IsOverLimit;
+    public string SelectionTokenBadgeText
+    {
+        get
+        {
+            if (SelectionTokenCount <= 0)
+            {
+                return "0 tok";
+            }
+
+            string prefix = _selectionTokenBudget.IsExactTokenizer ? string.Empty : "~";
+            return _selectionTokenBudget.ContextLimit > 0
+                ? $"{prefix}{SelectionTokenCount} / {_selectionTokenBudget.ContextLimit} tok"
+                : $"{prefix}{SelectionTokenCount} tok";
+        }
+    }
+
+    public string SelectionTokenTooltip
+    {
+        get
+        {
+            string source = _selectionTokenBudget.IsExactTokenizer
+                ? $"Exact tokenizer ({_selectionTokenBudget.ModelName ?? "Idrak"})"
+                : "Estimated token budget";
+            return _selectionTokenBudget.IsOverLimit
+                ? $"{source}: selection exceeds context limit ({SelectionTokenCount} > {SelectionTokenLimit}). Consider summarizing or selecting fewer cards."
+                : $"{source}: {SelectionTokenCount} of {SelectionTokenLimit} tokens ({_selectionTokenBudget.UsageRatio:P0}).";
+        }
+    }
+
     public IReadOnlyList<CanvasItemViewModel> GetSelectedItems() =>
         Items.Where(i => i.IsSelected).ToList();
 
@@ -475,6 +548,8 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
 
         OnPropertyChanged(nameof(HasSelection));
         ((AsyncRelayCommand)DeleteSelectedCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)AutoClassifySelectedCommand).NotifyCanExecuteChanged();
+        RefreshSelectionTokenBudget();
     }
 
     public void SelectItemsInMarquee(CanvasRect marqueeWorld, bool additive)
@@ -499,6 +574,8 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         PrimarySelectedItem = Items.LastOrDefault(i => i.IsSelected);
         OnPropertyChanged(nameof(HasSelection));
         ((AsyncRelayCommand)DeleteSelectedCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)AutoClassifySelectedCommand).NotifyCanExecuteChanged();
+        RefreshSelectionTokenBudget();
     }
 
     public void SelectAll()
@@ -512,6 +589,8 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         PrimarySelectedItem = Items.LastOrDefault();
         OnPropertyChanged(nameof(HasSelection));
         ((AsyncRelayCommand)DeleteSelectedCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)AutoClassifySelectedCommand).NotifyCanExecuteChanged();
+        RefreshSelectionTokenBudget();
     }
 
     public void ClearSelection()
@@ -526,6 +605,8 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         PrimarySelectedItem = null;
         OnPropertyChanged(nameof(HasSelection));
         ((AsyncRelayCommand)DeleteSelectedCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)AutoClassifySelectedCommand).NotifyCanExecuteChanged();
+        RefreshSelectionTokenBudget();
     }
 
     public void CancelConnectMode()
@@ -611,6 +692,10 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         {
             await _capture.UpdateItemTextAsync(item.Id, item.TextContent);
             item.Model.UpdateText(item.TextContent, _clock.UtcNow);
+            if (item.IsSelected)
+            {
+                RefreshSelectionTokenBudget();
+            }
         }
         catch (Exception ex)
         {
@@ -1674,28 +1759,41 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         });
     }
 
-    private async Task FimCompletePrimaryAsync()
+    private Task FimCompletePrimaryAsync()
     {
-        if (!EnsureAiEnabled() || PrimarySelectedItem is null)
+        if (PrimarySelectedItem is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        string text = PrimarySelectedItem.TextContent ?? string.Empty;
+        const string marker = "<FIM>";
+        int idx = text.IndexOf(marker, StringComparison.Ordinal);
+        string prefix = idx >= 0 ? text[..idx] : text;
+        string suffix = idx >= 0 ? text[(idx + marker.Length)..] : string.Empty;
+        return CompleteFimAtCursorAsync(PrimarySelectedItem, prefix, suffix);
+    }
+
+    public async Task CompleteFimAtCursorAsync(CanvasItemViewModel item, string prefix, string suffix)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (!EnsureAiEnabled())
         {
             return;
         }
 
-        CanvasItemViewModel item = PrimarySelectedItem;
         if (_fimPort is null)
         {
             ReportAiFailure("FIM Autocomplete", AiResult<string>.NotConfigured());
             return;
         }
 
-        string text = item.TextContent ?? string.Empty;
-        const string marker = "<FIM>";
-        int idx = text.IndexOf(marker, StringComparison.Ordinal);
-        string prefix = idx >= 0 ? text[..idx] : text;
-        string suffix = idx >= 0 ? text[(idx + marker.Length)..] : string.Empty;
+        IReadOnlyList<FimContextSnippet> neighbors = GatherConnectedNeighborSnippets(item);
 
         using IOperationHandle op = _operations.Begin("FIM autocomplete (Idrak)", item.Title);
-        AiResult<string> result = await Task.Run(() => _fimPort.CompleteMiddleAsync(prefix, suffix)).ConfigureAwait(false);
+        AiResult<string> result = await Task.Run(() =>
+            _fimPort.CompleteMiddleAsync(prefix, suffix, item.CodeLanguage, neighbors, useKeepCache: true))
+            .ConfigureAwait(false);
 
         await _deliveryBus.RunOnUiAsync(async () =>
         {
@@ -1704,7 +1802,7 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
                 item.TextContent = $"{prefix}{result.Value}{suffix}";
                 await SaveItemTextAsync(item);
                 op.Complete("FIM completion inserted");
-                _notifications.Publish("FIM Complete", "Inserted code/text completion.", ToastSeverity.Success, NotificationCategory.Feature);
+                _notifications.Publish("FIM Complete", "Inserted neighbor-aware code/text completion.", ToastSeverity.Success, NotificationCategory.Feature);
             }
             else
             {
@@ -1712,6 +1810,420 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
                 ReportAiFailure("FIM Autocomplete", result);
             }
         });
+    }
+
+    private IReadOnlyList<FimContextSnippet> GatherConnectedNeighborSnippets(CanvasItemViewModel center)
+    {
+        var neighborIds = new HashSet<Guid>();
+        foreach (ConnectionViewModel conn in Connections)
+        {
+            if (conn.Source.Id == center.Id)
+            {
+                neighborIds.Add(conn.Target.Id);
+            }
+            else if (conn.Target.Id == center.Id)
+            {
+                neighborIds.Add(conn.Source.Id);
+            }
+        }
+
+        if (neighborIds.Count == 0)
+        {
+            return [];
+        }
+
+        return Items
+            .Where(i => neighborIds.Contains(i.Id) && !string.IsNullOrWhiteSpace(i.TextContent))
+            .Select(i => new FimContextSnippet(i.Title, i.TextContent!, i.CodeLanguage))
+            .ToList();
+    }
+
+    private async Task TranslatePrimaryCardAsync(string? targetArg)
+    {
+        if (!EnsureAiEnabled() || PrimarySelectedItem is null)
+        {
+            return;
+        }
+
+        CanvasItemViewModel item = PrimarySelectedItem;
+        string content = string.IsNullOrWhiteSpace(item.TextContent) ? item.Title : item.TextContent!;
+        if (_cardLanguage is null)
+        {
+            ReportAiFailure("Translate Card", AiResult<string>.NotConfigured());
+            return;
+        }
+
+        TranslationTargetLanguage target = Enum.TryParse(targetArg, ignoreCase: true, out TranslationTargetLanguage parsed)
+            ? parsed
+            : TranslationTargetLanguage.AutoFlip;
+
+        using IOperationHandle op = _operations.Begin("Translating card (Idrak)", item.Title);
+        AiResult<string> result = await Task.Run(() => _cardLanguage.TranslateAsync(content, target)).ConfigureAwait(false);
+
+        await _deliveryBus.RunOnUiAsync(async () =>
+        {
+            if (result.IsSuccess)
+            {
+                string translated = result.Value!.Trim();
+                bool isArabic = ScriptDriftGuard.IsPrimarilyArabic(translated);
+                item.Model.UpdateText(translated, _clock.UtcNow);
+                item.Model.SetTextAlignment(
+                    isArabic ? ItemTextAlignment.Right : ItemTextAlignment.Left,
+                    _clock.UtcNow);
+                item.RefreshFromModel();
+                item.ApplyDirectionFromText(translated);
+                await SaveItemTextAsync(item);
+                await _selectionService.SaveMovedItemsAsync([item.Model]);
+                op.Complete("Translation saved");
+                _notifications.Publish("Translated", $"Updated \"{item.Title}\" ({item.DirectionBadge}).", ToastSeverity.Success, NotificationCategory.Feature);
+            }
+            else
+            {
+                op.Fail(result.Message ?? "Translation failed");
+                ReportAiFailure("Translate Card", result);
+            }
+        });
+    }
+
+    private async Task AutoTitlePrimaryCardAsync()
+    {
+        if (!EnsureAiEnabled() || PrimarySelectedItem is null)
+        {
+            return;
+        }
+
+        CanvasItemViewModel item = PrimarySelectedItem;
+        string sourceText = string.IsNullOrWhiteSpace(item.TextContent) ? item.Title : item.TextContent!;
+        if (_cardLanguage is null)
+        {
+            ReportAiFailure("Auto-Title Card", AiResult<string>.NotConfigured());
+            return;
+        }
+
+        using IOperationHandle op = _operations.Begin("Generating crisp title (Idrak)", item.Title);
+        AiResult<string> result = await Task.Run(() => _cardLanguage.CondenseTitleAsync(sourceText, maxWords: 6)).ConfigureAwait(false);
+
+        await _deliveryBus.RunOnUiAsync(async () =>
+        {
+            if (result.IsSuccess)
+            {
+                item.Title = result.Value!.Trim();
+                await SaveItemTitleAsync(item);
+                op.Complete("Title updated");
+                _notifications.Publish("Title Condensed", $"Renamed card to \"{item.Title}\".", ToastSeverity.Success, NotificationCategory.Feature);
+            }
+            else
+            {
+                op.Fail(result.Message ?? "Auto-title failed");
+                ReportAiFailure("Auto-Title Card", result);
+            }
+        });
+    }
+
+    private async Task RewritePrimaryAsAsync(string? presetName)
+    {
+        if (!EnsureAiEnabled() || PrimarySelectedItem is null)
+        {
+            return;
+        }
+
+        if (!Enum.TryParse(presetName, ignoreCase: true, out CardRewritePreset preset))
+        {
+            preset = CardRewritePreset.ExecutiveBullets;
+        }
+
+        CanvasItemViewModel item = PrimarySelectedItem;
+        string content = string.IsNullOrWhiteSpace(item.TextContent) ? item.Title : item.TextContent!;
+        if (_cardLanguage is null)
+        {
+            ReportAiFailure("Rewrite Card", AiResult<string>.NotConfigured());
+            return;
+        }
+
+        using IOperationHandle op = _operations.Begin($"Rewriting as {preset} (Idrak)", item.Title);
+        AiResult<string> result = await Task.Run(() => _cardLanguage.RewriteWithPresetAsync(content, preset)).ConfigureAwait(false);
+
+        await _deliveryBus.RunOnUiAsync(async () =>
+        {
+            if (result.IsSuccess)
+            {
+                string rewritten = result.Value!.Trim();
+                bool forceArabic = preset == CardRewritePreset.FormalArabic || ScriptDriftGuard.IsPrimarilyArabic(rewritten);
+                item.Model.UpdateText(rewritten, _clock.UtcNow);
+                if (preset == CardRewritePreset.FormalArabic)
+                {
+                    item.Model.SetTextAlignment(ItemTextAlignment.Right, _clock.UtcNow);
+                }
+
+                item.RefreshFromModel();
+                item.Direction = forceArabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+                await SaveItemTextAsync(item);
+                await _selectionService.SaveMovedItemsAsync([item.Model]);
+                op.Complete($"Rewritten as {preset}");
+                _notifications.Publish("Rewrite Complete", $"Applied {preset} formatting.", ToastSeverity.Success, NotificationCategory.Feature);
+            }
+            else
+            {
+                op.Fail(result.Message ?? "Rewrite failed");
+                ReportAiFailure("Rewrite Card", result);
+            }
+        });
+    }
+
+    private async Task AutoClassifySelectedAsync()
+    {
+        if (!EnsureAiEnabled())
+        {
+            return;
+        }
+
+        IReadOnlyList<CanvasItemViewModel> selected = GetSelectedItems();
+        if (selected.Count == 0)
+        {
+            return;
+        }
+
+        if (_cardClassifier is null)
+        {
+            ReportAiFailure("Auto-Classify", AiResult<CardClassificationResult>.NotConfigured());
+            return;
+        }
+
+        using IOperationHandle op = _operations.Begin("Auto-classifying cards (Idrak)", $"{selected.Count} card(s)");
+        int classified = 0;
+        AiResult<CardClassificationResult>? lastFailure = null;
+        var modified = new List<CanvasItem>();
+
+        foreach (CanvasItemViewModel vm in selected)
+        {
+            AiResult<CardClassificationResult> res = await Task.Run(() =>
+                _cardClassifier.ClassifyCardAsync(vm.Title, vm.TextContent)).ConfigureAwait(false);
+
+            if (!res.IsSuccess)
+            {
+                lastFailure = res;
+                break;
+            }
+
+            CardClassificationResult tag = res.Value!;
+            DateTimeOffset now = _clock.UtcNow;
+            vm.Model.SetTask(tag.IsTask, now);
+            vm.Model.SetAccentColor(tag.AccentColorHex, now);
+            vm.Model.SetBorderColor(tag.BorderColorHex, now);
+            if (!string.IsNullOrWhiteSpace(tag.BackgroundColorHex))
+            {
+                vm.Model.SetBackgroundColor(tag.BackgroundColorHex, now);
+            }
+
+            modified.Add(vm.Model);
+            classified++;
+        }
+
+        await _deliveryBus.RunOnUiAsync(async () =>
+        {
+            if (modified.Count > 0)
+            {
+                foreach (CanvasItemViewModel vm in selected.Where(s => modified.Contains(s.Model)))
+                {
+                    vm.RefreshFromModel();
+                }
+
+                await _selectionService.SaveMovedItemsAsync(modified);
+                NotifyTaskStatsChanged();
+            }
+
+            if (classified > 0)
+            {
+                op.Complete($"Classified {classified} card(s)");
+                _notifications.Publish("Auto-Classified", $"Tagged & colored {classified} card(s).", ToastSeverity.Success, NotificationCategory.Feature);
+            }
+            else if (lastFailure is not null)
+            {
+                op.Fail(lastFailure.Message ?? "Classification unavailable");
+                ReportAiFailure("Auto-Classify", lastFailure);
+            }
+        });
+    }
+
+    private async Task CompactPrimaryImageAsync()
+    {
+        CanvasItemViewModel? item = PrimarySelectedItem;
+        string? path = item?.ResolvedFilePath;
+        if (item is null || ActiveBoard is null || string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        if (_imageCompactor is null)
+        {
+            ReportAiFailure("Optimize Vault Image", AiResult<ImageCompactionResult>.NotConfigured());
+            return;
+        }
+
+        Guid boardId = ActiveBoard.Id;
+        using IOperationHandle op = _operations.Begin("Optimizing image (Idrak.Imaging)", item.Title);
+        AiResult<ImageCompactionResult> result = await Task.Run(() =>
+            _imageCompactor.CompactImageAsync(boardId, path)).ConfigureAwait(false);
+
+        await _deliveryBus.RunOnUiAsync(async () =>
+        {
+            if (result.IsSuccess)
+            {
+                ImageCompactionResult info = result.Value!;
+                item.Model.ConvertToVaultManaged(info.NewVaultRelativePath, info.CompactedBytes, _clock.UtcNow);
+                await _selectionService.SaveMovedItemsAsync([item.Model]);
+                item.RefreshFromModel();
+                item.ReloadThumbnail();
+                RefreshSelectionCommandStates();
+                op.Complete($"{info.OriginalBytes / 1024.0:F0} KB → {info.CompactedBytes / 1024.0:F0} KB");
+                _notifications.Publish(
+                    "Image Compacted",
+                    $"Saved {info.OriginalBytes / 1024.0:F0} KB → {info.CompactedBytes / 1024.0:F0} KB in vault.",
+                    ToastSeverity.Success,
+                    NotificationCategory.Feature);
+            }
+            else
+            {
+                op.Fail(result.Message ?? "Image compaction failed");
+                ReportAiFailure("Optimize Vault Image", result);
+            }
+        });
+    }
+
+    private async Task CleanPrimaryAudioAsync()
+    {
+        CanvasItemViewModel? item = PrimarySelectedItem;
+        string? inputPath = item?.ResolvedFilePath;
+        if (item is null || ActiveBoard is null || string.IsNullOrWhiteSpace(inputPath))
+        {
+            return;
+        }
+
+        if (_audioProcessing is null)
+        {
+            ReportAiFailure("Clean Audio", AiResult<string>.NotConfigured());
+            return;
+        }
+
+        item.StopAudio();
+        string outputPath = _vault.AllocateVaultFilePath(ActiveBoard.Id, ".wav", out string relativePath);
+        using IOperationHandle op = _operations.Begin("Cleaning voice audio", item.Title);
+        AiResult<string> result = await Task.Run(() =>
+            _audioProcessing.CleanVoiceAsync(inputPath, outputPath, useRnNoiseIfAvailable: true)).ConfigureAwait(false);
+
+        await _deliveryBus.RunOnUiAsync(async () =>
+        {
+            if (result.IsSuccess && File.Exists(outputPath))
+            {
+                long newSize = new FileInfo(outputPath).Length;
+                item.Model.ConvertToVaultManaged(relativePath, newSize, _clock.UtcNow);
+                await _selectionService.SaveMovedItemsAsync([item.Model]);
+                item.RefreshFromModel();
+                item.RefreshAudioWaveform();
+                RefreshSelectionCommandStates();
+                op.Complete(result.Message ?? "Audio cleaned");
+                _notifications.Publish("Audio Cleaned", result.Message ?? "Denoised & normalized voice note.", ToastSeverity.Success, NotificationCategory.Feature);
+            }
+            else
+            {
+                op.Fail(result.Message ?? "Audio cleanup failed");
+                ReportAiFailure("Clean Audio", result);
+            }
+        });
+    }
+
+    private async Task ExportPrimaryAudioAsMp3Async()
+    {
+        CanvasItemViewModel? item = PrimarySelectedItem;
+        string? inputPath = item?.ResolvedFilePath;
+        if (item is null || string.IsNullOrWhiteSpace(inputPath))
+        {
+            return;
+        }
+
+        if (_audioProcessing is null)
+        {
+            ReportAiFailure("Export MP3", AiResult<string>.NotConfigured());
+            return;
+        }
+
+        string safeName = string.IsNullOrWhiteSpace(item.Title) ? "voice-note" : item.Title;
+        foreach (char invalid in Path.GetInvalidFileNameChars())
+        {
+            safeName = safeName.Replace(invalid, '_');
+        }
+
+        var dialog = new SaveFileDialog
+        {
+            Title = "Export Audio as MP3 (Idrak.Audio)",
+            Filter = "MP3 Audio (*.mp3)|*.mp3",
+            FileName = $"{safeName}.mp3"
+        };
+
+        if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.FileName))
+        {
+            return;
+        }
+
+        string outputPath = dialog.FileName;
+        using IOperationHandle op = _operations.Begin("Exporting MP3 (Idrak.Audio)", Path.GetFileName(outputPath));
+        AiResult<string> result = await Task.Run(() =>
+            _audioProcessing.TranscodeAsync(inputPath, outputPath, AudioExportFormat.Mp3)).ConfigureAwait(false);
+
+        await _deliveryBus.RunOnUiAsync(() =>
+        {
+            if (result.IsSuccess)
+            {
+                op.Complete("MP3 exported");
+                _notifications.Publish("MP3 Exported", $"Saved {Path.GetFileName(outputPath)}.", ToastSeverity.Success, NotificationCategory.Feature);
+            }
+            else
+            {
+                op.Fail(result.Message ?? "MP3 export failed");
+                ReportAiFailure("Export MP3", result);
+            }
+        });
+    }
+
+    private void VerifyPrimaryCodeSyntax()
+    {
+        CanvasItemViewModel? item = PrimarySelectedItem;
+        if (item is null || !item.IsCodeCard)
+        {
+            return;
+        }
+
+        if (_codeSyntaxVerifier is null)
+        {
+            _notifications.Publish("Syntax Verifier Unavailable", "C# syntax verifier service is not configured.", ToastSeverity.Info);
+            return;
+        }
+
+        CodeSyntaxCheckResult result = _codeSyntaxVerifier.VerifyCSharpSyntax(item.TextContent ?? string.Empty);
+        item.SetSyntaxDiagnostics(result);
+
+        ToastSeverity severity = result.IsValid ? ToastSeverity.Success : ToastSeverity.Warning;
+        _notifications.Publish("C# Syntax Check", result.Summary, severity, NotificationCategory.Feature);
+    }
+
+    public void RefreshSelectionTokenBudget()
+    {
+        IReadOnlyList<string> texts = GetSelectedItems()
+            .Select(i => string.IsNullOrWhiteSpace(i.TextContent) ? i.Title : $"{i.Title}\n{i.TextContent}")
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .ToList();
+
+        _selectionTokenBudget = _tokenCounter is not null
+            ? _tokenCounter.EstimateTokens(texts)
+            : TokenBudgetEstimator.Estimate(texts);
+
+        OnPropertyChanged(nameof(SelectionTokenCount));
+        OnPropertyChanged(nameof(SelectionTokenLimit));
+        OnPropertyChanged(nameof(HasSelectionTokens));
+        OnPropertyChanged(nameof(IsSelectionNearTokenLimit));
+        OnPropertyChanged(nameof(IsSelectionOverTokenBudget));
+        OnPropertyChanged(nameof(SelectionTokenBadgeText));
+        OnPropertyChanged(nameof(SelectionTokenTooltip));
     }
 
     private void SelectCreatedItems(IReadOnlyList<CanvasItem> created)
@@ -1775,6 +2287,14 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         ((AsyncRelayCommand)SummarizePrimaryTextCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)SuggestBulletsForPrimaryCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)FimCompletePrimaryCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand<string>)TranslatePrimaryCardCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)AutoTitlePrimaryCardCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand<string>)RewritePrimaryAsCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)AutoClassifySelectedCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)CompactPrimaryImageCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)CleanPrimaryAudioCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)ExportPrimaryAudioAsMp3Command).NotifyCanExecuteChanged();
+        ((RelayCommand)VerifyPrimaryCodeSyntaxCommand).NotifyCanExecuteChanged();
     }
 
     private void ScheduleViewportSave()

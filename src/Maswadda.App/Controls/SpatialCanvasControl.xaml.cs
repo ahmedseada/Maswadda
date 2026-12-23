@@ -338,24 +338,22 @@ public partial class SpatialCanvasControl : UserControl
 
         Focus();
 
-        bool shiftHeld = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
-        if (e.ChangedButton == MouseButton.Middle ||
-            (e.ChangedButton == MouseButton.Left && (_isSpaceHeld || (_board.IsPanToolActive && !shiftHeld && e.ClickCount == 1))))
-        {
-            _isPanning = true;
-            _panLastScreen = e.GetPosition(this);
-            Cursor = Cursors.Hand;
-            CaptureMouse();
-            e.Handled = true;
-            return;
-        }
-
         if (e.ChangedButton == MouseButton.Right)
         {
             _isRightPanCandidate = true;
             _rightPanMoved = false;
             _rightPanStart = e.GetPosition(this);
             _panLastScreen = _rightPanStart;
+            CaptureMouse();
+            e.Handled = true;
+            return;
+        }
+
+        if (e.ChangedButton == MouseButton.Middle)
+        {
+            _isPanning = true;
+            _panLastScreen = e.GetPosition(this);
+            Cursor = Cursors.Hand;
             CaptureMouse();
             e.Handled = true;
             return;
@@ -379,7 +377,9 @@ public partial class SpatialCanvasControl : UserControl
 
         if (e.ChangedButton == MouseButton.Left)
         {
-            if (Keyboard.Modifiers != ModifierKeys.Control && !shiftHeld)
+            // Left-clicking empty canvas always deselects unless holding Ctrl/Shift, then starts marquee selection on drag.
+            bool additive = (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) != 0;
+            if (!additive)
             {
                 _board.ClearSelection();
             }
@@ -507,6 +507,16 @@ public partial class SpatialCanvasControl : UserControl
 
     private void OnCanvasKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Space && (Keyboard.Modifiers & ModifierKeys.Control) != 0 && _board is not null)
+        {
+            if (_board.FimCompletePrimaryCommand.CanExecute(null))
+            {
+                _board.FimCompletePrimaryCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+        }
+
         if (e.Key == Key.Space && Keyboard.FocusedElement is not TextBoxBase)
         {
             _isSpaceHeld = true;
@@ -514,6 +524,24 @@ public partial class SpatialCanvasControl : UserControl
             {
                 Cursor = Cursors.Hand;
             }
+        }
+    }
+
+    private async void OnCardEditorPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (_board is null || sender is not TextBox tb || tb.DataContext is not CanvasItemViewModel item)
+        {
+            return;
+        }
+
+        if (e.Key == Key.Space && (Keyboard.Modifiers & ModifierKeys.Control) != 0)
+        {
+            e.Handled = true;
+            string text = tb.Text ?? string.Empty;
+            int caret = Math.Clamp(tb.CaretIndex, 0, text.Length);
+            string prefix = text[..caret];
+            string suffix = text[caret..];
+            await _board.CompleteFimAtCursorAsync(item, prefix, suffix);
         }
     }
 
@@ -832,8 +860,49 @@ public partial class SpatialCanvasControl : UserControl
     private void OnContextTranscribeClick(object sender, RoutedEventArgs e) =>
         ExecuteBoardCommandForContext(sender, b => b.TranscribePrimaryAudioCommand);
 
+    private void OnContextCleanAudioClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.CleanPrimaryAudioCommand);
+
+    private void OnContextExportMp3Click(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.ExportPrimaryAudioAsMp3Command);
+
     private void OnContextOcrClick(object sender, RoutedEventArgs e) =>
         ExecuteBoardCommandForContext(sender, b => b.OcrPrimaryItemCommand);
+
+    private void OnContextOptimizeImageClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.CompactPrimaryImageCommand);
+
+    private void OnContextVerifyCodeClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.VerifyPrimaryCodeSyntaxCommand);
+
+    private void OnCardVerifyCodeSyntaxClick(object sender, RoutedEventArgs e)
+    {
+        ExecuteBoardCommandForContext(sender, b => b.VerifyPrimaryCodeSyntaxCommand);
+        e.Handled = true;
+    }
+
+    private void OnContextAutoClassifyClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.AutoClassifySelectedCommand);
+
+    private void OnContextTranslateClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardParameterCommandForContext(sender, b => b.TranslatePrimaryCardCommand, "AutoFlip");
+
+    private void OnContextAutoTitleClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.AutoTitlePrimaryCardCommand);
+
+    private void OnContextRewritePresetClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardTagCommandForContext(sender, b => b.RewritePrimaryAsCommand);
+
+    private void OnRewriteMenuButtonClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { ContextMenu: { } menu } btn)
+        {
+            menu.PlacementTarget = btn;
+            menu.DataContext = _board;
+            menu.IsOpen = true;
+            e.Handled = true;
+        }
+    }
 
     private void OnContextBulletsClick(object sender, RoutedEventArgs e) =>
         ExecuteBoardCommandForContext(sender, b => b.SuggestBulletsForPrimaryCommand);
@@ -1009,18 +1078,49 @@ public partial class SpatialCanvasControl : UserControl
             return;
         }
 
+        string direction = (thumb.Tag as string ?? "SE").ToUpperInvariant();
         double zoom = Math.Max(ViewportState.MinZoom, _board.Zoom);
-        double deltaW = e.HorizontalChange / zoom;
-        double deltaH = e.VerticalChange / zoom;
+        double dx = e.HorizontalChange / zoom;
+        double dy = e.VerticalChange / zoom;
 
-        double targetW = _board.IsGridSnapEnabled
-            ? Math.Max(CanvasRect.MinWidth, _board.SnapCoordinate(item.Width + deltaW))
-            : Math.Max(CanvasRect.MinWidth, item.Width + deltaW);
-        double targetH = _board.IsGridSnapEnabled
-            ? Math.Max(CanvasRect.MinHeight, _board.SnapCoordinate(item.Height + deltaH))
-            : Math.Max(CanvasRect.MinHeight, item.Height + deltaH);
+        double rightEdge = item.X + item.Width;
+        double bottomEdge = item.Y + item.Height;
+        double newX = item.X;
+        double newY = item.Y;
+        double newW = item.Width;
+        double newH = item.Height;
 
-        item.UpdateSizeFromResize(targetW, targetH, DateTimeOffset.UtcNow);
+        if (direction.Contains('W'))
+        {
+            double candidateX = _board.IsGridSnapEnabled ? _board.SnapCoordinate(item.X + dx) : item.X + dx;
+            double clampedX = Math.Min(candidateX, rightEdge - CanvasRect.MinWidth);
+            newX = clampedX;
+            newW = rightEdge - clampedX;
+        }
+        else if (direction.Contains('E'))
+        {
+            double candidateW = item.Width + dx;
+            newW = _board.IsGridSnapEnabled
+                ? Math.Max(CanvasRect.MinWidth, _board.SnapCoordinate(candidateW))
+                : Math.Max(CanvasRect.MinWidth, candidateW);
+        }
+
+        if (direction.Contains('N'))
+        {
+            double candidateY = _board.IsGridSnapEnabled ? _board.SnapCoordinate(item.Y + dy) : item.Y + dy;
+            double clampedY = Math.Min(candidateY, bottomEdge - CanvasRect.MinHeight);
+            newY = clampedY;
+            newH = bottomEdge - clampedY;
+        }
+        else if (direction.Contains('S'))
+        {
+            double candidateH = item.Height + dy;
+            newH = _board.IsGridSnapEnabled
+                ? Math.Max(CanvasRect.MinHeight, _board.SnapCoordinate(candidateH))
+                : Math.Max(CanvasRect.MinHeight, candidateH);
+        }
+
+        item.UpdateBoundsFromResize(newX, newY, newW, newH, DateTimeOffset.UtcNow);
         UpdateContextualBarPosition();
         e.Handled = true;
     }

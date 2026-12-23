@@ -724,6 +724,19 @@
                                                          Value="{Binding Board.TaskCompletionPercent, Mode=OneWay}"/>
                                         </StackPanel>
                                     </Border>
+
+                                    <!-- L1.14: Live Hardware Telemetry Pill -->
+                                    <Border Style="{StaticResource ToolbarGroupBorderStyle}" Margin="0,0,8,0" Padding="8,4"
+                                            ToolTip="{Binding TelemetryTooltip}">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentBrush}" Margin="0,0,6,0"/>
+                                            <TextBlock Text="{Binding TelemetryBadgeText}"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       FontSize="11"
+                                                       FontFamily="Consolas"
+                                                       FontWeight="SemiBold"/>
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
 
                                 <!-- Right: Theme Dropdown + Activity + AI + Bell + Settings -->

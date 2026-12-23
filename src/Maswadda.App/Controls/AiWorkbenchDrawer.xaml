@@ -329,7 +329,25 @@
                                      MaxHeight="120"
                                      Background="{DynamicResource SurfaceBrush}"
                                      BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                     BorderThickness="1"/>
+                                     BorderThickness="1"
+                                     Margin="0,0,0,8"/>
+
+                            <CheckBox Content="Turbo Scratch (Speculative Decoding)"
+                                      IsChecked="{Binding EnableSpeculativeDecoding, Mode=TwoWay}"
+                                      Foreground="{DynamicResource TextSecondaryBrush}"
+                                      Margin="0,0,0,6"/>
+
+                            <DockPanel LastChildFill="True">
+                                <Button DockPanel.Dock="Right"
+                                        Content="Unload Idle"
+                                        Command="{Binding UnloadIdleModelsCommand}"
+                                        Style="{StaticResource ToolbarButtonStyle}"
+                                        Padding="8,4"/>
+                                <TextBlock Text="{Binding LoadedLeaseSummary}"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           FontSize="11.5"
+                                           VerticalAlignment="Center"/>
+                            </DockPanel>
                         </StackPanel>
                     </Border>
                 </StackPanel>

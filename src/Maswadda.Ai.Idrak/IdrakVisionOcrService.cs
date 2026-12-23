@@ -76,7 +76,11 @@ public sealed partial class IdrakVisionOcrService : IVisionOcrPort
             }
 
             op.Report(30, $"Loading {vlmModel.Name}");
-            PretrainedModel model = await _modelHost.GetOrLoadPretrainedAsync(vlmModel.Path, ct).ConfigureAwait(false);
+            PretrainedModel model = await _modelHost.GetOrLoadPretrainedAsync(
+                vlmModel.Path,
+                IdrakWorkloadKind.Vision,
+                isTinyOrFim: false,
+                ct).ConfigureAwait(false);
             if (model.Vision is null)
             {
                 op.Fail("Selected model has no vision encoder");

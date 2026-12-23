@@ -472,6 +472,45 @@ public sealed class AppViewModelAndBusTests : IDisposable
         Assert.False(quickOpen.IsOpen);
     }
 
+    [Fact]
+    public void QuickPreviewAndMultiDirectionResize_PreserveElementSemanticsAndAnchoredBounds()
+    {
+        SynchronousTestDeliveryBus bus = new();
+        FakeNotificationCenter notifications = new();
+        FakeSettingsService settings = new();
+        QuickPreviewViewModel preview = new(
+            new QuickPreviewResolver(_vault),
+            _shellLauncher,
+            settings,
+            bus,
+            notifications,
+            NullLogger<QuickPreviewViewModel>.Instance);
+
+        Guid boardId = Guid.NewGuid();
+        using CanvasItemViewModel codeVm = new(
+            CanvasItem.Create(boardId, CanvasItemType.Code, "Snippet", CanvasRect.Create(100, 100, 300, 200), StorageMode.Inline, _clock.UtcNow, textContent: "a\nb\nc", codeLanguage: "csharp"),
+            _vault, bus, notifications, NullLogger.Instance);
+
+        preview.Open(codeVm);
+        Assert.True(preview.IsOpen);
+        Assert.True(preview.IsCodePreview);
+        Assert.False(preview.IsPlainTextPreview);
+        Assert.Equal("1\n2\n3", preview.CurrentItem?.CodeLineNumbersText);
+
+        using CanvasItemViewModel bulletVm = new(
+            CanvasItem.Create(boardId, CanvasItemType.BulletList, "List", CanvasRect.Create(0, 0, 240, 160), StorageMode.Inline, _clock.UtcNow, textContent: "One\nTwo"),
+            _vault, bus, notifications, NullLogger.Instance);
+        preview.Open(bulletVm);
+        Assert.True(preview.IsBulletPreview);
+
+        // North-West drag resize shrinks X/Y while growing Width/Height keeping rightEdge (400) & bottomEdge (300) anchored.
+        codeVm.UpdateBoundsFromResize(50, 60, 350, 240, _clock.UtcNow);
+        Assert.Equal(50, codeVm.X);
+        Assert.Equal(60, codeVm.Y);
+        Assert.Equal(350, codeVm.Width);
+        Assert.Equal(240, codeVm.Height);
+    }
+
     private string CreateSampleFile(string fileName)
     {
         string path = Path.Combine(_tempRoot, fileName);

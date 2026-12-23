@@ -1,9 +1,21 @@
 namespace Maswadda.Application.Ports;
 
+/// <summary>Connected neighbor card context passed to <see cref="IFillInTheMiddlePort"/> (L1.01).</summary>
+public sealed record FimContextSnippet(string Title, string Content, string? LanguageHint = null);
+
 /// <summary>Phase 2 Idrak port for Fill-in-the-Middle (FIM) code/scratch autocomplete using tiny models.</summary>
 public interface IFillInTheMiddlePort
 {
     Task<AiResult<string>> CompleteMiddleAsync(string prefix, string suffix, string? languageHint = null, CancellationToken ct = default);
+
+    Task<AiResult<string>> CompleteMiddleAsync(
+        string prefix,
+        string suffix,
+        string? languageHint,
+        IReadOnlyList<FimContextSnippet>? neighborSnippets,
+        bool useKeepCache = false,
+        CancellationToken ct = default) =>
+        CompleteMiddleAsync(prefix, suffix, languageHint, ct);
 }
 
 /// <summary>Phase 2 Idrak port for generating bullet-list suggestions from a card title.</summary>
