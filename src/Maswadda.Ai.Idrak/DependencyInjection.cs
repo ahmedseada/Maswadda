@@ -60,6 +60,9 @@ public static class DependencyInjection
         // Model-free extras built on Idrak (idrak-capabilities.md Part 2; see Extras/IdrakExtrasDependencyInjection.cs)
         services.AddMaswaddaIdrakExtras();
 
+        // Task checker (agent J): tier-aware local code model with a can-run report.
+        services.Replace(ServiceDescriptor.Singleton<Maswadda.Application.CodeCheck.ICodeCheckModelPort, IdrakCodeCheckModel>());
+
         return services;
     }
 }

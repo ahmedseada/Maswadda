@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Threading;
 using Maswadda.Ai.Idrak;
+using Maswadda.App.Checker;
 using Maswadda.App.Services;
 using Maswadda.App.StagedWriting;
 using Maswadda.App.Terminal;
@@ -127,6 +128,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<IClipboardPort, WpfClipboardPort>();
         services.AddSingleton<IUiDeliveryBus, DispatcherUiDeliveryBus>();
         services.AddMaswaddaTerminal();
+        services.AddMaswaddaChecker();
         services.AddMaswaddaValidation();
         services.AddMaswaddaStagedWriter();
 
