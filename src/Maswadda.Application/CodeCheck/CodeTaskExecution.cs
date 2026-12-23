@@ -80,10 +80,9 @@ public sealed record CodeFileChange(string RelativePath, CodeFileChangeKind Kind
 {
     /// <summary>Unified diff of the change, for the approval view.</summary>
     public string UnifiedDiff => TextDiff.Unified(
+        RelativePath,
         Kind == CodeFileChangeKind.Add ? null : OriginalText ?? string.Empty,
-        Kind == CodeFileChangeKind.Delete ? null : ProposedText ?? string.Empty,
-        "a/" + RelativePath,
-        "b/" + RelativePath);
+        Kind == CodeFileChangeKind.Delete ? null : ProposedText ?? string.Empty);
 }
 
 /// <summary>

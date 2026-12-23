@@ -6,29 +6,22 @@ using Xunit.Abstractions;
 
 namespace Maswadda.Tests.Ai;
 
-/// <summary>How decoders are loaded: GGUF on a GPU as int4 (so the placement puts its layers on the device), and the
-/// long first load of Large GGUF models stated in the can-run message.</summary>
+/// <summary>How decoders are loaded: the weights' format, element type and placement left to Idrak (AutoWeights, its
+/// defaults), and the long first load of Large GGUF models stated in the can-run message.</summary>
 public sealed class TextLoadOptionsTests(ITestOutputHelper output)
 {
-    [Theory]
-    [InlineData(true, true, TextWeights.GgufInt4)]
-    [InlineData(true, false, TextWeights.GgufPacked)]
-    [InlineData(false, true, TextWeights.BFloat16)]
-    [InlineData(false, false, TextWeights.Int8)]
-    public void WeightsFormat_FollowsTheFileAndTheDevice(bool gguf, bool onGpu, TextWeights expected) =>
-        Assert.Equal(expected, IdrakModelHost.ChooseTextWeights(gguf, onGpu));
-
     [Fact]
-    public void OnTheCpu_AGgufKeepsItsPackedBlocks_AndIsNotRequantized()
+    public void TextOptions_LeaveTheWeightsFormatAndPlacementToIdrak()
     {
-        PretrainedOptions gguf = IdrakModelHost.TextOptions(Device.Cpu, 2048, gguf: true);
-        PretrainedOptions safetensors = IdrakModelHost.TextOptions(Device.Cpu, 2048, gguf: false);
+        PretrainedOptions options = IdrakModelHost.TextOptions(Device.Cpu, 2048);
 
-        Assert.False(gguf.Int4);
-        Assert.True(gguf.KeepPacked);
-        Assert.Equal(2048, gguf.MaxPositions);
-        Assert.True(safetensors.Int8);
-        Assert.False(safetensors.Int4);
+        Assert.True(options.AutoWeights);
+        Assert.Equal(2048, options.AutoWeightsContext);
+        Assert.Equal(2048, options.MaxPositions);
+        Assert.False(options.Int8 || options.Int4 || options.BFloat16);
+        Assert.Null(options.PackedFormatName);
+        Assert.Null(options.WeightPlacement);
+        Assert.Null(options.KeepPacked);
     }
 
     [Fact]
@@ -70,7 +63,7 @@ public sealed class TextLoadOptionsTests(ITestOutputHelper output)
         }
 
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        using PretrainedModel model = PretrainedModel.Load(path, IdrakModelHost.TextOptions(gpu, 2048, gguf: true));
+        using PretrainedModel model = PretrainedModel.Load(path, IdrakModelHost.TextOptions(gpu, 2048));
         TimeSpan load = clock.Elapsed;
         output.WriteLine($"load {load.TotalSeconds:0.0} s on {gpu}; placement: {model.Placement}; weights: {model.Weights}");
         Assert.NotNull(model.Placement);

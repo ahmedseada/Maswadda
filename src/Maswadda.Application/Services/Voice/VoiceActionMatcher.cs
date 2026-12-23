@@ -161,31 +161,7 @@ public static class VoiceActionMatcher
             return 0.9; // "export" / "exporting", "ملاحظه" / "ملاحظات"
         }
 
-        int distance = Levenshtein(a, b);
+        int distance = Maswadda.Application.Study.StudyText.Levenshtein(a, b);           // Maswadda's one edit distance
         return Math.Max(0, 1 - ((double)distance / Math.Max(a.Length, b.Length)));
-    }
-
-    private static int Levenshtein(string a, string b)
-    {
-        int[] previous = new int[b.Length + 1];
-        int[] current = new int[b.Length + 1];
-        for (int j = 0; j <= b.Length; j++)
-        {
-            previous[j] = j;
-        }
-
-        for (int i = 1; i <= a.Length; i++)
-        {
-            current[0] = i;
-            for (int j = 1; j <= b.Length; j++)
-            {
-                int cost = a[i - 1] == b[j - 1] ? 0 : 1;
-                current[j] = Math.Min(Math.Min(current[j - 1] + 1, previous[j] + 1), previous[j - 1] + cost);
-            }
-
-            (previous, current) = (current, previous);
-        }
-
-        return previous[b.Length];
     }
 }

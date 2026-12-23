@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Maswadda.Application.CodeCheck;
 
 /// <summary>Where a model's weights run.</summary>
@@ -15,77 +13,26 @@ public enum ModelPlacementKind
     GpuCpuSplit = 2
 }
 
-/// <summary>An estimate of how a model will run here: needed vs available VRAM and RAM, and the layer split.</summary>
+/// <summary>
+/// How Idrak will run a model here, as its load plan says (the weights' format, the memory it counted and what the device
+/// reported free, and its layer split when the layers do not all fit the device). Maswadda never estimates it itself.
+/// </summary>
 public sealed record ModelPlacement(
     ModelPlacementKind Kind,
     string DeviceName,
-    long? VramBytes,
-    long NeededVramBytes,
-    long NeededRamBytes,
-    long? FreeRamBytes,
+    long NeededBytes,
+    long? AvailableBytes,
     int? TotalLayers,
-    int? GpuLayers,
+    int? DeviceLayers,
     string Summary)
 {
-    /// <summary>False when the RAM part does not fit the free memory (when that is known).</summary>
-    public bool Fits => FreeRamBytes is not long free || NeededRamBytes <= free;
-}
-
-/// <summary>
-/// Estimates a model's placement on this machine from its weight size, layer count and the GPU's VRAM, mirroring Idrak's
-/// auto placement (all on the device when it fits, else the first layers on the device and the rest on the CPU).
-/// </summary>
-/// <remarks>WAVE2-MERGE: E1's ModelTierPolicy owns tiers and runtime estimates; this adds only the device/CPU split view. Fold it into E1's readiness when it reports a split.</remarks>
-public static class ModelPlacementEstimator
-{
-    /// <summary>Runtime, tokenizer and working memory on the CPU side.</summary>
-    public const long CpuOverheadBytes = 384L * 1024 * 1024;
-
-    /// <summary>Attention cache and workspaces on the GPU at a 4K context.</summary>
-    public const long GpuOverheadBytes = 640L * 1024 * 1024;
-
-    /// <summary>Share of VRAM the model may take (the desktop and other apps keep the rest).</summary>
-    public const double UsableVramShare = 0.9;
-
-    /// <summary>
-    /// <paramref name="weightBytes"/> as stored; <paramref name="quantized"/> for GGUF/Q4-style weights (kept packed on the
-    /// CPU) versus bf16 safetensors (expanded to about twice their size on the CPU, as measured for the Checker).
-    /// </summary>
-    public static ModelPlacement Estimate(long weightBytes, int? layers, string? gpuName, long? vramBytes, long? freeRamBytes, bool quantized)
+    /// <summary>The placement for Idrak's plan on <paramref name="deviceName"/>: <paramref name="layers"/> is its layer split, if it made one.</summary>
+    public static ModelPlacement From(string deviceName, long neededBytes, long? availableBytes, (int Layers, int DeviceLayers, bool Split)? layers, string summary)
     {
-        double cpuFactor = quantized ? 1.2 : 2.0;
-        long cpuNeeded = (long)(weightBytes * cpuFactor) + CpuOverheadBytes;
-        string free = freeRamBytes is long f ? Format(f) + " free" : "free RAM unknown";
-        if (string.IsNullOrWhiteSpace(gpuName) || vramBytes is not > 0)
-        {
-            return new ModelPlacement(ModelPlacementKind.Cpu, "CPU", null, 0, cpuNeeded, freeRamBytes, layers, 0,
-                $"CPU only: needs ~{Format(cpuNeeded)} of RAM ({free}).");
-        }
-
-        long vram = vramBytes.Value;
-        long usable = (long)(vram * UsableVramShare);
-        long gpuNeeded = (long)(weightBytes * 1.15) + GpuOverheadBytes;
-        if (gpuNeeded <= usable)
-        {
-            return new ModelPlacement(ModelPlacementKind.Gpu, gpuName!, vram, gpuNeeded, CpuOverheadBytes, freeRamBytes, layers, layers,
-                $"All on the GPU ({gpuName}): needs ~{Format(gpuNeeded)} of {Format(vram)} VRAM; ~{Format(CpuOverheadBytes)} of RAM ({free}).");
-        }
-
-        double fraction = Math.Clamp((usable - GpuOverheadBytes) / (weightBytes * 1.15), 0, 1);
-        if (fraction < 0.05)
-        {
-            return new ModelPlacement(ModelPlacementKind.Cpu, "CPU", vram, 0, cpuNeeded, freeRamBytes, layers, 0,
-                $"CPU only (the GPU's {Format(vram)} VRAM is too small to help): needs ~{Format(cpuNeeded)} of RAM ({free}).");
-        }
-
-        int? gpuLayers = layers is int total ? (int)Math.Floor(total * fraction) : null;
-        long ramNeeded = (long)(weightBytes * (1 - fraction) * cpuFactor) + CpuOverheadBytes;
-        string split = layers is int all && gpuLayers is int onGpu
-            ? $"about {onGpu} of {all} layers on the GPU"
-            : $"about {fraction.ToString("P0", CultureInfo.InvariantCulture)} of the weights on the GPU";
-        return new ModelPlacement(ModelPlacementKind.GpuCpuSplit, gpuName!, vram, usable, ramNeeded, freeRamBytes, layers, gpuLayers,
-            $"GPU+CPU split: {split} ({gpuName}, ~{Format(usable)} of {Format(vram)} VRAM), the rest on the CPU (~{Format(ramNeeded)} of RAM, {free}). Slower than all-GPU.");
+        ArgumentException.ThrowIfNullOrWhiteSpace(deviceName);
+        ModelPlacementKind kind = deviceName.Equals("CPU", StringComparison.OrdinalIgnoreCase) ? ModelPlacementKind.Cpu
+            : layers is { Split: true } ? ModelPlacementKind.GpuCpuSplit
+            : ModelPlacementKind.Gpu;
+        return new ModelPlacement(kind, deviceName, neededBytes, availableBytes, layers?.Layers, layers?.DeviceLayers, summary);
     }
-
-    public static string Format(long bytes) => AiModelReadiness.FormatBytes(bytes);
 }

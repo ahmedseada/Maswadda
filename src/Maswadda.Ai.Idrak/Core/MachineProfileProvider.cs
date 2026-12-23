@@ -37,7 +37,7 @@ public sealed class MachineProfileProvider : IMachineProfileProvider
             available,
             gpu?.Name,
             gpu?.MemoryBytes,
-            _devices.ChooseFor(AiModelSlot.Chat, 0).Describe(),
+            _devices.ChooseFor(AiModelSlot.Chat).Describe(),
             ComputeResources.MaxCpuThreads,
             devices);
     }

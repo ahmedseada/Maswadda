@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using Maswadda.Domain.Enums;
 
 namespace Maswadda.Application.Ai.Commands;
@@ -32,10 +31,14 @@ public static partial class BoardCommandValidator
         CommentHandling = JsonCommentHandling.Skip
     };
 
-    /// <summary>Parses model output leniently (think blocks, code fences, prose around the JSON) and validates it.</summary>
+    /// <summary>
+    /// Parses a plan and validates it. A model's reply arrives already repaired by Idrak (the text assistant asks for JSON
+    /// and runs <c>JsonRepairs.Lenient</c> on it: prose and code fences, quotes, commas, a reply cut short), so only JSON
+    /// is read here.
+    /// </summary>
     public static BoardCommandValidation ValidateJson(string? raw)
     {
-        JsonNode? root = TryParseLenient(raw);
+        JsonNode? root = string.IsNullOrWhiteSpace(raw) ? null : TryParse(raw);
         return root is null
             ? new BoardCommandValidation([], null, ["The reply was not a JSON command plan."], IsUnsafe: false)
             : Validate(root);
@@ -121,33 +124,6 @@ public static partial class BoardCommandValidator
         }
 
         return new BoardCommandValidation(errors.Count == 0 ? validated : [], null, errors, unsafeAction);
-    }
-
-    /// <summary>Extracts and parses the JSON object in model output; null when there is none.</summary>
-    public static JsonNode? TryParseLenient(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return null;
-        }
-
-        string text = ThinkBlockRegex().Replace(raw, string.Empty);
-        text = text.Replace("```json", string.Empty, StringComparison.OrdinalIgnoreCase).Replace("```", string.Empty);
-        int start = text.IndexOf('{');
-        int end = text.LastIndexOf('}');
-        if (start < 0 || end <= start)
-        {
-            return null;
-        }
-
-        string candidate = text[start..(end + 1)];
-        JsonNode? parsed = TryParse(candidate);
-        if (parsed is null && !candidate.Contains('"') && candidate.Contains('\''))
-        {
-            parsed = TryParse(candidate.Replace('\'', '"'));
-        }
-
-        return parsed;
     }
 
     private static JsonNode? TryParse(string json)
@@ -391,7 +367,4 @@ public static partial class BoardCommandValidator
     }
 
     private static BoardCommandValidation Fail(string error) => new([], null, [error], IsUnsafe: false);
-
-    [GeneratedRegex(@"<think>.*?</think>", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
-    private static partial Regex ThinkBlockRegex();
 }

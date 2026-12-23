@@ -218,7 +218,7 @@ public sealed partial class SnippetWriter
 
         string? original = target?.Code;
         IReadOnlyList<DiffLine> diff = TextDiff.Compute(original, code);
-        string unified = TextDiff.Unified(original, code, target is null ? "a" : $"a/{target.Value.Label}", "b/snippet");
+        string unified = TextDiff.Unified(target is null ? "snippet" : target.Value.Label, original, code);
         string title = target is { } t
             ? $"Fix: {Shorten(t.Label, 60)}"
             : $"Snippet: {Shorten(string.IsNullOrWhiteSpace(packet.Goal) ? language : packet.Goal, 60)}";

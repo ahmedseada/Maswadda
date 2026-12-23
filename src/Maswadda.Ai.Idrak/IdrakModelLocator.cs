@@ -242,12 +242,14 @@ public sealed class IdrakModelLocator : IDisposable
         return result;
     }
 
-    /// <summary>The model for <paramref name="slot"/> at <paramref name="tier"/> (the settings' tier when null) on <paramref name="machine"/>.</summary>
+    /// <summary>
+    /// The model for <paramref name="slot"/> at <paramref name="tier"/> (the settings' tier when null); models Idrak would
+    /// refuse to load here (<paramref name="fit"/>, Idrak's plan) are passed over.
+    /// </summary>
     public SlotResolution Resolve(
         AiModelSlot slot,
         AiModelTier? tier = null,
-        MachineProfileInfo? machine = null,
-        Func<DiscoveredIdrakModel, DeviceChoice>? deviceFor = null)
+        Func<DiscoveredIdrakModel, MachineFitVerdict>? fit = null)
     {
         AiModelTier effectiveTier = tier ?? CurrentTier;
         IdrakModelRole? role = ModelTierPolicy.RoleFor(slot);
@@ -259,14 +261,12 @@ public sealed class IdrakModelLocator : IDisposable
         List<DiscoveredIdrakModel> candidates = [.. DiscoverInstalledModels().Where(m => m.Role == role && m.IsUsable && !ModelTierPolicy.IsToyChatModel(m))];
         List<DiscoveredIdrakModel> tooBig = [.. candidates.Where(m => !ModelTierPolicy.IsWithinTier(m, effectiveTier))];
         List<DiscoveredIdrakModel> withinTier = [.. candidates.Where(m => ModelTierPolicy.IsWithinTier(m, effectiveTier))];
-        List<DiscoveredIdrakModel> noFit = machine is null
-            ? []
-            : [.. withinTier.Where(m => ModelTierPolicy.MachineFit(m, machine, deviceFor?.Invoke(m)) == MachineFitVerdict.DoesNotFit)];
+        List<DiscoveredIdrakModel> noFit = fit is null ? [] : [.. withinTier.Where(m => fit(m) == MachineFitVerdict.DoesNotFit)];
         List<DiscoveredIdrakModel> fitting = [.. withinTier.Except(noFit)];
 
         // The model the user bound to this slot (the model arena's "Use this model") wins while it is installed, within
         // the tier and fits this machine; otherwise the tier policy picks as usual.
-        DiscoveredIdrakModel? chosen = BoundModel(slot, fitting) ?? ModelTierPolicy.Pick(fitting, effectiveTier, machine, deviceFor);
+        DiscoveredIdrakModel? chosen = BoundModel(slot, fitting) ?? ModelTierPolicy.Pick(fitting, effectiveTier, fit);
         return new SlotResolution(slot, chosen, candidates, tooBig, noFit);
     }
 
@@ -309,8 +309,8 @@ public sealed class IdrakModelLocator : IDisposable
 
     /// <summary>The smallest usable model of <paramref name="role"/> within the current tier (roles no slot serves: CTC, detectors …).</summary>
     public DiscoveredIdrakModel? FindByRole(IdrakModelRole role) =>
-        ModelTierPolicy.Pick(DiscoverInstalledModels().Where(m => m.Role == role), AiModelTier.Tiny, null)
-        ?? ModelTierPolicy.Pick(DiscoverInstalledModels().Where(m => m.Role == role), CurrentTier, null);
+        ModelTierPolicy.Pick(DiscoverInstalledModels().Where(m => m.Role == role), AiModelTier.Tiny)
+        ?? ModelTierPolicy.Pick(DiscoverInstalledModels().Where(m => m.Role == role), CurrentTier);
 
     public DiscoveredIdrakModel? FindCtcSpeechModel() => FindByRole(IdrakModelRole.SpeechCtc);
 

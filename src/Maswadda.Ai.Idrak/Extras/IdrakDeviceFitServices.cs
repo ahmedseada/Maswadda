@@ -1,19 +1,19 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Text.Json.Nodes;
 using Idrak.Abstraction;
 using Idrak.Abstraction.Devices;
 using Idrak.Audio.Plugins.RnNoise;
 using Idrak.Diagnostics;
 using Idrak.Models;
 using Maswadda.Application.Ai;
+using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services.Extras;
 using Microsoft.Extensions.Logging;
 
 namespace Maswadda.Ai.Idrak.Extras;
 
-/// <summary>Machine facts the device-fit services share: physical memory, a device's memory budget, the power source.</summary>
+/// <summary>Machine facts the device-fit services share: physical memory and the power source.</summary>
 internal static class IdrakMachine
 {
     /// <summary>Physical memory visible to the process.</summary>
@@ -21,29 +21,6 @@ internal static class IdrakMachine
     {
         long total = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
         return total > 0 ? total : 8L * 1024 * 1024 * 1024;
-    }
-
-    /// <summary>The memory <paramref name="device"/> offers: its VRAM for a GPU, physical memory for the CPU.</summary>
-    public static DeviceMemoryBudget Budget(Device device)
-    {
-        if (device.IsGpu)
-        {
-            try
-            {
-                DeviceInfo info = DeviceListing.Describe(device);
-                if (info.MemoryBytes is { } vram && vram > 0)
-                {
-                    return new DeviceMemoryBudget(string.IsNullOrWhiteSpace(info.Name) ? device.ToString() : info.Name, vram, true);
-                }
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                // Fall back to the CPU budget below.
-                Debug.WriteLine(ex.Message);
-            }
-        }
-
-        return new DeviceMemoryBudget($"CPU ({Environment.ProcessorCount} cores)", PhysicalMemoryBytes(), false);
     }
 
     /// <summary>Whether the machine runs on battery now (read live on Windows; Idrak's once-per-process value elsewhere).</summary>
@@ -110,29 +87,29 @@ internal static class IdrakMachine
 }
 
 /// <summary>
-/// "Will it run here?" (S-F1): reads each model's headers (<see cref="GgufFile"/> metadata and tensor index, or
-/// config.json and <see cref="SafeTensorsReader"/> indexes), never its weights, and judges it with
-/// <see cref="ModelFitRules"/> (with the tier policy's limits, <see cref="AiTierLimits"/>) against the memory of the device
-/// the model's slot runs on (<see cref="IdrakDeviceResolver.ChooseFor"/>).
+/// "Will it run here?" (S-F1): Idrak's load plan of each model (<see cref="IdrakLoadPlanner"/>: the weights' format and
+/// memory <see cref="AutoWeights"/> chooses for the device the model's slot runs on, and its layer placement), with the
+/// tier policy's limits (<see cref="AiTierLimits"/>). Nothing is loaded and Maswadda estimates nothing itself; models
+/// Idrak has no memory plan for (all but language models) get an Unknown verdict.
 /// </summary>
 public sealed class IdrakModelFitAdvisor : IModelFitAdvisorPort
 {
     private readonly IdrakModelLocator _locator;
-    private readonly IdrakDeviceResolver _devices;
+    private readonly IdrakFeatureReadinessService _readiness;
     private readonly ISettingsService _settings;
     private readonly IOperationTracker _operations;
     private readonly ILogger<IdrakModelFitAdvisor> _logger;
 
     public IdrakModelFitAdvisor(
         IdrakModelLocator locator,
-        IdrakDeviceResolver devices,
+        IdrakFeatureReadinessService readiness,
         ISettingsService settings,
         IOperationTracker operations,
         ILogger<IdrakModelFitAdvisor> logger)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _locator = locator ?? throw new ArgumentNullException(nameof(locator));
-        _devices = devices ?? throw new ArgumentNullException(nameof(devices));
+        _readiness = readiness ?? throw new ArgumentNullException(nameof(readiness));
         _operations = operations ?? throw new ArgumentNullException(nameof(operations));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
@@ -170,91 +147,26 @@ public sealed class IdrakModelFitAdvisor : IModelFitAdvisorPort
 
     private ModelFitAssessment Assess(DiscoveredIdrakModel model, int contextTokens)
     {
-        AiModelSlot slot = ModelTierPolicy.SlotFor(model.Role);
-        DeviceChoice device = _devices.ChooseFor(slot == AiModelSlot.None ? AiModelSlot.Chat : slot, ModelTierPolicy.EstimateRuntimeBytes(model, onGpu: true));
-        DeviceMemoryBudget budget = device is { IsGpu: true, MemoryBytes: > 0 }
-            ? new DeviceMemoryBudget($"{device.Name} ({device.DeviceId})", device.MemoryBytes.Value, true)
-            : new DeviceMemoryBudget("CPU (RAM)", IdrakMachine.PhysicalMemoryBytes(), false);
-        ModelSizeFacts facts = ReadFacts(model);
-        return ModelFitRules.Judge(model.Name, model.Path, model.Role.ToString(), facts, budget, Math.Clamp(contextTokens, 256, 1 << 20), _settings.Current.ModelTier);
-    }
-
-    /// <summary>The size facts of <paramref name="model"/> from its headers (missing facts stay null).</summary>
-    internal ModelSizeFacts ReadFacts(DiscoveredIdrakModel model)
-    {
+        AiModelTier tier = _settings.Current.ModelTier;
+        DeviceChoice device = _readiness.DeviceFor(model);
+        IdrakLoadPlan plan = _readiness.PlanFor(model, Math.Clamp(contextTokens, 256, 1 << 20));
         long weightBytes = IdrakModelLocator.EstimateWeightBytes(model);
-        bool decoder = model.Role is IdrakModelRole.Chat or IdrakModelRole.Coding or IdrakModelRole.VisionLanguage;
-        try
+        long? parameters = model.Parameters ?? (string.IsNullOrWhiteSpace(model.Path) ? null : IdrakLoadPlanner.SpecOf(model.Path)?.ParameterCount);
+        bool withinTier = (model with { Parameters = parameters }) is var sized && ModelTierPolicy.IsWithinTier(sized, tier);
+        ModelFitVerdict verdict = plan.Verdict switch
         {
-            string? gguf = model.IsGguf && File.Exists(model.Path) ? model.Path
-                : Directory.Exists(model.Path) ? Directory.EnumerateFiles(model.Path, "*.gguf").FirstOrDefault()
-                : null;
-            if (gguf is not null)
-            {
-                return ReadGguf(gguf, weightBytes, decoder);
-            }
-
-            if (Directory.Exists(model.Path))
-            {
-                return ReadFolder(model.Path, weightBytes, decoder);
-            }
-        }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or UnauthorizedAccessException or FormatException or InvalidOperationException or ArgumentException)
-        {
-            _logger.LogDebug(ex, "Reading model headers of {ModelPath} failed; judging by file size only.", model.Path);
-        }
-
-        return new ModelSizeFacts(weightBytes, null, null, null, null, null);
+            MachineFitVerdict.DoesNotFit => ModelFitVerdict.TooBig,
+            _ when !withinTier => ModelFitVerdict.TooLargeForTinyRule,
+            MachineFitVerdict.Unknown => ModelFitVerdict.Unknown,
+            _ => ModelFitVerdict.Tiny
+        };
+        string reason = verdict == ModelFitVerdict.TooLargeForTinyRule
+            ? $"Above the {AiGuidance.TierLabel(tier)} tier's limit ({AiGuidance.TierLimitText(tier)}), so AI features will not use it. Idrak: {plan.Summary}"
+            : $"Idrak: {plan.Summary}";
+        return new ModelFitAssessment(model.Name, model.Path, model.Role.ToString(), parameters, weightBytes,
+            plan.Weights?.WorkingBytes ?? 0, plan.NeededBytes, plan.AvailableBytes ?? 0, plan.Weights?.Context ?? contextTokens,
+            device.Describe(), verdict, reason);
     }
-
-    private static ModelSizeFacts ReadGguf(string path, long weightBytes, bool decoder)
-    {
-        using GgufFile file = GgufFile.Open(path);
-        long parameters = file.Tensors.Values.Sum(t => t.Count);
-        if (!decoder)
-        {
-            return new ModelSizeFacts(weightBytes, parameters, null, null, null, null);
-        }
-
-        string arch = file.Get("general.architecture", string.Empty);
-        int layers = (int)file.Get($"{arch}.block_count", 0L);
-        int heads = (int)file.Get($"{arch}.attention.head_count", 0L);
-        int kvHeads = (int)file.Get($"{arch}.attention.head_count_kv", (long)heads);
-        long embedding = file.Get($"{arch}.embedding_length", 0L);
-        int headDim = (int)file.Get($"{arch}.attention.key_length", heads > 0 ? embedding / heads : 0L);
-        int context = (int)Math.Min(int.MaxValue, file.Get($"{arch}.context_length", 0L));
-        return new ModelSizeFacts(weightBytes, parameters, NullIfZero(layers), NullIfZero(kvHeads), NullIfZero(headDim), NullIfZero(context));
-    }
-
-    private static ModelSizeFacts ReadFolder(string folder, long weightBytes, bool decoder)
-    {
-        long? parameters = null;
-        foreach (string file in Directory.EnumerateFiles(folder, "*.safetensors"))
-        {
-            using SafeTensorsReader reader = SafeTensorsReader.Open(file);
-            parameters = (parameters ?? 0) + reader.Tensors.Values.Sum(t => t.Count);
-        }
-
-        string configPath = Path.Combine(folder, "config.json");
-        if (!decoder || !File.Exists(configPath) || JsonNode.Parse(File.ReadAllText(configPath)) is not JsonObject config)
-        {
-            return new ModelSizeFacts(weightBytes, parameters, null, null, null, null);
-        }
-
-        JsonObject text = config["text_config"] as JsonObject ?? config;
-        int layers = Int(text, "num_hidden_layers");
-        int heads = Int(text, "num_attention_heads");
-        int kvHeads = Int(text, "num_key_value_heads") is > 0 and var kv ? kv : heads;
-        int hidden = Int(text, "hidden_size");
-        int headDim = Int(text, "head_dim") is > 0 and var hd ? hd : heads > 0 ? hidden / heads : 0;
-        int context = Int(text, "max_position_embeddings");
-        return new ModelSizeFacts(weightBytes, parameters, NullIfZero(layers), NullIfZero(kvHeads), NullIfZero(headDim), NullIfZero(context));
-
-        static int Int(JsonObject json, string key) =>
-            json[key] is JsonValue value && value.TryGetValue(out long number) ? (int)Math.Clamp(number, 0, int.MaxValue) : 0;
-    }
-
-    private static int? NullIfZero(int value) => value > 0 ? value : null;
 }
 
 /// <summary>

@@ -55,8 +55,8 @@ public sealed class IdrakDeviceResolver : IComputeDeviceCatalogPort, IDisposable
     /// <inheritdoc />
     public IReadOnlyList<DetectedComputeDevice> GetDetectedDevices() => _devices.List();
 
-    /// <summary>The device <paramref name="slot"/>'s model (of about <paramref name="modelBytes"/> when loaded) runs on.</summary>
-    public DeviceChoice ChooseFor(AiModelSlot slot, long modelBytes)
+    /// <summary>The device <paramref name="slot"/>'s model runs on (where its layers go on that device is Idrak's: <see cref="IdrakLoadPlanner"/>).</summary>
+    public DeviceChoice ChooseFor(AiModelSlot slot)
     {
         AppSettings settings = _settingsService.Current;
         string setting = DeviceSelector.SettingFor(settings, slot);
@@ -68,15 +68,15 @@ public sealed class IdrakDeviceResolver : IComputeDeviceCatalogPort, IDisposable
 
         // Auto is Idrak's choice (Device.Default: its best GPU, else the CPU); only an explicit device is Maswadda's to pass on.
         DeviceChoice choice = setting.Equals(DeviceSelector.Auto, StringComparison.OrdinalIgnoreCase)
-            ? FromIdrakDefault(modelBytes)
-            : DeviceSelector.Choose(setting, _devices.List(), modelBytes, settings.ModelTier);
+            ? FromIdrakDefault()
+            : DeviceSelector.Choose(setting, _devices.List());
         return choice.IsGpu && _startFailures.TryGetValue(choice.DeviceId, out string? failure)
             ? DeviceChoice.Cpu($"{choice.Name} ({choice.DeviceId}) failed to start ({failure}); using the CPU")
             : choice;
     }
 
     // Idrak's own default device, described for the readiness text; the CPU if Idrak cannot list devices.
-    private DeviceChoice FromIdrakDefault(long modelBytes)
+    private DeviceChoice FromIdrakDefault()
     {
         Device device;
         try
@@ -96,7 +96,7 @@ public sealed class IdrakDeviceResolver : IComputeDeviceCatalogPort, IDisposable
 
         string id = device.ToString();
         long? memory = _devices.List().FirstOrDefault(d => d.Id.Equals(id, StringComparison.OrdinalIgnoreCase))?.MemoryBytes;
-        return new DeviceChoice(id, device.Name, true, memory, DeviceSelector.SplitNotice(modelBytes, id, memory));
+        return new DeviceChoice(id, device.Name, true, memory, null);
     }
 
     /// <summary>The Idrak device of <paramref name="choice"/>; the CPU (and a remembered notice) when it fails to start.</summary>
@@ -139,7 +139,7 @@ public sealed class IdrakDeviceResolver : IComputeDeviceCatalogPort, IDisposable
     public void ReportFailure(string deviceId, string reason) => _startFailures[deviceId] = reason;
 
     /// <summary>The device of a workload (for code that has no model size yet).</summary>
-    public Device ResolveForWorkload(IdrakWorkloadKind workload) => ToDevice(ChooseFor(SlotOf(workload), 0));
+    public Device ResolveForWorkload(IdrakWorkloadKind workload) => ToDevice(ChooseFor(SlotOf(workload)));
 
     /// <summary>The device of the global choice.</summary>
     public Device ResolveCurrent() => ResolveForWorkload(IdrakWorkloadKind.General);
@@ -147,14 +147,14 @@ public sealed class IdrakDeviceResolver : IComputeDeviceCatalogPort, IDisposable
     /// <summary>A legacy backend choice as a device (CPU when unavailable).</summary>
     public Device Resolve(IdrakComputeDevice preferred) => preferred switch
     {
-        IdrakComputeDevice.Cuda => ToDevice(DeviceSelector.Choose("cuda", _devices.List(), 0, AiModelTier.Large)),
-        IdrakComputeDevice.Vulkan => ToDevice(DeviceSelector.Choose("vulkan", _devices.List(), 0, AiModelTier.Large)),
-        IdrakComputeDevice.Hip => ToDevice(DeviceSelector.Choose("hip", _devices.List(), 0, AiModelTier.Large)),
+        IdrakComputeDevice.Cuda => ToDevice(DeviceSelector.Choose("cuda", _devices.List())),
+        IdrakComputeDevice.Vulkan => ToDevice(DeviceSelector.Choose("vulkan", _devices.List())),
+        IdrakComputeDevice.Hip => ToDevice(DeviceSelector.Choose("hip", _devices.List())),
         _ => Device.Cpu
     };
 
     /// <inheritdoc />
-    public string DescribeWorkloadDevice(IdrakWorkloadKind workload) => ChooseFor(SlotOf(workload), 0).Describe();
+    public string DescribeWorkloadDevice(IdrakWorkloadKind workload) => ChooseFor(SlotOf(workload)).Describe();
 
     /// <summary>The slot a workload's models fill.</summary>
     public static AiModelSlot SlotOf(IdrakWorkloadKind workload) => workload switch

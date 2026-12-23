@@ -55,19 +55,15 @@ public sealed class IdrakAiModelSetupService : IAiModelSetupPort, IDisposable
     public IReadOnlyList<RecommendedModelInfo> GetRecommendedModels()
     {
         IReadOnlyList<DiscoveredIdrakModel> installed = _locator.DiscoverInstalledModels();
-        MachineProfileInfo machine = _machine.GetProfile();
         AiModelTier tier = CurrentTier;
         return
         [
             .. RecommendedModels.All.Select(r =>
             {
                 DiscoveredIdrakModel? match = installed.FirstOrDefault(m => m.IsUsable && RecommendedModels.Match(m)?.Key == r.Key);
-                var asModel = new DiscoveredIdrakModel(r.DisplayName, string.Empty, RoleOf(r.Slot), null, false)
-                {
-                    Parameters = r.Parameters,
-                    DiskBytes = r.ApproxDownloadBytes
-                };
-                MachineFitVerdict fit = ModelTierPolicy.MachineFit(asModel, machine, _devices.ChooseFor(r.Slot, ModelTierPolicy.EstimateRuntimeBytes(asModel, onGpu: true)));
+
+                // Idrak plans memory from a model's own files: a model not downloaded yet has no verdict.
+                MachineFitVerdict fit = match is null ? MachineFitVerdict.Unknown : _readiness.Fit(match);
                 bool offered = r.Tier <= tier;
                 string? note = !offered
                     ? $"Needs the {AiGuidance.TierLabel(r.Tier)} tier."
@@ -81,11 +77,10 @@ public sealed class IdrakAiModelSetupService : IAiModelSetupPort, IDisposable
     public IReadOnlyList<InstalledModelInfo> GetInstalledModels()
     {
         AiModelTier tier = CurrentTier;
-        MachineProfileInfo machine = _machine.GetProfile();
         HashSet<string> inUse = new(
             Enum.GetValues<AiModelSlot>()
                 .Where(s => s != AiModelSlot.None)
-                .Select(s => _locator.Resolve(s, tier, machine, _readiness.DeviceFor).Chosen?.Path)
+                .Select(s => _locator.Resolve(s, tier, _readiness.Fit).Chosen?.Path)
                 .Where(p => p is not null)
                 .Select(p => p!),
             StringComparer.OrdinalIgnoreCase);
@@ -94,7 +89,7 @@ public sealed class IdrakAiModelSetupService : IAiModelSetupPort, IDisposable
             .. _locator.DiscoverInstalledModels().Select(m =>
             {
                 ModelSizeVerdict size = ModelTierPolicy.SizeVerdict(m, tier);
-                MachineFitVerdict fit = m.IsUsable ? ModelTierPolicy.MachineFit(m, machine, _readiness.DeviceFor(m)) : MachineFitVerdict.Unknown;
+                MachineFitVerdict fit = m.IsUsable ? _readiness.Fit(m) : MachineFitVerdict.Unknown;
                 string? reason = m.Rejection
                     ?? (ModelTierPolicy.IsToyChatModel(m) ? "too small to be a real chat model (a test checkpoint)" : null)
                     ?? (size == ModelSizeVerdict.TooBig ? $"over the {AiGuidance.TierLabel(tier)} tier ({AiGuidance.TierLimitText(tier)})" : null)
@@ -305,8 +300,8 @@ public sealed class IdrakAiModelSetupService : IAiModelSetupPort, IDisposable
 
     public string DescribeDevice(AiModelSlot slot)
     {
-        DiscoveredIdrakModel? model = _locator.Resolve(slot, CurrentTier, _machine.GetProfile(), _readiness.DeviceFor).Chosen;
-        return (model is null ? _devices.ChooseFor(slot, 0) : _readiness.DeviceFor(model)).Describe();
+        DiscoveredIdrakModel? model = _locator.Resolve(slot, CurrentTier, _readiness.Fit).Chosen;
+        return (model is null ? _devices.ChooseFor(slot) : _readiness.DeviceFor(model)).Describe();
     }
 
     public void Refresh() => _locator.Invalidate();
@@ -330,8 +325,6 @@ public sealed class IdrakAiModelSetupService : IAiModelSetupPort, IDisposable
         string c = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);
         return c.Equals(p, StringComparison.OrdinalIgnoreCase) || c.StartsWith(p + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
-
-    private static IdrakModelRole RoleOf(AiModelSlot slot) => ModelTierPolicy.RoleFor(slot) ?? IdrakModelRole.Unknown;
 
     private void OnModelsChanged() => ModelsChanged?.Invoke();
 

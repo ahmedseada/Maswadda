@@ -27,11 +27,13 @@ public sealed class BoardCommandTests
     }
 
     [Fact]
-    public void Validator_ParsesModelOutputLeniently()
+    public void Validator_ReadsTheJsonIdrakRepairedFromAModelReply()
     {
-        string raw = "<think>user wants red</think>\nSure! ```json\n{'steps':[{'action':'format.color','target':'code','args':{'color':'Red'}}],}\n```";
+        string raw = "Sure! ```json\n{'steps':[{'action':'format.color','target':'code','args':{'color':'Red'}}],}\n```";
 
-        BoardCommandValidation result = BoardCommandValidator.ValidateJson(raw);
+        // What the text assistant hands over for an ExpectJson request: Idrak's repair of the reply; Maswadda only validates it.
+        string repaired = Idrak.Text.Abstractions.JsonRepairs.Parse(raw, Idrak.Text.Abstractions.JsonRepairs.Lenient)!.Json!.ToJsonString();
+        BoardCommandValidation result = BoardCommandValidator.ValidateJson(repaired);
 
         Assert.True(result.IsValid, string.Join("; ", result.Errors));
         BoardCommandStep step = Assert.Single(result.Steps);
@@ -65,7 +67,7 @@ public sealed class BoardCommandTests
     [InlineData("""{"steps":[{"action":"card.fold","target":{"scope":"all","type":"spaceship"}}]}""", "Unknown card type")]
     [InlineData("""{"steps":[{"action":"pad.folder.create","args":{}}]}""", "“name” is required")]
     [InlineData("""{"steps":[]}""", "no steps")]
-    [InlineData("""[1,2]""", "not a JSON command plan")]
+    [InlineData("""[1,2]""", "must be a JSON object")]
     public void Validator_RejectsUnknownOrMalformedPlans(string json, string expectedError)
     {
         BoardCommandValidation result = BoardCommandValidator.ValidateJson(json);

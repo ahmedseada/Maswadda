@@ -11,7 +11,7 @@ namespace Maswadda.Ai.Idrak;
 /// <summary>
 /// Idrak implementation of <see cref="ICodeCheckModelPort"/> for the Checker and the staged writer, on E1's adapter base:
 /// the requested tier is checked against the Settings tier (the opt-in ceiling) and <see cref="AiTierLimits"/> through
-/// <see cref="ModelTierPolicy"/>, memory against this machine on the model's device, and every message is worded by
+/// <see cref="ModelTierPolicy"/>, memory by Idrak's load plan on the model's device (<see cref="IdrakLoadPlanner"/>), and every message is worded by
 /// <see cref="AiGuidance"/>. The model is leased from the shared <see cref="IdrakModelHost"/> (keep-alive, device choice)
 /// and the run is visible in the activity tracker under "Code checker".
 /// </summary>
@@ -20,12 +20,9 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
     private const string FeatureName = "The code checker";
     private const string FallbackNote = "Rule-based checks still work.";
 
-    private readonly IMachineProfileProvider _machine;
-
-    public IdrakCodeCheckModel(IdrakAiContext ai, IMachineProfileProvider machine)
+    public IdrakCodeCheckModel(IdrakAiContext ai)
         : base(ai)
     {
-        _machine = machine ?? throw new ArgumentNullException(nameof(machine));
     }
 
     /// <inheritdoc />
@@ -57,7 +54,6 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
             return (AiModelReadiness.Unavailable(tier, $"Could not scan the models folder ({ex.Message}).", $"Check the models folder in {AiGuidance.SettingsPath}."), null, null);
         }
 
-        MachineProfileInfo machine = _machine.GetProfile();
         List<DiscoveredIdrakModel> tooBig = [];
         List<DiscoveredIdrakModel> noFit = [];
         foreach (Func<DiscoveredIdrakModel, bool> group in RoleGroups(purpose))
@@ -65,12 +61,12 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
             List<DiscoveredIdrakModel> candidates = [.. installed.Where(m => m.IsUsable && !ModelTierPolicy.IsToyChatModel(m) && group(m))];
             tooBig.AddRange(candidates.Where(m => !ModelTierPolicy.IsWithinTier(m, tier)));
             List<DiscoveredIdrakModel> withinTier = [.. candidates.Where(m => ModelTierPolicy.IsWithinTier(m, tier))];
-            List<DiscoveredIdrakModel> fitting = [.. withinTier.Where(m => ModelTierPolicy.MachineFit(m, machine, Ai.Readiness.DeviceFor(m)) != MachineFitVerdict.DoesNotFit)];
+            List<DiscoveredIdrakModel> fitting = [.. withinTier.Where(m => Ai.Readiness.Fit(m) != MachineFitVerdict.DoesNotFit)];
             noFit.AddRange(withinTier.Except(fitting));
-            if (ModelTierPolicy.Pick(fitting, tier, machine, Ai.Readiness.DeviceFor) is { } chosen)
+            if (ModelTierPolicy.Pick(fitting, tier, Ai.Readiness.Fit) is { } chosen)
             {
                 DeviceChoice device = Ai.Readiness.DeviceFor(chosen);
-                return (Ready(tier, chosen, device, machine), chosen, device);
+                return (Ready(tier, chosen, device, Ai.Readiness.PlanFor(chosen)), chosen, device);
             }
         }
 
@@ -78,10 +74,11 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
         {
             DiscoveredIdrakModel smallest = noFit.OrderBy(m => m.Parameters ?? long.MaxValue).First();
             DeviceChoice device = Ai.Readiness.DeviceFor(smallest);
-            long needed = ModelTierPolicy.EstimateRuntimeBytes(smallest, device.IsGpu);
+            IdrakLoadPlan plan = Ai.Readiness.PlanFor(smallest);
             string name = ShortName(smallest.Name);
-            return (new AiModelReadiness(tier, false, name, IdrakModelLocator.EstimateWeightBytes(smallest), needed, machine.AvailableRamBytes,
-                0, device.Describe(), AiGuidance.NotEnoughMemory(FeatureName, name, needed, machine.AvailableRamBytes, device.IsGpu ? "GPU memory" : "RAM", null),
+            long free = plan.AvailableBytes ?? 0;
+            return (new AiModelReadiness(tier, false, name, IdrakModelLocator.EstimateWeightBytes(smallest), plan.NeededBytes, free,
+                0, device.Describe(), AiGuidance.NotEnoughMemory(FeatureName, name, plan.NeededBytes, free, device.IsGpu ? "GPU memory" : "RAM", null),
                 tier == AiModelTier.Tiny ? "Close other apps to free memory. " + FallbackNote : $"Close other apps, or switch to the Tiny tier in {AiGuidance.SettingsPath}."), null, null);
         }
 
@@ -97,24 +94,18 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
             $"no {AiGuidance.TierLabel(tier)}-tier chat or coder model ({AiGuidance.TierLimitText(tier)}) is installed.", MissingFix(tier)), null, null);
     }
 
-    private AiModelReadiness Ready(AiModelTier tier, DiscoveredIdrakModel model, DeviceChoice device, MachineProfileInfo machine)
+    private AiModelReadiness Ready(AiModelTier tier, DiscoveredIdrakModel model, DeviceChoice device, IdrakLoadPlan plan)
     {
         string name = ShortName(model.Name);
         long weights = IdrakModelLocator.EstimateWeightBytes(model);
-        long needed = ModelTierPolicy.EstimateRuntimeBytes(model, device.IsGpu);
         int context = Ai.Host.ContextLength;
-        string memory = $"needs ~{AiModelReadiness.FormatBytes(needed)} {(device.IsGpu ? "GPU memory" : "RAM")}, {AiModelReadiness.FormatBytes(machine.AvailableRamBytes)} RAM free";
 
-        // Needed vs available VRAM/RAM, and the GPU+CPU layer split when the weights do not fit the GPU (agent Q's test writer shows it).
-        ModelPlacement placement = ModelPlacementEstimator.Estimate(weights, null, device.IsGpu ? device.Name : null,
-            device.IsGpu ? device.MemoryBytes ?? machine.GpuMemoryBytes : null, machine.AvailableRamBytes, model.IsGguf);
-        if (placement.Kind == ModelPlacementKind.GpuCpuSplit)
-        {
-            memory = $"GPU+CPU split, needs ~{AiModelReadiness.FormatBytes(placement.NeededVramBytes)} GPU memory and ~{AiModelReadiness.FormatBytes(placement.NeededRamBytes)} RAM, {AiModelReadiness.FormatBytes(machine.AvailableRamBytes)} RAM free";
-        }
-
-        return new AiModelReadiness(tier, true, name, weights, needed, machine.AvailableRamBytes, context, device.Describe(),
-            $"{name} ({AiModelReadiness.FormatBytes(weights)}) on {device.Describe()} · {memory}.{AiReadinessEvaluator.LoadTimeNote(model, device.IsGpu)}", null)
+        // Idrak's plan, in its own words: the weights' format and memory it chose and, when the layers do not all fit the
+        // device, its split (agent Q's test writer shows it).
+        ModelPlacement placement = ModelPlacement.From(device.IsGpu ? device.Name : "CPU", plan.NeededBytes, plan.AvailableBytes,
+            plan.Placement is { } split ? (split.Layers, split.DeviceLayers, split.Split || split.Stream) : null, plan.Summary);
+        return new AiModelReadiness(tier, true, name, weights, plan.NeededBytes, plan.AvailableBytes, context, device.Describe(),
+            $"{name} ({AiModelReadiness.FormatBytes(weights)}) on {device.Describe()} · {plan.Summary}.{AiReadinessEvaluator.LoadTimeNote(model, device.IsGpu)}", null)
         {
             Placement = placement
         };

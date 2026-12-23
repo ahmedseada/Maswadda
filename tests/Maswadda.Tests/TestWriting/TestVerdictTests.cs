@@ -167,36 +167,18 @@ public sealed class ModelPlacementTests
     private const long Gb = 1024L * 1024 * 1024;
 
     [Fact]
-    public void FitsOnTheGpu_AllLayersThere()
+    public void Placement_TranslatesIdraksPlan_WithoutEstimatingAnything()
     {
-        ModelPlacement placement = ModelPlacementEstimator.Estimate((long)(4.36 * Gb), 28, "RTX 5050 Laptop GPU", 8 * Gb, 12 * Gb, quantized: true);
+        ModelPlacement whole = ModelPlacement.From("RTX 5050 Laptop GPU", 5 * Gb, 7 * Gb, null, "int4 (auto): 4.4 GB of weights");
+        Assert.Equal(ModelPlacementKind.Gpu, whole.Kind);
+        Assert.Equal("int4 (auto): 4.4 GB of weights", whole.Summary);
 
-        Assert.Equal(ModelPlacementKind.Gpu, placement.Kind);
-        Assert.Equal(28, placement.GpuLayers);
-        Assert.True(placement.Fits);
-        Assert.Contains("All on the GPU", placement.Summary, StringComparison.Ordinal);
-        Assert.Contains("VRAM", placement.Summary, StringComparison.Ordinal);
-    }
+        ModelPlacement split = ModelPlacement.From("RTX 5050 Laptop GPU", 9 * Gb, 7 * Gb, (28, 12, true), "split: 12 of 28 layers on cuda:0");
+        Assert.Equal(ModelPlacementKind.GpuCpuSplit, split.Kind);
+        Assert.Equal(12, split.DeviceLayers);
+        Assert.Equal(28, split.TotalLayers);
 
-    [Fact]
-    public void TooBigForVram_SplitsLayersBetweenGpuAndCpu()
-    {
-        ModelPlacement placement = ModelPlacementEstimator.Estimate(15 * Gb, 28, "RTX 5050 Laptop GPU", 8 * Gb, 20 * Gb, quantized: false);
-
-        Assert.Equal(ModelPlacementKind.GpuCpuSplit, placement.Kind);
-        Assert.InRange(placement.GpuLayers!.Value, 8, 14);
-        Assert.Contains($"about {placement.GpuLayers} of 28 layers on the GPU", placement.Summary, StringComparison.Ordinal);
-        Assert.True(placement.NeededRamBytes < 2 * 15 * Gb);
-    }
-
-    [Fact]
-    public void NoGpu_RunsOnTheCpu_AndSaysWhenRamIsShort()
-    {
-        ModelPlacement placement = ModelPlacementEstimator.Estimate(15 * Gb, 28, null, null, 8 * Gb, quantized: false);
-
-        Assert.Equal(ModelPlacementKind.Cpu, placement.Kind);
-        Assert.False(placement.Fits);
-        Assert.Contains("CPU only", placement.Summary, StringComparison.Ordinal);
+        Assert.Equal(ModelPlacementKind.Cpu, ModelPlacement.From("CPU", 2 * Gb, 12 * Gb, null, "bfloat16 (auto)").Kind);
     }
 
     [Fact]
@@ -208,12 +190,12 @@ public sealed class ModelPlacementTests
         Assert.Contains("Quality warning", TestWriterTiers.QualityWarning(AiModelTier.Tiny), StringComparison.Ordinal);
         var readiness = new AiModelReadiness(AiModelTier.Large, true, "Qwen2.5-Coder-7B-Instruct-GGUF", 4_680_000_000, 400_000_000, 12_000_000_000, 4096, "RTX", "ok", null)
         {
-            Placement = ModelPlacementEstimator.Estimate(4_680_000_000, 28, "RTX 5050", 8 * Gb, 12 * Gb, true)
+            Placement = ModelPlacement.From("RTX 5050", 5 * Gb, 7 * Gb, null, "All 28 layers on the GPU: int4 (auto)")
         };
 
         string text = TestWriterTiers.Describe(AiModelTier.Large, readiness);
 
-        Assert.Contains("All on the GPU", text, StringComparison.Ordinal);
+        Assert.Contains("All 28 layers on the GPU", text, StringComparison.Ordinal);
         Assert.Contains("1–2 minutes", text, StringComparison.Ordinal);
         Assert.Contains("Quality warning", TestWriterTiers.Describe(AiModelTier.Tiny, null), StringComparison.Ordinal);
     }

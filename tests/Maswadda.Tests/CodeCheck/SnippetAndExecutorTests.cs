@@ -114,7 +114,7 @@ public sealed class SnippetAndExecutorTests
     [Fact]
     public void TextDiff_UnifiedDiffShowsHunk()
     {
-        string diff = TextDiff.Unified("a\nb\nc\nd\n", "a\nB\nc\nd\ne\n", "a/x.cs", "b/x.cs");
+        string diff = TextDiff.Unified("x.cs", "a\nb\nc\nd\n", "a\nB\nc\nd\ne\n");
 
         Assert.Contains("--- a/x.cs", diff);
         Assert.Contains("+++ b/x.cs", diff);
@@ -122,7 +122,7 @@ public sealed class SnippetAndExecutorTests
         Assert.Contains("-b", diff);
         Assert.Contains("+B", diff);
         Assert.Contains("+e", diff);
-        Assert.Equal(string.Empty, TextDiff.Unified("same", "same"));
+        Assert.Equal(string.Empty, TextDiff.Unified("x.cs", "same", "same"));
     }
 
     [Fact]
