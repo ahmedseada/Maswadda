@@ -7,6 +7,8 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Themes/LightTheme.xaml"/>
                 <ResourceDictionary Source="Themes/Styles.xaml"/>
+                <!-- WAVE2-MERGE (agent H): GIF / Sticker / Video sticker card body; the element registry merges it later. -->
+                <ResourceDictionary Source="Giphy/GiphyElementResources.xaml"/>
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

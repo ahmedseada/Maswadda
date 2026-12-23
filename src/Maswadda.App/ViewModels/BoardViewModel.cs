@@ -3120,6 +3120,22 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         });
     }
 
+    /// <summary>
+    /// Shows and selects a card that another service already created and saved on the active board (GIF picker,
+    /// cut-out stickers). WAVE2-MERGE (agent H): keep when merging F's registry-driven view-model creation.
+    /// </summary>
+    public CanvasItemViewModel AddSavedItem(CanvasItem item, bool select = true)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        CanvasItemViewModel vm = AddItemViewModel(item);
+        if (select)
+        {
+            SelectItem(vm, additive: false);
+        }
+
+        return vm;
+    }
+
     /// <summary>Creates a persisted connection between two cards on the active board.</summary>
     public Task ConnectCardsAsync(
         CanvasItemViewModel source,

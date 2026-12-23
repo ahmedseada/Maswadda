@@ -589,6 +589,33 @@ public partial class SpatialCanvasControl : UserControl
         }
     }
 
+    // WAVE2-MERGE (agent H): B1 turns these two into action descriptors (popover "React with a GIF", Image AI actions).
+    private void OnContextReactWithGifClick(object sender, RoutedEventArgs e) =>
+        ExecuteGiphyCommandForContext(sender, launcher => launcher.ReactWithGifCommand);
+
+    private void OnContextMakeStickerClick(object sender, RoutedEventArgs e) =>
+        ExecuteGiphyCommandForContext(sender, launcher => launcher.MakeStickerFromImageCommand);
+
+    private void ExecuteGiphyCommandForContext(object sender, Func<Giphy.GiphyPickerLauncher, ICommand> commandSelector)
+    {
+        if (sender is not FrameworkElement { DataContext: CanvasItemViewModel item } ||
+            Window.GetWindow(this)?.DataContext is not MainViewModel { GiphyPicker: { } launcher })
+        {
+            return;
+        }
+
+        if (!item.IsSelected)
+        {
+            _board?.SelectItem(item, additive: false);
+        }
+
+        ICommand cmd = commandSelector(launcher);
+        if (cmd.CanExecute(item))
+        {
+            cmd.Execute(item);
+        }
+    }
+
     private void OnContextPreviewClick(object sender, RoutedEventArgs e) =>
         ExecuteBoardCommandForContext(sender, b => b.PreviewPrimaryCommand);
 

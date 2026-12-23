@@ -297,6 +297,10 @@
                                               Click="OnContextToggleTaskClick"/>
                                     <MenuItem Header="Connect Mind-Map Link"
                                               Click="OnContextConnectClick"/>
+                                    <!-- WAVE2-MERGE (agent H): B1 moves this into the card popover / action descriptors. -->
+                                    <MenuItem Header="React with a GIF…"
+                                              ToolTip="Pick a GIF, sticker or video sticker (AI suggests from this card); it is placed next to the card and linked"
+                                              Click="OnContextReactWithGifClick"/>
                                     <MenuItem Header="Toggle Minimal / Full Card"
                                               Visibility="{Binding IsPlainTextNoteCard, Converter={StaticResource BoolToVisibility}}"
                                               Click="OnContextToggleMinimalClick"/>
@@ -403,6 +407,8 @@
                                         <MenuItem Header="Isolate Sketch / Ink PNG" Click="OnContextIsolateInkClick"/>
                                         <MenuItem Header="Split Screenshot into UI Regions" Click="OnContextSplitRegionsClick"/>
                                         <MenuItem Header="Subject Cutout Mask PNG" Click="OnContextCutoutSubjectClick"/>
+                                        <MenuItem Header="Make a Sticker from This Image" Click="OnContextMakeStickerClick"
+                                                  ToolTip="Cut the subject out into a transparent, frameless sticker next to the image"/>
                                         <MenuItem Header="Classify Handwritten Grid / Checkboxes" Click="OnContextClassifyGridClick"/>
                                         <MenuItem Header="Sample &amp; Apply Palette Harmony" Click="OnContextApplyPaletteClick"/>
                                         <MenuItem Header="Normalize Scan Lighting &amp; Shadows" Click="OnContextNormalizeScanClick"/>
@@ -469,6 +475,16 @@
                                             <Setter Property="BorderBrush" Value="{Binding BorderColor, Converter={StaticResource HexToBrush}}"/>
                                             <Setter Property="BorderThickness" Value="2.2"/>
                                         </DataTrigger>
+                                        <!-- WAVE2-MERGE (agent H): frameless Sticker until hovered or selected; F's ElementChromeMode.Frameless replaces this. -->
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding ItemType}" Value="Sticker"/>
+                                                <Condition Binding="{Binding IsSelected}" Value="False"/>
+                                                <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="False"/>
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Background" Value="Transparent"/>
+                                            <Setter Property="BorderBrush" Value="Transparent"/>
+                                        </MultiDataTrigger>
                                     </Style.Triggers>
                                 </Style>
                             </Border.Style>
@@ -490,6 +506,20 @@
                                 <DockPanel Grid.Row="1"
                                            Margin="8,6,8,4"
                                            LastChildFill="True">
+                                    <!-- WAVE2-MERGE (agent H): stickers show their header only while selected. -->
+                                    <DockPanel.Style>
+                                        <Style TargetType="DockPanel">
+                                            <Style.Triggers>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding ItemType}" Value="Sticker"/>
+                                                        <Condition Binding="{Binding IsSelected}" Value="False"/>
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </MultiDataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </DockPanel.Style>
                                     <!-- Task Completion CheckBox when Marked as Task -->
                                     <CheckBox DockPanel.Dock="Left"
                                               IsChecked="{Binding IsTaskDone, Mode=OneWay}"
@@ -585,6 +615,9 @@
                                 <Grid Grid.Row="2"
                                       Margin="10,6,10,10"
                                       Visibility="{Binding IsBodyExpanded, Converter={StaticResource BoolToVisibility}}">
+                                    <!-- WAVE2-MERGE (agent H): GIF / Sticker / Video sticker body; the registry's body template replaces it. -->
+                                    <ContentControl Style="{StaticResource GiphyCardBodyHostStyle}"/>
+
                                     <!-- TEXT NOTE (also supports minimal text-only cards) -->
                                     <Grid Visibility="{Binding IsTextCard, Converter={StaticResource BoolToVisibility}}">
                                         <TextBlock Text="{Binding TextContent}"

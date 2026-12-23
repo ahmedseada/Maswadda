@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Threading;
 using Maswadda.Ai.Idrak;
+using Maswadda.App.Giphy;
 using Maswadda.App.Services;
 using Maswadda.App.Terminal;
 using Maswadda.App.ViewModels;
@@ -8,6 +9,7 @@ using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Infrastructure;
 using Maswadda.Infrastructure.Configuration;
+using Maswadda.Infrastructure.Giphy;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -125,6 +127,9 @@ public partial class App : System.Windows.Application
         services.AddSingleton<IClipboardPort, WpfClipboardPort>();
         services.AddSingleton<IUiDeliveryBus, DispatcherUiDeliveryBus>();
         services.AddMaswaddaTerminal();
+        services.AddMaswaddaGiphy();
+        services.AddSingleton<GiphyPickerViewModel>();
+        services.AddSingleton<GiphyPickerLauncher>();
 
         services.AddSingleton<NotificationCenterViewModel>();
         services.AddSingleton<INotificationCenter>(sp => sp.GetRequiredService<NotificationCenterViewModel>());

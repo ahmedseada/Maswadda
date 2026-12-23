@@ -98,5 +98,12 @@ public sealed record AppSettings
     public double SilenceSplitMinSilenceSeconds { get; init; } = 0.6;
     public StudySheetPaperStyle DefaultStudySheetPaperStyle { get; init; } = StudySheetPaperStyle.Clean;
 
+    // GIPHY picker (GIF / Sticker / Video sticker). The API key is DPAPI-encrypted for the current Windows user.
+    // WAVE2-MERGE (agent H -> B2): Settings rows "GIPHY API key" (secret entry, save via IGiphyApiKeyStore.SaveKeyAsync,
+    // never bind the protected value), "GIF content rating" (g / pg / pg-13 / r) and "GIF search language" (en / ar).
+    public string? GiphyApiKeyProtected { get; init; }
+    public string GiphyContentRating { get; init; } = "pg";
+    public string GiphyLanguage { get; init; } = "en";
+
     public static AppSettings Default { get; } = new();
 }

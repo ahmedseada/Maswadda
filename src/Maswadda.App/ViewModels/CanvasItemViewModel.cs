@@ -658,6 +658,9 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
         CanvasItemType.SectionHeader => "SECTION",
         CanvasItemType.Callout => "CALLOUT",
         CanvasItemType.EmbedBrowser => "BROWSER",
+        CanvasItemType.Gif => "GIF",
+        CanvasItemType.Sticker => "STICKER",
+        CanvasItemType.VideoSticker => "VIDEO",
         _ => "FILE"
     };
 
@@ -685,7 +688,9 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
     public bool IsAnyTextOrCodeCard => IsTextCard || IsCodeCard || IsBulletListCard || IsTreeViewCard || IsTaskListCard;
 
     public bool CanEditText => IsTextCard || IsCodeCard;
-    public bool CanEditCaption => !CanEditText && ItemType is not CanvasItemType.Link and not CanvasItemType.EmbedBrowser and not CanvasItemType.BoardPortal;
+    // WAVE2-MERGE (agent H): GIF / Sticker / Video sticker keep metadata JSON in TextContent, so they have no caption.
+    public bool CanEditCaption => !CanEditText && ItemType is not CanvasItemType.Link and not CanvasItemType.EmbedBrowser and not CanvasItemType.BoardPortal
+        and not CanvasItemType.Gif and not CanvasItemType.Sticker and not CanvasItemType.VideoSticker;
     public bool CanPreviewInApp => ItemType is CanvasItemType.Text or CanvasItemType.Markdown or CanvasItemType.Code
         or CanvasItemType.BulletList or CanvasItemType.TreeView or CanvasItemType.TaskList
         or CanvasItemType.SectionHeader or CanvasItemType.Callout

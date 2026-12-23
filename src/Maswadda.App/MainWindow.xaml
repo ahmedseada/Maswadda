@@ -1237,6 +1237,15 @@
                                                         </StackPanel>
                                                     </Button>
 
+                                                    <!-- WAVE2-MERGE (agent H): becomes the registry's "GIF / Sticker" slider entry (Media group). -->
+                                                    <Button Command="{Binding GiphyPicker.OpenCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="0,0,2,0" AutomationProperties.Name="GIF / Sticker"
+                                                            ToolTip="GIF / Sticker / Video sticker: search GIPHY, or select cards first and let AI suggest one">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Path Data="{StaticResource IconSparkle}" Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
+                                                            <TextBlock Text="GIF / Sticker"/>
+                                                        </StackPanel>
+                                                    </Button>
+
                                                     <Button Command="{Binding ToggleVoiceRecordingCommand}" ToolTip="Record Microphone Voice Note">
                                                         <Button.Style>
                                                             <Style TargetType="Button" BasedOn="{StaticResource CustomToolButtonStyle}">
