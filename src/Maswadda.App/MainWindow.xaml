@@ -5,6 +5,7 @@
         xmlns:models="clr-namespace:Maswadda.Application.Models;assembly=Maswadda.Application"
         xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
         xmlns:terminal="clr-namespace:Maswadda.App.Terminal"
+        xmlns:voice="clr-namespace:Maswadda.App.Voice"
         Title="Maswadda • مسودة"
         Icon="pack://application:,,,/Assets/maswadda.ico"
         WindowStyle="None"
@@ -1269,6 +1270,10 @@
                 <Grid Grid.Row="1">
                     <controls:SpatialCanvasControl x:Name="CanvasControl"
                                                    DataContext="{Binding Board}"/>
+
+                    <!-- Narrated tour bar + flashcard quiz (agent M2); no background, so the canvas stays interactive -->
+                    <voice:VoiceExperiencesHost DataContext="{Binding Voice}"
+                                                Panel.ZIndex="25"/>
 
                     <controls:QuickPreviewDrawer DataContext="{Binding Preview}"
                                                  Panel.ZIndex="20"/>

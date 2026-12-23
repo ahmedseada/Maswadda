@@ -145,8 +145,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         DialogViewModel? dialog = null,
         QuickOpenViewModel? quickOpen = null,
         IHardwareTelemetryPort? telemetry = null,
-        IBoardRasterExportPort? boardRasterizer = null)
+        IBoardRasterExportPort? boardRasterizer = null,
+        Voice.VoiceExperiencesViewModel? voice = null)
     {
+        Voice = voice;
         _workspace = workspace;
         _vault = vault;
         _audioRecorder = audioRecorder;
@@ -235,6 +237,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public OperationsProgressViewModel Operations { get; }
     public SettingsViewModel Settings { get; }
     public AiWorkbenchViewModel AiWorkbench { get; }
+
+    /// <summary>Narrated tour (S-B7) and oral flashcard quiz (L4.13), hosted over the canvas (agent M2).</summary>
+    public Voice.VoiceExperiencesViewModel? Voice { get; }
     public DialogViewModel Dialog { get; }
     public QuickOpenViewModel QuickOpen { get; }
     public ObservableCollection<BoardListItemViewModel> Boards { get; } = [];
@@ -1005,6 +1010,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "New Folder Group (Sidebar)", "Group boards cleanly into a folder", null, () => CreateFolderCommand.Execute(null)));
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Open Idrak AI Workbench", "Run local AI assistant", null, () => AiWorkbench.ToggleDrawerCommand.Execute(null)));
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Open Settings & AI Preferences", "Configure app and Idrak device", "Ctrl+,", () => Settings.OpenSettingsCommand.Execute(null)));
+
+        // WAVE2-MERGE: narrated tour + flashcard quiz commands (agent M2); B1 moves these to F's action registry.
+        if (Voice is not null)
+        {
+            entries.AddRange(Voice.QuickOpenEntries());
+        }
 
         if (!commandMode)
         {

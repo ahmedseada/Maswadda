@@ -1,0 +1,186 @@
+<UserControl x:Class="Maswadda.App.Voice.FlashcardQuizPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}}"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True">
+    <!-- WAVE2-MERGE: C / F may host this panel inside the popup (QuickPreviewDrawer) as its "Study" mode; it only needs a FlashcardQuizViewModel DataContext. -->
+    <Grid Background="#44090D16">
+        <Border Width="620"
+                MinHeight="380"
+                MaxHeight="640"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderStrongBrush}"
+                BorderThickness="1.2"
+                CornerRadius="14">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="28" ShadowDepth="4" Opacity="0.3"/>
+            </Border.Effect>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- Header: scope, deck summary, close -->
+                <Border Grid.Row="0" Padding="16,12" CornerRadius="13,13,0,0"
+                        Background="{DynamicResource ToolbarBackgroundBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
+                    <DockPanel LastChildFill="True">
+                        <Button DockPanel.Dock="Right" Command="{Binding CloseCommand}" Style="{StaticResource ToolbarButtonStyle}"
+                                Content="×" FontSize="16" FontWeight="Bold" MinWidth="32" MinHeight="32" Padding="6,0"
+                                ToolTip="Close the quiz (progress is saved)" AutomationProperties.Name="Close quiz"/>
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Flashcard quiz" FontWeight="SemiBold" FontSize="15" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{Binding ScopeLabel}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Margin="10,2,0,0" TextTrimming="CharacterEllipsis" MaxWidth="330"/>
+                            </StackPanel>
+                            <WrapPanel Margin="0,6,0,0">
+                                <Border CornerRadius="9" Padding="8,2" Margin="0,0,6,0" Background="{DynamicResource AccentSoftBrush}"
+                                        ToolTip="Cards whose next review is today or earlier (new cards included)">
+                                    <TextBlock Text="{Binding DueTodayText}" FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                </Border>
+                                <Border CornerRadius="9" Padding="8,2" Margin="0,0,6,0" Background="{DynamicResource SurfaceSubtleBrush}"
+                                        ToolTip="Cards whose review interval reached 21 days">
+                                    <TextBlock Text="{Binding MasteredText}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                </Border>
+                                <Border CornerRadius="9" Padding="8,2" Background="{DynamicResource SurfaceSubtleBrush}"
+                                        ToolTip="Flashcards in this deck">
+                                    <TextBlock Text="{Binding TotalText}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                </Border>
+                            </WrapPanel>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <!-- Scope switch and options -->
+                <Border Grid.Row="1" Padding="16,8" Background="{DynamicResource SurfaceSubtleBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
+                    <StackPanel>
+                        <WrapPanel>
+                            <TextBlock Text="Quiz:" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0"/>
+                            <Button Content="This pad" Command="{Binding StartPadCommand}" Style="{StaticResource CustomToolButtonStyle}" MinHeight="28" Margin="0,0,4,0"
+                                    ToolTip="Make flashcards from this pad and quiz them, due cards first"/>
+                            <Button Content="Selection" Command="{Binding StartSelectionCommand}" Style="{StaticResource CustomToolButtonStyle}" MinHeight="28" Margin="0,0,4,0"
+                                    ToolTip="Make flashcards from the selected cards and quiz them"/>
+                            <Button Content="Due across pads" Command="{Binding StartDueCommand}" Style="{StaticResource CustomToolButtonStyle}" MinHeight="28"
+                                    ToolTip="Review every flashcard due today, from all pads"/>
+                        </WrapPanel>
+                        <WrapPanel Margin="0,6,0,0">
+                            <CheckBox Content="Read questions aloud" IsChecked="{Binding ReadQuestionsAloud}" Margin="0,0,14,0"
+                                      Foreground="{DynamicResource TextSecondaryBrush}" ToolTip="{Binding ReadAloudTooltip}"/>
+                            <CheckBox Content="Write questions with AI" IsChecked="{Binding WriteQuestionsWithAi}" IsEnabled="{Binding CanWriteQuestionsWithAi}" Margin="0,0,14,0"
+                                      Foreground="{DynamicResource TextSecondaryBrush}" ToolTip="{Binding WriteQuestionsTooltip}" ToolTipService.ShowOnDisabled="True"/>
+                            <CheckBox Content="AI judge (Standard tier)" IsChecked="{Binding UseAiJudge}" IsEnabled="{Binding CanUseAiJudge}"
+                                      Foreground="{DynamicResource TextSecondaryBrush}" ToolTip="{Binding JudgeTooltip}" ToolTipService.ShowOnDisabled="True"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Question, answer, result -->
+                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Padding="18,14">
+                    <StackPanel>
+                        <Border Visibility="{Binding HasNotice, Converter={StaticResource BoolToVisibility}}"
+                                Padding="10,6" Margin="0,0,0,10" CornerRadius="8" Background="{DynamicResource AccentSoftBrush}">
+                            <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        </Border>
+
+                        <TextBlock Text="Making flashcards…" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}"
+                                   Foreground="{DynamicResource TextMutedBrush}" FontSize="12" Margin="0,0,0,8"/>
+
+                        <!-- Question -->
+                        <StackPanel Visibility="{Binding HasQuestion, Converter={StaticResource BoolToVisibility}}">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding ProgressText}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}"/>
+                                <TextBlock Text="{Binding SourceLabel}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                            <DockPanel Margin="0,8,0,10">
+                                <Button DockPanel.Dock="Right" Command="{Binding ReplayQuestionCommand}" Style="{StaticResource CustomToolButtonStyle}"
+                                        Content="🔊" FontSize="16" MinWidth="34" MinHeight="32" VerticalAlignment="Top" Margin="8,0,0,0"
+                                        ToolTip="{Binding ReadAloudTooltip}" AutomationProperties.Name="Read the question aloud"/>
+                                <TextBlock Text="{Binding CurrentPrompt}" FlowDirection="{Binding QuestionDirection}"
+                                           FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            </DockPanel>
+
+                            <TextBox Text="{Binding AnswerText, UpdateSourceTrigger=PropertyChanged}"
+                                     FlowDirection="{Binding QuestionDirection}"
+                                     MinHeight="56" Padding="10,8" FontSize="14" TextWrapping="Wrap" AcceptsReturn="False"
+                                     IsReadOnly="{Binding HasResult}"
+                                     KeyDown="OnAnswerKeyDown"
+                                     ToolTip="Type your answer and press Enter, or answer by voice"/>
+                            <WrapPanel Margin="0,8,0,0">
+                                <Button Command="{Binding CheckAnswerCommand}" Style="{StaticResource PrimaryAccentButtonStyle}" Content="Check" MinHeight="32" Padding="14,4" Margin="0,0,6,0"
+                                        ToolTip="{Binding ScoringTooltip}"/>
+                                <Button Command="{Binding ToggleListenCommand}" Style="{StaticResource CustomToolButtonStyle}" Content="{Binding ListenButtonLabel}" MinHeight="32" Margin="0,0,6,0"
+                                        ToolTip="{Binding ListenTooltip}"/>
+                                <Button Command="{Binding RevealCommand}" Style="{StaticResource CustomToolButtonStyle}" Content="I don't know — show answer" MinHeight="32"
+                                        ToolTip="Show the answer; the card comes back tomorrow"/>
+                            </WrapPanel>
+                            <TextBlock Text="● Listening… say your answer, then click Stop &amp; check."
+                                       Visibility="{Binding IsListening, Converter={StaticResource BoolToVisibility}}"
+                                       Foreground="{DynamicResource DangerBrush}" FontSize="12" Margin="0,6,0,0"/>
+                        </StackPanel>
+
+                        <!-- Result: verdict, correct answer and why -->
+                        <Border Visibility="{Binding HasResult, Converter={StaticResource BoolToVisibility}}"
+                                Margin="0,12,0,0" Padding="12,10" CornerRadius="10" BorderThickness="1.5">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsCorrect}" Value="True">
+                                            <Setter Property="BorderBrush" Value="{DynamicResource SuccessBrush}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsPartial}" Value="True">
+                                            <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <StackPanel>
+                                <TextBlock Text="{Binding VerdictText}" FontWeight="SemiBold" FontSize="15" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <DockPanel Margin="0,8,0,0">
+                                    <Button DockPanel.Dock="Right" Command="{Binding ReadAnswerCommand}" Style="{StaticResource CustomToolButtonStyle}"
+                                            Content="🔊" FontSize="15" MinWidth="32" MinHeight="30" VerticalAlignment="Top"
+                                            ToolTip="Read the correct answer aloud" AutomationProperties.Name="Read the answer aloud"/>
+                                    <StackPanel>
+                                        <TextBlock Text="Correct answer" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"/>
+                                        <TextBlock Text="{Binding CorrectAnswerText}" FlowDirection="{Binding QuestionDirection}" TextWrapping="Wrap"
+                                                   FontSize="14" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <TextBlock Text="{Binding ExplanationText}" FlowDirection="{Binding QuestionDirection}" TextWrapping="Wrap"
+                                           FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0"/>
+                                <TextBlock Text="{Binding JudgeNoteText}" Visibility="{Binding HasJudgeNote, Converter={StaticResource BoolToVisibility}}"
+                                           TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0"/>
+                                <TextBlock Text="{Binding NextReviewText}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Session finished -->
+                        <TextBlock Text="{Binding FinishedText}" Visibility="{Binding IsFinished, Converter={StaticResource BoolToVisibility}}"
+                                   FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,12,0,0"/>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Footer: grade overrides and next -->
+                <Border Grid.Row="3" Padding="16,10" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0"
+                        Visibility="{Binding HasResult, Converter={StaticResource BoolToVisibility}}">
+                    <DockPanel LastChildFill="False">
+                        <Button DockPanel.Dock="Right" Command="{Binding NextCommand}" Style="{StaticResource PrimaryAccentButtonStyle}"
+                                Content="Next ›" MinHeight="32" Padding="16,4" ToolTip="Next flashcard (Enter)"/>
+                        <Button DockPanel.Dock="Left" Command="{Binding MarkCorrectCommand}" Style="{StaticResource CustomToolButtonStyle}"
+                                Content="I was right" MinHeight="32" Margin="0,0,6,0" ToolTip="Override the score: count this answer as correct"/>
+                        <Button DockPanel.Dock="Left" Command="{Binding MarkWrongCommand}" Style="{StaticResource CustomToolButtonStyle}"
+                                Content="I was wrong" MinHeight="32" ToolTip="Override the score: count this answer as wrong (the card comes back tomorrow)"/>
+                    </DockPanel>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

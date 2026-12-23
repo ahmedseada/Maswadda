@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:Maswadda.App.Controls"
              xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
+             xmlns:voice="clr-namespace:Maswadda.App.Voice"
              x:Name="RootControl"
              AllowDrop="True"
              Focusable="True"
@@ -441,6 +442,20 @@
                                     <MenuItem Header="Speak Card via Neural TTS"
                                               Visibility="{Binding IsTextCard, Converter={StaticResource BoolToVisibility}}"
                                               Click="OnContextSpeakCardClick"/>
+                                    <!-- WAVE2-MERGE: voice experiences (agent M2); B1 places these from F's action registry (VoiceExperienceActions). -->
+                                    <Separator/>
+                                    <MenuItem Header="Start Narrated Tour Here"
+                                              Command="{x:Static voice:VoiceCommands.StartTourFromCard}"
+                                              CommandParameter="{Binding}"
+                                              ToolTip="Read the pad aloud from this card on, panning to each card"/>
+                                    <MenuItem Header="Make Flashcards"
+                                              Command="{x:Static voice:VoiceCommands.MakeFlashcards}"
+                                              CommandParameter="{Binding}"
+                                              ToolTip="Turn this card's (or the selection's) Q/A lines, term — definition rows, tables and outlines into flashcards and start a quiz"/>
+                                    <MenuItem Header="Quiz Me on This Card"
+                                              Command="{x:Static voice:VoiceCommands.QuizCards}"
+                                              CommandParameter="{Binding}"
+                                              ToolTip="Oral flashcard quiz on this card (or the selection), with spaced repetition"/>
                                     <MenuItem Header="Extract Text from Selected (Background)"
                                               Click="OnContextBatchEnrichClick"/>
                                     <MenuItem Header="Fill-in-the-Middle Complete (Ctrl+Space)"
