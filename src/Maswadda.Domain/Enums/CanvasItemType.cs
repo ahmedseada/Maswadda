@@ -46,5 +46,8 @@ public enum CanvasItemType
     DecisionMatrix = 42,
     Counter = 43,
     QrCode = 44,
-    Contact = 45
+    Contact = 45,
+    Gif = 46,
+    Sticker = 47,
+    VideoSticker = 48
 }

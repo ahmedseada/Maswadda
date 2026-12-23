@@ -7,6 +7,7 @@
         xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
         xmlns:terminal="clr-namespace:Maswadda.App.Terminal"
         xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors"
+        xmlns:ci="clr-namespace:Maswadda.App.CanvasIntelligence"
         Title="Maswadda • مسودة"
         Icon="pack://application:,,,/Assets/maswadda.ico"
         WindowStyle="None"
@@ -1642,6 +1643,14 @@
                     <!-- Full Settings page: takes the whole content area (the canvas toolbar hides); Back / Esc returns to the board -->
                     <controls:SettingsPage DataContext="{Binding Settings}"/>
 
+                    <!-- K1 canvas intelligence: Organize preview (ghost layout), Inbox auto-file popup, drawer -->
+                    <ci:ClusterPreviewOverlay Plan="{Binding CanvasIntelligence.Organizer.PreviewPlan}"
+                                              PanX="{Binding Board.PanX}"
+                                              PanY="{Binding Board.PanY}"
+                                              Zoom="{Binding Board.Zoom}"/>
+                    <ci:AutoFileSuggestionPopup DataContext="{Binding CanvasIntelligence.InboxPopup}"
+                                                Panel.ZIndex="30"/>
+
                     <controls:QuickPreviewDrawer DataContext="{Binding Preview}"
                                                  Panel.ZIndex="20"/>
 
@@ -1652,6 +1661,10 @@
                                                 HorizontalAlignment="Right"/>
 
                     <controls:TasksDashboardDrawer DataContext="{Binding Tasks}"/>
+
+                    <ci:CanvasIntelligencePanel DataContext="{Binding CanvasIntelligence}"
+                                                HorizontalAlignment="Right"
+                                                Visibility="{Binding Converter={StaticResource NullToVisibility}}"/>
 
                     <controls:QuickOpenOverlay DataContext="{Binding QuickOpen}"
                                                Panel.ZIndex="45"/>

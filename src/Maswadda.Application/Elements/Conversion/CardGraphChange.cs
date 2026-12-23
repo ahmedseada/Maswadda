@@ -8,7 +8,8 @@ namespace Maswadda.Application.Elements.Conversion;
 /// Every column of a <see cref="CanvasItem"/> as an immutable value, so a card can be snapshotted (for undo) or copied
 /// with a few columns changed (a type conversion keeps title, colours, task and fold state, position and size).
 /// </summary>
-// WAVE2-MERGE: when a wave-2 branch adds a column to CanvasItem (e.g. reactions), add it here too so conversions keep it.
+// When a column is added to CanvasItem, add it here too so conversions and undo snapshots keep it (metadata: reactions,
+// frameless and other per-card settings, schema v7).
 public sealed record CanvasItemFields
 {
     public Guid Id { get; init; }
@@ -40,6 +41,10 @@ public sealed record CanvasItemFields
     public string? CodeLanguage { get; init; }
     public bool? ShowCodeLineNumbers { get; init; }
     public string? BulletMarkerStyle { get; init; }
+
+    /// <summary>Common per-card metadata JSON (reactions, frameless, …); see <c>CardMetadata</c>.</summary>
+    public string? Metadata { get; init; }
+
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }
 
@@ -77,6 +82,7 @@ public sealed record CanvasItemFields
             CodeLanguage = item.CodeLanguage,
             ShowCodeLineNumbers = item.ShowCodeLineNumbers,
             BulletMarkerStyle = item.BulletMarkerStyle,
+            Metadata = item.Metadata,
             CreatedAt = item.CreatedAt,
             UpdatedAt = item.UpdatedAt
         };
@@ -86,7 +92,8 @@ public sealed record CanvasItemFields
         CanvasItem.Rehydrate(
             Id, BoardId, ItemType, Title, TextContent, StorageMode, FilePath, OriginalFileName, MimeType, FileSizeBytes, DurationMs,
             Bounds, ZIndex, AccentColor, CreatedAt, UpdatedAt, IsMinimal, TextAlignment, FontFamily, FontSize, IsBold, IsItalic,
-            TextColor, BackgroundColor, IsCollapsed, IsTask, IsTaskDone, BorderColor, CodeLanguage, ShowCodeLineNumbers, BulletMarkerStyle);
+            TextColor, BackgroundColor, IsCollapsed, IsTask, IsTaskDone, BorderColor, CodeLanguage, ShowCodeLineNumbers, BulletMarkerStyle,
+            Metadata);
 
     /// <summary>An independent copy of <paramref name="item"/> (later edits to the live card do not change it).</summary>
     public static CanvasItem Snapshot(CanvasItem item) => From(item).ToCanvasItem();

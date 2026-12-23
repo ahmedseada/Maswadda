@@ -3,6 +3,7 @@ using System.Windows.Threading;
 using Maswadda.Ai.Idrak;
 using Maswadda.App.Conversion;
 using Maswadda.App.Elements;
+using Maswadda.App.CanvasIntelligence;
 using Maswadda.App.Services;
 using Maswadda.App.Terminal;
 using Maswadda.App.ViewModels;
@@ -168,6 +169,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<IClipboardPort, WpfClipboardPort>();
         services.AddSingleton<IUiDeliveryBus, DispatcherUiDeliveryBus>();
         services.AddMaswaddaTerminal();
+        services.AddMaswaddaCanvasIntelligence();
 
         services.AddSingleton<NotificationCenterViewModel>();
         services.AddSingleton<INotificationCenter>(sp => sp.GetRequiredService<NotificationCenterViewModel>());

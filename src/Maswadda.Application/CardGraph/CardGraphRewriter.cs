@@ -1,0 +1,346 @@
+using Maswadda.Application.Ports;
+using Maswadda.Domain.Entities;
+using Maswadda.Domain.Enums;
+using Maswadda.Domain.ValueObjects;
+
+namespace Maswadda.Application.CardGraph;
+
+/// <summary>Repository-backed <see cref="ICardGraphRewriter"/>; every operation becomes one <see cref="CanvasChangeSet"/>.</summary>
+public sealed class CardGraphRewriter : ICardGraphRewriter
+{
+    private const double TransferGap = 80.0;
+
+    private readonly ICanvasItemRepository _items;
+    private readonly IConnectionRepository _connections;
+    private readonly IVaultStorageService _vault;
+    private readonly IDateTimeProvider _clock;
+    private readonly ICanvasChangeHistory _history;
+    private readonly ICardPlainTextProvider _plainText;
+
+    public CardGraphRewriter(
+        ICanvasItemRepository items,
+        IConnectionRepository connections,
+        IVaultStorageService vault,
+        IDateTimeProvider clock,
+        ICanvasChangeHistory history,
+        ICardPlainTextProvider plainText)
+    {
+        _items = items ?? throw new ArgumentNullException(nameof(items));
+        _connections = connections ?? throw new ArgumentNullException(nameof(connections));
+        _vault = vault ?? throw new ArgumentNullException(nameof(vault));
+        _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        _history = history ?? throw new ArgumentNullException(nameof(history));
+        _plainText = plainText ?? throw new ArgumentNullException(nameof(plainText));
+    }
+
+    public async Task<CardGraphResult> MergeAsync(CardMergeRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        CanvasItem survivor = await RequireAsync(request.SurvivorId, ct).ConfigureAwait(false);
+        var others = new List<CanvasItem>();
+        foreach (Guid id in request.MergedIds.Distinct().Where(id => id != survivor.Id))
+        {
+            others.Add(await RequireAsync(id, ct).ConfigureAwait(false));
+        }
+
+        string? refusal = CardMergeRules.CheckMergeable(survivor, others);
+        if (refusal is not null)
+        {
+            throw new CardGraphException(refusal);
+        }
+
+        DateTimeOffset now = _clock.UtcNow;
+        CanvasItem merged = request.MergedState ?? CardMergeRules.Merge(survivor, others, _plainText.GetPlainText, now);
+        if (merged.Id != survivor.Id || merged.BoardId != survivor.BoardId)
+        {
+            throw new CardGraphException("The merged card must keep the survivor's id and pad.");
+        }
+
+        // WAVE2-MERGE: when CanvasItem.Metadata lands (F), set the merged metadata to
+        // CardMergeRules.MergeReactionsJson([survivor.Metadata, ..others.Select(o => o.Metadata)]) so reactions are unioned.
+
+        var upserts = new List<CanvasItem> { merged };
+        var deletes = new List<Guid>();
+        var add = new List<CanvasConnection>();
+        var remove = new List<CanvasConnection>();
+        var created = new List<Guid>();
+        var notes = new List<string>();
+
+        List<CanvasItem> local = others.Where(o => o.BoardId == survivor.BoardId).ToList();
+        if (local.Count > 0)
+        {
+            IReadOnlyList<CanvasConnection> lines = await _connections.GetByBoardIdAsync(survivor.BoardId, ct).ConfigureAwait(false);
+            RepointPlan plan = ConnectionRepointer.Plan(lines, local.ToDictionary(o => o.Id, _ => survivor.Id), now);
+            deletes.AddRange(local.Select(o => o.Id));
+            add.AddRange(plan.Added);
+            remove.AddRange(plan.Removed);
+        }
+
+        foreach (CanvasItem remote in others.Where(o => o.BoardId != survivor.BoardId))
+        {
+            IReadOnlyList<CanvasConnection> lines = await _connections.GetByBoardIdAsync(remote.BoardId, ct).ConfigureAwait(false);
+            int lineCount = lines.Count(c => c.SourceItemId == remote.Id || c.TargetItemId == remote.Id);
+            deletes.Add(remote.Id);
+            if (lineCount == 0)
+            {
+                continue;
+            }
+
+            CanvasItem portal = CanvasItem.Create(
+                remote.BoardId,
+                CanvasItemType.BoardPortal,
+                $"Merged into “{merged.Title}”",
+                remote.Bounds,
+                StorageMode.Inline,
+                now,
+                textContent: survivor.BoardId.ToString("D"),
+                zIndex: remote.ZIndex,
+                borderColor: "#8B5CF6");
+            RepointPlan plan = ConnectionRepointer.Plan(lines, new Dictionary<Guid, Guid> { [remote.Id] = portal.Id }, now);
+            upserts.Add(portal);
+            created.Add(portal.Id);
+            add.AddRange(plan.Added);
+            remove.AddRange(plan.Removed);
+            notes.Add($"“{remote.Title}” was on another pad: a portal to the merged card's pad took its place and keeps its {lineCount} line(s).");
+        }
+
+        string description = request.Description ?? $"Merge {others.Count + 1} cards into “{merged.Title}”";
+        CanvasChangeSet change = await CommitAsync(new CardGraphEdit(description, upserts, deletes, add, remove), ct).ConfigureAwait(false);
+        return new CardGraphResult(change, survivor.Id, created, notes);
+    }
+
+    public async Task<CardGraphResult> SplitAsync(CardSplitRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.Parts.Count == 0)
+        {
+            throw new CardGraphException("A split needs at least one part.");
+        }
+
+        CanvasItem source = await RequireAsync(request.SourceId, ct).ConfigureAwait(false);
+        if (request.Parts.Any(p => p.BoardId != source.BoardId || p.Id == source.Id)
+            || request.Parts.Select(p => p.Id).Distinct().Count() != request.Parts.Count)
+        {
+            throw new CardGraphException("Split parts must be new cards on the same pad as the source.");
+        }
+
+        DateTimeOffset now = _clock.UtcNow;
+        var add = new List<CanvasConnection>();
+        var remove = new List<CanvasConnection>();
+        var deletes = new List<Guid>();
+        if (request.KeepSource)
+        {
+            if (request.ConnectSourceToParts)
+            {
+                add.AddRange(request.Parts.Select(p => CanvasConnection.Create(source.BoardId, source.Id, p.Id, now)));
+            }
+        }
+        else
+        {
+            IReadOnlyList<Guid> heirs = request.EdgePolicy switch
+            {
+                SplitEdgePolicy.FirstPart => [request.Parts[0].Id],
+                SplitEdgePolicy.AllParts => [.. request.Parts.Select(p => p.Id)],
+                _ => []
+            };
+            IReadOnlyList<CanvasConnection> lines = await _connections.GetByBoardIdAsync(source.BoardId, ct).ConfigureAwait(false);
+            RepointPlan plan = ConnectionRepointer.Plan(lines, new Dictionary<Guid, IReadOnlyList<Guid>> { [source.Id] = heirs }, now);
+            add.AddRange(plan.Added);
+            remove.AddRange(plan.Removed);
+            deletes.Add(source.Id);
+        }
+
+        string description = request.Description ?? $"Split “{source.Title}” into {request.Parts.Count} cards";
+        CanvasChangeSet change = await CommitAsync(new CardGraphEdit(description, request.Parts, deletes, add, remove), ct).ConfigureAwait(false);
+        return new CardGraphResult(change, request.Parts[0].Id, [.. request.Parts.Select(p => p.Id)], []);
+    }
+
+    public async Task<CardGraphResult> ReplaceAsync(CanvasItem replacement, string description, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(replacement);
+        CanvasItem existing = await RequireAsync(replacement.Id, ct).ConfigureAwait(false);
+        if (existing.BoardId != replacement.BoardId)
+        {
+            throw new CardGraphException("Use a transfer to move a card to another pad.");
+        }
+
+        CanvasChangeSet change = await CommitAsync(CardGraphEdit.Of(description, [replacement]), ct).ConfigureAwait(false);
+        return new CardGraphResult(change, replacement.Id, [], []);
+    }
+
+    public async Task<CardGraphResult> TransferAsync(CardTransferRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var sources = new List<CanvasItem>();
+        foreach (Guid id in request.ItemIds.Distinct())
+        {
+            CanvasItem item = await RequireAsync(id, ct).ConfigureAwait(false);
+            if (item.ItemType == CanvasItemType.Secret && request.Copy)
+            {
+                throw new CardGraphException("Secret cards are moved, never copied.");
+            }
+
+            if (request.Copy || item.BoardId != request.TargetBoardId)
+            {
+                sources.Add(item);
+            }
+        }
+
+        if (sources.Count == 0)
+        {
+            throw new CardGraphException("The card is already on that pad.");
+        }
+
+        DateTimeOffset now = _clock.UtcNow;
+        IReadOnlyList<CanvasItem> targetItems = await _items.GetByBoardIdAsync(request.TargetBoardId, ct).ConfigureAwait(false);
+        (double originX, double originY) = request.TargetTopLeft ?? (targetItems.Count == 0
+            ? (120.0, 120.0)
+            : (targetItems.Max(i => i.Bounds.Right) + TransferGap, targetItems.Min(i => i.Bounds.Y)));
+        double minX = sources.Min(i => i.Bounds.X);
+        double minY = sources.Min(i => i.Bounds.Y);
+        int z = targetItems.Count == 0 ? 1 : targetItems.Max(i => i.ZIndex) + 1;
+
+        var idMap = new Dictionary<Guid, Guid>();
+        var upserts = new List<CanvasItem>();
+        var notes = new List<string>();
+        foreach (CanvasItem item in sources.OrderBy(i => i.ZIndex))
+        {
+            Guid newId = request.Copy ? Guid.NewGuid() : item.Id;
+            idMap[item.Id] = newId;
+            string? filePath = await CopyVaultFileAsync(item, request.TargetBoardId, notes, ct).ConfigureAwait(false);
+            CanvasItem moved = CanvasItemCopy.With(
+                item,
+                id: newId,
+                boardId: request.TargetBoardId,
+                bounds: CanvasRect.Create(originX + (item.Bounds.X - minX), originY + (item.Bounds.Y - minY), item.Bounds.Width, item.Bounds.Height),
+                filePath: filePath,
+                updatedAt: now);
+            moved.SetZIndex(z++, now);
+            upserts.Add(moved);
+        }
+
+        var add = new List<CanvasConnection>();
+        int dropped = 0;
+        foreach (Guid boardId in sources.Select(s => s.BoardId).Distinct())
+        {
+            IReadOnlyList<CanvasConnection> lines = await _connections.GetByBoardIdAsync(boardId, ct).ConfigureAwait(false);
+            foreach (CanvasConnection line in lines)
+            {
+                bool hasSource = idMap.TryGetValue(line.SourceItemId, out Guid newSource);
+                bool hasTarget = idMap.TryGetValue(line.TargetItemId, out Guid newTarget);
+                if (hasSource && hasTarget)
+                {
+                    add.Add(request.Copy
+                        ? CanvasConnection.Create(request.TargetBoardId, newSource, newTarget, now, line.Label, line.Style)
+                        : CanvasConnection.Rehydrate(line.Id, request.TargetBoardId, newSource, newTarget, line.Label, line.Style, line.CreatedAt));
+                }
+                else if (!request.Copy && (hasSource || hasTarget))
+                {
+                    dropped++;
+                }
+            }
+        }
+
+        if (dropped > 0)
+        {
+            notes.Add($"{dropped} line(s) to cards that stayed behind were removed (Undo restores them).");
+        }
+
+        string verb = request.Copy ? "Copy" : "Move";
+        string description = request.Description ?? (sources.Count == 1
+            ? $"{verb} “{sources[0].Title}” to another pad"
+            : $"{verb} {sources.Count} cards to another pad");
+        CanvasChangeSet change = await CommitAsync(new CardGraphEdit(description, upserts, [], add, []), ct).ConfigureAwait(false);
+        return new CardGraphResult(change, upserts[0].Id, request.Copy ? [.. upserts.Select(u => u.Id)] : [], notes);
+    }
+
+    public async Task<CardGraphResult> ApplyAsync(CardGraphEdit edit, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(edit);
+        CanvasChangeSet change = await CommitAsync(edit, ct).ConfigureAwait(false);
+        HashSet<Guid> existed = change.ItemsBefore.Select(i => i.Id).ToHashSet();
+        List<Guid> created = change.ItemsAfter.Where(i => !existed.Contains(i.Id)).Select(i => i.Id).ToList();
+        return new CardGraphResult(change, edit.Upserts.FirstOrDefault()?.Id, created, []);
+    }
+
+    /// <summary>Snapshots the "before" state of everything the edit touches, writes it, and records one undo step.</summary>
+    private async Task<CanvasChangeSet> CommitAsync(CardGraphEdit edit, CancellationToken ct)
+    {
+        CanvasChangeSet change = await BuildChangeAsync(edit, ct).ConfigureAwait(false);
+        await CanvasChangeApplier.ApplyAsync(change, _items, _connections, ct).ConfigureAwait(false);
+        _history.Record(change);
+        return change;
+    }
+
+    private async Task<CanvasChangeSet> BuildChangeAsync(CardGraphEdit edit, CancellationToken ct)
+    {
+        var before = new Dictionary<Guid, CanvasItem>();
+        foreach (Guid id in edit.Upserts.Select(u => u.Id).Concat(edit.DeleteItemIds).Distinct())
+        {
+            CanvasItem? existing = await _items.GetByIdAsync(id, ct).ConfigureAwait(false);
+            if (existing is not null)
+            {
+                before[id] = CanvasItemCopy.Clone(existing);
+            }
+        }
+
+        HashSet<Guid> deleted = edit.DeleteItemIds.Where(before.ContainsKey).ToHashSet();
+        List<CanvasItem> after = edit.Upserts
+            .Where(u => !deleted.Contains(u.Id))
+            .Where(u => !before.TryGetValue(u.Id, out CanvasItem? old) || !CanvasItemCopy.SameState(old, u))
+            .Select(CanvasItemCopy.Clone)
+            .ToList();
+
+        // Cards that disappear from a pad (deleted, or moved to another pad) lose their lines there: snapshot them.
+        HashSet<Guid> leaving = [.. deleted, .. after.Where(a => before.TryGetValue(a.Id, out CanvasItem? old) && old.BoardId != a.BoardId).Select(a => a.Id)];
+        var linesBefore = new Dictionary<Guid, CanvasConnection>();
+        foreach (Guid boardId in leaving.Select(id => before[id].BoardId).Distinct())
+        {
+            foreach (CanvasConnection line in await _connections.GetByBoardIdAsync(boardId, ct).ConfigureAwait(false))
+            {
+                if (leaving.Contains(line.SourceItemId) || leaving.Contains(line.TargetItemId))
+                {
+                    linesBefore[line.Id] = CanvasItemCopy.Clone(line);
+                }
+            }
+        }
+
+        foreach (CanvasConnection line in edit.RemoveConnections)
+        {
+            linesBefore[line.Id] = CanvasItemCopy.Clone(line);
+        }
+
+        HashSet<Guid> afterIds = after.Select(a => a.Id).ToHashSet();
+        List<CanvasItem> itemsBefore = before.Values.Where(b => deleted.Contains(b.Id) || afterIds.Contains(b.Id)).ToList();
+        return new CanvasChangeSet(
+            edit.Description,
+            itemsBefore,
+            after,
+            [.. linesBefore.Values],
+            [.. edit.AddConnections.Select(CanvasItemCopy.Clone)]);
+    }
+
+    private async Task<CanvasItem> RequireAsync(Guid id, CancellationToken ct) =>
+        await _items.GetByIdAsync(id, ct).ConfigureAwait(false)
+        ?? throw new CardGraphException("That card no longer exists (it may have been deleted).");
+
+    /// <summary>
+    /// Copies a vault-managed file into the target pad's vault, so deleting either pad never deletes the other's file.
+    /// The original file stays where it was (undo still points at it).
+    /// </summary>
+    private async Task<string?> CopyVaultFileAsync(CanvasItem item, Guid targetBoardId, List<string> notes, CancellationToken ct)
+    {
+        if (item.StorageMode != StorageMode.VaultManaged || string.IsNullOrWhiteSpace(item.FilePath))
+        {
+            return null;
+        }
+
+        if (!_vault.FileExists(item.FilePath))
+        {
+            notes.Add($"The file of “{item.Title}” is missing from the vault; the card was moved without it.");
+            return null;
+        }
+
+        return await _vault.CopyFileToVaultAsync(targetBoardId, _vault.ResolveAbsolutePath(item.FilePath), ct).ConfigureAwait(false);
+    }
+}

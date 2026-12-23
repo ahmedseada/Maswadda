@@ -17,7 +17,7 @@ namespace Maswadda.Ai.Idrak;
 /// (<see cref="TextEncoder"/> over a local BERT encoder when available, or deterministic n-gram hashing fallback),
 /// and <see cref="Bm25Index"/> reciprocal-rank fusion over board items.
 /// </summary>
-public sealed class IdrakSemanticSearchService : ISemanticSearchPort
+public sealed class IdrakSemanticSearchService : ISemanticSearchPort, ITextEmbeddingPort
 {
     private readonly ISettingsService _settingsService;
     private readonly ICanvasItemRepository _itemRepository;
@@ -199,6 +199,53 @@ public sealed class IdrakSemanticSearchService : ISemanticSearchPort
         {
             _logger.LogError(ex, "Idrak QuerySimilarItemsAsync failed for board {BoardId}.", boardId);
             return [];
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Neural vectors only (the local BERT/MiniLM encoder): when it is missing or AI is off this returns NotConfigured
+    /// with the fix, so callers can fall back to keyword matching knowingly instead of receiving hash vectors.
+    /// </remarks>
+    // WAVE2-MERGE: E1 re-implements ITextEmbeddingPort with tiers and the can-run check; drop this method then.
+    public async Task<AiResult<IReadOnlyList<float[]>>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(texts);
+        if (!_settingsService.Current.EnableAiFeatures)
+        {
+            return new AiResult<IReadOnlyList<float[]>>(
+                AiCapabilityStatus.NotConfigured,
+                null,
+                "AI features are off. Turn on AI Features (Idrak) in Settings to use the local MiniLM embedder.");
+        }
+
+        if (_modelLocator.FindEmbeddingModel() is null)
+        {
+            return new AiResult<IReadOnlyList<float[]>>(
+                AiCapabilityStatus.NotConfigured,
+                null,
+                $"no embedding model was found in {_modelLocator.GetModelsRootDirectory()}. Download sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 (about 470 MB, Tiny tier, CPU) or point the Idrak models folder in Settings at it.");
+        }
+
+        try
+        {
+            (IEmbedder embedder, bool isNeural) = await ResolveEmbedderAsync(ct).ConfigureAwait(false);
+            if (!isNeural)
+            {
+                return AiResult<IReadOnlyList<float[]>>.Fail("the embedding model could not be loaded (see the log).");
+            }
+
+            float[][] vectors = texts.Count == 0 ? [] : await embedder.EmbedAsync(texts, ct).ConfigureAwait(false);
+            return AiResult<IReadOnlyList<float[]>>.Ok(vectors);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Idrak EmbedAsync failed for {Count} text(s).", texts.Count);
+            return AiResult<IReadOnlyList<float[]>>.Fail(ex.Message);
         }
     }
 

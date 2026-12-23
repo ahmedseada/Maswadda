@@ -125,5 +125,9 @@ public sealed record AppSettings
     public double SilenceSplitMinSilenceSeconds { get; init; } = 0.6;
     public StudySheetPaperStyle DefaultStudySheetPaperStyle { get; init; } = StudySheetPaperStyle.Clean;
 
+    // Canvas intelligence (K1). WAVE2-MERGE: B2 — add a Settings row (AI › Auto-file); the Auto-file panel binds it too.
+    /// <summary>Suggest a destination pad when a card lands in a pad named "Inbox" (off by default).</summary>
+    public bool AutoFileSuggestOnInboxPaste { get; init; } = false;
+
     public static AppSettings Default { get; } = new();
 }

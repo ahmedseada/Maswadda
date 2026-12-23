@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Input;
 using Maswadda.App.Elements;
 using Maswadda.App.ViewModels.Ai;
+using Maswadda.App.CanvasIntelligence;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
@@ -186,7 +187,8 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         TasksDashboardViewModel? tasks = null,
         PadOptionsViewModel? padOptions = null,
         IClipboardPort? clipboard = null,
-        AiPersonaViewModel? persona = null)
+        AiPersonaViewModel? persona = null,
+        CanvasIntelligenceViewModel? canvasIntelligence = null)
     {
         _workspace = workspace;
         _vault = vault;
@@ -211,6 +213,8 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         _uiState = uiState;
         Tasks = tasks;
         PadOptions = padOptions;
+        CanvasIntelligence = canvasIntelligence;
+        CanvasIntelligence?.AttachNavigation(id => NavigateToBoardAsync(id, pushHistory: true));
 
         InitializePadCommands();
         InitializeTabCommands(clipboard);
@@ -284,6 +288,9 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
     public AiWorkbenchViewModel AiWorkbench { get; }
     public DialogViewModel Dialog { get; }
     public QuickOpenViewModel QuickOpen { get; }
+
+    /// <summary>Organize / Duplicates / Auto-file drawer (null in tests that do not wire it).</summary>
+    public CanvasIntelligenceViewModel? CanvasIntelligence { get; }
 
     /// <summary>Per-pad AI persona (L3.26): edited from Pad ▾ › "AI persona…"; null when not wired (tests).</summary>
     public AiPersonaViewModel? Persona { get; }
@@ -538,6 +545,16 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         }
 
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Open Settings & AI Preferences", "Configure app and Idrak device", "Ctrl+,", () => Settings.OpenSettingsCommand.Execute(null)));
+
+        // WAVE2-MERGE: B1 — Quick Open/palette commands should come from action descriptors; these come from K1's list.
+        if (CanvasIntelligence is not null)
+        {
+            foreach (CanvasIntelligenceAction action in CanvasIntelligenceActions.For(CanvasIntelligence.Actions, CanvasIntelligencePlacement.QuickOpen))
+            {
+                CanvasIntelligenceAction captured = action;
+                entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "AI", captured.Label.TrimEnd('…'), captured.ToolTip, null, () => captured.Command.Execute(null)));
+            }
+        }
 
         if (!commandMode)
         {
