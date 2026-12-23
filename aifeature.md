@@ -8,98 +8,100 @@ Every duplicate or overlapping concept has been merged so each entry delivers a 
 
 ## Feature Tree Overview (Grouped by Level)
 
+> Legend: `[✅]` Done & Verified · `[◐]` Partial / Foundation Port Implemented · `[ ]` Planned Roadmap
+
 ```text
 Maswadda AI Features (Powered by Idrak)
 │
-├── Level 1: Foundation & Quick Wins (Lightweight Single-Card & Hardware Utilities)
-│   ├── L1.01  Inline Fill-in-the-Middle (FIM) Code & Text Autocomplete — Context-aware cursor completion using KV-cache reuse
-│   ├── L1.02  Speculative-Decoding "Turbo Scratch" Drafting — Tiny draft model accelerating larger local generator streams
-│   ├── L1.03  Bilingual Arabic <-> English Card Translator & Title Condenser — Seq2Seq translation with auto RTL/LTR flipping
-│   ├── L1.04  Writing-System & Script Drift Guard — Prevents unexpected non-target script characters in bilingual replies
-│   ├── L1.05  One-Click Format & Register Rewriter — Rewrites notes into Formal Arabic, tables, Markdown, or checklists via Jinja templates
-│   ├── L1.06  Selection Token-Budget & Context Fit Pill — Real-time token counting across marquee-selected cards before LLM calls
-│   ├── L1.07  Semantic Auto-Tagger, Accent & Task Classifier — Categorizes unstyled cards into Tasks, Ideas, Risks, or Decisions
-│   ├── L1.08  Pure-.NET Vault Image Compactor & Thumbnail Optimizer — Lossy/lossless JPEG & PNG compression inside the local vault
-│   ├── L1.09  Non-Destructive Whiteboard & Document Enhancement Sliders — Instant contrast, sharpen, and grayscale filters in preview
-│   ├── L1.10  Zero-Dependency FLAC / MP3 / WAV Audio Transcoder — Built-in resampling & audio format conversion without FFmpeg
-│   ├── L1.11  RNNoise Background Denoiser & Voice Cleanup — Strips fan, traffic, and clipping artifacts from recorded voice notes
-│   ├── L1.12  Inline C# Code Card Syntax Verifier — Validates syntax and missing usings directly on Code elements
-│   ├── L1.13  CUDA / Vulkan / HIP / CPU Compute Backend Picker — Selects GPU hardware per task without external runtime installs
-│   ├── L1.14  Live GPU VRAM & Tokens/s Hardware Telemetry Pill — Real-time hardware utilization and throughput HUD
-│   └── L1.15  Smart Model Lease & Idle Keep-Alive Manager — Keeps tiny FIM/embedder models warm while unloading heavy VLMs cleanly
+├── Level 1: Foundation & Quick Wins (15/15 Complete ✅)
+│   ├── [✅] L1.01  Inline Fill-in-the-Middle (FIM) Code & Text Autocomplete — Context-aware cursor completion using KV-cache reuse
+│   ├── [✅] L1.02  Speculative-Decoding "Turbo Scratch" Drafting — Tiny draft model accelerating larger local generator streams
+│   ├── [✅] L1.03  Bilingual Arabic <-> English Card Translator & Title Condenser — Seq2Seq translation with auto RTL/LTR flipping
+│   ├── [✅] L1.04  Writing-System & Script Drift Guard — Prevents unexpected non-target script characters in bilingual replies
+│   ├── [✅] L1.05  One-Click Format & Register Rewriter — Rewrites notes into Formal Arabic, tables, Markdown, or checklists via Jinja templates
+│   ├── [✅] L1.06  Selection Token-Budget & Context Fit Pill — Real-time token counting across marquee-selected cards before LLM calls
+│   ├── [✅] L1.07  Semantic Auto-Tagger, Accent & Task Classifier — Categorizes unstyled cards into Tasks, Ideas, Risks, or Decisions
+│   ├── [✅] L1.08  Pure-.NET Vault Image Compactor & Thumbnail Optimizer — Lossy/lossless JPEG & PNG compression inside the local vault
+│   ├── [✅] L1.09  Non-Destructive Whiteboard & Document Enhancement Sliders — Instant contrast, sharpen, and grayscale filters in preview
+│   ├── [✅] L1.10  Zero-Dependency FLAC / MP3 / WAV Audio Transcoder — Built-in resampling & audio format conversion without FFmpeg
+│   ├── [✅] L1.11  RNNoise Background Denoiser & Voice Cleanup — Strips fan, traffic, and clipping artifacts from recorded voice notes
+│   ├── [✅] L1.12  Inline C# Code Card Syntax Verifier — Validates syntax and missing usings directly on Code elements
+│   ├── [✅] L1.13  CUDA / Vulkan / HIP / CPU Compute Backend Picker — Selects GPU hardware per task without external runtime installs
+│   ├── [✅] L1.14  Live GPU VRAM & Tokens/s Hardware Telemetry Pill — Real-time hardware utilization and throughput HUD
+│   └── [✅] L1.15  Smart Model Lease & Idle Keep-Alive Manager — Keeps tiny FIM/embedder models warm while unloading heavy VLMs cleanly
 │
 ├── Level 2: Interactive Spatial Canvas Workflows (Multi-Card, Media & UI Orchestrations)
-│   ├── L2.01  Prompt-to-Spatial-Mind-Map Graph Generator — Materializes JSON topic breakdowns into positioned connected cards
-│   ├── L2.02  Collapsible "Reasoning Trace" Minimal Child Cards — Captures Think-mode reasoning traces as linked foldable sub-cards
-│   ├── L2.03  Branching Spatial Conversation Forks — Uses ancestor CanvasConnection chains as parallel ChatGenerator contexts
-│   ├── L2.04  Interactive Line-by-Line Arabic/Latin OCR Overlay — Clickable CTC-recognized text lines over Images in QuickPreview
-│   ├── L2.05  Perspective Sticky-Note & Receipt Deskew Rectifier — Flattens angled phone photos into crisp rectangular document cards
-│   ├── L2.06  Foreground Sketch & Signature Isolator — Extracts clean ink strokes from shadowed paper captures onto the board
-│   ├── L2.07  Screenshot-to-UI Region Splitter — Detects buttons, charts, and tables in images and crops them into child cards
-│   ├── L2.08  Pixel-Accurate Subject Cutout Masker — Saves isolated foreground objects back into the local vault with clean alpha
-│   ├── L2.09  Handwritten Grid & Symbol Batch Classifier — Classifies pasted flowchart shapes, checkboxes, and Arabic/Latin numerals
-│   ├── L2.10  Image-Driven Board Palette Harmony Picker — Extracts dominant contrast-safe colors to style linked borders/backgrounds
-│   ├── L2.11  Scan Shadow Cleanup & Contrast Normalizer — Removes desk glare and paper grain for Light/Dark readability
-│   ├── L2.12  Exact Arabic/Bidi High-DPI Board Rasterizer — Headless UAX #9 shaped rendering for publication-grade board exports
-│   ├── L2.13  Skeuomorphic Paper & Study Sheet Exporter — Renders notes onto ruled, grid, or archive paper styles for print
-│   ├── L2.14  Live Microphone Streaming Dictation -> Auto-Spawned Cards — Streams speech to Text cards with silence-split branching
-│   ├── L2.15  Silence-Based Long Recording Splitter — Slices long lecture/interview audio files into linked mini voice cards
-│   ├── L2.16  Timestamped Bilingual Whisper Scrubber — Click-to-seek audio transcripts synced with AudioSpectrumBuilder waveforms
-│   ├── L2.17  Automatic .srt / .vtt Subtitle Generator — Exports downloadable caption tracks synced inside the popup video previewer
-│   ├── L2.18  Arabic & English Neural Text-to-Speech (VITS) Cards — Converts any Text or Summary card into a playable voice note
-│   ├── L2.19  Word-Level Forced Audio-to-Script Highlighter — Highlights script words live during voice narration playback
-│   ├── L2.20  Quantized KV-Cache Long-Board Context Mode — Enables int8/bfloat16 KV compression to double context capacity on 6-8 GB GPUs
-│   └── L2.21  Batch Drop-to-Enrich Multimodal Background Queue — Coalesces bulk dropped images, PDFs, audio, and data files on GPU
+│   ├── [ ] L2.01  Prompt-to-Spatial-Mind-Map Graph Generator — Materializes JSON topic breakdowns into positioned connected cards
+│   ├── [ ] L2.02  Collapsible "Reasoning Trace" Minimal Child Cards — Captures Think-mode reasoning traces as linked foldable sub-cards
+│   ├── [ ] L2.03  Branching Spatial Conversation Forks — Uses ancestor CanvasConnection chains as parallel ChatGenerator contexts
+│   ├── [ ] L2.04  Interactive Line-by-Line Arabic/Latin OCR Overlay — Clickable CTC-recognized text lines over Images in QuickPreview
+│   ├── [ ] L2.05  Perspective Sticky-Note & Receipt Deskew Rectifier — Flattens angled phone photos into crisp rectangular document cards
+│   ├── [ ] L2.06  Foreground Sketch & Signature Isolator — Extracts clean ink strokes from shadowed paper captures onto the board
+│   ├── [ ] L2.07  Screenshot-to-UI Region Splitter — Detects buttons, charts, and tables in images and crops them into child cards
+│   ├── [ ] L2.08  Pixel-Accurate Subject Cutout Masker — Saves isolated foreground objects back into the local vault with clean alpha
+│   ├── [ ] L2.09  Handwritten Grid & Symbol Batch Classifier — Classifies pasted flowchart shapes, checkboxes, and Arabic/Latin numerals
+│   ├── [ ] L2.10  Image-Driven Board Palette Harmony Picker — Extracts dominant contrast-safe colors to style linked borders/backgrounds
+│   ├── [ ] L2.11  Scan Shadow Cleanup & Contrast Normalizer — Removes desk glare and paper grain for Light/Dark readability
+│   ├── [ ] L2.12  Exact Arabic/Bidi High-DPI Board Rasterizer — Headless UAX #9 shaped rendering for publication-grade board exports
+│   ├── [ ] L2.13  Skeuomorphic Paper & Study Sheet Exporter — Renders notes onto ruled, grid, or archive paper styles for print
+│   ├── [ ] L2.14  Live Microphone Streaming Dictation -> Auto-Spawned Cards — Streams speech to Text cards with silence-split branching
+│   ├── [ ] L2.15  Silence-Based Long Recording Splitter — Slices long lecture/interview audio files into linked mini voice cards
+│   ├── [ ] L2.16  Timestamped Bilingual Whisper Scrubber — Click-to-seek audio transcripts synced with AudioSpectrumBuilder waveforms
+│   ├── [ ] L2.17  Automatic .srt / .vtt Subtitle Generator — Exports downloadable caption tracks synced inside the popup video previewer
+│   ├── [ ] L2.18  Arabic & English Neural Text-to-Speech (VITS) Cards — Converts any Text or Summary card into a playable voice note
+│   ├── [ ] L2.19  Word-Level Forced Audio-to-Script Highlighter — Highlights script words live during voice narration playback
+│   ├── [ ] L2.20  Quantized KV-Cache Long-Board Context Mode — Enables int8/bfloat16 KV compression to double context capacity on 6-8 GB GPUs
+│   └── [ ] L2.21  Batch Drop-to-Enrich Multimodal Background Queue — Coalesces bulk dropped images, PDFs, audio, and data files on GPU
 │
 ├── Level 3: Deep Multimodal, Hybrid RAG & MCP Systems (Knowledge Graphs & Agents)
-│   ├── L3.01  High-Res Whiteboard Pan-and-Scan Topology Exploder — Turns photographed whiteboards into editable connected card diagrams
-│   ├── L3.02  Visual Multi-Page PDF Spatial Unroller — Converts multi-page PDFs into structured Markdown/table strips without Python
-│   ├── L3.03  Math Formula & Table Photo-to-LaTeX / Markdown Extractor — Converts textbook equations and printed tables into Code/Markdown cards
-│   ├── L3.04  UI Mockup Screenshot-to-XAML / HTML / React Generator — Translates pasted UI wireframes directly into working Code cards
-│   ├── L3.05  Visual Similarity Moodboard Auto-Clusterer — Groups visually related screenshots by VisionTransformer embeddings
-│   ├── L3.06  Meeting Recording-to-Action & TaskList Map Generator — Extracts Decisions, Tasks (TaskList cards), and Questions from audio
-│   ├── L3.07  Direct Acoustic Audio-in-Chat Reasoning — Queries spoken tone and emphasis directly via cached log-mel features
-│   ├── L3.08  Hybrid BM25 + Vector + RRF Cross-Board Search — Fuses keyword precision and semantic embeddings in Spotlight/Search
-│   ├── L3.09  Cross-Encoder Precision Reranked Board Q&A — Reranks top vector/BM25 candidates before answer synthesis
-│   ├── L3.10  Citation-Backed Answers with Click-to-Pan & Viewport Lens — Scopes RAG to visible cards with clickable navigation badges
-│   ├── L3.11  Structure-Aware Long Document & Web Chunking — Indexes PDFs, files, and EmbedBrowser content with exact item provenance
-│   ├── L3.12  Spatial Gravity Auto-Organizer & Tree Generator — Clusters cards by semantic proximity or generates foldable TreeView outlines
-│   ├── L3.13  Semantic Mind-Map Link Suggester & Knowledge Gap Auditor — Proposes missing CanvasConnections and flags contradicting notes
-│   ├── L3.14  Cross-Board Live "Related Memory" Peek — Surfaces semantically matching cards from other boards inside QuickPreview
-│   ├── L3.15  Fuzzy Near-Duplicate Detector & Edge-Preserving Merge — Finds overlapping cards and merges them while preserving links
-│   ├── L3.16  Incremental Background Delta Indexer — Re-embeds only edited/created SQLite items asynchronously
-│   ├── L3.17  Maswadda as Local MCP Server & Shared Inference Pool — Exposes board tools and loaded models over /mcp for IDEs & scripts
-│   ├── L3.18  External MCP Client Hub & Live Diagnostics Probe — Connects web search, GitHub, and filesystem MCP tools with health telemetry
-│   ├── L3.19  MCP Web Research -> Synthesized Link & Browser Cluster — Turns web queries into summary cards linked to WebLink/Browser items
-│   ├── L3.20  Universal Local Model Tool-Call Parser Auto-Router — Matches DeepSeek, Qwen3Coder, Harmony, or Mistral tool schemas automatically
-│   ├── L3.21  Local Code Repo & Folder-to-TreeView Architecture Importer — Walks dropped folders/repos into navigable Code & TreeView maps
-│   ├── L3.22  Drop-and-Inspect .parquet / .jsonl / .csv Data Explorer — Previews tables, schemas, and LLM queries on structured datasets
-│   ├── L3.23  Hugging Face / GitHub / Kaggle / Archive Snippet Importer — Pulls remote datasets, model cards, and zip READMEs onto canvas
-│   ├── L3.24  Interactive BPE / SentencePiece Token Boundary Visualizer — Highlights subword token splits for Arabic & English text
-│   ├── L3.25  Video Storyboard + Chapter + Transcript Timeline Unroller — Combines VideoThumbnailExtractor, VLM frames, and Whisper segments
-│   └── L3.26  Per-Board Hot-Swappable LoRA / DoRA Persona Adapters — Swaps lightweight task adapters in VRAM cleanly when switching pads
+│   ├── [ ] L3.01  High-Res Whiteboard Pan-and-Scan Topology Exploder — Turns photographed whiteboards into editable connected card diagrams
+│   ├── [ ] L3.02  Visual Multi-Page PDF Spatial Unroller — Converts multi-page PDFs into structured Markdown/table strips without Python
+│   ├── [ ] L3.03  Math Formula & Table Photo-to-LaTeX / Markdown Extractor — Converts textbook equations and printed tables into Code/Markdown cards
+│   ├── [ ] L3.04  UI Mockup Screenshot-to-XAML / HTML / React Generator — Translates pasted UI wireframes directly into working Code cards
+│   ├── [ ] L3.05  Visual Similarity Moodboard Auto-Clusterer — Groups visually related screenshots by VisionTransformer embeddings
+│   ├── [ ] L3.06  Meeting Recording-to-Action & TaskList Map Generator — Extracts Decisions, Tasks (TaskList cards), and Questions from audio
+│   ├── [ ] L3.07  Direct Acoustic Audio-in-Chat Reasoning — Queries spoken tone and emphasis directly via cached log-mel features
+│   ├── [◐] L3.08  Hybrid BM25 + Vector + RRF Cross-Board Search — Fuses keyword precision and semantic embeddings in Spotlight/Search
+│   ├── [ ] L3.09  Cross-Encoder Precision Reranked Board Q&A — Reranks top vector/BM25 candidates before answer synthesis
+│   ├── [ ] L3.10  Citation-Backed Answers with Click-to-Pan & Viewport Lens — Scopes RAG to visible cards with clickable navigation badges
+│   ├── [ ] L3.11  Structure-Aware Long Document & Web Chunking — Indexes PDFs, files, and EmbedBrowser content with exact item provenance
+│   ├── [ ] L3.12  Spatial Gravity Auto-Organizer & Tree Generator — Clusters cards by semantic proximity or generates foldable TreeView outlines
+│   ├── [ ] L3.13  Semantic Mind-Map Link Suggester & Knowledge Gap Auditor — Proposes missing CanvasConnections and flags contradicting notes
+│   ├── [ ] L3.14  Cross-Board Live "Related Memory" Peek — Surfaces semantically matching cards from other boards inside QuickPreview
+│   ├── [ ] L3.15  Fuzzy Near-Duplicate Detector & Edge-Preserving Merge — Finds overlapping cards and merges them while preserving links
+│   ├── [ ] L3.16  Incremental Background Delta Indexer — Re-embeds only edited/created SQLite items asynchronously
+│   ├── [ ] L3.17  Maswadda as Local MCP Server & Shared Inference Pool — Exposes board tools and loaded models over /mcp for IDEs & scripts
+│   ├── [◐] L3.18  External MCP Client Hub & Live Diagnostics Probe — Connects web search, GitHub, and filesystem MCP tools with health telemetry
+│   ├── [◐] L3.19  MCP Web Research -> Synthesized Link & Browser Cluster — Turns web queries into summary cards linked to WebLink/Browser items
+│   ├── [ ] L3.20  Universal Local Model Tool-Call Parser Auto-Router — Matches DeepSeek, Qwen3Coder, Harmony, or Mistral tool schemas automatically
+│   ├── [ ] L3.21  Local Code Repo & Folder-to-TreeView Architecture Importer — Walks dropped folders/repos into navigable Code & TreeView maps
+│   ├── [ ] L3.22  Drop-and-Inspect .parquet / .jsonl / .csv Data Explorer — Previews tables, schemas, and LLM queries on structured datasets
+│   ├── [◐] L3.23  Hugging Face / GitHub / Kaggle / Archive Snippet Importer — Pulls remote datasets, model cards, and zip READMEs onto canvas
+│   ├── [ ] L3.24  Interactive BPE / SentencePiece Token Boundary Visualizer — Highlights subword token splits for Arabic & English text
+│   ├── [ ] L3.25  Video Storyboard + Chapter + Transcript Timeline Unroller — Combines VideoThumbnailExtractor, VLM frames, and Whisper segments
+│   └── [ ] L3.26  Per-Board Hot-Swappable LoRA / DoRA Persona Adapters — Swaps lightweight task adapters in VRAM cleanly when switching pads
 │
 └── Level 4: Frontier Training, Distillation & Distributed Engines (Fine-Tuning, RL & Clusters)
-    ├── L4.01  Canvas-to-Codebase Autonomous CodingAgent — Executes multi-file edits against pinned FolderShortcut codebases with approval
-    ├── L4.02  Sandboxed Build & Test Verification Code Badge — Runs allowlisted dotnet/pytest/npm tests and stamps Code cards Verified
-    ├── L4.03  Canvas-Native CodingAgent Tools & Replayable Transcripts — Lets coding agents log visual diagrams and step timelines onto pads
-    ├── L4.04  Visual DatasetRecipe Pipeline Builder on Canvas — Connects dataset cards to Dedupe/Filter/Split/Mix nodes executed locally
-    ├── L4.05  GGUF / Safetensors / .ikm / ONNX Model Inspector & Drop Runner — Inspects tensor shapes/VRAM or runs custom .onnx predictors inline
-    ├── L4.06  Personal On-Device LoRA / QLoRA Board Fine-Tuning Studio — Trains custom adapters directly from curated Q&A board notes
-    ├── L4.07  Teacher-to-Student Knowledge Distillation Workbench — Distills large 14B/32B board knowledge into fast 0.5B-1.5B FIM students
-    ├── L4.08  Implicit Keep/Discard DPO Preference Alignment — Learns personal writing/diagram preferences from accepted vs. deleted cards
-    ├── L4.09  Multi-Armed Bandit Adaptive Default Format Selector — Automatically tunes bullet styles, summary depth, and structure per board type
-    ├── L4.10  Side-by-Side Local Model Arena & AnswerScorer — Benchmarks two local models/quantizations on board cards (F1, EM, WER, CER)
-    ├── L4.11  Verified Coding Sandbox Reinforcement Evaluator — Compiles & executes generated Code cards against test suites automatically
-    ├── L4.12  Board-to-Fine-Tuning Dataset & Synthetic OCR Exporter — Exports linked ground-truth pairs to ShareGPT .jsonl/.parquet or synthetic pages
-    ├── L4.13  Oral Bilingual Study & Flashcard Quiz Mode — Voice-driven active recall scoring inside QuickPreviewDrawer
-    ├── L4.14  OpenVoice Tone Cloning & VITS Custom Speaker Fine-Tuning — Clones user tone or trains a personal Arabic/English voice from audio cards
-    ├── L4.15  Live Training Run Telemetry Monitor & Checkpoint Resumer — Tracks loss/gradients/VRAM with pause & ResumeFrom controls
-    ├── L4.16  In-App LoRA Merger, Int4 Quantizer & .ikm Vault Bundler — Packages self-contained offline workspaces + models into portable archives
-    ├── L4.17  Idle Background GPU Kernel Cache Pre-Tuning — Benchmarks CUDA/Vulkan/HIP kernels during idle time for peak startup speed
-    ├── L4.18  WPF Direct3D VRAM Budget Capper & Frame-Rate Guard — Reserves GPU headroom so 60fps pan/zoom never stutters under AI load
-    ├── L4.19  Embedded OpenAI-Compatible /v1 Local HTTP Gateway — Exposes Maswadda's loaded engine to browser clippers & local apps
-    └── L4.20  Multi-GPU & LAN Workstation Cluster Split Inference — Distributes large weights or batch OCR/STT across local machines via Idrak.Cluster
+    ├── [ ] L4.01  Canvas-to-Codebase Autonomous CodingAgent — Executes multi-file edits against pinned FolderShortcut codebases with approval
+    ├── [ ] L4.02  Sandboxed Build & Test Verification Code Badge — Runs allowlisted dotnet/pytest/npm tests and stamps Code cards Verified
+    ├── [ ] L4.03  Canvas-Native CodingAgent Tools & Replayable Transcripts — Lets coding agents log visual diagrams and step timelines onto pads
+    ├── [ ] L4.04  Visual DatasetRecipe Pipeline Builder on Canvas — Connects dataset cards to Dedupe/Filter/Split/Mix nodes executed locally
+    ├── [ ] L4.05  GGUF / Safetensors / .ikm / ONNX Model Inspector & Drop Runner — Inspects tensor shapes/VRAM or runs custom .onnx predictors inline
+    ├── [ ] L4.06  Personal On-Device LoRA / QLoRA Board Fine-Tuning Studio — Trains custom adapters directly from curated Q&A board notes
+    ├── [ ] L4.07  Teacher-to-Student Knowledge Distillation Workbench — Distills large 14B/32B board knowledge into fast 0.5B-1.5B FIM students
+    ├── [ ] L4.08  Implicit Keep/Discard DPO Preference Alignment — Learns personal writing/diagram preferences from accepted vs. deleted cards
+    ├── [ ] L4.09  Multi-Armed Bandit Adaptive Default Format Selector — Automatically tunes bullet styles, summary depth, and structure per board type
+    ├── [ ] L4.10  Side-by-Side Local Model Arena & AnswerScorer — Benchmarks two local models/quantizations on board cards (F1, EM, WER, CER)
+    ├── [ ] L4.11  Verified Coding Sandbox Reinforcement Evaluator — Compiles & executes generated Code cards against test suites automatically
+    ├── [ ] L4.12  Board-to-Fine-Tuning Dataset & Synthetic OCR Exporter — Exports linked ground-truth pairs to ShareGPT .jsonl/.parquet or synthetic pages
+    ├── [ ] L4.13  Oral Bilingual Study & Flashcard Quiz Mode — Voice-driven active recall scoring inside QuickPreviewDrawer
+    ├── [ ] L4.14  OpenVoice Tone Cloning & VITS Custom Speaker Fine-Tuning — Clones user tone or trains a personal Arabic/English voice from audio cards
+    ├── [ ] L4.15  Live Training Run Telemetry Monitor & Checkpoint Resumer — Tracks loss/gradients/VRAM with pause & ResumeFrom controls
+    ├── [ ] L4.16  In-App LoRA Merger, Int4 Quantizer & .ikm Vault Bundler — Packages self-contained offline workspaces + models into portable archives
+    ├── [ ] L4.17  Idle Background GPU Kernel Cache Pre-Tuning — Benchmarks CUDA/Vulkan/HIP kernels during idle time for peak startup speed
+    ├── [ ] L4.18  WPF Direct3D VRAM Budget Capper & Frame-Rate Guard — Reserves GPU headroom so 60fps pan/zoom never stutters under AI load
+    ├── [ ] L4.19  Embedded OpenAI-Compatible /v1 Local HTTP Gateway — Exposes Maswadda's loaded engine to browser clippers & local apps
+    └── [ ] L4.20  Multi-GPU & LAN Workstation Cluster Split Inference — Distributes large weights or batch OCR/STT across local machines via Idrak.Cluster
 ```
 
 ---
