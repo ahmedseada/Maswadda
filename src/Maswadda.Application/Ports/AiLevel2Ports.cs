@@ -179,10 +179,10 @@ public interface IBoardRasterExportPort
         CancellationToken ct = default);
 }
 
-/// <summary>Chunk of mono or multi-channel PCM audio passed into live streaming dictation (L2.14).</summary>
-public sealed record LiveAudioChunk(float[] Samples, int SampleRate, int Channels = 1);
-
-/// <summary>Live streaming dictation update emitted while speaking (L2.14).</summary>
+/// <summary>
+/// Live dictation update while speaking (L2.14): tentative text for the phrase being spoken, then the ended segment.
+/// Produced from the shared voice input pipeline by VoiceSessionStreams.ToLiveDictationUpdates.
+/// </summary>
 public sealed record LiveDictationUpdate(
     string CommittedText,
     string TentativeText,
@@ -227,16 +227,12 @@ public sealed record AlignedScriptWord(
     double EndSeconds,
     double Confidence);
 
-/// <summary>Port for live streaming dictation, silence audio splitting, timestamped scrubbing, subtitles, VITS TTS, and forced word alignment (L2.14–L2.19).</summary>
+/// <summary>
+/// Port for silence audio splitting, timestamped scrubbing, subtitles, VITS TTS, and forced word alignment (L2.15–L2.19).
+/// L2.14 live dictation runs on the shared voice input pipeline (IVoiceInputService), not here.
+/// </summary>
 public interface ISpatialAudioWorkflowPort
 {
-    IAsyncEnumerable<LiveDictationUpdate> StreamLiveDictationAsync(
-        IAsyncEnumerable<LiveAudioChunk> audioChunks,
-        CancellationToken ct = default);
-
-    IAsyncEnumerable<LiveDictationUpdate> StreamMicrophoneDictationAsync(
-        CancellationToken ct = default);
-
     Task<AiResult<IReadOnlyList<SplitAudioSegmentResult>>> SplitAudioBySilenceAsync(
         Guid boardId,
         string audioFilePath,

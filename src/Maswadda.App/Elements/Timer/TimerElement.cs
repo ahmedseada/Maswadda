@@ -27,7 +27,7 @@ public sealed class TimerElementDefinition : ElementDefinition
     public override ElementCapabilities Capabilities => ElementCapabilities.None;
     public override string? ResourceDictionaryPath => "Elements/Timer/TimerElement.xaml";
 
-    public override IPersistedElementCore? LoadCore(string? storedText) => TimerElementCore.Load(storedText, ElementAppServices.Clock);
+    public override IPersistedElementCore? LoadCore(string? storedText) => TimerElementCore.Load(storedText, ElementAppServicesRegistration.SystemClock);
 
     protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
         new TimerElementViewModel(this, model, services);
@@ -51,7 +51,7 @@ public sealed class TimerElementViewModel : CanvasItemViewModel
     public TimerElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
         : base(definition, model, services)
     {
-        _clock = ElementAppServices.Clock;
+        _clock = GetAppService<IDateTimeProvider>() ?? ElementAppServicesRegistration.SystemClock;
         _timer = TimerElementCore.Load(model.TextContent, _clock);
         Action<Exception> onError = ex => Notifications.ReportCrash("Timer", ex);
         StartPauseCommand = new AsyncRelayCommand(() => ChangeAsync(() => _timer.ToggleStartPause()), onError: onError);
@@ -132,7 +132,7 @@ public sealed class TimerElementViewModel : CanvasItemViewModel
 
     protected override IElementCore? Core => _timer;
 
-    private ScheduledAlertService? Scheduler => _schedulerOverridden ? _scheduler : _scheduler ??= ElementAppServices.Get<ScheduledAlertService>();
+    private ScheduledAlertService? Scheduler => _schedulerOverridden ? _scheduler : _scheduler ??= GetAppService<ScheduledAlertService>();
 
     /// <summary>Uses another clock and scheduler (tests with a fake clock); reloads the timer from its stored data.</summary>
     public void UseClock(IDateTimeProvider clock, ScheduledAlertService? scheduler = null)

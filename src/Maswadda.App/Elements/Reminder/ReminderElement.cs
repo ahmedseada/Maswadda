@@ -25,18 +25,18 @@ public sealed class ReminderElementDefinition : ElementDefinition
     public override ElementCapabilities Capabilities => ElementCapabilities.Direction;
     public override string? ResourceDictionaryPath => "Elements/Reminder/ReminderElement.xaml";
 
-    public override IPersistedElementCore? LoadCore(string? storedText) => ReminderElementCore.Load(storedText, ElementAppServices.Clock);
+    public override IPersistedElementCore? LoadCore(string? storedText) => ReminderElementCore.Load(storedText, ElementAppServicesRegistration.SystemClock);
 
     protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
         new ReminderElementViewModel(this, model, services);
 
     /// <summary>A new reminder is due in about an hour (rounded up to 5 minutes).</summary>
-    protected override string? CreateInitialContent() => ReminderElementCore.CreateNew(string.Empty, ElementAppServices.Clock).Save();
+    protected override string? CreateInitialContent() => ReminderElementCore.CreateNew(string.Empty, ElementAppServicesRegistration.SystemClock).Save();
 
     public override async Task<CanvasItemViewModel?> CreateNewAsync(ElementCreationContext context)
     {
         CanvasItemViewModel? created = await base.CreateNewAsync(context);
-        ElementAppServices.Get<ScheduledAlertService>()?.RequestCheck();
+        (context.Board.AppServices?.GetService(typeof(ScheduledAlertService)) as ScheduledAlertService)?.RequestCheck();
         return created;
     }
 }
@@ -80,7 +80,7 @@ public sealed class ReminderElementViewModel : CanvasItemViewModel
     public ReminderElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
         : base(definition, model, services)
     {
-        _clock = ElementAppServices.Clock;
+        _clock = GetAppService<IDateTimeProvider>() ?? ElementAppServicesRegistration.SystemClock;
         _reminder = ReminderElementCore.Load(model.TextContent, _clock, _zone);
         Action<Exception> onError = ex => Notifications.ReportCrash("Reminder", ex);
         DoneCommand = new AsyncRelayCommand(() => ChangeAsync(() => _reminder.MarkDone()), onError: onError);
@@ -187,7 +187,7 @@ public sealed class ReminderElementViewModel : CanvasItemViewModel
 
     protected override IElementCore? Core => _reminder;
 
-    private ScheduledAlertService? Scheduler => _schedulerOverridden ? _scheduler : _scheduler ??= ElementAppServices.Get<ScheduledAlertService>();
+    private ScheduledAlertService? Scheduler => _schedulerOverridden ? _scheduler : _scheduler ??= GetAppService<ScheduledAlertService>();
 
     /// <summary>Uses another clock, time zone and scheduler (tests); reloads the reminder from its stored data.</summary>
     public void UseClock(IDateTimeProvider clock, TimeZoneInfo? zone = null, ScheduledAlertService? scheduler = null)

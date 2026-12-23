@@ -37,7 +37,7 @@ public sealed class MermaidElementDefinition : ElementDefinition
 /// errors with line and column. The preview is rendered by <see cref="MermaidRenderService"/> (WebView2 + bundled script)
 /// a moment after typing stops, and registered with <see cref="CardSnapshotRegistry"/> for a crisp PNG export.
 /// </summary>
-public sealed class MermaidElementViewModel : CanvasItemViewModel
+public sealed class MermaidElementViewModel : CoreElementViewModel<MermaidElementCore>
 {
     private static readonly TimeSpan RenderDelay = TimeSpan.FromMilliseconds(450);
 
@@ -79,7 +79,7 @@ public sealed class MermaidElementViewModel : CanvasItemViewModel
 
     public ICommand RenderNowCommand { get; }
 
-    private MermaidElementCore Mermaid => (MermaidElementCore)PersistedCore!;
+    private MermaidElementCore Mermaid => ElementCore;
 
     public IReadOnlyList<MermaidTemplate> Templates => MermaidElementCore.Templates;
 
@@ -288,7 +288,8 @@ public sealed class MermaidElementViewModel : CanvasItemViewModel
         return result.Image;
     }
 
-    protected override void LoadElementData()
+    /// <summary>Loaded or changed from outside (undo, refresh): show the stored source and render it.</summary>
+    protected override void OnCoreReloaded()
     {
         _loading = true;
         try
@@ -302,22 +303,6 @@ public sealed class MermaidElementViewModel : CanvasItemViewModel
 
         NotifyViewMode();
         RequestRender(immediate: true);
-    }
-
-    protected override void OnTextContentChanged()
-    {
-        base.OnTextContentChanged();
-        _loading = true;
-        try
-        {
-            Source = Mermaid.Source;
-        }
-        finally
-        {
-            _loading = false;
-        }
-
-        NotifyViewMode();
     }
 
     protected override void WriteElementData()
@@ -382,7 +367,7 @@ public sealed class MermaidElementViewModel : CanvasItemViewModel
             return _render;
         }
 
-        MermaidRenderService? service = ElementAppServices.Get<MermaidRenderService>();
+        MermaidRenderService? service = GetAppService<MermaidRenderService>();
         return service is null ? null : service.RenderAsync;
     }
 
@@ -449,7 +434,7 @@ public sealed class MermaidElementViewModel : CanvasItemViewModel
             RequestRender(immediate: true);
         }
 
-        await CommitEditsAsync();
+        await PersistAsync();
     }
 
     private async Task ApplyTemplateAsync(object? parameter)
@@ -469,7 +454,7 @@ public sealed class MermaidElementViewModel : CanvasItemViewModel
         _previousSource = _source;
         Source = template.Source;
         NotifyUndo();
-        await CommitEditsAsync();
+        await PersistAsync();
     }
 
     private async Task UndoTemplateAsync()
@@ -482,7 +467,7 @@ public sealed class MermaidElementViewModel : CanvasItemViewModel
         Source = _previousSource;
         _previousSource = null;
         NotifyUndo();
-        await CommitEditsAsync();
+        await PersistAsync();
     }
 
     private void Validate() => Diagnostics = new MermaidElementCore(new MermaidElementData { Source = _source }).Validate();

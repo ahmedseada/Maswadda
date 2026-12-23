@@ -26,6 +26,8 @@ public sealed class SettingsViewModel : DrawerViewModelBase
     private readonly IComputeDeviceCatalogPort? _deviceCatalog;
     private readonly IModelLeaseManagerPort? _leaseManager;
     private readonly IDialogService? _dialog;
+    private readonly IGiphyApiKeyStore? _giphyKeys;
+    private readonly IVoiceInputService? _voiceInput;
     private IEcoModePort? _ecoMode;
     private IModelFitAdvisorPort? _modelFit;
     private IAiDoctorPort? _aiDoctor;
@@ -54,7 +56,9 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         ILogger<SettingsViewModel> logger,
         IComputeDeviceCatalogPort? deviceCatalog = null,
         IModelLeaseManagerPort? leaseManager = null,
-        IDialogService? dialog = null)
+        IDialogService? dialog = null,
+        IGiphyApiKeyStore? giphyKeys = null,
+        IVoiceInputService? voiceInput = null)
     {
         _settingsService = settingsService;
         _aiCapabilities = aiCapabilities;
@@ -65,6 +69,8 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         _deviceCatalog = deviceCatalog;
         _leaseManager = leaseManager;
         _dialog = dialog;
+        _giphyKeys = giphyKeys;
+        _voiceInput = voiceInput;
         _working = settingsService.Current;
 
         OpenSettingsCommand = new RelayCommand(Open, onError: ex => _notifications.ReportCrash("Open Settings", ex));
@@ -84,6 +90,7 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         });
         ClearSearchCommand = new RelayCommand(() => SearchText = string.Empty);
         CheckModelsCommand = new AsyncRelayCommand(CheckModelsAsync, onError: ex => _notifications.ReportCrash("Check Models", ex));
+        CheckVoiceReadinessCommand = new RelayCommand(() => RefreshRows(SettingsCatalog.CheckVoiceReadinessAction), onError: ex => _notifications.ReportCrash("Check Voice Input", ex));
         RunAiDoctorCommand = new AsyncRelayCommand(RunAiDoctorAsync, onError: ex => _notifications.ReportCrash("AI Doctor", ex));
         ReleaseAiMemoryCommand = new RelayCommand(() =>
         {
@@ -93,6 +100,9 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         ClearDefaultImageCommand = new AsyncRelayCommand(
             () => UpdateAsync(s => s with { DefaultCanvasBackground = (CanvasLayer.CanvasBackgroundSpec.Parse(s.DefaultCanvasBackground) with { ImageKey = null }).Serialize() }),
             onError: ex => _notifications.ReportCrash("Remove Default Image", ex));
+        SetGiphyKeyCommand = new AsyncRelayCommand(SetGiphyKeyAsync, () => _giphyKeys is not null, ex => _notifications.ReportCrash("Set GIPHY Key", ex));
+        RemoveGiphyKeyCommand = new AsyncRelayCommand(RemoveGiphyKeyAsync, () => _giphyKeys?.HasKey == true, ex => _notifications.ReportCrash("Remove GIPHY Key", ex));
+        GetGiphyKeyCommand = new RelayCommand(() => _shellLauncher.OpenInDefaultApp(Maswadda.Application.Giphy.GiphyMessages.DevelopersUrl), onError: ex => _notifications.ReportCrash("Open GIPHY Developers", ex));
         OpenCategoryCommand = new RelayCommand<object>(p =>
         {
             Open();
@@ -121,6 +131,24 @@ public sealed class SettingsViewModel : DrawerViewModelBase
     public ICommand SelectCategoryCommand { get; }
     public ICommand ClearSearchCommand { get; }
     public ICommand CheckModelsCommand { get; }
+
+    /// <summary>Settings › AI &amp; Models › Voice "Check again": re-reads whether voice input can run.</summary>
+    public ICommand CheckVoiceReadinessCommand { get; }
+
+    /// <summary>Whether dictation and voice commands can run now, and the fix when they cannot.</summary>
+    public string VoiceReadinessSummary
+    {
+        get
+        {
+            if (_voiceInput is null)
+            {
+                return "Voice input is not available in this build.";
+            }
+
+            VoiceReadiness readiness = _voiceInput.CheckReadiness();
+            return readiness.CanRun ? $"Ready. {readiness.Message}" : $"Can't run: {readiness.Describe()}";
+        }
+    }
     public ICommand RunAiDoctorCommand { get; }
     public ICommand ReleaseAiMemoryCommand { get; }
     public ICommand ClearDefaultImageCommand { get; }
@@ -331,15 +359,21 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         }
     }
 
-    /// <summary>Applies one change on top of the latest settings and persists it; saves are serialized so quick edits never overwrite each other.</summary>
+    /// <summary>
+    /// The one save path of the Settings page: applies one change on top of the LATEST stored settings (not the page's
+    /// copy) and persists it, so values saved elsewhere meanwhile (MCP server token and servers, voice hotkey, theme
+    /// box, pad defaults) are never overwritten. Saves are serialized so quick edits never overwrite each other.
+    /// </summary>
     private async Task UpdateAsync(Func<AppSettings, AppSettings> change)
     {
         await _saveGate.WaitAsync();
         try
         {
-            AppSettings updated = change(_working);
-            if (updated == _working)
+            AppSettings latest = _settingsService.Current;
+            AppSettings updated = change(latest);
+            if (updated == latest)
             {
+                _working = latest;
                 return;
             }
 
@@ -415,6 +449,10 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         SettingsCatalog.CheckModelsAction => (CheckModelsCommand, () => _modelFit is null ? "Model checks are not available in this build." : _modelCheckSummary),
         SettingsCatalog.RunAiDoctorAction => (RunAiDoctorCommand, () => _aiDoctor is null ? "AI Doctor is not available in this build." : _doctorSummary),
         SettingsCatalog.ReleaseAiMemoryAction => (ReleaseAiMemoryCommand, null),
+        SettingsCatalog.SetGiphyKeyAction => (SetGiphyKeyCommand, () => GiphyKeyStatus),
+        SettingsCatalog.RemoveGiphyKeyAction => (RemoveGiphyKeyCommand, null),
+        SettingsCatalog.GetGiphyKeyAction => (GetGiphyKeyCommand, null),
+        SettingsCatalog.CheckVoiceReadinessAction => (CheckVoiceReadinessCommand, () => VoiceReadinessSummary),
         SettingsCatalog.ClearDefaultImageAction => (ClearDefaultImageCommand, () => CanvasLayer.CanvasBackgroundSpec.Parse(_working.DefaultCanvasBackground).HasImage ? "New pads start with an image." : "None: new pads start with a pattern only."),
         _ => throw new NotSupportedException($"Unknown settings action '{actionId}'.")
     };
@@ -733,6 +771,70 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         }
 
         RefreshRows(SettingsCatalog.ProbeHardwareAction, SettingsCatalog.UnloadIdleModelsAction);
+    }
+
+    /// <summary>Settings › Integrations › "Set key…": asks for the GIPHY key and stores it DPAPI-encrypted.</summary>
+    public ICommand SetGiphyKeyCommand { get; }
+
+    /// <summary>Settings › Integrations › "Remove key".</summary>
+    public ICommand RemoveGiphyKeyCommand { get; }
+
+    /// <summary>Settings › Integrations › "Open developers.giphy.com".</summary>
+    public ICommand GetGiphyKeyCommand { get; }
+
+    /// <summary>Status line of the GIPHY key row (never the key itself).</summary>
+    public string GiphyKeyStatus => _giphyKeys switch
+    {
+        null => "The GIF picker is not available in this build.",
+        { HasKey: true } => "A key is saved, encrypted for your Windows account.",
+        _ => string.IsNullOrWhiteSpace(_working.GiphyApiKeyProtected)
+            ? "No key yet: get a free one at developers.giphy.com, then set it here."
+            : "The saved key cannot be read by this Windows account: set it again."
+    };
+
+    private async Task SetGiphyKeyAsync()
+    {
+        if (_giphyKeys is null || _dialog is null)
+        {
+            return;
+        }
+
+        string? key = await _dialog.PromptAsync(
+            "GIPHY API key",
+            "Paste the API key of your GIPHY app (developers.giphy.com). It is encrypted for your Windows account and only short search phrases are ever sent to GIPHY.",
+            string.Empty,
+            "API key",
+            "Save key");
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            return;
+        }
+
+        await _giphyKeys.SaveKeyAsync(key.Trim());
+        _notifications.Publish("GIPHY", "Key saved (encrypted). The GIF / Sticker picker is ready.", ToastSeverity.Success, NotificationCategory.System);
+        RefreshGiphyRows();
+    }
+
+    private async Task RemoveGiphyKeyAsync()
+    {
+        if (_giphyKeys is null)
+        {
+            return;
+        }
+
+        if (_dialog is not null && !await _dialog.ConfirmAsync("Remove the GIPHY key?", "The GIF / Sticker picker will ask for a key again.", "Remove key"))
+        {
+            return;
+        }
+
+        await _giphyKeys.SaveKeyAsync(null);
+        RefreshGiphyRows();
+    }
+
+    private void RefreshGiphyRows()
+    {
+        ((AsyncRelayCommand)RemoveGiphyKeyCommand).NotifyCanExecuteChanged();
+        RefreshRows(SettingsCatalog.SetGiphyKeyAction, SettingsCatalog.RemoveGiphyKeyAction);
     }
 
     private void RefreshRows(params string[] keys)

@@ -55,7 +55,7 @@ public sealed class SecretElementDefinition : ElementDefinition
 /// is cleared after the configured delay if it still holds the secret. Excluded from search and AI context; Copy plain is
 /// always masked and Copy with format is masked unless a view has the value revealed.
 /// </summary>
-public sealed class SecretElementViewModel : CanvasItemViewModel
+public sealed class SecretElementViewModel : CoreElementViewModel<SecretElementCore>
 {
     private ISecretProtector? _protector;
     private ISecretClipboard? _clipboard;
@@ -91,11 +91,11 @@ public sealed class SecretElementViewModel : CanvasItemViewModel
     /// <summary>Sets the clipboard clear delay in seconds (parameter: "15", "30", "60" or "0" for never).</summary>
     public ICommand SetClipboardClearCommand { get; }
 
-    private SecretElementCore Secret => (SecretElementCore)PersistedCore!;
+    private SecretElementCore Secret => ElementCore;
 
-    private ISecretProtector Protector => _protector ??= ElementAppServices.Get<ISecretProtector>() ?? new DpapiSecretProtector();
+    private ISecretProtector Protector => _protector ??= GetAppService<ISecretProtector>() ?? new DpapiSecretProtector();
 
-    private ISecretClipboard Clipboard => _clipboard ??= ElementAppServices.Get<ISecretClipboard>() ?? new WpfSecretClipboard();
+    private ISecretClipboard Clipboard => _clipboard ??= GetAppService<ISecretClipboard>() ?? new WpfSecretClipboard();
 
     /// <summary>The label shown above the value ("Password", "API key").</summary>
     public string Label
@@ -205,15 +205,9 @@ public sealed class SecretElementViewModel : CanvasItemViewModel
         await CommitEditsAsync();
     }
 
-    protected override void LoadElementData()
+    /// <summary>Loaded or changed from outside (undo, refresh): a new core, so every view starts masked again.</summary>
+    protected override void OnCoreReloaded()
     {
-        Label = Secret.Label;
-        NotifyValueState();
-    }
-
-    protected override void OnTextContentChanged()
-    {
-        base.OnTextContentChanged();
         Label = Secret.Label;
         _revealers = 0;
         _revealError = null;
@@ -355,10 +349,9 @@ public sealed class SecretElementViewModel : CanvasItemViewModel
             return;
         }
 
-        Secret.SetClipboardClearSeconds(value);
+        await ApplyAsync(core => core.SetClipboardClearSeconds(value), reload: false);
         OnPropertyChanged(nameof(ClipboardClearSeconds));
         OnPropertyChanged(nameof(CopyToolTip));
-        await CommitEditsAsync();
     }
 
     private void NotifyValueState()

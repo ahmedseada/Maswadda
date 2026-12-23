@@ -171,12 +171,12 @@ public sealed class D1ElementScreensTests : IDisposable
         string table = MarkdownBlocks.Table(
             ["L", "C", "R", "N"],
             [["a", "b", "1", "x"]],
-            [MarkdownColumnAlignment.Left, MarkdownColumnAlignment.Center, MarkdownColumnAlignment.Right]);
+            [MarkdownAlignment.Left, MarkdownAlignment.Center, MarkdownAlignment.Right]);
         Assert.Contains("| :--- | :---: | ---: | --- |", table);
 
-        IReadOnlyList<MarkdownColumnAlignment> alignments = MarkdownBlocks.NumericRightAlignments(
+        IReadOnlyList<MarkdownAlignment> alignments = MarkdownBlocks.NumericRightAlignments(
             [["12", "x", "", "$4"], ["-3.5", "7", "", "40%"]], 4);
-        Assert.Equal([MarkdownColumnAlignment.Right, MarkdownColumnAlignment.None, MarkdownColumnAlignment.None, MarkdownColumnAlignment.Right], alignments);
+        Assert.Equal([MarkdownAlignment.Right, MarkdownAlignment.Default, MarkdownAlignment.Default, MarkdownAlignment.Right], alignments);
         Assert.False(MarkdownBlocks.IsNumericCell("v2"));
         Assert.True(MarkdownBlocks.IsNumericCell("1,250.00"));
     }
@@ -223,6 +223,22 @@ public sealed class D1ElementScreensTests : IDisposable
         Assert.Equal(2, ink.StrokeCount);
         Assert.Equal(2, InkElementCore.Load(ink.TextContent).Strokes.Count);
         Assert.StartsWith("<svg", ink.ToSvg());
+    }
+
+    [Fact]
+    public void Ink_ExportsSvgAndPng_ThroughTheSharedFilePicker()
+    {
+        InkElementCore core = new();
+        core.AddStroke([new InkPoint(10, 10), new InkPoint(60, 40)]);
+        string svgPath = Path.Combine(_tempRoot, "sketch.svg");
+        FakeElementFilePicker picker = new(svgPath);
+        using InkElementViewModel ink = Assert.IsType<InkElementViewModel>(
+            Create(CanvasItemType.Ink, "Sketch", core.Save(), new DictionaryServiceProvider().Add<IElementFilePicker>(picker)));
+
+        ink.ExportSvgCommand.Execute(null);
+
+        Assert.StartsWith("<svg", File.ReadAllText(svgPath));
+        Assert.Equal("Sketch.svg", Assert.Single(picker.Requests).FileName);
     }
 
     [Fact]
@@ -322,9 +338,9 @@ public sealed class D1ElementScreensTests : IDisposable
     [Fact]
     public void Latex_DisplayToggleFontSizeAndCopyAsLatex()
     {
-        using LatexElementViewModel latex = Assert.IsType<LatexElementViewModel>(Create(CanvasItemType.Latex, "Euler", null));
         FakeClipboardPort clipboard = new();
-        latex.UseClipboard(clipboard);
+        using LatexElementViewModel latex = Assert.IsType<LatexElementViewModel>(
+            Create(CanvasItemType.Latex, "Euler", null, new DictionaryServiceProvider().Add<IClipboardPort>(clipboard)));
 
         latex.CopyAsLatexCommand.Execute(null);
         Assert.Equal("\\[\n" + LatexElementCore.DefaultSource + "\n\\]", clipboard.LastSetText);
@@ -351,12 +367,10 @@ public sealed class D1ElementScreensTests : IDisposable
         return secret;
     }
 
-    private CanvasItemViewModel Create(CanvasItemType type, string title, string? text) =>
-        TestElements.Create(
+    private CanvasItemViewModel Create(CanvasItemType type, string title, string? text, IServiceProvider? appServices = null) =>
+        ElementRegistry.Default.CreateViewModel(
             CanvasItem.Create(_boardId, type, title, CanvasRect.Create(10, 20, 400, 300), StorageMode.Inline, _now, textContent: text, zIndex: 3),
-            _vault,
-            _bus,
-            _notifications);
+            new ElementServices(_vault, _bus, _notifications, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, appServices));
 
     /// <summary>A reversible stand-in for DPAPI (the stored text must not contain the value).</summary>
     private sealed class ReversingProtector : ISecretProtector

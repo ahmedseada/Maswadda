@@ -14,9 +14,10 @@ namespace Maswadda.App.Elements;
 
 /// <summary>
 /// Frame: a titled container behind the cards inside it. Replaces the placeholder that kept migrated SectionHeader
-/// cards loading. Creating a frame while cards are selected frames the selection.
+/// cards loading. Creating a frame while cards are selected frames the selection, and every selected card offers
+/// "Frame the Selection" (an <see cref="ICardActionProvider"/>, registered by the board from the registry).
 /// </summary>
-public sealed class FrameElementDefinition : ElementDefinition
+public sealed class FrameElementDefinition : ElementDefinition, ICardActionProvider
 {
     public override CanvasItemType Type => CanvasItemType.Frame;
     public override string DisplayName => "Frame";
@@ -48,11 +49,41 @@ public sealed class FrameElementDefinition : ElementDefinition
             : await base.CreateNewAsync(context);
     }
 
+    /// <summary>"Frame the Selection" on every selected card (popover, context menu, command palette).</summary>
+    public void ContributeCardActions(CanvasItemViewModel element, ActionList actions, ElementActionContext context)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(actions);
+        ArgumentNullException.ThrowIfNull(context);
+        if (!element.IsSelected)
+        {
+            return;
+        }
+
+        BoardViewModel board = context.Board;
+        List<CanvasItemViewModel> selected = board.GetSelectedItems().Where(i => !FrameMembership.IsHidden(i.Id)).ToList();
+        if (selected.Count == 0 || (selected.Count == 1 && selected[0] is FrameElementViewModel))
+        {
+            return;
+        }
+
+        actions.Add(new ActionDescriptor(
+            "frame.wrapSelection",
+            selected.Count == 1 ? "Put in a Frame" : $"Frame the Selection ({selected.Count} cards)",
+            new AsyncRelayCommand(() => FrameSelectionAsync(board, selected), onError: ex => System.Diagnostics.Debug.WriteLine(ex)))
+        {
+            Group = ActionGroups.Arrange,
+            Order = 30,
+            Placement = ActionPlacement.Popover | ActionPlacement.ContextMenu | ActionPlacement.CommandPalette,
+            IconKey = IconKey,
+            ToolTip = "Wrap the selected cards in a new frame placed behind them"
+        });
+    }
+
     /// <summary>
     /// "Frame the selection": a new frame around <paramref name="items"/> (padding plus room for the header), placed
-    /// behind them. Also usable as a canvas command.
+    /// behind them.
     /// </summary>
-    // WAVE2-MERGE: B1 can expose this as a canvas action ("Frame Selection") in the canvas menu / command palette.
     public static async Task<CanvasItemViewModel?> FrameSelectionAsync(BoardViewModel board, IReadOnlyList<CanvasItemViewModel> items)
     {
         ArgumentNullException.ThrowIfNull(board);
@@ -84,7 +115,7 @@ public sealed class FrameElementDefinition : ElementDefinition
 /// whose centre lies inside it (<see cref="FrameElementCore.GetMembers"/>). Dragging the frame moves its unselected
 /// members by the same distance; folding hides the members (kept across reloads) and unfolding shows them again.
 /// </summary>
-public sealed class FrameElementViewModel : CanvasItemViewModel
+public sealed class FrameElementViewModel : CoreElementViewModel<FrameElementCore>
 {
     /// <summary>Fill tints offered by the "Frame Fill" action (label, hex; empty = none).</summary>
     public static IReadOnlyList<(string Label, string Value)> FillOptions { get; } =
@@ -173,7 +204,7 @@ public sealed class FrameElementViewModel : CanvasItemViewModel
         _ => IsCollapsed ? $"{MemberCount} cards hidden" : $"{MemberCount} cards"
     };
 
-    private FrameElementCore Frame => (FrameElementCore)PersistedCore!;
+    private FrameElementCore Frame => ElementCore;
 
     private BoardViewModel? Board => _board ?? Host?.CreateActionContext().Board;
 
@@ -241,26 +272,25 @@ public sealed class FrameElementViewModel : CanvasItemViewModel
 
     protected override void LoadElementData()
     {
-        FrameDescription = Frame.Description;
+        base.LoadElementData();
         _lastX = X;
         _lastY = Y;
         _wasCollapsed = IsCollapsed;
         ApplyHiddenMembers();
-        NotifyFill();
         _initialized = true;
+    }
+
+    /// <summary>Description and fill from the core (load, or an outside change such as undo).</summary>
+    protected override void OnCoreReloaded()
+    {
+        FrameDescription = Frame.Description;
+        NotifyFill();
     }
 
     protected override void WriteElementData()
     {
         Frame.SetDescription(FrameDescription);
         base.WriteElementData();
-    }
-
-    protected override void OnTextContentChanged()
-    {
-        base.OnTextContentChanged();
-        FrameDescription = Frame.Description;
-        NotifyFill();
     }
 
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
@@ -457,9 +487,8 @@ public sealed class FrameElementViewModel : CanvasItemViewModel
 
     private async Task SetFillAsync(string? hex)
     {
-        Frame.SetFillColor(hex);
+        await ApplyAsync(core => core.SetFillColor(hex), reload: false);
         NotifyFill();
-        await CommitEditsAsync();
     }
 
     private async Task FitToMembersAsync()

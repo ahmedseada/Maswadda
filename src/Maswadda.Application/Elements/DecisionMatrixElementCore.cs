@@ -242,7 +242,9 @@ public sealed class DecisionMatrixElementCore : ElementCoreBase<DecisionMatrixEl
     public override string ToMarkdown(string title)
     {
         DecisionMatrixResult result = Compute();
-        string table = MarkdownBlocks.Table(HeaderCells(bold: true), result.Options.Select(row => RowCells(row, bold: true)));
+        // Option names left-aligned, every number (scores and the total) right-aligned.
+        List<MarkdownAlignment> alignments = [MarkdownAlignment.Left, .. Enumerable.Repeat(MarkdownAlignment.Right, Data.Criteria.Count + 1)];
+        string table = MarkdownBlocks.Table(HeaderCells(bold: true), result.Options.Select(row => RowCells(row, bold: true)), alignments);
         return MarkdownBlocks.Heading(title) + table + "\n\n" + WinnerLine(result, markdown: true);
     }
 

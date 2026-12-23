@@ -12,7 +12,6 @@ using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
-using Microsoft.Win32;
 
 namespace Maswadda.App.Elements;
 
@@ -41,7 +40,7 @@ public sealed class InkElementDefinition : ElementDefinition
 /// strokes, the eraser removes whole strokes it touches (<see cref="InkElementCore.EraseAt"/>), Clear can be undone until
 /// the next stroke, and every change is saved. The card and the popup draw on the same strokes.
 /// </summary>
-public sealed class InkElementViewModel : CanvasItemViewModel
+public sealed class InkElementViewModel : CoreElementViewModel<InkElementCore>
 {
     public const double EraserRadius = 8;
 
@@ -62,7 +61,7 @@ public sealed class InkElementViewModel : CanvasItemViewModel
         UndoClearCommand = new AsyncRelayCommand(UndoClearAsync, () => _lastCleared is not null, onError: onError);
         ExportPngCommand = new RelayCommand(() => Export(png: true), () => !Ink.IsEmpty, onError);
         ExportSvgCommand = new RelayCommand(() => Export(png: false), () => !Ink.IsEmpty, onError);
-        EndEraseCommand = new AsyncRelayCommand(CommitEditsAsync, onError: onError, allowReentrancy: true);
+        EndEraseCommand = new AsyncRelayCommand(PersistAsync, onError: onError, allowReentrancy: true);
     }
 
     public ICommand SelectPenCommand { get; }
@@ -80,7 +79,7 @@ public sealed class InkElementViewModel : CanvasItemViewModel
     /// <summary>Saves after an eraser gesture (the surface calls it on mouse up).</summary>
     public ICommand EndEraseCommand { get; }
 
-    private InkElementCore Ink => (InkElementCore)PersistedCore!;
+    private InkElementCore Ink => ElementCore;
 
     /// <summary>The strokes drawn on the card and in the popup (same instance).</summary>
     public StrokeCollection Strokes
@@ -171,16 +170,8 @@ public sealed class InkElementViewModel : CanvasItemViewModel
         return stream.ToArray();
     }
 
-    protected override void LoadElementData()
+    protected override void OnCoreReloaded()
     {
-        RebuildStrokes();
-        NotifyToolChanged();
-        NotifyDrawingChanged();
-    }
-
-    protected override void OnTextContentChanged()
-    {
-        base.OnTextContentChanged();
         RebuildStrokes();
         NotifyToolChanged();
         NotifyDrawingChanged();
@@ -242,14 +233,14 @@ public sealed class InkElementViewModel : CanvasItemViewModel
 
         _lastCleared = null;
         NotifyDrawingChanged();
-        _ = CommitEditsAsync();
+        _ = PersistAsync();
     }
 
     private async Task ChangeToolAsync(Action change)
     {
         change();
         NotifyToolChanged();
-        await CommitEditsAsync();
+        await PersistAsync();
     }
 
     private async Task SetThicknessAsync(object? parameter)
@@ -276,7 +267,7 @@ public sealed class InkElementViewModel : CanvasItemViewModel
         }
 
         NotifyToolChanged();
-        await CommitEditsAsync();
+        await PersistAsync();
     }
 
     private async Task ClearAsync()
@@ -290,7 +281,7 @@ public sealed class InkElementViewModel : CanvasItemViewModel
         Ink.Clear();
         RebuildStrokes();
         NotifyDrawingChanged();
-        await CommitEditsAsync();
+        await PersistAsync();
     }
 
     private async Task UndoClearAsync()
@@ -304,36 +295,17 @@ public sealed class InkElementViewModel : CanvasItemViewModel
         _lastCleared = null;
         RebuildStrokes();
         NotifyDrawingChanged();
-        await CommitEditsAsync();
+        await PersistAsync();
     }
 
-    private void Export(bool png)
-    {
-        SaveFileDialog dialog = new()
-        {
-            Title = png ? "Export drawing as PNG" : "Export drawing as SVG",
-            Filter = png ? "PNG image (*.png)|*.png" : "SVG image (*.svg)|*.svg",
-            FileName = SafeFileName.Create(Title, "drawing", png ? ".png" : ".svg"),
-            AddExtension = true,
-            OverwritePrompt = true
-        };
-
-        if (dialog.ShowDialog() != true)
-        {
-            return;
-        }
-
-        if (png)
-        {
-            File.WriteAllBytes(dialog.FileName, ToPng());
-        }
-        else
-        {
-            File.WriteAllText(dialog.FileName, ToSvg());
-        }
-
-        Notifications.Publish("Drawing exported", Path.GetFileName(dialog.FileName), Maswadda.Application.Ports.ToastSeverity.Success);
-    }
+    /// <summary>Asks where to save (the shared <see cref="IElementFilePicker"/>) and writes the PNG or SVG.</summary>
+    private void Export(bool png) =>
+        SaveFile(
+            png ? ToPng() : System.Text.Encoding.UTF8.GetBytes(ToSvg()),
+            png ? "Export drawing as PNG" : "Export drawing as SVG",
+            png ? "PNG image (*.png)|*.png" : "SVG image (*.svg)|*.svg",
+            SafeFileName.Create(Title, "drawing", png ? ".png" : ".svg"),
+            "Drawing");
 
     private (double Width, double Height) ExportSize()
     {

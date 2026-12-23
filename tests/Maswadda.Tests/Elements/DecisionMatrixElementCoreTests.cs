@@ -146,7 +146,7 @@ public sealed class DecisionMatrixElementCoreTests
     }
 
     [Fact]
-    public void Markdown_IsATableWithWeightsTotalsAndBoldWinner()
+    public void Markdown_IsATableWithWeightsTotalsBoldWinner_AndRightAlignedNumbers()
     {
         var core = new DecisionMatrixElementCore();
 
@@ -155,7 +155,7 @@ public sealed class DecisionMatrixElementCoreTests
         Assert.Equal(
             "## Vendor choice\n\n" +
             "| Option | Cost (×3) | Quality (×2) | Speed (×1) | **Total** |\n" +
-            "| --- | --- | --- | --- | --- |\n" +
+            "| :--- | ---: | ---: | ---: | ---: |\n" +
             "| Option A | 8 | 5 | 6 | 40 |\n" +
             "| **Option B** ✓ | 6 | 9 | 7 | **43** |\n" +
             "| Option C | 4 | 7 | 9 | 35 |\n\n" +

@@ -1,0 +1,85 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements">
+
+    <!-- Slider / menu icon: three finder squares. -->
+    <Geometry x:Key="IconElementQrCode">M 2,2 L 6.5,2 L 6.5,6.5 L 2,6.5 Z M 9.5,2 L 14,2 L 14,6.5 L 9.5,6.5 Z M 2,9.5 L 6.5,9.5 L 6.5,14 L 2,14 Z M 9.5,9.5 L 11,9.5 L 11,11 L 9.5,11 Z M 12.5,12.5 L 14,12.5 L 14,14 L 12.5,14 Z M 12.5,9.5 L 14,9.5 M 9.5,12.5 L 9.5,14</Geometry>
+
+    <!--
+        Body of the QR Code: the link / text box; the live code (crisp pixels); errors (empty, too long) and the
+        low-contrast warning; size, error correction, quiet zone and colours; Copy image and Save PNG.
+    -->
+    <DataTemplate DataType="{x:Type elements:QrCodeElementViewModel}">
+        <DockPanel FlowDirection="LeftToRight">
+            <TextBox DockPanel.Dock="Top"
+                     Text="{Binding Content, UpdateSourceTrigger=PropertyChanged}"
+                     Padding="5,2"
+                     FontSize="11.5"
+                     MaxHeight="60"
+                     TextWrapping="Wrap"
+                     AcceptsReturn="True"
+                     VerticalScrollBarVisibility="Auto"
+                     ToolTip="Link or text to encode; the code updates as you type"
+                     AutomationProperties.Name="QR content"
+                     elements:ElementBehaviors.CommitOnLostFocus="True"/>
+
+            <!-- Buttons -->
+            <WrapPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,4,0,0">
+                <Button Content="Copy image" Command="{Binding CopyImageCommand}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,0,4,0"
+                        ToolTip="Copy the QR code as a picture" AutomationProperties.Name="Copy QR image"/>
+                <Button Content="Save PNG…" Command="{Binding SavePngCommand}" Style="{StaticResource ElementInlineButtonStyle}"
+                        ToolTip="Save the QR code as a PNG file (export size below)" AutomationProperties.Name="Save QR PNG"/>
+            </WrapPanel>
+
+            <!-- Options -->
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,4,0,0">
+                <WrapPanel Orientation="Horizontal">
+                    <TextBlock Text="Size" Style="{StaticResource ElementMutedTextStyle}" Margin="0,0,3,0"/>
+                    <ComboBox ItemsSource="{x:Static elements:QrCodeElementViewModel.SizeOptions}" SelectedItem="{Binding SelectedSize}"
+                              ItemStringFormat="{}{0} px" MinWidth="70" FontSize="10.5" Margin="0,0,6,2"
+                              ToolTip="Pixel size of the copied / saved PNG" AutomationProperties.Name="QR size"/>
+                    <TextBlock Text="Errors" Style="{StaticResource ElementMutedTextStyle}" Margin="0,0,3,0"/>
+                    <ComboBox ItemsSource="{x:Static elements:QrCodeElementViewModel.LevelOptions}" SelectedItem="{Binding SelectedLevel}"
+                              MinWidth="96" FontSize="10.5" Margin="0,0,6,2"
+                              ToolTip="Error correction: higher survives damage or a logo, but makes a denser code" AutomationProperties.Name="Error correction"/>
+                    <CheckBox Content="Margin" IsChecked="{Binding QuietZone, Mode=OneWay}" Command="{Binding ToggleQuietZoneCommand}" FontSize="10.5"
+                              VerticalAlignment="Center" Margin="0,0,0,2" ToolTip="Quiet zone: the white border most scanners need"/>
+                </WrapPanel>
+                <WrapPanel Orientation="Horizontal">
+                    <WrapPanel.InputBindings>
+                        <KeyBinding Key="Enter" Command="{Binding CommitColorsCommand}"/>
+                    </WrapPanel.InputBindings>
+                    <TextBlock Text="Dark" Style="{StaticResource ElementMutedTextStyle}" Margin="0,0,3,0"/>
+                    <Border Width="12" Height="12" CornerRadius="2" BorderBrush="#55808080" BorderThickness="1" Margin="0,0,3,0"
+                            Background="{Binding DarkColor, Converter={StaticResource HexToBrush}}"/>
+                    <TextBox Text="{Binding DarkColorText, UpdateSourceTrigger=PropertyChanged}" Width="66" Padding="4,0" FontSize="10.5" FontFamily="Consolas" Margin="0,0,6,0"
+                             ToolTip="Module colour (#RRGGBB or a name)" AutomationProperties.Name="Dark colour"
+                             elements:ElementBehaviors.LostFocusCommand="{Binding CommitColorsCommand}"/>
+                    <TextBlock Text="Light" Style="{StaticResource ElementMutedTextStyle}" Margin="0,0,3,0"/>
+                    <Border Width="12" Height="12" CornerRadius="2" BorderBrush="#55808080" BorderThickness="1" Margin="0,0,3,0"
+                            Background="{Binding LightColor, Converter={StaticResource HexToBrush}}"/>
+                    <TextBox Text="{Binding LightColorText, UpdateSourceTrigger=PropertyChanged}" Width="66" Padding="4,0" FontSize="10.5" FontFamily="Consolas" Margin="0,0,4,0"
+                             ToolTip="Background colour (#RRGGBB or a name)" AutomationProperties.Name="Light colour"
+                             elements:ElementBehaviors.LostFocusCommand="{Binding CommitColorsCommand}"/>
+                    <Button Content="↺" Command="{Binding ResetColorsCommand}" Style="{StaticResource ElementInlineButtonStyle}" Padding="4,0"
+                            ToolTip="Back to black on white" AutomationProperties.Name="Reset QR colours"/>
+                </WrapPanel>
+            </StackPanel>
+
+            <!-- Warnings -->
+            <TextBlock DockPanel.Dock="Bottom" Text="{Binding LowContrastWarning}" Foreground="{DynamicResource WarningBrush}" FontSize="10.5"
+                       TextWrapping="Wrap" Margin="0,4,0,0" Visibility="{Binding HasLowContrast, Converter={StaticResource BoolToVisibility}}"
+                       AutomationProperties.Name="Low contrast warning"/>
+
+            <!-- Code -->
+            <Grid Margin="0,6,0,0">
+                <Image Source="{Binding QrImage}" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor" SnapsToDevicePixels="True"
+                       Visibility="{Binding HasImage, Converter={StaticResource BoolToVisibility}}"
+                       AutomationProperties.Name="QR code image"/>
+                <TextBlock Text="{Binding RenderError}" Style="{StaticResource ElementMutedTextStyle}" TextWrapping="Wrap" TextAlignment="Center"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Visibility="{Binding HasRenderError, Converter={StaticResource BoolToVisibility}}"/>
+            </Grid>
+        </DockPanel>
+    </DataTemplate>
+</ResourceDictionary>

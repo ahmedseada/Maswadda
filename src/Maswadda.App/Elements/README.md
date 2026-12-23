@@ -118,6 +118,7 @@ save and reload. Do not touch `SpatialCanvasControl`, `MainWindow`, `BoardViewMo
 | `IsPlaceholder` | false | A real definition for the same type replaces a placeholder (see `FramePlaceholderElement.cs`) |
 | `Create(model, services)` | abstract | Constructs the view model (registry calls `CreateViewModel`, which initializes it) |
 | `CreateNewAsync(context)` | element at the viewport centre | Creation from the slider / Quick Open; override for prompts and pickers (`context.Services`) |
+| implement `ICardActionProvider` | — | Actions this type offers on OTHER cards ("React with a GIF…" on every card, "QR Code from This Link" on links, "Compare Selected Cards", "Apply Palette Colour"); the board registers such definitions from the registry and runs them after the element's own actions |
 
 ## Base element view model: virtual members
 
@@ -143,6 +144,7 @@ save and reload. Do not touch `SpatialCanvasControl`, `MainWindow`, `BoardViewMo
 | `StopMedia()`, `ReloadMedia()` | nothing, reload thumbnail | inline playback, waveform |
 | `LoadsThumbnail`, `DecodeThumbnail(path)`, `ReportsThumbnailErrors` | false, null, false | off-UI-thread thumbnails |
 | `OnModelRefreshed()`, `OnThumbnailChanged()`, `OnDisposing()` | nothing | extra notifications, cleanup |
+| `GetConnectionAnchor(side)` | middle of that card edge | where connections attach (FlowShape: on the drawn outline); call `NotifyConnectionAnchorsChanged()` when it moves |
 
 Common (non-virtual) state on the base: `Id`, `Model`, `ItemType`, `Definition`, `Host`, `Title` + `IsRenamingTitle`,
 `X/Y/Width/Height`, `EffectiveHeight` (use it for all geometry: connections, fit, marquee, toolbar placement),
@@ -150,6 +152,23 @@ Common (non-virtual) state on the base: `Id`, `Model`, `ItemType`, `Definition`,
 `BorderColor`/`AccentColor`, `EffectiveTextColor` (custom ink, else black/white by WCAG contrast with the custom
 background via `ColorValue.ReadableForeground`), `Direction`, `Reactions`, `IsFrameless`, thumbnails, file metadata.
 `BoardCommand(b => b.SomeCommand)` gives body buttons a command that selects the card and runs a board command.
+
+## App services
+
+Elements reach optional app services without touching a shared file: `ElementServices.AppServices` (the app's
+`IServiceProvider`, null in tests) and, in a view model, `GetAppService<T>()` (e.g. `IClipboardPort`,
+`IJsonRepairPort`, `IShellLauncherPort`, `IElementFilePicker`, `GiphyPickerLauncher`). Definitions use
+`context.Board.AppServices`. Tests pass their own provider (`DictionaryServiceProvider` in the test doubles).
+
+## Core-backed elements: `CoreElementViewModel<TCore>`
+
+Elements whose data lives in an `IPersistedElementCore` derive from `CoreElementViewModel<TCore>` (DataViewer, TextDiff,
+ColorPalette, FlowShape, DecisionMatrix, Counter, QrCode, Contact): implement `OnCoreReloaded()` (rebuild rows, raise
+properties); change data with `ApplyAsync(core => …)` / `CoreCommand(…)` (change → refresh → persist); `PersistCommand`
+saves without leaving edit mode (bind it to editors' `LostFocusCommand` when a card has several fields), and
+`DoneEditingCommand` / `StartEditingCommand` toggle `IsEditing`. Outside text changes (undo, AI, refresh) reload the
+view; the element's own saves do not, so a focused editor keeps its caret. Helpers: `CopyText`, `CopyPng`, `SaveFile`
+(through `IElementFilePicker`), `OpenUri` (vetted http(s) / mailto: / tel: only), `RaiseCanExecute`.
 
 ## Actions: the one action/command model
 

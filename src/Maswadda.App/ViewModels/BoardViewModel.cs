@@ -98,7 +98,8 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
         ISpatialConversationPort? spatialConversation = null,
         ISpatialVisionWorkflowPort? spatialVision = null,
         ISpatialAudioWorkflowPort? spatialAudio = null,
-        IBatchEnrichmentQueuePort? batchEnrichment = null)
+        IBatchEnrichmentQueuePort? batchEnrichment = null,
+        IServiceProvider? appServices = null)
     {
         _workspace = workspace;
         _capture = capture;
@@ -128,6 +129,7 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
         _spatialVision = spatialVision;
         _spatialAudio = spatialAudio;
         _batchEnrichment = batchEnrichment;
+        AppServices = appServices;
 
         if (_batchEnrichment is not null)
         {
@@ -2354,7 +2356,7 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
     {
         CanvasItemViewModel vm = ElementRegistry.Default.CreateViewModel(
             entity,
-            new ElementServices(_vault, _deliveryBus, _notifications, _logger));
+            new ElementServices(_vault, _deliveryBus, _notifications, _logger, AppServices));
         vm.Host = this;
         vm.ApplyBoardSettings(CurrentElementSettings);
         return vm;
@@ -2504,6 +2506,19 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
     // =========================================================================
     // IElementHost: how element view models persist and select themselves
     // =========================================================================
+
+    /// <summary>
+    /// The application's services, handed to every element (<see cref="ElementServices.AppServices"/>) and to element
+    /// definitions creating cards or contributing actions (<c>context.Board.AppServices</c>); null in tests.
+    /// </summary>
+    public IServiceProvider? AppServices { get; }
+
+    /// <summary>
+    /// App features and element types that add actions to every card (see <see cref="ICardActionProvider"/>). Element
+    /// definitions implementing it (GIF "React with a GIF…", QR "QR Code from This Link"…) are registered from the registry.
+    /// </summary>
+    public IList<ICardActionProvider> CardActionProviders { get; } =
+        new List<ICardActionProvider>(ElementRegistry.Default.All.OfType<ICardActionProvider>());
 
     /// <summary>The action context elements build their actions with (board commands + current preferences).</summary>
     public ElementActionContext CreateActionContext() =>
@@ -3251,6 +3266,22 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
             op.Complete($"{edgeLabel} created");
             _notifications.Publish(featureName, $"Created linked {edgeLabel} card.", ToastSeverity.Success, NotificationCategory.Feature);
         });
+    }
+
+    /// <summary>
+    /// Shows and selects a card that another service already created and saved on the active board (GIF picker,
+    /// cut-out stickers).
+    /// </summary>
+    public CanvasItemViewModel AddSavedItem(CanvasItem item, bool select = true)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        CanvasItemViewModel vm = AddItemViewModel(item);
+        if (select)
+        {
+            SelectItem(vm, additive: false);
+        }
+
+        return vm;
     }
 
     /// <summary>Creates a persisted connection between two cards on the active board.</summary>

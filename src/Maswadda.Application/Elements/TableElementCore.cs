@@ -289,7 +289,7 @@ public sealed class TableElementCore : ElementCoreBase<TableElementData>
     {
         ArgumentOutOfRangeException.ThrowIfNegative(column);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(column, ColumnCount);
-        return MarkdownBlocks.NumericRightAlignments(GetBodyRows(), ColumnCount)[column] == MarkdownColumnAlignment.Right;
+        return MarkdownBlocks.NumericRightAlignments(GetBodyRows(), ColumnCount)[column] == MarkdownAlignment.Right;
     }
 
     private static TableElementData CreateDefaultData()

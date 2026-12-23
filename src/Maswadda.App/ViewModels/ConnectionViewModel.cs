@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Media;
+using Maswadda.Application.Elements;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 
@@ -110,10 +111,18 @@ public sealed class ConnectionViewModel : ObservableObject, IDisposable
             or nameof(CanvasItemViewModel.Width)
             or nameof(CanvasItemViewModel.Height)
             or nameof(CanvasItemViewModel.EffectiveHeight)
+            or CanvasItemViewModel.ConnectionAnchorsPropertyName
             or null)
         {
             RecomputeGeometry();
         }
+    }
+
+    /// <summary>The card's connection anchor on <paramref name="side"/>, in canvas coordinates.</summary>
+    private static Point AnchorOf(CanvasItemViewModel item, ShapeAnchorSide side)
+    {
+        Point local = item.GetConnectionAnchor(side);
+        return new Point(item.X + local.X, item.Y + local.Y);
     }
 
     public void RecomputeGeometry()
@@ -135,8 +144,8 @@ public sealed class ConnectionViewModel : ObservableObject, IDisposable
         {
             // Horizontal exit/entry anchors.
             bool goingRight = dx >= 0;
-            start = new Point(goingRight ? Source.X + Source.Width : Source.X, srcCenterY);
-            end = new Point(goingRight ? Target.X : Target.X + Target.Width, tgtCenterY);
+            start = AnchorOf(Source, goingRight ? ShapeAnchorSide.Right : ShapeAnchorSide.Left);
+            end = AnchorOf(Target, goingRight ? ShapeAnchorSide.Left : ShapeAnchorSide.Right);
 
             if (Style == ConnectionStyle.Straight)
             {
@@ -155,8 +164,8 @@ public sealed class ConnectionViewModel : ObservableObject, IDisposable
         {
             // Vertical exit/entry anchors.
             bool goingDown = dy >= 0;
-            start = new Point(srcCenterX, goingDown ? Source.Y + Source.EffectiveHeight : Source.Y);
-            end = new Point(tgtCenterX, goingDown ? Target.Y : Target.Y + Target.EffectiveHeight);
+            start = AnchorOf(Source, goingDown ? ShapeAnchorSide.Bottom : ShapeAnchorSide.Top);
+            end = AnchorOf(Target, goingDown ? ShapeAnchorSide.Top : ShapeAnchorSide.Bottom);
 
             if (Style == ConnectionStyle.Straight)
             {

@@ -38,9 +38,8 @@ public sealed class LatexElementDefinition : ElementDefinition
 /// WpfMath parser) and the card renders the last valid formula. Display mode centres it at full size, inline mode aligns
 /// it left at a smaller size. "Copy as LaTeX" gives <c>\[ … \]</c> or <c>\( … \)</c>.
 /// </summary>
-public sealed partial class LatexElementViewModel : CanvasItemViewModel
+public sealed partial class LatexElementViewModel : CoreElementViewModel<LatexElementCore>
 {
-    private IClipboardPort? _clipboard;
     private string _source = string.Empty;
     private string _renderedFormula = string.Empty;
     private IReadOnlyList<ElementDiagnostic> _diagnostics = [];
@@ -62,9 +61,7 @@ public sealed partial class LatexElementViewModel : CanvasItemViewModel
     /// <summary>Copies the formula with math delimiters: <c>\[ … \]</c> (display) or <c>\( … \)</c> (inline).</summary>
     public ICommand CopyAsLatexCommand { get; }
 
-    private LatexElementCore Latex => (LatexElementCore)PersistedCore!;
-
-    private IClipboardPort? Clipboard => _clipboard ??= ElementAppServices.Get<IClipboardPort>();
+    private LatexElementCore Latex => ElementCore;
 
     /// <summary>The formula source (without $ delimiters; pasted delimiters are removed and set the mode on save).</summary>
     public string Source
@@ -127,9 +124,6 @@ public sealed partial class LatexElementViewModel : CanvasItemViewModel
         _ => $"{_diagnostics[0]} (+{_diagnostics.Count - 1} more)"
     };
 
-    /// <summary>Replaces the clipboard used by "Copy as LaTeX" (tests).</summary>
-    public void UseClipboard(IClipboardPort clipboard) => _clipboard = clipboard ?? throw new ArgumentNullException(nameof(clipboard));
-
     /// <summary>Structure checks first (with exact positions), then the WpfMath parser (positions found where possible).</summary>
     public static IReadOnlyList<ElementDiagnostic> ValidateFormula(string? source)
     {
@@ -155,15 +149,8 @@ public sealed partial class LatexElementViewModel : CanvasItemViewModel
         }
     }
 
-    protected override void LoadElementData()
+    protected override void OnCoreReloaded()
     {
-        Source = Latex.Source;
-        NotifyFormat();
-    }
-
-    protected override void OnTextContentChanged()
-    {
-        base.OnTextContentChanged();
         Source = Latex.Source;
         NotifyFormat();
     }
@@ -204,22 +191,17 @@ public sealed partial class LatexElementViewModel : CanvasItemViewModel
 
     private async Task ChangeAsync(Action change)
     {
-        change();
+        await ApplyAsync(_ => change(), reload: false);
         NotifyFormat();
-        await CommitEditsAsync();
     }
 
     private void CopyAsLatex()
     {
         Latex.SetSource(_source);
-        if (Clipboard is not { } clipboard)
+        if (!CopyText(Latex.ToLatex(), IsDisplayMode ? @"Display formula (\[ … \])" : @"Inline formula (\( … \))"))
         {
             Notifications.Publish("Copy as LaTeX", "The clipboard is not available.", ToastSeverity.Warning);
-            return;
         }
-
-        clipboard.SetText(Latex.ToLatex());
-        Notifications.Publish("Copied as LaTeX", IsDisplayMode ? @"\[ … \] display formula" : @"\( … \) inline formula", ToastSeverity.Success);
     }
 
     private void Validate()

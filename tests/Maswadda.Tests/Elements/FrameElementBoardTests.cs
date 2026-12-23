@@ -158,6 +158,30 @@ public sealed class FrameElementBoardTests : IDisposable
     }
 
     [Fact]
+    public async Task SelectedCards_OfferFrameTheSelection_FromTheRegistryCardActionProvider()
+    {
+        await using ServiceProvider sp = await BuildProviderAsync();
+        (BoardViewModel board, BoardWorkspaceService workspace, ICanvasItemRepository items) = CreateBoard(sp);
+        Board pad = await workspace.CreateBoardAsync("Frames");
+        CanvasItem first = Item(pad.Id, CanvasItemType.Text, "First", "one", 100, 100, 200, 100, z: 5);
+        CanvasItem second = Item(pad.Id, CanvasItemType.Text, "Second", "two", 400, 300, 200, 100, z: 6);
+        await items.SaveAsync(first);
+        await items.SaveAsync(second);
+        board.LoadSnapshot((await workspace.LoadBoardAsync(pad.Id))!);
+        CanvasItemViewModel a = board.Items.Single(i => i.Id == first.Id);
+        Assert.DoesNotContain(a.GetActions(board.CreateActionContext()), x => x.Id == "frame.wrapSelection");
+
+        board.SelectAll();
+        ActionDescriptor wrap = a.GetActions(board.CreateActionContext(), ActionPlacement.ContextMenu).Single(x => x.Id == "frame.wrapSelection");
+        Assert.Equal("Frame the Selection (2 cards)", wrap.Label);
+        await ((AsyncRelayCommand)wrap.Command!).ExecuteAsync();
+
+        FrameElementViewModel frame = Assert.IsType<FrameElementViewModel>(Assert.Single(board.Items.OfType<FrameElementViewModel>()));
+        Assert.Equal(2, frame.GetMembers().Count);
+        Assert.True(frame.ZIndex < 5);
+    }
+
+    [Fact]
     public async Task SecretAndTimerActions_OnABoard_SecretOffersNoAi()
     {
         await using ServiceProvider sp = await BuildProviderAsync();

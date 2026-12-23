@@ -35,7 +35,7 @@ public sealed class TableElementDefinition : ElementDefinition
 /// between cells (growing the table at the end), multi-cell clipboard text (TSV, CSV, a Markdown table) fills the grid from
 /// the current cell, and rows/columns are inserted or removed around the current cell.
 /// </summary>
-public sealed class TableElementViewModel : CanvasItemViewModel
+public sealed class TableElementViewModel : CoreElementViewModel<TableElementCore>
 {
     private TableCellPosition _current;
 
@@ -66,7 +66,7 @@ public sealed class TableElementViewModel : CanvasItemViewModel
     public ICommand RemoveColumnCommand { get; }
     public ICommand ToggleHeaderRowCommand { get; }
 
-    private TableElementCore Table => (TableElementCore)PersistedCore!;
+    private TableElementCore Table => ElementCore;
 
     public int RowCount => Table.RowCount;
 
@@ -112,7 +112,7 @@ public sealed class TableElementViewModel : CanvasItemViewModel
         if (Table.RowCount != rowsBefore)
         {
             Rebuild();
-            _ = CommitEditsAsync();
+            _ = PersistAsync();
         }
 
         CurrentCell = target;
@@ -138,7 +138,7 @@ public sealed class TableElementViewModel : CanvasItemViewModel
         Rebuild();
         CurrentCell = Clamp(at);
         RequestFocus(CurrentCell);
-        _ = CommitEditsAsync();
+        _ = PersistAsync();
         return true;
     }
 
@@ -146,13 +146,7 @@ public sealed class TableElementViewModel : CanvasItemViewModel
 
     internal void OnCellEdited(TableCellViewModel cell) => Table.SetCell(cell.Row, cell.Column, cell.Text);
 
-    protected override void LoadElementData() => Rebuild();
-
-    protected override void OnTextContentChanged()
-    {
-        base.OnTextContentChanged();
-        Rebuild();
-    }
+    protected override void OnCoreReloaded() => Rebuild();
 
     protected override void WriteElementData()
     {
@@ -218,7 +212,7 @@ public sealed class TableElementViewModel : CanvasItemViewModel
         Rebuild();
         CurrentCell = focusAfter;
         RequestFocus(CurrentCell);
-        await CommitEditsAsync();
+        await PersistAsync();
     }
 
     /// <summary>Pushes any cell text typed since the last sync into the core (cells write through, so this is cheap).</summary>
@@ -272,13 +266,13 @@ public sealed class TableElementViewModel : CanvasItemViewModel
             return;
         }
 
-        IReadOnlyList<MarkdownColumnAlignment> alignments =
+        IReadOnlyList<MarkdownAlignment> alignments =
             MarkdownBlocks.NumericRightAlignments(Table.GetBodyRows(), Table.ColumnCount);
         foreach (TableRowViewModel row in Rows)
         {
             foreach (TableCellViewModel cell in row.Cells)
             {
-                cell.IsNumeric = !cell.IsHeader && cell.Column < alignments.Count && alignments[cell.Column] == MarkdownColumnAlignment.Right;
+                cell.IsNumeric = !cell.IsHeader && cell.Column < alignments.Count && alignments[cell.Column] == MarkdownAlignment.Right;
             }
         }
     }

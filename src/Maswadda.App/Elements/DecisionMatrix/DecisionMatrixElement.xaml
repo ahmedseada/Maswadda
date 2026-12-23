@@ -1,0 +1,166 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements">
+
+    <!-- Slider / menu icon: a grid with a check. -->
+    <Geometry x:Key="IconElementDecisionMatrix">M 1.5,2.5 L 14.5,2.5 L 14.5,13.5 L 1.5,13.5 Z M 1.5,6 L 14.5,6 M 1.5,9.75 L 14.5,9.75 M 6,2.5 L 6,13.5 M 10.25,2.5 L 10.25,13.5 M 11,11.6 L 12.2,12.8 L 14,10.6</Geometry>
+
+    <!-- Header extras: the current winner. -->
+    <DataTemplate x:Key="DecisionMatrixElementViewModel.HeaderExtras" DataType="{x:Type elements:DecisionMatrixElementViewModel}">
+        <Border Style="{StaticResource ElementInsetPanelStyle}" CornerRadius="4" Padding="5,1" ToolTip="{Binding ResultText}">
+            <TextBlock Text="{Binding ResultText}" FontSize="9.5" FontWeight="SemiBold" Opacity="0.85" MaxWidth="150" TextTrimming="CharacterEllipsis"/>
+        </Border>
+    </DataTemplate>
+
+    <!-- Compact grid input. -->
+    <Style x:Key="MatrixCellBoxStyle" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+        <Setter Property="Padding" Value="4,1"/>
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="Margin" Value="0,0,4,0"/>
+    </Style>
+
+    <Style x:Key="MatrixNumberBoxStyle" TargetType="TextBox" BasedOn="{StaticResource MatrixCellBoxStyle}">
+        <Setter Property="TextAlignment" Value="Right"/>
+        <Setter Property="FontFamily" Value="Consolas, Cascadia Mono"/>
+    </Style>
+
+    <!--
+        Body of the Decision Matrix (LTR grid of fixed columns so headers and cells line up): criteria headers with weights,
+        one row per option with clamped scores, its weighted total and rank; the winner row is highlighted (all tied rows on
+        a tie); add / remove rows and columns; the score range.
+    -->
+    <DataTemplate DataType="{x:Type elements:DecisionMatrixElementViewModel}">
+        <DockPanel FlowDirection="LeftToRight">
+            <!-- Footer -->
+            <DockPanel DockPanel.Dock="Bottom" Margin="0,5,0,0" LastChildFill="True">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Scores 0 –" Style="{StaticResource ElementMutedTextStyle}" Margin="6,0,4,0"/>
+                    <TextBox Text="{Binding MaxScoreText, UpdateSourceTrigger=PropertyChanged}" Width="40" Style="{StaticResource MatrixNumberBoxStyle}" Margin="0"
+                             ToolTip="Highest score; existing scores are clamped to the new range"
+                             AutomationProperties.Name="Maximum score"
+                             elements:ElementBehaviors.LostFocusCommand="{Binding CommitMaxScoreCommand}">
+                        <TextBox.InputBindings>
+                            <KeyBinding Key="Enter" Command="{Binding CommitMaxScoreCommand}"/>
+                        </TextBox.InputBindings>
+                    </TextBox>
+                </StackPanel>
+                <TextBlock Text="{Binding ResultText}" FontWeight="SemiBold" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center"
+                           AutomationProperties.Name="Decision result">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource ElementAccentTextStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsTie}" Value="True">
+                                    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </DockPanel>
+
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <!-- Header row -->
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                        <TextBlock Text="Option" Width="150" FontWeight="SemiBold" FontSize="11" VerticalAlignment="Bottom" Margin="0,0,0,3"/>
+                        <ItemsControl ItemsSource="{Binding Criteria}" Focusable="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type elements:DecisionCriterionViewModel}">
+                                    <StackPanel Width="84">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Content="×" Padding="3,0" FontSize="10" Margin="0,0,2,0"
+                                                    Style="{StaticResource ElementInlineButtonStyle}"
+                                                    Command="{Binding Owner.RemoveCriterionCommand}" CommandParameter="{Binding}"
+                                                    ToolTip="Remove this criterion" AutomationProperties.Name="Remove criterion"/>
+                                            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource MatrixCellBoxStyle}" FontWeight="SemiBold"
+                                                     ToolTip="Criterion name" AutomationProperties.Name="Criterion name"
+                                                     elements:ElementBehaviors.LostFocusCommand="{Binding CommitCommand}"/>
+                                        </DockPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                            <TextBlock Text="weight ×" Style="{StaticResource ElementMutedTextStyle}" FontSize="9.5" Margin="0,0,3,0"/>
+                                            <TextBox Text="{Binding WeightText, UpdateSourceTrigger=PropertyChanged}" Width="34" Style="{StaticResource MatrixNumberBoxStyle}"
+                                                     ToolTip="How much this criterion counts (0 or more)" AutomationProperties.Name="Criterion weight"
+                                                     elements:ElementBehaviors.LostFocusCommand="{Binding CommitCommand}"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="Total" Width="56" FontWeight="SemiBold" FontSize="11" TextAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,3"/>
+                        <TextBlock Text="Rank" Width="44" FontWeight="SemiBold" FontSize="11" TextAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,3"/>
+                        <Button Content="+ Criterion" Command="{Binding AddCriterionCommand}" Style="{StaticResource ElementInlineButtonStyle}"
+                                VerticalAlignment="Bottom" Margin="8,0,0,0" ToolTip="Add a criterion column" AutomationProperties.Name="Add criterion"/>
+                    </StackPanel>
+
+                    <!-- Option rows -->
+                    <ItemsControl ItemsSource="{Binding Options}" Focusable="False" AutomationProperties.Name="Options">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type elements:DecisionOptionViewModel}">
+                                <Border CornerRadius="5" Padding="0,2" Margin="0,0,0,2">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsWinner}" Value="True">
+                                                    <Setter Property="Background" Value="#2622C55E"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <Border.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Move Up" Command="{Binding Owner.MoveOptionUpCommand}" CommandParameter="{Binding}"/>
+                                            <MenuItem Header="Move Down" Command="{Binding Owner.MoveOptionDownCommand}" CommandParameter="{Binding}"/>
+                                            <Separator/>
+                                            <MenuItem Header="Remove Option" Command="{Binding Owner.RemoveOptionCommand}" CommandParameter="{Binding}" Foreground="{DynamicResource DangerBrush}"/>
+                                        </ContextMenu>
+                                    </Border.ContextMenu>
+                                    <StackPanel Orientation="Horizontal">
+                                        <DockPanel Width="150">
+                                            <Button DockPanel.Dock="Left" Content="×" Padding="3,0" FontSize="10" Margin="0,0,2,0"
+                                                    Style="{StaticResource ElementInlineButtonStyle}"
+                                                    Command="{Binding Owner.RemoveOptionCommand}" CommandParameter="{Binding}"
+                                                    ToolTip="Remove this option (right-click the row to reorder)" AutomationProperties.Name="Remove option"/>
+                                            <TextBlock DockPanel.Dock="Right" Text="✓" FontWeight="Bold" Margin="0,0,4,0" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource SuccessBrush}"
+                                                       Visibility="{Binding IsWinner, Converter={StaticResource BoolToVisibility}}"
+                                                       ToolTip="Highest weighted total"/>
+                                            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource MatrixCellBoxStyle}"
+                                                     ToolTip="Option name" AutomationProperties.Name="Option name"
+                                                     elements:ElementBehaviors.LostFocusCommand="{Binding CommitCommand}"/>
+                                        </DockPanel>
+                                        <ItemsControl ItemsSource="{Binding Scores}" Focusable="False">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Orientation="Horizontal"/>
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate DataType="{x:Type elements:DecisionScoreViewModel}">
+                                                    <TextBox Text="{Binding ScoreText, UpdateSourceTrigger=PropertyChanged}" Width="80"
+                                                             Style="{StaticResource MatrixNumberBoxStyle}"
+                                                             ToolTip="Score (clamped to the range below)" AutomationProperties.Name="Score"
+                                                             elements:ElementBehaviors.LostFocusCommand="{Binding CommitCommand}"/>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Text="{Binding TotalText}" Width="56" TextAlignment="Right" FontFamily="Consolas" FontWeight="Bold" VerticalAlignment="Center"
+                                                   ToolTip="{Binding PercentText, StringFormat=Weighted total ({0} of the best possible)}"/>
+                                        <TextBlock Text="{Binding RankText}" Width="44" TextAlignment="Right" FontFamily="Consolas" Opacity="0.8" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <Button Content="+ Option" Command="{Binding AddOptionCommand}" Style="{StaticResource ElementInlineButtonStyle}"
+                            HorizontalAlignment="Left" Margin="0,2,0,0" ToolTip="Add an option row" AutomationProperties.Name="Add option"/>
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
+    </DataTemplate>
+</ResourceDictionary>

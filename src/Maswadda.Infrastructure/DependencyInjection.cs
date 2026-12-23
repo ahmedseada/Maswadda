@@ -65,8 +65,7 @@ public static class DependencyInjection
         services.AddSingleton<ICanvasItemRepository, SqliteCanvasItemRepository>();
         services.AddSingleton<IConnectionRepository, SqliteConnectionRepository>();
         services.AddSingleton<ISettingsService, SqliteSettingsService>();
-        // Secret element values are DPAPI-encrypted at rest; Timer/Reminder alerts read every pad (single registrations).
-        services.TryAddSingleton<ISecretProtector, DpapiSecretProtector>();
+        // Timer/Reminder alerts read the scheduled cards of every pad (single registration).
         services.TryAddSingleton<IScheduledElementQuery, SqliteScheduledElementQuery>();
 
         // Local vault & OS services (IClipboardPort is registered by the WPF App layer)
@@ -75,6 +74,10 @@ public static class DependencyInjection
         services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
         services.AddSingleton<IShellLauncherPort, ShellLauncherService>();
         services.AddSingleton<IAudioRecorderPort, Win32WaveAudioRecorder>();
+        services.AddMaswaddaVoiceInput();
+
+        // The ONE DPAPI protector (current Windows user): Secret elements and the GIPHY API key both use it.
+        services.AddSingleton<ISecretProtector, DpapiSecretProtector>();
 
         // Application layer services
         services.AddSingleton<IOperationTracker, OperationTracker>();
@@ -114,6 +117,9 @@ public static class DependencyInjection
 
         // Model-free Idrak extras fallbacks (replaced by AddMaswaddaIdrakExtras in Maswadda.Ai.Idrak)
         services.AddMaswaddaIdrakExtrasFallbacks();
+
+        // Narrated tour and flashcard quiz: deck store, services and model-free fallbacks (agent M2)
+        services.AddMaswaddaVoiceStudyFallbacks();
 
         return services;
     }
