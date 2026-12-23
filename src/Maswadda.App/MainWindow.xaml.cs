@@ -8,6 +8,7 @@ using System.Windows.Interop;
 using System.Windows.Media.Imaging;
 using Maswadda.App.Checker;
 using Maswadda.App.Services;
+using Maswadda.App.StagedWriting;
 using Maswadda.App.Terminal;
 using Maswadda.App.Validation;
 using Maswadda.App.ViewModels;
@@ -34,7 +35,7 @@ public partial class MainWindow : Window
     private IntPtr _largeIconHandle;
     private IntPtr _smallIconHandle;
 
-    public MainWindow(MainViewModel viewModel, TerminalSessionService terminal, VoiceInputViewModel voice, CheckerViewModel checker, ValidationPanelViewModel validation)
+    public MainWindow(MainViewModel viewModel, TerminalSessionService terminal, VoiceInputViewModel voice, CheckerViewModel checker, ValidationPanelViewModel validation, StagedWriterHostFactory stagedWriter)
     {
         InitializeComponent();
         _viewModel = viewModel;
@@ -46,6 +47,7 @@ public partial class MainWindow : Window
             _viewModel.Notifications.Publish("Open in Terminal", $"Folder not found: {path}", ToastSeverity.Warning);
         ValidationDrawer.DataContext = validation;
         ValidationPanelHost.Attach(this, validation);
+        stagedWriter.Attach(this, viewModel.Board, session => { terminal.Activate(session); Activate(); TerminalPanel.FocusTerminal(); });
         _viewModel.ThemeChanged += OnThemeChanged;
         _viewModel.ExportBoardImageRequested += OnExportBoardImageRequested;
         _viewModel.ExportStudySheetRequested += OnExportStudySheetRequested;

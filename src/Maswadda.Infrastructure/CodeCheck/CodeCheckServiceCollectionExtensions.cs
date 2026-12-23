@@ -33,8 +33,8 @@ public static class CodeCheckServiceCollectionExtensions
         services.TryAddSingleton(sp => new SnippetSyntaxChecker(sp.GetService<ICodeSyntaxVerifierPort>()));
         services.TryAddSingleton(sp => new SnippetWriter(sp.GetService<ICodeCheckModelPort>(), sp.GetRequiredService<SnippetSyntaxChecker>()));
 
-        // Extension point: later executors (adapter agent, staged multi-file writer, test writer) add themselves here.
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<ICodeTaskExecutor, PlannedAdapterAgentExecutor>());
+        // Extension point: executors add themselves (TryAddEnumerable<ICodeTaskExecutor>). The staged multi-file writer
+        // (agent P, AddMaswaddaStagedWriter) is the first real one; it replaced the hidden PlannedAdapterAgentExecutor stub.
         services.TryAddSingleton<CodeTaskExecutorRegistry>();
         return services;
     }
