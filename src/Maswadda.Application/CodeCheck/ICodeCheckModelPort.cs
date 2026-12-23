@@ -27,6 +27,10 @@ public sealed record AiModelReadiness(
     string Message,
     string? Fix)
 {
+    /// <summary>Where the model would run (GPU, CPU or a GPU+CPU split) with needed vs available VRAM/RAM; null when unknown.</summary>
+    /// <remarks>WAVE2-MERGE: agent E1's can-run report carries the same facts; map it here when it lands.</remarks>
+    public ModelPlacement? Placement { get; init; }
+
     /// <summary>One line for the panel banner and tooltips.</summary>
     public string StatusLine
     {

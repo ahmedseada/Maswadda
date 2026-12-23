@@ -13,7 +13,7 @@ namespace Maswadda.Tests.StagedWriting;
 [Trait("Category", "StagedWriting")]
 public sealed class ClaudeReviewLauncherTests
 {
-    private static readonly ClaudeLaunchOptions Fast = new(TimeSpan.FromMilliseconds(200), TimeSpan.FromSeconds(5), TimeSpan.FromMilliseconds(20));
+    internal static readonly ClaudeLaunchOptions Fast = new(TimeSpan.FromMilliseconds(200), TimeSpan.FromSeconds(5), TimeSpan.FromMilliseconds(20));
 
     private const string TrustScreen = "PS C:\\stage> claude\r\n────────────────────────────────────────────────────────────\r\n Trust this folder?\r\n ❯ No, exit\r\n   Yes, I trust this folder\r\n";
     private const string ReadyScreen = "\u001b[2J\u001b[H Claude Code v2.1\r\n────────────────────────────────────────────────────────────\r\n❯ Try \"edit <filepath> to…\"\r\n────────────────────────────────────────────────────────────\r\n";
@@ -152,7 +152,7 @@ public sealed class ClaudeReviewLauncherTests
         await executor.DiscardAsync(vm.Execution!.Request);
     }
 
-    private sealed class PowerShellOnlyEnvironment : IShellEnvironment
+    internal sealed class PowerShellOnlyEnvironment : IShellEnvironment
     {
         public bool FileExists(string path) => path is @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" or @"C:\Windows\System32\cmd.exe";
 
@@ -165,7 +165,7 @@ public sealed class ClaudeReviewLauncherTests
         public IReadOnlyList<string> GetRegistrySubKeyNames(string keyPath) => [];
     }
 
-    private sealed class ScriptedPtyFactory : IPseudoTerminalFactory
+    internal sealed class ScriptedPtyFactory : IPseudoTerminalFactory
     {
         private readonly TaskCompletionSource<ScriptedPty> _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -182,7 +182,7 @@ public sealed class ClaudeReviewLauncherTests
         public async Task<ScriptedPty> WaitForStartAsync() => await _started.Task.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
-    private sealed class ScriptedPty(TerminalLaunchSpec spec) : IPseudoTerminal
+    internal sealed class ScriptedPty(TerminalLaunchSpec spec) : IPseudoTerminal
     {
         private readonly List<byte> _written = [];
 
@@ -240,7 +240,7 @@ public sealed class ClaudeReviewLauncherTests
         public void Dispose() => Exited?.Invoke(0);
     }
 
-    private sealed class AlwaysYesDialogs : IDialogService
+    internal sealed class AlwaysYesDialogs : IDialogService
     {
         public Task<bool> ConfirmAsync(string title, string message, string confirmLabel = "Confirm", string cancelLabel = "Cancel", DialogTone tone = DialogTone.Warning) =>
             Task.FromResult(true);
@@ -254,7 +254,7 @@ public sealed class ClaudeReviewLauncherTests
             Task.FromResult(choices.Count > 0 ? choices[0] : null);
     }
 
-    private sealed class SilentNotifications : INotificationCenter
+    internal sealed class SilentNotifications : INotificationCenter
     {
         public void Publish(string title, string message, ToastSeverity severity = ToastSeverity.Info, NotificationCategory category = NotificationCategory.System, string? details = null)
         {

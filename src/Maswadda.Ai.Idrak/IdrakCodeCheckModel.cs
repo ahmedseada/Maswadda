@@ -104,8 +104,20 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
         long needed = ModelTierPolicy.EstimateRuntimeBytes(model, device.IsGpu);
         int context = Ai.Host.ContextLength;
         string memory = $"needs ~{AiModelReadiness.FormatBytes(needed)} {(device.IsGpu ? "GPU memory" : "RAM")}, {AiModelReadiness.FormatBytes(machine.AvailableRamBytes)} RAM free";
+
+        // Needed vs available VRAM/RAM, and the GPU+CPU layer split when the weights do not fit the GPU (agent Q's test writer shows it).
+        ModelPlacement placement = ModelPlacementEstimator.Estimate(weights, null, device.IsGpu ? device.Name : null,
+            device.IsGpu ? device.MemoryBytes ?? machine.GpuMemoryBytes : null, machine.AvailableRamBytes, model.IsGguf);
+        if (placement.Kind == ModelPlacementKind.GpuCpuSplit)
+        {
+            memory = $"GPU+CPU split, needs ~{AiModelReadiness.FormatBytes(placement.NeededVramBytes)} GPU memory and ~{AiModelReadiness.FormatBytes(placement.NeededRamBytes)} RAM, {AiModelReadiness.FormatBytes(machine.AvailableRamBytes)} RAM free";
+        }
+
         return new AiModelReadiness(tier, true, name, weights, needed, machine.AvailableRamBytes, context, device.Describe(),
-            $"{name} ({AiModelReadiness.FormatBytes(weights)}) on {device.Describe()} · {memory}.{AiReadinessEvaluator.LoadTimeNote(model, device.IsGpu)}", null);
+            $"{name} ({AiModelReadiness.FormatBytes(weights)}) on {device.Describe()} · {memory}.{AiReadinessEvaluator.LoadTimeNote(model, device.IsGpu)}", null)
+        {
+            Placement = placement
+        };
     }
 
     /// <inheritdoc />
@@ -196,7 +208,7 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
     {
         AiModelTier.Tiny => $"Download Qwen2.5-Coder-0.5B (~1 GB) or Qwen3-0.6B (~1.4 GB) in {AiGuidance.SettingsPath}. {FallbackNote}",
         AiModelTier.Standard => "Use the Tiny tier, or download e.g. Qwen3-1.7B (~3.9 GB, needs ~8 GB free RAM).",
-        _ => "Use the Tiny or Standard tier."
+        _ => $"Download a 7B instruct coder such as Qwen2.5-Coder-7B-Instruct (~4.4 GB as Q4 GGUF) in {AiGuidance.SettingsPath}, or use the Standard or Tiny tier (lower quality)."
     };
 
     /// <summary>"Qwen/Qwen3-0.6B/c1899de289a0" → "Qwen3-0.6B": the last path segment that is not a snapshot hash.</summary>

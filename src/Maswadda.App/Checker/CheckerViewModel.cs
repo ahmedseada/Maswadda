@@ -43,6 +43,9 @@ public sealed class LinkedFolderItem
 }
 
 /// <summary>A tier choice with its hardware note.</summary>
+/// <summary>One executor the Checker offers for the packet (agent P's code writer, agent Q's test writer …).</summary>
+public sealed record CheckerExecutorEntry(string Id, string DisplayName, string Description, ICommand OpenCommand);
+
 public sealed record CheckerTierOption(AiModelTier Tier, string Label, string Tooltip)
 {
     /// <summary>Shown by the themed ComboBox, whose selection box ignores DisplayMemberPath.</summary>
@@ -151,7 +154,14 @@ public sealed class CheckerViewModel : DrawerViewModelBase, IDisposable
         CopyClaudePromptCommand = Track(new AsyncRelayCommand(CopyClaudePromptAsync, () => !IsBusy && HasAnyInput, ReportFault));
         _stagedWriter = stagedWriter;
         _executors = executors;
-        WriteCodeCommand = Track(new AsyncRelayCommand(WriteCodeAsync, () => !IsBusy && HasAnyInput && _stagedWriter is not null && WriteCodeExecutor is not null, ReportFault));
+        WriteCodeCommand = Track(new AsyncRelayCommand(() => OpenExecutorAsync(Maswadda.Application.StagedWriting.StagedWriterExecutor.ExecutorId), () => !IsBusy && HasAnyInput && _stagedWriter is not null && WriteCodeExecutor is not null, ReportFault));
+        foreach (ICodeTaskExecutor executor in _executors?.All ?? [])
+        {
+            string id = executor.Id;
+            ExecutorEntries.Add(new CheckerExecutorEntry(id, executor.DisplayName, executor.Description,
+                Track(new AsyncRelayCommand(() => OpenExecutorAsync(id), () => !IsBusy && HasAnyInput && _stagedWriter is not null, ReportFault))));
+        }
+
         WriteSnippetCommand = Track(new AsyncRelayCommand((_, ct) => WriteSnippetAsync(ct), _ => !IsBusy && HasAnyInput && CanWriteCode, ReportFault));
         ApplyProposalCommand = Track(new AsyncRelayCommand(ApplyProposalAsync, () => !IsBusy && HasProposal && _board.HasActiveBoard, ReportFault));
         CopyProposalCommand = Track(new RelayCommand(CopyProposal, () => HasProposal, ReportFault));
@@ -172,6 +182,11 @@ public sealed class CheckerViewModel : DrawerViewModelBase, IDisposable
     public ObservableCollection<LinkedFolderItem> LinkedFolders { get; } = [];
 
     public ObservableCollection<DiffLine> ProposalDiff { get; } = [];
+
+    /// <summary>The registered executors (each opens its own staged window with this packet; every step there is the user's).</summary>
+    public ObservableCollection<CheckerExecutorEntry> ExecutorEntries { get; } = [];
+
+    public bool HasExecutors => ExecutorEntries.Count > 0;
 
     public ICommand BuildPacketCommand { get; }
     public ICommand DraftGoalCommand { get; }
@@ -672,22 +687,33 @@ public sealed class CheckerViewModel : DrawerViewModelBase, IDisposable
         });
     }
 
-    /// <summary>"Write code for this task…": hands the packet, the last findings and the tier to the staged writer (it only opens; every step there is the user's).</summary>
-    private async Task WriteCodeAsync()
+    /// <summary>
+    /// Opens an executor ("Write code for this task…", "Write &amp; run tests for this task…") with the packet, the last
+    /// findings and the tier (the Checker's for the code writer; the executor's own default otherwise, e.g. Large for
+    /// tests). It only opens a window; every step there is the user's.
+    /// </summary>
+    private async Task OpenExecutorAsync(string executorId)
     {
-        await RunBusyAsync("Preparing the task for the staged writer…", async _ =>
+        ICodeTaskExecutor? executor = _executors?.Find(executorId);
+        if (executor is null || _stagedWriter is null)
+        {
+            return;
+        }
+
+        await RunBusyAsync($"Preparing the task for \"{executor.DisplayName.TrimEnd('…')}\"…", async _ =>
         {
             await EnsurePacketAsync(force: false);
             CodeTaskPacket packet = CurrentPacket()!;
-            CodeTaskExecutorAvailability availability = WriteCodeExecutor!.GetAvailability(packet);
+            CodeTaskExecutorAvailability availability = executor.GetAvailability(packet);
             if (!availability.IsAvailable)
             {
                 StatusText = availability.Reason + (availability.Fix is null ? string.Empty : " " + availability.Fix);
                 return;
             }
 
-            _stagedWriter!.TryOpen(new StagedWriting.StagedWriterRequest(packet, _result, _selectedTier.Tier));
-            StatusText = "Opened the staged writer for this task: propose a plan there.";
+            AiModelTier? tier = executorId == Maswadda.Application.StagedWriting.StagedWriterExecutor.ExecutorId ? _selectedTier.Tier : null;
+            _stagedWriter.TryOpen(new StagedWriting.StagedWriterRequest(packet, _result, tier, executorId));
+            StatusText = $"Opened \"{executor.DisplayName.TrimEnd('…')}\" for this task: propose a plan there.";
         });
     }
 

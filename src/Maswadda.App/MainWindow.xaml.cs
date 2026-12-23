@@ -38,6 +38,11 @@ public partial class MainWindow : Window
     public MainWindow(MainViewModel viewModel, TerminalSessionService terminal, VoiceInputViewModel voice, CheckerViewModel checker, ValidationPanelViewModel validation, StagedWriterHostFactory stagedWriter)
     {
         InitializeComponent();
+        if (LaunchShowState.RequestedMinimized())
+        {
+            WindowState = WindowState.Minimized; // a shortcut's "Run: Minimized" (or a minimized launch) wins over the maximized default
+        }
+
         _viewModel = viewModel;
         DataContext = viewModel;
         CheckerPanel.DataContext = checker;

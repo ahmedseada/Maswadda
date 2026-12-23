@@ -17,8 +17,14 @@ using Maswadda.Application.Models;
 
 namespace Maswadda.App.StagedWriting;
 
-/// <summary>What to open the staged writer with: agent J's task packet (target folder included), the Checker's findings and the tier.</summary>
-public sealed record StagedWriterRequest(CodeTaskPacket Packet, CheckerResult? Findings = null, AiModelTier Tier = AiModelTier.Tiny);
+/// <summary>
+/// What to open a staged executor with: agent J's task packet (target folder included), the Checker's findings, the tier
+/// (null: the executor's default) and the executor (null: agent P's code writer; "test-writer": agent Q's test writer).
+/// </summary>
+public sealed record StagedWriterRequest(CodeTaskPacket Packet, CheckerResult? Findings = null, AiModelTier? Tier = null, string? ExecutorId = null)
+{
+    public string EffectiveExecutorId => ExecutorId ?? StagedWriterExecutor.ExecutorId;
+}
 
 /// <summary>
 /// Routed command that opens the staged writer. Parameter: a <see cref="StagedWriterRequest"/> or a card view model (a
@@ -26,6 +32,8 @@ public sealed record StagedWriterRequest(CodeTaskPacket Packet, CheckerResult? F
 /// The card entry is the "stagedWriter.writeCode" action descriptor added by <see cref="StagedWriterHost"/> (an
 /// <see cref="ICardActionProvider"/>); the Checker panel's "Write code for this task…" button opens the same writer.
 /// </summary>
+// The card entries are action descriptors from StagedWriterCardActions (one per staged executor); the Checker panel
+// lists the same executors.
 public static class StagedWriterCommands
 {
     public static readonly RoutedUICommand Open = new("Write Code for This Task…", nameof(Open), typeof(StagedWriterCommands));
@@ -41,7 +49,8 @@ public sealed class StagedWriterOpener
 
 /// <summary>Builds hosts for a window (holds the singletons the staged writer needs).</summary>
 public sealed class StagedWriterHostFactory(
-    StagedWriterExecutor executor,
+    IEnumerable<IStagedCodeTaskExecutor> executors,
+    IEnumerable<IStagedExecutorPanelFactory> panels,
     ClaudeCodeReviewLauncher launcher,
     TerminalSessionService terminals,
     INotificationCenter notifications,
@@ -55,10 +64,19 @@ public sealed class StagedWriterHostFactory(
     public StagedWriterHost Attach(Window mainWindow, BoardViewModel board, Action<TerminalSession> revealTerminal) =>
         new(mainWindow, board, revealTerminal, this);
 
-    internal StagedChangesWindow CreateWindow(BoardViewModel board, Action<TerminalSession> revealTerminal)
+    private readonly IReadOnlyList<IStagedCodeTaskExecutor> _executors = executors.ToList();
+    private readonly IReadOnlyList<IStagedExecutorPanelFactory> _panels = panels.ToList();
+
+    /// <summary>The staged executors (code writer, test writer), in registration order.</summary>
+    public IReadOnlyList<IStagedCodeTaskExecutor> Executors => _executors;
+
+    internal StagedChangesWindow CreateWindow(BoardViewModel board, Action<TerminalSession> revealTerminal, string executorId)
     {
+        IStagedCodeTaskExecutor executor = _executors.FirstOrDefault(e => string.Equals(e.Id, executorId, StringComparison.OrdinalIgnoreCase))
+            ?? _executors.First(e => e.Id == StagedWriterExecutor.ExecutorId);
         var dialog = new DialogViewModel(deliveryBus);
-        var services = new StagedWriterServices(executor, model, launcher, terminals, dialog, notifications, clipboard, shell, new BoardStagedWriterBridge(board));
+        IStagedExecutorPanelFactory? panel = _panels.FirstOrDefault(p => string.Equals(p.ExecutorId, executor.Id, StringComparison.OrdinalIgnoreCase));
+        var services = new StagedWriterServices(executor, model, launcher, terminals, dialog, notifications, clipboard, shell, new BoardStagedWriterBridge(board), panel);
         var viewModel = new StagedChangesViewModel(services);
         viewModel.TerminalTabOpened += (_, session) => revealTerminal(session);
         return new StagedChangesWindow(viewModel, dialog);
@@ -96,17 +114,21 @@ public sealed class StagedWriterHost : IDisposable
         _mainWindow.CommandBindings.Add(_binding);
         _mainWindow.Closed += OnMainWindowClosed;
         _factory.Opener.Handler = Open;
-        _cardActions = new StagedWriterCardActions(card => Open(FromCard(card)));
+        _cardActions = new StagedWriterCardActions(
+            factory.Executors.Select(StagedWriterCardActions.EntryFor).ToList(),
+            (card, executorId) => Open(FromCard(card, executorId)));
         _board.CardActionProviders.Add(_cardActions);
     }
 
     /// <summary>Opens the writer for a request (reusing a window whose task has not started yet).</summary>
     public bool Open(StagedWriterRequest request)
     {
-        StagedChangesWindow? window = _windows.FirstOrDefault(w => w.ViewModel.Execution is null);
+        string executorId = request.EffectiveExecutorId;
+        StagedChangesWindow? window = _windows.FirstOrDefault(w => w.ViewModel.Execution is null && string.Equals(w.ViewModel.ExecutorId, executorId, StringComparison.OrdinalIgnoreCase));
         if (window is null)
         {
-            window = _factory.CreateWindow(_board, _revealTerminal);
+            window = _factory.CreateWindow(_board, _revealTerminal, executorId);
+            window.Owner = _mainWindow; // opens centred on Maswadda (CenterOwner) and minimises with it
             window.Closed += (_, _) => _windows.Remove(window);
             _windows.Add(window);
             window.Show();
@@ -138,15 +160,15 @@ public sealed class StagedWriterHost : IDisposable
     /// A request from a card, built with agent J's packet builder (Secret cards are never read): a text, code or list card
     /// is the task; a FolderShortcut card is the target folder. The pad's Folder cards are the linked folders.
     /// </summary>
-    public StagedWriterRequest FromCard(CanvasItemViewModel card)
+    public StagedWriterRequest FromCard(CanvasItemViewModel card, string? executorId = null)
     {
         if (card.IsFolderShortcutCard)
         {
-            return new StagedWriterRequest(PacketFor([], card.ResolvedFilePath ?? card.TextContent));
+            return new StagedWriterRequest(PacketFor([], card.ResolvedFilePath ?? card.TextContent), ExecutorId: executorId);
         }
 
         CodeTaskSource? source = card.ItemType == CanvasItemType.Secret ? null : CheckerCardSources.ToSource(card);
-        return new StagedWriterRequest(PacketFor(source is null ? [] : [source], null, card.Id));
+        return new StagedWriterRequest(PacketFor(source is null ? [] : [source], null, card.Id), ExecutorId: executorId);
     }
 
     private CodeTaskPacket PacketFor(IReadOnlyList<CodeTaskSource> sources, string? target, Guid? cardId = null)
@@ -185,16 +207,54 @@ public sealed class StagedWriterHost : IDisposable
 }
 
 /// <summary>
-/// "Write Code for This Task…" on text, code, list and FolderShortcut cards (context menu and command palette: a rare,
-/// structural action under B1's popover / context-menu split): the
-/// card becomes the task, or the folder becomes the target. Registered by <see cref="StagedWriterHost"/>.
+/// Card actions of the staged executors on task cards (text, code, lists) and Folder cards, in the context menu and the
+/// command palette (a rare, structural action under B1's popover / context-menu split): "Write Code for This Task…"
+/// (agent P) and "Write &amp; Run Tests for This Task…" (agent Q). The card becomes the task, or the folder becomes the
+/// target. Opening only shows the window; every step there is the user's. Registered by <see cref="StagedWriterHost"/>.
 /// </summary>
-public sealed class StagedWriterCardActions(Action<CanvasItemViewModel> open) : ICardActionProvider
+public sealed class StagedWriterCardActions : ICardActionProvider
 {
     public const string WriteCodeActionId = "stagedWriter.writeCode";
+    public const string WriteTestsActionId = "stagedWriter.writeTests";
 
-    /// <summary>Cards that can start the staged writer: a task (text, code, list) or a target folder (FolderShortcut).</summary>
-    public static bool CanStartFrom(CanvasItemViewModel card) => card.IsAnyTextOrCodeCard || card.IsFolderShortcutCard;
+    private readonly IReadOnlyList<Entry> _entries;
+    private readonly Action<CanvasItemViewModel, string> _open;
+
+    /// <summary>One entry per executor (code writer, test writer).</summary>
+    public StagedWriterCardActions(IReadOnlyList<Entry> entries, Action<CanvasItemViewModel, string> open)
+    {
+        _entries = entries ?? throw new ArgumentNullException(nameof(entries));
+        _open = open ?? throw new ArgumentNullException(nameof(open));
+    }
+
+    /// <summary>Only the code writer's entry.</summary>
+    public StagedWriterCardActions(Action<CanvasItemViewModel> open)
+        : this([CodeWriterEntry], (card, _) => open(card))
+    {
+    }
+
+    /// <summary>One action of one executor.</summary>
+    public sealed record Entry(string ActionId, string ExecutorId, string Label, string ToolTip);
+
+    private static Entry CodeWriterEntry { get; } = new(WriteCodeActionId, StagedWriterExecutor.ExecutorId, "Write Code for This Task…",
+        "Plan and write a code change in an isolated staging copy, review it with Claude Code, then apply or discard. Uses this card as the task, or this folder as the target.");
+
+    /// <summary>The card action for a registered staged executor.</summary>
+    public static Entry EntryFor(IStagedCodeTaskExecutor executor)
+    {
+        ArgumentNullException.ThrowIfNull(executor);
+        return executor.Id switch
+        {
+            StagedWriterExecutor.ExecutorId => CodeWriterEntry,
+            Maswadda.Application.TestWriting.TestWriterExecutor.ExecutorId => new(WriteTestsActionId, executor.Id, "Write & Run Tests for This Task…",
+                "Plan tests per acceptance criterion, write them in an isolated staging copy, run them in the sandbox when you click Run, and get a verdict per criterion. Only test files are written. Uses this card as the task, or this folder as the target."),
+            _ => new("stagedWriter." + executor.Id, executor.Id, executor.DisplayName, executor.Description)
+        };
+    }
+
+    /// <summary>Cards that can start a staged executor: a task (text, code, list) or a target folder (FolderShortcut); never a Secret.</summary>
+    public static bool CanStartFrom(CanvasItemViewModel card) =>
+        (card.IsAnyTextOrCodeCard || card.IsFolderShortcutCard) && card.ItemType != CanvasItemType.Secret;
 
     public void ContributeCardActions(CanvasItemViewModel element, ActionList actions, ElementActionContext context)
     {
@@ -203,14 +263,19 @@ public sealed class StagedWriterCardActions(Action<CanvasItemViewModel> open) : 
             return;
         }
 
-        actions.Add(
-            WriteCodeActionId,
-            "Write Code for This Task…",
-            new RelayCommand(() => open(element)),
-            ActionGroups.Element,
-            92,
-            ActionPlacement.ContextMenu | ActionPlacement.CommandPalette,
-            toolTip: "Plan and write a code change in an isolated staging copy, review it with Claude Code, then apply or discard. Uses this card as the task, or this folder as the target.");
+        int order = 92;
+        foreach (Entry entry in _entries)
+        {
+            Entry current = entry;
+            actions.Add(
+                current.ActionId,
+                current.Label,
+                new RelayCommand(() => _open(element, current.ExecutorId)),
+                ActionGroups.Element,
+                order++,
+                ActionPlacement.ContextMenu | ActionPlacement.CommandPalette,
+                toolTip: current.ToolTip);
+        }
     }
 }
 
@@ -259,6 +324,7 @@ public static class StagedWriterServiceCollectionExtensions
             sp.GetService<ICodeCheckModelPort>(),
             sp.GetService<IValidationRunner>()));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICodeTaskExecutor, StagedWriterExecutor>(sp => sp.GetRequiredService<StagedWriterExecutor>()));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IStagedCodeTaskExecutor, StagedWriterExecutor>(sp => sp.GetRequiredService<StagedWriterExecutor>()));
         services.AddSingleton(sp => new ClaudeCodeReviewLauncher(sp.GetRequiredService<TerminalSessionService>()));
         services.AddSingleton<StagedWriterOpener>();
         services.AddSingleton<StagedWriterHostFactory>();
