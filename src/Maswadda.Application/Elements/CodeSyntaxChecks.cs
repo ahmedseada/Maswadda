@@ -270,7 +270,13 @@ public static class LightSyntaxChecker
             cut = message.IndexOf(" LineNumber:", StringComparison.Ordinal);
         }
 
-        return (cut > 0 ? message[..cut] : message).Trim().TrimEnd('.') + ".";
+        string text = (cut > 0 ? message[..cut] : message).Trim();
+        foreach (string advice in new[] { " Change the reader options.", " which is not supported in this mode." })
+        {
+            text = text.Replace(advice, advice.StartsWith(" which", StringComparison.Ordinal) ? "." : string.Empty, StringComparison.Ordinal);
+        }
+
+        return text.TrimEnd('.') + ".";
     }
 
     private static CodeSyntaxCheckResult Result(string language, IReadOnlyList<CodeDiagnostic> problems, bool light = false)

@@ -21,21 +21,20 @@
                 </Grid.RowDefinitions>
 
                 <Border Grid.Row="0" Padding="8,4" BorderBrush="{StaticResource ElementInsetBorderBrush}" BorderThickness="0,0,0,1">
-                    <DockPanel LastChildFill="False">
-                        <TextBlock DockPanel.Dock="Left" Text="Lang:" Style="{StaticResource ElementMutedTextStyle}" Margin="0,0,5,0"/>
-                        <TextBox DockPanel.Dock="Left"
-                                 Text="{Binding CodeLanguage, UpdateSourceTrigger=PropertyChanged}"
+                    <WrapPanel Orientation="Horizontal">
+                        <TextBlock Text="Lang:" Style="{StaticResource ElementMutedTextStyle}" Margin="0,0,5,0"/>
+                        <TextBox Text="{Binding CodeLanguage, UpdateSourceTrigger=PropertyChanged}"
                                  Width="82"
                                  Padding="5,1"
                                  FontSize="11"
                                  FontFamily="Consolas"
                                  ToolTip="Language (csharp, json, yaml, python, js, markdown, jinja…)"
-                                 elements:ElementBehaviors.CommitOnEnter="True"
                                  elements:ElementBehaviors.LostFocusCommand="{Binding CommitLanguageCommand}"/>
+                        <TextBlock Text="{Binding CodeLineNumbersOverrideLabel}" Style="{StaticResource ElementMutedTextStyle}" FontSize="10" Margin="8,0,2,0"
+                                   ToolTip="Line numbers for this card: Default (Settings) follows Settings &gt; Elements; change it from the card menu"/>
 
                         <!-- Check per language (hidden for Markdown, Jinja and languages without a checker, D21). -->
-                        <Button DockPanel.Dock="Right"
-                                Content="{Binding CheckSyntaxLabel}"
+                        <Button Content="{Binding CheckSyntaxLabel}"
                                 Command="{Binding CheckSyntaxCommand}"
                                 ToolTip="{Binding CheckSyntaxToolTip}"
                                 Visibility="{Binding CanCheckSyntax, Converter={StaticResource BoolToVisibility}}"
@@ -43,8 +42,7 @@
                                 Padding="6,1"
                                 FontSize="10"
                                 Margin="6,0,0,0"/>
-                        <Button DockPanel.Dock="Right"
-                                Content="Repair JSON"
+                        <Button Content="Repair JSON"
                                 Command="{Binding RepairJsonCommand}"
                                 ToolTip="Fix trailing commas, quotes, comments and unquoted keys; you see the result before it replaces the text"
                                 Visibility="{Binding IsJson, Converter={StaticResource BoolToVisibility}}"
@@ -52,8 +50,7 @@
                                 Padding="6,1"
                                 FontSize="10"
                                 Margin="6,0,0,0"/>
-                        <Button DockPanel.Dock="Right"
-                                Content="Render ▸"
+                        <Button Content="Render ▸"
                                 Command="{Binding RenderTemplateCommand}"
                                 ToolTip="{Binding TemplateVariablesHelp}"
                                 Visibility="{Binding IsJinja, Converter={StaticResource BoolToVisibility}}"
@@ -62,8 +59,7 @@
                                 FontSize="10"
                                 Margin="6,0,0,0"/>
                         <!-- Popup of a Markdown card: formatted text or source. -->
-                        <Button DockPanel.Dock="Right"
-                                Content="{Binding MarkdownToggleLabel}"
+                        <Button Content="{Binding MarkdownToggleLabel}"
                                 Command="{Binding ToggleMarkdownSourceCommand}"
                                 ToolTip="Switch between the formatted Markdown and its source"
                                 Style="{StaticResource ElementInlineButtonStyle}"
@@ -77,8 +73,7 @@
                                 </MultiBinding>
                             </Button.Visibility>
                         </Button>
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding CodeLineNumbersOverrideLabel}" Style="{StaticResource ElementMutedTextStyle}" FontSize="10"/>
-                    </DockPanel>
+                    </WrapPanel>
                 </Border>
 
                 <!-- Editor with its gutter (CodeGutter keeps the numbers level with wrapped lines, D05). -->

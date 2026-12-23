@@ -9,46 +9,11 @@
                ToolTip="{Binding SiteLabel}"/>
     </DataTemplate>
 
-    <!-- Body of the Link element: preview image, site, clickable page title, description, URL (editable), status. -->
+    <!-- Body of the Link element: site, clickable page title, description, URL (editable), status, then the preview image (or the live page). -->
     <DataTemplate DataType="{x:Type elements:LinkElementViewModel}">
         <Border Style="{StaticResource ElementInsetPanelStyle}" Padding="0" ClipToBounds="True">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="*"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
-
-                <!-- Live page (per-card "Live Page on Card"): the WebView2 exists only while this is shown. -->
-                <elements:CardWebView Grid.Row="0"
-                                      Source="{Binding Url}"
-                                      Visibility="{Binding ShowLivePage, Converter={StaticResource BoolToVisibility}}"/>
-
-                <!-- Preview image (og:image), cropped to fill the space the card leaves it. -->
-                <Border Grid.Row="0"
-                        CornerRadius="7,7,0,0"
-                        ClipToBounds="True"
-                        MinHeight="0">
-                    <Border.Style>
-                        <Style TargetType="Border">
-                            <Setter Property="Visibility" Value="Collapsed"/>
-                            <Style.Triggers>
-                                <MultiDataTrigger>
-                                    <MultiDataTrigger.Conditions>
-                                        <Condition Binding="{Binding HasPreviewImage}" Value="True"/>
-                                        <Condition Binding="{Binding ShowLivePage}" Value="False"/>
-                                    </MultiDataTrigger.Conditions>
-                                    <Setter Property="Visibility" Value="Visible"/>
-                                </MultiDataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Border.Style>
-                    <Image Source="{Binding PreviewImage}"
-                           Stretch="UniformToFill"
-                           VerticalAlignment="Center"
-                           RenderOptions.BitmapScalingMode="HighQuality"/>
-                </Border>
-
-                <StackPanel Grid.Row="1" Margin="10,7,10,8">
+            <DockPanel LastChildFill="True">
+                <StackPanel DockPanel.Dock="Top" Margin="10,7,10,6">
                     <!-- Site line: favicon, site name / host, refresh. -->
                     <DockPanel LastChildFill="True">
                         <Button DockPanel.Dock="Right"
@@ -143,7 +108,37 @@
                                 ToolTip="Fetch the page's title, description, icon and image (uses the network once)"/>
                     </DockPanel>
                 </StackPanel>
-            </Grid>
+                <!-- Media fills the rest of the card under the text. -->
+                <Grid>
+                    <!-- Live page (per-card "Live Page on Card"): the WebView2 exists only while this is shown. -->
+                    <elements:CardWebView Source="{Binding Url}"
+                                          Visibility="{Binding ShowLivePage, Converter={StaticResource BoolToVisibility}}"/>
+
+                    <!-- Preview image (og:image), cropped to fill the space the card leaves it. -->
+                    <Border CornerRadius="0,0,7,7"
+                            ClipToBounds="True"
+                            MinHeight="0">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding HasPreviewImage}" Value="True"/>
+                                            <Condition Binding="{Binding ShowLivePage}" Value="False"/>
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <Image Source="{Binding PreviewImage}"
+                               Stretch="UniformToFill"
+                               VerticalAlignment="Center"
+                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                    </Border>
+                </Grid>
+            </DockPanel>
         </Border>
     </DataTemplate>
 </ResourceDictionary>
