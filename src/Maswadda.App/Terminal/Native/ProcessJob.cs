@@ -22,8 +22,15 @@ public sealed class ProcessJob : IDisposable
     }
 
     /// <summary>Creates a kill-on-close job, or returns null where jobs are unavailable (restricted host).</summary>
-    public static ProcessJob? TryCreate()
+    public static ProcessJob? TryCreate() => TryCreate(ProcessJobOptions.Terminal);
+
+    /// <summary>
+    /// Creates a kill-on-close job with extra limits (used by the validation sandbox: no breakaway, below-normal
+    /// priority for every process in the job, no crash dialogs), or returns null where jobs are unavailable.
+    /// </summary>
+    public static ProcessJob? TryCreate(ProcessJobOptions options)
     {
+        ArgumentNullException.ThrowIfNull(options);
         SafeJobHandle handle = CreateJobObjectW(IntPtr.Zero, null);
         if (handle.IsInvalid)
         {
@@ -31,12 +38,35 @@ public sealed class ProcessJob : IDisposable
             return null;
         }
 
+        uint flags = JobObjectLimitKillOnJobClose;
+        if (options.AllowBreakaway)
+        {
+            flags |= JobObjectLimitBreakawayOk;
+        }
+
+        if (options.BelowNormalPriority)
+        {
+            flags |= JobObjectLimitPriorityClass;
+        }
+
+        if (options.DieOnUnhandledException)
+        {
+            flags |= JobObjectLimitDieOnUnhandledException;
+        }
+
+        if (options.JobMemoryLimitBytes > 0)
+        {
+            flags |= JobObjectLimitJobMemory;
+        }
+
         var info = new JobObjectExtendedLimitInformation
         {
             BasicLimitInformation = new JobObjectBasicLimitInformation
             {
-                LimitFlags = JobObjectLimitKillOnJobClose | JobObjectLimitBreakawayOk
-            }
+                LimitFlags = flags,
+                PriorityClass = options.BelowNormalPriority ? BelowNormalPriorityClass : 0
+            },
+            JobMemoryLimit = (UIntPtr)options.JobMemoryLimitBytes
         };
 
         int size = Marshal.SizeOf<JobObjectExtendedLimitInformation>();
@@ -127,8 +157,12 @@ public sealed class ProcessJob : IDisposable
 
     private const int JobObjectBasicAccountingInformationClass = 1;
     private const int JobObjectExtendedLimitInformationClass = 9;
+    private const uint JobObjectLimitPriorityClass = 0x00000020;
+    private const uint JobObjectLimitJobMemory = 0x00000200;
+    private const uint JobObjectLimitDieOnUnhandledException = 0x00000400;
     private const uint JobObjectLimitBreakawayOk = 0x00000800;
     private const uint JobObjectLimitKillOnJobClose = 0x00002000;
+    private const uint BelowNormalPriorityClass = 0x00004000;
 
     private sealed class SafeJobHandle : SafeHandleZeroOrMinusOneIsInvalid
     {
@@ -211,4 +245,23 @@ public sealed class ProcessJob : IDisposable
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CloseHandle(IntPtr hObject);
+}
+
+/// <summary>Limits for a <see cref="ProcessJob"/>. The defaults match the integrated terminal.</summary>
+public sealed record ProcessJobOptions
+{
+    /// <summary>The terminal's job: programs that ask for it may leave the job (e.g. a browser a dev server opens).</summary>
+    public static ProcessJobOptions Terminal { get; } = new();
+
+    /// <summary>The validation sandbox: nothing escapes, low CPU priority, crashes end the process instead of showing a dialog.</summary>
+    public static ProcessJobOptions Sandbox { get; } = new() { AllowBreakaway = false, BelowNormalPriority = true, DieOnUnhandledException = true };
+
+    public bool AllowBreakaway { get; init; } = true;
+
+    public bool BelowNormalPriority { get; init; }
+
+    public bool DieOnUnhandledException { get; init; }
+
+    /// <summary>Total committed memory of all processes in the job (0 = no limit).</summary>
+    public ulong JobMemoryLimitBytes { get; init; }
 }

@@ -2480,6 +2480,9 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     // =========================================================================
 
     /// <summary>The action context elements build their actions with (board commands + current preferences).</summary>
+    /// <summary>App features that add actions to every card (see <see cref="ICardActionProvider"/>).</summary>
+    public IList<ICardActionProvider> CardActionProviders { get; } = new List<ICardActionProvider>();
+
     public ElementActionContext CreateActionContext() =>
         new(this, _settings.Current.EnableAiFeatures, OpenPreviewOnDoubleClick);
 

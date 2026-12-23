@@ -26,6 +26,7 @@ public sealed class SettingsViewModel : DrawerViewModelBase
     private readonly IComputeDeviceCatalogPort? _deviceCatalog;
     private readonly IModelLeaseManagerPort? _leaseManager;
     private readonly IDialogService? _dialog;
+    private readonly IVoiceInputService? _voiceInput;
     private IEcoModePort? _ecoMode;
     private IModelFitAdvisorPort? _modelFit;
     private IAiDoctorPort? _aiDoctor;
@@ -54,7 +55,8 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         ILogger<SettingsViewModel> logger,
         IComputeDeviceCatalogPort? deviceCatalog = null,
         IModelLeaseManagerPort? leaseManager = null,
-        IDialogService? dialog = null)
+        IDialogService? dialog = null,
+        IVoiceInputService? voiceInput = null)
     {
         _settingsService = settingsService;
         _aiCapabilities = aiCapabilities;
@@ -65,6 +67,7 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         _deviceCatalog = deviceCatalog;
         _leaseManager = leaseManager;
         _dialog = dialog;
+        _voiceInput = voiceInput;
         _working = settingsService.Current;
 
         OpenSettingsCommand = new RelayCommand(Open, onError: ex => _notifications.ReportCrash("Open Settings", ex));
@@ -84,6 +87,7 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         });
         ClearSearchCommand = new RelayCommand(() => SearchText = string.Empty);
         CheckModelsCommand = new AsyncRelayCommand(CheckModelsAsync, onError: ex => _notifications.ReportCrash("Check Models", ex));
+        CheckVoiceReadinessCommand = new RelayCommand(() => RefreshRows(SettingsCatalog.CheckVoiceReadinessAction), onError: ex => _notifications.ReportCrash("Check Voice Input", ex));
         RunAiDoctorCommand = new AsyncRelayCommand(RunAiDoctorAsync, onError: ex => _notifications.ReportCrash("AI Doctor", ex));
         ReleaseAiMemoryCommand = new RelayCommand(() =>
         {
@@ -121,6 +125,24 @@ public sealed class SettingsViewModel : DrawerViewModelBase
     public ICommand SelectCategoryCommand { get; }
     public ICommand ClearSearchCommand { get; }
     public ICommand CheckModelsCommand { get; }
+
+    /// <summary>Settings › AI &amp; Models › Voice "Check again": re-reads whether voice input can run.</summary>
+    public ICommand CheckVoiceReadinessCommand { get; }
+
+    /// <summary>Whether dictation and voice commands can run now, and the fix when they cannot.</summary>
+    public string VoiceReadinessSummary
+    {
+        get
+        {
+            if (_voiceInput is null)
+            {
+                return "Voice input is not available in this build.";
+            }
+
+            VoiceReadiness readiness = _voiceInput.CheckReadiness();
+            return readiness.CanRun ? $"Ready. {readiness.Message}" : $"Can't run: {readiness.Describe()}";
+        }
+    }
     public ICommand RunAiDoctorCommand { get; }
     public ICommand ReleaseAiMemoryCommand { get; }
     public ICommand ClearDefaultImageCommand { get; }
@@ -331,15 +353,21 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         }
     }
 
-    /// <summary>Applies one change on top of the latest settings and persists it; saves are serialized so quick edits never overwrite each other.</summary>
+    /// <summary>
+    /// The one save path of the Settings page: applies one change on top of the LATEST stored settings (not the page's
+    /// copy) and persists it, so values saved elsewhere meanwhile (MCP server token and servers, voice hotkey, theme
+    /// box, pad defaults) are never overwritten. Saves are serialized so quick edits never overwrite each other.
+    /// </summary>
     private async Task UpdateAsync(Func<AppSettings, AppSettings> change)
     {
         await _saveGate.WaitAsync();
         try
         {
-            AppSettings updated = change(_working);
-            if (updated == _working)
+            AppSettings latest = _settingsService.Current;
+            AppSettings updated = change(latest);
+            if (updated == latest)
             {
+                _working = latest;
                 return;
             }
 
@@ -415,6 +443,7 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         SettingsCatalog.CheckModelsAction => (CheckModelsCommand, () => _modelFit is null ? "Model checks are not available in this build." : _modelCheckSummary),
         SettingsCatalog.RunAiDoctorAction => (RunAiDoctorCommand, () => _aiDoctor is null ? "AI Doctor is not available in this build." : _doctorSummary),
         SettingsCatalog.ReleaseAiMemoryAction => (ReleaseAiMemoryCommand, null),
+        SettingsCatalog.CheckVoiceReadinessAction => (CheckVoiceReadinessCommand, () => VoiceReadinessSummary),
         SettingsCatalog.ClearDefaultImageAction => (ClearDefaultImageCommand, () => CanvasLayer.CanvasBackgroundSpec.Parse(_working.DefaultCanvasBackground).HasImage ? "New pads start with an image." : "None: new pads start with a pattern only."),
         _ => throw new NotSupportedException($"Unknown settings action '{actionId}'.")
     };
