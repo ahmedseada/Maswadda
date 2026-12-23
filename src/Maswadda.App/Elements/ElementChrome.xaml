@@ -345,7 +345,8 @@
 
                                 <!-- Body: the element's own DataTemplate, picked by its view-model type. A linked "Test results"
                                      card (created by a sandboxed validation run) shows its clickable failures over it. -->
-                                <Grid Grid.Row="2"
+                                <Grid x:Name="PART_BodyHost"
+                                      Grid.Row="2"
                                       Margin="10,4,10,8"
                                       Visibility="{Binding IsBodyExpanded, Converter={StaticResource BoolToVisibility}}">
                                     <ContentPresenter x:Name="PART_Body" Content="{Binding}"/>
@@ -402,8 +403,15 @@
                         </Grid>
                     </Grid>
                     <ControlTemplate.Triggers>
-                        <!-- Frameless chrome (stickers): no background, border, accent or header until hovered or selected. -->
-                        <DataTrigger Binding="{Binding IsFrameless}" Value="True">
+                        <!-- Frameless (the per-card "Frame" property, or the element's default for stickers): no background,
+                             border, accent or header until hovered or selected; the body fills the card. Never in the popup,
+                             which always shows the full chrome. Later triggers win, so the hover/selected/folded/background
+                             exceptions below restore parts of the frame. -->
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsFrameless}" Value="True"/>
+                                <Condition Binding="{Binding (elements:ElementChrome.IsPreview), RelativeSource={RelativeSource Self}}" Value="False"/>
+                            </MultiDataTrigger.Conditions>
                             <Setter TargetName="PART_Card" Property="Background" Value="Transparent"/>
                             <Setter TargetName="PART_Card" Property="BorderBrush" Value="Transparent"/>
                             <Setter TargetName="PART_Card" Property="BorderThickness" Value="0"/>
@@ -414,21 +422,43 @@
                             <Setter TargetName="PART_HeaderHost" Property="Panel.ZIndex" Value="1"/>
                             <Setter TargetName="PART_HeaderHost" Property="Background" Value="{DynamicResource SurfaceElevatedBrush}"/>
                             <Setter TargetName="PART_HeaderHost" Property="Visibility" Value="Hidden"/>
-                            <Setter TargetName="PART_Body" Property="Grid.Row" Value="0"/>
-                            <Setter TargetName="PART_Body" Property="Grid.RowSpan" Value="3"/>
-                            <Setter TargetName="PART_Body" Property="Margin" Value="0"/>
-                        </DataTrigger>
+                            <Setter TargetName="PART_BodyHost" Property="Grid.Row" Value="0"/>
+                            <Setter TargetName="PART_BodyHost" Property="Grid.RowSpan" Value="3"/>
+                            <Setter TargetName="PART_BodyHost" Property="Margin" Value="0"/>
+                            <Setter TargetName="PART_ResizeHandles" Property="Visibility" Value="Hidden"/>
+                        </MultiDataTrigger>
+                        <!-- A frameless card keeps its own background colour. -->
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsFrameless}" Value="True"/>
+                                <Condition Binding="{Binding HasCustomBackground}" Value="True"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter TargetName="PART_Card" Property="Background" Value="{Binding BackgroundColor, Converter={StaticResource HexToBrush}}"/>
+                        </MultiDataTrigger>
+                        <!-- Hover or selection shows the header, a light outline and the resize handles. -->
                         <MultiDataTrigger>
                             <MultiDataTrigger.Conditions>
                                 <Condition Binding="{Binding IsFrameless}" Value="True"/>
                                 <Condition Binding="{Binding IsSelected}" Value="True"/>
                             </MultiDataTrigger.Conditions>
                             <Setter TargetName="PART_HeaderHost" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="PART_ResizeHandles" Property="Visibility" Value="Visible"/>
                         </MultiDataTrigger>
                         <MultiDataTrigger>
                             <MultiDataTrigger.Conditions>
                                 <Condition Binding="{Binding IsFrameless}" Value="True"/>
                                 <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter TargetName="PART_HeaderHost" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="PART_ResizeHandles" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="PART_Card" Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+                            <Setter TargetName="PART_Card" Property="BorderThickness" Value="1"/>
+                        </MultiDataTrigger>
+                        <!-- A folded frameless card is only its header: keep it visible so the card never disappears. -->
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsFrameless}" Value="True"/>
+                                <Condition Binding="{Binding IsCollapsed}" Value="True"/>
                             </MultiDataTrigger.Conditions>
                             <Setter TargetName="PART_HeaderHost" Property="Visibility" Value="Visible"/>
                         </MultiDataTrigger>

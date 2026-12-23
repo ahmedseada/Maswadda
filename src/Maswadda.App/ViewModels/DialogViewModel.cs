@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Windows.Input;
 using Maswadda.Application.Ports;
 
@@ -11,9 +12,46 @@ public enum DialogTone
     Danger = 2
 }
 
+/// <summary>One entry of a list picker (<see cref="IDialogService.PickAsync"/>).</summary>
+/// <param name="Key">Stable value returned to the caller (an id, or an action key such as "+new").</param>
+/// <param name="Label">What the list shows.</param>
+/// <param name="Detail">A muted second line (folder, item count…), also matched by the filter.</param>
+public sealed record DialogChoice(string Key, string Label, string? Detail = null)
+{
+    /// <summary>Action entries ("New pad…") stay visible whatever the filter.</summary>
+    public bool IsAction => Key.StartsWith('+');
+}
+
+/// <summary>The list picker's filter: case-insensitive "contains" on label and detail; action entries always stay.</summary>
+public static class DialogChoiceFilter
+{
+    public static IReadOnlyList<DialogChoice> Apply(IReadOnlyList<DialogChoice> choices, string? query)
+    {
+        ArgumentNullException.ThrowIfNull(choices);
+        string q = query?.Trim() ?? string.Empty;
+        if (q.Length == 0)
+        {
+            return choices;
+        }
+
+        return choices.Where(c => c.IsAction ||
+            c.Label.Contains(q, StringComparison.CurrentCultureIgnoreCase) ||
+            (c.Detail?.Contains(q, StringComparison.CurrentCultureIgnoreCase) ?? false)).ToList();
+    }
+}
+
 /// <summary>Custom themed modal dialog service replacing OS <c>MessageBox</c> calls.</summary>
 public interface IDialogService
 {
+    /// <summary>A list picker with a filter box; the chosen entry, or null when cancelled.</summary>
+    Task<DialogChoice?> PickAsync(
+        string title,
+        string message,
+        IReadOnlyList<DialogChoice> choices,
+        string confirmLabel = "Choose",
+        string? selectedKey = null,
+        string filterPlaceholder = "Type to filter");
+
     Task<bool> ConfirmAsync(
         string title,
         string message,
@@ -56,12 +94,68 @@ public sealed class DialogViewModel : ObservableObject, IDialogService
     private string _promptPlaceholder = string.Empty;
     private DialogTone _tone = DialogTone.Info;
     private TaskCompletionSource<object?>? _activeCompletion;
+    private bool _isChoiceMode;
+    private IReadOnlyList<DialogChoice> _allChoices = [];
+    private DialogChoice? _selectedChoice;
 
     public DialogViewModel(IUiDeliveryBus deliveryBus)
     {
         _deliveryBus = deliveryBus;
-        ConfirmCommand = new RelayCommand(Confirm);
+        ConfirmCommand = new RelayCommand(Confirm, () => !IsChoiceMode || SelectedChoice is not null);
         CancelCommand = new RelayCommand(Cancel);
+    }
+
+    /// <summary>True while the dialog is a list picker (<see cref="PickAsync"/>): the prompt box filters the list.</summary>
+    public bool IsChoiceMode
+    {
+        get => _isChoiceMode;
+        private set => SetProperty(ref _isChoiceMode, value);
+    }
+
+    /// <summary>The picker's entries that match the filter (the prompt text).</summary>
+    public ObservableCollection<DialogChoice> FilteredChoices { get; } = [];
+
+    public DialogChoice? SelectedChoice
+    {
+        get => _selectedChoice;
+        set
+        {
+            if (SetProperty(ref _selectedChoice, value))
+            {
+                ((RelayCommand)ConfirmCommand).NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    /// <summary>Moves the picker selection by <paramref name="delta"/> rows (arrow keys in the filter box).</summary>
+    public void MoveSelection(int delta)
+    {
+        if (!IsChoiceMode || FilteredChoices.Count == 0)
+        {
+            return;
+        }
+
+        int index = SelectedChoice is null ? -1 : FilteredChoices.IndexOf(SelectedChoice);
+        SelectedChoice = FilteredChoices[Math.Clamp(index + delta, 0, FilteredChoices.Count - 1)];
+    }
+
+    private void RefilterChoices()
+    {
+        if (!IsChoiceMode)
+        {
+            return;
+        }
+
+        DialogChoice? keep = SelectedChoice;
+        FilteredChoices.Clear();
+        foreach (DialogChoice choice in DialogChoiceFilter.Apply(_allChoices, PromptText))
+        {
+            FilteredChoices.Add(choice);
+        }
+
+        SelectedChoice = keep is not null && FilteredChoices.Contains(keep)
+            ? keep
+            : FilteredChoices.FirstOrDefault(c => !c.IsAction) ?? FilteredChoices.FirstOrDefault();
     }
 
     public ICommand ConfirmCommand { get; }
@@ -112,7 +206,13 @@ public sealed class DialogViewModel : ObservableObject, IDialogService
     public string PromptText
     {
         get => _promptText;
-        set => SetProperty(ref _promptText, value);
+        set
+        {
+            if (SetProperty(ref _promptText, value))
+            {
+                RefilterChoices();
+            }
+        }
     }
 
     public string PromptPlaceholder
@@ -182,6 +282,39 @@ public sealed class DialogViewModel : ObservableObject, IDialogService
             defaultResult: null,
             resultSelector: confirmed => confirmed ? PromptText : null);
 
+    public Task<DialogChoice?> PickAsync(
+        string title,
+        string message,
+        IReadOnlyList<DialogChoice> choices,
+        string confirmLabel = "Choose",
+        string? selectedKey = null,
+        string filterPlaceholder = "Type to filter")
+    {
+        ArgumentNullException.ThrowIfNull(choices);
+        return ShowModalAsync<DialogChoice?>(
+            title,
+            message,
+            confirmLabel,
+            "Cancel",
+            showCancel: true,
+            isPrompt: true,
+            initialPrompt: string.Empty,
+            filterPlaceholder,
+            DialogTone.Info,
+            defaultResult: null,
+            resultSelector: confirmed => confirmed ? SelectedChoice : null,
+            configure: () =>
+            {
+                _allChoices = choices;
+                IsChoiceMode = true;
+                RefilterChoices();
+                if (selectedKey is not null && FilteredChoices.FirstOrDefault(c => c.Key == selectedKey) is { } preselected)
+                {
+                    SelectedChoice = preselected;
+                }
+            });
+    }
+
     public Task AlertAsync(
         string title,
         string message,
@@ -214,7 +347,8 @@ public sealed class DialogViewModel : ObservableObject, IDialogService
         string placeholder,
         DialogTone tone,
         TResult defaultResult,
-        Func<bool, TResult> resultSelector)
+        Func<bool, TResult> resultSelector,
+        Action? configure = null)
     {
         if (System.Windows.Application.Current is null)
         {
@@ -237,6 +371,11 @@ public sealed class DialogViewModel : ObservableObject, IDialogService
                 PromptText = initialPrompt;
                 PromptPlaceholder = placeholder;
                 Tone = tone;
+                IsChoiceMode = false;
+                _allChoices = [];
+                FilteredChoices.Clear();
+                SelectedChoice = null;
+                configure?.Invoke();
                 IsOpen = true;
             }).ConfigureAwait(false);
 

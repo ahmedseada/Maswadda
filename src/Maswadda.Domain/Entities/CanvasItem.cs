@@ -81,7 +81,7 @@ public sealed class CanvasItem
     public string? TextContent { get; private set; }
     public StorageMode StorageMode { get; private set; }
     public string? FilePath { get; private set; }
-    public string? OriginalFileName { get; }
+    public string? OriginalFileName { get; private set; }
     public string? MimeType { get; }
     public long? FileSizeBytes { get; private set; }
     public long? DurationMs { get; }
@@ -405,6 +405,24 @@ public sealed class CanvasItem
     public void SetAccentColor(string? accentColor, DateTimeOffset now)
     {
         AccentColor = string.IsNullOrWhiteSpace(accentColor) ? null : accentColor.Trim();
+        UpdatedAt = now;
+    }
+
+    /// <summary>
+    /// Points an externally linked shortcut (folder or app card) at another path on disk; the path is also the card's
+    /// text, as when it was created.
+    /// </summary>
+    public void RelinkExternal(string path, string? originalFileName, DateTimeOffset now)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            throw new ArgumentException("A path is required.", nameof(path));
+        }
+
+        StorageMode = StorageMode.ExternalLinked;
+        FilePath = path.Trim();
+        TextContent = path.Trim();
+        OriginalFileName = string.IsNullOrWhiteSpace(originalFileName) ? null : originalFileName.Trim();
         UpdatedAt = now;
     }
 

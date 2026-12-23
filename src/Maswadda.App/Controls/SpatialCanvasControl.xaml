@@ -351,12 +351,14 @@
 
                         <StackPanel Orientation="Horizontal"
                                     Visibility="{Binding PrimarySelectedItem.IsCodeCard, Converter={StaticResource BoolToVisibility}}">
-                            <Button Content="Check C#"
+                            <!-- WAVE2-MERGE (C1): the check follows the card's language; B1's action-driven popover replaces this bar. -->
+                            <Button Content="{Binding PrimarySelectedItem.CheckSyntaxLabel, FallbackValue='Check Syntax'}"
                                     Command="{Binding VerifyPrimaryCodeSyntaxCommand}"
+                                    Visibility="{Binding PrimarySelectedItem.CanCheckSyntax, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"
                                     Foreground="{DynamicResource AccentBrush}"
                                     Style="{StaticResource ToolbarButtonStyle}"
                                     Padding="6,3" FontSize="11.5"
-                                    ToolTip="Verify C# syntax &amp; missing usings"/>
+                                    ToolTip="{Binding PrimarySelectedItem.CheckSyntaxToolTip}"/>
                             <Button Content="FIM"
                                     Command="{Binding FimCompletePrimaryCommand}"
                                     Foreground="{DynamicResource AccentBrush}"

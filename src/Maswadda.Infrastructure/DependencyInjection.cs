@@ -76,6 +76,9 @@ public static class DependencyInjection
         services.AddSingleton<IUiStateStore, JsonFileUiStateStore>();
         services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
         services.AddSingleton<IShellLauncherPort, ShellLauncherService>();
+        services.AddSingleton<ILinkPreviewService>(sp => new Web.HttpLinkPreviewService(
+            sp.GetRequiredService<MaswaddaStorageOptions>(),
+            sp.GetService<ILogger<Web.HttpLinkPreviewService>>()));
         services.AddSingleton<IAudioRecorderPort, Win32WaveAudioRecorder>();
         services.AddMaswaddaVoiceInput();
 

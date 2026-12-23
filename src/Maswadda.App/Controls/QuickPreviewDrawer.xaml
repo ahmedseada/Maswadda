@@ -123,6 +123,15 @@
                                 <Button Content="↻" Click="OnWebRefreshClick" Style="{StaticResource CustomToolButtonStyle}" Padding="7,4" ToolTip="Reload"/>
                             </StackPanel>
                             <Button DockPanel.Dock="Right"
+                                    Content="Save URL to Card"
+                                    Command="{Binding SaveBrowserUrlToCardCommand}"
+                                    Visibility="{Binding CanSaveBrowserUrlToCard, Converter={StaticResource BoolToVisibility}}"
+                                    ToolTip="Point this Link card at the page shown here (its preview is fetched again)"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    Padding="10,4"
+                                    FontSize="11.5"
+                                    Margin="6,0,0,0"/>
+                            <Button DockPanel.Dock="Right"
                                     Content="Go"
                                     Click="OnWebGoClick"
                                     Style="{StaticResource PrimaryAccentButtonStyle}"

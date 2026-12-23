@@ -52,7 +52,13 @@ public sealed class FolderShortcutElementViewModel : ShortcutElementViewModel
         OpenInTerminalCommand = new RelayCommand(OpenInTerminal, onError: ex => Notifications.ReportCrash("Open in Terminal", ex));
     }
 
-    public override string OpenLabel => "Open in Explorer";
+    public override string OpenLabel => "Open Folder";
+
+    public override string ChangeTargetLabel => "Change Folder…";
+
+    public override string RevealLabel => "Show in Parent Folder";
+
+    protected override string? PickTarget(IElementCreationServices services) => services.PickFolder("Choose the folder this card opens");
 
     /// <summary>
     /// Opens an integrated-terminal tab in this folder through <see cref="TerminalCommands.OpenFolder"/>, which the main

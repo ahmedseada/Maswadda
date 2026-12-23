@@ -2,22 +2,142 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:elements="clr-namespace:Maswadda.App.Elements">
 
-    <!-- Body of the Link element: URL and the "Browse in Popup Viewer" button. -->
+    <!-- Header extras: the site's favicon (visible when folded too). -->
+    <DataTemplate x:Key="LinkElementViewModel.HeaderExtras" DataType="{x:Type elements:LinkElementViewModel}">
+        <Image Source="{Binding Favicon}" Width="14" Height="14" RenderOptions.BitmapScalingMode="HighQuality"
+               Visibility="{Binding HasFavicon, Converter={StaticResource BoolToVisibility}}"
+               ToolTip="{Binding SiteLabel}"/>
+    </DataTemplate>
+
+    <!-- Body of the Link element: site, clickable page title, description, URL (editable), status, then the preview image (or the live page). -->
     <DataTemplate DataType="{x:Type elements:LinkElementViewModel}">
-        <Border Style="{StaticResource ElementInsetPanelStyle}">
+        <Border Style="{StaticResource ElementInsetPanelStyle}" Padding="0" ClipToBounds="True">
             <DockPanel LastChildFill="True">
-                <Button DockPanel.Dock="Bottom"
-                        Content="Browse in Popup Viewer"
-                        Command="{Binding PrimaryActionCommand}"
-                        Style="{StaticResource ElementActionButtonStyle}"
-                        HorizontalAlignment="Left"/>
-                <TextBlock Text="{Binding Url}"
-                           Style="{StaticResource ElementAccentTextStyle}"
-                           TextDecorations="Underline"
-                           FontSize="{Binding CaptionFontSize}"
-                           TextWrapping="Wrap"
-                           TextTrimming="CharacterEllipsis"
-                           FlowDirection="LeftToRight"/>
+                <StackPanel DockPanel.Dock="Top" Margin="10,7,10,6">
+                    <!-- Site line: favicon, site name / host, refresh. -->
+                    <DockPanel LastChildFill="True">
+                        <Button DockPanel.Dock="Right"
+                                Content="↻"
+                                Command="{Binding RefreshPreviewCommand}"
+                                ToolTip="{Binding RefreshToolTip}"
+                                Style="{StaticResource ElementInlineButtonStyle}"
+                                Padding="5,0"
+                                Visibility="{Binding IsFetching, Converter={StaticResource InverseBoolToVisibility}}"/>
+                        <Image DockPanel.Dock="Left" Source="{Binding Favicon}" Width="16" Height="16" Margin="0,0,6,0"
+                               RenderOptions.BitmapScalingMode="HighQuality"
+                               Visibility="{Binding HasFavicon, Converter={StaticResource BoolToVisibility}}"/>
+                        <TextBlock Text="{Binding SiteLabel}"
+                                   Style="{StaticResource ElementMutedTextStyle}"
+                                   FontSize="11"
+                                   TextTrimming="CharacterEllipsis"
+                                   FlowDirection="LeftToRight"/>
+                    </DockPanel>
+
+                    <!-- Page title: a link that opens the default browser. -->
+                    <Button Command="{Binding OpenInBrowserCommand}"
+                            ToolTip="{Binding Url}"
+                            Cursor="Hand"
+                            Margin="0,4,0,0"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Stretch"
+                            Focusable="False">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <ContentPresenter/>
+                            </ControlTemplate>
+                        </Button.Template>
+                        <TextBlock Text="{Binding PageTitle}"
+                                   Style="{StaticResource ElementAccentTextStyle}"
+                                   FontFamily="{Binding EffectiveFontFamily}"
+                                   FontSize="{Binding BodyFontSize}"
+                                   FontWeight="SemiBold"
+                                   TextWrapping="Wrap"
+                                   MaxHeight="40"
+                                   TextTrimming="CharacterEllipsis"
+                                   TextDecorations="Underline"/>
+                    </Button>
+
+                    <TextBlock Text="{Binding PageDescription}"
+                               Visibility="{Binding HasDescription, Converter={StaticResource BoolToVisibility}}"
+                               Style="{StaticResource ElementSecondaryTextStyle}"
+                               TextAlignment="Left"
+                               FlowDirection="LeftToRight"
+                               Margin="0,3,0,0"
+                               MaxHeight="48"
+                               TextTrimming="CharacterEllipsis"/>
+
+                    <!-- URL: read view, or the editor while editing ("Edit URL"; Enter or leaving the box saves). -->
+                    <TextBlock Text="{Binding Url}"
+                               Visibility="{Binding IsEditing, Converter={StaticResource InverseBoolToVisibility}}"
+                               Style="{StaticResource ElementMutedTextStyle}"
+                               FlowDirection="LeftToRight"
+                               Margin="0,4,0,0"
+                               TextTrimming="CharacterEllipsis"/>
+                    <TextBox Text="{Binding EditableUrl, UpdateSourceTrigger=PropertyChanged}"
+                             Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}"
+                             Style="{StaticResource ElementEditorStyle}"
+                             AcceptsReturn="False"
+                             TextWrapping="NoWrap"
+                             FlowDirection="LeftToRight"
+                             TextAlignment="Left"
+                             FontSize="11.5"
+                             Padding="4,2"
+                             Margin="0,4,0,0"
+                             Background="{StaticResource ElementInsetBrush}"
+                             ToolTip="Web address (Enter saves and fetches the page; Esc leaves the box)"
+                             elements:ElementBehaviors.FocusWhenVisible="True"
+                             elements:ElementBehaviors.CommitOnEnter="True"
+                             elements:ElementBehaviors.CommitOnLostFocus="True"/>
+
+                    <!-- Status: fetching (with Cancel), error (with Retry), or no preview yet. -->
+                    <DockPanel Margin="0,5,0,0" Visibility="{Binding IsFetching, Converter={StaticResource BoolToVisibility}}">
+                        <Button DockPanel.Dock="Right" Content="Cancel" Command="{Binding CancelFetchCommand}"
+                                Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Stop fetching this page"/>
+                        <ProgressBar IsIndeterminate="True" Height="3" Width="40" Margin="0,0,6,0" VerticalAlignment="Center" DockPanel.Dock="Left"/>
+                        <TextBlock Text="Fetching page preview…" Style="{StaticResource ElementMutedTextStyle}"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,5,0,0" Visibility="{Binding HasPreviewError, Converter={StaticResource BoolToVisibility}}">
+                        <Button DockPanel.Dock="Right" Content="Retry" Command="{Binding RefreshPreviewCommand}"
+                                Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Try fetching the page again"/>
+                        <TextBlock Text="{Binding PreviewError}" Foreground="{DynamicResource WarningBrush}" FontSize="11"
+                                   TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,5,0,0" Visibility="{Binding ShowEmptyHint, Converter={StaticResource BoolToVisibility}}">
+                        <Button DockPanel.Dock="Left" Content="Fetch preview" Command="{Binding RefreshPreviewCommand}"
+                                Style="{StaticResource ElementInlineButtonStyle}"
+                                ToolTip="Fetch the page's title, description, icon and image (uses the network once)"/>
+                    </DockPanel>
+                </StackPanel>
+                <!-- Media fills the rest of the card under the text. -->
+                <Grid>
+                    <!-- Live page (per-card "Live Page on Card"): the WebView2 exists only while this is shown. -->
+                    <elements:CardWebView Source="{Binding Url}"
+                                          Visibility="{Binding ShowLivePage, Converter={StaticResource BoolToVisibility}}"/>
+
+                    <!-- Preview image (og:image), cropped to fill the space the card leaves it. -->
+                    <Border CornerRadius="0,0,7,7"
+                            ClipToBounds="True"
+                            MinHeight="0">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding HasPreviewImage}" Value="True"/>
+                                            <Condition Binding="{Binding ShowLivePage}" Value="False"/>
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <Image Source="{Binding PreviewImage}"
+                               Stretch="UniformToFill"
+                               VerticalAlignment="Center"
+                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                    </Border>
+                </Grid>
             </DockPanel>
         </Border>
     </DataTemplate>

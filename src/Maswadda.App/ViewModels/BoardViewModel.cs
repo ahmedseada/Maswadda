@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Input;
 using Maswadda.App.Actions;
 using Maswadda.App.Elements;
+using Maswadda.Application.Elements;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
@@ -102,7 +103,10 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         IBatchEnrichmentQueuePort? batchEnrichment = null,
         IServiceProvider? appServices = null,
         IAiFeatureReadinessPort? aiReadiness = null,
-        ElementTools? elementTools = null)
+        ElementTools? elementTools = null,
+        ILinkPreviewService? linkPreviews = null,
+        IJsonRepairPort? jsonRepair = null,
+        ITemplateRenderPort? templateRenderer = null)
     {
         AiActions = new AiActionReadiness(aiReadiness);
         _workspace = workspace;
@@ -135,6 +139,9 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         _batchEnrichment = batchEnrichment;
         AppServices = appServices;
         _elementTools = elementTools;
+        LinkPreviews = linkPreviews;
+        JsonRepair = jsonRepair;
+        TemplateRenderer = templateRenderer;
 
         if (_batchEnrichment is not null)
         {
@@ -157,7 +164,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
 
         // Contextual toolset commands for PrimarySelectedItem
         PreviewPrimaryCommand = new RelayCommand(PreviewPrimary, () => PrimarySelectedItem?.CanPreviewInApp ?? false, ex => ReportFault("Preview Item", ex));
-        EditPrimaryCommand = new RelayCommand(StartEditingPrimary, () => PrimarySelectedItem is not null, ex => ReportFault("Edit Item", ex));
+        EditPrimaryCommand = new RelayCommand(StartEditingPrimary, () => PrimaryEditAction() is not null, ex => ReportFault("Edit Item", ex));
         RenamePrimaryCommand = new RelayCommand(StartRenamingPrimary, () => PrimarySelectedItem is not null, ex => ReportFault("Rename Item", ex));
         BeginRenameItemCommand = new RelayCommand<CanvasItemViewModel>(BeginRenameItem, onError: ex => ReportFault("Rename Card", ex));
         CommitRenameItemCommand = new AsyncRelayCommand<CanvasItemViewModel>(CommitRenameItemAsync, onError: ex => ReportFault("Rename Card", ex), allowReentrancy: true);
@@ -189,6 +196,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         StartConnectFromPrimaryCommand = new RelayCommand(StartConnectFromPrimary, () => PrimarySelectedItem is not null, ex => ReportFault("Start Link", ex));
         TogglePrimaryDirectionCommand = new RelayCommand(() => PrimarySelectedItem?.ToggleDirection(), () => PrimarySelectedItem is not null, ex => ReportFault("Toggle RTL/LTR", ex));
         TogglePrimaryMinimalCommand = new AsyncRelayCommand(TogglePrimaryMinimalAsync, () => PrimarySelectedItem?.SupportsMinimal ?? false, ex => ReportFault("Toggle Minimal Card", ex));
+        ToggleSelectedFramelessCommand = new AsyncRelayCommand(ToggleSelectedFramelessAsync, () => HasSelection, ex => ReportFault("Frameless Card", ex));
         TranscribePrimaryAudioCommand = new AsyncRelayCommand(TranscribePrimaryAudioAsync, () => PrimarySelectedItem?.CanTranscribeWithIdrak ?? false, ex => ReportFault("Idrak Transcription", ex));
         OcrPrimaryItemCommand = new AsyncRelayCommand(OcrPrimaryItemAsync, () => PrimarySelectedItem?.CanOcrWithIdrak ?? false, ex => ReportFault("Idrak OCR", ex));
         SummarizePrimaryTextCommand = new AsyncRelayCommand(SummarizePrimaryTextAsync, () => PrimarySelectedItem?.IsTextCard ?? false, ex => ReportFault("Idrak Summarize", ex));
@@ -201,7 +209,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         CompactPrimaryImageCommand = new AsyncRelayCommand(CompactPrimaryImageAsync, () => PrimarySelectedItem?.CanOptimizeImage ?? false, ex => ReportFault("Optimize Vault Image", ex));
         CleanPrimaryAudioCommand = new AsyncRelayCommand(CleanPrimaryAudioAsync, () => PrimarySelectedItem?.CanProcessAudio ?? false, ex => ReportFault("Clean Audio", ex));
         ExportPrimaryAudioAsMp3Command = new AsyncRelayCommand(ExportPrimaryAudioAsMp3Async, () => PrimarySelectedItem?.CanProcessAudio ?? false, ex => ReportFault("Export Audio MP3", ex));
-        VerifyPrimaryCodeSyntaxCommand = new RelayCommand(VerifyPrimaryCodeSyntax, () => PrimarySelectedItem?.IsCodeCard ?? false, ex => ReportFault("Verify C# Syntax", ex));
+        VerifyPrimaryCodeSyntaxCommand = new RelayCommand(VerifyPrimaryCodeSyntax, () => PrimarySelectedItem is CodeElementViewModel { CanCheckSyntax: true }, ex => ReportFault("Check Syntax", ex));
 
         // Level 2 Spatial Canvas Workflows
         BranchConversationFromPrimaryCommand = new AsyncRelayCommand(() => PrimarySelectedItem is not null ? BranchConversationAsync(PrimarySelectedItem) : Task.CompletedTask, () => PrimarySelectedItem is not null, ex => ReportFault("Branch Conversation", ex));
@@ -216,6 +224,18 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         SynthesizeSpeechFromPrimaryCommand = new AsyncRelayCommand(SynthesizeSpeechFromPrimaryAsync, () => PrimarySelectedItem is not null && (PrimarySelectedItem.IsTextCard || PrimarySelectedItem.IsCodeCard), ex => ReportFault("Neural TTS", ex));
         BatchEnrichSelectedCommand = new RelayCommand(BatchEnrichSelected, () => HasSelection, ex => ReportFault("Batch Enrich", ex));
     }
+
+    /// <summary>
+    /// Page previews for Link cards (title, description, favicon, image; cached in the vault). Link cards fetch only when
+    /// the user creates a link, edits its URL or presses Refresh. Null when unavailable (tests).
+    /// </summary>
+    public ILinkPreviewService? LinkPreviews { get; }
+
+    /// <summary>"Repair JSON" on Code cards with language json (G's model-free repair); null when unavailable.</summary>
+    public IJsonRepairPort? JsonRepair { get; }
+
+    /// <summary>Jinja "Template mode" on Code cards (G's renderer); null when unavailable.</summary>
+    public ITemplateRenderPort? TemplateRenderer { get; }
 
     public event EventHandler? ViewportChanged;
     public event EventHandler? CanvasBackgroundChanged;
@@ -271,6 +291,9 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     public ICommand StartConnectFromPrimaryCommand { get; }
     public ICommand TogglePrimaryDirectionCommand { get; }
     public ICommand TogglePrimaryMinimalCommand { get; }
+
+    /// <summary>Toggles the per-card "Frame" property (Standard | Frameless) on every selected card (Ctrl+Shift+B).</summary>
+    public ICommand ToggleSelectedFramelessCommand { get; }
     public ICommand TranscribePrimaryAudioCommand { get; }
     public ICommand OcrPrimaryItemCommand { get; }
     public ICommand SummarizePrimaryTextCommand { get; }
@@ -555,6 +578,12 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         OnPropertyChanged(nameof(IsEmptyBoard));
         NotifyTaskStatsChanged();
         ClearSelection();
+
+        // Portal cards follow pads renamed while this pad was closed.
+        if (BoardTitleResolver is not null && Items.Any(i => i is BoardPortalElementViewModel))
+        {
+            _ = RunGuardedAsync("Portal Titles", RefreshPortalTitlesAsync);
+        }
     }
 
     /// <summary>Clears the canvas when no pad is open (every tab was closed); the pad itself is untouched.</summary>
@@ -888,7 +917,17 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
 
         CanvasItemViewModel vm = AddItemViewModel(item);
         SelectItem(vm, additive: false);
+        FetchPreviewsForNewLinks([vm]);
         return vm;
+    }
+
+    /// <summary>A link the user just created (Link button, paste) fetches its page preview once, visibly on the card.</summary>
+    private static void FetchPreviewsForNewLinks(IEnumerable<CanvasItemViewModel> created)
+    {
+        foreach (LinkElementViewModel link in created.OfType<LinkElementViewModel>())
+        {
+            _ = link.RefreshPreviewAsync(isNewLink: true);
+        }
     }
 
     public async Task<CanvasItemViewModel?> CreateElementAtAsync(
@@ -1011,6 +1050,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         }
 
         SelectCreatedItems(created);
+        FetchPreviewsForNewLinks(Items.Where(i => created.Any(c => c.Id == i.Id)));
         _notifications.Publish("Pasted", $"Added {created.Count} item(s) to board.", ToastSeverity.Success);
     }
 
@@ -1230,11 +1270,27 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         }
     }
 
+    /// <summary>
+    /// D15: Edit does what the selected element's own "card.edit" action does (edit text, caption or URL, change a
+    /// folder/app/portal target); null (Edit disabled) for elements with nothing to edit, such as lists edited in place.
+    /// </summary>
+    private ActionDescriptor? PrimaryEditAction() =>
+        PrimarySelectedItem?.GetActions(CreateActionContext()).FirstOrDefault(a => a.Id == "card.edit" && a.IsEnabled);
+
     private void StartEditingPrimary()
     {
-        if (PrimarySelectedItem is not null)
+        if (PrimarySelectedItem is not { } item || PrimaryEditAction() is not { } action)
         {
-            PrimarySelectedItem.IsEditing = true;
+            return;
+        }
+
+        if (ReferenceEquals(action.Command, EditPrimaryCommand))
+        {
+            item.IsEditing = item.CanEditText || item.CanEditCaption;
+        }
+        else
+        {
+            action.TryExecute();
         }
     }
 
@@ -1566,6 +1622,29 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         PrimarySelectedItem.Model.SetMinimal(!PrimarySelectedItem.IsMinimal, _clock.UtcNow);
         await _selectionService.SaveMovedItemsAsync([PrimarySelectedItem.Model]);
         PrimarySelectedItem.RefreshFromModel();
+    }
+
+    /// <summary>
+    /// Frameless on/off for the selection: the primary card decides the new state (frameless unless it already is), and
+    /// every selected card takes it, so a mixed selection becomes uniform. Saved in one batch.
+    /// </summary>
+    public async Task ToggleSelectedFramelessAsync()
+    {
+        IReadOnlyList<CanvasItemViewModel> targets = GetSelectedItems();
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        CanvasItemViewModel lead = PrimarySelectedItem is { } primary && targets.Contains(primary) ? primary : targets[0];
+        CardFrame next = lead.IsFrameless ? CardFrame.Standard : CardFrame.Frameless;
+        DateTimeOffset now = _clock.UtcNow;
+        foreach (CanvasItemViewModel item in targets)
+        {
+            item.ApplyFrame(next, now);
+        }
+
+        await _selectionService.SaveMovedItemsAsync(targets.Select(t => t.Model).ToList());
     }
 
     private async Task BringPrimaryToFrontAsync()
@@ -2342,6 +2421,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         });
     }
 
+    /// <summary>Check Syntax for the selected Code card, with the checker of its language (D21).</summary>
     private void VerifyPrimaryCodeSyntax()
     {
         if (PrimarySelectedItem is not CodeElementViewModel item)
@@ -2349,17 +2429,21 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             return;
         }
 
-        if (_codeSyntaxVerifier is null)
+        if (!item.CanCheckSyntax)
         {
-            _notifications.Publish("Syntax Verifier Unavailable", "C# syntax verifier service is not configured.", ToastSeverity.Info);
+            _notifications.Publish("Check Syntax", $"There is no syntax check for \"{item.EffectiveCodeLanguage}\" cards.", ToastSeverity.Info);
             return;
         }
 
-        CodeSyntaxCheckResult result = _codeSyntaxVerifier.VerifyCSharpSyntax(item.TextContent ?? string.Empty);
-        item.SetSyntaxDiagnostics(result);
+        CodeSyntaxCheckResult? result = item.RunSyntaxCheck(_codeSyntaxVerifier);
+        if (result is null)
+        {
+            _notifications.Publish("Syntax Verifier Unavailable", "The C# syntax verifier is not available in this build.", ToastSeverity.Info);
+            return;
+        }
 
         ToastSeverity severity = result.IsValid ? ToastSeverity.Success : ToastSeverity.Warning;
-        _notifications.Publish("C# Syntax Check", result.Summary, severity, NotificationCategory.Feature);
+        _notifications.Publish($"{item.CheckLanguageName} Syntax Check", result.Summary, severity, NotificationCategory.Feature);
     }
 
     public void RefreshSelectionTokenBudget()
@@ -2449,6 +2533,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         ((RelayCommand)StartConnectFromPrimaryCommand).NotifyCanExecuteChanged();
         ((RelayCommand)TogglePrimaryDirectionCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)TogglePrimaryMinimalCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)ToggleSelectedFramelessCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)TranscribePrimaryAudioCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)OcrPrimaryItemCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)SummarizePrimaryTextCommand).NotifyCanExecuteChanged();
@@ -2572,6 +2657,33 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     /// definitions creating cards or contributing actions (<c>context.Board.AppServices</c>); null in tests.
     /// </summary>
     public IServiceProvider? AppServices { get; }
+
+    /// <summary>
+    /// Asks the user to approve a change an element is about to make to their content (rule 8: preview, then apply).
+    /// True when approved; true without asking only where no dialog exists (unit tests).
+    /// </summary>
+    public Task<bool> ConfirmChangeAsync(string title, string message, string confirmLabel = "Apply") =>
+        _dialogService is null
+            ? Task.FromResult(true)
+            : _dialogService.ConfirmAsync(title, message, confirmLabel, "Cancel", DialogTone.Info);
+
+    /// <summary>Prompts and pickers elements use outside creation (e.g. a portal's "Change Target Pad…"); set by the main window's view model.</summary>
+    public IElementCreationServices? CreationServices { get; set; }
+
+    /// <summary>Current title of a pad by id (portal cards show it live); set by the main window's view model.</summary>
+    public Func<Guid, string?>? BoardTitleResolver { get; set; }
+
+    /// <summary>The live title of pad <paramref name="boardId"/>, or null when unknown or deleted.</summary>
+    public string? ResolveBoardTitle(Guid? boardId) => boardId is { } id ? BoardTitleResolver?.Invoke(id) : null;
+
+    /// <summary>Portal cards re-read their target pad's title (after a pad rename, and when a pad loads).</summary>
+    public async Task RefreshPortalTitlesAsync()
+    {
+        foreach (BoardPortalElementViewModel portal in Items.OfType<BoardPortalElementViewModel>().ToList())
+        {
+            await portal.SyncTargetTitleAsync();
+        }
+    }
 
     /// <summary>"Can this AI action run here?": disables AI actions that cannot run, with the reason and fix (rule 5).</summary>
     public AiActionReadiness AiActions { get; }

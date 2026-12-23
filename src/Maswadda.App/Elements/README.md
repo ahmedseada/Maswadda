@@ -112,7 +112,7 @@ save and reload. Do not touch `SpatialCanvasControl`, `MainWindow`, `BoardViewMo
 | `Category`, `SliderOrder`, `ShowInSlider`, `IsPrimaryInSlider` | Text, 100, true, false | Slider grouping and order |
 | `DefaultSize` | `FileTypeClassifier` size | Size of a new card |
 | `Capabilities` | TextFormatting \| Direction | `TextFormatting`, `EditableText`, `Caption`, `Direction`, `LineNumbers`, `FileBacked`, `Minimal` |
-| `ChromeMode` | `Standard` | `Frameless`: no background, border, accent or header until hovered/selected (stickers); still selectable and resizable |
+| `ChromeMode` | `Standard` | The element's DEFAULT frame. `Frameless`: no background, border, accent or header until hovered/selected (stickers); still selectable and resizable. Every card can override it with its own "Frame" property (below) |
 | `ResourceDictionaryPath` | null | The element's body-template dictionary |
 | `LoadCore(string?)` | null | Tolerant factory of the element's `IPersistedElementCore` |
 | `IsPlaceholder` | false | A real definition for the same type replaces a placeholder (Frame used one until its real definition landed) |
@@ -226,9 +226,12 @@ Styles (in `ElementChrome.xaml`): `ElementInsetPanelStyle` (translucent inset wh
 `ElementActionButtonStyle`, `ElementCaptionTemplate`, `ElementReactionStripTemplate`; converter `ResourceKeyToGeometry`.
 Header extras: a `DataTemplate` keyed `"{ViewModelTypeName}.HeaderExtras"` in your dictionary (see `CodeElement.xaml`).
 
-Behaviours (`ElementBehaviors`): `CommitOnLostFocus`, `FocusWhenVisible`, `FimShortcut` (Ctrl+Space),
-`LostFocusCommand`, `ReactPickerOnClick`, `RowEditing` (the row keyboard of list elements), `ActionsMenuOnClick`
-(a button that opens a menu of `ActionDescriptor`s).
+Behaviours (`ElementBehaviors`): `CommitOnLostFocus`, `CommitOnEnter` (single-line editors), `FocusWhenVisible`,
+`FocusWhenEditing` (always-visible editors focus when Edit starts), `FimShortcut` (Ctrl+Space), `LostFocusCommand`,
+`ReactPickerOnClick`, `RowEditing` (the row keyboard of list elements), `ActionsMenuOnClick` (a button that opens a menu
+of `ActionDescriptor`s). Also: `CodeGutter.Gutter` (line numbers that follow wrapping), `CardWebView` (a live web page in a
+card, WebView2 composition control created only while shown, registered with `CardSnapshotRegistry` for PNG export),
+`MarkdownView` (formatted Markdown, Markdig), `AllTrueToVisibilityConverter`.
 
 Rule: **no code-behind event handlers in element templates** (the XAML compiler cannot wire template events on
 controls defined in this assembly); use commands and the behaviours above.
@@ -239,12 +242,27 @@ controls defined in this assembly); use commands and the behaviours above.
 * Element data lives in `text_content`, in the format each element already uses (lines for lists/tasks/trees, URL for
   links, caption for files) or as JSON through its core (`ElementCoreBase<T>`, `ElementJson`).
 * **Common card metadata** is JSON in the `canvas_items.metadata` column (schema v7, nullable), owned by
-  `CardMetadata`: `reactions` (`[{emoji, count}]`), `reactionsHidden` and `direction` (`"rtl"`/`"ltr"` once the user
-  or an action they ran chose the card's direction; null = detected from the text on load); unknown properties are
-  preserved, so other per-card settings can be added there without another column.
+  `CardMetadata`: `reactions` (`[{emoji, count}]`), `reactionsHidden`, `direction` (`"rtl"`/`"ltr"` once the user
+  or an action they ran chose the card's direction; null = detected from the text on load) and `frame` (below); unknown
+  properties are preserved. Elements keep small per-card settings there with `GetFlag/WithFlag` and `GetText/WithText`
+  (e.g. Link `linkLivePage`, Code `templateOutput`), read through `Metadata` and changed with `UpdateMetadataAsync` in the base.
 * **Direction:** setting `CanvasItemViewModel.Direction` stores the choice; `TextAlign` is the WPF value (Left/Right
   mirrored on RTL cards) of the on-screen `VisualTextAlign`; code typed into an RTL card switches it to LTR once
   (`TextDirectionRules`, Application layer), and list rows that read as code are laid out LTR on their own.
+
+## Frame: Standard | Frameless (every element)
+
+Each card has a "Frame" property in its metadata (`"frame": "standard" | "frameless"`, absent = the element's
+`ChromeMode`). Frameless hides the border, header, accent bar and resize handles until the card is hovered or selected,
+keeps the card's own background colour (transparent otherwise), keeps the header when folded, and never applies in the
+popup. `card.frameless` (popover, context menu, palette; Ctrl+Shift+B) toggles the whole selection through
+`BoardViewModel.ToggleSelectedFramelessCommand`; `CanvasItemViewModel.ApplyFrame/IsFrameless/EffectiveFrame` are the API.
+
+## Edit
+
+The board's Edit runs the element's own `card.edit` action and is disabled where there is none: text/caption editing
+(base), Edit URL (Link), Change Folder…/Change App… (shortcuts), Change Target Pad… (Portal, list picker). Lists edit
+their rows in place and offer no Edit.
 
 ## Reactions
 

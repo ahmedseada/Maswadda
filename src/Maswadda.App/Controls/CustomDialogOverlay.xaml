@@ -97,6 +97,29 @@
                                    Margin="12,0,0,0"
                                    Visibility="{Binding PromptText, Converter={StaticResource NullToVisibility}, ConverterParameter=Invert}"/>
                     </Grid>
+
+                    <!-- List picker (PickAsync): the box above filters; double-click, Enter or the button chooses. -->
+                    <ListBox x:Name="ChoiceList"
+                             Margin="0,8,0,0"
+                             MaxHeight="280"
+                             MinHeight="60"
+                             ItemsSource="{Binding FilteredChoices}"
+                             SelectedItem="{Binding SelectedChoice}"
+                             Visibility="{Binding IsChoiceMode, Converter={StaticResource BoolToVisibility}}"
+                             Background="{DynamicResource SurfaceSubtleBrush}"
+                             BorderBrush="{DynamicResource BorderSubtleBrush}"
+                             AutomationProperties.Name="Choices"
+                             MouseDoubleClick="OnChoiceDoubleClick">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="4,3" AutomationProperties.Name="{Binding Label}">
+                                    <TextBlock Text="{Binding Label}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
+                                               Visibility="{Binding Detail, Converter={StaticResource NullToVisibility}}"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
                 </StackPanel>
 
                 <!-- Footer Actions -->

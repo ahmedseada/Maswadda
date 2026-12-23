@@ -41,6 +41,16 @@ public partial class CustomDialogOverlay : UserControl
         }
     }
 
+    private void OnChoiceDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (DataContext is DialogViewModel { SelectedChoice: not null } vm &&
+            (e.OriginalSource as DependencyObject) is { } source && ItemsControl.ContainerFromElement(ChoiceList, source) is ListBoxItem)
+        {
+            vm.Confirm();
+            e.Handled = true;
+        }
+    }
+
     private void OnPromptKeyDown(object sender, KeyEventArgs e)
     {
         if (DataContext is not DialogViewModel vm)
@@ -50,7 +60,17 @@ public partial class CustomDialogOverlay : UserControl
 
         if (e.Key == Key.Enter)
         {
-            vm.Confirm();
+            if (vm.ConfirmCommand.CanExecute(null))
+            {
+                vm.Confirm();
+            }
+
+            e.Handled = true;
+        }
+        else if (vm.IsChoiceMode && e.Key is Key.Down or Key.Up)
+        {
+            vm.MoveSelection(e.Key == Key.Down ? 1 : -1);
+            ChoiceList.ScrollIntoView(vm.SelectedChoice);
             e.Handled = true;
         }
         else if (e.Key == Key.Escape)
