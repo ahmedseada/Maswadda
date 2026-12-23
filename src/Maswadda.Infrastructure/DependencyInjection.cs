@@ -101,6 +101,9 @@ public static class DependencyInjection
         // Model-free Idrak extras fallbacks (replaced by AddMaswaddaIdrakExtras in Maswadda.Ai.Idrak)
         services.AddMaswaddaIdrakExtrasFallbacks();
 
+        // Local model arena (L4.10): run store and services (Maswadda.Ai.Idrak replaces the runner and metrics fallbacks)
+        services.AddMaswaddaModelArena();
+
         return services;
     }
 

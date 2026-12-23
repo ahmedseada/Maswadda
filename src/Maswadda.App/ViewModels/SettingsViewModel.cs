@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Windows.Input;
+using Maswadda.App.Services;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Enums;
@@ -74,7 +75,8 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         INotificationCenter notifications,
         ILogger<SettingsViewModel> logger,
         IComputeDeviceCatalogPort? deviceCatalog = null,
-        IModelLeaseManagerPort? leaseManager = null)
+        IModelLeaseManagerPort? leaseManager = null,
+        ModelArenaLauncher? arenaLauncher = null)
     {
         _settingsService = settingsService;
         _aiCapabilities = aiCapabilities;
@@ -94,6 +96,12 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         BrowseModelsDirectoryCommand = new RelayCommand(BrowseModelsDirectory, onError: ex => _notifications.ReportCrash("Browse Models Directory", ex));
         RefreshHardwareInfoCommand = new RelayCommand(RefreshHardwareInfo, onError: ex => _notifications.ReportCrash("Inspect Hardware", ex));
         UnloadIdleModelsCommand = new AsyncRelayCommand(UnloadIdleModelsAsync, onError: ex => _notifications.ReportCrash("Unload Idle Models", ex));
+
+        // WAVE2-MERGE: (N model-arena) Settings → AI & Models "Compare models" (ModelArenaActions.SettingsCompare) for B2's Settings page.
+        OpenModelArenaCommand = new RelayCommand(
+            () => arenaLauncher?.Open(),
+            () => arenaLauncher is not null,
+            ex => _notifications.ReportCrash("Open Model Arena", ex));
 
         LoadFromModel(_settingsService.Current);
         RefreshHardwareInfo();
@@ -119,6 +127,9 @@ public sealed class SettingsViewModel : DrawerViewModelBase
     public ICommand BrowseModelsDirectoryCommand { get; }
     public ICommand RefreshHardwareInfoCommand { get; }
     public ICommand UnloadIdleModelsCommand { get; }
+    public ICommand OpenModelArenaCommand { get; }
+    public string CompareModelsLabel => ModelArenaActions.SettingsCompare.Label;
+    public string CompareModelsTooltip => ModelArenaActions.SettingsCompare.Tooltip;
 
     public string DataDirectory => MaswaddaStorageOptions.Default.DataDirectory;
     public string VaultDirectory => MaswaddaStorageOptions.Default.VaultDirectory;
@@ -450,8 +461,10 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         OnPropertyChanged(nameof(AiStatusSummary));
     }
 
+    // Starts from the current settings so values this page doesn't show (model tier, per-slot models chosen with the
+    // model arena's "Use this model" …) survive a save. WAVE2-MERGE: (N model-arena) keep this in B2's Settings page.
     private AppSettings BuildSettingsRecord() =>
-        new()
+        _settingsService.Current with
         {
             Theme = SelectedTheme,
             DefaultRtlText = DefaultRtlText,

@@ -21,6 +21,17 @@ public enum IdrakComputeDevice
     Hip = 4
 }
 
+/// <summary>
+/// The model size tier: Tiny is the default and the baseline every feature runs at on any device (about 1.1B parameters
+/// or less, CPU); Standard (about 1.5B-4B) and Large (7B+, GPU recommended) are opt-in.
+/// </summary>
+public enum AiModelTier
+{
+    Tiny = 0,
+    Standard = 1,
+    Large = 2
+}
+
 /// <summary>Skeuomorphic paper background style for board and study sheet exports (L2.13).</summary>
 public enum StudySheetPaperStyle
 {
@@ -89,6 +100,19 @@ public sealed record AppSettings
     public IdrakComputeDevice SpeechModelDevice { get; init; } = IdrakComputeDevice.Auto;
     public IdrakComputeDevice EmbeddingModelDevice { get; init; } = IdrakComputeDevice.Auto;
     public string? IdrakModelsDirectory { get; init; }
+
+    /// <summary>The model size tier (Tiny by default); larger tiers are opt-in.</summary>
+    // WAVE2-MERGE: (N model-arena) identical to E1's AiModelTier/ModelTier; keep one copy when merging.
+    public AiModelTier ModelTier { get; init; } = AiModelTier.Tiny;
+
+    /// <summary>
+    /// The model the user chose per model slot, as "Slot=path;Slot=path" (slots as <c>ModelSlotBindings</c>: Chat, Coder,
+    /// Speech, Vision; paths are model folders or .gguf files), e.g. set by the model arena's "Use this model". A slot that
+    /// is not listed keeps the automatic choice. A string (not a dictionary) so the record's equality stays by value.
+    /// </summary>
+    // WAVE2-MERGE: (N model-arena) same "Slot=value;…" format as E1's AiSlotDevices (read/write with AiSettingLists.Map /
+    // JoinMap); the tier policy's Resolve(slot) should honour a bound model first (as IdrakModelLocator does on this branch).
+    public string? AiSlotModels { get; init; }
 
     // AI & Idrak Level 2 Spatial Workflow Controls
     public bool EnableThinkingReasoningCards { get; init; } = true;

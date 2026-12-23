@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
+using Maswadda.App.Services;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
@@ -106,6 +107,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private readonly ILogger<MainViewModel> _logger;
     private readonly IHardwareTelemetryPort? _telemetry;
     private readonly IBoardRasterExportPort? _boardRasterizer;
+    private readonly ModelArenaLauncher? _arenaLauncher;
     private readonly IDisposable _recordingSub;
     private readonly IDisposable _itemUpdatedSub;
 
@@ -145,7 +147,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         DialogViewModel? dialog = null,
         QuickOpenViewModel? quickOpen = null,
         IHardwareTelemetryPort? telemetry = null,
-        IBoardRasterExportPort? boardRasterizer = null)
+        IBoardRasterExportPort? boardRasterizer = null,
+        ModelArenaLauncher? arenaLauncher = null)
     {
         _workspace = workspace;
         _vault = vault;
@@ -166,6 +169,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _logger = logger;
         _telemetry = telemetry;
         _boardRasterizer = boardRasterizer;
+        _arenaLauncher = arenaLauncher;
 
         CreateBoardCommand = new AsyncRelayCommand(CreateBoardAsync, onError: ex => ReportFault("Create Board", ex));
         CreateFolderCommand = new AsyncRelayCommand(CreateFolderAsync, onError: ex => ReportFault("Create Folder", ex));
@@ -1005,6 +1009,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "New Folder Group (Sidebar)", "Group boards cleanly into a folder", null, () => CreateFolderCommand.Execute(null)));
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Open Idrak AI Workbench", "Run local AI assistant", null, () => AiWorkbench.ToggleDrawerCommand.Execute(null)));
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Open Settings & AI Preferences", "Configure app and Idrak device", "Ctrl+,", () => Settings.OpenSettingsCommand.Execute(null)));
+        if (_arenaLauncher is { } arena)
+        {
+            // WAVE2-MERGE: (N model-arena) Quick Open commands from ModelArenaActions; feed them through B1's command registry.
+            foreach (ArenaEntryPoint action in (IEnumerable<ArenaEntryPoint>)[ModelArenaActions.QuickOpen, .. ModelArenaActions.QuickOpenPerTask])
+            {
+                entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "AI", action.Label, action.Tooltip, null, () => arena.Open(action.Task)));
+            }
+        }
 
         if (!commandMode)
         {

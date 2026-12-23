@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Idrak.Data;
+using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Microsoft.Extensions.Logging;
 
@@ -120,7 +121,8 @@ public sealed class IdrakModelLocator
     public DiscoveredIdrakModel? FindChatModel()
     {
         IReadOnlyList<DiscoveredIdrakModel> all = DiscoverInstalledModels();
-        return all.FirstOrDefault(m => m.Role == IdrakModelRole.Chat)
+        return FindBound(all, ModelSlotBindings.Chat)
+            ?? all.FirstOrDefault(m => m.Role == IdrakModelRole.Chat)
             ?? all.FirstOrDefault(m => m.Role == IdrakModelRole.Coding)
             ?? all.FirstOrDefault(m => m.Role == IdrakModelRole.FillInMiddle)
             ?? all.FirstOrDefault(m => m.Role == IdrakModelRole.VisionOcr);
@@ -130,7 +132,8 @@ public sealed class IdrakModelLocator
     public DiscoveredIdrakModel? FindFimModel()
     {
         IReadOnlyList<DiscoveredIdrakModel> all = DiscoverInstalledModels();
-        return all.FirstOrDefault(m => m.Role == IdrakModelRole.FillInMiddle)
+        return FindBound(all, ModelSlotBindings.Coder)
+            ?? all.FirstOrDefault(m => m.Role == IdrakModelRole.FillInMiddle)
             ?? all.FirstOrDefault(m => m.Role == IdrakModelRole.Coding)
             ?? all.FirstOrDefault(m => m.Role == IdrakModelRole.Chat);
     }
@@ -139,7 +142,8 @@ public sealed class IdrakModelLocator
     public DiscoveredIdrakModel? FindCodingModel()
     {
         IReadOnlyList<DiscoveredIdrakModel> all = DiscoverInstalledModels();
-        return all.FirstOrDefault(m => m.Role == IdrakModelRole.Coding)
+        return FindBound(all, ModelSlotBindings.Coder)
+            ?? all.FirstOrDefault(m => m.Role == IdrakModelRole.Coding)
             ?? all.FirstOrDefault(m => m.Role == IdrakModelRole.FillInMiddle)
             ?? all.FirstOrDefault(m => m.Role == IdrakModelRole.Chat);
     }
@@ -148,7 +152,7 @@ public sealed class IdrakModelLocator
     public DiscoveredIdrakModel? FindVisionModel()
     {
         IReadOnlyList<DiscoveredIdrakModel> all = DiscoverInstalledModels();
-        return all
+        return FindBound(all, ModelSlotBindings.Vision) ?? all
             .Where(m => m.Role == IdrakModelRole.VisionOcr)
             .OrderByDescending(m => m.Name.Contains("gemma", StringComparison.OrdinalIgnoreCase)
                                     || m.Name.Contains("qwen", StringComparison.OrdinalIgnoreCase))
@@ -159,7 +163,7 @@ public sealed class IdrakModelLocator
     public DiscoveredIdrakModel? FindWhisperModel()
     {
         IReadOnlyList<DiscoveredIdrakModel> all = DiscoverInstalledModels();
-        return all
+        return FindBound(all, ModelSlotBindings.Speech) ?? all
             .Where(m => m.Role == IdrakModelRole.SpeechWhisper)
             .OrderByDescending(m => m.Name.Contains("arabic", StringComparison.OrdinalIgnoreCase)
                                     || m.Name.Contains("whisper-ar", StringComparison.OrdinalIgnoreCase))
@@ -252,13 +256,16 @@ public sealed class IdrakModelLocator
 
     /// <summary>The smallest tiny chat-capable text model (chat, then coder, then FIM) for Level 2 graph and branch workflows (L2.01–L2.03).</summary>
     public DiscoveredIdrakModel? FindTinyChatModel() =>
-        FindTinyModel(IdrakModelRole.Chat, IdrakModelRole.Coding, IdrakModelRole.FillInMiddle);
+        FindBound(DiscoverInstalledModels(), ModelSlotBindings.Chat)
+        ?? FindTinyModel(IdrakModelRole.Chat, IdrakModelRole.Coding, IdrakModelRole.FillInMiddle);
 
     /// <summary>The smallest tiny Whisper model (tiny/base) for Level 2 dictation, scrubbing and subtitles (L2.14, L2.16, L2.17).</summary>
-    public DiscoveredIdrakModel? FindTinyWhisperModel() => FindTinyModel(IdrakModelRole.SpeechWhisper);
+    public DiscoveredIdrakModel? FindTinyWhisperModel() =>
+        FindBound(DiscoverInstalledModels(), ModelSlotBindings.Speech) ?? FindTinyModel(IdrakModelRole.SpeechWhisper);
 
     /// <summary>The smallest tiny vision-language model (e.g. a 256M–500M VLM), used only as a line-reading fallback (L2.04).</summary>
-    public DiscoveredIdrakModel? FindTinyVisionModel() => FindTinyModel(IdrakModelRole.VisionOcr);
+    public DiscoveredIdrakModel? FindTinyVisionModel() =>
+        FindBound(DiscoverInstalledModels(), ModelSlotBindings.Vision) ?? FindTinyModel(IdrakModelRole.VisionOcr);
 
     /// <summary>Finds the smallest installed VITS neural Text-to-Speech model (L2.18).</summary>
     public DiscoveredIdrakModel? FindVitsModel() => FindTinyModel(IdrakModelRole.SpeechVits);
@@ -349,6 +356,18 @@ public sealed class IdrakModelLocator
         }
 
         return fallback;
+    }
+
+    /// <summary>
+    /// The installed model the user bound to <paramref name="slot"/> (the model arena's "Use this model",
+    /// <see cref="AppSettings.AiSlotModels"/>); null when the slot is automatic or the bound model is gone.
+    /// </summary>
+    // WAVE2-MERGE: (N model-arena) move this override into E1's tier policy Resolve(slot) so every adapter honours it.
+    public DiscoveredIdrakModel? FindBound(IReadOnlyList<DiscoveredIdrakModel> installed, string slot)
+    {
+        ArgumentNullException.ThrowIfNull(installed);
+        string? bound = ModelSlotBindings.TryGetPath(_settingsService.Current, slot);
+        return bound is null ? null : installed.FirstOrDefault(m => ModelSlotBindings.SamePath(m.Path, bound));
     }
 
     private static string ExtractFamilyToken(string name)

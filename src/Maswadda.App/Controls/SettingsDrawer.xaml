@@ -297,6 +297,22 @@
                                              ToolTip="Leave blank to auto-pick a compatible tiny model"/>
                                 </Grid>
 
+                                <!-- L4.10 model arena. WAVE2-MERGE: (N model-arena) Settings → AI & Models "Compare models" for B2's page -->
+                                <DockPanel Margin="0,4,0,10" IsEnabled="{Binding EnableAiFeatures}">
+                                    <Button DockPanel.Dock="Right"
+                                            Content="{Binding CompareModelsLabel}"
+                                            Command="{Binding OpenModelArenaCommand}"
+                                            Style="{StaticResource ToolbarButtonStyle}"
+                                            ToolTip="{Binding CompareModelsTooltip}"
+                                            ToolTipService.ShowOnDisabled="True"
+                                            Padding="10,5"/>
+                                    <TextBlock Text="Compare installed models on your own cards, then use the winner"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               TextWrapping="Wrap"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,8,0"/>
+                                </DockPanel>
+
                                 <!-- L1.13: Compute Backend Picker per Workload -->
                                 <TextBlock Text="COMPUTE BACKENDS PER WORKLOAD"
                                            Foreground="{DynamicResource TextMutedBrush}"

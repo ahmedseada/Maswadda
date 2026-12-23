@@ -1,3 +1,4 @@
+using Maswadda.Ai.Idrak.Arena;
 using Maswadda.Ai.Idrak.Extras;
 using Maswadda.Application.Ports;
 using Microsoft.Extensions.DependencyInjection;
@@ -59,6 +60,9 @@ public static class DependencyInjection
 
         // Model-free extras built on Idrak (idrak-capabilities.md Part 2; see Extras/IdrakExtrasDependencyInjection.cs)
         services.AddMaswaddaIdrakExtras();
+
+        // Local model arena (L4.10): specific-model runner and Idrak's evaluation metrics (see Arena/)
+        services.AddMaswaddaIdrakArena();
 
         return services;
     }
