@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using Maswadda.App.Elements;
+using Maswadda.Application.Elements;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
@@ -182,6 +183,7 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
         StartConnectFromPrimaryCommand = new RelayCommand(StartConnectFromPrimary, () => PrimarySelectedItem is not null, ex => ReportFault("Start Link", ex));
         TogglePrimaryDirectionCommand = new RelayCommand(() => PrimarySelectedItem?.ToggleDirection(), () => PrimarySelectedItem is not null, ex => ReportFault("Toggle RTL/LTR", ex));
         TogglePrimaryMinimalCommand = new AsyncRelayCommand(TogglePrimaryMinimalAsync, () => PrimarySelectedItem?.SupportsMinimal ?? false, ex => ReportFault("Toggle Minimal Card", ex));
+        ToggleSelectedFramelessCommand = new AsyncRelayCommand(ToggleSelectedFramelessAsync, () => HasSelection, ex => ReportFault("Frameless Card", ex));
         TranscribePrimaryAudioCommand = new AsyncRelayCommand(TranscribePrimaryAudioAsync, () => PrimarySelectedItem?.CanTranscribeWithIdrak ?? false, ex => ReportFault("Idrak Transcription", ex));
         OcrPrimaryItemCommand = new AsyncRelayCommand(OcrPrimaryItemAsync, () => PrimarySelectedItem?.CanOcrWithIdrak ?? false, ex => ReportFault("Idrak OCR", ex));
         SummarizePrimaryTextCommand = new AsyncRelayCommand(SummarizePrimaryTextAsync, () => PrimarySelectedItem?.IsTextCard ?? false, ex => ReportFault("Idrak Summarize", ex));
@@ -264,6 +266,9 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
     public ICommand StartConnectFromPrimaryCommand { get; }
     public ICommand TogglePrimaryDirectionCommand { get; }
     public ICommand TogglePrimaryMinimalCommand { get; }
+
+    /// <summary>Toggles the per-card "Frame" property (Standard | Frameless) on every selected card (Ctrl+Shift+B).</summary>
+    public ICommand ToggleSelectedFramelessCommand { get; }
     public ICommand TranscribePrimaryAudioCommand { get; }
     public ICommand OcrPrimaryItemCommand { get; }
     public ICommand SummarizePrimaryTextCommand { get; }
@@ -1556,6 +1561,29 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
         PrimarySelectedItem.RefreshFromModel();
     }
 
+    /// <summary>
+    /// Frameless on/off for the selection: the primary card decides the new state (frameless unless it already is), and
+    /// every selected card takes it, so a mixed selection becomes uniform. Saved in one batch.
+    /// </summary>
+    public async Task ToggleSelectedFramelessAsync()
+    {
+        IReadOnlyList<CanvasItemViewModel> targets = GetSelectedItems();
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        CanvasItemViewModel lead = PrimarySelectedItem is { } primary && targets.Contains(primary) ? primary : targets[0];
+        CardFrame next = lead.IsFrameless ? CardFrame.Standard : CardFrame.Frameless;
+        DateTimeOffset now = _clock.UtcNow;
+        foreach (CanvasItemViewModel item in targets)
+        {
+            item.ApplyFrame(next, now);
+        }
+
+        await _selectionService.SaveMovedItemsAsync(targets.Select(t => t.Model).ToList());
+    }
+
     private async Task BringPrimaryToFrontAsync()
     {
         if (PrimarySelectedItem is null)
@@ -2387,6 +2415,7 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
         ((RelayCommand)StartConnectFromPrimaryCommand).NotifyCanExecuteChanged();
         ((RelayCommand)TogglePrimaryDirectionCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)TogglePrimaryMinimalCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)ToggleSelectedFramelessCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)TranscribePrimaryAudioCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)OcrPrimaryItemCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)SummarizePrimaryTextCommand).NotifyCanExecuteChanged();

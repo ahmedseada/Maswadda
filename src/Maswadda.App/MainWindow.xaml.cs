@@ -363,6 +363,15 @@ public partial class MainWindow : Window
                 return;
             }
 
+            // Per-card Frame property: Frameless on/off for the selected cards (the "card.frameless" action's shortcut).
+            // WAVE2-MERGE: B1 may move this into the shortcut table built from the action descriptors.
+            if (ctrl && shift && e.Key == Key.B && _viewModel.Board.HasSelection)
+            {
+                _viewModel.Board.ToggleSelectedFramelessCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+
             if (ctrl && e.Key == Key.B)
             {
                 _viewModel.ToggleSidebarCommand.Execute(null);

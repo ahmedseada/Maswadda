@@ -215,11 +215,47 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
 
     private void ApplyMetadata(CardMetadata metadata)
     {
+        bool wasFrameless = IsFrameless;
         _metadata = metadata;
         OnPropertyChanged(nameof(Reactions));
         OnPropertyChanged(nameof(HasReactions));
         OnPropertyChanged(nameof(ReactionsHidden));
         OnPropertyChanged(nameof(ShowReactionStrip));
+        OnPropertyChanged(nameof(FrameOverride));
+        if (wasFrameless != IsFrameless)
+        {
+            OnPropertyChanged(nameof(IsFrameless));
+            OnPropertyChanged(nameof(EffectiveFrame));
+        }
+    }
+
+    // ---------------------------------------------------------------- frame (common to every element)
+
+    /// <summary>The element's default frame, from its definition's <see cref="ElementDefinition.ChromeMode"/>.</summary>
+    public CardFrame DefaultFrame => Definition.ChromeMode == ElementChromeMode.Frameless ? CardFrame.Frameless : CardFrame.Standard;
+
+    /// <summary>The card's own frame (stored in the common metadata), or null when it follows <see cref="DefaultFrame"/>.</summary>
+    public CardFrame? FrameOverride => _metadata.FrameOverride;
+
+    /// <summary>The frame drawn: the card's own "Frame" property (Standard | Frameless), else the element's default.</summary>
+    public CardFrame EffectiveFrame => _metadata.EffectiveFrame(DefaultFrame);
+
+    /// <summary>
+    /// True when the card is drawn frameless: no border, header or accent until hovered or selected, and a transparent
+    /// background unless the card has its own background colour. It stays selectable, resizable, foldable and reactable;
+    /// the popup always shows the full chrome.
+    /// </summary>
+    public bool IsFrameless => EffectiveFrame == CardFrame.Frameless;
+
+    /// <summary>
+    /// Sets the card's frame in <see cref="Model"/>'s metadata (a frame equal to the element default clears the
+    /// override). The caller persists the model (the board saves every selected card in one batch).
+    /// </summary>
+    public void ApplyFrame(CardFrame frame, DateTimeOffset now)
+    {
+        CardMetadata next = _metadata.WithFrame(frame, DefaultFrame);
+        Model.SetMetadata(next.ToJson(), now);
+        ApplyMetadata(CardMetadata.Parse(Model.Metadata));
     }
 
     // ---------------------------------------------------------------- capabilities
@@ -227,9 +263,6 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
     public bool SupportsTextFormatting => Definition.Has(ElementCapabilities.TextFormatting);
     public bool SupportsDirection => Definition.Has(ElementCapabilities.Direction);
     public bool SupportsMinimal => Definition.Has(ElementCapabilities.Minimal);
-
-    /// <summary>True for elements drawn without frame (stickers): see <see cref="ElementChromeMode.Frameless"/>.</summary>
-    public bool IsFrameless => Definition.ChromeMode == ElementChromeMode.Frameless;
 
     /// <summary>The RTL/LTR badge appears in the header only where direction means something.</summary>
     public bool ShowDirectionToggle => SupportsDirection && ShowStandardHeader;
@@ -1073,6 +1106,17 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
 
         actions.Add("card.connect", "Connect Mind-Map Link", b.StartConnectFromPrimaryCommand, ActionGroups.Card, 20, Everywhere,
             iconKey: "IconLink", toolTip: "Connect to another card");
+
+        // Per-card "Frame" property (Standard | Frameless), stored in the common metadata; acts on every selected card.
+        actions.Add(new ActionDescriptor("card.frameless", "Frameless", b.ToggleSelectedFramelessCommand)
+        {
+            Group = ActionGroups.Card,
+            Order = 25,
+            Placement = Everywhere,
+            IsChecked = IsFrameless,
+            Shortcut = "Ctrl+Shift+B",
+            ToolTip = "Frame: Standard | Frameless. Frameless hides the border and header until you hover or select the card; the popup keeps the full frame"
+        });
 
         if (SupportsMinimal)
         {
