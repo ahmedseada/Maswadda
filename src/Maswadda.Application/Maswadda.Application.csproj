@@ -7,6 +7,10 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.10" />
+    <!-- D2: element cores (DataViewer YAML, TextDiff, QrCode) -->
+    <PackageReference Include="DiffPlex" Version="1.9.0" />
+    <PackageReference Include="QRCoder" Version="1.10.0" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
   <ItemGroup>
