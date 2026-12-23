@@ -1,3 +1,4 @@
+using Maswadda.Ai.Idrak.Arena;
 using Maswadda.Ai.Idrak.Extras;
 using Maswadda.Ai.Idrak.Search;
 using Maswadda.Ai.Idrak.Voice;
@@ -96,6 +97,9 @@ public static class DependencyInjection
 
         // Narrated tour and flashcard quiz: embedding encoder and model readiness (agent M2)
         services.AddMaswaddaVoiceStudyIdrak();
+
+        // Local model arena (L4.10): specific-model runner and Idrak's evaluation metrics (see Arena/)
+        services.AddMaswaddaIdrakArena();
 
         return services;
     }

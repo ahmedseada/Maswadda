@@ -162,6 +162,14 @@ public sealed record AppSettings
     /// <summary>CPU threads AI may use: 0 means automatic (all logical cores but one, so the app stays responsive).</summary>
     public int AiMaxCpuThreads { get; init; }
 
+    /// <summary>
+    /// The model the user chose per model slot, as "Slot=path;Slot=path" (slots are <see cref="Ai.AiModelSlot"/> names: Chat,
+    /// Coder, Speech, LineOcr, ...; paths are model folders or .gguf files), set by the model arena's "Use this model". The
+    /// tier policy's Resolve(slot) uses a bound model while it is installed, within the tier and fits; a slot that is not
+    /// listed keeps the automatic choice. Read and write it with <see cref="ModelSlotBindings"/>.
+    /// </summary>
+    public string? AiSlotModels { get; init; }
+
     // AI & Idrak Level 2 Spatial Workflow Controls
     public bool EnableThinkingReasoningCards { get; init; } = true;
     /// <summary>Offer background text extraction for dropped media (opt-in; results are reviewed before they reach a card).</summary>

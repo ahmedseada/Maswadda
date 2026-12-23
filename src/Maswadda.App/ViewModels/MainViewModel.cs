@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using Maswadda.App.Elements;
+using Maswadda.App.Services;
 using Maswadda.App.ViewModels.Ai;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
@@ -145,6 +146,7 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
     private readonly ILogger<MainViewModel> _logger;
     private readonly IHardwareTelemetryPort? _telemetry;
     private readonly IBoardRasterExportPort? _boardRasterizer;
+    private readonly ModelArenaLauncher? _arenaLauncher;
     private readonly IDisposable _recordingSub;
     private readonly IDisposable _itemUpdatedSub;
 
@@ -187,7 +189,8 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         PadOptionsViewModel? padOptions = null,
         IClipboardPort? clipboard = null,
         Voice.VoiceExperiencesViewModel? voice = null,
-        AiPersonaViewModel? persona = null)
+        AiPersonaViewModel? persona = null,
+        ModelArenaLauncher? arenaLauncher = null)
     {
         Voice = voice;
         if (Voice is not null)
@@ -218,6 +221,7 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         _uiState = uiState;
         Tasks = tasks;
         PadOptions = padOptions;
+        _arenaLauncher = arenaLauncher;
 
         InitializePadCommands();
         InitializeTabCommands(clipboard);
@@ -560,6 +564,14 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         }
 
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Open Settings & AI Preferences", "Configure app and Idrak device", "Ctrl+,", () => Settings.OpenSettingsCommand.Execute(null)));
+        if (_arenaLauncher is { } arena)
+        {
+            foreach (ArenaEntryPoint action in (IEnumerable<ArenaEntryPoint>)[ModelArenaActions.QuickOpen, .. ModelArenaActions.QuickOpenPerTask])
+            {
+                entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "AI", action.Label, action.Tooltip, null, () => arena.Open(action.Task)));
+            }
+        }
+
         foreach (Func<IEnumerable<QuickOpenEntry>> provider in CommandEntryProviders)
         {
             entries.AddRange(provider());

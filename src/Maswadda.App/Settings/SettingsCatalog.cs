@@ -24,6 +24,7 @@ public static class SettingsCatalog
     public const string EcoStatusInfo = "EcoStatus";
     public const string AiStatusInfo = "AiStatus";
     public const string CheckVoiceReadinessAction = "CheckVoiceReadiness";
+    public const string CompareModelsAction = "CompareModels";
 
     /// <summary>Section of Diagnostics that lists the AI Doctor's checks.</summary>
     public const string DoctorSection = "AI Doctor";
@@ -322,6 +323,12 @@ public static class SettingsCatalog
             new NumberRange(-1, 240, WholeNumber: true, Unit: "min"),
             s => s.HeavyModelIdleMinutes, (s, v) => s with { HeavyModelIdleMinutes = (int)v })
         { Section = "Models", EnabledWhen = AiOn, Keywords = ["idle", "unload", "memory", "timeout"] });
+        list.Add(new ActionSettingDescriptor(
+            CompareModelsAction, SettingCategory.AiModels,
+            "Compare models",
+            Services.ModelArenaActions.SettingsCompare.Tooltip,
+            Services.ModelArenaActions.SettingsCompare.Label)
+        { Section = "Models", EnabledWhen = AiOn, Keywords = ["arena", "compare", "benchmark", "leaderboard", "model", "vote", "wer", "cer"] });
         list.Add(new ActionSettingDescriptor(
             UnloadIdleModelsAction, SettingCategory.AiModels,
             "Loaded models",

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Windows.Input;
+using Maswadda.App.Services;
 using Maswadda.App.Settings;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
@@ -53,7 +54,8 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         IComputeDeviceCatalogPort? deviceCatalog = null,
         IModelLeaseManagerPort? leaseManager = null,
         IDialogService? dialog = null,
-        IVoiceInputService? voiceInput = null)
+        IVoiceInputService? voiceInput = null,
+        ModelArenaLauncher? arenaLauncher = null)
     {
         _settingsService = settingsService;
         _aiCapabilities = aiCapabilities;
@@ -93,6 +95,11 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         ClearDefaultImageCommand = new AsyncRelayCommand(
             () => UpdateAsync(s => s with { DefaultCanvasBackground = (CanvasLayer.CanvasBackgroundSpec.Parse(s.DefaultCanvasBackground) with { ImageKey = null }).Serialize() }),
             onError: ex => _notifications.ReportCrash("Remove Default Image", ex));
+        // Settings › AI & Models › "Compare models…": the local model arena (L4.10).
+        OpenModelArenaCommand = new RelayCommand(
+            () => arenaLauncher?.Open(),
+            () => arenaLauncher is not null,
+            ex => _notifications.ReportCrash("Open Model Arena", ex));
         OpenCategoryCommand = new RelayCommand<object>(p =>
         {
             Open();
@@ -120,6 +127,9 @@ public sealed class SettingsViewModel : DrawerViewModelBase
     public ICommand UnloadIdleModelsCommand { get; }
     public ICommand SelectCategoryCommand { get; }
     public ICommand ClearSearchCommand { get; }
+
+    /// <summary>Opens the model arena (Settings › AI &amp; Models › "Compare models…").</summary>
+    public ICommand OpenModelArenaCommand { get; }
 
     /// <summary>Settings › AI &amp; Models › Voice "Check again": re-reads whether voice input can run.</summary>
     public ICommand CheckVoiceReadinessCommand { get; }
@@ -440,6 +450,7 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         SettingsCatalog.RunAiDoctorAction => (RunAiDoctorCommand, () => _aiDoctor is null ? "AI Doctor is not available in this build." : _doctorSummary),
         SettingsCatalog.ReleaseAiMemoryAction => (ReleaseAiMemoryCommand, null),
         SettingsCatalog.CheckVoiceReadinessAction => (CheckVoiceReadinessCommand, () => VoiceReadinessSummary),
+        SettingsCatalog.CompareModelsAction => (OpenModelArenaCommand, null),
         SettingsCatalog.ClearDefaultImageAction => (ClearDefaultImageCommand, () => CanvasLayer.CanvasBackgroundSpec.Parse(_working.DefaultCanvasBackground).HasImage ? "New pads start with an image." : "None: new pads start with a pattern only."),
         _ => throw new NotSupportedException($"Unknown settings action '{actionId}'.")
     };

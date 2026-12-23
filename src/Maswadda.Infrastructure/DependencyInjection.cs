@@ -127,6 +127,9 @@ public static class DependencyInjection
         // Narrated tour and flashcard quiz: deck store, services and model-free fallbacks (agent M2)
         services.AddMaswaddaVoiceStudyFallbacks();
 
+        // Local model arena (L4.10): run store and services (Maswadda.Ai.Idrak replaces the runner and metrics fallbacks)
+        services.AddMaswaddaModelArena();
+
         return services;
     }
 

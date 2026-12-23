@@ -320,17 +320,7 @@ public sealed partial class IdrakTextAssistant :
     {
         if (!keepCache)
         {
-            TextGenerator transient = model.CreateGenerator(IdrakModelHost.CacheFormat, ctx);
-            transient.KeepCache = false;
-            try
-            {
-                var (text, _, stats) = await transient.GenerateAsync(prompt, options, ct).ConfigureAwait(false);
-                return (text, stats);
-            }
-            finally
-            {
-                transient.ReleaseCache();
-            }
+            return await IdrakFim.GenerateOnceAsync(model, ctx, prompt, options, ct).ConfigureAwait(false);
         }
 
         // One kept generator per loaded coder: consecutive completions in the same card reuse the prompt's common prefix.

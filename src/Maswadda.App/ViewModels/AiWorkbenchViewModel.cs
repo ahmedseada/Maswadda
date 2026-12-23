@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Input;
+using Maswadda.App.Services;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services.Voice;
 using Maswadda.Domain.Enums;
@@ -74,7 +75,9 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
         IModelLeaseManagerPort? leaseManager = null,
         ISpatialConversationPort? spatialConversation = null,
         IVoiceInputService? voiceInput = null,
-        Maswadda.App.Mcp.McpWorkbenchViewModel? mcp = null)
+        Maswadda.App.Mcp.McpWorkbenchViewModel? mcp = null,
+        ISpatialAudioWorkflowPort? spatialAudio = null,
+        ModelArenaLauncher? arenaLauncher = null)
     {
         _settingsService = settingsService;
         _aiCapabilities = aiCapabilities;
@@ -121,6 +124,16 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
         ToggleLiveDictationCommand = new AsyncRelayCommand(ToggleLiveDictationAsync, onError: ReportFault);
         SpeakTextAsCardCommand = new AsyncRelayCommand(SpeakTextAsCardAsync, onError: ReportFault);
 
+        // WAVE2-MERGE: (N model-arena) AI workbench "Arena" entry point (ModelArenaActions.Workbench).
+        OpenModelArenaCommand = new RelayCommand(
+            () =>
+            {
+                IsOpen = false;
+                arenaLauncher?.Open();
+            },
+            () => arenaLauncher is not null,
+            ReportFault);
+
         _settingsService.SettingsChanged += OnSettingsChanged;
     }
 
@@ -146,6 +159,9 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
     public ICommand GenerateMindMapCommand { get; }
     public ICommand ToggleLiveDictationCommand { get; }
     public ICommand SpeakTextAsCardCommand { get; }
+    public ICommand OpenModelArenaCommand { get; }
+    public string ModelArenaLabel => ModelArenaActions.Workbench.Label;
+    public string ModelArenaTooltip => ModelArenaActions.Workbench.Tooltip;
 
     public string MindMapPromptInput
     {

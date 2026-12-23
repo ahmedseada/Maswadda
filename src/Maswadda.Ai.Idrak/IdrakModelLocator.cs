@@ -263,8 +263,18 @@ public sealed class IdrakModelLocator : IDisposable
             ? []
             : [.. withinTier.Where(m => ModelTierPolicy.MachineFit(m, machine, deviceFor?.Invoke(m)) == MachineFitVerdict.DoesNotFit)];
         List<DiscoveredIdrakModel> fitting = [.. withinTier.Except(noFit)];
-        DiscoveredIdrakModel? chosen = ModelTierPolicy.Pick(fitting, effectiveTier, machine, deviceFor);
+
+        // The model the user bound to this slot (the model arena's "Use this model") wins while it is installed, within
+        // the tier and fits this machine; otherwise the tier policy picks as usual.
+        DiscoveredIdrakModel? chosen = BoundModel(slot, fitting) ?? ModelTierPolicy.Pick(fitting, effectiveTier, machine, deviceFor);
         return new SlotResolution(slot, chosen, candidates, tooBig, noFit);
+    }
+
+    /// <summary>The model bound to <paramref name="slot"/> in <see cref="AppSettings.AiSlotModels"/> among <paramref name="eligible"/>, or null.</summary>
+    private DiscoveredIdrakModel? BoundModel(AiModelSlot slot, IReadOnlyList<DiscoveredIdrakModel> eligible)
+    {
+        string? bound = ModelSlotBindings.TryGetPath(_settingsService.Current, slot.ToString());
+        return bound is null ? null : eligible.FirstOrDefault(m => ModelSlotBindings.SamePath(m.Path, bound));
     }
 
     /// <summary>The chat model at the current tier (never a VLM, never a coder base model).</summary>

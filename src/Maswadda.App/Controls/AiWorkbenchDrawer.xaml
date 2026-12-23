@@ -40,6 +40,35 @@
         <controls:DrawerFrame.BodyContent>
             <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14">
                 <StackPanel>
+                    <!-- MODEL ARENA (L4.10). WAVE2-MERGE: (N model-arena) ModelArenaActions.Workbench as F's action descriptor -->
+                    <Border Background="{DynamicResource SurfaceSubtleBrush}"
+                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="12,10"
+                            Margin="0,0,0,14">
+                        <DockPanel LastChildFill="True">
+                            <Button DockPanel.Dock="Right"
+                                    Content="Open Arena"
+                                    Command="{Binding OpenModelArenaCommand}"
+                                    Style="{StaticResource PrimaryAccentButtonStyle}"
+                                    ToolTip="{Binding ModelArenaTooltip}"
+                                    VerticalAlignment="Center"
+                                    Padding="10,5"
+                                    Margin="8,0,0,0"/>
+                            <StackPanel>
+                                <TextBlock Text="{Binding ModelArenaLabel}"
+                                           Foreground="{DynamicResource AccentBrush}"
+                                           FontSize="12"
+                                           FontWeight="Bold"/>
+                                <TextBlock Text="Compare local models on your own cards: side by side, blind vote, scores, leaderboard."
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           FontSize="11.5"
+                                           TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
                     <!-- 0. SPATIAL MIND-MAP, LIVE DICTATION & NEURAL TTS (LEVEL 2) -->
                     <TextBlock Text="SPATIAL MIND-MAP &amp; VOICE WORKFLOWS (LEVEL 2)"
                                Foreground="{DynamicResource AccentBrush}"

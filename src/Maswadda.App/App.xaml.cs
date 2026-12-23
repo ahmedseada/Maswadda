@@ -205,6 +205,14 @@ public partial class App : System.Windows.Application
 
         services.AddSingleton<MainViewModel>();
         services.AddTransient<MainWindow>();
+
+        // Local model arena (L4.10): its window opens from the AI workbench, Settings and Quick Open.
+        services.AddSingleton<ModelArenaLauncher>();
+        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<ModelArenaViewModel>(sp, (Action)(() =>
+        {
+            sp.GetRequiredService<SettingsViewModel>().Open();
+            Current?.MainWindow?.Activate();
+        })));
     }
 
     private void HookGlobalExceptionHandlers()
