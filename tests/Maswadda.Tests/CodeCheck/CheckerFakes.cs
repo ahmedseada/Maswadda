@@ -1,5 +1,7 @@
 using Maswadda.Application.CodeCheck;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Validation;
+using Maswadda.Application.Workspaces;
 
 namespace Maswadda.Tests.CodeCheck;
 
@@ -31,6 +33,24 @@ public sealed class FakeCodeModel(string reply, bool canRun = true, bool analyze
             ? AiResult<CodeModelReply>.Ok(new CodeModelReply(reply, "Qwen2.5-Coder-0.5B", request.Tier, 12))
             : AiResult<CodeModelReply>.Fail("can't run"));
     }
+}
+
+/// <summary>Validation runner double (agent L's contract) that records requests and reports a passing build.</summary>
+public sealed class FakeValidationRunner : IValidationRunner
+{
+    public List<ValidationRequest> Requests { get; } = [];
+
+    public Task<ValidationResult> RunAsync(ValidationRequest request, IProgress<ValidationProgress>? progress = null, CancellationToken ct = default)
+    {
+        Requests.Add(request);
+        progress?.Report(new ValidationProgress(null, "Build: dotnet build"));
+        return Task.FromResult(new ValidationResult { Status = ValidationStatus.Passed, BuildOnly = true, Target = request.Display });
+    }
+
+    public Task<ValidationResult> RunInWorkspaceAsync(IIsolatedWorkspace workspace, ValidationRunOptions? options = null, IProgress<ValidationProgress>? progress = null, CancellationToken ct = default) =>
+        throw new NotSupportedException();
+
+    public ValidationPlan Preview(string folder, ValidationOverride? userOverride = null) => throw new NotSupportedException();
 }
 
 /// <summary>Executor that records calls and returns one step per planned file.</summary>

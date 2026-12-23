@@ -1,3 +1,5 @@
+using Maswadda.Application.Validation;
+
 namespace Maswadda.Application.CodeCheck;
 
 /// <summary>Families of executors that plug into the Checker later (each needs the user's permission to be built).</summary>
@@ -42,7 +44,15 @@ public enum CodeTaskStepKind
     /// <summary>Build/test or another command, run visibly (terminal) with the user's approval.</summary>
     RunCommand = 4,
 
-    Other = 5
+    Other = 5,
+
+    /// <summary>
+    /// Build and run the tests in an isolated workspace through agent L's <see cref="IValidationRunner"/>: a staging
+    /// workspace via <see cref="IValidationRunner.RunInWorkspaceAsync"/>, or the target repo with the staged changes as
+    /// overlays via <see cref="IValidationRunner.RunAsync"/> and <see cref="CodeTaskValidation.ForPacket"/>. The result goes
+    /// in <see cref="CodeTaskStepResult.Validation"/>.
+    /// </summary>
+    Validate = 6
 }
 
 /// <summary>One step of a plan. <see cref="TargetFiles"/> are relative to the target repo folder.</summary>
@@ -76,15 +86,18 @@ public sealed record CodeFileChange(string RelativePath, CodeFileChangeKind Kind
 }
 
 /// <summary>
-/// Result of one executed step: proposed changes (with diffs), a summary and a log. A result is a proposal until the user
-/// approves it; executors stage changes (e.g. in a staging copy) and never write into the repo before <see cref="ICodeTaskExecutor.ApplyAsync"/>.
+/// Result of one executed step: proposed changes (with diffs), a summary and a log, plus the build/test result of a
+/// <see cref="CodeTaskStepKind.Validate"/> step. A result is a proposal until the user approves it; executors stage changes
+/// (e.g. in a staging workspace from <c>IIsolatedWorkspaceFactory</c>) and never write into the repo before
+/// <see cref="ICodeTaskExecutor.ApplyAsync"/>.
 /// </summary>
 public sealed record CodeTaskStepResult(
     string StepId,
     bool Succeeded,
     string Summary,
     IReadOnlyList<CodeFileChange> Changes,
-    string? Log = null);
+    string? Log = null,
+    ValidationResult? Validation = null);
 
 /// <summary>Progress line for the visible progress indicator (rule 8: long work is always visible and cancellable).</summary>
 public sealed record CodeTaskProgress(string Message, double? Percent = null);
@@ -96,7 +109,11 @@ public sealed record CodeTaskStepContext(
     CodeTaskPlanStep Step,
     IReadOnlyList<CodeTaskStepResult> ApprovedResults,
     string? Feedback,
-    ICodeTaskExecutionHost? Host);
+    ICodeTaskExecutionHost? Host)
+{
+    /// <summary>All file changes approved so far (staged, not applied), in order; a validate step overlays them.</summary>
+    public IReadOnlyList<CodeFileChange> StagedChanges => ApprovedResults.SelectMany(r => r.Changes).ToList();
+}
 
 /// <summary>Everything an executor gets to apply the approved results.</summary>
 public sealed record CodeTaskApplyContext(

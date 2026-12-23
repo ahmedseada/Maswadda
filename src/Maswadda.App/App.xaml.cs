@@ -4,6 +4,7 @@ using Maswadda.Ai.Idrak;
 using Maswadda.App.Checker;
 using Maswadda.App.Services;
 using Maswadda.App.Terminal;
+using Maswadda.App.Validation;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
@@ -127,6 +128,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<IUiDeliveryBus, DispatcherUiDeliveryBus>();
         services.AddMaswaddaTerminal();
         services.AddMaswaddaChecker();
+        services.AddMaswaddaValidation();
 
         services.AddSingleton<NotificationCenterViewModel>();
         services.AddSingleton<INotificationCenter>(sp => sp.GetRequiredService<NotificationCenterViewModel>());

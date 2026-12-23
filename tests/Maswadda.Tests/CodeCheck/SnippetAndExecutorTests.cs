@@ -1,5 +1,6 @@
 using Maswadda.Ai.Idrak;
 using Maswadda.Application.CodeCheck;
+using Maswadda.Application.Validation;
 using Maswadda.Infrastructure.CodeCheck;
 using Xunit;
 
@@ -321,6 +322,52 @@ public sealed class SnippetAndExecutorTests
 
         Assert.Equal(["s1"], session.SkippedStepIds);
         Assert.Contains("apply:1", executor.Calls);
+    }
+
+    // ---------- Alignment with agent L's validation runner ----------
+
+    [Fact]
+    public void Validation_PacketTargetAndStagedChanges_MapToFolderAndOverlays()
+    {
+        CodeTaskPacket packet = new() { TargetRepoFolder = @"C:\repo", LinkedFolders = [@"C:\repo"] };
+        CodeFileChange[] changes =
+        [
+            new("src\\A.cs", CodeFileChangeKind.Modify, "old", "v1"),
+            new("src/B.cs", CodeFileChangeKind.Add, null, "new"),
+            new("src/A.cs", CodeFileChangeKind.Modify, "v1", "v2"),
+            new("src/Gone.cs", CodeFileChangeKind.Delete, "x", null)
+        ];
+
+        ValidationRequest request = CodeTaskValidation.ForPacket(packet, changes)!;
+
+        Assert.Equal(@"C:\repo", request.FolderPath);
+        Assert.False(request.IsSnippet);
+        Assert.Equal(2, request.Overlays.Count);
+        Assert.Equal("v2", request.Overlays.Single(o => o.RelativePath == "src/A.cs").Content);
+        Assert.Equal(["src/Gone.cs"], CodeTaskValidation.UnsupportedDeletions(changes));
+    }
+
+    [Fact]
+    public void Validation_WithoutTargetFolder_UsesTheSnippet_OrNothing()
+    {
+        CodeTaskPacket packet = new() { Snippets = [new CodeSnippet("print(1)", "python")] };
+
+        ValidationRequest request = CodeTaskValidation.ForPacket(packet)!;
+
+        Assert.True(request.IsSnippet);
+        Assert.Equal("python", request.SnippetLanguage);
+        Assert.Null(CodeTaskValidation.ForPacket(new CodeTaskPacket()));
+    }
+
+    [Fact]
+    public void StepContext_StagedChanges_CollectsApprovedChanges()
+    {
+        var change = new CodeFileChange("a.cs", CodeFileChangeKind.Modify, "a", "b");
+        var context = new CodeTaskStepContext(Request(), new CodeTaskPlan("p", [], []),
+            new CodeTaskPlanStep("v", "Validate", "Build and test", CodeTaskStepKind.Validate, []),
+            [new CodeTaskStepResult("s1", true, "ok", [change])], null, null);
+
+        Assert.Equal([change], context.StagedChanges);
     }
 
     [Fact]

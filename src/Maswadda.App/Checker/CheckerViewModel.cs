@@ -6,6 +6,7 @@ using System.Windows.Input;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.CodeCheck;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Validation;
 using Maswadda.Domain.Enums;
 using Microsoft.Extensions.Logging;
 
@@ -67,6 +68,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, IDisposable
     private readonly IClipboardPort _clipboard;
     private readonly INotificationCenter _notifications;
     private readonly ILogger<CheckerViewModel> _logger;
+    private readonly IValidationRunner? _validationRunner;
     private readonly List<INotifyCanExecute> _commands = [];
 
     private CancellationTokenSource? _cts;
@@ -94,6 +96,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, IDisposable
     private string _claudePrompt = string.Empty;
     private string _selectedSnippetLanguage = "auto";
     private SnippetProposal? _proposal;
+    private string _proposalBuildText = string.Empty;
     private string _statusText = "Paste an error, a task or code, choose the inputs, then pick a mode.";
 
     public CheckerViewModel(
@@ -104,7 +107,8 @@ public sealed class CheckerViewModel : DrawerViewModelBase, IDisposable
         SnippetWriter writer,
         IClipboardPort clipboard,
         INotificationCenter notifications,
-        ILogger<CheckerViewModel> logger)
+        ILogger<CheckerViewModel> logger,
+        IValidationRunner? validationRunner = null)
         : base(ex => notifications.ReportCrash("Checker", ex))
     {
         _board = board ?? throw new ArgumentNullException(nameof(board));
@@ -115,6 +119,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, IDisposable
         _clipboard = clipboard ?? throw new ArgumentNullException(nameof(clipboard));
         _notifications = notifications ?? throw new ArgumentNullException(nameof(notifications));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _validationRunner = validationRunner;
 
         TierOptions =
         [
@@ -136,6 +141,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, IDisposable
         ApplyProposalCommand = Track(new AsyncRelayCommand(ApplyProposalAsync, () => !IsBusy && HasProposal && _board.HasActiveBoard, ReportFault));
         CopyProposalCommand = Track(new RelayCommand(CopyProposal, () => HasProposal, ReportFault));
         DiscardProposalCommand = Track(new RelayCommand(DiscardProposal, () => HasProposal, ReportFault));
+        BuildProposalInSandboxCommand = Track(new AsyncRelayCommand((_, ct) => BuildProposalInSandboxAsync(ct), _ => !IsBusy && HasProposal && CanBuildInSandbox, ReportFault));
         RemoveFolderCommand = Track(new RelayCommand<LinkedFolderItem>(RemoveFolder, f => f?.IsRemovable == true, ReportFault));
         RefreshReadinessCommand = Track(new AsyncRelayCommand(RefreshReadinessAsync, () => !IsBusy, ReportFault));
         OpenForSelectionCommand = new AsyncRelayCommand(OpenForSelectionAsync, onError: ReportFault);
@@ -165,6 +171,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, IDisposable
     public ICommand ApplyProposalCommand { get; }
     public ICommand CopyProposalCommand { get; }
     public ICommand DiscardProposalCommand { get; }
+    public ICommand BuildProposalInSandboxCommand { get; }
     public ICommand RemoveFolderCommand { get; }
     public ICommand RefreshReadinessCommand { get; }
 
@@ -434,6 +441,23 @@ public sealed class CheckerViewModel : DrawerViewModelBase, IDisposable
 
     public bool ProposalSyntaxValid => _proposal?.Syntax.IsValid == true;
 
+    /// <summary>True when agent L's sandboxed validation runner is available (the button is hidden otherwise).</summary>
+    public bool CanBuildInSandbox => _validationRunner is not null;
+
+    public string ProposalBuildText
+    {
+        get => _proposalBuildText;
+        private set
+        {
+            if (SetProperty(ref _proposalBuildText, value))
+            {
+                OnPropertyChanged(nameof(HasProposalBuild));
+            }
+        }
+    }
+
+    public bool HasProposalBuild => ProposalBuildText.Length > 0;
+
     public string ProposalModelNote => _proposal is null ? string.Empty : $"Proposed by {_proposal.ModelName} ({AiModelReadiness.TierLabel(_proposal.Tier)}). Review it: tiny models make mistakes.";
 
     // ---------- Public helpers ----------
@@ -685,6 +709,32 @@ public sealed class CheckerViewModel : DrawerViewModelBase, IDisposable
         StatusText = "Applied as a new Code card (the original is unchanged).";
     }
 
+    private async Task BuildProposalInSandboxAsync(CancellationToken commandToken)
+    {
+        if (_proposal is null || _validationRunner is null)
+        {
+            return;
+        }
+
+        SnippetProposal proposal = _proposal;
+        await RunBusyAsync($"Building the {proposal.Language} snippet in an isolated sandbox…", async ct =>
+        {
+            var progress = new Progress<ValidationProgress>(p =>
+            {
+                string? text = p.Stage ?? p.Line;
+                if (!string.IsNullOrWhiteSpace(text))
+                {
+                    BusyText = text.Length > 140 ? text[..140] + "…" : text;
+                }
+            });
+
+            ValidationResult result = await _validationRunner.RunAsync(CodeTaskValidation.ForSnippet(proposal), progress, ct);
+            string first = result.Failures.FirstOrDefault() is { } failure ? $" · first: {failure.Message}" : string.Empty;
+            ProposalBuildText = ValidationReportFormatter.Headline(result) + first;
+            StatusText = $"Sandbox build finished: {ValidationReportFormatter.Headline(result)}";
+        }, commandToken);
+    }
+
     private void CopyProposal()
     {
         if (_proposal is null)
@@ -886,6 +936,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, IDisposable
     private void SetProposal(SnippetProposal? proposal)
     {
         _proposal = proposal;
+        ProposalBuildText = string.Empty;
         ProposalDiff.Clear();
         if (proposal is not null)
         {

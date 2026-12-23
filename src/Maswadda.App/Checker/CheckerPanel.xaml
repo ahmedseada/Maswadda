@@ -396,7 +396,14 @@
                                             ToolTip="Create a new Code card with this snippet, linked to the source card. The original card is not changed."/>
                                     <Button Content="Copy" Command="{Binding CopyProposalCommand}" Style="{StaticResource CheckerSecondaryButton}" ToolTip="Copy the snippet"/>
                                     <Button Content="Discard" Command="{Binding DiscardProposalCommand}" Style="{StaticResource CheckerSecondaryButton}" ToolTip="Throw this proposal away"/>
+                                    <Button Content="Build in sandbox"
+                                            Command="{Binding BuildProposalInSandboxCommand}"
+                                            Visibility="{Binding CanBuildInSandbox, Converter={StaticResource BoolToVisibility}}"
+                                            Style="{StaticResource CheckerSecondaryButton}"
+                                            ToolTip="Compile (and test, if it has tests) this snippet in an isolated scaffold with the sandboxed validation runner. Nothing touches your files; Cancel stops it."/>
                                 </WrapPanel>
+                                <TextBlock Text="{Binding ProposalBuildText}" Style="{StaticResource CheckerHint}" Foreground="{DynamicResource TextPrimaryBrush}"
+                                           Margin="0,6,0,0" Visibility="{Binding HasProposalBuild, Converter={StaticResource BoolToVisibility}}"/>
                             </StackPanel>
                         </StackPanel>
                     </Border>

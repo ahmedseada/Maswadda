@@ -224,6 +224,7 @@ public sealed class IdrakCodeCheckModel : ICodeCheckModelPort
     public const long RuntimeOverheadBytes = 384L * 1024 * 1024;
 
     /// <summary>Weights plus runtime, KV cache and tokenizer overhead (measured ≈ 2× the bf16 file for Qwen3-0.6B).</summary>
+    /// <remarks>WAVE2-MERGE: agent G's ModelFitRules/IModelFitAdvisorPort and E1's can-run report estimate the same thing; keep one (with this measured factor).</remarks>
     public static long EstimateNeededBytes(long weightBytes) => (weightBytes * 2) + RuntimeOverheadBytes;
 
     private static string MissingMessage(AiModelTier tier) => tier switch

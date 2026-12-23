@@ -6,6 +6,7 @@
         xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
         xmlns:terminal="clr-namespace:Maswadda.App.Terminal"
         xmlns:checker="clr-namespace:Maswadda.App.Checker"
+        xmlns:validation="clr-namespace:Maswadda.App.Validation"
         Title="Maswadda • مسودة"
         Icon="pack://application:,,,/Assets/maswadda.ico"
         WindowStyle="None"
@@ -1294,6 +1295,10 @@
                     <checker:CheckerPanel x:Name="CheckerPanel"
                                           HorizontalAlignment="Right"
                                           Panel.ZIndex="15"/>
+
+                    <!-- Sandboxed build/test validation (DataContext set by MainWindow: ValidationPanelViewModel) -->
+                    <validation:ValidationDrawer x:Name="ValidationDrawer"
+                                                 HorizontalAlignment="Right"/>
 
                     <controls:SettingsDrawer DataContext="{Binding Settings}"/>
 

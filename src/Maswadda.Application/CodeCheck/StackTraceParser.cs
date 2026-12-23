@@ -6,6 +6,10 @@ namespace Maswadda.Application.CodeCheck;
 /// Model-free parser for error messages and stack traces in .NET, Python, JavaScript/TypeScript (Node, browsers, tsc),
 /// Java/Kotlin and Rust formats, plus MSBuild/Roslyn compiler errors. Frames are returned innermost (failing) first.
 /// </summary>
+/// <remarks>
+/// WAVE2-MERGE: agent L's Validation/OutputDiagnosticsParser reads build errors from tool output for validation runs;
+/// the MSBuild/tsc/rustc patterns overlap. Consider one shared error-location parser.
+/// </remarks>
 public static partial class StackTraceParser
 {
     private sealed class Builder

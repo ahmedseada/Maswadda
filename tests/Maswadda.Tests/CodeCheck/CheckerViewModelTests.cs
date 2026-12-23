@@ -74,6 +74,7 @@ public sealed class CheckerViewModelTests : IDisposable
         board.SelectItem(board.Items.Single(i => i.Id == codeCard.Id), additive: false);
 
         var reader = new LinkedFolderFileReader();
+        var runner = new FakeValidationRunner();
         // The coder can write; analysis has no model here, so Diagnose uses the rule-based fallback.
         var model = new FakeCodeModel(analyzeCanRun: false, reply: "```csharp\npublic Receipt Submit(Order order)\n{\n    Customer? customer = _customers.Find(order.CustomerId);\n    string name = customer?.Name.Trim() ?? \"unknown\";\n    return new Receipt(order.Id, name, order.Total);\n}\n```");
         using var vm = new CheckerViewModel(
@@ -84,7 +85,8 @@ public sealed class CheckerViewModelTests : IDisposable
             new SnippetWriter(model, new SnippetSyntaxChecker(new BasicCodeSyntaxVerifier())),
             _clipboard,
             notifications,
-            NullLogger<CheckerViewModel>.Instance);
+            NullLogger<CheckerViewModel>.Instance,
+            runner);
 
         vm.Open();
         await ((AsyncRelayCommand)vm.RefreshReadinessCommand).ExecuteAsync(null);
@@ -130,6 +132,13 @@ public sealed class CheckerViewModelTests : IDisposable
         Assert.Equal(beforeSnippet, board.Items.Count);
         Assert.Contains(vm.ProposalDiff, d => d.Kind == DiffLineKind.Added && d.Text.Contains("?? \"unknown\"", StringComparison.Ordinal));
         Assert.Equal(codeCard.TextContent, board.Items.Single(i => i.Id == codeCard.Id).TextContent);
+
+        // Sandbox build of the proposal goes through agent L's validation runner.
+        Assert.True(vm.CanBuildInSandbox);
+        await ((AsyncRelayCommand)vm.BuildProposalInSandboxCommand).ExecuteAsync(null);
+        Assert.True(Assert.Single(runner.Requests).IsSnippet);
+        Assert.Equal("csharp", runner.Requests[0].SnippetLanguage);
+        Assert.StartsWith("✔ Builds", vm.ProposalBuildText);
 
         await ((AsyncRelayCommand)vm.ApplyProposalCommand).ExecuteAsync(null);
         CanvasItemViewModel fixCard = board.Items.Last();
