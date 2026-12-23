@@ -3,9 +3,13 @@ namespace Maswadda.Infrastructure.Configuration;
 /// <summary>Filesystem and SQLite storage configuration for Maswadda.</summary>
 public sealed class MaswaddaStorageOptions
 {
-    public string DataDirectory { get; set; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "Maswadda");
+    /// <summary>Data folder; the MASWADDA_DATA_DIR environment variable overrides it (used for isolated test launches).</summary>
+    public string DataDirectory { get; set; } =
+        Environment.GetEnvironmentVariable("MASWADDA_DATA_DIR") is { Length: > 0 } overrideDirectory
+            ? overrideDirectory
+            : Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Maswadda");
 
     public string DatabasePath => Path.Combine(DataDirectory, DatabaseFileName);
     public string VaultDirectory => Path.Combine(DataDirectory, VaultFolderName);
