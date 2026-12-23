@@ -125,7 +125,24 @@ public static class AiReadinessEvaluator
                 : $" Memory is tight: it needs about {AiGuidance.FormatBytes(ModelTierPolicy.EstimateRuntimeBytes(chosen))} and {AiGuidance.FormatBytes(machine.AvailableRamBytes)} is free.";
         string gpuNote = settings.ModelTier == AiModelTier.Large && !device.IsGpu ? " Large models run slowly without a GPU." : string.Empty;
         return new(feature.Id, feature.DisplayName, AiReadinessState.Ready,
-            $"{feature.DisplayName} is ready: {chosen.Name}{sizeText} on {where}.{tight}{gpuNote}", chosen.Name);
+            $"{feature.DisplayName} is ready: {chosen.Name}{sizeText} on {where}.{tight}{gpuNote}{LoadTimeNote(chosen, device.IsGpu)}", chosen.Name);
+    }
+
+    /// <summary>
+    /// The load-time note for a Large-tier GGUF model (bigger than the Standard tier allows): loading it takes minutes,
+    /// on a GPU because Idrak re-packs its weights to 4-bit on every load. Empty for every other model.
+    /// </summary>
+    public static string LoadTimeNote(DiscoveredIdrakModel model, bool onGpu)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        if (!model.IsGguf || ModelTierPolicy.IsWithinTier(model, AiModelTier.Standard))
+        {
+            return string.Empty;
+        }
+
+        return onGpu
+            ? " First load takes about 1–2 minutes (its weights are re-packed to 4-bit for the GPU); it then stays loaded while in use."
+            : " First load takes a minute or more; it then stays loaded while in use.";
     }
 
     private static AiFeatureReadiness NotEnoughMemory(

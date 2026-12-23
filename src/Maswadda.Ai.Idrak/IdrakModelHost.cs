@@ -31,6 +31,22 @@ public sealed class ModelLease<T> : IDisposable where T : class
     public void Dispose() => Interlocked.Exchange(ref _release, null)?.Invoke();
 }
 
+/// <summary>How a decoder's weights are stored once loaded (see <see cref="IdrakModelHost.ChooseTextWeights"/>).</summary>
+public enum TextWeights
+{
+    /// <summary>A GGUF's own packed blocks kept as they are (CPU).</summary>
+    GgufPacked = 0,
+
+    /// <summary>A GGUF re-packed to 4-bit weights so its layers fit the GPU (slower first load, fast generation).</summary>
+    GgufInt4 = 1,
+
+    /// <summary>Safetensors as bfloat16 (GPU).</summary>
+    BFloat16 = 2,
+
+    /// <summary>Safetensors as int8 (CPU).</summary>
+    Int8 = 3
+}
+
 /// <summary>
 /// The one loader and cache of every Idrak model Maswadda uses (L1.13, L1.15). Decoders load with int8 weights on the CPU
 /// (bfloat16 on an opt-in GPU) and positions capped to the tier's context (2048 at Tiny), Whisper with an int8 KV cache.
@@ -104,11 +120,31 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
     public static KeyValueFormat CacheFormat => KeyValueFormat.Int8;
 
     /// <summary>The options a decoder is loaded with on <paramref name="device"/> at <paramref name="contextLength"/>.</summary>
-    public static PretrainedOptions TextOptions(Device device, int contextLength, bool gguf) => gguf
-        ? new PretrainedOptions { Device = device, KeepPacked = true, MaxPositions = contextLength, WeightPlacement = "auto" }
-        : device.IsGpu
-            ? new PretrainedOptions { Device = device, BFloat16 = true, MaxPositions = contextLength, WeightPlacement = "auto" }
-            : new PretrainedOptions { Device = device, Int8 = true, MaxPositions = contextLength };
+    public static PretrainedOptions TextOptions(Device device, int contextLength, bool gguf)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        return ChooseTextWeights(gguf, device.IsGpu) switch
+        {
+            TextWeights.GgufInt4 => new PretrainedOptions { Device = device, KeepPacked = true, Int4 = true, MaxPositions = contextLength, WeightPlacement = "auto" },
+            TextWeights.GgufPacked => new PretrainedOptions { Device = device, KeepPacked = true, MaxPositions = contextLength, WeightPlacement = "auto" },
+            TextWeights.BFloat16 => new PretrainedOptions { Device = device, BFloat16 = true, MaxPositions = contextLength, WeightPlacement = "auto" },
+            _ => new PretrainedOptions { Device = device, Int8 = true, MaxPositions = contextLength }
+        };
+    }
+
+    /// <summary>
+    /// How a decoder's weights are stored when loaded. A GGUF on a GPU loads as int4, what Idrak's CLI picks in auto mode:
+    /// the weight placement sizes each layer by its load format, and without a format it sizes them as float32, so a 7B
+    /// model put 0 of 28 layers on an 8 GB GPU and generated at about 0.1 token/s. On the CPU the GGUF's own packed blocks
+    /// are kept (no re-quantization); safetensors load as bfloat16 on a GPU and int8 on the CPU.
+    /// </summary>
+    public static TextWeights ChooseTextWeights(bool gguf, bool onGpu) => (gguf, onGpu) switch
+    {
+        (true, true) => TextWeights.GgufInt4,
+        (true, false) => TextWeights.GgufPacked,
+        (false, true) => TextWeights.BFloat16,
+        _ => TextWeights.Int8
+    };
 
     /// <summary>Leases the decoder at <paramref name="modelPath"/> for one call, on <paramref name="slot"/>'s device.</summary>
     public Task<ModelLease<PretrainedModel>> LeaseTextAsync(string modelPath, IProgress<double>? progress = null, CancellationToken ct = default, AiModelSlot slot = AiModelSlot.Chat) =>
@@ -282,7 +318,14 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
             Progress = progress is null ? null : new Progress<PretrainedLoadProgress>(p => progress.Report(p.Fraction))
         };
 
-        return PretrainedModel.Load(path, options);
+        PretrainedModel model = PretrainedModel.Load(path, options);
+        _logger.LogInformation(
+            "Loaded {Model} on {Device} as {Weights}: {Placement}",
+            System.IO.Path.GetFileName(path.TrimEnd('\\', '/')),
+            device,
+            ChooseTextWeights(gguf, device.IsGpu),
+            model.Placement?.ToString() ?? "all layers on the CPU");
+        return model;
     }
 
     private static ISpeechRecognizer LoadSpeech(string path, Device device)
