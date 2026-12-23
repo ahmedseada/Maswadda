@@ -27,7 +27,6 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
     private readonly IFillInTheMiddlePort? _fimPort;
     private readonly IBulletSuggestionPort? _bulletPort;
     private readonly IScratchpadToCodePipeline? _scratchpadPipeline;
-    private readonly IMcpToolHubPort? _mcpHub;
     private readonly IIdrakModelCatalogPort? _modelCatalog;
     private readonly IModelLeaseManagerPort? _leaseManager;
     private readonly ISpatialConversationPort? _spatialConversation;
@@ -55,11 +54,6 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
     private string _fimLanguageHint = "csharp";
     private string _fimOutput = string.Empty;
 
-    private string _mcpSearchQuery = string.Empty;
-    private string _mcpOutput = string.Empty;
-    private string? _selectedMcpTool;
-    private string _mcpToolArgumentsJson = "{}";
-
     private string _modelRepoInput = "Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF";
     private int _disposed;
 
@@ -76,11 +70,11 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
         IFillInTheMiddlePort? fimPort = null,
         IBulletSuggestionPort? bulletPort = null,
         IScratchpadToCodePipeline? scratchpadPipeline = null,
-        IMcpToolHubPort? mcpHub = null,
         IIdrakModelCatalogPort? modelCatalog = null,
         IModelLeaseManagerPort? leaseManager = null,
         ISpatialConversationPort? spatialConversation = null,
-        IVoiceInputService? voiceInput = null)
+        IVoiceInputService? voiceInput = null,
+        Maswadda.App.Mcp.McpWorkbenchViewModel? mcp = null)
     {
         _settingsService = settingsService;
         _aiCapabilities = aiCapabilities;
@@ -94,7 +88,7 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
         _fimPort = fimPort;
         _bulletPort = bulletPort;
         _scratchpadPipeline = scratchpadPipeline;
-        _mcpHub = mcpHub;
+        Mcp = mcp;
         _modelCatalog = modelCatalog;
         _leaseManager = leaseManager;
         _spatialConversation = spatialConversation;
@@ -119,11 +113,6 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
         CopyFimOutputCommand = new RelayCommand(() => CopyToClipboard(FimOutput, "FIM completion"), () => !string.IsNullOrWhiteSpace(FimOutput), ReportFault);
         DropFimAsCardCommand = new AsyncRelayCommand(() => DropCardAsync("FIM Code Snippet", FimOutput), () => !string.IsNullOrWhiteSpace(FimOutput), ReportFault);
 
-        RunMcpSearchCommand = new AsyncRelayCommand(RunMcpSearchAsync, onError: ReportFault);
-        RefreshMcpToolsCommand = new AsyncRelayCommand(RefreshMcpToolsAsync, onError: ReportFault);
-        InvokeMcpToolCommand = new AsyncRelayCommand(InvokeMcpToolAsync, () => !string.IsNullOrWhiteSpace(SelectedMcpTool), ReportFault);
-        DropMcpOutputAsCardCommand = new AsyncRelayCommand(() => DropCardAsync(string.IsNullOrWhiteSpace(McpSearchQuery) ? "MCP Summary" : $"Web: {McpSearchQuery}", McpOutput), () => !string.IsNullOrWhiteSpace(McpOutput), ReportFault);
-
         RefreshLocalModelsCommand = new AsyncRelayCommand(RefreshLocalModelsAsync, onError: ReportFault);
         FetchModelCommand = new AsyncRelayCommand(FetchModelAsync, onError: ReportFault);
         UnloadIdleModelsCommand = new AsyncRelayCommand(UnloadIdleModelsAsync, onError: ReportFault);
@@ -138,7 +127,6 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
     public IReadOnlyList<CodingIdeaOutputKind> OutputKinds { get; } =
         [CodingIdeaOutputKind.CopyableCode, CodingIdeaOutputKind.AgentPrompt];
 
-    public ObservableCollection<string> ConnectedMcpTools { get; } = [];
     public ObservableCollection<string> LocalModels { get; } = [];
 
     public ICommand ToggleDrawerCommand { get; }
@@ -152,10 +140,6 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
     public ICommand RunFimCompleteCommand { get; }
     public ICommand CopyFimOutputCommand { get; }
     public ICommand DropFimAsCardCommand { get; }
-    public ICommand RunMcpSearchCommand { get; }
-    public ICommand RefreshMcpToolsCommand { get; }
-    public ICommand InvokeMcpToolCommand { get; }
-    public ICommand DropMcpOutputAsCardCommand { get; }
     public ICommand RefreshLocalModelsCommand { get; }
     public ICommand FetchModelCommand { get; }
     public ICommand UnloadIdleModelsCommand { get; }
@@ -343,41 +327,8 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
         }
     }
 
-    public string McpSearchQuery
-    {
-        get => _mcpSearchQuery;
-        set => SetProperty(ref _mcpSearchQuery, value);
-    }
-
-    public string McpOutput
-    {
-        get => _mcpOutput;
-        set
-        {
-            if (SetProperty(ref _mcpOutput, value))
-            {
-                ((AsyncRelayCommand)DropMcpOutputAsCardCommand).NotifyCanExecuteChanged();
-            }
-        }
-    }
-
-    public string? SelectedMcpTool
-    {
-        get => _selectedMcpTool;
-        set
-        {
-            if (SetProperty(ref _selectedMcpTool, value))
-            {
-                ((AsyncRelayCommand)InvokeMcpToolCommand).NotifyCanExecuteChanged();
-            }
-        }
-    }
-
-    public string McpToolArgumentsJson
-    {
-        get => _mcpToolArgumentsJson;
-        set => SetProperty(ref _mcpToolArgumentsJson, value);
-    }
+    /// <summary>The MCP panel: server, client hub, web research and importer (E2).</summary>
+    public Maswadda.App.Mcp.McpWorkbenchViewModel? Mcp { get; }
 
     public string ModelRepoInput
     {
@@ -508,115 +459,6 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
             {
                 op.Fail(result.Message ?? "FIM failed");
                 PublishAiResultFailure("FIM Code Scratch", result);
-            }
-        });
-    }
-
-    private async Task RunMcpSearchAsync()
-    {
-        if (!EnsureAiEnabled())
-        {
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(McpSearchQuery))
-        {
-            _notifications.Publish("Query Required", "Enter a search query for Idrak MCP web search.", ToastSeverity.Info, NotificationCategory.Feature);
-            return;
-        }
-
-        if (_mcpHub is null)
-        {
-            PublishNotConfigured("MCP Web Search");
-            return;
-        }
-
-        string query = McpSearchQuery.Trim();
-        using IOperationHandle op = _operations.Begin("MCP Web Search (Idrak)", query);
-        AiResult<string> result = await Task.Run(() => _mcpHub.SearchWebAndSummarizeAsync(query)).ConfigureAwait(false);
-
-        await _deliveryBus.RunOnUiAsync(() =>
-        {
-            if (result.IsSuccess)
-            {
-                McpOutput = result.Value!;
-                op.Complete("Summary received");
-            }
-            else
-            {
-                op.Fail(result.Message ?? "MCP search failed");
-                PublishAiResultFailure("MCP Web Search", result);
-            }
-        });
-    }
-
-    private async Task RefreshMcpToolsAsync()
-    {
-        if (!EnsureAiEnabled())
-        {
-            return;
-        }
-
-        if (_mcpHub is null)
-        {
-            PublishNotConfigured("MCP Tool Hub");
-            return;
-        }
-
-        using IOperationHandle op = _operations.Begin("Listing MCP tools", "Querying connected servers");
-        AiResult<IReadOnlyList<string>> result = await Task.Run(() => _mcpHub.ListConnectedToolsAsync()).ConfigureAwait(false);
-
-        await _deliveryBus.RunOnUiAsync(() =>
-        {
-            if (result.IsSuccess)
-            {
-                ConnectedMcpTools.Clear();
-                foreach (string tool in result.Value!)
-                {
-                    ConnectedMcpTools.Add(tool);
-                }
-
-                SelectedMcpTool = ConnectedMcpTools.FirstOrDefault();
-                op.Complete($"{ConnectedMcpTools.Count} tool(s)");
-            }
-            else
-            {
-                op.Fail(result.Message ?? "Could not list MCP tools");
-                PublishAiResultFailure("MCP Tool Hub", result);
-            }
-        });
-    }
-
-    private async Task InvokeMcpToolAsync()
-    {
-        if (!EnsureAiEnabled() || string.IsNullOrWhiteSpace(SelectedMcpTool))
-        {
-            return;
-        }
-
-        if (_mcpHub is null)
-        {
-            PublishNotConfigured("MCP Tool Hub");
-            return;
-        }
-
-        string tool = SelectedMcpTool;
-        string args = string.IsNullOrWhiteSpace(McpToolArgumentsJson) ? "{}" : McpToolArgumentsJson;
-
-        using IOperationHandle op = _operations.Begin("Invoking MCP tool", tool);
-        AiResult<string> result = await Task.Run(() => _mcpHub.InvokeToolAsync(tool, args)).ConfigureAwait(false);
-
-        await _deliveryBus.RunOnUiAsync(() =>
-        {
-            if (result.IsSuccess)
-            {
-                McpOutput = result.Value!;
-                op.Complete($"Completed {tool}");
-            }
-            else
-            {
-                op.Fail(result.Message ?? "Tool invocation failed");
-                PublishAiResultFailure($"MCP Tool ({tool})", result);
             }
         });
     }

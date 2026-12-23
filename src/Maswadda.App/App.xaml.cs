@@ -2,10 +2,12 @@ using System.Windows;
 using System.Windows.Threading;
 using Maswadda.Ai.Idrak;
 using Maswadda.App.Elements;
+using Maswadda.App.Mcp;
 using Maswadda.App.Services;
 using Maswadda.App.Services.Voice;
 using Maswadda.App.Terminal;
 using Maswadda.App.Voice;
+using Maswadda.App.Validation;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
@@ -163,12 +165,14 @@ public partial class App : System.Windows.Application
     {
         services.AddMaswaddaInfrastructure(MaswaddaStorageOptions.Default);
         services.AddMaswaddaIdrakAi();
+        services.AddMaswaddaMcpApp();
 
         services.AddSingleton<IClipboardPort, WpfClipboardPort>();
         services.AddSingleton<IUiDeliveryBus, DispatcherUiDeliveryBus>();
         services.AddMaswaddaTerminal();
         services.AddMaswaddaVoiceUi();
         services.AddMaswaddaVoiceExperiences();
+        services.AddMaswaddaValidation();
 
         services.AddSingleton<NotificationCenterViewModel>();
         services.AddSingleton<INotificationCenter>(sp => sp.GetRequiredService<NotificationCenterViewModel>());

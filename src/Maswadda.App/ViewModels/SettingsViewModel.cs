@@ -353,15 +353,21 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         }
     }
 
-    /// <summary>Applies one change on top of the latest settings and persists it; saves are serialized so quick edits never overwrite each other.</summary>
+    /// <summary>
+    /// The one save path of the Settings page: applies one change on top of the LATEST stored settings (not the page's
+    /// copy) and persists it, so values saved elsewhere meanwhile (MCP server token and servers, voice hotkey, theme
+    /// box, pad defaults) are never overwritten. Saves are serialized so quick edits never overwrite each other.
+    /// </summary>
     private async Task UpdateAsync(Func<AppSettings, AppSettings> change)
     {
         await _saveGate.WaitAsync();
         try
         {
-            AppSettings updated = change(_working);
-            if (updated == _working)
+            AppSettings latest = _settingsService.Current;
+            AppSettings updated = change(latest);
+            if (updated == latest)
             {
+                _working = latest;
                 return;
             }
 

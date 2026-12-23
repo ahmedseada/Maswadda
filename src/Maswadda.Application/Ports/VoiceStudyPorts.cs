@@ -15,8 +15,9 @@ public sealed record TextEmbeddings(IReadOnlyList<float[]> Vectors, string Model
 /// Embeds short texts with the local multilingual sentence encoder (paraphrase-multilingual-MiniLM-L12-v2), e.g. to
 /// compare a spoken answer with the expected one. NotConfigured when no embedding model can run here.
 /// </summary>
-// WAVE2-MERGE: E1 (AI core) and K1 (embedding canvas) need the same capability; keep ONE embed port on main and point
-// this one at it (E1's IdrakHybridSearchService already wraps the encoder in a LeasingEmbedder).
+// The ONE embed port on main: the flashcard answer scorer and the MCP maswadda_model "embed" mode both use it.
+// WAVE2-MERGE: E1 (AI core) and K1 (embedding canvas): reuse this port (E1's IdrakHybridSearchService wraps the
+// encoder in a LeasingEmbedder; point IdrakTextEmbeddingService at it).
 public interface ITextEmbeddingPort
 {
     Task<AiResult<TextEmbeddings>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken ct = default);

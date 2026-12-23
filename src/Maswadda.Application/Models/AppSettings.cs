@@ -133,5 +133,29 @@ public sealed record AppSettings
     public double SilenceSplitMinSilenceSeconds { get; init; } = 0.6;
     public StudySheetPaperStyle DefaultStudySheetPaperStyle { get; init; } = StudySheetPaperStyle.Clean;
 
+    // MCP server (L3.17) and external client hub (L3.18). The server binds to 127.0.0.1 only and always requires the token.
+    // The Settings page shows these under AI & Models > MCP (SettingsCatalog).
+    //   McpServerToken / McpExternalServers / McpWebSearchTool are edited in the AI workbench's MCP panel, not as rows.
+    public bool McpServerStartWithApp { get; init; } = false;
+    public int McpServerPort { get; init; } = 47615;
+    public string? McpServerToken { get; init; }
+    public bool McpServerEnableStdioBridge { get; init; } = true;
+    public bool McpAllowWriteTools { get; init; } = true;
+    public bool McpConfirmWriteTools { get; init; } = true;
+    public string McpRepoCommandPrograms { get; init; } = "dotnet,git";
+    public int McpRepoCommandTimeoutSeconds { get; init; } = 120;
+    public string? McpExternalServersJson { get; init; }
+
+    /// <summary>The external MCP servers (stored as JSON in <see cref="McpExternalServersJson"/> so settings keep value equality).</summary>
+    [JsonIgnore]
+    public IReadOnlyList<McpExternalServerSettings> McpExternalServers
+    {
+        get => McpExternalServerJson.Read(McpExternalServersJson);
+        init => McpExternalServersJson = McpExternalServerJson.Write(value);
+    }
+
+    public string? McpWebSearchTool { get; init; }
+    public int McpResearchMaxSources { get; init; } = 4;
+
     public static AppSettings Default { get; } = new();
 }
