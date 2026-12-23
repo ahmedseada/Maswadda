@@ -238,10 +238,20 @@ public sealed class Level2PresentationTests : IDisposable
 
         // L2.04: Interactive OCR overlay + click line to spawn Text card via MainViewModel
         CanvasItemViewModel imgVm = boardVm.Items.Single(i => i.Id == img.Id);
+
+        // Background decodes (card thumbnail, then the preview image) finish before the OCR step, so thread timing
+        // under a busy parallel test run cannot flip the preview out of image mode.
+        await WaitUntilAsync(() => !imgVm.IsThumbnailLoading);
         previewVm.Open(imgVm);
+        await WaitUntilAsync(() => previewVm.PreviewImage is not null || !previewVm.IsImagePreview);
+        Assert.True(previewVm.IsImagePreview);
         await ((AsyncRelayCommand)previewVm.DetectOcrLinesCommand).ExecuteAsync(null);
         Assert.True(previewVm.HasOcrOverlayLines);
         previewVm.SpawnCardFromOcrLineCommand.Execute(previewVm.OcrOverlayLines[0]);
+
+        // The spawn runs through an async event handler that awaits the database: wait for the card instead of racing it.
+        await WaitUntilAsync(() => boardVm.Items.Any(i => i.TextContent == "خط عربي تفاعلي"));
+
         Assert.Contains(boardVm.Items, i => i.TextContent == "خط عربي تفاعلي" && i.Direction == FlowDirection.RightToLeft);
 
         // L2.16, L2.17, L2.19: Timestamped scrubber, .vtt subtitles, and forced word highlighter
@@ -274,6 +284,15 @@ public sealed class Level2PresentationTests : IDisposable
         bool exported = await mainVm.ExportStudySheetAsync(exportPath);
         Assert.True(exported);
         Assert.True(File.Exists(exportPath));
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 5000)
+    {
+        DateTime deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        while (!condition() && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(15);
+        }
     }
 
     private static async IAsyncEnumerable<LiveDictationUpdate> GenerateDictationUpdates()

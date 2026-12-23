@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Threading;
 using Maswadda.Ai.Idrak;
+using Maswadda.App.Elements;
 using Maswadda.App.Services;
 using Maswadda.App.Terminal;
 using Maswadda.App.ViewModels;
@@ -30,6 +31,9 @@ public partial class App : System.Windows.Application
 
         try
         {
+            // Card chrome, shared element styles and every element's body template (registry-driven).
+            ElementRegistry.Default.MergeResources(Resources);
+
             var services = new ServiceCollection();
             ConfigureServices(services);
             _serviceProvider = services.BuildServiceProvider();

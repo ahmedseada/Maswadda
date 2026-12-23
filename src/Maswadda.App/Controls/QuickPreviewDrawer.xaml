@@ -2,6 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
+             xmlns:elements="clr-namespace:Maswadda.App.Elements"
              xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
              Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}}"
              UseLayoutRounding="True"
@@ -78,6 +79,13 @@
                         BorderThickness="0,0,0,1">
                     <StackPanel>
                         <DockPanel LastChildFill="False">
+                            <!-- The card's reactions, same strip as on the card. -->
+                            <ContentPresenter DockPanel.Dock="Right"
+                                              VerticalAlignment="Center"
+                                              Content="{Binding CurrentItem}"
+                                              ContentTemplate="{StaticResource ElementReactionStripTemplate}"
+                                              elements:ElementChrome.Owner="{Binding CurrentItem}"
+                                              elements:ElementChrome.IsPreview="True"/>
                             <Button DockPanel.Dock="Left"
                                     Content="Open in Default App"
                                     Command="{Binding OpenInDefaultAppCommand}"
@@ -121,156 +129,17 @@
 
                 <!-- Content Area -->
                 <Grid Grid.Row="2" Margin="14">
-                    <!-- PLAIN TEXT / MARKDOWN / CALLOUT PREVIEW -->
-                    <TextBox Text="{Binding TextContent, Mode=OneWay}"
-                             Visibility="{Binding IsPlainTextPreview, Converter={StaticResource BoolToVisibility}}"
-                             IsReadOnly="True"
-                             TextWrapping="Wrap"
-                             AcceptsReturn="True"
-                             VerticalScrollBarVisibility="Auto"
-                             Background="{DynamicResource SurfaceSubtleBrush}"
-                             Foreground="{DynamicResource TextPrimaryBrush}"
-                             BorderBrush="{DynamicResource BorderSubtleBrush}"
-                             BorderThickness="1"
-                             Padding="12"
-                             FontSize="13.5"
-                             FlowDirection="{Binding TextDirection}"/>
-
-                    <!-- CODE PREVIEW (WITH LANGUAGE CHIP & LINE NUMBERS GUTTER IN BOTH POPUP & FULL SIZE) -->
-                    <Border Visibility="{Binding IsCodePreview, Converter={StaticResource BoolToVisibility}}"
-                            Background="{DynamicResource SurfaceSubtleBrush}"
+                    <!-- ELEMENT BODY PREVIEW: the element's own body template in preview mode (popup parity by default).
+                         Elements with a richer dedicated view (image, audio, video, PDF, web) use the blocks below. -->
+                    <Border Visibility="{Binding IsElementBodyPreview, Converter={StaticResource BoolToVisibility}}"
+                            elements:ElementChrome.Owner="{Binding CurrentItem}"
+                            elements:ElementChrome.IsPreview="True"
+                            Style="{StaticResource ElementSurfaceStyle}"
                             BorderBrush="{DynamicResource BorderSubtleBrush}"
                             BorderThickness="1"
-                            CornerRadius="8"
-                            FlowDirection="LeftToRight">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="*"/>
-                            </Grid.RowDefinitions>
-
-                            <Border Grid.Row="0" Padding="10,6" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
-                                <DockPanel LastChildFill="False">
-                                    <Border DockPanel.Dock="Left" Background="{DynamicResource AccentSoftBrush}" CornerRadius="5" Padding="8,2" Margin="0,0,8,0">
-                                        <TextBlock Text="{Binding CurrentItem.EffectiveCodeLanguage}"
-                                                   Foreground="{DynamicResource AccentBrush}" FontFamily="Consolas" FontSize="11.5" FontWeight="Bold"/>
-                                    </Border>
-                                    <TextBlock DockPanel.Dock="Right"
-                                               Text="{Binding CurrentItem.CodeLineNumbersOverrideLabel}"
-                                               Foreground="{DynamicResource TextMutedBrush}" FontSize="11" VerticalAlignment="Center"/>
-                                </DockPanel>
-                            </Border>
-
-                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
-                                <Grid Margin="8,8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-
-                                    <TextBlock Grid.Column="0"
-                                               Text="{Binding CurrentItem.CodeLineNumbersText}"
-                                               Visibility="{Binding CurrentItem.EffectiveShowCodeLineNumbers, Converter={StaticResource BoolToVisibility}}"
-                                               FontFamily="Consolas, Cascadia Mono"
-                                               FontSize="13"
-                                               Foreground="{DynamicResource TextMutedBrush}"
-                                               TextAlignment="Right"
-                                               Padding="4,0,12,0"
-                                               Margin="0,0,8,0"/>
-
-                                    <TextBox Grid.Column="1"
-                                             Text="{Binding CurrentItem.TextContent, Mode=OneWay}"
-                                             IsReadOnly="True"
-                                             Background="Transparent"
-                                             BorderThickness="0"
-                                             Foreground="{DynamicResource TextPrimaryBrush}"
-                                             FontFamily="Consolas, Cascadia Mono"
-                                             FontSize="13"
-                                             FlowDirection="LeftToRight"
-                                             TextWrapping="NoWrap"/>
-                                </Grid>
-                            </ScrollViewer>
-                        </Grid>
-                    </Border>
-
-                    <!-- BULLET LIST PREVIEW (RENDERED MARKERS) -->
-                    <Border Visibility="{Binding IsBulletPreview, Converter={StaticResource BoolToVisibility}}"
-                            Background="{DynamicResource SurfaceSubtleBrush}"
-                            BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Padding="12">
-                        <DockPanel LastChildFill="True">
-                            <TextBlock DockPanel.Dock="Top"
-                                       Text="{Binding CurrentItem.BulletMarkerLabel}"
-                                       Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="0,0,0,8"/>
-                            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <ItemsControl ItemsSource="{Binding CurrentItem.BulletRows}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate DataType="{x:Type vm:StructuredListRowViewModel}">
-                                            <DockPanel Margin="0,4" LastChildFill="True">
-                                                <TextBlock DockPanel.Dock="Left" Text="{Binding DisplayMarker}"
-                                                           Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" FontSize="14" MinWidth="24" Margin="0,0,6,0"/>
-                                                <TextBlock Text="{Binding Text}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" TextWrapping="Wrap"/>
-                                            </DockPanel>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
-                        </DockPanel>
-                    </Border>
-
-                    <!-- TASK LIST PREVIEW -->
-                    <Border Visibility="{Binding IsTaskListPreview, Converter={StaticResource BoolToVisibility}}"
-                            Background="{DynamicResource SurfaceSubtleBrush}"
-                            BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Padding="12">
-                        <DockPanel LastChildFill="True">
-                            <TextBlock DockPanel.Dock="Top"
-                                       Text="{Binding CurrentItem.TaskListSummary}"
-                                       Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,8"/>
-                            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <ItemsControl ItemsSource="{Binding CurrentItem.TaskListRows}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate DataType="{x:Type vm:StructuredListRowViewModel}">
-                                            <StackPanel Orientation="Horizontal" Margin="0,4">
-                                                <CheckBox IsChecked="{Binding IsChecked, Mode=OneWay}" IsHitTestVisible="False" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                                <TextBlock Text="{Binding Text}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                                            </StackPanel>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
-                        </DockPanel>
-                    </Border>
-
-                    <!-- FOLDABLE TREE VIEW PREVIEW -->
-                    <Border Visibility="{Binding IsTreePreview, Converter={StaticResource BoolToVisibility}}"
-                            Background="{DynamicResource SurfaceSubtleBrush}"
-                            BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Padding="12">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
-                            <ItemsControl ItemsSource="{Binding CurrentItem.TreeRows}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate DataType="{x:Type vm:TreeNodeRowViewModel}">
-                                        <Border Visibility="{Binding IsVisible, Converter={StaticResource BoolToVisibility}}"
-                                                Margin="{Binding IndentMargin}" Padding="0,3">
-                                            <StackPanel Orientation="Horizontal">
-                                                <Button Content="{Binding ChevronGlyph}"
-                                                        Click="OnPreviewTreeExpandClick"
-                                                        Style="{StaticResource ToolbarButtonStyle}"
-                                                        Padding="5,1" FontSize="12" Margin="0,0,6,0"/>
-                                                <TextBlock Text="{Binding Title}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" VerticalAlignment="Center"/>
-                                            </StackPanel>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
+                            CornerRadius="10"
+                            Padding="14,12">
+                        <ContentPresenter Content="{Binding CurrentItem}"/>
                     </Border>
 
                     <!-- IMAGE PREVIEW -->

@@ -130,14 +130,16 @@ public sealed class ItemCaptureService
         string? fontFamily = null,
         string? borderColor = null,
         string? backgroundColor = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        double? width = null,
+        double? height = null)
     {
-        (double width, double height) = FileTypeClassifier.GetDefaultSize(itemType);
+        (double defaultWidth, double defaultHeight) = FileTypeClassifier.GetDefaultSize(itemType);
         CanvasItem item = CanvasItem.Create(
             boardId,
             itemType,
             string.IsNullOrWhiteSpace(title) ? itemType.ToString() : title,
-            CanvasRect.Create(x, y, width, height),
+            CanvasRect.Create(x, y, width ?? defaultWidth, height ?? defaultHeight),
             filePath is not null ? StorageMode.ExternalLinked : StorageMode.Inline,
             _clock.UtcNow,
             textContent: textContent,

@@ -1,0 +1,21 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements">
+
+    <!-- Placeholder Frame body: a titled container showing its (editable) description. -->
+    <DataTemplate DataType="{x:Type elements:FramePlaceholderElementViewModel}">
+        <Border Style="{StaticResource ElementInsetPanelStyle}" BorderThickness="1.5" Background="Transparent">
+            <Grid>
+                <TextBlock Text="{Binding FrameDescription}"
+                           Visibility="{Binding IsEditing, Converter={StaticResource InverseBoolToVisibility}}"
+                           Style="{StaticResource ElementSecondaryTextStyle}"
+                           TextTrimming="CharacterEllipsis"/>
+                <TextBox Text="{Binding FrameDescription, UpdateSourceTrigger=PropertyChanged}"
+                         Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}"
+                         Style="{StaticResource ElementEditorStyle}"
+                         elements:ElementBehaviors.FocusWhenVisible="True"
+                         elements:ElementBehaviors.CommitOnLostFocus="True"/>
+            </Grid>
+        </Border>
+    </DataTemplate>
+</ResourceDictionary>

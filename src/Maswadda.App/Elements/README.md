@@ -1,0 +1,216 @@
+# Element framework
+
+Every card on the canvas is an **element**. All elements share one base that holds the common properties and
+behaviour with defaults; an element only adds or overrides. Adding an element touches **no shared file**.
+
+| Piece | Type | File |
+|---|---|---|
+| Registry entry (one per element type) | `ElementDefinition` | `Elements/ElementDefinition.cs` |
+| Catalogue (discovers every definition) | `ElementRegistry` (`ElementRegistry.Default`) | `Elements/ElementRegistry.cs` |
+| Base element view model | `CanvasItemViewModel` (abstract) | `ViewModels/CanvasItemViewModel.cs` |
+| Card chrome (the only place drawing it) | `ElementChrome` (templated `Control`) | `Elements/ElementChrome.cs` + `ElementChrome.xaml` |
+| Shared element styles and behaviours | resource keys below, `ElementBehaviors` | `Elements/ElementChrome.xaml`, `Elements/ElementBehaviors.cs` |
+| The one action/command model of the app | `ActionDescriptor`, `ActionList`, `ActionMenuBuilder` | `Actions/` |
+| UI-free element cores | `IElementCore`, `IPersistedElementCore`, `ElementCoreBase<T>`, `ElementJson` | `Maswadda.Application/Elements/` |
+| Legacy type migration | `LegacyElementMigration` | `Maswadda.Application/Elements/LegacyElementMigration.cs` |
+| Common card metadata (reactions, …) | `CardMetadata` | `Maswadda.Application/Elements/CardMetadata.cs` |
+
+## How it fits together
+
+* `BoardViewModel` builds every card with `ElementRegistry.Default.CreateViewModel(item, services)`, sets
+  `vm.Host = board` (`IElementHost`: save, select, fold, task, prompt, FIM) and pushes `ElementBoardSettings`.
+* The canvas `ItemTemplate` is just `<elements:ElementChrome/>`. The chrome draws border, colours, the selection ring
+  (outside the card, so it coexists with any custom border), the header (task check, badge, title with inline rename
+  through the shared `InlineRename` behaviour bound to `IElementHost.Begin/Commit/CancelRenameItemCommand`, header
+  extras, RTL/LTR, LINKED, fold), the body, the reaction strip and the eight resize handles on the real edges.
+* The body is a `ContentPresenter` whose content is the view model: WPF picks the element's **implicit DataTemplate**
+  (keyed by its view-model type) from the element's own ResourceDictionary, merged at startup by
+  `ElementRegistry.MergeResources` (called once in `App.OnStartup`).
+* The popup/maximized preview hosts the **same body template** (`ElementChrome.IsPreview = true`), so popup parity is
+  automatic. Elements with a richer dedicated preview (image zoom/OCR, media player, WebView2) return
+  `UsesSpecializedPreview => true`.
+* The elements slider and the Quick Open "New …" commands list `ElementRegistry.Default.SliderEntries` and call
+  `ElementDefinition.CreateNewAsync`.
+* Inside any element template, the inherited attached property `elements:ElementChrome.Owner` is the owning element,
+  so shared styles and behaviours work in row templates and in the preview.
+
+## How to add an element (example: a "Counter")
+
+1. **Definition and view model**, in `Elements/Counter/CounterElement.cs`:
+
+```csharp
+public sealed class CounterElementDefinition : ElementDefinition
+{
+    public override CanvasItemType Type => CanvasItemType.Counter;
+    public override string DisplayName => "Counter";
+    public override string Description => "Tally counter with + and −";
+    public override string IconKey => "IconPlus";                 // Geometry key in Themes/Styles.xaml
+    public override ElementCategory Category => ElementCategory.Tools;
+    public override int SliderOrder => 10;
+    public override Size DefaultSize => new(200, 140);
+    public override ElementCapabilities Capabilities => ElementCapabilities.TextFormatting;
+    public override string? ResourceDictionaryPath => "Elements/Counter/CounterElement.xaml";
+
+    // The UI-free core owns the data and its persistence format (JSON in text_content).
+    public override IPersistedElementCore? LoadCore(string? storedText) => CounterElementCore.Load(storedText);
+
+    protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
+        new CounterElementViewModel(this, model, services);
+}
+
+public sealed class CounterElementViewModel : CanvasItemViewModel
+{
+    public CounterElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
+        : base(definition, model, services)
+    {
+        IncrementCommand = new AsyncRelayCommand(async () => { Counter.Increment(); OnPropertyChanged(nameof(Value)); await CommitEditsAsync(); });
+    }
+
+    private CounterElementCore Counter => (CounterElementCore)PersistedCore!;
+    public long Value => Counter.Value;
+    public ICommand IncrementCommand { get; }
+
+    protected override void ContributeActions(ActionList actions, ElementActionContext context)
+    {
+        base.ContributeActions(actions, context);                 // common actions first
+        actions.Add("counter.increment", "Increment", IncrementCommand, ActionGroups.Element, 0,
+            ActionPlacement.Popover | ActionPlacement.ContextMenu);
+    }
+}
+```
+
+2. **Body template**, in `Elements/Counter/CounterElement.xaml` (a ResourceDictionary, no code-behind):
+
+```xml
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements">
+    <DataTemplate DataType="{x:Type elements:CounterElementViewModel}">
+        <Border Style="{StaticResource ElementInsetPanelStyle}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="+" Command="{Binding IncrementCommand}"
+                        Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Add one"/>
+                <TextBlock Text="{Binding Value}" Style="{StaticResource ElementPrimaryTextStyle}" FontSize="28"/>
+            </DockPanel>
+        </Border>
+    </DataTemplate>
+</ResourceDictionary>
+```
+
+That is all: the registry discovers the definition, the slider shows a "Counter" button, Quick Open offers
+"New Counter", the card gets chrome, fold, task, colours with readable ink, reactions, 8-direction resize, rename,
+the context menu (common actions + yours), Copy plain / with format (from the core), the popup (same body),
+save and reload. Do not touch `SpatialCanvasControl`, `MainWindow`, `BoardViewModel` or `QuickPreviewDrawer`.
+
+## `ElementDefinition` (registry entry)
+
+| Member | Default | Purpose |
+|---|---|---|
+| `Type`, `DisplayName` | abstract | Persisted type; slider label and default title |
+| `Description`, `Shortcut` | name, null | Slider tooltip, Quick Open subtitle, display-only gesture |
+| `BadgeText`, `BadgeColor`, `IconKey` | NAME, slate, `IconNote` | Header badge and slider/menu icon |
+| `Category`, `SliderOrder`, `ShowInSlider`, `IsPrimaryInSlider` | Text, 100, true, false | Slider grouping and order |
+| `DefaultSize` | `FileTypeClassifier` size | Size of a new card |
+| `Capabilities` | TextFormatting \| Direction | `TextFormatting`, `EditableText`, `Caption`, `Direction`, `LineNumbers`, `FileBacked`, `Minimal` |
+| `ChromeMode` | `Standard` | `Frameless`: no background, border, accent or header until hovered/selected (stickers); still selectable and resizable |
+| `ResourceDictionaryPath` | null | The element's body-template dictionary |
+| `LoadCore(string?)` | null | Tolerant factory of the element's `IPersistedElementCore` |
+| `IsPlaceholder` | false | A real definition for the same type replaces a placeholder (see `FramePlaceholderElement.cs`) |
+| `Create(model, services)` | abstract | Constructs the view model (registry calls `CreateViewModel`, which initializes it) |
+| `CreateNewAsync(context)` | element at the viewport centre | Creation from the slider / Quick Open; override for prompts and pickers (`context.Services`) |
+
+## Base element view model: virtual members
+
+| Member | Default | Override to… |
+|---|---|---|
+| `LoadElementData()` | nothing | read element state from `Model` / `TextContent` (called after construction and refresh) |
+| `WriteElementData()` | saves `PersistedCore` into `TextContent` | serialize your own state before persisting |
+| `OnTextContentChanged()` | forces LTR without the Direction capability | rebuild rows, clear diagnostics (call base) |
+| `CommitEditsAsync()` | `IsEditing = false`, `WriteElementData()`, host saves (or discards an empty minimal note) | rarely |
+| `Core` / `PersistedCore` | the core from `Definition.LoadCore`, reloaded when the text changes from outside | supply a core built differently |
+| `ToPlainText()` | core's text, else `TextContent` | "Copy plain", search, AI context |
+| `ToMarkdown()` | core's Markdown, else `MarkdownBlocks.Heading(Title) + ToPlainText()` | "Copy with format" (code fenced, `- [ ]` tasks, `[title](url)` links…) |
+| `SearchText` | title + plain text + file name | what Quick Open matches |
+| `AiContextText` | title + plain text | text given to AI; return null to opt out (Secret) |
+| `GetPrimaryAction(ctx)` | Edit for notes, else Preview (double-click setting), else Edit Caption | Open / Launch / Navigate (double-click and the body's main button via `PrimaryActionCommand`) |
+| `ContributeActions(list, ctx)` | common actions (below) | call base, then add / replace (same id) / remove |
+| `CanEditText`, `CanEditCaption` | from capabilities | |
+| `CanPreviewInApp` | true | false when the popup adds nothing |
+| `UsesSpecializedPreview` | false | true to use the drawer's dedicated view |
+| `CanOpenLink`, `HasFileOnDisk` | false, `File.Exists` | links; folders (`Directory.Exists`) |
+| `FoldedHeight` | 40 (34 minimal) | taller headers |
+| `ApplyBoardSettings(s)` | nothing | react to pad-level settings |
+| `StopMedia()`, `ReloadMedia()` | nothing, reload thumbnail | inline playback, waveform |
+| `LoadsThumbnail`, `DecodeThumbnail(path)`, `ReportsThumbnailErrors` | false, null, false | off-UI-thread thumbnails |
+| `OnModelRefreshed()`, `OnThumbnailChanged()`, `OnDisposing()` | nothing | extra notifications, cleanup |
+
+Common (non-virtual) state on the base: `Id`, `Model`, `ItemType`, `Definition`, `Host`, `Title` + `IsRenamingTitle`,
+`X/Y/Width/Height`, `EffectiveHeight` (use it for all geometry: connections, fit, marquee, toolbar placement),
+`ZIndex`, `IsSelected`, `IsEditing`, `IsCollapsed`, `IsTask`/`IsTaskDone`, typography, `TextColor`/`BackgroundColor`/
+`BorderColor`/`AccentColor`, `EffectiveTextColor` (custom ink, else black/white by WCAG contrast with the custom
+background via `ColorValue.ReadableForeground`), `Direction`, `Reactions`, `IsFrameless`, thumbnails, file metadata.
+`BoardCommand(b => b.SomeCommand)` gives body buttons a command that selects the card and runs a board command.
+
+## Actions: the one action/command model
+
+`ActionDescriptor` (immutable): `Id` (stable, e.g. `card.fold`, `image.ocr`), `Label`, `Command`, `CommandParameter`,
+`ToolTip`, `IconKey`, `Shortcut`, `Group` (`ActionGroups`: Open, Card, Element, Format, Arrange, AI, Danger; hosts draw
+separators between groups), `Order`, `Scope` (`Card`, `Canvas`, `App`), `Placement` flags (`Popover`, `ContextMenu`,
+`Toolbar`, `CommandPalette`, `QuickOpen`), `RequiresAi`, `IsChecked` (null = not checkable), `IsEnabled`,
+`IsDestructive`, `Children` (submenus / dropdowns). Build them when a menu opens so checks reflect current state.
+
+* Elements: `element.GetActions(board.CreateActionContext(), ActionPlacement.ContextMenu)`.
+* `ActionList` collects contributions (`Add` replaces by id, `Remove`, `Build(placement)` sorts by group then order).
+* `ActionMenuBuilder.Populate(menu, actions)` renders any list into a WPF menu (the card context menu uses it).
+* Canvas/app commands (toolbar, palette, Quick Open) use the same record with `Scope = Canvas/App`.
+
+Common card actions (base): `card.preview`, `card.edit`, `card.rename` (F2), `card.openExternal`, `card.reveal`,
+`card.embed`, `card.fold`, `card.task`, `card.react`, `card.reactions.hide`, `card.connect`, `card.minimal`,
+`card.direction`, `format.align`, `format.typography`, `format.border`, `format.textColor`, `format.background`,
+`card.front`, `card.back`, `ai.autoClassify`, `ai.branch`, `ai.batchEnrich`, `card.delete`.
+Element actions: Text `text.stylePreset`, `ai.translate`, `ai.autoTitle`, `ai.rewrite`, `ai.suggestBullets`,
+`ai.summarize`, `ai.speak`, `ai.fim`; Code `code.lineNumbers`, `code.lineNumbers.cycle`, `code.verifySyntax`, `ai.fim`;
+Bullets `bullets.marker`, `bullets.marker.quick`; Image `ai.ocr`, `image.optimize`, `image.vision` (7 workflows);
+PDF `ai.ocr`; Audio `audio.transcribe`, `audio.clean`, `audio.exportMp3`, `audio.splitSilence`; Portal `portal.open`;
+Folder `folder.openTerminal` (integrated terminal, also the body's "Terminal" button).
+
+## Shared styles and behaviours (use them; do not restyle per element)
+
+Styles (in `ElementChrome.xaml`): `ElementInsetPanelStyle` (translucent inset whose border follows the card border),
+`ElementSurfaceStyle`, `ElementPrimaryTextStyle`, `ElementSecondaryTextStyle`, `ElementMutedTextStyle`,
+`ElementAccentTextStyle` (card accent colour), `ElementEditorStyle`, `ElementRowEditorStyle`, `ElementInlineButtonStyle`,
+`ElementActionButtonStyle`, `ElementCaptionTemplate`, `ElementReactionStripTemplate`; converter `ResourceKeyToGeometry`.
+Header extras: a `DataTemplate` keyed `"{ViewModelTypeName}.HeaderExtras"` in your dictionary (see `CodeElement.xaml`).
+
+Behaviours (`ElementBehaviors`): `CommitOnLostFocus`, `FocusWhenVisible`, `FimShortcut` (Ctrl+Space),
+`LostFocusCommand`, `ReactPickerOnClick`.
+
+Rule: **no code-behind event handlers in element templates** (the XAML compiler cannot wire template events on
+controls defined in this assembly); use commands and the behaviours above.
+
+## Persistence
+
+* Integer type values and existing columns never change. Common columns are saved by the board.
+* Element data lives in `text_content`, in the format each element already uses (lines for lists/tasks/trees, URL for
+  links, caption for files) or as JSON through its core (`ElementCoreBase<T>`, `ElementJson`).
+* **Common card metadata** is JSON in the `canvas_items.metadata` column (schema v7, nullable), owned by
+  `CardMetadata`: `reactions` (`[{emoji, count}]`) and `reactionsHidden`; unknown properties are preserved, so
+  other per-card settings can be added there without another column.
+
+## Reactions
+
+Every card can carry emoji reactions: the `card.react` action (quick picks 😂 👍 ❤️ 🔥 🎉 ✅ ❓ 👀, a "More…" submenu
+and "Custom emoji…"), a strip on the card and in the popup (click a chip to remove one; counts show above 1), and
+`card.reactions.hide` per card. Commands: `AddReactionCommand`, `RemoveReactionCommand`, `ToggleReactionsHiddenCommand`,
+`AddCustomReactionCommand`.
+
+## Legacy types (migrated when read from storage; the next save persists the new type)
+
+| Old type | Becomes |
+|---|---|
+| Markdown (14) | Code with language `markdown` (Copy with format emits the Markdown itself) |
+| SectionHeader (15) | Frame; the old text is the frame description (`FrameElementCore.FromLegacySectionText`) |
+| Callout (16) | Text with the Callout style preset (`ElementStylePresets.Callout`) unless colours were customised |
+| EmbedBrowser (17) | Link |
+
+Legacy types have no definition and never appear in the slider; registering one throws.

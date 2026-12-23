@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
+using Maswadda.App.Elements;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
@@ -130,7 +131,7 @@ public sealed class BoardListItemViewModel : ObservableObject
 /// Top-level workspace ViewModel orchestrating boards, FTS5 search, voice note recording,
 /// file/clipboard capture, theme switching, and Notification Center / delivery bus subscriptions.
 /// </summary>
-public sealed partial class MainViewModel : ObservableObject, IDisposable
+public sealed partial class MainViewModel : ObservableObject, IElementCreationServices, IDisposable
 {
     private readonly BoardWorkspaceService _workspace;
     private readonly IVaultStorageService _vault;
@@ -207,19 +208,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ExportBoardPngCommand = new RelayCommand(() => ExportBoardImageRequested?.Invoke(this, EventArgs.Empty), onError: ex => ReportFault("Export Board Image", ex));
         ExportStudySheetCommand = new RelayCommand(() => ExportStudySheetRequested?.Invoke(this, EventArgs.Empty), onError: ex => ReportFault("Export Study Sheet", ex));
 
-        NewNoteCommand = new AsyncRelayCommand(CreateNoteAtCenterAsync, onError: ex => ReportFault("Create Note", ex));
-        NewBulletListCommand = new AsyncRelayCommand(() => CreatePresetAtCenterAsync(CanvasItemType.BulletList), onError: ex => ReportFault("Create Bullet List", ex));
-        NewTaskListCommand = new AsyncRelayCommand(() => CreatePresetAtCenterAsync(CanvasItemType.TaskList), onError: ex => ReportFault("Create Task List", ex));
-        NewCodeSnippetCommand = new AsyncRelayCommand(() => CreatePresetAtCenterAsync(CanvasItemType.Code), onError: ex => ReportFault("Create Code Block", ex));
-        NewTreeViewCommand = new AsyncRelayCommand(() => CreatePresetAtCenterAsync(CanvasItemType.TreeView), onError: ex => ReportFault("Create Tree View", ex));
-        NewMarkdownCommand = new AsyncRelayCommand(() => CreatePresetAtCenterAsync(CanvasItemType.Markdown), onError: ex => ReportFault("Create Markdown Card", ex));
-        NewSectionHeaderCommand = new AsyncRelayCommand(() => CreatePresetAtCenterAsync(CanvasItemType.SectionHeader), onError: ex => ReportFault("Create Section Header", ex));
-        NewCalloutCommand = new AsyncRelayCommand(() => CreatePresetAtCenterAsync(CanvasItemType.Callout), onError: ex => ReportFault("Create Callout", ex));
-        NewLinkCommand = new AsyncRelayCommand(() => CreateWebElementAtCenterAsync(CanvasItemType.Link), onError: ex => ReportFault("Create Link", ex));
-        NewEmbedBrowserCommand = new AsyncRelayCommand(() => CreateWebElementAtCenterAsync(CanvasItemType.EmbedBrowser), onError: ex => ReportFault("Create Browser Card", ex));
-        NewFolderShortcutCommand = new AsyncRelayCommand(CreateFolderShortcutAtCenterAsync, onError: ex => ReportFault("Create Folder Shortcut", ex));
-        NewAppShortcutCommand = new AsyncRelayCommand(CreateAppShortcutAtCenterAsync, onError: ex => ReportFault("Create App Shortcut", ex));
-        NewBoardPortalCommand = new AsyncRelayCommand(CreateBoardPortalAtCenterAsync, onError: ex => ReportFault("Create Pad Portal", ex));
+        NewNoteCommand = new AsyncRelayCommand(() => CreateElementAtCenterAsync(ElementRegistry.Default.Get(CanvasItemType.Text)), onError: ex => ReportFault("Create Note", ex));
+        CreateElementCommand = new AsyncRelayCommand<ElementDefinition>(CreateElementAtCenterAsync, onError: ex => ReportFault("Create Element", ex));
         ToggleVoiceRecordingCommand = new AsyncRelayCommand(ToggleVoiceRecordingAsync, onError: ex => ReportFault("Voice Recording", ex));
         PasteCommand = new AsyncRelayCommand(PasteAtCenterAsync, onError: ex => ReportFault("Paste", ex));
         OpenQuickOpenCommand = new AsyncRelayCommand(() => OpenQuickOpenAsync(commandMode: false), onError: ex => ReportFault("Quick Open", ex));
@@ -309,18 +299,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ICommand ExportStudySheetCommand { get; }
 
     public ICommand NewNoteCommand { get; }
-    public ICommand NewBulletListCommand { get; }
-    public ICommand NewTaskListCommand { get; }
-    public ICommand NewCodeSnippetCommand { get; }
-    public ICommand NewTreeViewCommand { get; }
-    public ICommand NewMarkdownCommand { get; }
-    public ICommand NewSectionHeaderCommand { get; }
-    public ICommand NewCalloutCommand { get; }
-    public ICommand NewLinkCommand { get; }
-    public ICommand NewEmbedBrowserCommand { get; }
-    public ICommand NewFolderShortcutCommand { get; }
-    public ICommand NewAppShortcutCommand { get; }
-    public ICommand NewBoardPortalCommand { get; }
+
+    /// <summary>Creates a new card of the element given as parameter (an <see cref="ElementDefinition"/>) at the viewport centre.</summary>
+    public ICommand CreateElementCommand { get; }
+
+    /// <summary>Elements shown in the elements slider, straight from the registry (legacy types excluded).</summary>
+    public IReadOnlyList<ElementDefinition> ElementSliderEntries => ElementRegistry.Default.SliderEntries;
     public ICommand ToggleVoiceRecordingCommand { get; }
     public ICommand PasteCommand { get; }
     public ICommand OpenQuickOpenCommand { get; }
@@ -417,112 +401,35 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public string VoiceButtonLabel => IsRecording ? $"Stop ({RecordingElapsedText})" : "Voice Note";
 
-    private async Task CreateNoteAtCenterAsync()
+    private async Task CreateElementAtCenterAsync(ElementDefinition? definition)
     {
-        Point center = Board.GetViewportCenterWorld();
-        await Board.CreateTextNoteAtAsync(center.X - 140, center.Y - 85);
-    }
-
-    private async Task CreatePresetAtCenterAsync(CanvasItemType type)
-    {
-        Point center = Board.GetViewportCenterWorld();
-        await Board.CreatePresetElementAtAsync(type, center.X - 150, center.Y - 100);
-    }
-
-    private async Task CreateWebElementAtCenterAsync(CanvasItemType type)
-    {
-        bool isBrowser = type == CanvasItemType.EmbedBrowser;
-        string? url = await Dialog.PromptAsync(
-            isBrowser ? "Add Embedded Web Browser" : "Add Web Link",
-            isBrowser ? "Enter URL to browse interactively on the scratchpad:" : "Enter webpage URL to pin onto the board:",
-            initialValue: "https://",
-            placeholder: "https://example.com",
-            confirmLabel: "Add",
-            cancelLabel: "Cancel");
-
-        if (string.IsNullOrWhiteSpace(url) || string.Equals(url.Trim(), "https://", StringComparison.OrdinalIgnoreCase))
+        if (definition is null)
         {
             return;
         }
 
-        string normalized = url.Trim();
-        if (!normalized.Contains("://", StringComparison.Ordinal))
-        {
-            normalized = $"https://{normalized}";
-        }
-
-        Point center = Board.GetViewportCenterWorld();
-        if (isBrowser)
-        {
-            await Board.CreateElementAtAsync(
-                CanvasItemType.EmbedBrowser,
-                center.X - 230,
-                center.Y - 170,
-                title: Uri.TryCreate(normalized, UriKind.Absolute, out Uri? u) ? u.Host : "Browser",
-                textContent: normalized,
-                enterEditMode: false);
-        }
-        else
-        {
-            await Board.CreateLinkAtAsync(center.X - 150, center.Y - 65, normalized);
-        }
+        await definition.CreateNewAsync(new ElementCreationContext(Board, Board.GetViewportCenterWorld(), this));
     }
 
-    private async Task CreateFolderShortcutAtCenterAsync()
+    // IElementCreationServices: prompts and pickers element definitions use while creating a card.
+    Task<string?> IElementCreationServices.PromptAsync(string title, string message, string initialValue, string? placeholder, string confirmLabel) =>
+        Dialog.PromptAsync(title, message, initialValue, placeholder ?? string.Empty, confirmLabel, "Cancel");
+
+    string? IElementCreationServices.PickFolder(string title)
     {
-        var dialog = new OpenFolderDialog
-        {
-            Title = "Select Local Folder Shortcut"
-        };
-
-        if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.FolderName))
-        {
-            return;
-        }
-
-        string folderPath = dialog.FolderName;
-        string name = Path.GetFileName(folderPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-        Point center = Board.GetViewportCenterWorld();
-        await Board.CreateElementAtAsync(
-            CanvasItemType.FolderShortcut,
-            center.X - 140,
-            center.Y - 62,
-            title: string.IsNullOrWhiteSpace(name) ? folderPath : name,
-            textContent: folderPath,
-            filePath: folderPath,
-            originalFileName: name,
-            enterEditMode: false);
+        var dialog = new OpenFolderDialog { Title = title };
+        return dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.FolderName) ? dialog.FolderName : null;
     }
 
-    private async Task CreateAppShortcutAtCenterAsync()
+    string? IElementCreationServices.PickFile(string title, string filter)
     {
-        var dialog = new OpenFileDialog
-        {
-            Title = "Select App / Executable Shortcut",
-            CheckFileExists = true,
-            Filter = "Applications & Shortcuts (*.exe;*.lnk;*.bat;*.cmd)|*.exe;*.lnk;*.bat;*.cmd|All Files (*.*)|*.*"
-        };
-
-        if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.FileName))
-        {
-            return;
-        }
-
-        string appPath = dialog.FileName;
-        Point center = Board.GetViewportCenterWorld();
-        await Board.CreateElementAtAsync(
-            CanvasItemType.AppShortcut,
-            center.X - 140,
-            center.Y - 62,
-            title: Path.GetFileNameWithoutExtension(appPath),
-            textContent: appPath,
-            filePath: appPath,
-            originalFileName: Path.GetFileName(appPath),
-            enterEditMode: false);
+        var dialog = new OpenFileDialog { Title = title, CheckFileExists = true, Filter = filter };
+        return dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.FileName) ? dialog.FileName : null;
     }
 
-    private async Task CreateBoardPortalAtCenterAsync()
+    async Task<ElementBoardChoice?> IElementCreationServices.PickBoardAsync(string title)
     {
+        // WAVE2-MERGE: replace the free-text prompt with a list picker (elements-qa D22, owned by C).
         List<BoardListItemViewModel> others = Boards.Where(b => b.Id != Board.ActiveBoard?.Id).ToList();
         if (others.Count == 0)
         {
@@ -537,14 +444,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (others.Count > 1)
         {
             string? picked = await Dialog.PromptAsync(
-                "Link Another Scratchpad",
+                title,
                 $"Target board name (available: {string.Join(", ", others.Select(o => o.Title))}):",
                 initialValue: target.Title,
                 confirmLabel: "Create Pad Link",
                 cancelLabel: "Cancel");
             if (string.IsNullOrWhiteSpace(picked))
             {
-                return;
+                return null;
             }
 
             target = others.FirstOrDefault(o => string.Equals(o.Title, picked.Trim(), StringComparison.OrdinalIgnoreCase))
@@ -552,15 +459,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 ?? target;
         }
 
-        Point center = Board.GetViewportCenterWorld();
-        await Board.CreateElementAtAsync(
-            CanvasItemType.BoardPortal,
-            center.X - 140,
-            center.Y - 67,
-            title: $"Pad: {target.Title}",
-            textContent: target.Id.ToString("D"),
-            borderColor: "#8B5CF6",
-            enterEditMode: false);
+        return new ElementBoardChoice(target.Id, target.Title);
     }
 
     private async Task OpenQuickOpenAsync(bool commandMode)
@@ -574,15 +473,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Fold All Elements", "Collapse all cards on current pad", null, () => Board.FoldAllCommand.Execute(null)));
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Unfold All Elements", "Expand all cards on current pad", null, () => Board.UnfoldAllCommand.Execute(null)));
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Fit All Elements to Screen", "Auto-zoom viewport", "Ctrl+0", () => Board.FitToContentCommand.Execute(null)));
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "New Text Note", "Create note card", "Ctrl+N", () => NewNoteCommand.Execute(null)));
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "New Code Snippet", "Create code block with language & line numbers", null, () => NewCodeSnippetCommand.Execute(null)));
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "New Bullet List", "Create interactive bulleted list", null, () => NewBulletListCommand.Execute(null)));
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "New Task Checklist", "Create checkable multi-task card", null, () => NewTaskListCommand.Execute(null)));
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "New Foldable Tree View", "Create hierarchical foldable outline", null, () => NewTreeViewCommand.Execute(null)));
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "New Embedded Web Browser", "Browse URL right inside pad / previewer", null, () => NewEmbedBrowserCommand.Execute(null)));
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "New Folder Shortcut", "Pin local folder opening in Explorer", null, () => NewFolderShortcutCommand.Execute(null)));
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "New App Shortcut", "Pin executable/app launcher", null, () => NewAppShortcutCommand.Execute(null)));
-        entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "New Nested Pad Link", "Link another scratchpad for instant navigation", null, () => NewBoardPortalCommand.Execute(null)));
+        foreach (ElementDefinition element in ElementSliderEntries)
+        {
+            ElementDefinition captured = element;
+            entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "NEW", $"New {captured.DisplayName}", captured.Description, captured.Shortcut,
+                () => CreateElementCommand.Execute(captured)));
+        }
+
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "New Folder Group (Sidebar)", "Group boards cleanly into a folder", null, () => CreateFolderCommand.Execute(null)));
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Open Idrak AI Workbench", "Run local AI assistant", null, () => AiWorkbench.ToggleDrawerCommand.Execute(null)));
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Open Settings & AI Preferences", "Configure app and Idrak device", "Ctrl+,", () => Settings.OpenSettingsCommand.Execute(null)));
@@ -592,9 +489,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             foreach (CanvasItemViewModel item in Board.Items)
             {
                 CanvasItemViewModel capturedItem = item;
-                string previewSub = string.IsNullOrWhiteSpace(capturedItem.TextContent)
+                string plain = capturedItem.ToPlainText();
+                string previewSub = string.IsNullOrWhiteSpace(plain)
                     ? (capturedItem.OriginalFileName ?? "Active Board Element")
-                    : capturedItem.TextContent.Replace('\n', ' ');
+                    : plain.Replace('\n', ' ');
                 if (previewSub.Length > 72)
                 {
                     previewSub = $"{previewSub[..69]}...";

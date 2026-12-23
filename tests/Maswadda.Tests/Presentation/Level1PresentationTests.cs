@@ -1,4 +1,5 @@
 using System.Windows;
+using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
@@ -137,8 +138,9 @@ public sealed class Level1PresentationTests : IDisposable
         // L1.12: Inline C# syntax verifier
         boardVm.SelectItem(codeVm, additive: false);
         boardVm.VerifyPrimaryCodeSyntaxCommand.Execute(null);
-        Assert.True(codeVm.HasSyntaxDiagnostics);
-        Assert.False(codeVm.IsSyntaxValid);
+        CodeElementViewModel codeElement = Assert.IsType<CodeElementViewModel>(codeVm);
+        Assert.True(codeElement.HasSyntaxDiagnostics);
+        Assert.False(codeElement.IsSyntaxValid);
 
         // L1.01: Neighbor-aware FIM at cursor
         await boardVm.CompleteFimAtCursorAsync(codeVm, "int x = ", ";");
@@ -170,7 +172,7 @@ public sealed class Level1PresentationTests : IDisposable
         using QuickPreviewViewModel previewVm = new(resolver, _shellLauncher, settingsService, bus, notifications, NullLogger<QuickPreviewViewModel>.Instance, fakeAi);
         Board b = Board.Create("Test", null, _clock.UtcNow);
         CanvasItem imgItem = CanvasItem.Create(b.Id, CanvasItemType.Image, "Sketch", CanvasRect.Create(0, 0, 240, 180), StorageMode.ExternalLinked, _clock.UtcNow, filePath: sampleImg);
-        using CanvasItemViewModel imgVm = new(imgItem, vault, bus, notifications, NullLogger.Instance);
+        using CanvasItemViewModel imgVm = TestElements.Create(imgItem, vault, bus, notifications);
         previewVm.Open(imgVm);
         await ((AsyncRelayCommand<string>)previewVm.EnhanceImageCommand).ExecuteAsync("Reset");
         Assert.Equal(ImageEnhancementPreset.Reset, previewVm.ActiveEnhancement);

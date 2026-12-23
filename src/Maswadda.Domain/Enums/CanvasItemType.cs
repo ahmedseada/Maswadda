@@ -1,6 +1,7 @@
 namespace Maswadda.Domain.Enums;
 
 /// <summary>Supported spatial item kinds placed on a scratchpad board.</summary>
+/// <remarks>Values are persisted as integers in SQLite: never renumber or reuse a value.</remarks>
 public enum CanvasItemType
 {
     Text = 0,
@@ -17,8 +18,33 @@ public enum CanvasItemType
     FolderShortcut = 11,
     AppShortcut = 12,
     BoardPortal = 13,
+
+    /// <summary>Legacy: migrated to <see cref="Code"/> with language "markdown" on load.</summary>
     Markdown = 14,
+
+    /// <summary>Legacy: migrated to <see cref="Frame"/> on load.</summary>
     SectionHeader = 15,
+
+    /// <summary>Legacy: migrated to <see cref="Text"/> with the Callout style preset on load.</summary>
     Callout = 16,
-    EmbedBrowser = 17
+
+    /// <summary>Legacy: migrated to <see cref="Link"/> on load.</summary>
+    EmbedBrowser = 17,
+
+    Secret = 30,
+    Table = 31,
+    Frame = 32,
+    Ink = 33,
+    Mermaid = 34,
+    Latex = 35,
+    Timer = 36,
+    Reminder = 37,
+    DataViewer = 38,
+    TextDiff = 39,
+    ColorPalette = 40,
+    FlowShape = 41,
+    DecisionMatrix = 42,
+    Counter = 43,
+    QrCode = 44,
+    Contact = 45
 }

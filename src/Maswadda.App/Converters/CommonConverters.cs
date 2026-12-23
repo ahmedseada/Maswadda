@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Media;
+using Maswadda.App.Elements;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Enums;
 
@@ -114,40 +115,20 @@ public sealed class HexToBrushConverter : IValueConverter
         Binding.DoNothing;
 }
 
-/// <summary>Maps <see cref="CanvasItemType"/> to semantic badge background brushes.</summary>
+/// <summary>Maps <see cref="CanvasItemType"/> to its badge brush, using the colour each element declares in the registry.</summary>
 public sealed class ItemTypeToBadgeBrushConverter : IValueConverter
 {
-    private static readonly SolidColorBrush TextBrush = CreateFrozen(0xFF, 0x25, 0x63, 0xEB);
-    private static readonly SolidColorBrush ImageBrush = CreateFrozen(0xFF, 0x05, 0x96, 0x69);
-    private static readonly SolidColorBrush AudioBrush = CreateFrozen(0xFF, 0xD9, 0x77, 0x06);
-    private static readonly SolidColorBrush VideoBrush = CreateFrozen(0xFF, 0x7C, 0x3A, 0xED);
-    private static readonly SolidColorBrush PdfBrush = CreateFrozen(0xFF, 0xDC, 0x26, 0x26);
-    private static readonly SolidColorBrush LinkBrush = CreateFrozen(0xFF, 0x02, 0x84, 0xC7);
-    private static readonly SolidColorBrush FileBrush = CreateFrozen(0xFF, 0x47, 0x55, 0x69);
+    private static readonly HexToBrushConverter HexToBrush = new();
 
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        value is CanvasItemType type
-            ? type switch
-            {
-                CanvasItemType.Text => TextBrush,
-                CanvasItemType.Image => ImageBrush,
-                CanvasItemType.Audio => AudioBrush,
-                CanvasItemType.Video => VideoBrush,
-                CanvasItemType.Pdf => PdfBrush,
-                CanvasItemType.Link => LinkBrush,
-                _ => FileBrush
-            }
-            : FileBrush;
+        HexToBrush.Convert(
+            value is CanvasItemType type ? ElementRegistry.Default.Get(type).BadgeColor : "#475569",
+            targetType,
+            parameter,
+            culture);
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         Binding.DoNothing;
-
-    private static SolidColorBrush CreateFrozen(byte a, byte r, byte g, byte b)
-    {
-        var brush = new SolidColorBrush(Color.FromArgb(a, r, g, b));
-        brush.Freeze();
-        return brush;
-    }
 }
 
 /// <summary>Maps <see cref="ToastSeverity"/> to semantic accent brushes for toasts and notifications.</summary>
