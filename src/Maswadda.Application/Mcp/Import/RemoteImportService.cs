@@ -38,23 +38,18 @@ public sealed class RemoteImportService
         using IOperationHandle? op = _operations?.Begin("Import", source.PageUrl.ToString(), 10);
         try
         {
+            IReadOnlyList<string> urls = PlannedRequests(source);
             ImportedDocument document = source.Kind switch
             {
                 ImportSourceKind.HuggingFaceModel => ImportParsers.HuggingFaceModel(source,
-                    await GetAsync($"https://huggingface.co/api/models/{source.Id}?blobs=true", ct).ConfigureAwait(false),
-                    await TryGetAsync($"https://huggingface.co/{source.Id}/raw/main/README.md", ct).ConfigureAwait(false)),
+                    await GetAsync(urls[0], ct).ConfigureAwait(false), await TryGetAsync(urls[1], ct).ConfigureAwait(false)),
                 ImportSourceKind.HuggingFaceDataset => ImportParsers.HuggingFaceDataset(source,
-                    await GetAsync($"https://huggingface.co/api/datasets/{source.Id}", ct).ConfigureAwait(false),
-                    await TryGetAsync($"https://huggingface.co/datasets/{source.Id}/raw/main/README.md", ct).ConfigureAwait(false)),
+                    await GetAsync(urls[0], ct).ConfigureAwait(false), await TryGetAsync(urls[1], ct).ConfigureAwait(false)),
                 ImportSourceKind.GitHubRepository => ImportParsers.GitHubRepository(source,
-                    await GetAsync($"https://api.github.com/repos/{source.Id}", ct).ConfigureAwait(false),
-                    await TryGetAsync($"https://api.github.com/repos/{source.Id}/readme", ct, "application/vnd.github.raw").ConfigureAwait(false)),
-                ImportSourceKind.GitHubFile => ImportParsers.GitHubFile(source,
-                    await GetAsync($"https://raw.githubusercontent.com/{source.Id}/{Uri.EscapeDataString(source.Ref ?? "HEAD")}/{EscapePath(source.FilePath ?? string.Empty)}", ct).ConfigureAwait(false)),
-                ImportSourceKind.KaggleDataset => ImportParsers.KaggleDataset(source,
-                    await GetAsync(source.PageUrl.ToString(), ct).ConfigureAwait(false)),
-                _ => ImportParsers.InternetArchiveItem(source,
-                    await GetAsync($"https://archive.org/metadata/{Uri.EscapeDataString(source.Id)}", ct).ConfigureAwait(false))
+                    await GetAsync(urls[0], ct).ConfigureAwait(false), await TryGetAsync(urls[1], ct, "application/vnd.github.raw").ConfigureAwait(false)),
+                ImportSourceKind.GitHubFile => ImportParsers.GitHubFile(source, await GetAsync(urls[0], ct).ConfigureAwait(false)),
+                ImportSourceKind.KaggleDataset => ImportParsers.KaggleDataset(source, await GetAsync(urls[0], ct).ConfigureAwait(false)),
+                _ => ImportParsers.InternetArchiveItem(source, await GetAsync(urls[0], ct).ConfigureAwait(false))
             };
             op?.Complete(document.Title);
             return document;
@@ -64,6 +59,34 @@ public sealed class RemoteImportService
             op?.Fail(ex.Message, ex);
             throw;
         }
+    }
+
+    /// <summary>Exactly what <see cref="FetchAsync"/> requests, in order, so the user sees it before anything is fetched.</summary>
+    public static IReadOnlyList<string> PlannedRequests(ImportSource source) => source.Kind switch
+    {
+        ImportSourceKind.HuggingFaceModel => [$"https://huggingface.co/api/models/{source.Id}?blobs=true", $"https://huggingface.co/{source.Id}/raw/main/README.md"],
+        ImportSourceKind.HuggingFaceDataset => [$"https://huggingface.co/api/datasets/{source.Id}", $"https://huggingface.co/datasets/{source.Id}/raw/main/README.md"],
+        ImportSourceKind.GitHubRepository => [$"https://api.github.com/repos/{source.Id}", $"https://api.github.com/repos/{source.Id}/readme"],
+        ImportSourceKind.GitHubFile => [$"https://raw.githubusercontent.com/{source.Id}/{Uri.EscapeDataString(source.Ref ?? "HEAD")}/{EscapePath(source.FilePath ?? string.Empty)}"],
+        ImportSourceKind.KaggleDataset => [source.PageUrl.ToString()],
+        _ => [$"https://archive.org/metadata/{Uri.EscapeDataString(source.Id)}"]
+    };
+
+    /// <summary>The cards <see cref="PlaceOnBoardAsync"/> would add, for the preview.</summary>
+    public static string DescribeCards(ImportedDocument document)
+    {
+        bool isCode = document.CodeLanguage is not null && document.CodeLanguage != "markdown";
+        var lines = new List<string>
+        {
+            $"• {(isCode ? $"Code card ({document.CodeLanguage})" : "Markdown card")} \"{document.Title}\" ({(document.Body?.Length ?? 0):N0} characters{(document.Facts.Count > 0 ? $", {document.Facts.Count} facts" : string.Empty)})",
+            $"• Link card to {document.Source.PageUrl}"
+        };
+        if (document.Files.Count > 0)
+        {
+            lines.Add($"• File tree card ({Math.Min(document.Files.Count, MaxTreeFiles)} of {document.Files.Count} files)");
+        }
+
+        return string.Join('\n', lines);
     }
 
     /// <summary>Places the document: a Markdown or code card, a Link card to the source and a file tree, connected.</summary>

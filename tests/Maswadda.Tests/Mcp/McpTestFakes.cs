@@ -1,11 +1,15 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Http;
+using Maswadda.Ai.Idrak.Extras;
+using Maswadda.Infrastructure.Ai;
 using System.Text.Json.Nodes;
 using Maswadda.Application.Mcp;
 using Maswadda.Application.Mcp.Tools;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
+using Maswadda.Application.Services.Extras;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 using Maswadda.Domain.ValueObjects;
@@ -157,37 +161,14 @@ internal sealed class FakeRepoRunner : IRepoCommandRunner
     }
 }
 
-/// <summary>Writes a few bytes to the requested output (stands in for G's media core).</summary>
-internal sealed class FakeMediaProcessing : IMediaProcessingPort
+/// <summary>Smart invert that returns a tiny PNG-like payload (stands in for G's image core).</summary>
+internal sealed class FakeInvert : IImageSmartInvertPort
 {
-    public List<MediaProcessRequest> Requests { get; } = [];
+    public Task<AiResult<ImageInvertAnalysis>> AnalyzeAsync(string imagePath, CancellationToken ct = default) =>
+        Task.FromResult(AiResult<ImageInvertAnalysis>.Ok(new ImageInvertAnalysis(true, 0.9, 0.9, 0.1)));
 
-    public async Task<AiResult<MediaProcessResult>> ProcessAsync(MediaProcessRequest request, CancellationToken ct = default)
-    {
-        Requests.Add(request);
-        await File.WriteAllBytesAsync(request.OutputPath, [1, 2, 3, 4], ct);
-        return AiResult<MediaProcessResult>.Ok(new MediaProcessResult(request.OutputPath, 4, request.Operation.ToString()));
-    }
-}
-
-/// <summary>Minimal deterministic stand-in for G's text utilities.</summary>
-internal sealed class FakeTextUtilities : ITextUtilitiesPort
-{
-    public IReadOnlyList<TextMatch> FuzzyFind(string text, string query, int maxResults)
-    {
-        int at = text.IndexOf(query, StringComparison.OrdinalIgnoreCase);
-        return at < 0 ? [] : [new TextMatch(at, query.Length, text.Substring(at, query.Length), 1.0)];
-    }
-
-    public IReadOnlyList<TextMatch> RomanizedArabicFind(string text, string romanizedQuery, int maxResults)
-    {
-        int at = romanizedQuery.Equals("marhaba", StringComparison.OrdinalIgnoreCase) ? text.IndexOf("مرحبا", StringComparison.Ordinal) : -1;
-        return at < 0 ? [] : [new TextMatch(at, 5, "مرحبا", 0.9)];
-    }
-
-    public string? RepairJson(string text) => text.TrimEnd().EndsWith('}') ? text : text + "}";
-
-    public string MakeBidiSafe(string text) => "\u2068" + text + "\u2069";
+    public Task<AiResult<byte[]>> RenderInvertedAsync(string imagePath, int maxDimension = 2048, CancellationToken ct = default) =>
+        Task.FromResult(AiResult<byte[]>.Ok(new byte[] { 137, 80, 78, 71 }));
 }
 
 /// <summary>An HTTP handler answering from a URL → (status, body) map; any other URL answers 404 (no real network).</summary>
@@ -244,7 +225,14 @@ internal sealed class McpTestContext
     public FakeMediaPorts Fakes { get; } = new();
     public McpMediaTextService Media { get; }
     public FakeRepoRunner Runner { get; } = new();
-    public FakeMediaProcessing MediaProcessing { get; } = new();
+
+    public MediaProcessTool MediaCore => new(Items, Vault, new NoOpIdrakExtrasServices(), new NoOpIdrakExtrasServices(), new NoOpAiServices(), new NoOpAiServices(), new FakeInvert());
+
+    public static TextUtilsTool TextCore()
+    {
+        var tools = new IdrakTextToolsService(NullLogger<IdrakTextToolsService>.Instance);
+        return new TextUtilsTool(new IdrakTextSearchService(NullLogger<IdrakTextSearchService>.Instance), tools, tools);
+    }
 
     public async Task<Board> AddBoardAsync(string title = "Plan", bool open = true)
     {
@@ -274,7 +262,7 @@ internal sealed class McpTestContext
         return path;
     }
 
-    public McpToolCatalog Catalog(IMcpClientHub? hub = null, ITextUtilitiesPort? text = null)
+    public McpToolCatalog Catalog(IMcpClientHub? hub = null)
     {
         McpToolCatalog? catalog = null;
         catalog = new McpToolCatalog(
@@ -289,8 +277,8 @@ internal sealed class McpTestContext
             new ModelTool(Services, Fakes, Fakes),
             new StatusTool(Services, Monitor, () => catalog!, hub),
             new RepoCommandTool(Services, Boards, Settings, Runner),
-            new MediaProcessTool(Services, Boards, Media, Vault, MediaProcessing),
-            new TextUtilsTool(Services, Boards, text ?? new FakeTextUtilities())
+            new MediaProcessMcpTool(Services, MediaCore, Boards),
+            new TextUtilsMcpTool(Services, TextCore(), Boards)
         ]);
         return catalog;
     }

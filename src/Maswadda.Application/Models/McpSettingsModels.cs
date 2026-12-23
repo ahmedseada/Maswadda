@@ -30,10 +30,37 @@ public sealed record McpExternalServerSettings
     /// <summary>Http: the bearer token sent with each request, if any.</summary>
     public string? BearerToken { get; init; }
 
-    /// <summary>Connect when the hub first needs tools (off: only when the user clicks Connect/Probe).</summary>
-    public bool AutoConnect { get; init; }
-
     public string Describe() => Transport == McpExternalTransport.Http
         ? Url ?? "(no URL)"
         : string.Join(' ', new[] { Command ?? "(no command)" }.Concat(Arguments));
+}
+
+/// <summary>Reads and writes the external server list kept as JSON in <see cref="AppSettings.McpExternalServersJson"/>.</summary>
+public static class McpExternalServerJson
+{
+    private static readonly System.Text.Json.JsonSerializerOptions Options = new(System.Text.Json.JsonSerializerDefaults.Web)
+    {
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
+    };
+
+    public static IReadOnlyList<McpExternalServerSettings> Read(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return [];
+        }
+
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<List<McpExternalServerSettings>>(json, Options) ?? [];
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>The list as JSON; null for an empty list, so default settings stay equal to themselves after a round trip.</summary>
+    public static string? Write(IReadOnlyList<McpExternalServerSettings>? servers) =>
+        servers is null || servers.Count == 0 ? null : System.Text.Json.JsonSerializer.Serialize(servers, Options);
 }

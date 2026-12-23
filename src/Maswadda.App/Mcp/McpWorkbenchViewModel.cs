@@ -26,8 +26,10 @@ public sealed record McpServerRow(
     string Target,
     string Health,
     string Details,
-    string? LastError,
-    bool AutoConnect);
+    string? LastError);
+
+/// <summary>One entry of the hub's activity log.</summary>
+public sealed record McpHubCallRow(Guid Id, string What, string Details, string Status, string? Error, bool IsRunning);
 
 /// <summary>
 /// The MCP panel of the AI workbench: Maswadda's own server (start/stop, status, client config), the external client
@@ -58,7 +60,9 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
     private string _newServerInput = string.Empty;
     private string _newServerName = string.Empty;
     private string _newServerToken = string.Empty;
-    private bool _newServerAutoConnect;
+    private string? _legacyConfigPath;
+    private IReadOnlyList<WebSearchHit>? _researchPages;
+    private WebResearchResult? _researchPreview;
     private McpRemoteToolInfo? _selectedTool;
     private string _toolArgumentsJson = "{}";
     private string _toolOutput = string.Empty;
@@ -117,9 +121,15 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
         RemoveServerCommand = new AsyncRelayCommand<McpServerRow>(RemoveServerAsync, onError: Fault);
         InvokeToolCommand = new AsyncRelayCommand(InvokeToolAsync, () => SelectedTool is not null, Fault);
         DropToolOutputCommand = new AsyncRelayCommand(() => DropTextCardAsync(SelectedTool?.QualifiedName ?? "MCP result", ToolOutput), () => ToolOutput.Length > 0, Fault);
-        ResearchCommand = new AsyncRelayCommand(ResearchAsync, () => !string.IsNullOrWhiteSpace(ResearchQuery), Fault);
+        SearchResearchCommand = new AsyncRelayCommand(SearchResearchAsync, () => !string.IsNullOrWhiteSpace(ResearchQuery), Fault);
+        ReadResearchCommand = new AsyncRelayCommand(ReadResearchAsync, () => _researchPages is { Count: > 0 }, Fault);
+        ApplyResearchCommand = new AsyncRelayCommand(ApplyResearchAsync, () => _researchPreview is not null, Fault);
+        DiscardResearchCommand = new RelayCommand(DiscardResearch, () => _researchPages is not null || _researchPreview is not null, Fault);
+        CancelHubCallCommand = new RelayCommand<McpHubCallRow>(row => { if (row is not null) { _hub.CancelCall(row.Id); } }, onError: Fault);
+        ImportLegacyServersCommand = new AsyncRelayCommand(ImportLegacyServersAsync, () => _legacyConfigPath is not null, Fault);
+        DiscardImportCommand = new RelayCommand(DiscardImport, () => _importPreview is not null, Fault);
         PreviewImportCommand = new AsyncRelayCommand(PreviewImportAsync, () => !string.IsNullOrWhiteSpace(ImportUrl), Fault);
-        ImportToBoardCommand = new AsyncRelayCommand(ImportToBoardAsync, () => _importPreview is not null, Fault);
+        ApplyImportCommand = new AsyncRelayCommand(ApplyImportAsync, () => _importPreview is not null, Fault);
         DownloadModelCommand = new AsyncRelayCommand(DownloadModelAsync, () => CanDownloadModel, Fault);
 
         _server.StatusChanged += _ => QueueRefresh();
@@ -133,16 +143,15 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
             _ = StartServerOnLaunchAsync();
         }
 
-        if (storage is not null)
-        {
-            _ = ImportLegacyServersAsync(Path.Combine(storage.DataDirectory, "mcp-servers.json"));
-        }
+        string? legacy = storage is null ? null : Path.Combine(storage.DataDirectory, "mcp-servers.json");
+        _legacyConfigPath = legacy is not null && File.Exists(legacy) ? legacy : null;
     }
 
     public ObservableCollection<McpToolRow> ServedTools { get; } = [];
     public ObservableCollection<McpServerRow> ExternalServers { get; } = [];
     public ObservableCollection<McpRemoteToolInfo> HubTools { get; } = [];
     public ObservableCollection<string> SearchToolOptions { get; } = [];
+    public ObservableCollection<McpHubCallRow> HubCalls { get; } = [];
 
     public ICommand ToggleServerCommand { get; }
     public ICommand CopyClaudeCodeConfigCommand { get; }
@@ -154,9 +163,15 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
     public ICommand RemoveServerCommand { get; }
     public ICommand InvokeToolCommand { get; }
     public ICommand DropToolOutputCommand { get; }
-    public ICommand ResearchCommand { get; }
+    public ICommand SearchResearchCommand { get; }
+    public ICommand ReadResearchCommand { get; }
+    public ICommand ApplyResearchCommand { get; }
+    public ICommand DiscardResearchCommand { get; }
+    public ICommand CancelHubCallCommand { get; }
+    public ICommand ImportLegacyServersCommand { get; }
+    public ICommand DiscardImportCommand { get; }
     public ICommand PreviewImportCommand { get; }
-    public ICommand ImportToBoardCommand { get; }
+    public ICommand ApplyImportCommand { get; }
     public ICommand DownloadModelCommand { get; }
 
     // ---------------------------------------------------------------- server
@@ -213,12 +228,6 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
         set => SetProperty(ref _newServerToken, value);
     }
 
-    public bool NewServerAutoConnect
-    {
-        get => _newServerAutoConnect;
-        set => SetProperty(ref _newServerAutoConnect, value);
-    }
-
     public bool HasExternalServers => ExternalServers.Count > 0;
 
     public McpRemoteToolInfo? SelectedTool
@@ -270,7 +279,7 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
     public string ResearchQuery
     {
         get => _researchQuery;
-        set => SetProperty(ref _researchQuery, value, () => NotifyCommands(ResearchCommand));
+        set => SetProperty(ref _researchQuery, value, () => NotifyCommands(SearchResearchCommand));
     }
 
     public string ResearchStatus
@@ -279,12 +288,33 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
         private set => SetProperty(ref _researchStatus, value);
     }
 
+    /// <summary>The pages "Read & summarize" will fetch (shown before anything is fetched).</summary>
+    public string ResearchPagesText => _researchPages is null ? string.Empty
+        : "Will read:\n" + string.Join('\n', _researchPages.Select((p, i) => $"{i + 1}. {p.Title} — {p.Url}"));
+
+    /// <summary>The summary and the cards Apply will place.</summary>
+    public string ResearchPreviewText => _researchPreview is null ? string.Empty
+        : $"{_researchPreview.Summary}\n\nApply adds: {WebResearchService.DescribeCards(_researchPreview)}";
+
+    public bool HasLegacyConfig => _legacyConfigPath is not null;
+
+    /// <summary>What Preview will request for the typed link (nothing is fetched until the click).</summary>
+    public string ImportPlanText => ImportSource.TryParse(ImportUrl, out ImportSource? source, out _) && source is not null
+        ? "Preview will fetch:\n" + string.Join('\n', RemoteImportService.PlannedRequests(source))
+        : string.Empty;
+
+    public string ImportCardsText => _importPreview is null ? string.Empty : "Apply adds:\n" + RemoteImportService.DescribeCards(_importPreview);
+
     // ---------------------------------------------------------------- importer
 
     public string ImportUrl
     {
         get => _importUrl;
-        set => SetProperty(ref _importUrl, value, () => NotifyCommands(PreviewImportCommand));
+        set => SetProperty(ref _importUrl, value, () =>
+        {
+            NotifyCommands(PreviewImportCommand);
+            OnPropertyChanged(nameof(ImportPlanText));
+        });
     }
 
     public string ImportStatus
@@ -387,7 +417,7 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Reads "command args", a URL, or a pasted {"mcpServers": ...} JSON into server settings.</summary>
-    public static IReadOnlyList<McpExternalServerSettings> ParseServerInput(string input, string? name, string? token, bool autoConnect, IEnumerable<string> taken)
+    public static IReadOnlyList<McpExternalServerSettings> ParseServerInput(string input, string? name, string? token, IEnumerable<string> taken)
     {
         string text = input.Trim();
         List<string> used = [.. taken];
@@ -398,7 +428,7 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
             {
                 string unique = McpClientConfig.UniqueName(server.Name, used);
                 used.Add(unique);
-                parsed.Add(server with { Name = unique, AutoConnect = autoConnect });
+                parsed.Add(server with { Name = unique });
             }
 
             return parsed;
@@ -411,14 +441,23 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
             return [];
         }
 
-        string wanted = !string.IsNullOrWhiteSpace(name) ? name : isUrl ? uri!.Host : Path.GetFileNameWithoutExtension(words.LastOrDefault(w => !w.StartsWith('-')) ?? words[0]);
+        string wanted = !string.IsNullOrWhiteSpace(name) ? name : isUrl ? uri!.Host : PackageName(words);
         string finalName = McpClientConfig.UniqueName(wanted, used);
         return
         [
             isUrl
-                ? new McpExternalServerSettings { Name = finalName, Transport = McpExternalTransport.Http, Url = text, BearerToken = string.IsNullOrWhiteSpace(token) ? null : token.Trim(), AutoConnect = autoConnect }
-                : new McpExternalServerSettings { Name = finalName, Transport = McpExternalTransport.Stdio, Command = words[0], Arguments = [.. words.Skip(1)], AutoConnect = autoConnect }
+                ? new McpExternalServerSettings { Name = finalName, Transport = McpExternalTransport.Http, Url = text, BearerToken = string.IsNullOrWhiteSpace(token) ? null : token.Trim() }
+                : new McpExternalServerSettings { Name = finalName, Transport = McpExternalTransport.Stdio, Command = words[0], Arguments = [.. words.Skip(1)] }
         ];
+    }
+
+    /// <summary>A short name from a command line: the package or script it runs (@scope/server-x@1 → server-x), else the program.</summary>
+    private static string PackageName(IReadOnlyList<string> words)
+    {
+        string target = words.Skip(1).FirstOrDefault(w => !w.StartsWith('-')) ?? words[0];
+        string last = target.Replace('\\', '/').TrimEnd('/').Split('/')[^1];
+        int version = last.Length > 1 ? last.IndexOf('@', 1) : -1;
+        return Path.GetFileNameWithoutExtension(version > 0 ? last[..version] : last);
     }
 
     private static List<string> SplitCommandLine(string text)
@@ -455,16 +494,17 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>One-time import of the hand-written mcp-servers.json of earlier versions (servers stay off until probed).</summary>
-    private async Task ImportLegacyServersAsync(string path)
+    private async Task ImportLegacyServersAsync()
     {
+        if (_legacyConfigPath is not { } path)
+        {
+            return;
+        }
+
         try
         {
-            if (_settings.Current.McpExternalServers.Count > 0 || !File.Exists(path))
-            {
-                return;
-            }
 
-            IReadOnlyList<McpExternalServerSettings> servers = ParseServerInput(await File.ReadAllTextAsync(path), null, null, autoConnect: false, []);
+            IReadOnlyList<McpExternalServerSettings> servers = ParseServerInput(await File.ReadAllTextAsync(path), null, null, []);
             if (servers.Count == 0)
             {
                 return;
@@ -472,7 +512,10 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
 
             await _settings.SaveAsync(_settings.Current with { McpExternalServers = [.. servers] });
             File.Move(path, path + ".imported", overwrite: true);
-            _notifications.Publish("MCP servers imported", $"{servers.Count} server(s) from mcp-servers.json are in the AI workbench hub. They start only when you probe them.", ToastSeverity.Info, NotificationCategory.Feature);
+            _legacyConfigPath = null;
+            OnPropertyChanged(nameof(HasLegacyConfig));
+            NotifyCommands(ImportLegacyServersCommand);
+            _notifications.Publish("MCP servers imported", $"{servers.Count} server(s) from mcp-servers.json are in the AI workbench hub. Nothing starts until you probe a server or call one of its tools.", ToastSeverity.Info, NotificationCategory.Feature);
             QueueRefresh();
         }
         catch (Exception ex) when (ex is IOException or FormatException or UnauthorizedAccessException)
@@ -546,7 +589,7 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
 
     private async Task AddServerAsync()
     {
-        IReadOnlyList<McpExternalServerSettings> added = ParseServerInput(NewServerInput, NewServerName, NewServerToken, NewServerAutoConnect,
+        IReadOnlyList<McpExternalServerSettings> added = ParseServerInput(NewServerInput, NewServerName, NewServerToken,
             _settings.Current.McpExternalServers.Select(s => s.Name));
         if (added.Count == 0)
         {
@@ -627,21 +670,61 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
         ToolOutput = result.IsSuccess ? Pretty(result.Value!) : $"Error: {result.Message}";
     }
 
-    private async Task ResearchAsync()
+    private async Task SearchResearchAsync()
     {
-        string query = ResearchQuery.Trim();
+        DiscardResearch();
         ResearchStatus = "Searching…";
         try
         {
-            WebResearchResult result = await _research.ResearchAsync(query);
-            ResearchStatus = "Placing cards…";
-            WebResearchCluster cluster = await _research.PlaceOnBoardAsync(result, _boards.ActiveBoardId);
-            ResearchStatus = $"Added a summary and {cluster.LinkCardIds.Count} Link cards{(result.SummarizedByModel ? string.Empty : " (digest: no local text model set up)")}.";
+            _researchPages = await _research.SearchAsync(ResearchQuery);
+            ResearchStatus = "Check the pages below, then Read & summarize (nothing else is fetched until you do).";
         }
-        catch (Exception ex) when (ex is InvalidOperationException or McpToolException or ArgumentException)
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
         {
             ResearchStatus = ex.Message;
         }
+
+        NotifyResearch();
+    }
+
+    private async Task ReadResearchAsync()
+    {
+        if (_researchPages is not { Count: > 0 } pages)
+        {
+            return;
+        }
+
+        ResearchStatus = $"Reading {pages.Count} pages…";
+        _researchPreview = await _research.ReadAndSummarizeAsync(ResearchQuery, pages);
+        ResearchStatus = _researchPreview.SummarizedByModel ? "Preview ready. Apply places the cards; Discard drops them." : "Preview ready (digest: no local text model set up). Apply or Discard.";
+        NotifyResearch();
+    }
+
+    private async Task ApplyResearchAsync()
+    {
+        if (_researchPreview is not { } preview)
+        {
+            return;
+        }
+
+        WebResearchCluster cluster = await _research.PlaceOnBoardAsync(preview, _boards.ActiveBoardId);
+        DiscardResearch();
+        ResearchStatus = $"Added a summary and {cluster.LinkCardIds.Count} Link cards.";
+    }
+
+    private void DiscardResearch()
+    {
+        _researchPages = null;
+        _researchPreview = null;
+        ResearchStatus = string.Empty;
+        NotifyResearch();
+    }
+
+    private void NotifyResearch()
+    {
+        OnPropertyChanged(nameof(ResearchPagesText));
+        OnPropertyChanged(nameof(ResearchPreviewText));
+        NotifyCommands(ReadResearchCommand, ApplyResearchCommand, DiscardResearchCommand);
     }
 
     private async Task PreviewImportAsync()
@@ -664,7 +747,7 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
                 _verdict = ModelDownloadGate.Evaluate(model, _tier, AvailableMemory());
             }
 
-            ImportStatus = "Ready. Import places it on the open board.";
+            ImportStatus = "Preview ready. Apply places the cards on the open board; Discard drops them.";
         }
         catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or HttpRequestException or TaskCanceledException)
         {
@@ -674,7 +757,7 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
         NotifyImport();
     }
 
-    private async Task ImportToBoardAsync()
+    private async Task ApplyImportAsync()
     {
         if (_importPreview is null)
         {
@@ -683,6 +766,14 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
 
         ImportPlacement placement = await _importer.PlaceOnBoardAsync(_importPreview, _boards.ActiveBoardId);
         ImportStatus = $"Imported '{_importPreview.Title}' as {placement.CardIds.Count} cards.";
+    }
+
+    private void DiscardImport()
+    {
+        _importPreview = null;
+        _verdict = null;
+        ImportStatus = string.Empty;
+        NotifyImport();
     }
 
     private async Task DownloadModelAsync()
@@ -788,10 +879,23 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
                 _ => "○ not connected"
             },
             s.Health == McpServerHealth.NotConnected
-                ? (s.Settings.AutoConnect ? "auto-connect" : "click Probe to connect")
+                ? "not started: click Probe to connect"
                 : $"{s.ToolCount} tools · ping {s.LastLatencyMs:0.#} ms · calls {s.Calls} (p50 {s.CallP50Ms:0.#} / p99 {s.CallP99Ms:0.#} ms) · errors {s.Errors}",
-            s.LastError,
-            s.Settings.AutoConnect)));
+            s.LastError)));
+
+        Replace(HubCalls, _hub.RecentCalls.Take(12).Select(c => new McpHubCallRow(
+            c.Id,
+            c.What,
+            c.Details,
+            c.State switch
+            {
+                McpHubCallState.Running => $"running since {c.StartedAt.ToLocalTime():HH:mm:ss}",
+                McpHubCallState.Succeeded => $"done in {c.Duration?.TotalMilliseconds:0} ms",
+                McpHubCallState.Cancelled => "cancelled",
+                _ => $"failed after {c.Duration?.TotalMilliseconds:0} ms"
+            },
+            c.Error,
+            c.State == McpHubCallState.Running)));
 
         string? selected = SelectedTool?.QualifiedName;
         Replace(HubTools, _hub.Tools);
@@ -823,11 +927,12 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
     private void NotifyImport()
     {
         OnPropertyChanged(nameof(ImportPreviewText));
+        OnPropertyChanged(nameof(ImportCardsText));
         OnPropertyChanged(nameof(HasModelCandidate));
         OnPropertyChanged(nameof(ModelVerdictText));
         OnPropertyChanged(nameof(ModelWarningText));
         OnPropertyChanged(nameof(CanDownloadModel));
-        NotifyCommands(ImportToBoardCommand, DownloadModelCommand);
+        NotifyCommands(ApplyImportCommand, DiscardImportCommand, DownloadModelCommand);
     }
 
     private static void Replace<T>(ObservableCollection<T> target, IEnumerable<T> items)

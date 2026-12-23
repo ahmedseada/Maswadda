@@ -1,213 +1,166 @@
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
-using Maswadda.Application.Ports;
+using System.Text.Json;
+using Maswadda.Application.Services.Extras;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 
 namespace Maswadda.Application.Mcp.Tools;
 
-/// <summary>
-/// Media processing on the existing L1 ports until G's media core is bound (transcode and denoise through
-/// <see cref="IAudioProcessingPort"/>, enhance through <see cref="IImageEnhancementPort"/>, compact through
-/// <see cref="IVaultImageCompactorPort"/>). Loudness normalization needs G's core.
-/// WAVE2-MERGE: bind <see cref="IMediaProcessingPort"/> to G's media core and delete this adapter if G covers all operations.
-/// </summary>
-public sealed class PortBackedMediaProcessing(
-    IAudioProcessingPort? audio = null,
-    IImageEnhancementPort? enhancement = null,
-    IVaultImageCompactorPort? compactor = null) : IMediaProcessingPort
+/// <summary>Operations of maswadda_media_process (G's S-G1 core); names serialize as G's operation strings.</summary>
+public enum MediaProcessOperation
 {
-    public async Task<AiResult<MediaProcessResult>> ProcessAsync(MediaProcessRequest request, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        switch (request.Operation)
-        {
-            case MediaProcessOperation.TranscodeMp3 or MediaProcessOperation.TranscodeWav16k when audio is not null:
-            {
-                AiResult<string> done = await audio.TranscodeAsync(request.InputPath, request.OutputPath,
-                    request.Operation == MediaProcessOperation.TranscodeMp3 ? AudioExportFormat.Mp3 : AudioExportFormat.Wav16kMono, ct).ConfigureAwait(false);
-                return Written(done, request.OutputPath);
-            }
-
-            case MediaProcessOperation.Denoise when audio is not null:
-                return Written(await audio.CleanVoiceAsync(request.InputPath, request.OutputPath, useRnNoiseIfAvailable: true, ct).ConfigureAwait(false), request.OutputPath);
-
-            case MediaProcessOperation.EnhanceImage when enhancement is not null:
-            {
-                AiResult<byte[]> bytes = await enhancement.ApplyEnhancementAsync(request.InputPath, request.Preset ?? ImageEnhancementPreset.AutoContrast, ct).ConfigureAwait(false);
-                return await WriteAsync(bytes, request.OutputPath, ct).ConfigureAwait(false);
-            }
-
-            case MediaProcessOperation.CompactImage when compactor is not null:
-            {
-                byte[] input = await File.ReadAllBytesAsync(request.InputPath, ct).ConfigureAwait(false);
-                AiResult<byte[]> bytes = await compactor.CompactImageBytesAsync(input, ct: ct).ConfigureAwait(false);
-                return await WriteAsync(bytes, request.OutputPath, ct).ConfigureAwait(false);
-            }
-
-            default:
-                return AiResult<MediaProcessResult>.NotConfigured($"{request.Operation} processing");
-        }
-    }
-
-    private static AiResult<MediaProcessResult> Written(AiResult<string> result, string output) =>
-        result.IsSuccess && File.Exists(output)
-            ? AiResult<MediaProcessResult>.Ok(new MediaProcessResult(output, new FileInfo(output).Length))
-            : result.Status == AiCapabilityStatus.NotConfigured
-                ? new AiResult<MediaProcessResult>(AiCapabilityStatus.NotConfigured, null, result.Message)
-                : AiResult<MediaProcessResult>.Fail(result.Message ?? "Processing produced no file.");
-
-    private static async Task<AiResult<MediaProcessResult>> WriteAsync(AiResult<byte[]> bytes, string output, CancellationToken ct)
-    {
-        if (!bytes.IsSuccess)
-        {
-            return new AiResult<MediaProcessResult>(bytes.Status, null, bytes.Message);
-        }
-
-        await File.WriteAllBytesAsync(output, bytes.Value!, ct).ConfigureAwait(false);
-        return AiResult<MediaProcessResult>.Ok(new MediaProcessResult(output, bytes.Value!.Length));
-    }
+    AudioEnhance,
+    AudioMeasure,
+    AudioTrimSilence,
+    AudioTranscode,
+    ImageCompact,
+    ImageInvert
 }
 
 /// <summary>Arguments of maswadda_media_process.</summary>
 public sealed class MediaProcessArgs
 {
-    [Description("The Audio, Video or Image card whose file to process.")]
+    [Description("The Audio or Image card whose file to process (cards only, never arbitrary paths).")]
     public required Guid CardId { get; init; }
 
-    [Description("transcode_mp3, transcode_wav16k, denoise, normalize_loudness (audio); enhance_image, compact_image (images).")]
+    [Description("audio_enhance, audio_measure, audio_trim_silence, audio_transcode, image_compact or image_invert.")]
     public required MediaProcessOperation Operation { get; init; }
 
-    [Description("Image enhancement preset (enhance_image): auto_contrast (default), boost_whiteboard_ink, sharpen, grayscale.")]
-    public ImageEnhancementPreset? Preset { get; init; }
+    [Description("audio_enhance preset: clean_voice (default), podcast, lecture, phone_call, hum_removal or repair.")]
+    [RegularExpression("^[A-Za-z_\\-]{2,40}$")]
+    public string? Preset { get; init; }
 
-    [Description("Loudness target in LUFS (normalize_loudness, default -16).")]
-    [Range(-40, -5)]
-    public double? TargetLufs { get; init; }
+    [Description("audio_enhance: a custom Idrak audio chain instead of a preset, e.g. 'highpass=80, dehum, loudness=-16'.")]
+    [StringLength(500)]
+    public string? Chain { get; init; }
 
-    [Description("Place the result on the board as a new card next to the original (default true).")]
+    [Description("audio_transcode: mp3 or wav16k. audio_enhance / audio_trim_silence: wav (default) or mp3.")]
+    [RegularExpression("^(mp3|wav|wav16k)$")]
+    public string? Format { get; init; }
+
+    [Description("image_compact: the longest side in pixels (default 1920).")]
+    [Range(64, 8192)]
+    public int? MaxDimension { get; init; }
+
+    [Description("image_compact: JPEG quality 20-98 (default 82).")]
+    [Range(20, 98)]
+    public int? Quality { get; init; }
+
+    [Description("Add the new file as a card next to the original, connected to it (default true).")]
     public bool AddCard { get; init; } = true;
 }
 
 /// <summary>
-/// maswadda_media_process: audio/image utilities on a card's file. Results are written only into Maswadda's vault
-/// (never next to the original), so the tool is a write tool and passes the confirmation.
+/// maswadda_media_process on the MCP tool base, wrapping agent G's <see cref="MediaProcessTool"/>: every result is a
+/// NEW vault file (the original never changes), so all operations but audio_measure are write calls.
 /// </summary>
-public sealed class MediaProcessTool(
-    McpToolServices services,
-    McpBoardService boards,
-    McpMediaTextService media,
-    IVaultStorageService vault,
-    IMediaProcessingPort? processing = null) : McpTool<MediaProcessArgs>(services)
+public sealed class MediaProcessMcpTool(McpToolServices services, MediaProcessTool core, McpBoardService boards) : McpTool<MediaProcessArgs>(services)
 {
-    public override string Name => "maswadda_media_process";
+    public override string Name => MediaProcessTool.ToolName;
 
-    public override string Description =>
-        "Process a card's audio or image file: transcode to MP3 or 16 kHz WAV, denoise a voice note, normalize loudness, " +
-        "enhance an image (contrast, whiteboard ink, sharpen, grayscale) or compact it. The result is saved in " +
-        "Maswadda's vault and, by default, added as a new card next to the original.";
+    public override string Description => MediaProcessTool.ToolDescription;
 
     public override McpToolAccess Access => McpToolAccess.Write;
 
     protected override TimeSpan Timeout => TimeSpan.FromMinutes(5);
 
+    protected override McpToolAccess AccessFor(MediaProcessArgs args) =>
+        args.Operation == MediaProcessOperation.AudioMeasure ? McpToolAccess.Read : McpToolAccess.Write;
+
     protected override string Summarize(MediaProcessArgs args) =>
-        $"{args.Operation} on card {args.CardId}; save the result in the vault{(args.AddCard ? " and add it as a card" : string.Empty)}.";
+        $"{OperationName(args.Operation)} on card {args.CardId}: save the result as a new vault file{(args.AddCard ? " and add it as a card" : string.Empty)}.";
 
     protected override async Task<object?> ExecuteAsync(MediaProcessArgs args, McpCallContext context, CancellationToken ct)
     {
-        IMediaProcessingPort port = processing ?? throw McpToolException.Unavailable("Media processing is not available in this build.");
-        CanvasItem card = await boards.GetCardAsync(args.CardId, ct).ConfigureAwait(false);
-        bool isImageOp = args.Operation is MediaProcessOperation.EnhanceImage or MediaProcessOperation.CompactImage;
-        if (isImageOp ? card.ItemType != CanvasItemType.Image : card.ItemType is not (CanvasItemType.Audio or CanvasItemType.Video))
+        MediaProcessToolResult result = await core.RunAsync(
+            new MediaProcessToolArgs(OperationName(args.Operation), args.CardId, args.Preset, args.Chain, args.Format, args.MaxDimension, args.Quality), ct)
+            .ConfigureAwait(false);
+        if (!result.Ok)
         {
-            throw McpToolException.Invalid($"{args.Operation} does not apply to a {card.ItemType} card.");
+            string error = result.Error ?? "The operation failed.";
+            throw error.StartsWith("No card", StringComparison.Ordinal) ? McpToolException.NotFound(error)
+                : error.Contains("is not an", StringComparison.Ordinal) ? McpToolException.Invalid(error)
+                : McpToolException.Failed(error);
         }
 
-        string input = media.ResolvePath(card);
-        string extension = args.Operation switch
-        {
-            MediaProcessOperation.TranscodeMp3 => ".mp3",
-            MediaProcessOperation.TranscodeWav16k or MediaProcessOperation.Denoise => ".wav",
-            MediaProcessOperation.CompactImage => ".jpg",
-            MediaProcessOperation.EnhanceImage => ".png",
-            _ => Path.GetExtension(input)
-        };
-        string output = vault.AllocateVaultFilePath(card.BoardId, extension, out string relative);
-        MediaProcessResult result = (await port.ProcessAsync(new MediaProcessRequest(input, output, args.Operation, args.Preset, args.TargetLufs ?? -16), ct)
-            .ConfigureAwait(false)).ValueOrThrow(args.Operation.ToString());
-
         Guid? newCard = null;
-        if (args.AddCard)
+        if (result.VaultPath is { } relative && args.AddCard)
         {
-            (CanvasItem created, _) = await boards.UpsertCardAsync(card.BoardId, new CardUpsertRequest
+            CanvasItem original = await boards.GetCardAsync(args.CardId, ct).ConfigureAwait(false);
+            (CanvasItem created, _) = await boards.UpsertCardAsync(original.BoardId, new CardUpsertRequest
             {
-                Type = card.ItemType,
-                Title = $"{card.Title} ({Label(args.Operation)})",
+                Type = original.ItemType,
+                Title = $"{original.Title} ({Label(args.Operation)})",
                 FilePath = relative,
                 FileIsInVault = true,
-                X = card.Bounds.Right + 40,
-                Y = card.Bounds.Y
+                X = original.Bounds.Right + 40,
+                Y = original.Bounds.Y
             }, ct).ConfigureAwait(false);
-            await boards.ConnectAsync(card.BoardId, card.Id, created.Id, Label(args.Operation), ConnectionStyle.Curved, ct).ConfigureAwait(false);
-            boards.NotifyChanged(card.BoardId, Name, [created.Id]);
+            await boards.ConnectAsync(original.BoardId, original.Id, created.Id, Label(args.Operation), ConnectionStyle.Curved, ct).ConfigureAwait(false);
+            boards.NotifyChanged(original.BoardId, Name, [created.Id]);
             newCard = created.Id;
         }
 
-        return new { vault_path = relative, bytes = result.Bytes, detail = result.Detail, new_card_id = newCard };
+        return new { operation = result.Operation, vault_path = result.VaultPath, summary = result.Summary, new_card_id = newCard };
     }
+
+    private static string OperationName(MediaProcessOperation operation) => JsonNamingPolicy.SnakeCaseLower.ConvertName(operation.ToString());
 
     private static string Label(MediaProcessOperation operation) => operation switch
     {
-        MediaProcessOperation.TranscodeMp3 => "mp3",
-        MediaProcessOperation.TranscodeWav16k => "16 kHz wav",
-        MediaProcessOperation.Denoise => "denoised",
-        MediaProcessOperation.NormalizeLoudness => "loudness",
-        MediaProcessOperation.EnhanceImage => "enhanced",
-        _ => "compact"
+        MediaProcessOperation.AudioEnhance => "enhanced",
+        MediaProcessOperation.AudioTrimSilence => "trimmed",
+        MediaProcessOperation.AudioTranscode => "transcoded",
+        MediaProcessOperation.ImageCompact => "compact",
+        MediaProcessOperation.ImageInvert => "inverted",
+        _ => "measured"
     };
 }
 
-/// <summary>What maswadda_text_utils does.</summary>
-public enum TextUtilityOperation
+/// <summary>Operations of maswadda_text_utils (G's S-G3 core).</summary>
+public enum TextUtilsOperation
 {
-    FuzzyFind,
-    RomanizedFind,
     JsonRepair,
-    BidiSafe
+    FuzzyLocate,
+    Romanize,
+    Normalize
 }
 
 /// <summary>Arguments of maswadda_text_utils.</summary>
 public sealed class TextUtilsArgs
 {
-    [Description("fuzzy_find (locate a word or quote approximately), romanized_find (find Arabic from Latin letters, e.g. 'marhaba'), json_repair or bidi_safe.")]
-    public required TextUtilityOperation Operation { get; init; }
+    [Description("json_repair, fuzzy_locate, romanize or normalize.")]
+    public required TextUtilsOperation Operation { get; init; }
 
-    [Description("The text to work on (or give card_id to use a card's text).")]
-    [StringLength(500_000)]
+    [Description("The text to work on (up to 1 MiB), or give card_id to use a card's text.")]
+    [StringLength(TextUtilsTool.MaxTextLength)]
     public string? Text { get; init; }
 
     [Description("A card whose text to use instead of 'text'.")]
     public Guid? CardId { get; init; }
 
-    [Description("What to look for (fuzzy_find, romanized_find).")]
+    [Description("fuzzy_locate: the phrase or quote to find (romanized Arabic accepted).")]
     [StringLength(2000)]
     public string? Query { get; init; }
 
-    [Description("Most matches returned (default 5).")]
-    [Range(1, 50)]
-    public int MaxResults { get; init; } = 5;
+    [Description("fuzzy_locate: the share of letters that may differ, 0-0.5 (default 0.25).")]
+    [Range(0.0, 0.5)]
+    public double? MaxErrorRate { get; init; }
+
+    [Description("json_repair: indent the result (default true).")]
+    public bool Indent { get; init; } = true;
+
+    [Description("normalize: also remove tatweel and bidi marks and fix line ends.")]
+    public bool Aggressive { get; init; }
 }
 
-/// <summary>maswadda_text_utils: pure text utilities on given text or a card's text (read-only: it never writes).</summary>
-public sealed class TextUtilsTool(McpToolServices services, McpBoardService boards, ITextUtilitiesPort? text = null) : McpTool<TextUtilsArgs>(services)
+/// <summary>maswadda_text_utils on the MCP tool base, wrapping agent G's <see cref="TextUtilsTool"/> (read-only: it never writes).</summary>
+public sealed class TextUtilsMcpTool(McpToolServices services, TextUtilsTool core, McpBoardService boards) : McpTool<TextUtilsArgs>(services)
 {
-    public override string Name => "maswadda_text_utils";
+    public override string Name => TextUtilsTool.ToolName;
 
-    public override string Description =>
-        "Text utilities on a text or a card's text: fuzzy_find locates a word or a quote approximately (start, length, " +
-        "score), romanized_find finds Arabic words typed in Latin letters, json_repair turns broken JSON into valid JSON, " +
-        "bidi_safe isolates mixed Arabic/English runs so they display in order.";
+    public override string Description => TextUtilsTool.ToolDescription;
 
     protected override string? Validate(TextUtilsArgs args)
     {
@@ -216,27 +169,20 @@ public sealed class TextUtilsTool(McpToolServices services, McpBoardService boar
             return "Give 'text' or 'card_id'.";
         }
 
-        return args.Operation is TextUtilityOperation.FuzzyFind or TextUtilityOperation.RomanizedFind && string.IsNullOrWhiteSpace(args.Query)
-            ? $"{args.Operation} needs 'query'."
-            : null;
+        return args.Operation == TextUtilsOperation.FuzzyLocate && string.IsNullOrWhiteSpace(args.Query) ? "fuzzy_locate needs 'query'." : null;
     }
 
     protected override async Task<object?> ExecuteAsync(TextUtilsArgs args, McpCallContext context, CancellationToken ct)
     {
-        ITextUtilitiesPort port = text ?? throw McpToolException.Unavailable("Text utilities are not available in this build.");
-        string source = args.Text ?? await CardTextAsync(args.CardId!.Value, ct).ConfigureAwait(false);
-        switch (args.Operation)
+        string text = args.Text ?? await CardTextAsync(args.CardId!.Value, ct).ConfigureAwait(false);
+        TextUtilsToolResult result = core.Run(new TextUtilsToolArgs(
+            JsonNamingPolicy.SnakeCaseLower.ConvertName(args.Operation.ToString()), text, args.Query, args.MaxErrorRate, args.Indent, args.Aggressive));
+        if (!result.Ok)
         {
-            case TextUtilityOperation.FuzzyFind:
-                return new { matches = port.FuzzyFind(source, args.Query!, args.MaxResults).Select(View).ToList() };
-            case TextUtilityOperation.RomanizedFind:
-                return new { matches = port.RomanizedArabicFind(source, args.Query!, args.MaxResults).Select(View).ToList() };
-            case TextUtilityOperation.JsonRepair:
-                string repaired = port.RepairJson(source) ?? throw McpToolException.Failed("The text could not be repaired into JSON.");
-                return new { json = repaired };
-            default:
-                return new { text = port.MakeBidiSafe(source) };
+            throw McpToolException.Failed(result.Error ?? "The operation failed.");
         }
+
+        return result with { Error = null };
     }
 
     private async Task<string> CardTextAsync(Guid cardId, CancellationToken ct)
@@ -249,6 +195,4 @@ public sealed class TextUtilsTool(McpToolServices services, McpBoardService boar
 
         return card.TextContent ?? string.Empty;
     }
-
-    private static object View(TextMatch match) => new { start = match.Start, length = match.Length, text = match.Matched, score = Math.Round(match.Score, 3) };
 }

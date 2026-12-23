@@ -117,6 +117,13 @@ public static class McpToolSchema
             schema["type"] = single;
         }
 
+        // Numbers are also read from strings (lenient clients), but the schema advertises the number type only.
+        if (schema["type"] is JsonArray numberTypes && numberTypes.Select(t => t?.GetValue<string>()).FirstOrDefault(t => t is "integer" or "number") is { } numeric)
+        {
+            schema["type"] = numeric;
+            schema.Remove("pattern");
+        }
+
         if (schema["enum"] is JsonArray values && values.Any(v => v is null))
         {
             schema["enum"] = new JsonArray([.. values.Where(v => v is not null).Select(v => v!.DeepClone())]);

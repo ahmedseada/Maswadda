@@ -261,7 +261,7 @@ public sealed class IdrakMcpServerHost : IMcpServerHost, IAsyncDisposable
     }
 
     /// <summary>Reads one '\n'-terminated line byte by byte (nothing past it is consumed); null at end of stream or over the limit.</summary>
-    internal static async Task<string?> ReadLineAsync(Stream stream, int maxBytes, CancellationToken ct)
+    public static async Task<string?> ReadLineAsync(Stream stream, int maxBytes, CancellationToken ct)
     {
         var bytes = new List<byte>(64);
         byte[] one = new byte[1];

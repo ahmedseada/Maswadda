@@ -46,7 +46,8 @@ public sealed partial class WebResearchService
         _operations = operations;
     }
 
-    public async Task<WebResearchResult> ResearchAsync(string query, CancellationToken ct = default)
+    /// <summary>Step 1 (explicit click): searches and returns the pages that step 2 would read, so the user sees them first.</summary>
+    public async Task<IReadOnlyList<WebSearchHit>> SearchAsync(string query, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(query))
         {
@@ -55,20 +56,26 @@ public sealed partial class WebResearchService
 
         string q = query.Trim();
         int max = Math.Clamp(_settings.Current.McpResearchMaxSources, 1, 8);
-        using IOperationHandle? op = _operations?.Begin("MCP web research", q, 5);
         AiResult<IReadOnlyList<WebSearchHit>> search = await _hub.SearchWebAsync(q, max, ct).ConfigureAwait(false);
         if (!search.IsSuccess || search.Value!.Count == 0)
         {
-            string why = search.IsSuccess ? $"No results for '{q}'." : search.Message ?? "Web search failed.";
-            op?.Fail(why);
-            throw new InvalidOperationException(why);
+            throw new InvalidOperationException(search.IsSuccess ? $"No results for '{q}'." : search.Message ?? "Web search failed.");
         }
 
+        return [.. search.Value!.Take(max)];
+    }
+
+    /// <summary>Step 2 (explicit click): reads exactly the chosen pages and summarizes them; nothing is placed yet (preview).</summary>
+    public async Task<WebResearchResult> ReadAndSummarizeAsync(string query, IReadOnlyList<WebSearchHit> pages, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(pages);
+        string q = query.Trim();
+        using IOperationHandle? op = _operations?.Begin("MCP web research", q, 5);
         var sources = new List<WebResearchSource>();
         int index = 0;
-        foreach (WebSearchHit hit in search.Value!.Take(max))
+        foreach (WebSearchHit hit in pages)
         {
-            op?.Report(10 + (60.0 * index++ / max), $"Reading {hit.Title}");
+            op?.Report(10 + (60.0 * index++ / Math.Max(1, pages.Count)), $"Reading {hit.Title}");
             AiResult<string> page = await _hub.FetchPageAsync(hit.Url, ct).ConfigureAwait(false);
             sources.Add(new WebResearchSource(hit.Title, hit.Url, hit.Snippet, page.IsSuccess ? Excerpt(page.Value!) : null));
         }
@@ -79,7 +86,12 @@ public sealed partial class WebResearchService
         return new WebResearchResult(q, summary, sources, byModel);
     }
 
-    /// <summary>Places the summary card (at the free spot right of the board's cards) and a ring of connected Link cards.</summary>
+    /// <summary>The cards <see cref="PlaceOnBoardAsync"/> would add, for the preview.</summary>
+    public static string DescribeCards(WebResearchResult result) =>
+        $"1 summary card \"Research: {Shorten(result.Query, 60)}\" and {result.Sources.Count} Link cards around it, each connected from the summary:\n"
+        + string.Join('\n', result.Sources.Select((s, i) => $"  {i + 1}. {s.Title} — {s.Url}"));
+
+    /// <summary>Step 3 (Apply): places the summary card (right of the board's cards) and a ring of connected Link cards.</summary>
     public async Task<WebResearchCluster> PlaceOnBoardAsync(WebResearchResult result, Guid? boardId, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(result);

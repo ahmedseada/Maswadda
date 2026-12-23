@@ -20,6 +20,7 @@ public static class McpAppServices
         services.TryAddSingleton<McpBoardSync>();
         services.Replace(ServiceDescriptor.Singleton<IActiveBoardContext>(sp => sp.GetRequiredService<McpBoardSync>()));
         services.Replace(ServiceDescriptor.Singleton<IMcpConfirmationPrompt, DialogMcpConfirmationPrompt>());
+        services.TryAddSingleton<ISandboxedCommandRunner, Maswadda.App.Sandbox.SandboxedCommandRunner>();
         services.TryAddSingleton<McpWorkbenchViewModel>();
         return services;
     }

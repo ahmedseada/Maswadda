@@ -58,6 +58,25 @@ public sealed record McpExternalServerState(
     string? LastError,
     DateTimeOffset? LastCheckedAt);
 
+/// <summary>State of one hub call in the activity log.</summary>
+public enum McpHubCallState
+{
+    Running = 0,
+    Succeeded = 1,
+    Failed = 2,
+    Cancelled = 3
+}
+
+/// <summary>One external call the hub made (a tool call or a server connection), shown in the activity log.</summary>
+public sealed record McpHubCall(
+    Guid Id,
+    string What,
+    string Details,
+    DateTimeOffset StartedAt,
+    McpHubCallState State,
+    TimeSpan? Duration,
+    string? Error);
+
 /// <summary>One web search hit.</summary>
 public sealed record WebSearchHit(string Title, string Url, string? Snippet);
 
@@ -77,9 +96,15 @@ public interface IMcpClientHub : IMcpToolHubPort
 
     IReadOnlyList<McpRemoteToolInfo> Tools { get; }
 
+    /// <summary>The latest external calls, newest first (nothing the hub does is hidden; running ones can be cancelled).</summary>
+    IReadOnlyList<McpHubCall> RecentCalls { get; }
+
     event Action? Changed;
 
-    /// <summary>Connects (or reconnects) one server, lists its tools and measures a ping round trip.</summary>
+    /// <summary>Cancels a running call from the activity log; false when it already ended.</summary>
+    bool CancelCall(Guid callId);
+
+    /// <summary>Connects (or reconnects) one server, lists its tools and measures a ping round trip (only when the user asks).</summary>
     Task<McpExternalServerState> ProbeAsync(string serverName, CancellationToken ct = default);
 
     Task DisconnectAsync(string serverName);

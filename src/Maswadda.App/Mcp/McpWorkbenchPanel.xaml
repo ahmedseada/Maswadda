@@ -108,11 +108,21 @@
         <TextBlock Text="MCP CLIENT HUB (EXTERNAL SERVERS)" Style="{StaticResource McpSectionTitle}"/>
         <Border Style="{StaticResource McpCard}">
             <StackPanel>
+                <TextBlock Text="Add a server: a command (npx -y @modelcontextprotocol/server-filesystem C:\notes), an http(s) URL, or a pasted mcpServers JSON" Style="{StaticResource McpHint}" Margin="0,0,0,4"/>
                 <TextBox Text="{Binding NewServerInput, UpdateSourceTrigger=PropertyChanged}"
                          Style="{StaticResource ModernSearchBoxStyle}"
                          ToolTip="A command (npx -y @modelcontextprotocol/server-filesystem C:\notes), an http(s) URL, or a pasted mcpServers JSON"
                          Padding="8,5"
                          Margin="0,0,0,6"/>
+                <Grid Margin="0,0,0,2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="6"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Name (optional)" Style="{StaticResource McpHint}"/>
+                    <TextBlock Grid.Column="2" Text="Bearer token for http (optional)" Style="{StaticResource McpHint}"/>
+                </Grid>
                 <Grid Margin="0,0,0,6">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -138,11 +148,15 @@
                             Padding="10,4"
                             Margin="6,0,0,0"/>
                 </Grid>
-                <CheckBox Content="Connect automatically when tools are needed"
-                          IsChecked="{Binding NewServerAutoConnect, Mode=TwoWay}"
-                          ToolTip="Off: the server is only started when you click Probe or call one of its tools"
-                          Style="{StaticResource McpCheck}"
-                          Margin="0,0,0,8"/>
+                <Button Content="Import servers from mcp-servers.json"
+                        Command="{Binding ImportLegacyServersCommand}"
+                        Visibility="{Binding HasLegacyConfig, Converter={StaticResource BoolToVisibility}}"
+                        Style="{StaticResource ToolbarButtonStyle}"
+                        ToolTip="Adds the servers of the hand-written mcp-servers.json of earlier versions; none is started"
+                        HorizontalAlignment="Left"
+                        Padding="8,3"
+                        Margin="0,0,0,8"/>
+                <TextBlock Text="Servers start only when you click Probe or call one of their tools." Style="{StaticResource McpHint}" Margin="0,0,0,8"/>
 
                 <DockPanel LastChildFill="True" Margin="0,0,0,4" Visibility="{Binding HasExternalServers, Converter={StaticResource BoolToVisibility}}">
                     <Button DockPanel.Dock="Right"
@@ -242,6 +256,32 @@
                         HorizontalAlignment="Left"
                         Padding="10,4"
                         Margin="0,6,0,0"/>
+
+                <TextBlock Text="Activity (every external call; running ones can be cancelled)" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" Margin="0,10,0,4"/>
+                <ItemsControl ItemsSource="{Binding HubCalls}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel LastChildFill="True" Margin="0,0,0,3">
+                                <Button DockPanel.Dock="Right"
+                                        Content="Cancel"
+                                        Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}"
+                                        Command="{Binding DataContext.CancelHubCallCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        CommandParameter="{Binding}"
+                                        Style="{StaticResource ToolbarButtonStyle}"
+                                        ToolTip="Stop this call"
+                                        Padding="6,1"/>
+                                <StackPanel ToolTip="{Binding Details}">
+                                    <TextBlock FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis">
+                                        <Run Text="{Binding What, Mode=OneWay}" FontFamily="Consolas"/>
+                                        <Run Text="  "/>
+                                        <Run Text="{Binding Status, Mode=OneWay}" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding Error}" Visibility="{Binding Error, Converter={StaticResource NullToVisibility}}" Foreground="{DynamicResource DangerBrush}" FontSize="11" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </StackPanel>
         </Border>
 
@@ -249,12 +289,13 @@
         <TextBlock Text="WEB RESEARCH → SUMMARY + LINK CARDS" Style="{StaticResource McpSectionTitle}"/>
         <Border Style="{StaticResource McpCard}">
             <StackPanel>
+                <TextBlock Text="What to research (step 1 lists the pages, step 2 reads and summarizes them, Apply places the cards)" Style="{StaticResource McpHint}" Margin="0,0,0,4"/>
                 <DockPanel LastChildFill="True" Margin="0,0,0,6">
                     <Button DockPanel.Dock="Right"
-                            Content="Research"
-                            Command="{Binding ResearchCommand}"
+                            Content="Search"
+                            Command="{Binding SearchResearchCommand}"
                             Style="{StaticResource PrimaryAccentButtonStyle}"
-                            ToolTip="Search, read the top pages, summarize locally and place a summary card with Link cards around it"
+                            ToolTip="Step 1: search and list the pages that would be read (nothing else is fetched yet)"
                             Padding="10,5"
                             Margin="6,0,0,0"/>
                     <TextBox Text="{Binding ResearchQuery, UpdateSourceTrigger=PropertyChanged}"
@@ -273,6 +314,41 @@
                            Visibility="{Binding ResearchStatus, Converter={StaticResource NullToVisibility}}"
                            Style="{StaticResource McpHint}"
                            Margin="0,6,0,0"/>
+                <TextBlock Text="{Binding ResearchPagesText}"
+                           Visibility="{Binding ResearchPagesText, Converter={StaticResource NullToVisibility}}"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           FontSize="11"
+                           TextWrapping="Wrap"
+                           Margin="0,6,0,0"/>
+                <TextBox Text="{Binding ResearchPreviewText, Mode=OneWay}"
+                         Visibility="{Binding ResearchPreviewText, Converter={StaticResource NullToVisibility}}"
+                         IsReadOnly="True"
+                         TextWrapping="Wrap"
+                         MaxHeight="180"
+                         VerticalScrollBarVisibility="Auto"
+                         Style="{StaticResource ModernSearchBoxStyle}"
+                         FontSize="11"
+                         Margin="0,6,0,0"
+                         Padding="8"/>
+                <WrapPanel Margin="0,6,0,0">
+                    <Button Content="Read &amp; summarize"
+                            Command="{Binding ReadResearchCommand}"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            ToolTip="Step 2: fetch exactly the pages listed above and summarize them locally (preview only)"
+                            Padding="8,4"
+                            Margin="0,0,6,0"/>
+                    <Button Content="Apply"
+                            Command="{Binding ApplyResearchCommand}"
+                            Style="{StaticResource PrimaryAccentButtonStyle}"
+                            ToolTip="Step 3: place the previewed summary card and Link cards on the open board"
+                            Padding="10,4"
+                            Margin="0,0,6,0"/>
+                    <Button Content="Discard"
+                            Command="{Binding DiscardResearchCommand}"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            ToolTip="Drop the search results and the preview"
+                            Padding="8,4"/>
+                </WrapPanel>
             </StackPanel>
         </Border>
 
@@ -280,6 +356,7 @@
         <TextBlock Text="IMPORT FROM HUGGING FACE · GITHUB · KAGGLE · ARCHIVE" Style="{StaticResource McpSectionTitle}"/>
         <Border Style="{StaticResource McpCard}">
             <StackPanel>
+                <TextBlock Text="Link to a Hugging Face model or dataset, GitHub repository or file, Kaggle dataset or Internet Archive item" Style="{StaticResource McpHint}" Margin="0,0,0,4"/>
                 <DockPanel LastChildFill="True" Margin="0,0,0,6">
                     <Button DockPanel.Dock="Right"
                             Content="Preview"
@@ -293,6 +370,10 @@
                              ToolTip="A Hugging Face model or dataset, GitHub repository or file, Kaggle dataset or Internet Archive item link"
                              Padding="8,5"/>
                 </DockPanel>
+                <TextBlock Text="{Binding ImportPlanText}"
+                           Visibility="{Binding ImportPlanText, Converter={StaticResource NullToVisibility}}"
+                           Style="{StaticResource McpHint}"
+                           Margin="0,0,0,6"/>
                 <TextBlock Text="{Binding ImportStatus}"
                            Visibility="{Binding ImportStatus, Converter={StaticResource NullToVisibility}}"
                            Style="{StaticResource McpHint}"
@@ -303,14 +384,23 @@
                            FontSize="11.5"
                            TextWrapping="Wrap"
                            Margin="0,0,0,6"/>
-                <Button Content="Import to board"
-                        Command="{Binding ImportToBoardCommand}"
-                        Visibility="{Binding ImportPreviewText, Converter={StaticResource NullToVisibility}}"
-                        Style="{StaticResource PrimaryAccentButtonStyle}"
-                        ToolTip="Place a Markdown card, a Link card to the source and a file tree on the open board"
-                        HorizontalAlignment="Left"
-                        Padding="10,4"
-                        Margin="0,0,0,8"/>
+                <TextBlock Text="{Binding ImportCardsText}"
+                           Visibility="{Binding ImportCardsText, Converter={StaticResource NullToVisibility}}"
+                           Style="{StaticResource McpHint}"
+                           Margin="0,0,0,6"/>
+                <WrapPanel Visibility="{Binding ImportPreviewText, Converter={StaticResource NullToVisibility}}" Margin="0,0,0,8">
+                    <Button Content="Apply"
+                            Command="{Binding ApplyImportCommand}"
+                            Style="{StaticResource PrimaryAccentButtonStyle}"
+                            ToolTip="Place the previewed cards on the open board"
+                            Padding="10,4"
+                            Margin="0,0,6,0"/>
+                    <Button Content="Discard"
+                            Command="{Binding DiscardImportCommand}"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            ToolTip="Drop the preview"
+                            Padding="8,4"/>
+                </WrapPanel>
                 <Border Visibility="{Binding HasModelCandidate, Converter={StaticResource BoolToVisibility}}"
                         BorderBrush="{DynamicResource BorderSubtleBrush}"
                         BorderThickness="0,1,0,0"
@@ -332,7 +422,7 @@
                                     ToolTip="Downloads only now, because you clicked; progress shows here and in the operations bar"
                                     Padding="10,4"
                                     Margin="0,0,8,0"/>
-                            <ProgressBar Value="{Binding DownloadProgress}"
+                            <ProgressBar Value="{Binding DownloadProgress, Mode=OneWay}"
                                          Maximum="100"
                                          Height="6"
                                          VerticalAlignment="Center"

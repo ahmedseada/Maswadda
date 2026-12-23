@@ -117,7 +117,16 @@ public sealed record AppSettings
     public bool McpConfirmWriteTools { get; init; } = true;
     public string McpRepoCommandPrograms { get; init; } = "dotnet,git";
     public int McpRepoCommandTimeoutSeconds { get; init; } = 120;
-    public IReadOnlyList<McpExternalServerSettings> McpExternalServers { get; init; } = [];
+    public string? McpExternalServersJson { get; init; }
+
+    /// <summary>The external MCP servers (stored as JSON in <see cref="McpExternalServersJson"/> so settings keep value equality).</summary>
+    [JsonIgnore]
+    public IReadOnlyList<McpExternalServerSettings> McpExternalServers
+    {
+        get => McpExternalServerJson.Read(McpExternalServersJson);
+        init => McpExternalServersJson = McpExternalServerJson.Write(value);
+    }
+
     public string? McpWebSearchTool { get; init; }
     public int McpResearchMaxSources { get; init; } = 4;
 

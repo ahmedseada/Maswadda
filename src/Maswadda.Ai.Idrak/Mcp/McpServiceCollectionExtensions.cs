@@ -28,10 +28,6 @@ public static class McpServiceCollectionExtensions
         services.TryAddSingleton<IRepoCommandRunner, IdrakRepoCommandRunner>();
         services.TryAddSingleton<IModelTierPolicy, TinyModelTierPolicy>();
 
-        // WAVE2-MERGE: bind IMediaProcessingPort / ITextUtilitiesPort to G's utility cores (TryAdd: a registration made
-        // before this call wins). Until then media processing runs on the L1 ports and text utilities answer "unavailable".
-        services.TryAddSingleton<IMediaProcessingPort, PortBackedMediaProcessing>();
-
         // The tools Maswadda serves (the client hub's web_fetch/web_search and the host itself are the other catalog entries).
         services.AddSingleton<IMcpTool, BoardTreeTool>();
         services.AddSingleton<IMcpTool, CardUpsertTool>();
@@ -43,8 +39,9 @@ public static class McpServiceCollectionExtensions
         services.AddSingleton<IMcpTool, ModelTool>();
         services.AddSingleton<IMcpTool, StatusTool>();
         services.AddSingleton<IMcpTool, RepoCommandTool>();
-        services.AddSingleton<IMcpTool, MediaProcessTool>();
-        services.AddSingleton<IMcpTool, TextUtilsTool>();
+        // maswadda_media_process and maswadda_text_utils wrap agent G's cores (MediaProcessTool, TextUtilsTool), registered by the extras.
+        services.AddSingleton<IMcpTool, MediaProcessMcpTool>();
+        services.AddSingleton<IMcpTool, TextUtilsMcpTool>();
         services.TryAddSingleton<McpToolCatalog>();
         services.TryAddSingleton<Func<McpToolCatalog>>(sp => () => sp.GetRequiredService<McpToolCatalog>());
 

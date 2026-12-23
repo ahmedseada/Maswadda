@@ -1,6 +1,8 @@
+using Maswadda.Application.Services.Extras;
+
 namespace Maswadda.Application.Mcp.Import;
 
-/// <summary>The size limits of the model tier the user chose (tiny by default; larger tiers are an explicit opt-in).</summary>
+/// <summary>The size limits of the model tier the user chose (Tiny by default; Standard and Large are an explicit opt-in).</summary>
 public interface IModelTierPolicy
 {
     string TierName { get; }
@@ -13,7 +15,7 @@ public interface IModelTierPolicy
 }
 
 /// <summary>
-/// The Tiny tier (the default): CPU-friendly models of at most about 1.1 B parameters.
+/// The Tiny tier (the default), from the tiny-model rule of <see cref="ModelFitRules"/>.
 /// WAVE2-MERGE: E1 adds the model tier setting and policy (Tiny default / Standard / Large); register E1's policy as
 /// <see cref="IModelTierPolicy"/> (or adapt it) and delete this default so the importer's gate follows the chosen tier.
 /// </summary>
@@ -21,21 +23,23 @@ public sealed class TinyModelTierPolicy : IModelTierPolicy
 {
     public string TierName => "Tiny";
 
-    public long? MaxParameters => 1_100_000_000;
+    public long? MaxParameters => ModelFitRules.TinyMaxParameters;
 
-    public long? MaxDownloadBytes => 2_500L * 1024 * 1024;
+    public long? MaxDownloadBytes => ModelFitRules.TinyMaxWeightBytes;
 }
 
 /// <summary>Whether a model may be downloaded under the tier, its size, and how well it fits this machine.</summary>
 public sealed record ModelDownloadVerdict(bool Allowed, string SizeText, string Reason, string? HardwareWarning);
 
-/// <summary>Checks a model against the tier before any download; the download itself happens only on an explicit click.</summary>
+/// <summary>
+/// Checks a model against the tier before any download (the download itself happens only on an explicit click), and
+/// judges whether it fits this PC's memory with agent G's <see cref="ModelFitRules"/> (weights + cache + overhead).
+/// </summary>
 public static class ModelDownloadGate
 {
-    /// <summary>Runtime memory is about the weights plus caches and buffers.</summary>
-    private const double RuntimeOverhead = 1.3;
+    private const int ContextTokens = 2048;
 
-    public static ModelDownloadVerdict Evaluate(ModelDownloadCandidate model, IModelTierPolicy tier, long? availableMemoryBytes)
+    public static ModelDownloadVerdict Evaluate(ModelDownloadCandidate model, IModelTierPolicy tier, long? memoryBytes)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(tier);
@@ -45,28 +49,27 @@ public static class ModelDownloadGate
             model.DownloadBytes is { } b ? $"{ImportParsers.FormatBytes(b)} download" : null,
             model.Format
         }.Where(s => s is not null));
-        if (size.Length == 0)
-        {
-            size = "size unknown";
-        }
 
         string? warning = null;
-        if (model.DownloadBytes is { } bytes && availableMemoryBytes is { } memory && memory > 0)
+        if (model.DownloadBytes is { } bytes && memoryBytes is { } memory && memory > 0)
         {
-            double needed = bytes * RuntimeOverhead;
-            if (needed > memory)
+            var fit = ModelFitRules.Judge(model.RepoId, string.Empty, "download",
+                new ModelSizeFacts(bytes, model.ParameterCount, null, null, null, null),
+                new DeviceMemoryBudget("this PC", memory, IsGpu: false),
+                ContextTokens);
+            if (fit.Verdict == Ports.ModelFitVerdict.TooBig)
             {
-                warning = $"Needs about {ImportParsers.FormatBytes((long)needed)} of memory to run; this PC has {ImportParsers.FormatBytes(memory)} available. It will likely not run here.";
+                warning = $"{fit.Reason} It will likely not run here.";
             }
-            else if (needed > memory * 0.6)
+            else if (fit.EstimatedBytes > fit.BudgetBytes * 0.75)
             {
-                warning = $"Uses about {ImportParsers.FormatBytes((long)needed)} of the {ImportParsers.FormatBytes(memory)} available memory; other apps may slow down.";
+                warning = $"Needs about {ModelFitRules.FormatBytes(fit.EstimatedBytes)} of the {ModelFitRules.FormatBytes(fit.BudgetBytes)} this PC can spare; other apps may slow down.";
             }
         }
 
         if (model.ParameterCount is null && model.DownloadBytes is null)
         {
-            return new ModelDownloadVerdict(false, size, $"Maswadda cannot tell this model's size, so the {tier.TierName} tier gate refuses it.", warning);
+            return new ModelDownloadVerdict(false, "size unknown", $"Maswadda cannot tell this model's size, so the {tier.TierName} tier gate refuses it.", warning);
         }
 
         if (tier.MaxParameters is { } maxParams && model.ParameterCount is { } count && count > maxParams)

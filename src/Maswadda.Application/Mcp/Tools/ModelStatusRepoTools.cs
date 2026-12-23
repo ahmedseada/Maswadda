@@ -209,8 +209,8 @@ public sealed class RepoCommandArgs
 
 /// <summary>
 /// maswadda_repo_command: one allowlisted command (Settings: programs, read-only git) in a folder pinned as a
-/// FolderShortcut card, without a shell, with a timeout and truncated output. Read-only git runs as a read tool;
-/// anything else (builds, tests) is a write tool and passes the confirmation.
+/// FolderShortcut card, without a shell, with a timeout and truncated output. Nothing runs unattended: every call is a
+/// write call that passes the in-app confirmation (unless the user relaxed it in Settings).
 /// </summary>
 public sealed class RepoCommandTool(
     McpToolServices services,
@@ -218,8 +218,6 @@ public sealed class RepoCommandTool(
     ISettingsService settings,
     IRepoCommandRunner? runner = null) : McpTool<RepoCommandArgs>(services)
 {
-    private static readonly HashSet<string> ReadOnlyGit = new(StringComparer.Ordinal) { "status", "diff", "log", "show", "ls-files", "grep", "blame" };
-
     public override string Name => "maswadda_repo_command";
 
     public override string Description =>
@@ -233,14 +231,6 @@ public sealed class RepoCommandTool(
 
     public IReadOnlyList<string> AllowedPrograms =>
         [.. settings.Current.McpRepoCommandPrograms.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
-
-    protected override McpToolAccess AccessFor(RepoCommandArgs args)
-    {
-        string[] words = args.Command.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return words.Length >= 2 && Path.GetFileNameWithoutExtension(words[0]).Equals("git", StringComparison.OrdinalIgnoreCase) && ReadOnlyGit.Contains(words[1])
-            ? McpToolAccess.Read
-            : McpToolAccess.Write;
-    }
 
     protected override string Summarize(RepoCommandArgs args) => $"Run '{args.Command}' in {args.Folder}.";
 
