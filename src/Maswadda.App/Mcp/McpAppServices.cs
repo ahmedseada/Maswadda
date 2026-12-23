@@ -20,7 +20,11 @@ public static class McpAppServices
         services.TryAddSingleton<McpBoardSync>();
         services.Replace(ServiceDescriptor.Singleton<IActiveBoardContext>(sp => sp.GetRequiredService<McpBoardSync>()));
         services.Replace(ServiceDescriptor.Singleton<IMcpConfirmationPrompt, DialogMcpConfirmationPrompt>());
-        services.TryAddSingleton<ISandboxedCommandRunner, Maswadda.App.Sandbox.SandboxedCommandRunner>();
+        // maswadda_repo_command runs on the ONE shared sandbox (agent L's ProcessSandboxedCommandRunner) with the repo allowlist
+        // (read-only git), and builds/tests run in an isolated workspace from the shared IIsolatedWorkspaceFactory.
+        services.Replace(ServiceDescriptor.Singleton<IRepoCommandRunner>(sp => new IdrakRepoCommandRunner(
+            new Maswadda.App.Validation.ProcessSandboxedCommandRunner(RepoCommandAllowlist.Create(), sp.GetService<ILogger<Maswadda.App.Validation.ProcessSandboxedCommandRunner>>()),
+            sp.GetRequiredService<Maswadda.Application.Workspaces.IIsolatedWorkspaceFactory>())));
         services.TryAddSingleton<McpWorkbenchViewModel>();
         return services;
     }

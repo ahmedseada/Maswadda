@@ -9,10 +9,12 @@ using Idrak.Mcp;
 using Idrak.Mcp.Abstractions;
 using Maswadda.Ai.Idrak;
 using Maswadda.Ai.Idrak.Mcp;
-using Maswadda.App.Sandbox;
+using Maswadda.App.Validation;
 using Maswadda.Application.Mcp;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Validation;
+using Maswadda.Infrastructure.Workspaces;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -221,73 +223,50 @@ public sealed class McpServerAndHubTests
     }
 
     [Fact]
-    public async Task SandboxRunner_RunsAllowedExesOnly_InAllowedFolders_WithIsolatedCopiesAndTimeouts()
+    public void RepoAllowlist_AllowsReadOnlyGitAndTheValidationTools_Only()
     {
-        string root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"MaswaddaSandbox_{Guid.NewGuid():N}")).FullName;
-        File.WriteAllText(Path.Combine(root, "readme.txt"), "x");
-        Directory.CreateDirectory(Path.Combine(root, "bin"));
-        File.WriteAllText(Path.Combine(root, "bin", "big.dll"), "skip me");
-        var runner = new SandboxedCommandRunner();
-        try
-        {
-            SandboxedCommandResult ok = await runner.RunAsync(Request(root, "dotnet", ["--version"]));
-            SandboxedCommandResult isolated = await runner.RunAsync(Request(root, "dotnet", ["--version"]) with { Isolation = SandboxIsolation.IsolatedCopy, KeepIsolatedCopy = true });
-            SandboxedCommandResult notAllowed = await runner.RunAsync(Request(root, "cmd", ["/c", "echo hi"]));
-            SandboxedCommandResult outside = await runner.RunAsync(Request(root, "dotnet", ["--version"]) with { WorkingDirectory = Path.GetTempPath() });
-            SandboxedCommandResult slow = await runner.RunAsync(Request(root, "ping", ["-n", "30", "127.0.0.1"]) with
-            {
-                AllowedExecutables = ["ping"],
-                Timeout = TimeSpan.FromSeconds(1)
-            });
+        CommandAllowlist allowlist = RepoCommandAllowlist.Create();
+        string folder = Path.GetTempPath();
 
-            Assert.True(ok.Succeeded, ok.Output);
-            Assert.Matches(@"^\d+\.\d+", ok.Output);
-            Assert.NotEqual(root, isolated.RanIn);
-            Assert.True(File.Exists(Path.Combine(isolated.IsolatedCopy!, "readme.txt")));
-            Assert.False(Directory.Exists(Path.Combine(isolated.IsolatedCopy!, "bin")));
-            Directory.Delete(isolated.IsolatedCopy!, recursive: true);
-            Assert.True(notAllowed.Refused);
-            Assert.True(outside.Refused);
-            Assert.True(slow.TimedOut);
-            Assert.True(slow.Duration < TimeSpan.FromSeconds(15));
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
+        string? Check(string exe, params string[] args) => allowlist.Validate(new SandboxCommand(exe, args, folder), out _);
+
+        Assert.Null(Check("git", "--no-pager", "-c", "core.pager=", "-c", "core.fsmonitor=", "log", "--no-ext-diff", "-5"));
+        Assert.Null(Check("git", "blame", "src/x.cs"));
+        Assert.Contains("read-only git", Check("git", "push", "origin"));
+        Assert.Contains("--output", Check("git", "diff", "--output=x.patch"));
+        Assert.NotNull(Check("git", "-c", "alias.x=!rm", "status"));
+        Assert.Null(Check("dotnet", "build"));
+        Assert.NotNull(Check("dotnet", "run"));
+        Assert.NotNull(Check("cmd", "/c", "echo"));
+        Assert.NotNull(Check("powershell", "-c", "x"));
     }
 
     [Fact]
-    public async Task RepoRunner_AppliesIdraksGitRulesAndRunsBuildsInAnIsolatedCopy()
+    public async Task RepoRunner_AppliesIdraksGitRules_AndRunsBuildsInAnIsolatedWorkspaceOfTheSharedSandbox()
     {
         string root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"MaswaddaRepo_{Guid.NewGuid():N}")).FullName;
-        var runner = new IdrakRepoCommandRunner(new SandboxedCommandRunner());
+        File.WriteAllText(Path.Combine(root, "readme.txt"), "x");
+        var workspaces = new IsolatedWorkspaceFactory(new ProcessSandboxedCommandRunner(CommandAllowlist.Default), Path.Combine(root, "..", $"ws_{Guid.NewGuid():N}"));
+        var runner = new IdrakRepoCommandRunner(new ProcessSandboxedCommandRunner(RepoCommandAllowlist.Create()), workspaces);
         try
         {
-            RepoCommandResult version = await runner.RunAsync(root, "dotnet --version", ["dotnet", "git"], TimeSpan.FromSeconds(60));
+            RepoCommandResult version = await runner.RunAsync(root, "dotnet --version", ["dotnet", "git"], TimeSpan.FromSeconds(90));
             RepoCommandResult push = await runner.RunAsync(root, "git push origin main", ["dotnet", "git"], TimeSpan.FromSeconds(30));
             RepoCommandResult shell = await runner.RunAsync(root, "dotnet --version && del x", ["dotnet", "git"], TimeSpan.FromSeconds(30));
+            RepoCommandResult notListed = await runner.RunAsync(root, "cargo build", ["dotnet", "git"], TimeSpan.FromSeconds(30));
 
-            Assert.Equal(0, version.ExitCode);
+            Assert.True(version.ExitCode == 0, version.Output);
+            Assert.Contains("isolated", version.Output);
             Assert.True(push.Refused);
             Assert.True(shell.Refused);
-            Assert.Empty(Directory.EnumerateFileSystemEntries(root));
+            Assert.True(notListed.Refused);
+            Assert.Equal(["readme.txt"], Directory.EnumerateFileSystemEntries(root).Select(Path.GetFileName));
         }
         finally
         {
             Directory.Delete(root, recursive: true);
         }
     }
-
-    private static SandboxedCommandRequest Request(string root, string exe, IReadOnlyList<string> args) => new()
-    {
-        Executable = exe,
-        Arguments = args,
-        WorkingDirectory = root,
-        AllowedRoots = [root],
-        AllowedExecutables = ["dotnet", "git"],
-        Timeout = TimeSpan.FromSeconds(60)
-    };
 
     private static int FreePort()
     {
