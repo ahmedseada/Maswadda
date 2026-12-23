@@ -40,6 +40,17 @@ public sealed record ElementBoardSettings(bool ShowCodeLineNumbers);
 public sealed record ElementActionContext(BoardViewModel Board, bool IsAiEnabled, bool OpenPreviewOnDoubleClick);
 
 /// <summary>
+/// Adds actions of an app feature to every card's action list (popover, context menu, palette), e.g. the narrated
+/// tour and flashcards. Register it in <see cref="BoardViewModel.CardActionProviders"/>; it runs after the element's own
+/// <c>ContributeActions</c>, so features never touch element classes. An <see cref="ElementDefinition"/> that implements
+/// it is registered automatically from the registry (actions an element type offers on other cards).
+/// </summary>
+public interface ICardActionProvider
+{
+    void ContributeCardActions(CanvasItemViewModel element, Actions.ActionList actions, ElementActionContext context);
+}
+
+/// <summary>
 /// The surface hosting element view models (the board). Elements call it to persist themselves and to select
 /// themselves; it is null in unit tests that build a view model on its own.
 /// </summary>

@@ -1,0 +1,11 @@
+<UserControl x:Class="Maswadda.App.Voice.VoiceExperiencesHost"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:voice="clr-namespace:Maswadda.App.Voice"
+             SizeChanged="OnSizeChanged">
+    <!-- Hosts the narrated tour bar and the flashcard quiz over the canvas. No background: the canvas stays interactive. -->
+    <Grid>
+        <voice:TourOverlay DataContext="{Binding Tour}"/>
+        <voice:FlashcardQuizPanel DataContext="{Binding Quiz}"/>
+    </Grid>
+</UserControl>

@@ -118,7 +118,7 @@ save and reload. Do not touch `SpatialCanvasControl`, `MainWindow`, `BoardViewMo
 | `IsPlaceholder` | false | A real definition for the same type replaces a placeholder (see `FramePlaceholderElement.cs`) |
 | `Create(model, services)` | abstract | Constructs the view model (registry calls `CreateViewModel`, which initializes it) |
 | `CreateNewAsync(context)` | element at the viewport centre | Creation from the slider / Quick Open; override for prompts and pickers (`context.Services`) |
-| `ContributeActionsTo(element, list, ctx)` | nothing | Actions this type offers on OTHER cards ("React with a GIF…" on every card, "QR Code from This Link" on links, "Compare Selected Cards", "Apply Palette Colour"); runs for every definition after the element's own actions |
+| implement `ICardActionProvider` | — | Actions this type offers on OTHER cards ("React with a GIF…" on every card, "QR Code from This Link" on links, "Compare Selected Cards", "Apply Palette Colour"); the board registers such definitions from the registry and runs them after the element's own actions |
 
 ## Base element view model: virtual members
 

@@ -1013,11 +1013,9 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
         ArgumentNullException.ThrowIfNull(context);
         var list = new ActionList();
         ContributeActions(list, context);
-
-        // Actions other element types offer on this card ("React with a GIF…", "QR Code from This Link"…).
-        foreach (ElementDefinition definition in ElementRegistry.Default.All)
+        foreach (ICardActionProvider provider in context.Board.CardActionProviders)
         {
-            definition.ContributeActionsTo(this, list, context);
+            provider.ContributeCardActions(this, list, context);
         }
 
         return list.Build();

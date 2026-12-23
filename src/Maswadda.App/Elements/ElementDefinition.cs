@@ -1,5 +1,4 @@
 using System.Windows;
-using Maswadda.App.Actions;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
@@ -185,16 +184,6 @@ public abstract class ElementDefinition
 
     /// <summary>Starter content for a new card (default empty).</summary>
     protected virtual string? CreateInitialContent() => null;
-
-    /// <summary>
-    /// Adds the actions this element type offers on OTHER cards, e.g. "QR Code from This Link" on Link cards or
-    /// "React with a GIF…" on every card. Called for every registered definition after <paramref name="element"/>
-    /// contributed its own actions, so an element adds such actions from its own file. Default: none.
-    /// App services come from <c>context.Board.AppServices</c>.
-    /// </summary>
-    public virtual void ContributeActionsTo(CanvasItemViewModel element, ActionList actions, ElementActionContext context)
-    {
-    }
 
     public override string ToString() => $"{Type} ({DisplayName})";
 }

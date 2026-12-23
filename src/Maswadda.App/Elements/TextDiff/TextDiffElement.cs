@@ -13,7 +13,7 @@ using Maswadda.Domain.Enums;
 namespace Maswadda.App.Elements;
 
 /// <summary>Two texts compared side by side or inline, with word highlights; "Compare Selected Cards" makes one from two cards.</summary>
-public sealed class TextDiffElementDefinition : ElementDefinition
+public sealed class TextDiffElementDefinition : ElementDefinition, ICardActionProvider
 {
     public override CanvasItemType Type => CanvasItemType.TextDiff;
     public override string DisplayName => "Text Diff";
@@ -35,7 +35,7 @@ public sealed class TextDiffElementDefinition : ElementDefinition
         new TextDiffElementViewModel(this, model, services);
 
     /// <summary>"Compare Selected Cards" on either of exactly two selected cards: a new diff card next to them.</summary>
-    public override void ContributeActionsTo(CanvasItemViewModel element, ActionList actions, ElementActionContext context)
+    public void ContributeCardActions(CanvasItemViewModel element, ActionList actions, ElementActionContext context)
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(actions);

@@ -1,492 +1,370 @@
-using System.Net;
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using Idrak.Abstraction.Generation;
 using Idrak.Mcp;
 using Idrak.Text.Generation;
+using Maswadda.Application.Mcp;
+using Maswadda.Application.Mcp.Research;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Microsoft.Extensions.Logging;
+using ModelContextProtocol.Client;
+using IdrakTool = Idrak.Abstraction.Generation.Tool;
 
 namespace Maswadda.Ai.Idrak;
 
-/// <summary>
-/// Real Idrak.Mcp implementation of <see cref="IMcpToolHubPort"/>: connects to configured external MCP servers
-/// (stdio or HTTP) via <see cref="McpTools"/>, registers Idrak's built-in <see cref="WebTools.Fetch"/> tool,
-/// and provides web search + filtering + LLM summarization.
-/// </summary>
-public sealed partial class IdrakMcpToolHubService : IMcpToolHubPort, IAsyncDisposable, IDisposable
+/// <summary>Opens a connection to one external MCP server (replaceable in tests by an in-memory server).</summary>
+public interface IMcpServerConnector
 {
-    private readonly ISettingsService _settingsService;
-    private readonly IdrakModelLocator _modelLocator;
-    private readonly IAiTextAssistant _textAssistant;
-    private readonly IOperationTracker _operations;
+    Task<McpToolSource> ConnectAsync(McpExternalServerSettings server, CancellationToken ct);
+}
+
+/// <summary>Stdio (command, arguments, environment) or streamable HTTP (URL, bearer token) through Idrak.Mcp.</summary>
+public sealed class DefaultMcpServerConnector : IMcpServerConnector
+{
+    public Task<McpToolSource> ConnectAsync(McpExternalServerSettings server, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        if (server.Transport == McpExternalTransport.Http)
+        {
+            if (!Uri.TryCreate(server.Url, UriKind.Absolute, out Uri? endpoint) || endpoint.Scheme is not ("http" or "https"))
+            {
+                throw new InvalidOperationException($"'{server.Url}' is not an http(s) URL.");
+            }
+
+            return McpTools.ConnectHttpAsync(endpoint, server.BearerToken, ct);
+        }
+
+        if (string.IsNullOrWhiteSpace(server.Command))
+        {
+            throw new InvalidOperationException("The server has no command to start.");
+        }
+
+        return McpTools.ConnectAsync(new StdioClientTransport(new StdioClientTransportOptions
+        {
+            Name = server.Name,
+            Command = server.Command,
+            Arguments = [.. server.Arguments],
+            EnvironmentVariables = server.Environment.ToDictionary(p => p.Key, p => (string?)p.Value),
+            ShutdownTimeout = TimeSpan.FromSeconds(3)
+        }), ct);
+    }
+}
+
+/// <summary>
+/// The external MCP client hub (L3.18) on Idrak.Mcp: the user's servers from Settings (stdio commands start only when
+/// the user connects or probes them, or marked them auto-connect), their tools under "server:tool", live diagnostics
+/// (health, ping latency, call p50/p99, errors), and the built-in web tools: Idrak's <see cref="WebTools.Fetch"/>
+/// (public http(s) only) and a DuckDuckGo-backed web_search used when no search server tool is chosen.
+/// </summary>
+public sealed class IdrakMcpToolHubService : IMcpClientHub, IAsyncDisposable, IDisposable
+{
+    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(25);
+    private static readonly string[] QueryNames = ["query", "q", "search_query", "search", "text", "keywords"];
+    private static readonly string[] CountNames = ["max_results", "count", "limit", "num_results", "top_k", "n"];
+
+    private readonly ISettingsService _settings;
+    private readonly IAiTextAssistant? _assistant;
+    private readonly IOperationTracker? _operations;
     private readonly ILogger<IdrakMcpToolHubService> _logger;
-
+    private readonly IMcpServerConnector _connector;
     private readonly HttpClient _http;
-    private readonly IToolRegistry _localTools;
-    private readonly SemaphoreSlim _connectGate = new(1, 1);
-    private readonly List<McpToolSource> _connectedSources = [];
-    private readonly Dictionary<string, (McpToolSource Source, string RemoteName)> _remoteToolIndex = new(StringComparer.OrdinalIgnoreCase);
-
-    private string? _loadedConfigSignature;
+    private readonly ToolRegistry _builtins;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly Dictionary<string, Connection> _connections = new(StringComparer.OrdinalIgnoreCase);
+    private readonly LinkedList<McpHubCall> _calls = new();
+    private readonly Dictionary<Guid, CancellationTokenSource> _running = [];
     private bool _disposed;
 
     public IdrakMcpToolHubService(
         ISettingsService settingsService,
-        IdrakModelLocator modelLocator,
-        IAiTextAssistant textAssistant,
-        IOperationTracker operations,
-        ILogger<IdrakMcpToolHubService> logger)
+        ILogger<IdrakMcpToolHubService> logger,
+        IAiTextAssistant? textAssistant = null,
+        IOperationTracker? operations = null,
+        IMcpServerConnector? connector = null,
+        HttpMessageHandler? httpHandler = null)
     {
-        _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
-        _modelLocator = modelLocator ?? throw new ArgumentNullException(nameof(modelLocator));
-        _textAssistant = textAssistant ?? throw new ArgumentNullException(nameof(textAssistant));
-        _operations = operations ?? throw new ArgumentNullException(nameof(operations));
+        _settings = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-
-        _http = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("Maswadda-Idrak/1.0");
-
-        _localTools = ToolRegistry.Create()
-            .Add(WebTools.Fetch(_http, static uri => uri.Scheme is "http" or "https", maxCharacters: 12000))
+        _assistant = textAssistant;
+        _operations = operations;
+        _connector = connector ?? new DefaultMcpServerConnector();
+        _http = httpHandler is null ? new HttpClient() : new HttpClient(httpHandler, disposeHandler: false);
+        _http.Timeout = TimeSpan.FromSeconds(25);
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (compatible; Maswadda/1.0)");
+        _builtins = ToolRegistry.Create()
+            .Add(WebTools.Fetch(_http, WebUrlPolicy.IsPublicHttpUrl, maxCharacters: 12_000))
+            .Add(CreateWebSearchTool())
+            .Timeout(TimeSpan.FromSeconds(40))
             .Build();
+        _settings.SettingsChanged += OnSettingsChanged;
     }
+
+    public event Action? Changed;
+
+    public IReadOnlyList<McpHubCall> RecentCalls
+    {
+        get
+        {
+            lock (_calls)
+            {
+                return [.. _calls];
+            }
+        }
+    }
+
+    public bool CancelCall(Guid callId)
+    {
+        CancellationTokenSource? cts;
+        lock (_calls)
+        {
+            _running.TryGetValue(callId, out cts);
+        }
+
+        if (cts is null)
+        {
+            return false;
+        }
+
+        cts.Cancel();
+        return true;
+    }
+
+    public IReadOnlyList<McpExternalServerState> Servers
+    {
+        get
+        {
+            lock (_connections)
+            {
+                return [.. _settings.Current.McpExternalServers.Select(s => _connections.TryGetValue(s.Name, out Connection? c) ? c.State(s) : NotConnected(s))];
+            }
+        }
+    }
+
+    public IReadOnlyList<McpRemoteToolInfo> Tools
+    {
+        get
+        {
+            var tools = new List<McpRemoteToolInfo>(_builtins.Definitions.Select(d =>
+                new McpRemoteToolInfo(d.Name, "built-in", d.Name, d.Description ?? string.Empty, d.Parameters?.ToJsonString() ?? "{}")));
+            lock (_connections)
+            {
+                foreach (Connection connection in _connections.Values.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
+                {
+                    tools.AddRange(connection.Tools.OrderBy(t => t.Definition.Name, StringComparer.Ordinal).Select(t => new McpRemoteToolInfo(
+                        $"{connection.Name}:{t.Definition.Name}", connection.Name, t.Definition.Name, t.Definition.Description ?? string.Empty,
+                        t.Definition.Parameters?.ToJsonString() ?? "{}")));
+                }
+            }
+
+            return tools;
+        }
+    }
+
+    public Task<McpExternalServerState> ProbeAsync(string serverName, CancellationToken ct = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        McpExternalServerSettings settings = _settings.Current.McpExternalServers.FirstOrDefault(s => s.Name.Equals(serverName, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException($"No MCP server named '{serverName}'. Add it in the AI workbench first.");
+        return TrackAsync($"connect {settings.Name}", settings.Describe(), token => ProbeCoreAsync(settings, token),
+            s => s.Health == McpServerHealth.Down ? s.LastError ?? "unreachable" : null,
+            () => NotConnected(settings) with { Health = McpServerHealth.Down, LastError = "Cancelled from the activity log." }, ct);
+    }
+
+    private async Task<McpExternalServerState> ProbeCoreAsync(McpExternalServerSettings settings, CancellationToken ct)
+    {
+        using IOperationHandle? op = _operations?.Begin("MCP server probe", settings.Name, 10);
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        Connection connection;
+        try
+        {
+            connection = await ConnectLockedAsync(settings, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        McpExternalServerState state = connection.State(settings);
+        if (state.Health == McpServerHealth.Down)
+        {
+            op?.Fail(state.LastError ?? "Unreachable");
+        }
+        else
+        {
+            op?.Complete($"{state.ToolCount} tool(s), {state.LastLatencyMs:0} ms");
+        }
+
+        Changed?.Invoke();
+        return state;
+    }
+
+    public async Task DisconnectAsync(string serverName)
+    {
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await DisconnectLockedAsync(serverName).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        Changed?.Invoke();
+    }
+
+    public Task<AiResult<string>> CallToolAsync(string qualifiedName, JsonObject arguments, CancellationToken ct = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        arguments ??= [];
+        string details = arguments.ToJsonString();
+        return TrackAsync($"call {qualifiedName}", details.Length > 160 ? details[..160] + "…" : details,
+            token => CallCoreAsync(qualifiedName, arguments, token), r => r.IsSuccess ? null : r.Message ?? "failed",
+            () => AiResult<string>.Fail($"{qualifiedName} was cancelled from the activity log."), ct);
+    }
+
+    private async Task<AiResult<string>> CallCoreAsync(string qualifiedName, JsonObject arguments, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(qualifiedName))
+        {
+            return AiResult<string>.Fail("Choose a tool first.");
+        }
+
+        arguments ??= [];
+        if (_builtins.Definitions.Any(d => d.Name == qualifiedName))
+        {
+            ToolResult builtin = await _builtins.InvokeAsync(new ToolCall(qualifiedName, arguments), ct).ConfigureAwait(false);
+            return builtin.Succeeded ? AiResult<string>.Ok(builtin.Content) : AiResult<string>.Fail(builtin.Error ?? builtin.Content);
+        }
+
+        int split = qualifiedName.IndexOf(':', StringComparison.Ordinal);
+        if (split <= 0)
+        {
+            return AiResult<string>.Fail($"'{qualifiedName}' is not a known tool (external tools are named server:tool).");
+        }
+
+        string serverName = qualifiedName[..split];
+        string toolName = qualifiedName[(split + 1)..];
+        if (!_settings.Current.McpExternalServers.Any(s => s.Name.Equals(serverName, StringComparison.OrdinalIgnoreCase)))
+        {
+            return AiResult<string>.Fail($"No MCP server named '{serverName}'. Add it in the AI workbench first.");
+        }
+
+        Connection? connection;
+        lock (_connections)
+        {
+            _connections.TryGetValue(serverName, out connection);
+        }
+
+        if (connection?.Source is null)
+        {
+            McpExternalServerState probed = await ProbeAsync(serverName, ct).ConfigureAwait(false);
+            if (probed.Health == McpServerHealth.Down)
+            {
+                return AiResult<string>.Fail($"MCP server '{serverName}' is unreachable: {probed.LastError}");
+            }
+
+            lock (_connections)
+            {
+                _connections.TryGetValue(serverName, out connection);
+            }
+        }
+
+        if (connection?.Source is not { } source)
+        {
+            return AiResult<string>.Fail($"MCP server '{serverName}' is not connected.");
+        }
+
+        long start = Stopwatch.GetTimestamp();
+        try
+        {
+            string text = await source.CallAsync(toolName, arguments, ct).ConfigureAwait(false);
+            connection.RecordCall(Stopwatch.GetElapsedTime(start), null);
+            Changed?.Invoke();
+            return AiResult<string>.Ok(text);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            connection.RecordCall(Stopwatch.GetElapsedTime(start), ex.Message);
+            Changed?.Invoke();
+            _logger.LogWarning(ex, "MCP tool {Tool} failed.", qualifiedName);
+            return AiResult<string>.Fail($"{qualifiedName} failed: {ex.Message}");
+        }
+    }
+
+    public async Task<AiResult<IReadOnlyList<WebSearchHit>>> SearchWebAsync(string query, int maxResults, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return AiResult<IReadOnlyList<WebSearchHit>>.Fail("Search query cannot be empty.");
+        }
+
+        int max = Math.Clamp(maxResults, 1, 20);
+        string tool = string.IsNullOrWhiteSpace(_settings.Current.McpWebSearchTool) ? IMcpClientHub.WebSearchTool : _settings.Current.McpWebSearchTool!;
+        JsonObject arguments = SearchArguments(tool, query.Trim(), max);
+        AiResult<string> raw = await CallToolAsync(tool, arguments, ct).ConfigureAwait(false);
+        if (!raw.IsSuccess)
+        {
+            return AiResult<IReadOnlyList<WebSearchHit>>.Fail(raw.Message ?? "Web search failed.");
+        }
+
+        IReadOnlyList<WebSearchHit> hits = WebSearchResultParser.Parse(raw.Value, max);
+        return hits.Count > 0
+            ? AiResult<IReadOnlyList<WebSearchHit>>.Ok(hits)
+            : AiResult<IReadOnlyList<WebSearchHit>>.Fail($"The search tool '{tool}' returned no links for '{query.Trim()}'.");
+    }
+
+    public Task<AiResult<string>> FetchPageAsync(string url, CancellationToken ct = default) =>
+        CallToolAsync(IMcpClientHub.WebFetchTool, new JsonObject { ["url"] = url }, ct);
 
     /// <inheritdoc />
     public async Task<AiResult<string>> SearchWebAndSummarizeAsync(string query, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(query))
+        AiResult<IReadOnlyList<WebSearchHit>> hits = await SearchWebAsync(query, 5, ct).ConfigureAwait(false);
+        if (!hits.IsSuccess)
         {
-            return AiResult<string>.Fail("Search query cannot be empty.");
+            return AiResult<string>.Fail(hits.Message ?? "Web search failed.");
         }
 
-        AppSettings settings = _settingsService.Current;
-        if (!settings.EnableAiFeatures)
+        string digest = string.Join('\n', hits.Value!.Select((h, i) => $"{i + 1}. {h.Title} ({h.Url}){(h.Snippet is null ? string.Empty : $"\n   {h.Snippet}")}"));
+        if (_assistant is not null)
         {
-            return AiResult<string>.NotConfigured("Idrak");
-        }
-
-        string trimmedQuery = query.Trim();
-        using IOperationHandle op = _operations.Begin("Idrak MCP Web Search", trimmedQuery, 10);
-        try
-        {
-            await EnsureConnectedServersAsync(ct).ConfigureAwait(false);
-
-            // Prefer a connected MCP server search tool when available.
-            string? searchContent = await TrySearchViaConnectedMcpAsync(trimmedQuery, ct).ConfigureAwait(false);
-
-            if (string.IsNullOrWhiteSpace(searchContent))
+            AiResult<string> summary = await _assistant.SummarizeAsync([$"Search query: {query.Trim()}\n\n{digest}"], ct).ConfigureAwait(false);
+            if (summary.IsSuccess && !string.IsNullOrWhiteSpace(summary.Value))
             {
-                op.Report(35, "Searching web");
-                searchContent = await FetchDuckDuckGoDigestAsync(trimmedQuery, ct).ConfigureAwait(false);
+                return AiResult<string>.Ok($"{summary.Value}\n\n---\nSources:\n{digest}");
             }
-
-            if (string.IsNullOrWhiteSpace(searchContent))
-            {
-                op.Fail("No search results returned");
-                return AiResult<string>.Fail($"No web search results found for '{trimmedQuery}'.");
-            }
-
-            op.Report(70, "Filtering & summarizing results");
-            if (_modelLocator.FindChatModel() is not null)
-            {
-                AiResult<string> summary = await _textAssistant.SummarizeAsync(
-                    [$"Search Query: {trimmedQuery}\n\nFiltered Web Findings:\n{searchContent}"],
-                    ct).ConfigureAwait(false);
-
-                if (summary.IsSuccess && !string.IsNullOrWhiteSpace(summary.Value))
-                {
-                    op.Complete("Web search summarized");
-                    return AiResult<string>.Ok($"{summary.Value}\n\n---\nSources:\n{searchContent}");
-                }
-            }
-
-            op.Complete("Web search digest ready");
-            return AiResult<string>.Ok(searchContent);
         }
-        catch (OperationCanceledException)
-        {
-            op.Fail("Web search cancelled");
-            return AiResult<string>.Fail("MCP web search was cancelled.");
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Idrak MCP SearchWebAndSummarizeAsync failed for '{Query}'.", trimmedQuery);
-            op.Fail(ex.Message, ex);
-            return AiResult<string>.Fail($"MCP web search failed: {ex.Message}");
-        }
+
+        return AiResult<string>.Ok(digest);
     }
 
     /// <inheritdoc />
-    public async Task<AiResult<IReadOnlyList<string>>> ListConnectedToolsAsync(CancellationToken ct = default)
-    {
-        if (!_settingsService.Current.EnableAiFeatures)
-        {
-            return AiResult<IReadOnlyList<string>>.NotConfigured("Idrak");
-        }
-
-        using IOperationHandle op = _operations.Begin("Idrak MCP Tools", "Listing tools", 20);
-        try
-        {
-            await EnsureConnectedServersAsync(ct).ConfigureAwait(false);
-
-            var tools = new List<string>();
-            foreach (ToolDefinition def in _localTools.Definitions)
-            {
-                tools.Add(def.Name);
-            }
-
-            await _connectGate.WaitAsync(ct).ConfigureAwait(false);
-            try
-            {
-                foreach (string name in _remoteToolIndex.Keys.Order(StringComparer.OrdinalIgnoreCase))
-                {
-                    tools.Add(name);
-                }
-            }
-            finally
-            {
-                _connectGate.Release();
-            }
-
-            op.Complete($"{tools.Count} tool(s) available");
-            return AiResult<IReadOnlyList<string>>.Ok(tools);
-        }
-        catch (OperationCanceledException)
-        {
-            op.Fail("Tool listing cancelled");
-            return AiResult<IReadOnlyList<string>>.Fail("Listing MCP tools was cancelled.");
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Idrak ListConnectedToolsAsync failed.");
-            op.Fail(ex.Message, ex);
-            return AiResult<IReadOnlyList<string>>.Fail($"Failed to list MCP tools: {ex.Message}");
-        }
-    }
+    public Task<AiResult<IReadOnlyList<string>>> ListConnectedToolsAsync(CancellationToken ct = default) =>
+        Task.FromResult(AiResult<IReadOnlyList<string>>.Ok([.. Tools.Select(t => t.QualifiedName)]));
 
     /// <inheritdoc />
-    public async Task<AiResult<string>> InvokeToolAsync(
-        string toolName,
-        string argumentsJson,
-        CancellationToken ct = default)
+    public async Task<AiResult<string>> InvokeToolAsync(string toolName, string argumentsJson, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(toolName))
-        {
-            return AiResult<string>.Fail("Tool name cannot be empty.");
-        }
-
-        if (!_settingsService.Current.EnableAiFeatures)
-        {
-            return AiResult<string>.NotConfigured("Idrak");
-        }
-
-        using IOperationHandle op = _operations.Begin("Idrak MCP Invoke", toolName, 20);
+        JsonObject arguments;
         try
         {
-            JsonObject args = ParseArguments(argumentsJson);
-
-            if (_localTools.Definitions.Any(d => d.Name.Equals(toolName, StringComparison.OrdinalIgnoreCase)))
-            {
-                string canonical = _localTools.Definitions.First(d => d.Name.Equals(toolName, StringComparison.OrdinalIgnoreCase)).Name;
-                ToolResult localResult = await _localTools.InvokeAsync(new ToolCall(canonical, args), ct).ConfigureAwait(false);
-                if (localResult.Succeeded)
-                {
-                    op.Complete("Completed");
-                    return AiResult<string>.Ok(localResult.Content);
-                }
-
-                op.Fail(localResult.Error ?? "Local tool failed");
-                return AiResult<string>.Fail(localResult.Error ?? localResult.Content);
-            }
-
-            await EnsureConnectedServersAsync(ct).ConfigureAwait(false);
-
-            (McpToolSource Source, string RemoteName) target;
-            await _connectGate.WaitAsync(ct).ConfigureAwait(false);
-            try
-            {
-                if (!_remoteToolIndex.TryGetValue(toolName, out target))
-                {
-                    op.Fail($"Unknown tool '{toolName}'");
-                    return AiResult<string>.Fail($"MCP tool '{toolName}' is not connected.");
-                }
-            }
-            finally
-            {
-                _connectGate.Release();
-            }
-
-            op.Report(60, $"Calling {target.RemoteName}");
-            string response = await target.Source.CallAsync(target.RemoteName, args, ct).ConfigureAwait(false);
-            op.Complete("Completed");
-            return AiResult<string>.Ok(response);
+            arguments = string.IsNullOrWhiteSpace(argumentsJson) ? [] : JsonNode.Parse(argumentsJson) as JsonObject
+                ?? throw new JsonException("Tool arguments must be a JSON object.");
         }
-        catch (OperationCanceledException)
+        catch (JsonException ex)
         {
-            op.Fail("Tool call cancelled");
-            return AiResult<string>.Fail($"MCP tool '{toolName}' call was cancelled.");
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Idrak InvokeToolAsync failed for {ToolName}.", toolName);
-            op.Fail(ex.Message, ex);
-            return AiResult<string>.Fail($"MCP tool '{toolName}' failed: {ex.Message}");
-        }
-    }
-
-    private async Task<string?> TrySearchViaConnectedMcpAsync(string query, CancellationToken ct)
-    {
-        (McpToolSource Source, string RemoteName)? searchTool = null;
-        await _connectGate.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            foreach (var kvp in _remoteToolIndex)
-            {
-                if (kvp.Key.Contains("search", StringComparison.OrdinalIgnoreCase))
-                {
-                    searchTool = kvp.Value;
-                    break;
-                }
-            }
-        }
-        finally
-        {
-            _connectGate.Release();
+            return AiResult<string>.Fail($"Arguments are not a JSON object: {ex.Message}");
         }
 
-        if (searchTool is null)
-        {
-            return null;
-        }
-
-        try
-        {
-            var args = new JsonObject { ["query"] = query, ["q"] = query };
-            return await searchTool.Value.Source.CallAsync(searchTool.Value.RemoteName, args, ct).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogDebug(ex, "Remote MCP search tool '{Tool}' failed; falling back to built-in web search.", searchTool.Value.RemoteName);
-            return null;
-        }
-    }
-
-    private async Task<string> FetchDuckDuckGoDigestAsync(string query, CancellationToken ct)
-    {
-        string url = $"https://html.duckduckgo.com/html/?q={Uri.EscapeDataString(query)}";
-        string html = await _http.GetStringAsync(url, ct).ConfigureAwait(false);
-
-        var results = new List<(string Title, string Url, string Snippet)>();
-        MatchCollection links = DdgResultLinkRegex().Matches(html);
-        MatchCollection snippets = DdgSnippetRegex().Matches(html);
-
-        for (int i = 0; i < links.Count && results.Count < 5; i++)
-        {
-            string title = CleanHtml(links[i].Groups["title"].Value);
-            string href = WebUtility.HtmlDecode(links[i].Groups["href"].Value);
-            string snippet = i < snippets.Count ? CleanHtml(snippets[i].Groups["snippet"].Value) : string.Empty;
-
-            if (!string.IsNullOrWhiteSpace(title))
-            {
-                results.Add((title, href, snippet));
-            }
-        }
-
-        if (results.Count == 0)
-        {
-            return string.Empty;
-        }
-
-        var sb = new StringBuilder();
-        for (int i = 0; i < results.Count; i++)
-        {
-            var (title, href, snippet) = results[i];
-            sb.Append($"{i + 1}. {title}");
-            if (!string.IsNullOrWhiteSpace(href))
-            {
-                sb.Append($" ({href})");
-            }
-
-            sb.AppendLine();
-            if (!string.IsNullOrWhiteSpace(snippet))
-            {
-                sb.Append("   ").AppendLine(snippet);
-            }
-        }
-
-        return sb.ToString().Trim();
-    }
-
-    private async Task EnsureConnectedServersAsync(CancellationToken ct)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-
-        string? configPath = FindMcpConfigPath();
-        string signature = configPath is not null && File.Exists(configPath)
-            ? $"{configPath}|{File.GetLastWriteTimeUtc(configPath).Ticks}"
-            : "none";
-
-        await _connectGate.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            if (string.Equals(_loadedConfigSignature, signature, StringComparison.Ordinal))
-            {
-                return;
-            }
-
-            await DisconnectAllLockedAsync().ConfigureAwait(false);
-            _loadedConfigSignature = signature;
-
-            if (configPath is null || !File.Exists(configPath))
-            {
-                return;
-            }
-
-            List<McpServerConfig> configs = ParseMcpConfigs(await File.ReadAllTextAsync(configPath, ct).ConfigureAwait(false));
-            foreach (McpServerConfig server in configs)
-            {
-                try
-                {
-                    McpToolSource source = server.Endpoint is not null
-                        ? await McpTools.ConnectHttpAsync(server.Endpoint, server.Token, ct).ConfigureAwait(false)
-                        : await McpTools.ConnectStdioAsync(server.Command!, server.Arguments, ct).ConfigureAwait(false);
-
-                    _connectedSources.Add(source);
-                    IReadOnlyList<global::Idrak.Abstraction.Generation.Tool> serverTools = await source.ListToolsAsync(cancellationToken: ct).ConfigureAwait(false);
-                    string prefix = string.IsNullOrWhiteSpace(server.Name) ? source.ServerName ?? "mcp" : server.Name;
-
-                    foreach (global::Idrak.Abstraction.Generation.Tool tool in serverTools)
-                    {
-                        string displayKey = $"{prefix}:{tool.Definition.Name}";
-                        _remoteToolIndex[displayKey] = (source, tool.Definition.Name);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Failed to connect MCP server '{ServerName}'.", server.Name);
-                }
-            }
-        }
-        finally
-        {
-            _connectGate.Release();
-        }
-    }
-
-    private string? FindMcpConfigPath()
-    {
-        string inModels = Path.Combine(_modelLocator.GetModelsRootDirectory(), "mcp-servers.json");
-        if (File.Exists(inModels))
-        {
-            return inModels;
-        }
-
-        string inAppData = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Maswadda",
-            "mcp-servers.json");
-
-        return File.Exists(inAppData) ? inAppData : null;
-    }
-
-    private static List<McpServerConfig> ParseMcpConfigs(string json)
-    {
-        var list = new List<McpServerConfig>();
-        JsonNode? root = JsonNode.Parse(json);
-        if (root is JsonObject obj && obj["mcpServers"] is JsonObject servers)
-        {
-            foreach (var (name, node) in servers)
-            {
-                if (node is JsonObject entry && TryParseServerEntry(name, entry, out McpServerConfig? cfg))
-                {
-                    list.Add(cfg!);
-                }
-            }
-        }
-        else if (root is JsonArray arr)
-        {
-            foreach (JsonNode? node in arr)
-            {
-                if (node is JsonObject entry)
-                {
-                    string name = (string?)entry["name"] ?? $"server{list.Count + 1}";
-                    if (TryParseServerEntry(name, entry, out McpServerConfig? cfg))
-                    {
-                        list.Add(cfg!);
-                    }
-                }
-            }
-        }
-
-        return list;
-    }
-
-    private static bool TryParseServerEntry(string name, JsonObject entry, out McpServerConfig? config)
-    {
-        config = null;
-        string? url = (string?)entry["url"] ?? (string?)entry["endpoint"];
-        if (!string.IsNullOrWhiteSpace(url) && Uri.TryCreate(url, UriKind.Absolute, out Uri? endpoint))
-        {
-            config = new McpServerConfig(name, null, [], endpoint, (string?)entry["token"] ?? (string?)entry["bearerToken"]);
-            return true;
-        }
-
-        string? command = (string?)entry["command"];
-        if (!string.IsNullOrWhiteSpace(command))
-        {
-            List<string> args = entry["args"] is JsonArray arr
-                ? arr.Select(a => (string?)a).Where(a => !string.IsNullOrWhiteSpace(a)).Select(a => a!).ToList()
-                : [];
-            config = new McpServerConfig(name, command, args, null, null);
-            return true;
-        }
-
-        return false;
-    }
-
-    private static JsonObject ParseArguments(string argumentsJson)
-    {
-        if (string.IsNullOrWhiteSpace(argumentsJson))
-        {
-            return new JsonObject();
-        }
-
-        JsonNode? parsed = JsonNode.Parse(argumentsJson);
-        return parsed as JsonObject
-            ?? throw new JsonException("Tool arguments must be a valid JSON object.");
-    }
-
-    private static string CleanHtml(string raw)
-    {
-        string noTags = HtmlTagRegex().Replace(raw, " ");
-        string decoded = WebUtility.HtmlDecode(noTags);
-        string collapsed = CollapseWhitespaceRegex().Replace(decoded, " ").Trim();
-        return collapsed.Length <= 600 ? collapsed : $"{collapsed[..597]}...";
-    }
-
-    [System.Text.RegularExpressions.GeneratedRegex(@"\s+")]
-    private static partial System.Text.RegularExpressions.Regex CollapseWhitespaceRegex();
-
-    private async Task DisconnectAllLockedAsync()
-    {
-        _remoteToolIndex.Clear();
-        foreach (McpToolSource source in _connectedSources)
-        {
-            try
-            {
-                await source.DisposeAsync().ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogDebug(ex, "Error disposing MCP tool source.");
-            }
-        }
-
-        _connectedSources.Clear();
+        return await CallToolAsync(toolName, arguments, ct).ConfigureAwait(false);
     }
 
     public async ValueTask DisposeAsync()
@@ -497,42 +375,311 @@ public sealed partial class IdrakMcpToolHubService : IMcpToolHubPort, IAsyncDisp
         }
 
         _disposed = true;
-        await _connectGate.WaitAsync().ConfigureAwait(false);
+        _settings.SettingsChanged -= OnSettingsChanged;
+        await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            await DisconnectAllLockedAsync().ConfigureAwait(false);
+            foreach (string name in _connections.Keys.ToList())
+            {
+                await DisconnectLockedAsync(name).ConfigureAwait(false);
+            }
         }
         finally
         {
-            _connectGate.Release();
-            _connectGate.Dispose();
+            _gate.Release();
             _http.Dispose();
         }
     }
 
     public void Dispose()
     {
-        if (_disposed)
+        if (!_disposed)
         {
+            DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+    }
+
+    /// <summary>Runs one external call visibly: listed in the activity log while it runs, cancellable from there, kept after it ends.</summary>
+    private async Task<T> TrackAsync<T>(string what, string details, Func<CancellationToken, Task<T>> work, Func<T, string?> errorOf, Func<T> cancelled, CancellationToken ct)
+    {
+        var id = Guid.NewGuid();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var entry = new McpHubCall(id, what, details, DateTimeOffset.UtcNow, McpHubCallState.Running, null, null);
+        long start = Stopwatch.GetTimestamp();
+        lock (_calls)
+        {
+            _running[id] = cts;
+            _calls.AddFirst(entry);
+            while (_calls.Count > 50)
+            {
+                _calls.RemoveLast();
+            }
+        }
+
+        Changed?.Invoke();
+        McpHubCallState state;
+        string? error;
+        T result;
+        try
+        {
+            result = await work(cts.Token).ConfigureAwait(false);
+            error = errorOf(result);
+            state = error is null ? McpHubCallState.Succeeded : McpHubCallState.Failed;
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            result = cancelled();
+            (state, error) = (McpHubCallState.Cancelled, "Cancelled by you.");
+        }
+        catch (Exception ex)
+        {
+            Finish(McpHubCallState.Failed, ex.Message);
+            throw;
+        }
+
+        Finish(state, error);
+        return result;
+
+        void Finish(McpHubCallState final, string? message)
+        {
+            lock (_calls)
+            {
+                _running.Remove(id);
+                LinkedListNode<McpHubCall>? node = _calls.Find(entry);
+                if (node is not null)
+                {
+                    node.Value = entry with { State = final, Duration = Stopwatch.GetElapsedTime(start), Error = message };
+                }
+            }
+
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>Arguments for a search tool from its schema: the query under its own name, the result count when it takes one.</summary>
+    internal JsonObject SearchArguments(string tool, string query, int max)
+    {
+        JsonObject? properties = Tools.FirstOrDefault(t => t.QualifiedName == tool) is { } info
+            ? JsonNode.Parse(info.InputSchemaJson)?["properties"] as JsonObject
+            : null;
+        if (properties is null)
+        {
+            return new JsonObject { ["query"] = query };
+        }
+
+        string queryName = QueryNames.FirstOrDefault(properties.ContainsKey)
+            ?? properties.FirstOrDefault(p => (string?)p.Value?["type"] == "string").Key
+            ?? "query";
+        var arguments = new JsonObject { [queryName] = query };
+        if (CountNames.FirstOrDefault(n => properties.ContainsKey(n) && (string?)properties[n]?["type"] is "integer" or "number") is { } countName)
+        {
+            arguments[countName] = max;
+        }
+
+        return arguments;
+    }
+
+    private IdrakTool CreateWebSearchTool()
+    {
+        var schema = new JsonObject
+        {
+            ["type"] = "object",
+            ["properties"] = new JsonObject
+            {
+                ["query"] = new JsonObject { ["type"] = "string", ["description"] = "What to search for." },
+                ["max_results"] = new JsonObject { ["type"] = "integer", ["description"] = "Most results (default 8)." }
+            },
+            ["required"] = new JsonArray("query")
+        };
+        return IdrakTool.Create(IMcpClientHub.WebSearchTool, "Search the web (DuckDuckGo) and return the top results as JSON [{title, url, snippet}].", schema,
+            async (args, token) =>
+            {
+                string query = (string?)args["query"] ?? string.Empty;
+                int max = args["max_results"] is JsonValue v && v.TryGetValue(out int n) ? Math.Clamp(n, 1, 20) : 8;
+                string html = await _http.GetStringAsync($"https://html.duckduckgo.com/html/?q={Uri.EscapeDataString(query)}", token).ConfigureAwait(false);
+                IReadOnlyList<WebSearchHit> hits = DuckDuckGoHtmlParser.Parse(html, max);
+                return JsonSerializer.Serialize(hits.Select(h => new { title = h.Title, url = h.Url, snippet = h.Snippet }));
+            });
+    }
+
+    private async Task<Connection> ConnectLockedAsync(McpExternalServerSettings settings, CancellationToken ct)
+    {
+        await DisconnectLockedAsync(settings.Name).ConfigureAwait(false);
+        var connection = new Connection(settings.Name);
+        lock (_connections)
+        {
+            _connections[settings.Name] = connection;
+        }
+
+        long start = Stopwatch.GetTimestamp();
+        try
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(ConnectTimeout);
+            McpToolSource source = await _connector.ConnectAsync(settings, limit.Token).ConfigureAwait(false);
+            IReadOnlyList<IdrakTool> tools = await source.ListToolsAsync(cancellationToken: limit.Token).ConfigureAwait(false);
+            double connectMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            double pingMs = await MeasureRoundTripAsync(source, limit.Token).ConfigureAwait(false);
+            connection.Connected(source, tools, source.ServerName, pingMs);
+            _logger.LogInformation("MCP server {Server} connected in {ConnectMs:0} ms ({Tools} tools, ping {PingMs:0.0} ms).", settings.Name, connectMs, tools.Count, pingMs);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            string message = ex is OperationCanceledException ? $"No answer within {ConnectTimeout.TotalSeconds:0} s." : ex.Message;
+            connection.Failed(message);
+            _logger.LogWarning(ex, "MCP server {Server} could not be reached.", settings.Name);
+        }
+
+        return connection;
+    }
+
+    /// <summary>
+    /// One request round trip, in ms: <c>ping</c> where the protocol revision has it, else <c>tools/list</c> (the 2026-07-28
+    /// revision dropped ping).
+    /// </summary>
+    private static async Task<double> MeasureRoundTripAsync(McpToolSource source, CancellationToken ct)
+    {
+        long start = Stopwatch.GetTimestamp();
+        try
+        {
+            await source.Client.PingAsync(cancellationToken: ct).ConfigureAwait(false);
+        }
+        catch (ModelContextProtocol.McpException)
+        {
+            start = Stopwatch.GetTimestamp();
+            await source.Client.ListToolsAsync(cancellationToken: ct).ConfigureAwait(false);
+        }
+
+        return Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+    }
+
+    private async Task DisconnectLockedAsync(string name)
+    {
+        Connection? connection;
+        lock (_connections)
+        {
+            if (!_connections.Remove(name, out connection))
+            {
+                return;
+            }
+        }
+
+        if (connection.Source is { } source)
+        {
+            try
+            {
+                await source.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Ignored error while disconnecting MCP server {Server}.", name);
+            }
+        }
+    }
+
+    private void OnSettingsChanged(AppSettings settings)
+    {
+        List<string> removed;
+        lock (_connections)
+        {
+            removed = [.. _connections.Keys.Where(name => !settings.McpExternalServers.Any(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))];
+        }
+
+        if (removed.Count == 0)
+        {
+            Changed?.Invoke();
             return;
         }
 
-        DisposeAsync().AsTask().GetAwaiter().GetResult();
+        _ = Task.Run(async () =>
+        {
+            foreach (string name in removed)
+            {
+                await DisconnectAsync(name).ConfigureAwait(false);
+            }
+        });
     }
 
-    private sealed record McpServerConfig(
-        string Name,
-        string? Command,
-        IReadOnlyList<string> Arguments,
-        Uri? Endpoint,
-        string? Token);
+    private static McpExternalServerState NotConnected(McpExternalServerSettings settings) =>
+        new(settings, McpServerHealth.NotConnected, null, 0, null, null, null, 0, 0, null, null);
 
-    [GeneratedRegex(@"<a[^>]*class=""[^""]*result__a[^""]*""[^>]*href=""(?<href>[^""]*)""[^>]*>(?<title>.*?)</a>", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
-    private static partial Regex DdgResultLinkRegex();
+    private sealed class Connection(string name)
+    {
+        private const double DegradedPingMs = 1500;
+        private readonly Lock _lock = new();
+        private readonly LatencyHistogram _calls = new();
+        private long _errors;
+        private string? _lastError;
+        private double? _pingMs;
+        private string? _serverName;
+        private bool _down;
 
-    [GeneratedRegex(@"class=""[^""]*result__snippet[^""]*""[^>]*>(?<snippet>.*?)</(?:a|div|span)>", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
-    private static partial Regex DdgSnippetRegex();
+        public string Name { get; } = name;
 
-    [GeneratedRegex(@"<[^>]+>")]
-    private static partial Regex HtmlTagRegex();
+        public McpToolSource? Source { get; private set; }
+
+        public IReadOnlyList<IdrakTool> Tools { get; private set; } = [];
+
+        public DateTimeOffset? LastCheckedAt { get; private set; }
+
+        public void Connected(McpToolSource source, IReadOnlyList<IdrakTool> tools, string? serverName, double pingMs)
+        {
+            lock (_lock)
+            {
+                Source = source;
+                Tools = tools;
+                _serverName = serverName;
+                _pingMs = pingMs;
+                _down = false;
+                LastCheckedAt = DateTimeOffset.UtcNow;
+            }
+        }
+
+        public void Failed(string message)
+        {
+            lock (_lock)
+            {
+                _down = true;
+                _errors++;
+                _lastError = message;
+                LastCheckedAt = DateTimeOffset.UtcNow;
+            }
+        }
+
+        public void RecordCall(TimeSpan duration, string? error)
+        {
+            lock (_lock)
+            {
+                _calls.Add(duration);
+                if (error is not null)
+                {
+                    _errors++;
+                    _lastError = error;
+                }
+            }
+        }
+
+        public McpExternalServerState State(McpExternalServerSettings settings)
+        {
+            lock (_lock)
+            {
+                McpServerHealth health = _down ? McpServerHealth.Down
+                    : Source is null ? McpServerHealth.NotConnected
+                    : _pingMs > DegradedPingMs || (_calls.Count > 0 && _errors * 2 > _calls.Count) ? McpServerHealth.Degraded
+                    : McpServerHealth.Healthy;
+                return new McpExternalServerState(
+                    settings,
+                    health,
+                    _serverName,
+                    Tools.Count,
+                    _pingMs is { } p ? Math.Round(p, 1) : null,
+                    _calls.Count > 0 ? Math.Round(_calls.Quantile(0.5), 1) : null,
+                    _calls.Count > 0 ? Math.Round(_calls.Quantile(0.99), 1) : null,
+                    _calls.Count,
+                    _errors,
+                    _lastError,
+                    LastCheckedAt);
+            }
+        }
+    }
 }

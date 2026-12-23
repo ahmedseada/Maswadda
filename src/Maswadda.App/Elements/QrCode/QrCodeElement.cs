@@ -13,7 +13,7 @@ using Maswadda.Domain.Enums;
 namespace Maswadda.App.Elements;
 
 /// <summary>Live QR code for a link or text: size, error correction, colours, copy image / save PNG, "QR Code from This Link".</summary>
-public sealed class QrCodeElementDefinition : ElementDefinition
+public sealed class QrCodeElementDefinition : ElementDefinition, ICardActionProvider
 {
     public override CanvasItemType Type => CanvasItemType.QrCode;
     public override string DisplayName => "QR Code";
@@ -35,7 +35,7 @@ public sealed class QrCodeElementDefinition : ElementDefinition
         new QrCodeElementViewModel(this, model, services);
 
     /// <summary>"QR Code from This Link" on Link cards with an http(s) URL: a QR card next to the link, connected to it.</summary>
-    public override void ContributeActionsTo(CanvasItemViewModel element, ActionList actions, ElementActionContext context)
+    public void ContributeCardActions(CanvasItemViewModel element, ActionList actions, ElementActionContext context)
     {
         ArgumentNullException.ThrowIfNull(actions);
         ArgumentNullException.ThrowIfNull(context);

@@ -2507,13 +2507,20 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
     // IElementHost: how element view models persist and select themselves
     // =========================================================================
 
-    /// <summary>The action context elements build their actions with (board commands + current preferences).</summary>
     /// <summary>
     /// The application's services, handed to every element (<see cref="ElementServices.AppServices"/>) and to element
     /// definitions creating cards or contributing actions (<c>context.Board.AppServices</c>); null in tests.
     /// </summary>
     public IServiceProvider? AppServices { get; }
 
+    /// <summary>
+    /// App features and element types that add actions to every card (see <see cref="ICardActionProvider"/>). Element
+    /// definitions implementing it (GIF "React with a GIF…", QR "QR Code from This Link"…) are registered from the registry.
+    /// </summary>
+    public IList<ICardActionProvider> CardActionProviders { get; } =
+        new List<ICardActionProvider>(ElementRegistry.Default.All.OfType<ICardActionProvider>());
+
+    /// <summary>The action context elements build their actions with (board commands + current preferences).</summary>
     public ElementActionContext CreateActionContext() =>
         new(this, _settings.Current.EnableAiFeatures, OpenPreviewOnDoubleClick);
 

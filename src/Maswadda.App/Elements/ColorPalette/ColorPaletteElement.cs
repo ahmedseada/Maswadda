@@ -12,7 +12,7 @@ using Maswadda.Domain.Enums;
 namespace Maswadda.App.Elements;
 
 /// <summary>Colour palette: swatches with HEX / RGB / HSL, copy, reorder, a WCAG contrast pair, "Apply Palette Colour" on cards.</summary>
-public sealed class ColorPaletteElementDefinition : ElementDefinition
+public sealed class ColorPaletteElementDefinition : ElementDefinition, ICardActionProvider
 {
     public override CanvasItemType Type => CanvasItemType.ColorPalette;
     public override string DisplayName => "Color Palette";
@@ -37,7 +37,7 @@ public sealed class ColorPaletteElementDefinition : ElementDefinition
     /// "Apply Palette Colour ▸ swatch ▸ Text / Background / Border / Accent" on every other selected card, for each
     /// palette on the pad (a submenu per palette when there are several).
     /// </summary>
-    public override void ContributeActionsTo(CanvasItemViewModel element, ActionList actions, ElementActionContext context)
+    public void ContributeCardActions(CanvasItemViewModel element, ActionList actions, ElementActionContext context)
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(actions);

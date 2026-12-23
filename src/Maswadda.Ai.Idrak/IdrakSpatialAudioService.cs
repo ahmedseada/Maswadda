@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Idrak.Abstraction;
 using Idrak.Audio;
 using Idrak.Audio.Abstractions;
@@ -10,8 +9,8 @@ using Microsoft.Extensions.Logging;
 namespace Maswadda.Ai.Idrak;
 
 /// <summary>
-/// Real Idrak Level 2 audio workflows (L2.14–L2.19):
-/// Live Microphone Streaming Dictation (<see cref="LiveTranscriber"/> + <see cref="WinmmCapture"/>),
+/// Real Idrak Level 2 audio workflows (L2.15–L2.19; L2.14 live dictation runs on the shared voice input pipeline,
+/// IVoiceInputService, with <see cref="IdrakSpeechClipTranscriber"/>):
 /// Silence-Based Long Recording Splitter (<see cref="AudioSplitters"/>),
 /// Timestamped Bilingual Whisper Scrubber,
 /// Automatic .srt / .vtt Subtitle Generator (<see cref="Subtitles"/>),
@@ -41,135 +40,6 @@ public sealed class IdrakSpatialAudioService : ISpatialAudioWorkflowPort
         _vault = vault ?? throw new ArgumentNullException(nameof(vault));
         _operations = operations ?? throw new ArgumentNullException(nameof(operations));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-    }
-
-    /// <inheritdoc />
-    public async IAsyncEnumerable<LiveDictationUpdate> StreamLiveDictationAsync(
-        IAsyncEnumerable<LiveAudioChunk> audioChunks,
-        [EnumeratorCancellation] CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(audioChunks);
-
-        AppSettings settings = _settingsService.Current;
-        if (!settings.EnableAiFeatures || !settings.EnableVoiceTranscription)
-        {
-            yield break;
-        }
-
-        DiscoveredIdrakModel? whisperModel = _modelLocator.FindTinyWhisperModel();
-        if (whisperModel is null)
-        {
-            yield break;
-        }
-
-        IdrakPluginBootstrapper.EnsureRegistered(_logger);
-        ISpeechRecognizer recognizer = await _modelHost.GetOrLoadSpeechAsync(whisperModel.Path, ct).ConfigureAwait(false);
-        await foreach (LiveDictationUpdate update in StreamWithRecognizerAsync(recognizer, audioChunks, settings, ct).ConfigureAwait(false))
-        {
-            yield return update;
-        }
-    }
-
-    /// <inheritdoc />
-    public async IAsyncEnumerable<LiveDictationUpdate> StreamMicrophoneDictationAsync(
-        [EnumeratorCancellation] CancellationToken ct = default)
-    {
-        AppSettings settings = _settingsService.Current;
-        if (!settings.EnableAiFeatures || !settings.EnableVoiceTranscription)
-        {
-            yield break;
-        }
-
-        DiscoveredIdrakModel? whisperModel = _modelLocator.FindTinyWhisperModel();
-        if (whisperModel is null)
-        {
-            yield break;
-        }
-
-        IdrakPluginBootstrapper.EnsureRegistered(_logger);
-        IAudioCapture capture = AudioCaptures.Find(AudioCaptures.Winmm) ?? AudioCaptures.ForThisMachine();
-        if (!capture.IsAvailable(out string reason))
-        {
-            _logger.LogWarning("Live microphone capture unavailable: {Reason}", reason);
-            yield break;
-        }
-
-        ISpeechRecognizer recognizer = await _modelHost.GetOrLoadSpeechAsync(whisperModel.Path, ct).ConfigureAwait(false);
-        using IAudioInput mic = capture.Open(new AudioCaptureOptions
-        {
-            SampleRate = 16000,
-            Channels = 1,
-            BlockSeconds = 0.2
-        });
-
-        static async IAsyncEnumerable<LiveAudioChunk> WrapInput(
-            IAudioInput input,
-            [EnumeratorCancellation] CancellationToken token)
-        {
-            await foreach (AudioData block in input.ReadAsync(token).ConfigureAwait(false))
-            {
-                yield return new LiveAudioChunk(block.Samples, block.SampleRate, block.Channels);
-            }
-        }
-
-        await foreach (LiveDictationUpdate update in StreamWithRecognizerAsync(recognizer, WrapInput(mic, ct), settings, ct).ConfigureAwait(false))
-        {
-            yield return update;
-        }
-    }
-
-    /// <summary>
-    /// Runs <see cref="LiveTranscriber.TranscribeAsync"/> against any <see cref="ISpeechRecognizer"/> (used in production &amp; tests).
-    /// </summary>
-    public static async IAsyncEnumerable<LiveDictationUpdate> StreamWithRecognizerAsync(
-        ISpeechRecognizer recognizer,
-        IAsyncEnumerable<LiveAudioChunk> audioChunks,
-        AppSettings settings,
-        [EnumeratorCancellation] CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(recognizer);
-        ArgumentNullException.ThrowIfNull(audioChunks);
-        ArgumentNullException.ThrowIfNull(settings);
-
-        bool preferArabic = settings.DefaultRtlText && recognizer.Languages.Contains("ar");
-        var options = new LiveTranscriptionOptions
-        {
-            StepSeconds = Math.Clamp(settings.LiveDictationStepSeconds, 0.3, 5.0),
-            SilenceSeconds = Math.Clamp(settings.LiveDictationSilenceSeconds, 0.3, 5.0),
-            KeepUp = true,
-            Transcription = new TranscriptionOptions
-            {
-                Language = preferArabic ? "ar" : null,
-                Task = "transcribe",
-                Timestamps = false,
-                Beams = 1,
-                BFloat16 = recognizer.Device.IsGpu
-            }
-        };
-
-        static async IAsyncEnumerable<AudioData> ToAudioData(
-            IAsyncEnumerable<LiveAudioChunk> chunks,
-            [EnumeratorCancellation] CancellationToken token)
-        {
-            await foreach (LiveAudioChunk chunk in chunks.WithCancellation(token).ConfigureAwait(false))
-            {
-                if (chunk.Samples is { Length: > 0 })
-                {
-                    yield return new AudioData(chunk.Samples, Math.Max(1, chunk.Channels), Math.Max(8000, chunk.SampleRate));
-                }
-            }
-        }
-
-        await foreach (LiveTranscript update in LiveTranscriber.TranscribeAsync(recognizer, ToAudioData(audioChunks, ct), options, ct).ConfigureAwait(false))
-        {
-            yield return new LiveDictationUpdate(
-                update.Committed,
-                update.Tentative,
-                update.SegmentEnded,
-                update.Segment,
-                update.Start,
-                update.End);
-        }
     }
 
     /// <inheritdoc />
@@ -421,7 +291,8 @@ public sealed class IdrakSpatialAudioService : ISpatialAudioWorkflowPort
             return AiResult<SpeechSynthesisResult>.NotConfigured("Idrak");
         }
 
-        DiscoveredIdrakModel? vitsModel = _modelLocator.FindVitsModel();
+        // S-B7/L4.13: honour the language hint (mms-tts-ara for Arabic, mms-tts-eng for English).
+        DiscoveredIdrakModel? vitsModel = Voice.IdrakVoiceModels.FindVitsModel(_modelLocator, languageHint);
         if (vitsModel is null)
         {
             return AiResult<SpeechSynthesisResult>.NotConfigured("Idrak (no local VITS neural TTS model found)");

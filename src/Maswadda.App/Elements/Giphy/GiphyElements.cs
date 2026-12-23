@@ -59,7 +59,7 @@ public abstract class GiphyElementDefinitionBase : ElementDefinition
 }
 
 /// <summary>GIF (46). Its slider / Quick Open entry "GIF / Sticker" opens the picker (tabs for all three kinds).</summary>
-public sealed class GifElementDefinition : GiphyElementDefinitionBase
+public sealed class GifElementDefinition : GiphyElementDefinitionBase, ICardActionProvider
 {
     public override CanvasItemType Type => CanvasItemType.Gif;
     public override GiphyMediaKind Kind => GiphyMediaKind.Gif;
@@ -69,7 +69,7 @@ public sealed class GifElementDefinition : GiphyElementDefinitionBase
     public override int SliderOrder => 50;
 
     /// <summary>"React with a GIF…" on every card: the pick is placed next to the card and linked to it.</summary>
-    public override void ContributeActionsTo(CanvasItemViewModel element, ActionList actions, ElementActionContext context)
+    public void ContributeCardActions(CanvasItemViewModel element, ActionList actions, ElementActionContext context)
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(actions);
@@ -90,7 +90,7 @@ public sealed class GifElementDefinition : GiphyElementDefinitionBase
 }
 
 /// <summary>Sticker (47): frameless, so only the transparent artwork shows until the card is hovered or selected.</summary>
-public sealed class StickerElementDefinition : GiphyElementDefinitionBase
+public sealed class StickerElementDefinition : GiphyElementDefinitionBase, ICardActionProvider
 {
     public override CanvasItemType Type => CanvasItemType.Sticker;
     public override GiphyMediaKind Kind => GiphyMediaKind.Sticker;
@@ -105,7 +105,7 @@ public sealed class StickerElementDefinition : GiphyElementDefinitionBase
     /// "Make a Sticker from This Image" on Image cards, next to "Subject Cutout Mask PNG" inside the image's spatial
     /// workflows (one place for every cut-out action).
     /// </summary>
-    public override void ContributeActionsTo(CanvasItemViewModel element, ActionList actions, ElementActionContext context)
+    public void ContributeCardActions(CanvasItemViewModel element, ActionList actions, ElementActionContext context)
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(actions);
