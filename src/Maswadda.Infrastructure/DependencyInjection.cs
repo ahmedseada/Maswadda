@@ -1,3 +1,6 @@
+using Maswadda.Application.Ai.Commands;
+using Maswadda.Application.Ai.Personas;
+using Maswadda.Application.Ai.Prompts;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
 using Maswadda.Infrastructure.Ai;
@@ -77,6 +80,14 @@ public static class DependencyInjection
         services.AddSingleton<ItemCaptureService>();
         services.AddSingleton<SpatialSelectionService>();
         services.AddSingleton<QuickPreviewResolver>();
+
+        // Per-pad AI persona (L3.26), shared prompt assembly, and Ask Maswadda board commands (S-D2)
+        services.AddSingleton<IAiPersonaRepository, SqliteAiPersonaRepository>();
+        services.AddSingleton<BoardAiPersonaService>();
+        services.AddSingleton<IAiPersonaContext>(sp => sp.GetRequiredService<BoardAiPersonaService>());
+        services.AddSingleton<IAiPromptComposer, AiPromptComposer>();
+        services.AddSingleton<BoardCommandPlanner>();
+        services.AddSingleton<BoardCommandExecutor>();
 
         // Phase 2 Idrak AI NoOp placeholders
         services.AddSingleton<NoOpAiServices>();
