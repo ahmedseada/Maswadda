@@ -3,20 +3,19 @@ using System.Text.RegularExpressions;
 using Idrak.Abstraction.Data;
 using Idrak.Abstraction.Generation;
 using Idrak.Imaging;
-using Idrak.Models;
-using Idrak.Text.Generation;
 using Idrak.Vision;
 using Idrak.Vision.Abstractions;
-using Maswadda.Application.Models;
+using Maswadda.Application.Ai;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
+using Idrak.Vision.Plugins.Crnn;
 using Microsoft.Extensions.Logging;
 
 namespace Maswadda.Ai.Idrak;
 
 /// <summary>
 /// Real Idrak Level 2 Spatial Vision &amp; Imaging workflows (L2.04–L2.11):
-/// interactive line-by-line OCR overlay (<see cref="ProjectionLineSegmenter"/> + <see cref="ModelLineReader"/>),
+/// interactive line-by-line OCR overlay (projection line segmenter + the tiny CRNN line reader, <see cref="CrnnLineOcr"/>),
 /// perspective/skew rectifier, foreground ink isolator (<see cref="Foreground"/> + <see cref="ConnectedComponents"/>),
 /// screenshot-to-UI region splitter (<see cref="ModelDetector"/> + <see cref="NonMaxSuppression"/> + <see cref="BoxMatching"/>),
 /// pixel-accurate subject cutout (<see cref="ModelSegmenter"/> + alpha mask),
@@ -24,122 +23,43 @@ namespace Maswadda.Ai.Idrak;
 /// image-driven contrast-safe palette harmony (<see cref="ChannelStatistics"/>),
 /// and scan shadow cleanup &amp; normalizer (<see cref="ImageTransforms"/> + <see cref="PillowImageOps"/>).
 /// </summary>
-public sealed partial class IdrakSpatialVisionService : ISpatialVisionWorkflowPort
+public sealed partial class IdrakSpatialVisionService : IdrakAiServiceBase, ISpatialVisionWorkflowPort
 {
-    private readonly ISettingsService _settingsService;
-    private readonly IdrakModelLocator _modelLocator;
-    private readonly IdrakModelHost _modelHost;
-    private readonly IOperationTracker _operations;
-    private readonly ILogger<IdrakSpatialVisionService> _logger;
-
-    public IdrakSpatialVisionService(
-        ISettingsService settingsService,
-        IdrakModelLocator modelLocator,
-        IdrakModelHost modelHost,
-        IOperationTracker operations,
-        ILogger<IdrakSpatialVisionService> logger)
+    public IdrakSpatialVisionService(IdrakAiContext ai)
+        : base(ai)
     {
-        _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
-        _modelLocator = modelLocator ?? throw new ArgumentNullException(nameof(modelLocator));
-        _modelHost = modelHost ?? throw new ArgumentNullException(nameof(modelHost));
-        _operations = operations ?? throw new ArgumentNullException(nameof(operations));
-        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
     /// <inheritdoc />
-    public async Task<AiResult<OcrLineOverlayResult>> ExtractInteractiveOcrLinesAsync(
-        string imagePath,
-        CancellationToken ct = default)
+    public Task<AiResult<OcrLineOverlayResult>> ExtractInteractiveOcrLinesAsync(string imagePath, CancellationToken ct = default)
     {
         if (!TryValidateImagePath(imagePath, out string? error))
         {
-            return AiResult<OcrLineOverlayResult>.Fail(error!);
+            return Task.FromResult(AiResult<OcrLineOverlayResult>.Fail(error!));
         }
 
         string fileName = Path.GetFileName(imagePath);
-        using IOperationHandle op = _operations.Begin("Interactive Line OCR", fileName, 10);
-        try
+        return RunAsync(AiFeatureId.ImageOcr, fileName, async run =>
         {
-            IdrakPluginBootstrapper.EnsureRegistered(_logger);
-            ImageData image = await Task.Run(() => ImageCodecs.Decode(imagePath), ct).ConfigureAwait(false);
-
-            op.Report(35, "Segmenting text lines");
-            PageLines pageLines = await Task.Run(
-                () => TextLineSegmenters.Segment(
-                    image,
-                    new LineSegmentationOptions { MaxSkew = 5.0, SkewStep = 0.25 },
-                    TextLineSegmenters.Projection),
-                ct).ConfigureAwait(false);
-
+            IdrakPluginBootstrapper.EnsureRegistered(Logger);
+            ImageData image = await Task.Run(() => ImageCodecs.Decode(imagePath), run.Token).ConfigureAwait(false);
+            run.Report(30, "Finding text lines");
+            PageLines pageLines = await Task.Run(() => CrnnLineOcr.Segment(image), run.Token).ConfigureAwait(false);
             if (pageLines.Lines.Count == 0)
             {
-                op.Complete("No text lines detected");
                 return AiResult<OcrLineOverlayResult>.Ok(new OcrLineOverlayResult(image.Width, image.Height, pageLines.Skew, [], string.Empty));
             }
 
-            List<DetectedOcrLine> detectedLines;
-            AppSettings settings = _settingsService.Current;
-            DiscoveredIdrakModel? crnnModel = FindLoadableImageModel(_modelLocator.FindCrnnModel);
-            DiscoveredIdrakModel? tinyVlm = crnnModel is null && settings.EnableAiFeatures && settings.EnableImageAndPdfOcr
-                ? _modelLocator.FindTinyVisionModel()
-                : null;
-
-            if (crnnModel is not null)
-            {
-                op.Report(65, $"Reading {pageLines.Lines.Count} line(s) via {crnnModel.Name}");
-                detectedLines = await Task.Run(() => RecognizeLinesWithCrnn(crnnModel.Path, pageLines.Lines), ct).ConfigureAwait(false);
-            }
-            else if (tinyVlm is not null)
-            {
-                op.Report(65, $"Reading lines via {tinyVlm.Name}");
-                string[]? vlmLines = await TryReadVlmLinesAsync(tinyVlm, imagePath, pageLines.Lines.Count, ct).ConfigureAwait(false);
-                if (vlmLines is null || vlmLines.Length == 0)
-                {
-                    op.Fail("Tiny VLM returned no text");
-                    return AiResult<OcrLineOverlayResult>.Fail($"{tinyVlm.Name} could not read the text lines in this image.");
-                }
-
-                // Pair the VLM's lines with the segmented boxes top to bottom; extra boxes stay out (no invented text).
-                detectedLines = [];
-                for (int i = 0; i < Math.Min(pageLines.Lines.Count, vlmLines.Length); i++)
-                {
-                    PageLine line = pageLines.Lines[i];
-                    detectedLines.Add(new DetectedOcrLine(
-                        line.Index, line.X, line.Y, line.Width, line.Height,
-                        vlmLines[i], 0.8, ScriptDriftGuard.IsPrimarilyArabic(vlmLines[i])));
-                }
-            }
-            else
-            {
-                op.Fail("No tiny line-reader model installed");
-                return new AiResult<OcrLineOverlayResult>(
-                    AiCapabilityStatus.NotConfigured,
-                    null,
-                    $"Found {pageLines.Lines.Count} text line(s), but reading them needs a tiny local CRNN line-reader model "
-                    + "(or a VLM of about 1B parameters or less) in the Idrak models folder.");
-            }
-
-            detectedLines.RemoveAll(l => string.IsNullOrWhiteSpace(l.Text));
-            string fullText = string.Join(Environment.NewLine, detectedLines.Select(l => l.Text));
-            op.Complete($"Detected {detectedLines.Count} line(s)");
+            using ModelLease<CrnnRecognizer> lease = await run.LeaseCrnnAsync().ConfigureAwait(false);
+            run.Report(60, $"Reading {pageLines.Lines.Count} line(s) with {lease.Name}");
+            IReadOnlyList<DetectedOcrLine> lines = await Task.Run(() => CrnnLineOcr.Read(lease.Model, pageLines), run.Token).ConfigureAwait(false);
             return AiResult<OcrLineOverlayResult>.Ok(new OcrLineOverlayResult(
                 image.Width,
                 image.Height,
                 pageLines.Skew,
-                detectedLines,
-                fullText));
-        }
-        catch (OperationCanceledException)
-        {
-            op.Fail("Line OCR cancelled");
-            return AiResult<OcrLineOverlayResult>.Fail("Interactive line OCR was cancelled.");
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "ExtractInteractiveOcrLinesAsync failed for {Path}.", imagePath);
-            op.Fail(ex.Message, ex);
-            return AiResult<OcrLineOverlayResult>.Fail($"Interactive line OCR failed: {ex.Message}");
-        }
+                lines,
+                OcrLineAssembler.FullText(lines)));
+        }, ct);
     }
 
     /// <inheritdoc />
@@ -152,10 +72,10 @@ public sealed partial class IdrakSpatialVisionService : ISpatialVisionWorkflowPo
             return AiResult<byte[]>.Fail(error!);
         }
 
-        using IOperationHandle op = _operations.Begin("Rectify / Deskew Card", Path.GetFileName(imagePath), 10);
+        using IOperationHandle op = Ai.Operations.Begin("Rectify / Deskew Card", Path.GetFileName(imagePath), 10);
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(_logger);
+            IdrakPluginBootstrapper.EnsureRegistered(Logger);
             string mode = "Deskewed & cropped";
             byte[] pngBytes = await Task.Run(() =>
             {
@@ -217,7 +137,7 @@ public sealed partial class IdrakSpatialVisionService : ISpatialVisionWorkflowPo
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "RectifyPerspectiveAsync failed for {Path}.", imagePath);
+            Logger.LogWarning(ex, "RectifyPerspectiveAsync failed for {Path}.", imagePath);
             op.Fail(ex.Message, ex);
             return AiResult<byte[]>.Fail($"Perspective rectification failed: {ex.Message}");
         }
@@ -233,10 +153,10 @@ public sealed partial class IdrakSpatialVisionService : ISpatialVisionWorkflowPo
             return AiResult<byte[]>.Fail(error!);
         }
 
-        using IOperationHandle op = _operations.Begin("Isolate Sketch & Ink", Path.GetFileName(imagePath), 10);
+        using IOperationHandle op = Ai.Operations.Begin("Isolate Sketch & Ink", Path.GetFileName(imagePath), 10);
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(_logger);
+            IdrakPluginBootstrapper.EnsureRegistered(Logger);
             byte[] rgbaPng = await Task.Run(() =>
             {
                 ImageData image = ImageCodecs.Decode(imagePath);
@@ -291,7 +211,7 @@ public sealed partial class IdrakSpatialVisionService : ISpatialVisionWorkflowPo
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "IsolateForegroundInkAsync failed for {Path}.", imagePath);
+            Logger.LogWarning(ex, "IsolateForegroundInkAsync failed for {Path}.", imagePath);
             op.Fail(ex.Message, ex);
             return AiResult<byte[]>.Fail($"Foreground ink isolation failed: {ex.Message}");
         }
@@ -307,14 +227,14 @@ public sealed partial class IdrakSpatialVisionService : ISpatialVisionWorkflowPo
             return AiResult<IReadOnlyList<CroppedRegionResult>>.Fail(error!);
         }
 
-        using IOperationHandle op = _operations.Begin("Split UI Regions", Path.GetFileName(imagePath), 10);
+        using IOperationHandle op = Ai.Operations.Begin("Split UI Regions", Path.GetFileName(imagePath), 10);
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(_logger);
+            IdrakPluginBootstrapper.EnsureRegistered(Logger);
             IReadOnlyList<CroppedRegionResult> results = await Task.Run(() =>
             {
                 ImageData image = ImageCodecs.Decode(imagePath);
-                DiscoveredIdrakModel? detectorModel = FindLoadableImageModel(_modelLocator.FindDetectorModel);
+                DiscoveredIdrakModel? detectorModel = FindLoadableImageModel(Ai.Locator.FindDetectorModel);
 
                 IReadOnlyList<Detection> detections;
                 if (detectorModel is not null)
@@ -359,7 +279,7 @@ public sealed partial class IdrakSpatialVisionService : ISpatialVisionWorkflowPo
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "DetectAndCropUiRegionsAsync failed for {Path}.", imagePath);
+            Logger.LogWarning(ex, "DetectAndCropUiRegionsAsync failed for {Path}.", imagePath);
             op.Fail(ex.Message, ex);
             return AiResult<IReadOnlyList<CroppedRegionResult>>.Fail($"UI region splitting failed: {ex.Message}");
         }
@@ -375,14 +295,14 @@ public sealed partial class IdrakSpatialVisionService : ISpatialVisionWorkflowPo
             return AiResult<byte[]>.Fail(error!);
         }
 
-        using IOperationHandle op = _operations.Begin("Subject Cutout Mask", Path.GetFileName(imagePath), 10);
+        using IOperationHandle op = Ai.Operations.Begin("Subject Cutout Mask", Path.GetFileName(imagePath), 10);
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(_logger);
+            IdrakPluginBootstrapper.EnsureRegistered(Logger);
             byte[] cutoutPng = await Task.Run(() =>
             {
                 ImageData image = ImageCodecs.Decode(imagePath);
-                DiscoveredIdrakModel? segModel = FindLoadableImageModel(_modelLocator.FindSegmenterModel);
+                DiscoveredIdrakModel? segModel = FindLoadableImageModel(Ai.Locator.FindSegmenterModel);
 
                 int w = image.Width;
                 int h = image.Height;
@@ -431,7 +351,7 @@ public sealed partial class IdrakSpatialVisionService : ISpatialVisionWorkflowPo
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "CutoutSubjectMaskAsync failed for {Path}.", imagePath);
+            Logger.LogWarning(ex, "CutoutSubjectMaskAsync failed for {Path}.", imagePath);
             op.Fail(ex.Message, ex);
             return AiResult<byte[]>.Fail($"Subject cutout failed: {ex.Message}");
         }
@@ -447,14 +367,14 @@ public sealed partial class IdrakSpatialVisionService : ISpatialVisionWorkflowPo
             return AiResult<IReadOnlyList<ClassifiedGridSymbol>>.Fail(error!);
         }
 
-        using IOperationHandle op = _operations.Begin("Classify Grid & Symbols", Path.GetFileName(imagePath), 10);
+        using IOperationHandle op = Ai.Operations.Begin("Classify Grid & Symbols", Path.GetFileName(imagePath), 10);
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(_logger);
+            IdrakPluginBootstrapper.EnsureRegistered(Logger);
             IReadOnlyList<ClassifiedGridSymbol> items = await Task.Run(() =>
             {
                 ImageData image = ImageCodecs.Decode(imagePath);
-                DiscoveredIdrakModel? clsModel = FindLoadableImageModel(_modelLocator.FindClassifierModel);
+                DiscoveredIdrakModel? clsModel = FindLoadableImageModel(Ai.Locator.FindClassifierModel);
 
                 if (clsModel is not null)
                 {
@@ -513,7 +433,7 @@ public sealed partial class IdrakSpatialVisionService : ISpatialVisionWorkflowPo
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "ClassifyGridAndSymbolsAsync failed for {Path}.", imagePath);
+            Logger.LogWarning(ex, "ClassifyGridAndSymbolsAsync failed for {Path}.", imagePath);
             op.Fail(ex.Message, ex);
             return AiResult<IReadOnlyList<ClassifiedGridSymbol>>.Fail($"Grid classification failed: {ex.Message}");
         }
@@ -530,10 +450,10 @@ public sealed partial class IdrakSpatialVisionService : ISpatialVisionWorkflowPo
             return AiResult<BoardPaletteHarmony>.Fail(error!);
         }
 
-        using IOperationHandle op = _operations.Begin("Sample Palette Harmony", Path.GetFileName(imagePath), 10);
+        using IOperationHandle op = Ai.Operations.Begin("Sample Palette Harmony", Path.GetFileName(imagePath), 10);
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(_logger);
+            IdrakPluginBootstrapper.EnsureRegistered(Logger);
             BoardPaletteHarmony harmony = await Task.Run(() =>
             {
                 ImageData decoded = ImageCodecs.Decode(imagePath);
@@ -555,7 +475,7 @@ public sealed partial class IdrakSpatialVisionService : ISpatialVisionWorkflowPo
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "SamplePaletteHarmonyAsync failed for {Path}.", imagePath);
+            Logger.LogWarning(ex, "SamplePaletteHarmonyAsync failed for {Path}.", imagePath);
             op.Fail(ex.Message, ex);
             return AiResult<BoardPaletteHarmony>.Fail($"Palette sampling failed: {ex.Message}");
         }
@@ -572,10 +492,10 @@ public sealed partial class IdrakSpatialVisionService : ISpatialVisionWorkflowPo
             return AiResult<byte[]>.Fail(error!);
         }
 
-        using IOperationHandle op = _operations.Begin("Normalize Scan Lighting", Path.GetFileName(imagePath), 10);
+        using IOperationHandle op = Ai.Operations.Begin("Normalize Scan Lighting", Path.GetFileName(imagePath), 10);
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(_logger);
+            IdrakPluginBootstrapper.EnsureRegistered(Logger);
             byte[] png = await Task.Run(() =>
             {
                 ImageData image = ImageCodecs.Decode(imagePath);
@@ -602,7 +522,7 @@ public sealed partial class IdrakSpatialVisionService : ISpatialVisionWorkflowPo
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "NormalizeScanLightingAsync failed for {Path}.", imagePath);
+            Logger.LogWarning(ex, "NormalizeScanLightingAsync failed for {Path}.", imagePath);
             op.Fail(ex.Message, ex);
             return AiResult<byte[]>.Fail($"Scan normalization failed: {ex.Message}");
         }
@@ -615,81 +535,13 @@ public sealed partial class IdrakSpatialVisionService : ISpatialVisionWorkflowPo
     /// </summary>
     private DiscoveredIdrakModel? FindLoadableImageModel(Func<DiscoveredIdrakModel?> finder)
     {
-        if (!_settingsService.Current.EnableAiFeatures)
+        if (!Settings.EnableAiFeatures)
         {
             return null;
         }
 
         DiscoveredIdrakModel? model = finder();
         return model?.Architecture is { } arch && ImageModelFamilies.Find(arch) is not null ? model : null;
-    }
-
-    private List<DetectedOcrLine> RecognizeLinesWithCrnn(string modelPath, IReadOnlyList<PageLine> pageLines)
-    {
-        using ImageModel loaded = ImageModels.Load(modelPath);
-        ModelLineReader reader = loaded.LineReader();
-        ImageData[] lineImages = [.. pageLines.Select(l => l.Image)];
-        IReadOnlyList<RecognizedLine> recognized = reader.Read(lineImages);
-
-        var results = new List<DetectedOcrLine>(pageLines.Count);
-        for (int i = 0; i < pageLines.Count; i++)
-        {
-            PageLine line = pageLines[i];
-            RecognizedLine rec = recognized[i];
-            results.Add(new DetectedOcrLine(
-                line.Index,
-                line.X,
-                line.Y,
-                line.Width,
-                line.Height,
-                rec.Text.Trim(),
-                rec.Confidence,
-                ScriptDriftGuard.IsPrimarilyArabic(rec.Text)));
-        }
-
-        return results;
-    }
-
-    private async Task<string[]?> TryReadVlmLinesAsync(
-        DiscoveredIdrakModel vlmModel,
-        string imagePath,
-        int expectedLineCount,
-        CancellationToken ct)
-    {
-        try
-        {
-            PretrainedModel model = await _modelHost
-                .GetOrLoadPretrainedAsync(vlmModel.Path, IdrakWorkloadKind.Vision, isTinyOrFim: false, ct)
-                .ConfigureAwait(false);
-
-            if (model.Vision is null)
-            {
-                return null;
-            }
-
-            ChatImage chatImg = await Task.Run(() => ChatImage.FromFile(imagePath), ct).ConfigureAwait(false);
-            string prompt = $"Transcribe all {expectedLineCount} visible text line(s) from top to bottom, one line per line.";
-            ImageReading reading = await Task.Run(() =>
-            {
-                using var reader = new ImageReader(model, new ImageReaderOptions
-                {
-                    ContextLength = Math.Min(4096, model.MaxPositions),
-                    KeepCache = false
-                });
-                return reader.Read(new ImageReadRequest(chatImg, prompt) { MaxTokens = 1024 }, cancellationToken: ct);
-            }, ct).ConfigureAwait(false);
-
-            return reading.Text
-                .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
-                .Select(s => s.Trim())
-                .Where(s => s.Length > 0)
-                .ToArray();
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogDebug(ex, "VLM line OCR fallback failed for {Path}.", imagePath);
-            return null;
-        }
     }
 
     private static IReadOnlyList<Detection> DetectStructuralUiBlocks(ImageData image)

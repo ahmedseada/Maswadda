@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:Maswadda.App.Controls"
+        xmlns:aictl="clr-namespace:Maswadda.App.Controls.Ai"
         xmlns:models="clr-namespace:Maswadda.Application.Models;assembly=Maswadda.Application"
         xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
         xmlns:terminal="clr-namespace:Maswadda.App.Terminal"
@@ -1493,6 +1494,27 @@
                                                         <ItemsControl ItemsSource="{Binding PadOptions.ImageRows}" Focusable="False"
                                                                       Visibility="{Binding PadOptions.HasImage, Converter={StaticResource BoolToVisibility}}"/>
 
+                                                        <StackPanel Visibility="{Binding Persona, Converter={StaticResource NullToVisibility}}">
+                                                            <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,6,0,8"/>
+                                                            <TextBlock Text="AI PERSONA" Style="{StaticResource SectionHeaderStyle}" Margin="0,0,0,6"/>
+                                                            <Button Click="OnPadPersonaClick"
+                                                                    Style="{StaticResource CustomToolButtonStyle}"
+                                                                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                                    HorizontalAlignment="Left"
+                                                                    MinHeight="28"
+                                                                    Margin="0,0,0,4"
+                                                                    ToolTip="{Binding Persona.ChipToolTip}"
+                                                                    AutomationProperties.Name="AI persona">
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <Path Data="{StaticResource IconSparkle}" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center"
+                                                                          Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" Margin="0,0,6,0"/>
+                                                                    <TextBlock Text="AI persona…" Margin="0,0,6,0"/>
+                                                                    <TextBlock Text="{Binding Persona.ActivePersonaName}" MaxWidth="220" TextTrimming="CharacterEllipsis"
+                                                                               Foreground="{DynamicResource TextMutedBrush}"/>
+                                                                </StackPanel>
+                                                            </Button>
+                                                        </StackPanel>
+
                                                         <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,6,0,8"/>
                                                         <TextBlock Text="SNAP GRID" Style="{StaticResource SectionHeaderStyle}" Margin="0"/>
                                                         <ItemsControl ItemsSource="{Binding PadOptions.Rows}" Focusable="False"/>
@@ -1681,6 +1703,10 @@
                     <!-- Voice input listening indicator (DataContext: VoiceInputViewModel, set in MainWindow.Voice.cs) -->
                     <controls:VoiceListeningIndicator x:Name="VoiceIndicator"
                                                       Panel.ZIndex="50"/>
+
+                    <!-- Per-pad AI persona editor (L3.26), opened from the persona chip or Quick Open -->
+                    <aictl:AiPersonaEditorPanel DataContext="{Binding Persona}"
+                                                Panel.ZIndex="46"/>
 
                     <!-- Auto-popping Non-blocking Toast Overlay Stack -->
                     <ItemsControl ItemsSource="{Binding Notifications.ActiveToasts}"

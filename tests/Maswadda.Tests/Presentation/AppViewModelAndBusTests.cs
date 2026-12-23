@@ -312,7 +312,7 @@ public sealed class AppViewModelAndBusTests : IDisposable
             NullLogger<SettingsViewModel>.Instance);
 
         Assert.False(((ToggleSettingRow)vm.FindRow(nameof(AppSettings.EnableAiFeatures))!).Value);
-        Assert.Equal(IdrakComputeDevice.Auto, ((ChoiceSettingRow)vm.FindRow(nameof(AppSettings.PreferredIdrakDevice))!).Value);
+        Assert.Equal(AppSettings.Default.DefaultStudySheetPaperStyle, ((ChoiceSettingRow)vm.FindRow(nameof(AppSettings.DefaultStudySheetPaperStyle))!).Value);
         Assert.False(((ToggleSettingRow)vm.FindRow(nameof(AppSettings.DefaultGridSnap))!).Value);
 
         vm.Open();
@@ -320,7 +320,8 @@ public sealed class AppViewModelAndBusTests : IDisposable
 
         // Every change is written at once (no Save button).
         Assert.True(await vm.SetValueAsync(nameof(AppSettings.EnableAiFeatures), true));
-        Assert.True(await vm.SetValueAsync(nameof(AppSettings.PreferredIdrakDevice), IdrakComputeDevice.Cuda));
+        Assert.True(await vm.SetValueAsync(nameof(AppSettings.DefaultStudySheetPaperStyle), StudySheetPaperStyle.Grid));
+        Assert.True(await vm.SetValueAsync(nameof(AppSettings.AiMaxCpuThreads), 4));
         Assert.True(await vm.SetValueAsync(nameof(AppSettings.Theme), AppTheme.Dark));
         Assert.True(await vm.SetValueAsync(nameof(AppSettings.DefaultGridSnap), true));
         Assert.True(await vm.SetValueAsync(nameof(AppSettings.IdrakModelsDirectory), "  D:\\IdrakModels  "));
@@ -328,7 +329,8 @@ public sealed class AppViewModelAndBusTests : IDisposable
         Assert.Contains("On", vm.AiStatusSummary, StringComparison.Ordinal);
         Assert.True(vm.IsOpen);
         Assert.True(settingsService.Current.EnableAiFeatures);
-        Assert.Equal(IdrakComputeDevice.Cuda, settingsService.Current.PreferredIdrakDevice);
+        Assert.Equal(StudySheetPaperStyle.Grid, settingsService.Current.DefaultStudySheetPaperStyle);
+        Assert.Equal(4, settingsService.Current.AiMaxCpuThreads);
         Assert.True(settingsService.Current.IsDarkTheme);
         Assert.True(settingsService.Current.DefaultGridSnap);
         Assert.Equal(@"D:\IdrakModels", settingsService.Current.IdrakModelsDirectory);
@@ -337,7 +339,7 @@ public sealed class AppViewModelAndBusTests : IDisposable
 
         Assert.Equal(AppSettings.Default, settingsService.Current);
         Assert.False(((ToggleSettingRow)vm.FindRow(nameof(AppSettings.EnableAiFeatures))!).Value);
-        Assert.Equal(IdrakComputeDevice.Auto, ((ChoiceSettingRow)vm.FindRow(nameof(AppSettings.PreferredIdrakDevice))!).Value);
+        Assert.Equal(AppSettings.Default.DefaultStudySheetPaperStyle, ((ChoiceSettingRow)vm.FindRow(nameof(AppSettings.DefaultStudySheetPaperStyle))!).Value);
         Assert.Equal(AppTheme.Light, ((ChoiceSettingRow)vm.FindRow(nameof(AppSettings.Theme))!).Value);
         Assert.False(((ToggleSettingRow)vm.FindRow(nameof(AppSettings.DefaultGridSnap))!).Value);
         Assert.Equal(string.Empty, ((TextSettingRow)vm.FindRow(nameof(AppSettings.IdrakModelsDirectory))!).Text);

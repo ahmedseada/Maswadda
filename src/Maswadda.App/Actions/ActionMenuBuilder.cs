@@ -54,6 +54,9 @@ public static class ActionMenuBuilder
             Tag = action.Id
         };
 
+        // A disabled action explains why (e.g. an AI feature that cannot run on this machine).
+        ToolTipService.SetShowOnDisabled(item, true);
+
         if (action.IsChecked.HasValue)
         {
             item.IsCheckable = false;

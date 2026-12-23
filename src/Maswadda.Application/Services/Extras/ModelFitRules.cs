@@ -1,4 +1,6 @@
 using System.Globalization;
+using Maswadda.Application.Ai;
+using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 
 namespace Maswadda.Application.Services.Extras;
@@ -30,11 +32,11 @@ public sealed record DeviceMemoryBudget(string Name, long TotalBytes, bool IsGpu
 /// </summary>
 public static class ModelFitRules
 {
-    /// <summary>The tiny-model rule: about 1B parameters.</summary>
-    public const long TinyMaxParameters = 1_200_000_000;
+    /// <summary>The tiny-model rule: about 1.1B parameters (owned by <see cref="AiTierLimits"/>, the tier policy's numbers).</summary>
+    public const long TinyMaxParameters = AiTierLimits.TinyMaxDecoderParameters;
 
-    /// <summary>The tiny-model rule on disk (about a 1B model in bfloat16); matches the locator's limit.</summary>
-    public const long TinyMaxWeightBytes = 2_400L * 1024 * 1024;
+    /// <summary>The tiny-model rule on disk (about a 1.1B model in bfloat16), from <see cref="AiTierLimits"/>.</summary>
+    public const long TinyMaxWeightBytes = AiTierLimits.TinyMaxDecoderDiskBytes;
 
     /// <summary>The share of device memory AI work may take while Maswadda and the OS keep running.</summary>
     public const double UsableShare = 0.6;
@@ -61,9 +63,11 @@ public static class ModelFitRules
         string role,
         ModelSizeFacts facts,
         DeviceMemoryBudget device,
-        int contextTokens)
+        int contextTokens,
+        AiModelTier tier = AiModelTier.Tiny)
     {
         ArgumentNullException.ThrowIfNull(facts);
+        TierLimits limits = AiTierLimits.For(tier);
         ArgumentNullException.ThrowIfNull(device);
 
         int context = facts.MaxContext is { } max && max > 0 ? Math.Min(contextTokens, max) : contextTokens;
@@ -79,8 +83,8 @@ public static class ModelFitRules
         }
 
         bool tinyBySize = facts.ParameterCount is { } parameters
-            ? parameters <= TinyMaxParameters
-            : facts.WeightBytes <= TinyMaxWeightBytes;
+            ? parameters <= limits.MaxDecoderParameters
+            : facts.WeightBytes <= limits.MaxDecoderDiskBytes;
         bool fits = budget <= 0 || estimated <= budget;
 
         string sizeText = facts.ParameterCount is { } p ? $"{FormatCount(p)} parameters, " : string.Empty;
@@ -98,8 +102,10 @@ public static class ModelFitRules
         {
             return new ModelFitAssessment(name, path, role, facts.ParameterCount, facts.WeightBytes, cache, estimated, budget,
                 context, device.Name, ModelFitVerdict.TooLargeForTinyRule,
-                $"Fits ({need}{offer}) but is above the tiny-model limit of about 1B parameters, so AI features will not use it.",
-                "Pick a model of 1B parameters or fewer (for example Qwen2.5-0.5B, Qwen3-0.6B or Gemma 3 270M).");
+                $"Fits ({need}{offer}) but is above the {AiGuidance.TierLabel(tier)} tier's limit ({AiGuidance.TierLimitText(tier)}), so AI features will not use it.",
+                tier == AiModelTier.Tiny
+                    ? "Pick a model of about 1B parameters or fewer (for example Qwen3-0.6B or Qwen2.5-Coder-0.5B), or switch tier in " + AiGuidance.SettingsPath + "."
+                    : "Pick a smaller model, or switch to a higher tier in " + AiGuidance.SettingsPath + ".");
         }
 
         return new ModelFitAssessment(name, path, role, facts.ParameterCount, facts.WeightBytes, cache, estimated, budget,

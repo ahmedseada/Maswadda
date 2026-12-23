@@ -26,7 +26,8 @@ public static class McpServiceCollectionExtensions
         services.TryAddSingleton<McpBoardService>();
         services.TryAddSingleton<McpMediaTextService>();
         services.TryAddSingleton<IRepoCommandRunner, IdrakRepoCommandRunner>();
-        services.TryAddSingleton<IModelTierPolicy, TinyModelTierPolicy>();
+        // The importer's download gate follows the model tier chosen in Settings (E1's AiTierLimits).
+        services.TryAddSingleton<IModelTierPolicy>(sp => new AiTierModelPolicy(sp.GetRequiredService<ISettingsService>()));
 
         // The tools Maswadda serves (the client hub's web_fetch/web_search and the host itself are the other catalog entries).
         services.AddSingleton<IMcpTool, BoardTreeTool>();

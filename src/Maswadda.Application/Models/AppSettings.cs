@@ -11,7 +11,7 @@ public enum AppTheme
     Dracula = 2
 }
 
-/// <summary>Preferred compute backend for future Phase 2 Idrak AI execution.</summary>
+/// <summary>Legacy compute backend choice; superseded by <see cref="AppSettings.AiDevice"/> and <see cref="AppSettings.AiSlotDevices"/>.</summary>
 public enum IdrakComputeDevice
 {
     Auto = 0,
@@ -19,6 +19,17 @@ public enum IdrakComputeDevice
     Cuda = 2,
     Vulkan = 3,
     Hip = 4
+}
+
+/// <summary>
+/// The model size tier: Tiny is the default and the baseline every feature runs at on any device (about 1.1B parameters
+/// or less, CPU); Standard (about 1.5B-4B) and Large (7B+, GPU recommended) are opt-in.
+/// </summary>
+public enum AiModelTier
+{
+    Tiny = 0,
+    Standard = 1,
+    Large = 2
 }
 
 /// <summary>Skeuomorphic paper background style for board and study sheet exports (L2.13).</summary>
@@ -113,21 +124,51 @@ public sealed record AppSettings
     public bool EnableImageAndPdfOcr { get; init; } = true;
     public bool EnableSmartSummariesAndRewrite { get; init; } = true;
     public bool EnableLocalRagSearch { get; init; } = true;
-    public bool EnableSpeculativeDecoding { get; init; } = false;
-    public string? SpeculativeDraftModelName { get; init; }
     public bool AutoCompactLargeVaultImages { get; init; } = false;
-    public bool KeepTinyModelsWarm { get; init; } = true;
+    /// <summary>Keep small models loaded between uses (opt-in: off, a model unloads after <see cref="HeavyModelIdleMinutes"/>).</summary>
+    public bool KeepTinyModelsWarm { get; init; } = false;
     public int HeavyModelIdleMinutes { get; init; } = 5;
+    // Legacy per-workload backend choices (read only when AiDevice/AiSlotDevices say nothing).
     public IdrakComputeDevice PreferredIdrakDevice { get; init; } = IdrakComputeDevice.Auto;
     public IdrakComputeDevice TextModelDevice { get; init; } = IdrakComputeDevice.Auto;
     public IdrakComputeDevice VisionModelDevice { get; init; } = IdrakComputeDevice.Auto;
     public IdrakComputeDevice SpeechModelDevice { get; init; } = IdrakComputeDevice.Auto;
     public IdrakComputeDevice EmbeddingModelDevice { get; init; } = IdrakComputeDevice.Auto;
+
+    /// <summary>An optional extra folder to look for models in, besides Idrak's own caches (which are always searched).</summary>
     public string? IdrakModelsDirectory { get; init; }
+
+    /// <summary>
+    /// Model folders or files the user linked in Settings → AI & Models (used in place, never copied or deleted), joined
+    /// with '|' (read and write it with <see cref="Ai.AiSettingLists"/>; a string keeps the record's value equality).
+    /// </summary>
+    public string? LinkedModelFolders { get; init; }
+
+    /// <summary>The model size tier (Tiny by default); larger tiers are opt-in.</summary>
+    public AiModelTier ModelTier { get; init; } = AiModelTier.Tiny;
+
+    /// <summary>
+    /// The device AI models run on: "auto" (tiny models on the CPU, larger ones on the best available GPU that fits, else
+    /// the CPU), "cpu", or a device id from the device list ("cuda:0", "vulkan:1", "hip:0").
+    /// </summary>
+    public string AiDevice { get; init; } = "auto";
+
+    /// <summary>
+    /// Per-model-slot device choices as "Slot=device;Slot=device" (slots: Chat, Coder, Embedding, Speech, LineOcr,
+    /// SpeechSynthesis); a missing slot uses <see cref="AiDevice"/>. Read and write it with <see cref="Ai.AiSettingLists"/>.
+    /// </summary>
+    public string? AiSlotDevices { get; init; }
+
+    /// <summary>CPU threads AI may use: 0 means automatic (all logical cores but one, so the app stays responsive).</summary>
+    public int AiMaxCpuThreads { get; init; }
 
     // AI & Idrak Level 2 Spatial Workflow Controls
     public bool EnableThinkingReasoningCards { get; init; } = true;
-    public bool EnableBatchDropEnrichment { get; init; } = true;
+    /// <summary>Offer background text extraction for dropped media (opt-in; results are reviewed before they reach a card).</summary>
+    public bool EnableBatchDropEnrichment { get; init; } = false;
+
+    /// <summary>Keep the search index in step with card edits (visible and pausable; it never changes content).</summary>
+    public bool EnableSearchIndexUpdates { get; init; } = true;
     public double LiveDictationStepSeconds { get; init; } = 1.0;
     public double LiveDictationSilenceSeconds { get; init; } = 1.2;
     public double SilenceSplitMinSilenceSeconds { get; init; } = 0.6;

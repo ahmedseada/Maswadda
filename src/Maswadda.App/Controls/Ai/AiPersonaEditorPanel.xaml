@@ -1,0 +1,260 @@
+<UserControl x:Class="Maswadda.App.Controls.Ai.AiPersonaEditorPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ai="clr-namespace:Maswadda.App.ViewModels.Ai"
+             Visibility="{Binding IsEditorOpen, Converter={StaticResource BoolToVisibility}}"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True">
+    <!-- Per-pad AI persona editor (L3.26). Self-contained overlay: DataContext is an AiPersonaViewModel. -->
+    <UserControl.Resources>
+        <Style x:Key="FieldLabelStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="Margin" Value="0,10,0,4"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Background="#55090D16" MouseLeftButtonDown="OnScrimMouseDown">
+        <Border VerticalAlignment="Center"
+                HorizontalAlignment="Center"
+                Width="780"
+                MaxHeight="640"
+                Margin="24"
+                Background="{DynamicResource SurfaceElevatedBrush}"
+                BorderBrush="{DynamicResource AccentBrush}"
+                BorderThickness="1.5"
+                CornerRadius="16"
+                MouseLeftButtonDown="OnCardMouseDown"
+                KeyDown="OnCardKeyDown">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- Header -->
+                <Border Grid.Row="0" Padding="18,14,12,12" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
+                    <DockPanel LastChildFill="True">
+                        <Button DockPanel.Dock="Right"
+                                Command="{Binding CloseEditorCommand}"
+                                Style="{StaticResource CustomToolButtonStyle}"
+                                Padding="8"
+                                VerticalAlignment="Top"
+                                ToolTip="Close without changing the pad's persona (Esc)">
+                            <Path Data="{StaticResource IconClose}" Width="14" Height="14" Stretch="Uniform"
+                                  Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.6"/>
+                        </Button>
+                        <StackPanel>
+                            <TextBlock FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}">
+                                <Run Text="AI persona for “"/><Run Text="{Binding PadTitle, Mode=OneWay}"/><Run Text="”"/>
+                            </TextBlock>
+                            <TextBlock Text="A prompt preset every AI action on this pad uses: summarize, rewrite, bullets, translate, auto-title, mind map, branch chat, auto-tag and the code pipeline."
+                                       TextWrapping="Wrap"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,3,0,0"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <!-- Body: preset list + editor -->
+                <Grid Grid.Row="1" Margin="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="250"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,1,0">
+                        <ListBox ItemsSource="{Binding Presets}"
+                                 SelectedItem="{Binding SelectedPreset, Mode=TwoWay}"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 Padding="8"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 AutomationProperties.Name="Persona presets">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Background" Value="Transparent"/>
+                                    <Setter Property="Padding" Value="0"/>
+                                    <Setter Property="Margin" Value="0,1"/>
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="9" Padding="10,7" Cursor="Hand">
+                                                    <ContentPresenter/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="{x:Type ai:AiPersonaPresetItem}">
+                                    <StackPanel>
+                                        <DockPanel LastChildFill="True">
+                                            <Border DockPanel.Dock="Right"
+                                                    Background="{DynamicResource AccentBrush}"
+                                                    CornerRadius="5"
+                                                    Padding="5,1"
+                                                    Margin="6,0,0,0"
+                                                    VerticalAlignment="Center"
+                                                    ToolTip="The persona this pad uses now"
+                                                    Visibility="{Binding IsUsedByPad, Converter={StaticResource BoolToVisibility}}">
+                                                <TextBlock Text="IN USE" FontSize="9" FontWeight="Bold" Foreground="White"/>
+                                            </Border>
+                                            <TextBlock DockPanel.Dock="Right"
+                                                       Text="{Binding Badge}"
+                                                       FontSize="10"
+                                                       Foreground="{DynamicResource TextMutedBrush}"
+                                                       VerticalAlignment="Center"
+                                                       Margin="6,0,0,0"/>
+                                            <TextBlock Text="{Binding Name}"
+                                                       FontSize="13"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding Summary}"
+                                                   FontSize="11"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Margin="0,2,0,0"
+                                                   Visibility="{Binding Summary, Converter={StaticResource NullToVisibility}}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+
+                    <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="18,10,18,14">
+                            <TextBlock Text="{Binding SelectionHint}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/>
+
+                            <StackPanel IsEnabled="{Binding CanEditFields}">
+                                <TextBlock Text="Name" Style="{StaticResource FieldLabelStyle}"/>
+                                <TextBox Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}"
+                                         Padding="8,5"
+                                         MaxLength="60"
+                                         ToolTip="A short name shown in the persona list and on the toolbar chip"/>
+
+                                <TextBlock Text="Instructions" Style="{StaticResource FieldLabelStyle}"/>
+                                <TextBox Text="{Binding EditInstructions, UpdateSourceTrigger=PropertyChanged}"
+                                         Padding="8,5"
+                                         Height="96"
+                                         AcceptsReturn="True"
+                                         TextWrapping="Wrap"
+                                         VerticalScrollBarVisibility="Auto"
+                                         VerticalContentAlignment="Top"
+                                         MaxLength="4000"
+                                         ToolTip="Who the assistant is on this pad and what it should focus on (for example: You are a patient teacher…)"/>
+
+                                <TextBlock Text="Tone" Style="{StaticResource FieldLabelStyle}"/>
+                                <TextBox Text="{Binding EditTone, UpdateSourceTrigger=PropertyChanged}"
+                                         Padding="8,5"
+                                         MaxLength="400"
+                                         ToolTip="How replies should sound (for example: concise and direct, warm and encouraging)"/>
+
+                                <TextBlock Text="Language" Style="{StaticResource FieldLabelStyle}"/>
+                                <ComboBox ItemsSource="{Binding LanguageOptions}"
+                                          SelectedItem="{Binding EditLanguage, Mode=TwoWay}"
+                                          DisplayMemberPath="Label"
+                                          HorizontalAlignment="Left"
+                                          MinWidth="220"
+                                          ToolTip="Answer language. Translation and the Formal Arabic rewrite keep the language they are asked for."/>
+
+                                <TextBlock Text="Output format hints" Style="{StaticResource FieldLabelStyle}"/>
+                                <TextBox Text="{Binding EditOutputFormat, UpdateSourceTrigger=PropertyChanged}"
+                                         Padding="8,5"
+                                         MaxLength="400"
+                                         ToolTip="Preferred shape of free-text answers (for example: short bullet points). Actions with a fixed format keep it."/>
+                            </StackPanel>
+
+                            <Expander Header="System prompt preview (for a Summarize action)" Margin="0,12,0,0" Foreground="{DynamicResource TextSecondaryBrush}"
+                                      ToolTip="What the model receives: the persona first, then the action's own instructions">
+                                <Border Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="8" Padding="10,8" Margin="0,6,0,0">
+                                    <TextBlock Text="{Binding PromptPreview}" TextWrapping="Wrap" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                </Border>
+                            </Expander>
+
+                            <TextBlock Text="{Binding ModelStatusText}" TextWrapping="Wrap" FontSize="11.5" Margin="0,12,0,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ModelCanRun}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+
+                            <TextBlock Text="{Binding ErrorText}"
+                                       TextWrapping="Wrap"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource DangerBrush}"
+                                       Margin="0,8,0,0"
+                                       Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+
+                <!-- Footer -->
+                <Border Grid.Row="2" Padding="14,10" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0">
+                    <DockPanel LastChildFill="False">
+                        <Button DockPanel.Dock="Left"
+                                Content="Delete preset"
+                                Command="{Binding DeletePresetCommand}"
+                                Style="{StaticResource CustomToolButtonStyle}"
+                                Foreground="{DynamicResource DangerBrush}"
+                                Padding="12,6"
+                                ToolTip="Delete this custom preset. Pads that use it go back to no persona."
+                                Visibility="{Binding IsSelectedCustom, Converter={StaticResource BoolToVisibility}}"/>
+
+                        <Button DockPanel.Dock="Right"
+                                Command="{Binding ApplyToPadCommand}"
+                                Style="{StaticResource PrimaryAccentButtonStyle}"
+                                Padding="14,6"
+                                Margin="6,0,0,0"
+                                ToolTip="Use the selected persona (saving your edits as a custom preset) for every AI action on this pad">
+                            <TextBlock Text="Use for this pad" FontWeight="SemiBold"/>
+                        </Button>
+                        <Button DockPanel.Dock="Right"
+                                Content="Cancel"
+                                Command="{Binding CloseEditorCommand}"
+                                Style="{StaticResource CustomToolButtonStyle}"
+                                Padding="12,6"
+                                Margin="6,0,0,0"
+                                ToolTip="Close without changing the pad's persona"/>
+                        <Button DockPanel.Dock="Right"
+                                Content="Save as new preset"
+                                Command="{Binding SaveAsNewCommand}"
+                                Style="{StaticResource CustomToolButtonStyle}"
+                                Padding="12,6"
+                                Margin="6,0,0,0"
+                                ToolTip="Save these fields as a new custom preset you can use on any pad"/>
+                        <Button DockPanel.Dock="Right"
+                                Content="Save changes"
+                                Command="{Binding SaveChangesCommand}"
+                                Style="{StaticResource CustomToolButtonStyle}"
+                                Padding="12,6"
+                                ToolTip="Update this custom preset on every pad that uses it"
+                                Visibility="{Binding IsSelectedCustom, Converter={StaticResource BoolToVisibility}}"/>
+                    </DockPanel>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>
