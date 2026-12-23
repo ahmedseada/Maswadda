@@ -4,6 +4,7 @@
         xmlns:controls="clr-namespace:Maswadda.App.Controls"
         xmlns:models="clr-namespace:Maswadda.Application.Models;assembly=Maswadda.Application"
         xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
+        xmlns:terminal="clr-namespace:Maswadda.App.Terminal"
         Title="Maswadda • مسودة"
         Icon="pack://application:,,,/Assets/maswadda.ico"
         WindowStyle="None"
@@ -561,6 +562,8 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition x:Name="TerminalRow" Height="0"/>
                 </Grid.RowDefinitions>
 
                 <!-- Custom Designed Two-Tier Vector Toolbar -->
@@ -834,6 +837,15 @@
                                                     </Border>
                                                 </StackPanel>
                                             </Button>
+
+                                            <!-- Integrated Terminal Toggle -->
+                                            <ToggleButton x:Name="TerminalToggleButton"
+                                                          Style="{StaticResource CustomToolToggleStyle}"
+                                                          ToolTip="Toggle Integrated Terminal (Ctrl+` / Ctrl+J)">
+                                                <Path Data="M 2,3 L 14,3 L 14,13 L 2,13 Z M 4.5,6 L 6.5,8 L 4.5,10 M 8,10.5 L 11.5,10.5"
+                                                      Width="14" Height="14" Stretch="Uniform"
+                                                      Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.5"/>
+                                            </ToggleButton>
 
                                             <!-- Settings Gear -->
                                             <Button Command="{Binding Settings.OpenSettingsCommand}"
@@ -1337,6 +1349,20 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </Grid>
+
+                <!-- Integrated Terminal (Ctrl+` / Ctrl+J): resizable bottom panel hosted by TerminalPanelHost -->
+                <GridSplitter x:Name="TerminalSplitter"
+                              Grid.Row="2"
+                              Height="4"
+                              HorizontalAlignment="Stretch"
+                              VerticalAlignment="Stretch"
+                              ResizeDirection="Rows"
+                              ResizeBehavior="PreviousAndNext"
+                              Background="{DynamicResource BorderSubtleBrush}"
+                              ShowsPreview="False"
+                              Visibility="Collapsed"/>
+                <terminal:IntegratedTerminalPanel x:Name="TerminalPanel"
+                                                  Grid.Row="3"/>
             </Grid>
         </Grid>
 

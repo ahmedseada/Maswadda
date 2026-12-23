@@ -280,6 +280,9 @@
                                     <MenuItem Header="Open in Explorer"
                                               Visibility="{Binding HasFileOnDisk, Converter={StaticResource BoolToVisibility}}"
                                               Click="OnContextRevealClick"/>
+                                    <MenuItem Header="Open in Terminal"
+                                              Visibility="{Binding IsFolderShortcutCard, Converter={StaticResource BoolToVisibility}}"
+                                              Click="OnOpenFolderInTerminalClick"/>
                                     <MenuItem Header="Copy to Local Vault"
                                               Visibility="{Binding CanEmbedToVault, Converter={StaticResource BoolToVisibility}}"
                                               Click="OnContextEmbedClick"/>
@@ -1176,12 +1179,18 @@
                                             CornerRadius="8"
                                             Padding="10,8">
                                         <DockPanel LastChildFill="True">
-                                            <Button DockPanel.Dock="Bottom"
-                                                    Content="Open in Explorer"
-                                                    Click="OnCardRevealShortcutClick"
-                                                    Style="{StaticResource PrimaryAccentButtonStyle}"
-                                                    Padding="8,4" FontSize="11"
-                                                    HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                                            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal"
+                                                        HorizontalAlignment="Center" Margin="0,6,0,0">
+                                                <Button Content="Open in Explorer"
+                                                        Click="OnCardRevealShortcutClick"
+                                                        Style="{StaticResource PrimaryAccentButtonStyle}"
+                                                        Padding="8,4" FontSize="11"/>
+                                                <Button Content="Terminal"
+                                                        Click="OnOpenFolderInTerminalClick"
+                                                        ToolTip="Open a terminal tab in this folder"
+                                                        Style="{StaticResource ToolbarButtonStyle}"
+                                                        Padding="8,4" FontSize="11" Margin="6,0,0,0"/>
+                                            </StackPanel>
                                             <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
                                                 <Image Source="{Binding ThumbnailSource}"
                                                        Width="40" Height="40"
