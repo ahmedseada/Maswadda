@@ -684,6 +684,9 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
     public bool IsOcrCapableCard => ItemType is CanvasItemType.Image or CanvasItemType.Pdf;
     public bool IsAnyTextOrCodeCard => IsTextCard || IsCodeCard || IsBulletListCard || IsTreeViewCard || IsTaskListCard;
 
+    /// <summary>Cards that can start the staged code writer: a task (text, code, list) or a target folder. WAVE2-MERGE: F's action visibility.</summary>
+    public bool CanStartStagedWriter => IsAnyTextOrCodeCard || IsFolderShortcutCard;
+
     public bool CanEditText => IsTextCard || IsCodeCard;
     public bool CanEditCaption => !CanEditText && ItemType is not CanvasItemType.Link and not CanvasItemType.EmbedBrowser and not CanvasItemType.BoardPortal;
     public bool CanPreviewInApp => ItemType is CanvasItemType.Text or CanvasItemType.Markdown or CanvasItemType.Code

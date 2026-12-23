@@ -1,0 +1,420 @@
+<Window x:Class="Maswadda.App.StagedWriting.StagedChangesWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:Maswadda.App.Controls"
+        xmlns:sw="clr-namespace:Maswadda.App.StagedWriting"
+        Title="Staged code writer"
+        Width="1320" Height="880" MinWidth="980" MinHeight="600"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="{StaticResource AppFontFamily}"
+        FontSize="12.5"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display">
+    <Window.Resources>
+        <Style x:Key="StepTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        </Style>
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="Margin" Value="0,6,0,3"/>
+        </Style>
+        <Style x:Key="Note" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,4,0,0"/>
+        </Style>
+        <Style x:Key="WarningNote" TargetType="TextBlock" BasedOn="{StaticResource Note}">
+            <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+        </Style>
+        <Style x:Key="Field" TargetType="TextBox">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="Padding" Value="6,4"/>
+        </Style>
+        <Style x:Key="MultiField" TargetType="TextBox" BasedOn="{StaticResource Field}">
+            <Setter Property="AcceptsReturn" Value="True"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+        </Style>
+        <Style x:Key="ActionButton" TargetType="Button" BasedOn="{StaticResource ToolbarButtonStyle}">
+            <Setter Property="Margin" Value="0,6,6,0"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}"/>
+            <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+        </Style>
+        <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource PrimaryAccentButtonStyle}">
+            <Setter Property="Margin" Value="0,6,6,0"/>
+            <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+        </Style>
+        <Style x:Key="StepCard" TargetType="Border" BasedOn="{StaticResource SectionCardStyle}"/>
+        <Style x:Key="CodeFont" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Courier New"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header: what this is and the latest status -->
+        <Border Grid.Row="0" Background="{DynamicResource ToolbarBackgroundBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="16,10">
+            <StackPanel>
+                <TextBlock Text="Staged code writer" FontSize="16" FontWeight="SemiBold"/>
+                <TextBlock Text="Plan → write file by file in an isolated staging copy → Claude Code reviews it in a terminal tab → you apply or discard. Nothing touches your folder until you click Apply."
+                           Style="{StaticResource Note}"/>
+                <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource AccentBrush}"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Busy bar with cancel -->
+        <Border Grid.Row="1" Padding="16,6" Background="{DynamicResource SurfaceSubtleBrush}"
+                Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Cancel" Command="{Binding CancelCommand}" Style="{StaticResource ActionButton}" Margin="8,0,0,0"
+                        ToolTip="Stop the running step (the staging copy keeps what was finished)."/>
+                <StackPanel>
+                    <TextBlock Text="{Binding BusyText}" TextTrimming="CharacterEllipsis"/>
+                    <ProgressBar Height="4" Margin="0,4,0,0" Minimum="0" Maximum="100"
+                                 Value="{Binding ProgressValue, Mode=OneWay}" IsIndeterminate="{Binding IsProgressIndeterminate}"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="500" MinWidth="380"/>
+                <ColumnDefinition Width="5"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Left: the five steps -->
+            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" Padding="14,12,10,12">
+                <StackPanel>
+                    <!-- Leftover staging copies -->
+                    <Border Style="{StaticResource StepCard}" Visibility="{Binding HasLeftovers, Converter={StaticResource BoolToVisibility}}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Clean up…" Command="{Binding CleanUpLeftoversCommand}" Style="{StaticResource ActionButton}" Margin="8,0,0,0"
+                                    ToolTip="Remove staging copies left by earlier sessions (and their temporary git branches). Your folders are not touched."/>
+                            <TextBlock Text="{Binding LeftoverSummary}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Step 1 -->
+                    <Border Style="{StaticResource StepCard}">
+                        <StackPanel>
+                            <TextBlock Text="1 · Task and folder" Style="{StaticResource StepTitle}"/>
+                            <TextBlock Text="Folder (repository) to change" Style="{StaticResource FieldLabel}"/>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Browse…" Click="OnBrowseFolderClick" Style="{StaticResource ActionButton}" Margin="6,0,0,0"
+                                        IsEnabled="{Binding CanEditTarget}" ToolTip="Pick the folder (usually a git repository) the change is for."/>
+                                <TextBox Text="{Binding TargetFolder, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}"
+                                         IsEnabled="{Binding CanEditTarget}" ToolTip="The real folder. It is only read until you apply."/>
+                            </DockPanel>
+                            <ComboBox Margin="0,6,0,0" ItemsSource="{Binding FolderChoices}" SelectedItem="{Binding SelectedFolderChoice}"
+                                      DisplayMemberPath="Label" IsEnabled="{Binding CanEditTarget}"
+                                      Visibility="{Binding HasFolderChoices, Converter={StaticResource BoolToVisibility}}"
+                                      ToolTip="Folder cards on this pad"/>
+                            <TextBlock Text="Task title" Style="{StaticResource FieldLabel}"/>
+                            <TextBox Text="{Binding TaskTitle, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}" ToolTip="Short name; also used in the staging branch name."/>
+                            <TextBlock Text="Task" Style="{StaticResource FieldLabel}"/>
+                            <TextBox Text="{Binding TaskPrompt, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource MultiField}" MinHeight="80" MaxHeight="200"
+                                     ToolTip="What should change. The local model and Claude Code both work from this."/>
+                            <TextBlock Text="Acceptance criteria (one per line)" Style="{StaticResource FieldLabel}"/>
+                            <TextBox Text="{Binding AcceptanceCriteriaText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource MultiField}" MinHeight="50" MaxHeight="160"
+                                     ToolTip="How to tell the task is done. Claude Code audits against these."/>
+                            <TextBlock Text="{Binding ContextSummary}" Style="{StaticResource Note}"/>
+                            <WrapPanel>
+                                <Button Content="Create staging copy" Command="{Binding CreateStagingCommand}" Style="{StaticResource PrimaryButton}"
+                                        ToolTip="Makes an isolated copy (a temporary git worktree on a new branch, or a plain copy) with your uncommitted changes. Your folder is not changed."/>
+                                <Button Content="Open staging folder" Command="{Binding OpenStagingFolderCommand}" Style="{StaticResource ActionButton}"
+                                        ToolTip="Show the staging copy in File Explorer."/>
+                                <Button Content="Open terminal here" Command="{Binding OpenStagingTerminalCommand}" Style="{StaticResource ActionButton}"
+                                        ToolTip="Open an integrated-terminal tab in the staging copy (e.g. to build or run tests yourself)."/>
+                            </WrapPanel>
+                            <TextBlock Text="{Binding StagingSummary}" Style="{StaticResource Note}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Step 2 -->
+                    <Border Style="{StaticResource StepCard}">
+                        <StackPanel>
+                            <TextBlock Text="2 · Plan" Style="{StaticResource StepTitle}"/>
+                            <TextBlock Text="Local model" Style="{StaticResource FieldLabel}"/>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Refresh" Command="{Binding RefreshModelsCommand}" Style="{StaticResource ActionButton}" Margin="6,0,0,0"
+                                        ToolTip="Look for installed models again."/>
+                                <ComboBox ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}" DisplayMemberPath="Label"
+                                          ToolTip="Tiny is the default and runs on any PC. Standard and Large are opt-in and need more memory."/>
+                            </DockPanel>
+                            <TextBlock Text="{Binding ModelNote}" Style="{StaticResource Note}"/>
+                            <TextBlock Text="{Binding ModelUnavailableReason}" Style="{StaticResource WarningNote}"
+                                       Visibility="{Binding HasModelUnavailableReason, Converter={StaticResource BoolToVisibility}}"/>
+                            <WrapPanel>
+                                <Button Content="Propose plan" Command="{Binding ProposePlanCommand}" Style="{StaticResource PrimaryButton}"
+                                        ToolTip="The local model suggests which files to create, change or delete, and why. You edit and approve it. Needs a model this PC can run."/>
+                                <Button Content="+ Add file" Command="{Binding AddPlanRowCommand}" Style="{StaticResource ActionButton}"
+                                        ToolTip="Add a plan step yourself (no model needed)."/>
+                            </WrapPanel>
+                            <ItemsControl ItemsSource="{Binding PlanRows}" Margin="0,8,0,0" IsEnabled="{Binding IsPlanEditable}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type sw:PlanRowViewModel}">
+                                        <Grid Margin="0,0,0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="78"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="28"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
+                                            <ComboBox Grid.Column="0" ItemsSource="{x:Static sw:PlanRowViewModel.Actions}" SelectedItem="{Binding Action}" ToolTip="Create, modify or delete"/>
+                                            <TextBox Grid.Column="1" Margin="4,0,0,0" Text="{Binding Path, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}"
+                                                     FontFamily="Cascadia Mono, Consolas" ToolTip="Path relative to the repository root"/>
+                                            <Button Grid.Column="2" Content="×" Margin="4,0,0,0" Style="{StaticResource ToolbarButtonStyle}" Padding="4,2"
+                                                    Command="{Binding DataContext.RemovePlanRowCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    CommandParameter="{Binding}" ToolTip="Remove this step"/>
+                                            <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="4,3,0,0" Text="{Binding Reason, UpdateSourceTrigger=PropertyChanged}"
+                                                     Style="{StaticResource Field}" ToolTip="Why this file changes (shown to the model and to Claude Code)"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <WrapPanel>
+                                <Button Content="Approve plan" Command="{Binding ApprovePlanCommand}" Style="{StaticResource PrimaryButton}"
+                                        ToolTip="Accept these steps. Nothing is written yet."/>
+                                <Button Content="Edit plan" Command="{Binding EditPlanCommand}" Style="{StaticResource ActionButton}"
+                                        ToolTip="Unlock the approved plan to change it."/>
+                            </WrapPanel>
+                            <TextBlock Text="{Binding PlanProblems}" Style="{StaticResource WarningNote}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Step 3 -->
+                    <Border Style="{StaticResource StepCard}">
+                        <StackPanel>
+                            <TextBlock Text="3 · Write and review each file" Style="{StaticResource StepTitle}"/>
+                            <WrapPanel>
+                                <Button Content="Write all pending" Command="{Binding WriteAllCommand}" Style="{StaticResource PrimaryButton}"
+                                        ToolTip="The model writes each planned file into the staging copy, one at a time, with a live diff. Cancel stops after the current file."/>
+                                <Button Content="Write selected" Command="{Binding WriteSelectedCommand}" Style="{StaticResource ActionButton}"
+                                        ToolTip="Write only the selected planned file."/>
+                                <Button Content="Refresh diff" Command="{Binding RefreshDiffCommand}" Style="{StaticResource ActionButton}"
+                                        ToolTip="Re-read the staging copy and update every diff."/>
+                            </WrapPanel>
+                            <ListBox ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}" Margin="0,8,0,0" MinHeight="80" MaxHeight="320" Foreground="{DynamicResource TextPrimaryBrush}"
+                                     Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type sw:StagedFileViewModel}">
+                                        <Grid Margin="0,3">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <CheckBox IsChecked="{Binding IsApplySelected}" VerticalAlignment="Top" Margin="0,2,6,0"
+                                                      ToolTip="Include this file when checking and applying"/>
+                                            <StackPanel Grid.Column="1">
+                                                <DockPanel>
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Stats}" Foreground="{DynamicResource TextMutedBrush}" Margin="6,0,0,0"/>
+                                                    <TextBlock Text="{Binding RelativePath}" FontFamily="Cascadia Mono, Consolas" TextTrimming="CharacterEllipsis" ToolTip="{Binding RelativePath}"/>
+                                                </DockPanel>
+                                                <TextBlock Foreground="{DynamicResource TextSecondaryBrush}">
+                                                    <Run Text="{Binding ActionLabel, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding StatusLabel, Mode=OneWay}"/>
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding Flags}" Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap"/>
+                                                <TextBlock Text="{Binding Message}" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap"/>
+                                                <StackPanel Orientation="Horizontal" Margin="0,3,0,0" Visibility="{Binding HasApplyCheck, Converter={StaticResource BoolToVisibility}}">
+                                                    <TextBlock Text="{Binding ApplyStateLabel}" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,0"
+                                                               ToolTip="{Binding ApplyCheck.Message}"/>
+                                                    <ComboBox ItemsSource="{Binding ApplyChoices}" SelectedItem="{Binding SelectedApplyChoice}" DisplayMemberPath="Label" MinWidth="180"
+                                                              ToolTip="What Apply does with this file"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <WrapPanel>
+                                <Button Content="Approve" Command="{Binding ApproveFileCommand}" Style="{StaticResource ActionButton}"
+                                        ToolTip="Accept the selected file's change."/>
+                                <Button Content="Edit" Command="{Binding StartEditCommand}" Style="{StaticResource ActionButton}"
+                                        ToolTip="Edit the selected file in the staging copy yourself (also works for files the model has not written)."/>
+                                <Button Content="Regenerate…" Command="{Binding RegenerateCommand}" Style="{StaticResource ActionButton}"
+                                        ToolTip="Ask the model to write the selected file again, optionally with an extra instruction."/>
+                                <Button Content="Reject" Command="{Binding RejectFileCommand}" Style="{StaticResource ActionButton}"
+                                        ToolTip="Put the original back into the staging copy for this file."/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Step 4 -->
+                    <Border Style="{StaticResource StepCard}">
+                        <StackPanel>
+                            <TextBlock Text="4 · Claude Code review" Style="{StaticResource StepTitle}"/>
+                            <TextBlock Style="{StaticResource Note}" Margin="0,0,0,4"
+                                       Text="Writes .maswadda/review.md (task, criteria, plan and the full diff; Secret cards and credential files left out) into the staging copy, opens Claude Code there in a new terminal tab and types the review prompt. You read it and press Enter; you drive the session and answer its questions."/>
+                            <WrapPanel>
+                                <Button Content="Send to Claude Code" Command="{Binding SendToClaudeCommand}" Style="{StaticResource PrimaryButton}"
+                                        ToolTip="New terminal tab in the staging copy → starts claude → types the prompt WITHOUT pressing Enter. Nothing is sent until you press Enter."/>
+                                <Button Content="Copy review prompt" Command="{Binding CopyPromptCommand}" Style="{StaticResource ActionButton}"
+                                        ToolTip="Copy the prompt to paste into Claude Code yourself (also writes the review bundle)."/>
+                                <Button Content="Type prompt into terminal" Command="{Binding TypePromptAgainCommand}" Style="{StaticResource ActionButton}"
+                                        ToolTip="Type the prompt into the Claude Code tab again (no Enter)."/>
+                                <Button Content="Build review bundle" Command="{Binding BuildBundleCommand}" Style="{StaticResource ActionButton}"
+                                        ToolTip="Write or refresh .maswadda/review.md without starting Claude Code."/>
+                            </WrapPanel>
+                            <TextBlock Text="{Binding BundleSummary}" Style="{StaticResource Note}"/>
+                            <TextBlock Text="{Binding BundleWarnings}" Style="{StaticResource WarningNote}"
+                                       Visibility="{Binding HasBundleWarnings, Converter={StaticResource BoolToVisibility}}"/>
+                            <TextBlock Text="{Binding ClaudeStatus}" TextWrapping="Wrap" Margin="0,6,0,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ClaudeMissing}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <WrapPanel>
+                                <Button Content="{Binding WatchButtonLabel}" Command="{Binding ToggleWatchCommand}" Style="{StaticResource ActionButton}"
+                                        ToolTip="While on, the diffs refresh whenever a file in the staging copy changes; lines Claude Code changed are marked CC. It only reads files."/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Step 5 -->
+                    <Border Style="{StaticResource StepCard}">
+                        <StackPanel>
+                            <TextBlock Text="5 · Apply to your folder" Style="{StaticResource StepTitle}"/>
+                            <WrapPanel>
+                                <Button Content="Check against my folder" Command="{Binding CheckApplyCommand}" Style="{StaticResource PrimaryButton}"
+                                        ToolTip="Compare each ticked file with your folder now: clean, merges with your newer edits, or conflicts. Writes nothing."/>
+                                <Button Content="Apply selected…" Command="{Binding ApplyCommand}" Style="{StaticResource PrimaryButton}"
+                                        ToolTip="Write the checked files to your folder after a confirmation listing each one. Conflicts are skipped unless you chose otherwise."/>
+                            </WrapPanel>
+                            <TextBlock Text="{Binding ApplySummary}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                            <WrapPanel>
+                                <Button Content="Save record card" Command="{Binding SaveRecordCommand}" Style="{StaticResource ActionButton}"
+                                        ToolTip="Add a card to the pad with the task, plan, diffs and applied files."/>
+                                <Button Content="Discard / clean up…" Command="{Binding DiscardCommand}" Style="{StaticResource ActionButton}"
+                                        ToolTip="Remove the staging copy and its temporary branch. Your folder keeps only what you applied."/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="{DynamicResource BorderSubtleBrush}"/>
+
+            <!-- Right: diff / live output / editor for the selected file -->
+            <Grid Grid.Column="2" Margin="10,12,14,12">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                    <CheckBox DockPanel.Dock="Right" Content="Changes only" IsChecked="{Binding ChangesOnly}" VerticalAlignment="Center"
+                              Foreground="{DynamicResource TextSecondaryBrush}" ToolTip="Hide unchanged lines (3 lines of context are kept)"/>
+                    <TextBlock Text="{Binding SelectedFileTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                </DockPanel>
+
+                <!-- Diff -->
+                <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6"
+                        Visibility="{Binding IsShowingDiff, Converter={StaticResource BoolToVisibility}}">
+                    <Grid>
+                        <TextBlock Text="No changes to show for this file yet." Style="{StaticResource Note}" Margin="12"
+                                   Visibility="{Binding HasNoDiff, Converter={StaticResource BoolToVisibility}}"/>
+                        <ListBox ItemsSource="{Binding DiffLines}" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextPrimaryBrush}"
+                                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Auto" HorizontalContentAlignment="Stretch">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Padding" Value="0"/>
+                                    <Setter Property="Margin" Value="0"/>
+                                    <Setter Property="Focusable" Value="False"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <ContentPresenter/>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="{x:Type sw:DiffLineViewModel}">
+                                    <Border x:Name="Row" Padding="4,0">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="26"/>
+                                                <ColumnDefinition Width="44"/>
+                                                <ColumnDefinition Width="44"/>
+                                                <ColumnDefinition Width="16"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{Binding ReviewMark}" Style="{StaticResource CodeFont}" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"
+                                                       ToolTip="Changed by Claude Code after the review was sent"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding OldNumber}" Style="{StaticResource CodeFont}" Foreground="{DynamicResource TextMutedBrush}" TextAlignment="Right" Margin="0,0,6,0"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding NewNumber}" Style="{StaticResource CodeFont}" Foreground="{DynamicResource TextMutedBrush}" TextAlignment="Right" Margin="0,0,6,0"/>
+                                            <TextBlock Grid.Column="3" Text="{Binding Prefix}" Style="{StaticResource CodeFont}"/>
+                                            <TextBlock Grid.Column="4" Text="{Binding Text}" Style="{StaticResource CodeFont}"/>
+                                        </Grid>
+                                    </Border>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Kind}" Value="Added">
+                                            <Setter TargetName="Row" Property="Background" Value="#3322C55E"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Kind}" Value="Removed">
+                                            <Setter TargetName="Row" Property="Background" Value="#33EF4444"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Kind}" Value="Gap">
+                                            <Setter TargetName="Row" Property="Background" Value="#18808080"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding ChangedByReview}" Value="True">
+                                            <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                            <Setter TargetName="Row" Property="BorderThickness" Value="3,0,0,0"/>
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </Border>
+
+                <!-- Live model output while a file is written -->
+                <DockPanel Grid.Row="1" Visibility="{Binding IsShowingLiveOutput, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock DockPanel.Dock="Top" Text="The model is writing (live). The diff appears when it finishes; Cancel stops it." Style="{StaticResource Note}" Margin="0,0,0,4"/>
+                    <TextBox Text="{Binding LiveOutput, Mode=OneWay}" IsReadOnly="True" Style="{StaticResource Field}" FontFamily="Cascadia Mono, Consolas"
+                             TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextChanged="OnLiveOutputChanged"/>
+                </DockPanel>
+
+                <!-- Editor -->
+                <DockPanel Grid.Row="1" Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal">
+                        <Button Content="Save edit" Command="{Binding SaveEditCommand}" Style="{StaticResource PrimaryButton}" ToolTip="Save this content into the staging copy."/>
+                        <Button Content="Cancel" Command="{Binding CancelEditCommand}" Style="{StaticResource ActionButton}" ToolTip="Leave without saving."/>
+                    </StackPanel>
+                    <TextBox Text="{Binding EditText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}" FontFamily="Cascadia Mono, Consolas"
+                             AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap"
+                             VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+                </DockPanel>
+            </Grid>
+        </Grid>
+
+        <controls:CustomDialogOverlay x:Name="DialogOverlay" Grid.Row="0" Grid.RowSpan="3"/>
+    </Grid>
+</Window>

@@ -800,6 +800,17 @@ public partial class SpatialCanvasControl : UserControl
         }
     }
 
+    /// <summary>Opens the staged code writer for this card (task text, or target folder for a folder card); handled by the main window.</summary>
+    // WAVE2-MERGE: B1/F - replace with the staged writer's ActionDescriptor once F's action model is on main.
+    private void OnWriteCodeStagedClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: CanvasItemViewModel item })
+        {
+            StagedWriting.StagedWriterCommands.Open.Execute(item, this);
+            e.Handled = true;
+        }
+    }
+
     private void OnCardOpenPortalClick(object sender, RoutedEventArgs e)
     {
         if (_board is not null && sender is FrameworkElement fe && fe.DataContext is CanvasItemViewModel item)

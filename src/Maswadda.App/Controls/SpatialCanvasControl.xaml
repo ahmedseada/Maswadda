@@ -283,6 +283,11 @@
                                     <MenuItem Header="Open in Terminal"
                                               Visibility="{Binding IsFolderShortcutCard, Converter={StaticResource BoolToVisibility}}"
                                               Click="OnOpenFolderInTerminalClick"/>
+                                    <!-- WAVE2-MERGE: B1/F - becomes the "Write code for this task…" ActionDescriptor (agent P, StagedWriterCommands.Open). -->
+                                    <MenuItem Header="Write Code (Staged)…"
+                                              ToolTip="Plan and write a code change in an isolated staging copy, review it with Claude Code, then apply or discard. Uses this card as the task, or this folder as the target."
+                                              Visibility="{Binding CanStartStagedWriter, Converter={StaticResource BoolToVisibility}}"
+                                              Click="OnWriteCodeStagedClick"/>
                                     <MenuItem Header="Copy to Local Vault"
                                               Visibility="{Binding CanEmbedToVault, Converter={StaticResource BoolToVisibility}}"
                                               Click="OnContextEmbedClick"/>
