@@ -6,6 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media.Imaging;
+using Maswadda.App.Checker;
 using Maswadda.App.Services;
 using Maswadda.App.Terminal;
 using Maswadda.App.Validation;
@@ -33,11 +34,13 @@ public partial class MainWindow : Window
     private IntPtr _largeIconHandle;
     private IntPtr _smallIconHandle;
 
-    public MainWindow(MainViewModel viewModel, TerminalSessionService terminal, VoiceInputViewModel voice, ValidationPanelViewModel validation)
+    public MainWindow(MainViewModel viewModel, TerminalSessionService terminal, VoiceInputViewModel voice, CheckerViewModel checker, ValidationPanelViewModel validation)
     {
         InitializeComponent();
         _viewModel = viewModel;
         DataContext = viewModel;
+        CheckerPanel.DataContext = checker;
+        CheckerToggleButton.DataContext = checker;
         _terminalHost = new TerminalPanelHost(this, terminal, TerminalPanel, TerminalRow, TerminalSplitter, TerminalToggleButton);
         _terminalHost.FolderNotFound += (_, path) =>
             _viewModel.Notifications.Publish("Open in Terminal", $"Folder not found: {path}", ToastSeverity.Warning);

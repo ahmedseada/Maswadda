@@ -3264,7 +3264,8 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
         ConnectionStyle style = ConnectionStyle.Curved) =>
         AddConnectionAsync(source, target, label, style);
 
-    private async Task AddConnectionAsync(
+    // WAVE2-MERGE: internal (was private) so the Checker can link result cards to their source cards.
+    internal async Task AddConnectionAsync(
         CanvasItemViewModel source,
         CanvasItemViewModel target,
         string? label,

@@ -64,6 +64,8 @@ public static class DependencyInjection
 
         // Narrated tour and flashcard quiz: embedding encoder and model readiness (agent M2)
         services.AddMaswaddaVoiceStudyIdrak();
+        // Task checker (agent J): tier-aware local code model with a can-run report.
+        services.Replace(ServiceDescriptor.Singleton<Maswadda.Application.CodeCheck.ICodeCheckModelPort, IdrakCodeCheckModel>());
 
         return services;
     }

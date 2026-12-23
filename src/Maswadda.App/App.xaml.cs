@@ -3,6 +3,7 @@ using System.Windows.Threading;
 using Maswadda.Ai.Idrak;
 using Maswadda.App.Elements;
 using Maswadda.App.Mcp;
+using Maswadda.App.Checker;
 using Maswadda.App.Services;
 using Maswadda.App.Services.Voice;
 using Maswadda.App.Terminal;
@@ -172,6 +173,7 @@ public partial class App : System.Windows.Application
         services.AddMaswaddaTerminal();
         services.AddMaswaddaVoiceUi();
         services.AddMaswaddaVoiceExperiences();
+        services.AddMaswaddaChecker();
         services.AddMaswaddaValidation();
 
         services.AddSingleton<NotificationCenterViewModel>();

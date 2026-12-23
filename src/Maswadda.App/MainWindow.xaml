@@ -7,6 +7,7 @@
         xmlns:terminal="clr-namespace:Maswadda.App.Terminal"
         xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors"
         xmlns:voice="clr-namespace:Maswadda.App.Voice"
+        xmlns:checker="clr-namespace:Maswadda.App.Checker"
         xmlns:validation="clr-namespace:Maswadda.App.Validation"
         Title="Maswadda • مسودة"
         Icon="pack://application:,,,/Assets/maswadda.ico"
@@ -1106,6 +1107,16 @@
                                                       Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.5"/>
                                             </ToggleButton>
 
+                                            <!-- Checker (agent J): explain / diagnose / validate code; DataContext set in code-behind. WAVE2-MERGE: B1/A may move this toggle into the reorganised toolbar or rail (one place only) -->
+                                            <ToggleButton x:Name="CheckerToggleButton"
+                                                          IsChecked="{Binding IsOpen, Mode=TwoWay}"
+                                                          Style="{StaticResource CustomToolToggleStyle}"
+                                                          ToolTip="Checker: explain, diagnose or validate code, errors and tasks (never changes code)">
+                                                <Path Data="M 3,1.5 L 10,1.5 L 13,4.5 L 13,14.5 L 3,14.5 Z M 5.5,9 L 7.5,11 L 11,6.5"
+                                                      Width="14" Height="14" Stretch="Uniform"
+                                                      Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.5"/>
+                                            </ToggleButton>
+
                                             <!-- Settings Gear -->
                                             <Button Command="{Binding Settings.OpenSettingsCommand}"
                                                     Style="{StaticResource CustomToolButtonStyle}"
@@ -1670,6 +1681,10 @@
                                                 HorizontalAlignment="Right"/>
 
                     <controls:TasksDashboardDrawer DataContext="{Binding Tasks}"/>
+                    <!-- Checker drawer (agent J); DataContext set in code-behind -->
+                    <checker:CheckerPanel x:Name="CheckerPanel"
+                                          HorizontalAlignment="Right"
+                                          Panel.ZIndex="15"/>
 
                     <!-- Sandboxed build/test validation (DataContext set by MainWindow: ValidationPanelViewModel) -->
                     <validation:ValidationDrawer x:Name="ValidationDrawer"
