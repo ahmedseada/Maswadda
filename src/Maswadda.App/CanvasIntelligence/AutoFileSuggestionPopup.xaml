@@ -1,0 +1,74 @@
+<UserControl x:Class="Maswadda.App.CanvasIntelligence.AutoFileSuggestionPopup"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ci="clr-namespace:Maswadda.App.CanvasIntelligence"
+             HorizontalAlignment="Center"
+             VerticalAlignment="Bottom"
+             Margin="0,0,0,24"
+             Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True">
+
+    <Border Width="420"
+            Background="{DynamicResource SurfaceElevatedBrush}"
+            BorderBrush="{DynamicResource BorderStrongBrush}"
+            BorderThickness="1"
+            CornerRadius="12"
+            Padding="12,10">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="18" ShadowDepth="3" Opacity="0.22"/>
+        </Border.Effect>
+        <StackPanel>
+            <DockPanel Margin="0,0,0,6">
+                <Button DockPanel.Dock="Right"
+                        Content="×"
+                        Command="{Binding DismissCommand}"
+                        Style="{StaticResource CustomToolButtonStyle}"
+                        Padding="8,2"
+                        FontSize="14"
+                        ToolTip="Dismiss (the card stays in Inbox)"/>
+                <Button DockPanel.Dock="Right"
+                        Content="More…"
+                        Command="{Binding OpenPanelCommand}"
+                        Style="{StaticResource CustomToolButtonStyle}"
+                        Padding="8,2"
+                        Margin="0,0,4,0"
+                        ToolTip="Open the Auto-file panel with every suggestion and its reasons"/>
+                <TextBlock Text="{Binding Title}"
+                           FontWeight="SemiBold"
+                           FontSize="12.5"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+            <ItemsControl ItemsSource="{Binding Suggestions}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type ci:AutoFileSuggestionViewModel}">
+                        <DockPanel Margin="0,2">
+                            <Button DockPanel.Dock="Right"
+                                    Content="Move"
+                                    Command="{Binding MoveCommand}"
+                                    Style="{StaticResource PrimaryAccentButtonStyle}"
+                                    Padding="10,3"
+                                    FontSize="11.5"
+                                    ToolTip="{Binding MoveToolTip}"/>
+                            <TextBlock DockPanel.Dock="Right"
+                                       Text="{Binding ScoreText}"
+                                       Foreground="{DynamicResource AccentBrush}"
+                                       FontWeight="Bold"
+                                       FontSize="12"
+                                       VerticalAlignment="Center"
+                                       Margin="8,0"/>
+                            <TextBlock Text="{Binding BoardTitle, StringFormat='▸ {0}'}"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       FontSize="12.5"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding ReasonText}"/>
+                        </DockPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </Border>
+</UserControl>

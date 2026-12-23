@@ -416,6 +416,13 @@
                                               Click="OnContextFimClick"/>
                                     <MenuItem Header="Auto-Classify &amp; Tag (Idrak)"
                                               Click="OnContextAutoClassifyClick"/>
+                                    <!-- WAVE2-MERGE: B1/F — K1 entries; build them from CanvasIntelligenceActions (CardContextMenu) -->
+                                    <MenuItem Header="Suggest a Pad for This Card (Auto-file)…"
+                                              ToolTip="Rank your other pads for this card, with the closest cards as the reason; move or copy in one click"
+                                              Click="OnContextAutoFileClick"/>
+                                    <MenuItem Header="Find Duplicates of This Card…"
+                                              ToolTip="Look for cards on this and other pads that say the same thing; merge only on confirmation"
+                                              Click="OnContextFindDuplicatesClick"/>
                                     <Separator Visibility="{Binding IsTextCard, Converter={StaticResource BoolToVisibility}}"/>
                                     <MenuItem Header="Translate Arabic ↔ English (Idrak)"
                                               Visibility="{Binding IsTextCard, Converter={StaticResource BoolToVisibility}}"

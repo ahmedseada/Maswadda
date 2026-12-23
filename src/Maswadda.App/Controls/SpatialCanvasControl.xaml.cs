@@ -846,6 +846,26 @@ public partial class SpatialCanvasControl : UserControl
         }
     }
 
+    // WAVE2-MERGE: B1/F — K1 card actions (CanvasIntelligenceActions); the drawer lives on MainViewModel.CanvasIntelligence.
+    private void OnContextAutoFileClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: CanvasItemViewModel item }
+            && Window.GetWindow(this)?.DataContext is MainViewModel { CanvasIntelligence: { } intelligence })
+        {
+            _board?.SelectItem(item, additive: false);
+            _ = intelligence.AutoFileCardAsync(item.Id);
+        }
+    }
+
+    private void OnContextFindDuplicatesClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: CanvasItemViewModel item }
+            && Window.GetWindow(this)?.DataContext is MainViewModel { CanvasIntelligence: { } intelligence })
+        {
+            _ = intelligence.FindDuplicatesOfCardAsync(item.Id);
+        }
+    }
+
     private void OnContextOpenExternalClick(object sender, RoutedEventArgs e) =>
         ExecuteBoardCommandForContext(sender, b => b.OpenPrimaryExternalCommand);
 

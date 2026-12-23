@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
+using Maswadda.App.CanvasIntelligence;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
@@ -145,7 +146,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         DialogViewModel? dialog = null,
         QuickOpenViewModel? quickOpen = null,
         IHardwareTelemetryPort? telemetry = null,
-        IBoardRasterExportPort? boardRasterizer = null)
+        IBoardRasterExportPort? boardRasterizer = null,
+        CanvasIntelligenceViewModel? canvasIntelligence = null)
     {
         _workspace = workspace;
         _vault = vault;
@@ -166,6 +168,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _logger = logger;
         _telemetry = telemetry;
         _boardRasterizer = boardRasterizer;
+        CanvasIntelligence = canvasIntelligence;
+        CanvasIntelligence?.AttachNavigation(id => NavigateToBoardAsync(id, pushHistory: true));
 
         CreateBoardCommand = new AsyncRelayCommand(CreateBoardAsync, onError: ex => ReportFault("Create Board", ex));
         CreateFolderCommand = new AsyncRelayCommand(CreateFolderAsync, onError: ex => ReportFault("Create Folder", ex));
@@ -237,6 +241,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public AiWorkbenchViewModel AiWorkbench { get; }
     public DialogViewModel Dialog { get; }
     public QuickOpenViewModel QuickOpen { get; }
+
+    /// <summary>Organize / Duplicates / Auto-file drawer (null in tests that do not wire it).</summary>
+    public CanvasIntelligenceViewModel? CanvasIntelligence { get; }
     public ObservableCollection<BoardListItemViewModel> Boards { get; } = [];
     public ObservableCollection<BoardFolderViewModel> Folders { get; } = [];
     public ObservableCollection<BoardListItemViewModel> PinnedBoards { get; } = [];
@@ -1005,6 +1012,16 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "New Folder Group (Sidebar)", "Group boards cleanly into a folder", null, () => CreateFolderCommand.Execute(null)));
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Open Idrak AI Workbench", "Run local AI assistant", null, () => AiWorkbench.ToggleDrawerCommand.Execute(null)));
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Open Settings & AI Preferences", "Configure app and Idrak device", "Ctrl+,", () => Settings.OpenSettingsCommand.Execute(null)));
+
+        // WAVE2-MERGE: B1 — Quick Open/palette commands should come from action descriptors; these come from K1's list.
+        if (CanvasIntelligence is not null)
+        {
+            foreach (CanvasIntelligenceAction action in CanvasIntelligenceActions.For(CanvasIntelligence.Actions, CanvasIntelligencePlacement.QuickOpen))
+            {
+                CanvasIntelligenceAction captured = action;
+                entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "AI", captured.Label.TrimEnd('…'), captured.ToolTip, null, () => captured.Command.Execute(null)));
+            }
+        }
 
         if (!commandMode)
         {

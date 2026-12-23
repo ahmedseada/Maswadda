@@ -44,7 +44,11 @@ public static class DependencyInjection
 
         services.Replace(ServiceDescriptor.Singleton<IAudioTranscriptionPort, IdrakAudioTranscriptionService>());
         services.Replace(ServiceDescriptor.Singleton<IVisionOcrPort, IdrakVisionOcrService>());
-        services.Replace(ServiceDescriptor.Singleton<ISemanticSearchPort, IdrakSemanticSearchService>());
+        services.TryAddSingleton<IdrakSemanticSearchService>();
+        services.Replace(ServiceDescriptor.Singleton<ISemanticSearchPort>(sp => sp.GetRequiredService<IdrakSemanticSearchService>()));
+
+        // WAVE2-MERGE: E1 registers its tiered ITextEmbeddingPort; keep one registration.
+        services.Replace(ServiceDescriptor.Singleton<ITextEmbeddingPort>(sp => sp.GetRequiredService<IdrakSemanticSearchService>()));
         services.Replace(ServiceDescriptor.Singleton<IScratchpadToCodePipeline, IdrakScratchpadToCodePipeline>());
         services.Replace(ServiceDescriptor.Singleton<IMcpToolHubPort, IdrakMcpToolHubService>());
         services.Replace(ServiceDescriptor.Singleton<IIdrakModelCatalogPort, IdrakModelCatalogService>());
