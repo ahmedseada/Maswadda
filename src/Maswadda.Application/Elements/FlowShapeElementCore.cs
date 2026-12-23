@@ -137,7 +137,7 @@ public static class FlowShapeGeometry
 }
 
 /// <summary>FlowShape element core: a flowchart symbol with centred editable text, switchable between the six shapes.</summary>
-public sealed class FlowShapeElementCore : ElementCoreBase<FlowShapeElementData>
+public sealed partial class FlowShapeElementCore : ElementCoreBase<FlowShapeElementData>
 {
     public FlowShapeElementCore(FlowShapeElementData? data = null)
         : base(data ?? CreateDefaultData())

@@ -340,7 +340,7 @@ public sealed class NewElementScreensTests : IDisposable, IClassFixture<ElementS
         board.SelectItem(note, additive: false);
 
         Assert.DoesNotContain(palette.GetActions(board.CreateActionContext()), a => a.Id == "palette.apply");
-        ActionDescriptor apply = note.GetActions(board.CreateActionContext(), ActionPlacement.ContextMenu).Single(a => a.Id == "palette.apply");
+        ActionDescriptor apply = note.GetActions(board.CreateActionContext()).Single(a => a.Id == "palette.apply"); // placed by B1's split
         ActionDescriptor blue = apply.Children.Single(c => c.Label.Contains("#3B82F6", StringComparison.Ordinal));
         Assert.Equal(["Text", "Background", "Border", "Accent"], blue.Children.Select(c => c.Label).ToArray());
 
@@ -595,7 +595,7 @@ public sealed class NewElementScreensTests : IDisposable, IClassFixture<ElementS
         CanvasItemViewModel local = board.Items.Single(i => i.Title == "Local");
 
         Assert.DoesNotContain(local.GetActions(board.CreateActionContext()), a => a.Id == "link.qrCode");
-        ActionDescriptor fromLink = docs.GetActions(board.CreateActionContext(), ActionPlacement.ContextMenu).Single(a => a.Id == "link.qrCode");
+        ActionDescriptor fromLink = docs.GetActions(board.CreateActionContext()).Single(a => a.Id == "link.qrCode"); // placed by B1's split
         await ((AsyncRelayCommand)fromLink.Command!).ExecuteAsync(fromLink.CommandParameter);
 
         QrCodeElementViewModel qr = Assert.IsType<QrCodeElementViewModel>(board.Items.Single(i => i.ItemType == CanvasItemType.QrCode));

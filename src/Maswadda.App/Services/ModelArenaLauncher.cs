@@ -21,9 +21,9 @@ public sealed record ArenaEntryPoint(string Id, string Label, string Tooltip, st
 /// commands (one general, one per task). Each surface reads its label and tooltip from here.
 /// </summary>
 /// <remarks>
-/// WAVE2-MERGE: (N model-arena) register these as F's ActionDescriptors (label, icon "IconActivity", group "AI", placement,
-/// visibility "AI on" not required: the arena explains when AI is off) feeding B1's command palette / Quick Open and B2's
-/// Settings page, then delete this list.
+/// The palette / Quick Open commands are action descriptors (<see cref="ToDescriptors"/>, listed by the main view model's
+/// BuildCommandActions); the workbench card and the Settings row read their label and tooltip from here. "AI on" is not
+/// required: the arena explains when AI is off.
 /// </remarks>
 public static class ModelArenaActions
 {
@@ -61,6 +61,25 @@ public static class ModelArenaActions
     ];
 
     public static IReadOnlyList<ArenaEntryPoint> All { get; } = [Workbench, SettingsCompare, QuickOpen, .. QuickOpenPerTask];
+
+    /// <summary>The command palette / Quick Open commands (the general one, then one per task) as action descriptors.</summary>
+    public static IReadOnlyList<Actions.ActionDescriptor> ToDescriptors(ModelArenaLauncher launcher)
+    {
+        ArgumentNullException.ThrowIfNull(launcher);
+        return
+        [
+            .. ((IEnumerable<ArenaEntryPoint>)[QuickOpen, .. QuickOpenPerTask]).Select((entry, index) =>
+                new Actions.ActionDescriptor(entry.Id, entry.Label, new ViewModels.RelayCommand(() => launcher.Open(entry.Task)))
+                {
+                    Group = Actions.ActionGroups.Ai,
+                    Order = index,
+                    ToolTip = entry.Tooltip,
+                    IconKey = "IconActivity",
+                    Scope = Actions.ActionScope.App,
+                    Placement = Actions.ActionPlacement.CommandPalette | Actions.ActionPlacement.QuickOpen
+                })
+        ];
+    }
 }
 
 /// <summary>Opens the model arena window (one at a time, brought to the front when already open).</summary>

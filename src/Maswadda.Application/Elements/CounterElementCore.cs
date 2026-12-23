@@ -34,7 +34,7 @@ public sealed class CounterElementData
 /// Counter element core: counter mode (+/−/reset with a custom step) and progress mode (value of target, percent and a
 /// bar). Decimal arithmetic, so 0.1 steps never drift.
 /// </summary>
-public sealed class CounterElementCore : ElementCoreBase<CounterElementData>
+public sealed partial class CounterElementCore : ElementCoreBase<CounterElementData>
 {
     public const int DefaultBarWidth = 20;
 

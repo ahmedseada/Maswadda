@@ -139,10 +139,11 @@ public sealed class PadRowViewModel : ObservableObject
 }
 
 /// <summary>
-/// One entry of a sidebar menu (pad row, folder header). The view renders these generically into a context menu,
-/// so menu content is decided (and tested) in the view model.
+/// One entry of a sidebar or tab menu (pad row, folder header, tab): a compact way for the view models to describe a
+/// menu (content decided and tested there). Menus are rendered through the app's ONE action model:
+/// <see cref="ToDescriptors"/> turns a list into <see cref="Actions.ActionDescriptor"/>s (separators become groups) for
+/// <see cref="Actions.ActionMenuBuilder"/>.
 /// </summary>
-/// <remarks>WAVE2-MERGE: replace with agent F's shared action descriptor once it lands.</remarks>
 public sealed record SidebarAction(
     string Label,
     ICommand? Command = null,
@@ -155,6 +156,36 @@ public sealed record SidebarAction(
     public static SidebarAction Separator { get; } = new("—");
 
     public bool IsSeparator => ReferenceEquals(this, Separator);
+
+    /// <summary>The list as action descriptors: one group per run between separators, children as submenus.</summary>
+    public static IReadOnlyList<Actions.ActionDescriptor> ToDescriptors(IReadOnlyList<SidebarAction> actions, string idPrefix = "menu")
+    {
+        ArgumentNullException.ThrowIfNull(actions);
+        var result = new List<Actions.ActionDescriptor>(actions.Count);
+        int group = 0;
+        for (int i = 0; i < actions.Count; i++)
+        {
+            SidebarAction action = actions[i];
+            if (action.IsSeparator)
+            {
+                group++;
+                continue;
+            }
+
+            result.Add(new Actions.ActionDescriptor($"{idPrefix}.{i}", action.Label, action.Command, action.Parameter)
+            {
+                Group = $"{idPrefix}.group{group}",
+                Order = i,
+                Shortcut = action.Gesture,
+                IsEnabled = action.IsEnabled,
+                IsChecked = action.IsChecked ? true : null,
+                Placement = Actions.ActionPlacement.ContextMenu,
+                Children = action.Children is { Count: > 0 } children ? ToDescriptors(children, $"{idPrefix}.{i}") : []
+            });
+        }
+
+        return result;
+    }
 }
 
 /// <summary>A pad and where to move it: a folder, or null for "remove from folder".</summary>

@@ -104,6 +104,7 @@ public sealed class PadOptionsViewModel : ObservableObject, IDisposable
         RemoveImageCommand = new AsyncRelayCommand(() => ApplySpecAsync(Spec with { ImageKey = null }), () => HasImage, Report);
         UseForNewPadsCommand = new AsyncRelayCommand(UseForNewPadsAsync, onError: Report);
         SetCardImageAsBackgroundCommand = new AsyncRelayCommand<CanvasItemViewModel>(SetCardImageAsBackgroundAsync, onError: Report);
+        board.SetCardImageAsBackgroundCommand = SetCardImageAsBackgroundCommand; // Image cards' "Set as Pad Background"
 
         var snapRow = new ToggleSettingRow(
             "PadGridSnap",
@@ -192,9 +193,8 @@ public sealed class PadOptionsViewModel : ObservableObject, IDisposable
     public ICommand RemoveImageCommand { get; }
     public ICommand UseForNewPadsCommand { get; }
 
-    /// <summary>"Set as pad background" for an Image card (parameter: the card; defaults to the selected card).</summary>
-    // WAVE2-MERGE: B1/F surface this on the Image card popover / context menu as "Set as pad background"
-    // (Command="{Binding DataContext.PadOptions.SetCardImageAsBackgroundCommand, ...}" CommandParameter="{Binding}").
+    /// <summary>"Set as pad background" for an Image card (parameter: the card; defaults to the selected card); offered by
+    /// the Image card's context menu (ImageElement, action <c>image.setBackground</c>).</summary>
     public ICommand SetCardImageAsBackgroundCommand { get; }
 
     public CanvasBackgroundSpec Spec => CanvasBackgroundSpec.Parse(_board.CanvasBackgroundStyle);

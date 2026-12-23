@@ -1,8 +1,10 @@
 using System.Windows;
 using System.Windows.Threading;
 using Maswadda.Ai.Idrak;
+using Maswadda.App.Conversion;
 using Maswadda.App.Elements;
 using Maswadda.App.Giphy;
+using Maswadda.App.CanvasIntelligence;
 using Maswadda.App.Mcp;
 using Maswadda.App.Services;
 using Maswadda.App.Services.Voice;
@@ -16,6 +18,7 @@ using Maswadda.App.ViewModels.Ai;
 using Maswadda.Application.Ai.Commands;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Services;
 using Maswadda.Infrastructure;
 using Maswadda.Infrastructure.Configuration;
 using Maswadda.Infrastructure.Giphy;
@@ -46,6 +49,8 @@ public partial class App : System.Windows.Application
         {
             // Card chrome, shared element styles and every element's body template (registry-driven).
             ElementRegistry.Default.MergeResources(Resources);
+            SelectionToCardMenu.Register(); // note/code editors: "Selected text to new card ▸"
+
 
             var services = new ServiceCollection();
             ConfigureServices(services);
@@ -185,6 +190,7 @@ public partial class App : System.Windows.Application
         services.AddMaswaddaGiphy();
         services.AddSingleton<GiphyPickerViewModel>();
         services.AddSingleton<GiphyPickerLauncher>();
+        services.AddMaswaddaCanvasIntelligence();
         services.AddMaswaddaVoiceUi();
         services.AddMaswaddaVoiceExperiences();
         services.AddMaswaddaChecker();
@@ -206,13 +212,19 @@ public partial class App : System.Windows.Application
         services.AddSingleton<ElementTools>();
         services.AddSingleton<QuickPreviewViewModel>();
         services.AddSingleton<BoardViewModel>();
+        services.AddSingleton<TaskCountService>(); // the ONE task count (pill, dashboard, pad badges)
         services.AddSingleton<TasksDashboardViewModel>();
         services.AddSingleton<PadOptionsViewModel>();
+        services.AddMaswaddaConversion();
 
         // Per-pad AI persona (L3.26) and Ask Maswadda, the natural-language mode of Quick Open (S-D2)
         services.AddSingleton<IBoardCommandSurface, BoardCommandSurface>();
         services.AddSingleton<AskMaswaddaViewModel>();
         services.AddSingleton<AiPersonaViewModel>();
+        // Quick Open's card search: keyword matching plus E1's search by meaning when it can run (HybridCardSearchProvider).
+        services.AddSingleton<Maswadda.Application.Search.ICardSearchProvider>(sp => new Maswadda.Application.Search.HybridCardSearchProvider(
+            sp.GetRequiredService<IHybridSearchPort>(),
+            new Maswadda.Application.Search.KeywordCardSearchProvider(sp.GetRequiredService<ITextSearchMatcherPort>())));
         services.AddSingleton<QuickOpenViewModel>();
 
         services.AddSingleton<MainViewModel>();

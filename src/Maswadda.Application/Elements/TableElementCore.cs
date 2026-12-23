@@ -35,7 +35,7 @@ public readonly record struct TablePasteResult(int RowsPasted, int ColumnsPasted
 /// Table element core: an editable grid with header row, row/column insert and delete, Tab/Enter navigation that grows
 /// the table at the end, and TSV/CSV/Markdown paste. Copy plain = TSV; Copy with format = a Markdown table.
 /// </summary>
-public sealed class TableElementCore : ElementCoreBase<TableElementData>
+public sealed partial class TableElementCore : ElementCoreBase<TableElementData>
 {
     public const int DefaultRows = 3;
     public const int DefaultColumns = 3;

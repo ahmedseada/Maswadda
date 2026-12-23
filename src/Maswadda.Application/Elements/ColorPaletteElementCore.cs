@@ -56,7 +56,7 @@ public sealed record SwatchInfo(string Id, string? Name, ColorValue Color)
 /// ColorPalette element core: swatches with hex/RGB/HSL, add/remove/reorder/rename/recolour, click-to-copy hex text,
 /// and a WCAG contrast ratio between two chosen swatches.
 /// </summary>
-public sealed class ColorPaletteElementCore : ElementCoreBase<ColorPaletteElementData>
+public sealed partial class ColorPaletteElementCore : ElementCoreBase<ColorPaletteElementData>
 {
     public ColorPaletteElementCore(ColorPaletteElementData? data = null)
         : base(data ?? CreateDefaultData())

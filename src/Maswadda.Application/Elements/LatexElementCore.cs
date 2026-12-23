@@ -17,7 +17,7 @@ public sealed record LatexElementData
 /// LaTeX element core: formula source, display/inline toggle, structural validation with line/column errors (braces,
 /// \begin/\end, \left/\right), and copy as LaTeX or Markdown math. Rendering is done by the UI (WpfMath).
 /// </summary>
-public sealed class LatexElementCore : ElementCoreBase<LatexElementData>
+public sealed partial class LatexElementCore : ElementCoreBase<LatexElementData>
 {
     public const string DefaultSource = @"e^{i\pi} + 1 = 0";
     public const double DefaultFontSize = 20;

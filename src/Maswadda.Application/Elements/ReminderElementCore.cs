@@ -51,7 +51,7 @@ public sealed record ReminderElementData
 /// Reminder element core: text plus a due date/time, due and missed detection, snooze, done and optional repeats.
 /// All "now" values come from the injected clock; local-time rules (repeats, "tomorrow morning") use the given zone.
 /// </summary>
-public sealed class ReminderElementCore : ElementCoreBase<ReminderElementData>
+public sealed partial class ReminderElementCore : ElementCoreBase<ReminderElementData>
 {
     public const int MorningHour = 9;
 

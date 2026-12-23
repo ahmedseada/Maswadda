@@ -184,6 +184,7 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
     public ActionDescriptor BuildReactAction(ActionPlacement placement = ActionPlacement.Popover | ActionPlacement.ContextMenu | ActionPlacement.CommandPalette) =>
         new("card.react", "React")
         {
+            ShortLabel = "React",
             Group = ActionGroups.Card,
             Order = 50,
             Placement = placement,
@@ -239,10 +240,16 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
     private void ApplyMetadata(CardMetadata metadata)
     {
         bool wasFrameless = IsFrameless;
+        bool hadChosenDirection = StoredDirection(_metadata) is not null;
         _metadata = metadata;
         if (StoredDirection(metadata) is { } chosen)
         {
             SetDirection(chosen, persist: false);
+        }
+        else if (hadChosenDirection)
+        {
+            // The choice was removed (Undo back to a card whose direction was never chosen): detect it from the text again.
+            SetDirection(DetectInitialDirection(Model.Title, Model.TextContent), persist: false);
         }
 
         OnPropertyChanged(nameof(Reactions));
@@ -1143,7 +1150,10 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
         action?.TryExecute();
     }
 
-    /// <summary>Every action for this element, sorted, for every placement (popover, context menu, palette).</summary>
+    /// <summary>
+    /// Every action for this element, sorted, for every placement (popover, context menu, palette), after the
+    /// popover / context-menu split of <see cref="CardActionLayout"/> (AI actions gathered under one Idrak entry).
+    /// </summary>
     public IReadOnlyList<ActionDescriptor> GetActions(ElementActionContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -1154,7 +1164,8 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
             provider.ContributeCardActions(this, list, context);
         }
 
-        return context.Board.AiActions.Apply(list.Build(), ItemType);
+        // AI actions that cannot run here are disabled with the reason (E1), then the popover / menu split is applied.
+        return CardActionLayout.Arrange(context.Board.AiActions.Apply(list.Build(), ItemType), GetPrimaryAction(context)?.Id, context.IsAiEnabled);
     }
 
     /// <summary>The actions for one placement.</summary>
@@ -1170,19 +1181,31 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
         BoardViewModel b = context.Board;
         const ActionPlacement Everywhere = ActionPlacement.Popover | ActionPlacement.ContextMenu | ActionPlacement.CommandPalette;
 
+        // Copy ▸, Duplicate, Move to pad ▸, Convert ▸ / Split / Combine and organise (the board's shell actions).
+        b.ContributeShellCardActions(actions, this);
+
         if (CanPreviewInApp)
         {
-            actions.Add("card.preview", "Quick Preview", b.PreviewPrimaryCommand, ActionGroups.Open, 0, Everywhere, iconKey: "IconPreview",
-                toolTip: "Open the popup preview (maximize from its title bar)");
+            actions.Add(new ActionDescriptor("card.preview", "Quick Preview", b.PreviewPrimaryCommand)
+            {
+                ShortLabel = "Preview", Group = ActionGroups.Open, Order = 0, Placement = Everywhere, IconKey = "IconPreview",
+                ToolTip = "Open the popup preview (maximize from its title bar)"
+            });
         }
 
         if (CanEditText)
         {
-            actions.Add("card.edit", "Edit Text", b.EditPrimaryCommand, ActionGroups.Open, 10, Everywhere, iconKey: "IconEdit");
+            actions.Add(new ActionDescriptor("card.edit", "Edit Text", b.EditPrimaryCommand)
+            {
+                ShortLabel = "Edit", Group = ActionGroups.Open, Order = 10, Placement = Everywhere, IconKey = "IconEdit", ToolTip = "Edit the text in place"
+            });
         }
         else if (CanEditCaption)
         {
-            actions.Add("card.edit", "Edit Caption", b.EditPrimaryCommand, ActionGroups.Open, 10, Everywhere, iconKey: "IconEdit");
+            actions.Add(new ActionDescriptor("card.edit", "Edit Caption", b.EditPrimaryCommand)
+            {
+                ShortLabel = "Caption", Group = ActionGroups.Open, Order = 10, Placement = Everywhere, IconKey = "IconEdit", ToolTip = "Edit the caption"
+            });
         }
 
         actions.Add("card.rename", "Rename Card", b.RenamePrimaryCommand, ActionGroups.Open, 20, Everywhere, shortcut: "F2");
@@ -1205,11 +1228,13 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
 
         actions.Add(new ActionDescriptor("card.fold", "Fold / Unfold", b.TogglePrimaryFoldCommand)
         {
-            Group = ActionGroups.Card, Order = 0, Placement = Everywhere, IsChecked = IsCollapsed
+            ShortLabel = FoldChevron, Group = ActionGroups.Card, Order = 0, Placement = Everywhere, IsChecked = IsCollapsed,
+            ToolTip = IsCollapsed ? "Unfold the card" : "Fold the card down to its header"
         });
         actions.Add(new ActionDescriptor("card.task", "Mark as Task", b.TogglePrimaryTaskCommand)
         {
-            Group = ActionGroups.Card, Order = 10, Placement = Everywhere, IsChecked = IsTask
+            ShortLabel = "✓ Task", Group = ActionGroups.Card, Order = 10, Placement = Everywhere, IsChecked = IsTask,
+            ToolTip = "Mark as a task: a checkbox appears in the header and the tasks dashboard counts it"
         });
         actions.Add(BuildReactAction());
         if (HasReactions)
@@ -1220,8 +1245,11 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
             });
         }
 
-        actions.Add("card.connect", "Connect Mind-Map Link", b.StartConnectFromPrimaryCommand, ActionGroups.Card, 20, Everywhere,
-            iconKey: "IconLink", toolTip: "Connect to another card");
+        actions.Add(new ActionDescriptor("card.connect", "Connect to Another Card", b.StartConnectFromPrimaryCommand)
+        {
+            ShortLabel = "Connect", Group = ActionGroups.Card, Order = 20, Placement = Everywhere, IconKey = "IconLink",
+            ToolTip = "Draw a mind-map line from this card: click Connect, then the other card (Esc cancels)"
+        });
 
         // Per-card "Frame" property (Standard | Frameless), stored in the common metadata; acts on every selected card.
         actions.Add(new ActionDescriptor("card.frameless", "Frameless", b.ToggleSelectedFramelessCommand)
@@ -1241,14 +1269,44 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
 
         if (SupportsDirection)
         {
-            actions.Add("card.direction", "Toggle Arabic RTL / LTR", ToggleDirectionCommand, ActionGroups.Card, 40, Everywhere);
+            actions.Add(new ActionDescriptor("card.direction", "Toggle Arabic RTL / LTR", ToggleDirectionCommand)
+            {
+                ShortLabel = Direction == FlowDirection.RightToLeft ? "RTL" : "LTR", Group = ActionGroups.Format, Order = 60, Placement = Everywhere,
+                ToolTip = "Switch the text direction between Arabic (right to left) and English (left to right)"
+            });
         }
 
         if (SupportsTextFormatting)
         {
+            actions.Add(new ActionDescriptor("format.bold", "Bold", b.TogglePrimaryBoldCommand)
+            {
+                ShortLabel = "B", Group = ActionGroups.Format, Order = 0, Placement = Everywhere, IsChecked = IsBold, Shortcut = "Ctrl+B", ToolTip = "Bold (Ctrl+B)"
+            });
+            actions.Add(new ActionDescriptor("format.italic", "Italic", b.TogglePrimaryItalicCommand)
+            {
+                ShortLabel = "I", Group = ActionGroups.Format, Order = 1, Placement = Everywhere, IsChecked = IsItalic, Shortcut = "Ctrl+I", ToolTip = "Italic (Ctrl+I)"
+            });
+            actions.Add(new ActionDescriptor("format.fontSize", "Text Size")
+            {
+                ShortLabel = FontSizeLabel, Group = ActionGroups.Format, Order = 2, Placement = Everywhere, ToolTip = "Text size",
+                Children =
+                [
+                    new ActionDescriptor("format.fontSize.inc", "Larger", b.SetPrimaryFontSizeCommand, "Inc") { Shortcut = "A+" },
+                    new ActionDescriptor("format.fontSize.dec", "Smaller", b.SetPrimaryFontSizeCommand, "Dec") { Shortcut = "A−" },
+                    .. BuildOptions("format.fontSize", b.SetPrimaryFontSizeCommand, CardStylePalettes.FontSizes).Select(o => o with { Group = "Sizes" })
+                ]
+            });
+            actions.Add(new ActionDescriptor("format.fontFamily", "Font")
+            {
+                ShortLabel = FontFamilyLabel, Group = ActionGroups.Format, Order = 3, Placement = Everywhere, ToolTip = "Font",
+                Children = BuildOptions("format.fontFamily", b.SetPrimaryFontFamilyCommand, CardStylePalettes.FontFamilies)
+            });
             actions.Add(new ActionDescriptor("format.align", "Text Alignment")
             {
-                Group = ActionGroups.Format, Order = 0, Placement = Everywhere,
+                Presentation = ActionPresentation.Icon,
+                IconKey = IsAlignCenter ? "IconAlignCenter" : IsAlignRight ? "IconAlignRight" : IsAlignJustify ? "IconAlignJustify" : "IconAlignLeft",
+                ToolTip = "Text alignment",
+                Group = ActionGroups.Format, Order = 4, Placement = Everywhere,
                 Children =
                 [
                     Child("format.align.left", "Align Left", b.SetPrimaryAlignmentCommand, "Left", IsAlignLeft),
@@ -1257,34 +1315,14 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
                     Child("format.align.justify", "Justify", b.SetPrimaryAlignmentCommand, "Justify", IsAlignJustify)
                 ]
             });
-            actions.Add(new ActionDescriptor("format.typography", "Typography & Style")
-            {
-                Group = ActionGroups.Format, Order = 10, Placement = Everywhere,
-                Children =
-                [
-                    new ActionDescriptor("format.bold", "Toggle Bold", b.TogglePrimaryBoldCommand) { IsChecked = IsBold },
-                    new ActionDescriptor("format.italic", "Toggle Italic", b.TogglePrimaryItalicCommand) { IsChecked = IsItalic },
-                    new ActionDescriptor("format.fontFamily", "Font Family") { Children = BuildOptions("format.fontFamily", b.SetPrimaryFontFamilyCommand, CardStylePalettes.FontFamilies) },
-                    new ActionDescriptor("format.fontSize", "Font Size") { Children = BuildOptions("format.fontSize", b.SetPrimaryFontSizeCommand, CardStylePalettes.FontSizes) }
-                ]
-            });
         }
 
-        actions.Add(new ActionDescriptor("format.border", "Border Color")
-        {
-            Group = ActionGroups.Format, Order = 20, Placement = Everywhere,
-            Children = BuildOptions("format.border", b.SetPrimaryBorderColorCommand, CardStylePalettes.BorderColors)
-        });
-        actions.Add(new ActionDescriptor("format.textColor", "Text Color")
-        {
-            Group = ActionGroups.Format, Order = 30, Placement = Everywhere,
-            Children = BuildOptions("format.textColor", b.SetPrimaryTextColorCommand, CardStylePalettes.TextColors)
-        });
-        actions.Add(new ActionDescriptor("format.background", "Card Background")
-        {
-            Group = ActionGroups.Format, Order = 40, Placement = Everywhere,
-            Children = BuildOptions("format.background", b.SetPrimaryBackgroundColorCommand, CardStylePalettes.BackgroundColors)
-        });
+        // Colour pickers (presets plus RGB / hex) live in the popover only; one place each.
+        actions.Add(Picker("format.textColor", "Text colour", b.SetPrimaryTextColorCommand, TextColor, 20));
+
+        actions.Add(Picker("format.background", "Card background", b.SetPrimaryBackgroundColorCommand, BackgroundColor, 21));
+        actions.Add(Picker("format.border", "Border colour", b.SetPrimaryBorderColorCommand, BorderColor, 22));
+        actions.Add(Picker("format.accent", "Accent bar colour", b.SetAccentColorCommand, AccentColor, 23));
 
         actions.Add("card.front", "Bring to Front", b.BringPrimaryToFrontCommand, ActionGroups.Arrange, 0, Everywhere, iconKey: "IconFront");
         actions.Add("card.back", "Send to Back", b.SendPrimaryToBackCommand, ActionGroups.Arrange, 10, Everywhere, iconKey: "IconBack");
@@ -1297,9 +1335,21 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
 
         actions.Add(new ActionDescriptor("card.delete", "Delete Card", b.DeleteSelectedCommand)
         {
-            Group = ActionGroups.Danger, Order = 0, Placement = Everywhere, IsDestructive = true, Shortcut = "Del", IconKey = "IconTrash"
+            Group = ActionGroups.Danger, Order = 0, Placement = Everywhere, IsDestructive = true, Shortcut = "Del", IconKey = "IconTrash",
+            ToolTip = "Delete the selected cards (Ctrl+Z brings them back)"
         });
     }
+
+    private static ActionDescriptor Picker(string id, string label, ICommand command, string? current, int order) =>
+        new(id, label, command)
+        {
+            Presentation = ActionPresentation.ColorPicker,
+            Value = current,
+            ToolTip = label,
+            Group = ActionGroups.Format,
+            Order = order,
+            Placement = ActionPlacement.Popover
+        };
 
     /// <summary>
     /// A command for body buttons that runs a board command on this element: selects the element (if needed),

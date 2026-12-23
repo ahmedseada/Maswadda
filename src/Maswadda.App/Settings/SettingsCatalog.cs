@@ -90,31 +90,15 @@ public static class SettingsCatalog
         new("plaintext", "Plain text")
     ];
 
-    /// <summary>Every real keyboard and mouse shortcut, as shown on the Shortcuts page.</summary>
-    // WAVE2-MERGE: when the shared action registry lands (F defines it, B1 consumes it), build this list from the
-    // registry's shortcut fields instead of keeping it by hand.
+    /// <summary>
+    /// Every keyboard and mouse shortcut, as shown on the Shortcuts page: built from the ONE shortcut catalog the window
+    /// dispatches keys from and the command palette shows (<see cref="Actions.ShortcutCatalog"/>).
+    /// </summary>
     public static IReadOnlyList<(string Action, string Keys, string Section)> Shortcuts { get; } =
-    [
-        ("Quick Open (pads, cards, commands)", "Ctrl+P", "Navigation"),
-        ("Command palette", "Ctrl+Shift+P  or  Ctrl+K", "Navigation"),
-        ("Search text in all pads", "Ctrl+F", "Navigation"),
-        ("Open Settings", "Ctrl+,", "Navigation"),
-        ("Show or hide the sidebar", "Ctrl+B", "Navigation"),
-        ("Close the open panel, or clear the selection", "Esc", "Navigation"),
-        ("New note at the centre of the view", "Ctrl+N", "Cards"),
-        ("New quick text where you click", "Double-click empty canvas", "Cards"),
-        ("Paste as cards", "Ctrl+V", "Cards"),
-        ("Select every card", "Ctrl+A", "Cards"),
-        ("Add or remove a card from the selection", "Ctrl+click  or  Shift+click", "Cards"),
-        ("Rename the selected card", "F2", "Cards"),
-        ("Delete the selected cards or link", "Delete", "Cards"),
-        ("AI code completion at the cursor", "Ctrl+Space", "Cards"),
-        ("Pan the view", "Right-drag  or  middle-drag", "View"),
-        ("Zoom at the cursor", "Mouse wheel", "View"),
-        ("Fit all cards in view", "Ctrl+0", "View"),
-        ("Export the pad as a PNG image", "Ctrl+E", "View")
-    ];
+        Actions.ShortcutCatalog.All.Select(s => (s.Label, s.Keys, s.Section)).ToList();
 
+    // The GIPHY key, rating and language are set only here (Settings › Integrations); the GIF picker shows them read-only
+    // with an "Integrations settings…" link and a "Set up GIPHY in Settings" call to action (OpenAt(SetGiphyKeyAction)).
     public static IReadOnlyList<SettingDescriptor> All { get; } = Build();
 
     public static SettingDescriptor? Find(string key) =>
@@ -144,6 +128,12 @@ public static class SettingsCatalog
             "Show a confirmation before the selected cards are deleted.",
             s => s.ConfirmBeforeDelete, (s, v) => s with { ConfirmBeforeDelete = v })
         { Section = "Cards", Keywords = ["delete", "confirm", "remove"] });
+        list.Add(new ToggleSettingDescriptor(
+            nameof(AppSettings.CleanTextOnPaste), SettingCategory.General,
+            "Clean text on every paste",
+            "Removes invisible characters, byte-order marks and odd spaces from pasted text. Off: only Ctrl+Shift+V (Paste as clean text) cleans. Ctrl+Z restores the text exactly as pasted.",
+            s => s.CleanTextOnPaste, (s, v) => s with { CleanTextOnPaste = v })
+        { Section = "Cards", Keywords = ["paste", "clean", "invisible", "zero width", "unicode"] });
         list.Add(new ToggleSettingDescriptor(
             nameof(AppSettings.OpenPreviewOnDoubleClick), SettingCategory.General,
             "Double-click a card to preview it",
@@ -353,12 +343,7 @@ public static class SettingsCatalog
             Services.ModelArenaActions.SettingsCompare.Tooltip,
             Services.ModelArenaActions.SettingsCompare.Label)
         { Section = "Models", EnabledWhen = AiOn, Keywords = ["arena", "compare", "benchmark", "leaderboard", "model", "vote", "wer", "cer"] });
-        list.Add(new ActionSettingDescriptor(
-            UnloadIdleModelsAction, SettingCategory.AiModels,
-            "Loaded models",
-            "Free the memory used by big models that are not in use right now.",
-            "Unload idle models")
-        { Section = "Models", EnabledWhen = AiOn, Keywords = ["unload", "memory", "cache", "ram", "vram"] });
+        // "Unload all" (loaded models) and the detected devices live in E1's AI models panel above: no duplicate rows here.
 
         list.Add(new NumberSettingDescriptor(
             nameof(AppSettings.AiMaxCpuThreads), SettingCategory.AiModels,
@@ -367,12 +352,6 @@ public static class SettingsCatalog
             new NumberRange(0, 256, WholeNumber: true, Unit: "threads"),
             s => s.AiMaxCpuThreads, (s, v) => s with { AiMaxCpuThreads = (int)v })
         { Section = "Compute devices", EnabledWhen = AiOn, Keywords = ["threads", "cpu", "cores", "device", "compute", "performance"] });
-        list.Add(new ActionSettingDescriptor(
-            ProbeHardwareAction, SettingCategory.AiModels,
-            "Detected hardware",
-            "Look again for CPUs and GPUs that AI features can use.",
-            "Detect again")
-        { Section = "Compute devices", Keywords = ["gpu", "cpu", "cuda", "vulkan", "hardware", "probe"] });
 
         list.Add(new NumberSettingDescriptor(
             nameof(AppSettings.LiveDictationStepSeconds), SettingCategory.AiModels,

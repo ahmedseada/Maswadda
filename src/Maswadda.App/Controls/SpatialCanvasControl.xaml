@@ -4,6 +4,7 @@
              xmlns:controls="clr-namespace:Maswadda.App.Controls"
              xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
              xmlns:elements="clr-namespace:Maswadda.App.Elements"
+             xmlns:actions="clr-namespace:Maswadda.App.Actions"
              x:Name="RootControl"
              AllowDrop="True"
              Focusable="True"
@@ -21,6 +22,92 @@
              DragOver="OnCanvasDragOver"
              Drop="OnCanvasDrop">
 
+
+    <UserControl.Resources>
+        <elements:ResourceKeyToGeometryConverter x:Key="PopoverIconGeometry"/>
+
+        <Style x:Key="PopoverButtonStyle" TargetType="Button" BasedOn="{StaticResource ToolbarButtonStyle}">
+            <Setter Property="Padding" Value="7,3"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="MinHeight" Value="26"/>
+            <Setter Property="Margin" Value="1,0"/>
+            <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Action.IsChecked}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Action.Group}" Value="AI">
+                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <DataTemplate x:Key="PopoverSeparatorTemplate">
+            <Rectangle Width="1" Height="18" Fill="{DynamicResource BorderSubtleBrush}" Margin="4,0"/>
+        </DataTemplate>
+
+        <DataTemplate x:Key="PopoverButtonTemplate">
+            <Button Content="{Binding Action.DisplayLabel}"
+                    Command="{Binding Action.Command}"
+                    CommandParameter="{Binding Action.CommandParameter}"
+                    ToolTip="{Binding Action.ToolTip}"
+                    AutomationProperties.Name="{Binding Action.Label}"
+                    Style="{StaticResource PopoverButtonStyle}"/>
+        </DataTemplate>
+
+        <DataTemplate x:Key="PopoverIconTemplate">
+            <Button Command="{Binding Action.Command}"
+                    CommandParameter="{Binding Action.CommandParameter}"
+                    ToolTip="{Binding Action.ToolTip}"
+                    AutomationProperties.Name="{Binding Action.Label}"
+                    Style="{StaticResource PopoverButtonStyle}"
+                    Padding="6,3">
+                <Path Data="{Binding Action.IconKey, Converter={StaticResource PopoverIconGeometry}}"
+                      Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.5"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+            </Button>
+        </DataTemplate>
+
+        <DataTemplate x:Key="PopoverDropDownTemplate">
+            <Button actions:ActionDropDown.Action="{Binding Action}"
+                    ToolTip="{Binding Action.ToolTip}"
+                    AutomationProperties.Name="{Binding Action.Label}"
+                    Style="{StaticResource PopoverButtonStyle}">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path x:Name="DropIcon"
+                          Data="{Binding Action.IconKey, Converter={StaticResource PopoverIconGeometry}}"
+                          Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.5" Margin="0,0,3,0"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          Visibility="Collapsed"/>
+                    <TextBlock x:Name="DropLabel" Text="{Binding Action.DisplayLabel}" VerticalAlignment="Center"/>
+                    <TextBlock Text=" ▾" FontSize="10" VerticalAlignment="Center" Opacity="0.75"/>
+                </StackPanel>
+            </Button>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Action.Presentation}" Value="Icon">
+                    <Setter TargetName="DropIcon" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="DropLabel" Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <DataTemplate x:Key="PopoverColorTemplate">
+            <controls:ColorPickerButton Label="{Binding Action.Label}"
+                                        ToolTip="{Binding Action.ToolTip}"
+                                        AutomationProperties.Name="{Binding Action.Label}"
+                                        SelectedColorHex="{Binding Action.Value, Mode=OneWay}"
+                                        ApplyCommand="{Binding Action.Command}"
+                                        Margin="2,0"/>
+        </DataTemplate>
+
+        <actions:PopoverSlotTemplateSelector x:Key="PopoverSlotSelector"
+                                             SeparatorTemplate="{StaticResource PopoverSeparatorTemplate}"
+                                             ButtonTemplate="{StaticResource PopoverButtonTemplate}"
+                                             IconTemplate="{StaticResource PopoverIconTemplate}"
+                                             DropDownTemplate="{StaticResource PopoverDropDownTemplate}"
+                                             ColorTemplate="{StaticResource PopoverColorTemplate}"/>
+    </UserControl.Resources>
 
     <Grid>
         <!-- Canvas layer: the pad's optional background image with a theme-coloured veil, its pattern and, while
@@ -221,374 +308,33 @@
                     BorderThickness="1.5"
                     CornerRadius="3"/>
 
-            <!-- Floating Contextual Toolset Bar above PrimarySelectedItem (2 compact rows) -->
+            <!-- Floating card popover above the selection: the selected card's popover actions (CardActionLayout:
+                 primary action, fold, task, connect, B/I/size/font/alignment, colours, per-type options, ✦ Idrak, React,
+                 Frameless), drawn from action descriptors. Structural and rare actions are in the right-click menu. -->
             <Border x:Name="ContextualBar"
                     Visibility="Collapsed"
                     Background="{DynamicResource SurfaceElevatedBrush}"
                     BorderBrush="{DynamicResource BorderStrongBrush}"
                     BorderThickness="1"
                     CornerRadius="10"
-                    Padding="7,5"
+                    Padding="6,4"
+                    AutomationProperties.Name="Card toolbar"
                     SizeChanged="OnContextualBarSizeChanged">
-                <StackPanel>
-                    <!-- Row 1: Primary Actions & Idrak AI -->
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Content="Preview"
-                                Command="{Binding PreviewPrimaryCommand}"
-                                Visibility="{Binding PrimarySelectedItem.CanPreviewInApp, Converter={StaticResource BoolToVisibility}}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="7,3" FontSize="11.5"/>
-
-                        <Button Content="Edit"
-                                Command="{Binding EditPrimaryCommand}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="7,3" FontSize="11.5"/>
-
-                        <Button Content="Rename"
-                                Command="{Binding RenamePrimaryCommand}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="7,3" FontSize="11.5"
-                                ToolTip="Rename Card (F2)"/>
-
-                        <Button Content="Open App"
-                                Command="{Binding OpenPrimaryExternalCommand}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="7,3" FontSize="11.5"/>
-
-                        <Button Content="Explorer"
-                                Command="{Binding RevealPrimaryCommand}"
-                                Visibility="{Binding PrimarySelectedItem.HasFileOnDisk, Converter={StaticResource BoolToVisibility}}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="7,3" FontSize="11.5"/>
-
-                        <Button Content="Embed"
-                                Command="{Binding EmbedPrimaryCommand}"
-                                Visibility="{Binding PrimarySelectedItem.CanEmbedToVault, Converter={StaticResource BoolToVisibility}}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="7,3" FontSize="11.5"
-                                ToolTip="Copy linked file into Maswadda local vault"/>
-
-                        <Rectangle Width="1" Height="16" Fill="{DynamicResource BorderSubtleBrush}" Margin="4,0"/>
-
-                        <Button Content="Link"
-                                Command="{Binding StartConnectFromPrimaryCommand}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="7,3" FontSize="11.5"
-                                ToolTip="Connect to another card"/>
-
-                        <Button Content="Front"
-                                Command="{Binding BringPrimaryToFrontCommand}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="6,3" FontSize="11.5"/>
-
-                        <Button Content="Back"
-                                Command="{Binding SendPrimaryToBackCommand}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="6,3" FontSize="11.5"/>
-
-                        <Rectangle Width="1" Height="16" Fill="{DynamicResource BorderSubtleBrush}" Margin="4,0"/>
-
-                        <!-- Contextual Idrak AI actions -->
-                        <StackPanel Orientation="Horizontal"
-                                    Visibility="{Binding PrimarySelectedItem.IsAudioCard, Converter={StaticResource BoolToVisibility}}">
-                            <Button Content="Transcribe"
-                                    Command="{Binding TranscribePrimaryAudioCommand}"
-                                    Foreground="{DynamicResource AccentBrush}"
-                                    Style="{StaticResource ToolbarButtonStyle}"
-                                    Padding="7,3" FontSize="11.5"/>
-                            <Button Content="Clean Audio"
-                                    Command="{Binding CleanPrimaryAudioCommand}"
-                                    Foreground="{DynamicResource AccentBrush}"
-                                    Style="{StaticResource ToolbarButtonStyle}"
-                                    Padding="7,3" FontSize="11.5"
-                                    ToolTip="RNNoise / Spectral voice cleanup &amp; normalization"/>
-                            <Button Content="Export MP3"
-                                    Command="{Binding ExportPrimaryAudioAsMp3Command}"
-                                    Style="{StaticResource ToolbarButtonStyle}"
-                                    Padding="7,3" FontSize="11.5"
-                                    ToolTip="Export audio clip as MP3 (Idrak.Audio)"/>
-                            <Button Content="Split Silence"
-                                    Command="{Binding SplitPrimaryAudioBySilenceCommand}"
-                                    Foreground="{DynamicResource AccentBrush}"
-                                    Style="{StaticResource ToolbarButtonStyle}"
-                                    Padding="7,3" FontSize="11.5"
-                                    ToolTip="Split recording into sequential linked Audio cards at pauses (L2.15)"/>
-                        </StackPanel>
-
-                        <Button Content="OCR"
-                                Command="{Binding OcrPrimaryItemCommand}"
-                                Visibility="{Binding PrimarySelectedItem.IsOcrCapableCard, Converter={StaticResource BoolToVisibility}}"
-                                Foreground="{DynamicResource AccentBrush}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="7,3" FontSize="11.5"/>
-
-                        <StackPanel Orientation="Horizontal"
-                                    Visibility="{Binding PrimarySelectedItem.IsImageCard, Converter={StaticResource BoolToVisibility}}">
-                            <Button Content="Optimize"
-                                    Command="{Binding CompactPrimaryImageCommand}"
-                                    Style="{StaticResource ToolbarButtonStyle}"
-                                    Padding="7,3" FontSize="11.5"
-                                    ToolTip="Compact image to optimized JPEG in vault (Idrak.Imaging)"/>
-                            <Button Content="Vision ▾"
-                                    Click="OnRewriteMenuButtonClick"
-                                    Foreground="{DynamicResource AccentBrush}"
-                                    Style="{StaticResource ToolbarButtonStyle}"
-                                    Padding="7,3" FontSize="11.5"
-                                    ToolTip="Level 2 Spatial Vision Workflows (L2.05–L2.11)">
-                                <Button.ContextMenu>
-                                    <ContextMenu>
-                                        <MenuItem Header="Flatten Photo / Deskew" Command="{Binding RectifyPrimaryImageCommand}"/>
-                                        <MenuItem Header="Isolate Sketch / Ink PNG" Command="{Binding IsolatePrimaryInkCommand}"/>
-                                        <MenuItem Header="Split UI Regions" Command="{Binding SplitPrimaryImageRegionsCommand}"/>
-                                        <MenuItem Header="Subject Cutout Mask PNG" Command="{Binding CutoutPrimarySubjectCommand}"/>
-                                        <MenuItem Header="Classify Grid / Checkboxes" Command="{Binding ClassifyPrimaryImageGridCommand}"/>
-                                        <MenuItem Header="Apply Palette Harmony" Command="{Binding ApplyPrimaryImagePaletteCommand}"/>
-                                        <MenuItem Header="Normalize Scan Lighting" Command="{Binding NormalizePrimaryScanCommand}"/>
-                                    </ContextMenu>
-                                </Button.ContextMenu>
-                            </Button>
-                        </StackPanel>
-
-                        <StackPanel Orientation="Horizontal"
-                                    Visibility="{Binding PrimarySelectedItem.IsCodeCard, Converter={StaticResource BoolToVisibility}}">
-                            <!-- WAVE2-MERGE (C1): the check follows the card's language; B1's action-driven popover replaces this bar. -->
-                            <Button Content="{Binding PrimarySelectedItem.CheckSyntaxLabel, FallbackValue='Check Syntax'}"
-                                    Command="{Binding VerifyPrimaryCodeSyntaxCommand}"
-                                    Visibility="{Binding PrimarySelectedItem.CanCheckSyntax, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"
-                                    Foreground="{DynamicResource AccentBrush}"
-                                    Style="{StaticResource ToolbarButtonStyle}"
-                                    Padding="6,3" FontSize="11.5"
-                                    ToolTip="{Binding PrimarySelectedItem.CheckSyntaxToolTip}"/>
-                            <Button Content="FIM"
-                                    Command="{Binding FimCompletePrimaryCommand}"
-                                    Foreground="{DynamicResource AccentBrush}"
-                                    Style="{StaticResource ToolbarButtonStyle}"
-                                    Padding="6,3" FontSize="11.5"
-                                    ToolTip="Neighbor-aware Fill-in-the-Middle (Ctrl+Space)"/>
-                        </StackPanel>
-
-                        <StackPanel Orientation="Horizontal"
-                                    Visibility="{Binding PrimarySelectedItem.IsTextCard, Converter={StaticResource BoolToVisibility}}">
-                            <Button Content="AR↔EN"
-                                    Command="{Binding TranslatePrimaryCardCommand}"
-                                    CommandParameter="AutoFlip"
-                                    Foreground="{DynamicResource AccentBrush}"
-                                    Style="{StaticResource ToolbarButtonStyle}"
-                                    Padding="6,3" FontSize="11.5"
-                                    ToolTip="Translate Arabic ↔ English &amp; flip RTL/LTR (Idrak)"/>
-                            <Button Content="Title"
-                                    Command="{Binding AutoTitlePrimaryCardCommand}"
-                                    Foreground="{DynamicResource AccentBrush}"
-                                    Style="{StaticResource ToolbarButtonStyle}"
-                                    Padding="6,3" FontSize="11.5"
-                                    ToolTip="Condense card into crisp 4-6 word title (Idrak)"/>
-                            <Button Content="Rewrite ▾"
-                                    Click="OnRewriteMenuButtonClick"
-                                    Foreground="{DynamicResource AccentBrush}"
-                                    Style="{StaticResource ToolbarButtonStyle}"
-                                    Padding="6,3" FontSize="11.5"
-                                    ToolTip="Rewrite card format/register (Idrak)">
-                                <Button.ContextMenu>
-                                    <ContextMenu>
-                                        <MenuItem Header="Formal Arabic" Command="{Binding RewritePrimaryAsCommand}" CommandParameter="FormalArabic"/>
-                                        <MenuItem Header="Executive Bullets" Command="{Binding RewritePrimaryAsCommand}" CommandParameter="ExecutiveBullets"/>
-                                        <MenuItem Header="Markdown Table" Command="{Binding RewritePrimaryAsCommand}" CommandParameter="MarkdownTable"/>
-                                        <MenuItem Header="Action Checklist" Command="{Binding RewritePrimaryAsCommand}" CommandParameter="ActionChecklist"/>
-                                    </ContextMenu>
-                                </Button.ContextMenu>
-                            </Button>
-                            <Button Content="AI Bullets"
-                                    Command="{Binding SuggestBulletsForPrimaryCommand}"
-                                    Foreground="{DynamicResource AccentBrush}"
-                                    Style="{StaticResource ToolbarButtonStyle}"
-                                    Padding="6,3" FontSize="11.5"
-                                    ToolTip="Suggest bullet list from note title (Idrak)"/>
-                            <Button Content="Summarize"
-                                    Command="{Binding SummarizePrimaryTextCommand}"
-                                    Foreground="{DynamicResource AccentBrush}"
-                                    Style="{StaticResource ToolbarButtonStyle}"
-                                    Padding="6,3" FontSize="11.5"
-                                    ToolTip="Create linked summary card (Idrak)"/>
-                            <Button Content="Branch AI"
-                                    Command="{Binding BranchConversationFromPrimaryCommand}"
-                                    Foreground="{DynamicResource AccentBrush}"
-                                    Style="{StaticResource ToolbarButtonStyle}"
-                                    Padding="6,3" FontSize="11.5"
-                                    ToolTip="Branch DAG conversation + collapsible Reasoning Trace (L2.02/L2.03)"/>
-                            <Button Content="Speak"
-                                    Command="{Binding SynthesizeSpeechFromPrimaryCommand}"
-                                    Style="{StaticResource ToolbarButtonStyle}"
-                                    Padding="6,3" FontSize="11.5"
-                                    ToolTip="Synthesize playable VITS Audio card (L2.18)"/>
-                            <Button Content="FIM"
-                                    Command="{Binding FimCompletePrimaryCommand}"
-                                    Foreground="{DynamicResource AccentBrush}"
-                                    Style="{StaticResource ToolbarButtonStyle}"
-                                    Padding="6,3" FontSize="11.5"
-                                    ToolTip="Neighbor-aware Fill-in-the-Middle (Ctrl+Space)"/>
-                        </StackPanel>
-
-                        <Button Content="Auto-Tag"
-                                Command="{Binding AutoClassifySelectedCommand}"
-                                Foreground="{DynamicResource AccentBrush}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="6,3" FontSize="11.5"
-                                ToolTip="Auto-classify selected cards into Task/Decision/Risk/Idea &amp; apply colors"/>
-
-                        <Button Content="Delete"
-                                Command="{Binding DeleteSelectedCommand}"
-                                Foreground="{DynamicResource DangerBrush}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="7,3" FontSize="11.5"/>
-                    </StackPanel>
-
-                    <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="2,4"/>
-
-                    <!-- Row 2: Typography, Alignment, Code/Bullet Tools, Real Color Pickers -->
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Content="{Binding PrimarySelectedItem.FoldChevron, FallbackValue='▾'}"
-                                Command="{Binding TogglePrimaryFoldCommand}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="6,3" FontSize="11"
-                                ToolTip="Fold / Unfold Element"/>
-
-                        <Button Content="✓ Task"
-                                Command="{Binding TogglePrimaryTaskCommand}"
-                                Padding="6,3" FontSize="11"
-                                ToolTip="Mark Element as Task">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource ToolbarButtonStyle}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding PrimarySelectedItem.IsTask}" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
-                                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-
-                        <Button Content="Line #"
-                                Command="{Binding SetPrimaryCodeLineNumbersOverrideCommand}" CommandParameter="cycle"
-                                Visibility="{Binding PrimarySelectedItem.IsCodeCard, Converter={StaticResource BoolToVisibility}}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="6,3" FontSize="11"
-                                ToolTip="Cycle Line Numbers Override (Inherit / Show / Hide)"/>
-
-                        <Button Content="Marker"
-                                Command="{Binding SetPrimaryBulletMarkerCommand}" CommandParameter="Numbered"
-                                Visibility="{Binding PrimarySelectedItem.IsBulletListCard, Converter={StaticResource BoolToVisibility}}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="6,3" FontSize="11"
-                                ToolTip="Switch Bullet Marker (Right-click for all marker styles)"/>
-
-                        <Rectangle Width="1" Height="16" Fill="{DynamicResource BorderSubtleBrush}" Margin="4,0"/>
-
-                        <Button Content="RTL/LTR"
-                                Command="{Binding TogglePrimaryDirectionCommand}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="6,3" FontSize="11"
-                                ToolTip="Toggle Arabic / English direction"/>
-
-                        <!-- Alignment buttons -->
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0">
-                            <Button Command="{Binding SetPrimaryAlignmentCommand}" CommandParameter="Left"
-                                    Style="{StaticResource CustomToolButtonStyle}" Padding="4,3" ToolTip="Align Left">
-                                <Path Data="{StaticResource IconAlignLeft}" Width="11" Height="11" Stretch="Uniform"
-                                      Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"/>
-                            </Button>
-                            <Button Command="{Binding SetPrimaryAlignmentCommand}" CommandParameter="Center"
-                                    Style="{StaticResource CustomToolButtonStyle}" Padding="4,3" ToolTip="Align Center">
-                                <Path Data="{StaticResource IconAlignCenter}" Width="11" Height="11" Stretch="Uniform"
-                                      Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"/>
-                            </Button>
-                            <Button Command="{Binding SetPrimaryAlignmentCommand}" CommandParameter="Right"
-                                    Style="{StaticResource CustomToolButtonStyle}" Padding="4,3" ToolTip="Align Right">
-                                <Path Data="{StaticResource IconAlignRight}" Width="11" Height="11" Stretch="Uniform"
-                                      Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"/>
-                            </Button>
-                            <Button Command="{Binding SetPrimaryAlignmentCommand}" CommandParameter="Justify"
-                                    Style="{StaticResource CustomToolButtonStyle}" Padding="4,3" ToolTip="Justify">
-                                <Path Data="{StaticResource IconAlignJustify}" Width="11" Height="11" Stretch="Uniform"
-                                      Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"/>
-                            </Button>
-                        </StackPanel>
-
-                        <Rectangle Width="1" Height="16" Fill="{DynamicResource BorderSubtleBrush}" Margin="4,0"/>
-
-                        <!-- Font family cycle + Bold / Italic + Size step -->
-                        <Button Content="{Binding PrimarySelectedItem.FontFamilyLabel}"
-                                Command="{Binding SetPrimaryFontFamilyCommand}" CommandParameter="Cycle"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="6,3" FontSize="11"
-                                ToolTip="Cycle Font Family (right-click card for full list)"/>
-
-                        <Button Content="B" FontWeight="Bold" FontSize="11" Padding="6,3"
-                                Command="{Binding TogglePrimaryBoldCommand}"
-                                ToolTip="Toggle Bold">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource ToolbarButtonStyle}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding PrimarySelectedItem.IsBold}" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
-                                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-
-                        <Button Content="I" FontStyle="Italic" FontSize="11" Padding="6,3"
-                                Command="{Binding TogglePrimaryItalicCommand}"
-                                ToolTip="Toggle Italic">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource ToolbarButtonStyle}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding PrimarySelectedItem.IsItalic}" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
-                                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-
-                        <Button Content="A-" FontSize="10.5" Padding="5,3"
-                                Command="{Binding SetPrimaryFontSizeCommand}" CommandParameter="Dec"
-                                Style="{StaticResource ToolbarButtonStyle}" ToolTip="Decrease Font Size"/>
-                        <TextBlock Text="{Binding PrimarySelectedItem.FontSizeLabel}"
-                                   Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5"
-                                   VerticalAlignment="Center" Margin="2,0"/>
-                        <Button Content="A+" FontSize="10.5" Padding="5,3"
-                                Command="{Binding SetPrimaryFontSizeCommand}" CommandParameter="Inc"
-                                Style="{StaticResource ToolbarButtonStyle}" ToolTip="Increase Font Size"/>
-
-                        <Rectangle Width="1" Height="16" Fill="{DynamicResource BorderSubtleBrush}" Margin="4,0"/>
-
-                        <!-- Interactive Color Picker Popups for Text, Background, Border, and Accent Bar -->
-                        <TextBlock Text="Text" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,2,0"/>
-                        <controls:ColorPickerButton Label="Pick Text Color"
-                                                    SelectedColorHex="{Binding PrimarySelectedItem.TextColor}"
-                                                    ApplyCommand="{Binding SetPrimaryTextColorCommand}"/>
-
-                        <TextBlock Text="Bg" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="4,0,2,0"/>
-                        <controls:ColorPickerButton Label="Pick Card Background"
-                                                    SelectedColorHex="{Binding PrimarySelectedItem.BackgroundColor}"
-                                                    ApplyCommand="{Binding SetPrimaryBackgroundColorCommand}"/>
-
-                        <TextBlock Text="Border" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="4,0,2,0"/>
-                        <controls:ColorPickerButton Label="Pick Border Color"
-                                                    SelectedColorHex="{Binding PrimarySelectedItem.BorderColor}"
-                                                    ApplyCommand="{Binding SetPrimaryBorderColorCommand}"/>
-
-                        <TextBlock Text="Bar" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="4,0,2,0"/>
-                        <controls:ColorPickerButton Label="Pick Top Accent Bar"
-                                                    SelectedColorHex="{Binding PrimarySelectedItem.AccentColor}"
-                                                    ApplyCommand="{Binding SetAccentColorCommand}"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <ItemsControl x:Name="PopoverActionsHost"
+                                  ItemsSource="{Binding PopoverActions}"
+                                  ItemTemplateSelector="{StaticResource PopoverSlotSelector}"
+                                  Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
 
                         <!-- L1.06: Selection Token-Budget & Context Fit Pill -->
                         <Border Visibility="{Binding HasSelectionTokens, Converter={StaticResource BoolToVisibility}}"
-                                Margin="6,0,0,0"
+                                Margin="6,0,2,0"
                                 Padding="6,2"
                                 CornerRadius="6"
                                 BorderThickness="1"
@@ -626,7 +372,6 @@
                                 </TextBlock.Style>
                             </TextBlock>
                         </Border>
-                    </StackPanel>
                 </StackPanel>
             </Border>
         </Canvas>

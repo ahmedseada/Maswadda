@@ -164,15 +164,14 @@
 
             <!-- AI suggestion row + content filters -->
             <DockPanel Grid.Row="2" Margin="0,0,0,6" LastChildFill="True">
+                <!-- Rating and language are read-only here: they live in Settings › Integrations (one place). -->
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                    <TextBlock Text="Rating" Style="{StaticResource HintTextStyle}" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                    <ComboBox ItemsSource="{Binding Ratings}" SelectedItem="{Binding Rating}" Width="72"
-                              ToolTip="GIPHY content rating filter: G, PG (default), PG-13 or R"
-                              AutomationProperties.Name="Content rating"/>
-                    <TextBlock Text="Language" Style="{StaticResource HintTextStyle}" VerticalAlignment="Center" Margin="8,0,4,0"/>
-                    <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding Language}" Width="58"
-                              ToolTip="Search language for regional results (en / ar)"
-                              AutomationProperties.Name="Search language"/>
+                    <TextBlock Text="{Binding ContentOptionsHint}" Style="{StaticResource HintTextStyle}" VerticalAlignment="Center" Margin="0,0,6,0"
+                               ToolTip="GIPHY content rating and search language in use; change them in Settings › Integrations"/>
+                    <Button Command="{Binding OpenIntegrationsSettingsCommand}"
+                            Style="{StaticResource CustomToolButtonStyle}" Padding="8,3"
+                            Content="Integrations settings…"
+                            ToolTip="Open Settings › Integrations: GIPHY key, content rating and search language"/>
                 </StackPanel>
                 <Button DockPanel.Dock="Right"
                         Command="{Binding SuggestCommand}"
@@ -234,7 +233,7 @@
 
             <!-- Content: key panel, or results -->
             <Grid Grid.Row="4">
-                <!-- Missing / rejected key: how to get a free key and where to paste it -->
+                <!-- Missing / rejected key: the key is set in ONE place, Settings › Integrations -->
                 <Border Visibility="{Binding ShowKeyPanel, Converter={StaticResource BoolToVisibility}}"
                         Background="{DynamicResource SurfaceBrush}"
                         BorderBrush="{DynamicResource BorderSubtleBrush}"
@@ -243,49 +242,25 @@
                         Padding="18"
                         VerticalAlignment="Top">
                     <StackPanel>
-                        <TextBlock Text="Add your GIPHY API key" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock Text="Set up GIPHY" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                         <TextBlock Text="{Binding KeyPanelMessage}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,10"/>
                         <TextBlock Style="{StaticResource HintTextStyle}" Margin="0,0,0,10"
-                                   Text="1. Open developers.giphy.com and sign in (free).   2. Create an App → choose API → name it “Maswadda”.   3. Copy the API key and paste it here."/>
-                        <DockPanel LastChildFill="True">
-                            <Button DockPanel.Dock="Right"
-                                    Command="{Binding SaveKeyCommand}"
+                                   Text="1. Open developers.giphy.com and sign in (free).   2. Create an App → choose API → name it “Maswadda”.   3. Copy the API key and paste it in Settings › Integrations (Set key…)."/>
+                        <StackPanel Orientation="Horizontal">
+                            <Button Command="{Binding OpenIntegrationsSettingsCommand}"
                                     Style="{StaticResource PrimaryAccentButtonStyle}"
-                                    Padding="12,5" Margin="6,0,0,0"
-                                    Content="Save key"
-                                    ToolTip="Encrypt the key for your Windows account (DPAPI) and start searching"/>
-                            <Grid>
-                                <PasswordBox x:Name="ApiKeyBox"
-                                             PasswordChanged="OnApiKeyChanged"
-                                             KeyDown="OnApiKeyKeyDown"
-                                             Padding="8,6"
-                                             VerticalContentAlignment="Center"
-                                             Background="{DynamicResource SurfaceSubtleBrush}"
-                                             Foreground="{DynamicResource TextPrimaryBrush}"
-                                             BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                             AutomationProperties.Name="GIPHY API key"
-                                             ToolTip="Paste the GIPHY API key (Ctrl+V)"/>
-                            </Grid>
-                        </DockPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                            <Button Command="{Binding OpenDevelopersCommand}" Style="{StaticResource CustomToolButtonStyle}" Padding="10,4"
+                                    Padding="12,5"
+                                    Content="Set up GIPHY in Settings"
+                                    AutomationProperties.Name="Set up GIPHY in Settings"
+                                    ToolTip="Open Settings › Integrations to paste your GIPHY key (stored encrypted for your Windows account)"/>
+                            <Button Command="{Binding OpenDevelopersCommand}" Style="{StaticResource CustomToolButtonStyle}" Padding="10,4" Margin="6,0,0,0"
                                     ToolTip="Opens developers.giphy.com/dashboard in your browser">
                                 <StackPanel Orientation="Horizontal">
                                     <Path Data="{StaticResource IconExternal}" Width="11" Height="11" Stretch="Uniform" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
                                     <TextBlock Text="Get a free key at developers.giphy.com"/>
                                 </StackPanel>
                             </Button>
-                            <Button Command="{Binding CancelKeyEditCommand}" Style="{StaticResource CustomToolButtonStyle}" Padding="10,4" Margin="6,0,0,0"
-                                    Content="Cancel"
-                                    ToolTip="Keep the current key"
-                                    Visibility="{Binding IsKeyMissing, Converter={StaticResource InverseBoolToVisibility}}"/>
-                            <Button Command="{Binding RemoveKeyCommand}" Style="{StaticResource CustomToolButtonStyle}" Padding="10,4" Margin="6,0,0,0"
-                                    Content="Remove key"
-                                    ToolTip="Delete the stored GIPHY key from this PC"
-                                    Visibility="{Binding IsKeyMissing, Converter={StaticResource InverseBoolToVisibility}}"/>
                         </StackPanel>
-                        <TextBlock Style="{StaticResource HintTextStyle}" Margin="0,10,0,0"
-                                   Text="You can change or remove the key later with Change key in the picker footer."/>
                     </StackPanel>
                 </Border>
 
@@ -379,13 +354,6 @@
                         <Run Text="GIPHY" FontWeight="Black"/>
                     </TextBlock>
                 </Border>
-                <Button DockPanel.Dock="Right"
-                        Command="{Binding ChangeKeyCommand}"
-                        Style="{StaticResource CustomToolButtonStyle}"
-                        Padding="8,3" Margin="0,0,8,0"
-                        Content="Change key"
-                        ToolTip="Replace the stored GIPHY API key"
-                        Visibility="{Binding ShowResults, Converter={StaticResource BoolToVisibility}}"/>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="{Binding PrivacyNote}" Style="{StaticResource HintTextStyle}"/>
                     <TextBlock Style="{StaticResource HintTextStyle}"

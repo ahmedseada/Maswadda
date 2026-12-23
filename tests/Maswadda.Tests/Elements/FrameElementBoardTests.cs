@@ -203,7 +203,7 @@ public sealed class FrameElementBoardTests : IDisposable
         CanvasItemViewModel timer = board.Items.Single(i => i.Id == timerItem.Id);
         Assert.Equal("timer.startPause", timer.GetPrimaryAction(context)?.Id);
         Assert.Contains(timer.GetActions(context, ActionPlacement.Popover), a => a.Id == "timer.startPause");
-        Assert.Contains(timer.GetActions(context, ActionPlacement.ContextMenu), a => a.Id == "card.fold");
+        Assert.Contains(timer.GetActions(context, ActionPlacement.Popover), a => a.Id == "card.fold"); // B1's split: fold is in-place
     }
 
     private (BoardViewModel Board, BoardWorkspaceService Workspace, ICanvasItemRepository Items) CreateBoard(ServiceProvider sp)

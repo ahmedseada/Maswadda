@@ -67,8 +67,6 @@ public sealed partial class MainViewModel
         "PADS",
         description: "Pads that are not in a folder. Drop a pad here to take it out of its folder.");
 
-    public bool HasOpenTasksAnywhere => TotalOpenTasks > 0;
-
     public IReadOnlyList<BoardListItemViewModel> PinnedBoards => PinnedSection.Rows.Select(r => r.Pad).ToList();
     public IReadOnlyList<BoardListItemViewModel> UngroupedBoards => UngroupedSection.Rows.Select(r => r.Pad).ToList();
     public bool HasFolders => Folders.Count > 0;
@@ -129,15 +127,6 @@ public sealed partial class MainViewModel
     public string ForwardToolTip => HistoryToolTip("Forward to", ActiveOpenPad?.ForwardStack, "Alt+→ or mouse Forward button");
     public IReadOnlyList<Guid> BackHistory => (ActiveOpenPad?.BackStack ?? []).AsReadOnly();
     public IReadOnlyList<Guid> ForwardHistory => (ActiveOpenPad?.ForwardStack ?? []).AsReadOnly();
-
-    public int TotalOpenTasks => Boards.Sum(b => b.OpenTaskCount);
-    public int TotalDoneTasks => Boards.Sum(b => b.DoneTaskCount);
-    public string TasksSummaryText => TotalOpenTasks + TotalDoneTasks == 0 ? "No tasks yet" : $"{TotalOpenTasks} open · {TotalDoneTasks} done";
-    public string TasksSummaryToolTip =>
-        (TotalOpenTasks + TotalDoneTasks == 0
-            ? "No card is marked as a task yet (select a card > ✓ Task)."
-            : $"{TotalOpenTasks} open and {TotalDoneTasks} done task(s) across all pads.")
-        + (TasksDashboardRequested is null ? "\nClick to jump to the next pad with open tasks." : "\nClick to open the tasks dashboard.");
 
     public ICommand CreateBoardCommand { get; private set; } = null!;
     public ICommand CreatePadInFolderCommand { get; private set; } = null!;
@@ -1032,13 +1021,33 @@ public sealed partial class MainViewModel
 
     private void ApplyActivity(IReadOnlyList<PadActivity> activity)
     {
+        TaskCountService? shared = Board.TaskCounts;
         foreach (PadActivity entry in activity)
         {
             if (FindPad(entry.BoardId) is { } pad)
             {
                 pad.LastEditedAt = entry.LastEditedAt;
-                pad.OpenTaskCount = entry.OpenTasks;
-                pad.DoneTaskCount = entry.DoneTasks;
+                if (shared is null)
+                {
+                    pad.OpenTaskCount = entry.OpenTasks;
+                    pad.DoneTaskCount = entry.DoneTasks;
+                }
+            }
+        }
+
+        ApplySharedTaskCounts();
+    }
+
+    /// <summary>Pad badges come from the ONE shared task count (the same numbers as the toolbar pill and dashboard).</summary>
+    private void ApplySharedTaskCounts()
+    {
+        if (Board.TaskCounts is { } shared)
+        {
+            foreach (BoardListItemViewModel pad in Boards)
+            {
+                PadTaskCount count = shared.For(pad.Id);
+                pad.OpenTaskCount = count.Open;
+                pad.DoneTaskCount = count.Done;
             }
         }
 
@@ -1054,11 +1063,6 @@ public sealed partial class MainViewModel
             pad.DoneTaskCount = Board.FinishedTasksCount;
         }
 
-        OnPropertyChanged(nameof(TotalOpenTasks));
-        OnPropertyChanged(nameof(HasOpenTasksAnywhere));
-        OnPropertyChanged(nameof(TotalDoneTasks));
-        OnPropertyChanged(nameof(TasksSummaryText));
-        OnPropertyChanged(nameof(TasksSummaryToolTip));
     }
 
     private void OnBoardTaskStatsChanged(object? sender, PropertyChangedEventArgs e)

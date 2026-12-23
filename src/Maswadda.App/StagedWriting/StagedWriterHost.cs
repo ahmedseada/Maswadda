@@ -185,7 +185,8 @@ public sealed class StagedWriterHost : IDisposable
 }
 
 /// <summary>
-/// "Write Code for This Task…" on text, code, list and FolderShortcut cards (popover, context menu, command palette): the
+/// "Write Code for This Task…" on text, code, list and FolderShortcut cards (context menu and command palette: a rare,
+/// structural action under B1's popover / context-menu split): the
 /// card becomes the task, or the folder becomes the target. Registered by <see cref="StagedWriterHost"/>.
 /// </summary>
 public sealed class StagedWriterCardActions(Action<CanvasItemViewModel> open) : ICardActionProvider
@@ -208,7 +209,7 @@ public sealed class StagedWriterCardActions(Action<CanvasItemViewModel> open) : 
             new RelayCommand(() => open(element)),
             ActionGroups.Element,
             92,
-            ActionPlacement.Popover | ActionPlacement.ContextMenu | ActionPlacement.CommandPalette,
+            ActionPlacement.ContextMenu | ActionPlacement.CommandPalette,
             toolTip: "Plan and write a code change in an isolated staging copy, review it with Claude Code, then apply or discard. Uses this card as the task, or this folder as the target.");
     }
 }

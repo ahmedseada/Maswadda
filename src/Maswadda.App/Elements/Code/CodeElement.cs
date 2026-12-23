@@ -364,8 +364,11 @@ public sealed class CodeElementViewModel : CanvasItemViewModel
 
         actions.Add(new ActionDescriptor("code.lineNumbers", "Code Line Numbers")
         {
+            ShortLabel = "Line #",
+            ToolTip = "Line numbers for this card (the default is in Settings › Elements)",
             Group = ActionGroups.Element,
             Order = 0,
+            Placement = ActionPlacement.Popover | ActionPlacement.CommandPalette,
             Children =
             [
                 Child("code.lineNumbers.inherit", "Default (Settings)", b.SetPrimaryCodeLineNumbersOverrideCommand, "Inherit", ShowCodeLineNumbersOverride is null),
@@ -373,9 +376,6 @@ public sealed class CodeElementViewModel : CanvasItemViewModel
                 Child("code.lineNumbers.hide", "Always Hide", b.SetPrimaryCodeLineNumbersOverrideCommand, "Hide", ShowCodeLineNumbersOverride == false)
             ]
         });
-        actions.Add("code.lineNumbers.cycle", "Line #", b.SetPrimaryCodeLineNumbersOverrideCommand, ActionGroups.Element, 1, ActionPlacement.Popover,
-            parameter: "cycle", toolTip: "Cycle line numbers for this card: Default (Settings) / Show / Hide");
-
         if (CanCheckSyntax)
         {
             actions.Add("code.verifySyntax", $"Check {CheckLanguageName} Syntax", b.VerifyPrimaryCodeSyntaxCommand, ActionGroups.Element, 10, Everywhere,

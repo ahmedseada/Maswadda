@@ -176,7 +176,8 @@ public sealed class PortalAndShortcutTests : IDisposable
         Assert.True(folder.HasFileOnDisk);
         Assert.Equal("Open Folder", menu.Single(a => a.Id == "card.openExternal").Label);
         Assert.Equal("Show in Parent Folder", menu.Single(a => a.Id == "card.reveal").Label);
-        Assert.Equal("Change Folder…", menu.Single(a => a.Id == "card.edit").Label);
+        // B1's split: Edit is an in-place (popover) action; Open is in both.
+        Assert.Equal("Change Folder…", folder.GetActions(fixture.Board.CreateActionContext(), ActionPlacement.Popover).Single(a => a.Id == "card.edit").Label);
         Assert.Equal("card.openExternal", folder.GetPrimaryAction(fixture.Board.CreateActionContext())?.Id);
 
         // Edit on the board runs "Change Folder…": the card points at the new folder, keeps following its name, and is saved.
