@@ -1,3 +1,4 @@
+using Maswadda.Ai.Idrak.Extras;
 using Maswadda.Application.Ports;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -55,6 +56,9 @@ public static class DependencyInjection
         services.Replace(ServiceDescriptor.Singleton<IBoardRasterExportPort, IdrakBoardRasterizerService>());
         services.Replace(ServiceDescriptor.Singleton<ISpatialAudioWorkflowPort, IdrakSpatialAudioService>());
         services.Replace(ServiceDescriptor.Singleton<IBatchEnrichmentQueuePort, IdrakBatchEnrichmentQueueService>());
+
+        // Model-free extras built on Idrak (idrak-capabilities.md Part 2; see Extras/IdrakExtrasDependencyInjection.cs)
+        services.AddMaswaddaIdrakExtras();
 
         return services;
     }
