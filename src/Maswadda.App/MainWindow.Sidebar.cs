@@ -17,7 +17,32 @@ public partial class MainWindow
 {
     private FrameworkElement? _pressedPadRow;
 
-    private void InitializePadSidebar() => PreviewMouseDown += OnWindowPreviewMouseDownForHistory;
+    private void InitializePadSidebar()
+    {
+        PreviewMouseDown += OnWindowPreviewMouseDownForHistory;
+        DragReorder.DragStarted += OnSidebarDragStarted;
+        DragReorder.DragEnded += OnSidebarDragEnded;
+        Closed += (_, _) =>
+        {
+            DragReorder.DragStarted -= OnSidebarDragStarted;
+            DragReorder.DragEnded -= OnSidebarDragEnded;
+        };
+    }
+
+    /// <summary>While a pad is dragged, the (possibly empty) Pinned pads section shows so it can be dropped on.</summary>
+    private void OnSidebarDragStarted(object? sender, EventArgs e) =>
+        _viewModel.IsSidebarDragActive = sender is FrameworkElement { DataContext: PadRowViewModel };
+
+    private void OnSidebarDragEnded(object? sender, EventArgs e) => _viewModel.IsSidebarDragActive = false;
+
+    /// <summary>Choosing a pad in a rail folder flyout opens it (via the command) and closes the flyout.</summary>
+    private void OnRailFlyoutItemClick(object sender, RoutedEventArgs e)
+    {
+        if (VisualTreeQueries.FindAncestor<Popup>(sender as DependencyObject) is { } flyout)
+        {
+            flyout.IsOpen = false;
+        }
+    }
 
     private void OnWindowPreviewMouseDownForHistory(object sender, MouseButtonEventArgs e)
     {
@@ -146,6 +171,7 @@ public partial class MainWindow
         {
             PadRowViewModel row => _viewModel.GetPadMenu(row),
             BoardFolderViewModel folder => _viewModel.GetFolderMenu(folder),
+            SidebarGroupViewModel group => _viewModel.GetGroupMenu(group),
             _ => null
         };
 

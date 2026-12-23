@@ -90,6 +90,10 @@ public sealed class BoardWorkspaceService
     public Task<Board?> GetBoardAsync(Guid boardId, CancellationToken ct = default) =>
         _boards.GetByIdAsync(boardId, ct);
 
+    /// <summary>Each pad's last edit time and open / done task counts, for sidebar badges, sorting and the tasks summary.</summary>
+    public Task<IReadOnlyList<PadActivity>> GetPadActivityAsync(CancellationToken ct = default) =>
+        _boards.GetPadActivityAsync(ct);
+
     // ---- Pad edits: every one is column-scoped, so it can never write back a stale copy of other fields. ----
 
     public async Task RenameBoardAsync(Guid boardId, string newTitle, CancellationToken ct = default)

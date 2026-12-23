@@ -22,10 +22,15 @@ public sealed class BoardListItemViewModel : ObservableObject
     private bool _isPinned;
     private int _sortOrder;
     private bool _isActive;
+    private int _openTaskCount;
+    private int _doneTaskCount;
+    private DateTimeOffset _lastEditedAt;
 
     public BoardListItemViewModel(Board model)
     {
         Model = model ?? throw new ArgumentNullException(nameof(model));
+        AccentColor = SidebarPalette.ColorFor(model.Id);
+        _lastEditedAt = model.UpdatedAt;
         _title = model.Title;
         _folderId = model.FolderId;
         _isPinned = model.IsPinned;
@@ -52,11 +57,21 @@ public sealed class BoardListItemViewModel : ObservableObject
         private set => SetProperty(ref _sortOrder, value);
     }
 
-    public string ShortBadge => string.IsNullOrWhiteSpace(Title)
-        ? "B"
-        : Title.Trim().Length <= 2
-            ? Title.Trim().ToUpperInvariant()
-            : Title.Trim()[..2].ToUpperInvariant();
+    /// <summary>Two-letter rail badge: initials of the first two words ("Board 4" = "B4"), else the first two letters.</summary>
+    public string ShortBadge
+    {
+        get
+        {
+            string[] words = Title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            string badge = words.Length switch
+            {
+                0 => "P",
+                1 => words[0].Length <= 2 ? words[0] : words[0][..2],
+                _ => $"{words[0][0]}{words[1][0]}"
+            };
+            return badge.ToUpperInvariant();
+        }
+    }
 
     public string Title
     {
@@ -69,6 +84,36 @@ public sealed class BoardListItemViewModel : ObservableObject
     {
         get => _isActive;
         set => SetProperty(ref _isActive, value);
+    }
+
+    /// <summary>Stable icon colour for this pad.</summary>
+    public string AccentColor { get; }
+
+    /// <summary>Open card tasks on this pad (shown as a badge when above zero).</summary>
+    public int OpenTaskCount
+    {
+        get => _openTaskCount;
+        set => SetProperty(ref _openTaskCount, value, () =>
+        {
+            OnPropertyChanged(nameof(HasOpenTasks));
+            OnPropertyChanged(nameof(TaskBadgeToolTip));
+        });
+    }
+
+    public int DoneTaskCount
+    {
+        get => _doneTaskCount;
+        set => SetProperty(ref _doneTaskCount, value, () => OnPropertyChanged(nameof(TaskBadgeToolTip)));
+    }
+
+    public bool HasOpenTasks => OpenTaskCount > 0;
+    public string TaskBadgeToolTip => $"{OpenTaskCount} open task(s), {DoneTaskCount} done";
+
+    /// <summary>Last time the pad or any of its cards changed (used by "Recently edited" sorting).</summary>
+    public DateTimeOffset LastEditedAt
+    {
+        get => _lastEditedAt;
+        set => SetProperty(ref _lastEditedAt, value);
     }
 
     public void UpdateModel(Board updated)
@@ -132,7 +177,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ILogger<MainViewModel> logger,
         DialogViewModel? dialog = null,
         QuickOpenViewModel? quickOpen = null,
-        IHardwareTelemetryPort? telemetry = null)
+        IHardwareTelemetryPort? telemetry = null,
+        IUiStateStore? uiState = null)
     {
         _workspace = workspace;
         _vault = vault;
@@ -152,6 +198,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         QuickOpen = quickOpen ?? new QuickOpenViewModel(notifications);
         _logger = logger;
         _telemetry = telemetry;
+        _uiState = uiState;
 
         InitializePadCommands();
         ExportBoardPngCommand = new RelayCommand(() => ExportBoardImageRequested?.Invoke(this, EventArgs.Empty), onError: ex => ReportFault("Export Board Image", ex));

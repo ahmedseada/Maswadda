@@ -203,7 +203,7 @@ public sealed class PadSidebarViewModelTests
         Assert.Equal(["One", "Two", "—", "New folder…", "Remove from folder"], moveTo.Children!.Select(c => c.Label));
         Assert.False(moveTo.Children!.Single(c => c.Label == "Remove from folder").IsEnabled);
         Assert.Contains(menu, a => a.Label == "Rename" && a.Gesture == "F2");
-        Assert.Contains(menu, a => a.Label == "Pin to top");
+        Assert.Contains(menu, a => a.Label == "Add to Pinned pads");
         Assert.Contains(menu, a => a.Label == "Delete pad…");
 
         IReadOnlyList<SidebarAction> folderMenu = h.Main.GetFolderMenu(h.Folder("One"));

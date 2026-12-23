@@ -21,6 +21,10 @@ public interface IBoardRepository
     Task DeleteFolderAsync(Guid folderId, CancellationToken ct = default) =>
         Task.CompletedTask;
 
+    /// <summary>Per-pad last edit time (the pad or any card on it) and open / done task counts.</summary>
+    async Task<IReadOnlyList<PadActivity>> GetPadActivityAsync(CancellationToken ct = default) =>
+        (await GetAllAsync(ct).ConfigureAwait(false)).Select(b => new PadActivity(b.Id, b.UpdatedAt, 0, 0)).ToList();
+
     // Column-scoped edits. Each one changes ONLY its own column(s) plus updated_at, so an edit can never write back
     // a stale copy of other fields (the old "renamed pad reverts" bug). The defaults reload, mutate and save, which is
     // enough for in-memory fakes; the SQLite repository overrides them with targeted UPDATE statements.

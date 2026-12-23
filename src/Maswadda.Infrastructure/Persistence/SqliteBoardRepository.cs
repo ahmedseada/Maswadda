@@ -203,6 +203,36 @@ public sealed class SqliteBoardRepository : IBoardRepository
         await tx.CommitAsync(ct);
     }
 
+    /// <summary>One query: each pad's last edit (pad row or any card) and its open / done card tasks.</summary>
+    public async Task<IReadOnlyList<PadActivity>> GetPadActivityAsync(CancellationToken ct = default)
+    {
+        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteCommand cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            SELECT b.id,
+                   b.updated_at,
+                   (SELECT MAX(i.updated_at) FROM canvas_items i WHERE i.board_id = b.id),
+                   (SELECT COUNT(*) FROM canvas_items i WHERE i.board_id = b.id AND i.is_task = 1 AND i.is_task_done = 0),
+                   (SELECT COUNT(*) FROM canvas_items i WHERE i.board_id = b.id AND i.is_task = 1 AND i.is_task_done = 1)
+            FROM boards b;
+            """;
+
+        List<PadActivity> results = [];
+        await using SqliteDataReader reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            DateTimeOffset boardEdited = SqlitePersistenceHelpers.ParseTimestamp(reader.GetString(1));
+            DateTimeOffset? cardEdited = reader.IsDBNull(2) ? null : SqlitePersistenceHelpers.ParseTimestamp(reader.GetString(2));
+            results.Add(new PadActivity(
+                Guid.Parse(reader.GetString(0)),
+                cardEdited > boardEdited ? cardEdited.Value : boardEdited,
+                reader.GetInt32(3),
+                reader.GetInt32(4)));
+        }
+
+        return results;
+    }
+
     // ---- Column-scoped edits: each statement touches only its own column(s) and updated_at. ----
 
     public Task RenameAsync(Guid boardId, string title, DateTimeOffset updatedAt, CancellationToken ct = default) =>

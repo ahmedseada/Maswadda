@@ -59,6 +59,7 @@ public static class DependencyInjection
 
         // Local vault & OS services (IClipboardPort is registered by the WPF App layer)
         services.AddSingleton<IVaultStorageService, LocalVaultStorageService>();
+        services.AddSingleton<IUiStateStore, JsonFileUiStateStore>();
         services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
         services.AddSingleton<IShellLauncherPort, ShellLauncherService>();
         services.AddSingleton<IAudioRecorderPort, Win32WaveAudioRecorder>();

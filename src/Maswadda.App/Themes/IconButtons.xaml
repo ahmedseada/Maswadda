@@ -1,0 +1,162 @@
+<!--
+    Shared icon sizes, icon glyphs and icon buttons for the whole app (sidebar, rail, toolbars, cards).
+
+    Size tokens (sys:Double):
+      IconSize.Small = 16     row / status icons
+      IconSize.Default = 18   ordinary toolbar icons
+      IconSize.Large = 20     primary actions
+      IconButtonSize = 28     standard hit target
+      IconButtonSize.Large = 32
+      SidebarRowHeight = 32, SidebarHeaderHeight = 28, SidebarIconColumn = 28 (GridLength), SidebarIndent = 16 (Thickness)
+
+    Styles:
+      IconGlyph / .Small / .Large / .Chevron         Path styles: square, Stretch=Uniform, rounded stroke, colour follows
+                                                       the parent control's Foreground (so hover/press recolour the icon).
+      IconButton (28x28) / IconButton.Large (32x32)   flat square button for one icon; hover and pressed states.
+      IconToggleButton.Large                           same look for ToggleButtons (e.g. a flyout opener).
+      IconBadge                                        small count pill (open tasks, counts).
+
+    Geometries (16x16 design grid): IconMoreHorizontal, IconChevronRight, IconPad, IconGrip, IconTasks, IconFolderPlus,
+      IconFolderGlyph, IconPinGlyph, IconSearchGlyph, IconSidebarGlyph, IconPlusGlyph.
+
+    Usage: <Button Style="{StaticResource IconButton}" ToolTip="..."><Path Style="{StaticResource IconGlyph.Small}" Data="{StaticResource IconPad}"/></Button>
+-->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+    <sys:Double x:Key="IconSize.Small">16</sys:Double>
+    <sys:Double x:Key="IconSize.Default">18</sys:Double>
+    <sys:Double x:Key="IconSize.Large">20</sys:Double>
+    <sys:Double x:Key="IconButtonSize">28</sys:Double>
+    <sys:Double x:Key="IconButtonSize.Large">32</sys:Double>
+    <sys:Double x:Key="SidebarRowHeight">32</sys:Double>
+    <sys:Double x:Key="SidebarHeaderHeight">28</sys:Double>
+    <GridLength x:Key="SidebarIconColumn">28</GridLength>
+    <Thickness x:Key="SidebarIndent">16,0,0,0</Thickness>
+
+    <!-- Glyphs drawn on a 16x16 grid. -->
+    <Geometry x:Key="IconMoreHorizontal">M 3,7.2 A 0.8,0.8 0 1 1 3,8.8 A 0.8,0.8 0 1 1 3,7.2 Z M 8,7.2 A 0.8,0.8 0 1 1 8,8.8 A 0.8,0.8 0 1 1 8,7.2 Z M 13,7.2 A 0.8,0.8 0 1 1 13,8.8 A 0.8,0.8 0 1 1 13,7.2 Z</Geometry>
+    <Geometry x:Key="IconChevronRight">M 6,3.5 L 10.5,8 L 6,12.5</Geometry>
+    <Geometry x:Key="IconPad">M 3.5,1.5 L 9.5,1.5 L 12.5,4.5 L 12.5,14.5 L 3.5,14.5 Z M 9.5,1.5 L 9.5,4.5 L 12.5,4.5 M 5.8,8 L 10.2,8 M 5.8,11 L 10.2,11</Geometry>
+    <Geometry x:Key="IconGrip">M 6,3.2 A 0.8,0.8 0 1 1 6,4.8 A 0.8,0.8 0 1 1 6,3.2 Z M 10,3.2 A 0.8,0.8 0 1 1 10,4.8 A 0.8,0.8 0 1 1 10,3.2 Z M 6,7.2 A 0.8,0.8 0 1 1 6,8.8 A 0.8,0.8 0 1 1 6,7.2 Z M 10,7.2 A 0.8,0.8 0 1 1 10,8.8 A 0.8,0.8 0 1 1 10,7.2 Z M 6,11.2 A 0.8,0.8 0 1 1 6,12.8 A 0.8,0.8 0 1 1 6,11.2 Z M 10,11.2 A 0.8,0.8 0 1 1 10,12.8 A 0.8,0.8 0 1 1 10,11.2 Z</Geometry>
+    <Geometry x:Key="IconTasks">M 2.5,2.5 L 13.5,2.5 L 13.5,13.5 L 2.5,13.5 Z M 5,8.2 L 7.2,10.4 L 11.2,5.8</Geometry>
+    <Geometry x:Key="IconFolderGlyph">M 1.5,3.5 L 6.2,3.5 L 7.8,5.2 L 14.5,5.2 L 14.5,13.5 L 1.5,13.5 Z</Geometry>
+    <Geometry x:Key="IconFolderPlus">M 1.5,3.5 L 6.2,3.5 L 7.8,5.2 L 14.5,5.2 L 14.5,13.5 L 1.5,13.5 Z M 8,7.3 L 8,11.5 M 5.9,9.4 L 10.1,9.4</Geometry>
+    <Geometry x:Key="IconPinGlyph">M 5,1.5 L 11,1.5 L 10,6 L 12.5,8.5 L 3.5,8.5 L 6,6 Z M 8,8.5 L 8,14.5</Geometry>
+    <Geometry x:Key="IconSearchGlyph">M 7,1.8 A 5,5 0 1 1 6.99,1.8 M 10.6,10.6 L 14.5,14.5</Geometry>
+    <Geometry x:Key="IconSidebarGlyph">M 1.5,2.5 L 14.5,2.5 L 14.5,13.5 L 1.5,13.5 Z M 6,2.5 L 6,13.5</Geometry>
+    <Geometry x:Key="IconPlusGlyph">M 8,2 L 8,14 M 2,8 L 14,8</Geometry>
+
+    <Style x:Key="IconGlyph" TargetType="{x:Type Path}">
+        <Setter Property="Width" Value="{StaticResource IconSize.Default}"/>
+        <Setter Property="Height" Value="{StaticResource IconSize.Default}"/>
+        <Setter Property="Stretch" Value="Uniform"/>
+        <Setter Property="StrokeThickness" Value="1.6"/>
+        <Setter Property="StrokeStartLineCap" Value="Round"/>
+        <Setter Property="StrokeEndLineCap" Value="Round"/>
+        <Setter Property="StrokeLineJoin" Value="Round"/>
+        <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Control}}}"/>
+        <Setter Property="HorizontalAlignment" Value="Center"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
+        <Setter Property="UseLayoutRounding" Value="True"/>
+    </Style>
+
+    <Style x:Key="IconGlyph.Small" TargetType="{x:Type Path}" BasedOn="{StaticResource IconGlyph}">
+        <Setter Property="Width" Value="{StaticResource IconSize.Small}"/>
+        <Setter Property="Height" Value="{StaticResource IconSize.Small}"/>
+    </Style>
+
+    <Style x:Key="IconGlyph.Large" TargetType="{x:Type Path}" BasedOn="{StaticResource IconGlyph}">
+        <Setter Property="Width" Value="{StaticResource IconSize.Large}"/>
+        <Setter Property="Height" Value="{StaticResource IconSize.Large}"/>
+        <Setter Property="StrokeThickness" Value="1.8"/>
+    </Style>
+
+    <!-- Chevrons are narrow, so they get a smaller box to look the same weight as 16 px icons. -->
+    <Style x:Key="IconGlyph.Chevron" TargetType="{x:Type Path}" BasedOn="{StaticResource IconGlyph}">
+        <Setter Property="Width" Value="10"/>
+        <Setter Property="Height" Value="10"/>
+        <Setter Property="StrokeThickness" Value="1.8"/>
+        <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
+    </Style>
+
+    <ControlTemplate x:Key="IconButtonTemplate" TargetType="{x:Type ButtonBase}">
+        <Border x:Name="Bd"
+                Background="{TemplateBinding Background}"
+                BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}"
+                CornerRadius="6"
+                SnapsToDevicePixels="True">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" SnapsToDevicePixels="True"/>
+        </Border>
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+            </Trigger>
+            <Trigger Property="ToggleButton.IsChecked" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.38"/>
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <Style x:Key="IconButton" TargetType="{x:Type Button}">
+        <Setter Property="Width" Value="{StaticResource IconButtonSize}"/>
+        <Setter Property="Height" Value="{StaticResource IconButtonSize}"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="HorizontalAlignment" Value="Center"/>
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
+        <Setter Property="UseLayoutRounding" Value="True"/>
+        <Setter Property="Template" Value="{StaticResource IconButtonTemplate}"/>
+    </Style>
+
+    <Style x:Key="IconButton.Large" TargetType="{x:Type Button}" BasedOn="{StaticResource IconButton}">
+        <Setter Property="Width" Value="{StaticResource IconButtonSize.Large}"/>
+        <Setter Property="Height" Value="{StaticResource IconButtonSize.Large}"/>
+    </Style>
+
+    <Style x:Key="IconToggleButton.Large" TargetType="{x:Type ToggleButton}">
+        <Setter Property="Width" Value="{StaticResource IconButtonSize.Large}"/>
+        <Setter Property="Height" Value="{StaticResource IconButtonSize.Large}"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
+        <Setter Property="UseLayoutRounding" Value="True"/>
+        <Setter Property="Template" Value="{StaticResource IconButtonTemplate}"/>
+    </Style>
+
+    <Style x:Key="IconBadge" TargetType="{x:Type Border}">
+        <Setter Property="MinWidth" Value="18"/>
+        <Setter Property="Height" Value="18"/>
+        <Setter Property="Padding" Value="5,0"/>
+        <Setter Property="CornerRadius" Value="9"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
+    </Style>
+</ResourceDictionary>

@@ -25,6 +25,18 @@ public static class PadOrdering
             .ToList();
 
     /// <summary>
+    /// Re-orders an already manually-ordered list for display: Manual keeps it, Name sorts alphabetically,
+    /// RecentlyEdited puts the most recently edited first.
+    /// </summary>
+    public static IReadOnlyList<T> ApplySort<T>(IReadOnlyList<T> manualOrder, PadSortMode mode, Func<T, string> name, Func<T, DateTimeOffset> lastEdited) =>
+        mode switch
+        {
+            PadSortMode.Name => manualOrder.OrderBy(name, StringComparer.CurrentCultureIgnoreCase).ToList(),
+            PadSortMode.RecentlyEdited => manualOrder.OrderByDescending(lastEdited).ToList(),
+            _ => manualOrder
+        };
+
+    /// <summary>
     /// True when <paramref name="board"/> is shown in <paramref name="section"/>.
     /// Pinned pads appear in Pinned AND in their home (their folder, or Ungrouped).
     /// A pad whose folder no longer exists counts as ungrouped.

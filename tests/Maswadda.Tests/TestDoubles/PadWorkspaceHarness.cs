@@ -39,6 +39,7 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
     public FakeClipboardPort Clipboard { get; } = new();
     public SynchronousUiDeliveryBus Bus { get; }
     public IBoardRepository Boards { get; }
+    public ICanvasItemRepository Items => _services.GetRequiredService<ICanvasItemRepository>();
     public BoardWorkspaceService Workspace { get; }
     public MainViewModel Main { get; private set; } = null!;
     public BoardViewModel Board => Main.Board;
@@ -102,6 +103,9 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
         }
     }
 
+    /// <summary>A second MainViewModel over the same database and UI-state file (simulates restarting the app).</summary>
+    public MainViewModel CreateAnotherMainViewModel() => BuildMainViewModel();
+
     private MainViewModel BuildMainViewModel()
     {
         ISettingsService settings = _services.GetRequiredService<ISettingsService>();
@@ -134,6 +138,7 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
             operations,
             settingsVm,
             workbench,
-            NullLogger<MainViewModel>.Instance);
+            NullLogger<MainViewModel>.Instance,
+            uiState: _services.GetRequiredService<IUiStateStore>());
     }
 }

@@ -39,6 +39,8 @@ public static class VisualTreeQueries
         return false;
     }
 
+    /// <summary>Logical parent first (so popups and context menus lead back to their owner), else the visual parent.</summary>
     private static DependencyObject? Parent(DependencyObject d) =>
-        d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
+        LogicalTreeHelper.GetParent(d)
+        ?? (d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : null);
 }

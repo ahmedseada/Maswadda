@@ -152,7 +152,8 @@ public sealed class BoardFolderViewModel : ObservableObject
         _name = model.Name;
         _editableName = model.Name;
         _isCollapsed = model.IsCollapsed;
-        Section = new PadSectionViewModel(Maswadda.Application.Models.PadSectionRef.Folder(model.Id), this);
+        Section = new PadSectionViewModel(Maswadda.Application.Models.PadSectionRef.Folder(model.Id), model.Name, this);
+        AccentColor = SidebarPalette.ColorFor(model.Id);
     }
 
     public BoardFolder Model { get; private set; }
@@ -160,6 +161,7 @@ public sealed class BoardFolderViewModel : ObservableObject
 
     /// <summary>The folder's pad rows (a folder is one sidebar section).</summary>
     public PadSectionViewModel Section { get; }
+    public string AccentColor { get; }
     public ObservableCollection<PadRowViewModel> Rows => Section.Rows;
 
     public string Name

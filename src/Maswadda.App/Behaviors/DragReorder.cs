@@ -64,6 +64,11 @@ public static class DragReorder
     /// <summary>True from the moment a drag starts until it ends; click handlers use it to ignore the release.</summary>
     public static bool IsDragging { get; private set; }
 
+    /// <summary>Raised when a drag starts / ends, so views can reveal drop zones (e.g. an empty Pinned pads section).</summary>
+    public static event EventHandler? DragStarted;
+
+    public static event EventHandler? DragEnded;
+
     public static bool GetIsDragSource(DependencyObject d) => (bool)d.GetValue(IsDragSourceProperty);
     public static void SetIsDragSource(DependencyObject d, bool value) => d.SetValue(IsDragSourceProperty, value);
     public static object? GetPayload(DependencyObject d) => d.GetValue(PayloadProperty);
@@ -147,6 +152,7 @@ public static class DragReorder
         }
 
         IsDragging = true;
+        DragStarted?.Invoke(source, EventArgs.Empty);
         try
         {
             DragDrop.DoDragDrop(source, new DataObject(PayloadFormat, payload), DragDropEffects.Move);
@@ -155,6 +161,7 @@ public static class DragReorder
         {
             IsDragging = false;
             HideIndicator(null);
+            DragEnded?.Invoke(source, EventArgs.Empty);
         }
     }
 

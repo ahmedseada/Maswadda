@@ -6,12 +6,65 @@ using Maswadda.Application.Models;
 namespace Maswadda.App.ViewModels;
 
 /// <summary>
+/// A collapsible, sortable sidebar group: the PINNED, FOLDERS and PADS sections (and each folder's pad list).
+/// Collapse state and sort mode of the top-level groups are remembered between runs.
+/// </summary>
+public class SidebarGroupViewModel : ObservableObject
+{
+    private bool _isCollapsed;
+    private PadSortMode _sortMode;
+
+    public SidebarGroupViewModel(string key, string title, string? description = null)
+    {
+        Key = key;
+        Title = title;
+        Description = description ?? title;
+    }
+
+    public string Key { get; }
+    public string Title { get; }
+
+    /// <summary>Tooltip of the section header.</summary>
+    public string Description { get; }
+
+    public bool IsCollapsed
+    {
+        get => _isCollapsed;
+        set => SetProperty(ref _isCollapsed, value, () => OnPropertyChanged(nameof(IsExpanded)));
+    }
+
+    public bool IsExpanded => !IsCollapsed;
+
+    public PadSortMode SortMode
+    {
+        get => _sortMode;
+        set => SetProperty(ref _sortMode, value, () =>
+        {
+            OnPropertyChanged(nameof(IsManualSort));
+            OnPropertyChanged(nameof(SortToolTip));
+        });
+    }
+
+    public bool IsManualSort => SortMode == PadSortMode.Manual;
+
+    public string SortToolTip => $"{Title}: sorted {SortLabel(SortMode).ToLowerInvariant()}. Click for sort options.";
+
+    public static string SortLabel(PadSortMode mode) => mode switch
+    {
+        PadSortMode.Name => "By name",
+        PadSortMode.RecentlyEdited => "By recently edited",
+        _ => "Manually (drag to reorder)"
+    };
+}
+
+/// <summary>
 /// One sidebar section (Pinned, a folder, or Ungrouped). Its rows are synced in place from the workspace truth,
 /// so a refresh never recreates rows (focus, hover and rename state survive).
 /// </summary>
-public sealed class PadSectionViewModel : ObservableObject
+public sealed class PadSectionViewModel : SidebarGroupViewModel
 {
-    public PadSectionViewModel(PadSectionRef reference, BoardFolderViewModel? folder = null)
+    public PadSectionViewModel(PadSectionRef reference, string title, BoardFolderViewModel? folder = null, string? description = null)
+        : base(reference.Kind == PadSectionKind.Folder ? $"folder:{reference.FolderId:D}" : reference.Kind.ToString().ToLowerInvariant(), title, description)
     {
         Reference = reference;
         Folder = folder;
@@ -26,6 +79,7 @@ public sealed class PadSectionViewModel : ObservableObject
 
     public ObservableCollection<PadRowViewModel> Rows { get; } = [];
     public bool IsEmpty => Rows.Count == 0;
+    public bool HasRows => Rows.Count > 0;
     public int Count => Rows.Count;
 
     /// <summary>Makes <see cref="Rows"/> show exactly <paramref name="pads"/>, in order, reusing existing rows.</summary>
@@ -48,6 +102,7 @@ public sealed class PadSectionViewModel : ObservableObject
     private void OnRowsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(HasRows));
         OnPropertyChanged(nameof(Count));
     }
 }
@@ -104,6 +159,53 @@ public sealed record SidebarAction(
 
 /// <summary>A pad and where to move it: a folder, or null for "remove from folder".</summary>
 public sealed record PadFolderMove(BoardListItemViewModel Pad, BoardFolderViewModel? Folder);
+
+/// <summary>A sort-mode choice for one sidebar group.</summary>
+public sealed record SidebarSortChoice(SidebarGroupViewModel Group, PadSortMode Mode);
+
+/// <summary>
+/// One open pad: today the canvas shows a single open pad; a tab strip can show several. Each open pad owns its
+/// own Back / Forward history, so a future tab keeps its history when you switch tabs.
+/// </summary>
+public sealed class OpenPadViewModel : ObservableObject
+{
+    private BoardListItemViewModel _pad;
+    private bool _isActive;
+
+    public OpenPadViewModel(BoardListItemViewModel pad)
+    {
+        _pad = pad ?? throw new ArgumentNullException(nameof(pad));
+    }
+
+    /// <summary>The pad this tab shows (its title updates live on rename, it is the shared sidebar item).</summary>
+    public BoardListItemViewModel Pad
+    {
+        get => _pad;
+        internal set => SetProperty(ref _pad, value, () => OnPropertyChanged(nameof(PadId)));
+    }
+
+    public Guid PadId => Pad.Id;
+
+    public bool IsActive
+    {
+        get => _isActive;
+        internal set => SetProperty(ref _isActive, value);
+    }
+
+    /// <summary>Pads to go Back to, oldest first (the last item is the previous pad).</summary>
+    public List<Guid> BackStack { get; } = [];
+
+    /// <summary>Pads to go Forward to, oldest first (the last item is the next pad).</summary>
+    public List<Guid> ForwardStack { get; } = [];
+}
+
+/// <summary>Stable per-id accent colours for pad icons and folder dots (folders and pads have no stored colour).</summary>
+public static class SidebarPalette
+{
+    private static readonly string[] Colors = ["#6366F1", "#0EA5E9", "#10B981", "#F59E0B", "#EF4444", "#EC4899", "#8B5CF6", "#14B8A6"];
+
+    public static string ColorFor(Guid id) => Colors[(uint)id.GetHashCode() % (uint)Colors.Length];
+}
 
 /// <summary>Minimal in-place sync of an <see cref="ObservableCollection{T}"/> (moves, inserts and removes only).</summary>
 public static class CollectionSync

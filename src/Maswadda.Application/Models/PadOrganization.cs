@@ -25,3 +25,32 @@ public readonly record struct PadSectionRef(PadSectionKind Kind, Guid? FolderId 
 
 /// <summary>A new sort position for one pad or folder; only changed rows are written.</summary>
 public readonly record struct SortOrderAssignment(Guid Id, int SortOrder);
+
+/// <summary>How a sidebar section orders its pads (and, for the Folders section, its folders).</summary>
+public enum PadSortMode
+{
+    /// <summary>The order you set by dragging or with Move up / Move down.</summary>
+    Manual,
+
+    /// <summary>Alphabetical by name.</summary>
+    Name,
+
+    /// <summary>Most recently edited first (the pad itself or any of its cards).</summary>
+    RecentlyEdited
+}
+
+/// <summary>Live facts about a pad for the sidebar: when it was last edited and its open / done task counts.</summary>
+public readonly record struct PadActivity(Guid BoardId, DateTimeOffset LastEditedAt, int OpenTasks, int DoneTasks);
+
+/// <summary>Remembered sidebar layout: sort mode and collapsed state of each top-level section.</summary>
+public sealed record SidebarPreferences
+{
+    public const string StorageKey = "sidebar";
+
+    public PadSortMode PinnedSort { get; init; } = PadSortMode.Manual;
+    public PadSortMode FoldersSort { get; init; } = PadSortMode.Manual;
+    public PadSortMode PadsSort { get; init; } = PadSortMode.Manual;
+    public bool PinnedCollapsed { get; init; }
+    public bool FoldersCollapsed { get; init; }
+    public bool PadsCollapsed { get; init; }
+}

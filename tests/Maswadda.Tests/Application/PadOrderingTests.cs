@@ -70,6 +70,17 @@ public sealed class PadOrderingTests
     }
 
     [Fact]
+    public void ApplySort_ByNameOrRecentlyEdited_ElseKeepsManualOrder()
+    {
+        (string Name, int Age)[] manual = [("beta", 2), ("Alpha", 3), ("gamma", 1)];
+        Func<(string Name, int Age), DateTimeOffset> edited = p => T0.AddDays(-p.Age);
+
+        Assert.Equal(manual, PadOrdering.ApplySort(manual, PadSortMode.Manual, p => p.Name, edited));
+        Assert.Equal(["Alpha", "beta", "gamma"], PadOrdering.ApplySort(manual, PadSortMode.Name, p => p.Name, edited).Select(p => p.Name));
+        Assert.Equal(["gamma", "beta", "Alpha"], PadOrdering.ApplySort(manual, PadSortMode.RecentlyEdited, p => p.Name, edited).Select(p => p.Name));
+    }
+
+    [Fact]
     public void NextDefaultPadTitle_FillsTheFirstGap()
     {
         Assert.Equal("Pad 1", PadOrdering.NextDefaultPadTitle([]));
