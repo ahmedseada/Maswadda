@@ -14,7 +14,7 @@ using Xunit;
 namespace Maswadda.Tests.Elements;
 
 /// <summary>View-model behaviour of the Secret, Table, Ink, Mermaid and LaTeX element screens.</summary>
-public sealed class NewElementScreensTests : IDisposable
+public sealed class D1ElementScreensTests : IDisposable
 {
     private readonly string _tempRoot = Path.Combine(Path.GetTempPath(), $"MaswaddaNewElementTests_{Guid.NewGuid():N}");
     private readonly FakeVaultStorageService _vault;
@@ -23,7 +23,7 @@ public sealed class NewElementScreensTests : IDisposable
     private readonly Guid _boardId = Guid.NewGuid();
     private readonly DateTimeOffset _now = new(2026, 12, 23, 10, 0, 0, TimeSpan.Zero);
 
-    public NewElementScreensTests()
+    public D1ElementScreensTests()
     {
         Directory.CreateDirectory(_tempRoot);
         _vault = new FakeVaultStorageService(Path.Combine(_tempRoot, "Vault"));
