@@ -105,6 +105,9 @@ public static class DependencyInjection
         services.AddSingleton<IComputeDeviceCatalogPort, CpuOnlyDeviceCatalog>();
         services.AddSingleton<IHardwareTelemetryPort, ProcessHardwareTelemetryService>();
 
+        // Model-free Idrak extras fallbacks (replaced by AddMaswaddaIdrakExtras in Maswadda.Ai.Idrak)
+        services.AddMaswaddaIdrakExtrasFallbacks();
+
         return services;
     }
 

@@ -815,6 +815,16 @@ public partial class SpatialCanvasControl : UserControl
     private void OnCardRevealShortcutClick(object sender, RoutedEventArgs e) =>
         ExecuteBoardCommandForContext(sender, b => b.RevealPrimaryCommand);
 
+    /// <summary>Folder shortcut card: opens an integrated-terminal tab in the folder (handled by the main window).</summary>
+    private void OnOpenFolderInTerminalClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: CanvasItemViewModel item })
+        {
+            Terminal.TerminalCommands.OpenFolder.Execute(item.ResolvedFilePath ?? item.TextContent, this);
+            e.Handled = true;
+        }
+    }
+
     private void OnCardOpenPortalClick(object sender, RoutedEventArgs e)
     {
         if (_board is not null && sender is FrameworkElement fe && fe.DataContext is CanvasItemViewModel item)

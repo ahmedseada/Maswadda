@@ -1,0 +1,214 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+
+namespace Maswadda.App.Terminal.Native;
+
+/// <summary>
+/// A Windows Job Object that contains a terminal shell and everything it starts.
+/// Every descendant of a process in a job stays in the job, so terminating the job ends all of them (servers,
+/// watchers, programs started with <c>start</c>, orphans whose parent already exited). With KILL_ON_JOB_CLOSE the OS
+/// also ends them itself when the last handle closes: when Maswadda exits, crashes or is killed from Task Manager.
+/// Breakaway is allowed only for programs that explicitly ask for it (e.g. a browser a dev server opens).
+/// </summary>
+public sealed class ProcessJob : IDisposable
+{
+    private readonly SafeJobHandle _handle;
+    private int _disposed;
+
+    private ProcessJob(SafeJobHandle handle)
+    {
+        _handle = handle;
+    }
+
+    /// <summary>Creates a kill-on-close job, or returns null where jobs are unavailable (restricted host).</summary>
+    public static ProcessJob? TryCreate()
+    {
+        SafeJobHandle handle = CreateJobObjectW(IntPtr.Zero, null);
+        if (handle.IsInvalid)
+        {
+            handle.Dispose();
+            return null;
+        }
+
+        var info = new JobObjectExtendedLimitInformation
+        {
+            BasicLimitInformation = new JobObjectBasicLimitInformation
+            {
+                LimitFlags = JobObjectLimitKillOnJobClose | JobObjectLimitBreakawayOk
+            }
+        };
+
+        int size = Marshal.SizeOf<JobObjectExtendedLimitInformation>();
+        IntPtr ptr = Marshal.AllocHGlobal(size);
+        try
+        {
+            Marshal.StructureToPtr(info, ptr, false);
+            if (!SetInformationJobObject(handle, JobObjectExtendedLimitInformationClass, ptr, (uint)size))
+            {
+                handle.Dispose();
+                return null;
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(ptr);
+        }
+
+        return new ProcessJob(handle);
+    }
+
+    /// <summary>Puts a started (suspended) process, and from then on everything it starts, in the job.</summary>
+    public bool TryAssign(SafeProcessHandle processHandle)
+    {
+        if (Volatile.Read(ref _disposed) != 0 || processHandle.IsInvalid)
+        {
+            return false;
+        }
+
+        return AssignProcessToJobObject(_handle, processHandle.DangerousGetHandle());
+    }
+
+    /// <summary>Number of processes in the job that are still alive.</summary>
+    public int ActiveProcessCount
+    {
+        get
+        {
+            if (Volatile.Read(ref _disposed) != 0)
+            {
+                return 0;
+            }
+
+            return QueryInformationJobObject(_handle, JobObjectBasicAccountingInformationClass,
+                out JobObjectBasicAccountingInformation info, (uint)Marshal.SizeOf<JobObjectBasicAccountingInformation>(), IntPtr.Zero)
+                ? (int)info.ActiveProcesses
+                : 0;
+        }
+    }
+
+    /// <summary>Ends every process in the job, including orphaned descendants.</summary>
+    public void Terminate(uint exitCode = 1)
+    {
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return;
+        }
+
+        TerminateJobObject(_handle, exitCode);
+    }
+
+    /// <summary>Waits until every process in the job has ended. True if it emptied in time.</summary>
+    public bool WaitForEmpty(TimeSpan timeout)
+    {
+        var sw = Stopwatch.StartNew();
+        while (ActiveProcessCount > 0)
+        {
+            if (sw.Elapsed >= timeout)
+            {
+                return false;
+            }
+
+            Thread.Sleep(25);
+        }
+
+        return true;
+    }
+
+    /// <summary>Closes the job; anything still in it is killed by the OS (KILL_ON_JOB_CLOSE).</summary>
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        _handle.Dispose();
+    }
+
+    private const int JobObjectBasicAccountingInformationClass = 1;
+    private const int JobObjectExtendedLimitInformationClass = 9;
+    private const uint JobObjectLimitBreakawayOk = 0x00000800;
+    private const uint JobObjectLimitKillOnJobClose = 0x00002000;
+
+    private sealed class SafeJobHandle : SafeHandleZeroOrMinusOneIsInvalid
+    {
+        public SafeJobHandle() : base(true)
+        {
+        }
+
+        protected override bool ReleaseHandle() => CloseHandle(handle);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct JobObjectBasicLimitInformation
+    {
+        public long PerProcessUserTimeLimit;
+        public long PerJobUserTimeLimit;
+        public uint LimitFlags;
+        public UIntPtr MinimumWorkingSetSize;
+        public UIntPtr MaximumWorkingSetSize;
+        public uint ActiveProcessLimit;
+        public UIntPtr Affinity;
+        public uint PriorityClass;
+        public uint SchedulingClass;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct IoCounters
+    {
+        public ulong ReadOperationCount;
+        public ulong WriteOperationCount;
+        public ulong OtherOperationCount;
+        public ulong ReadTransferCount;
+        public ulong WriteTransferCount;
+        public ulong OtherTransferCount;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct JobObjectExtendedLimitInformation
+    {
+        public JobObjectBasicLimitInformation BasicLimitInformation;
+        public IoCounters IoInfo;
+        public UIntPtr ProcessMemoryLimit;
+        public UIntPtr JobMemoryLimit;
+        public UIntPtr PeakProcessMemoryUsed;
+        public UIntPtr PeakJobMemoryUsed;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct JobObjectBasicAccountingInformation
+    {
+        public long TotalUserTime;
+        public long TotalKernelTime;
+        public long ThisPeriodTotalUserTime;
+        public long ThisPeriodTotalKernelTime;
+        public uint TotalPageFaultCount;
+        public uint TotalProcesses;
+        public uint ActiveProcesses;
+        public uint TotalTerminatedProcesses;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern SafeJobHandle CreateJobObjectW(IntPtr lpJobAttributes, string? lpName);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetInformationJobObject(SafeJobHandle hJob, int infoClass, IntPtr lpInfo, uint cbInfoLength);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryInformationJobObject(SafeJobHandle hJob, int infoClass,
+        out JobObjectBasicAccountingInformation lpInfo, uint cbInfoLength, IntPtr lpReturnLength);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AssignProcessToJobObject(SafeJobHandle hJob, IntPtr hProcess);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool TerminateJobObject(SafeJobHandle hJob, uint uExitCode);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(IntPtr hObject);
+}
