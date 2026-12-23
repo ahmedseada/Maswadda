@@ -100,6 +100,8 @@ public static class DependencyInjection
 
         // Local model arena (L4.10): specific-model runner and Idrak's evaluation metrics (see Arena/)
         services.AddMaswaddaIdrakArena();
+        // Task checker (agent J): tier-aware local code model with a can-run report.
+        services.Replace(ServiceDescriptor.Singleton<Maswadda.Application.CodeCheck.ICodeCheckModelPort, IdrakCodeCheckModel>());
 
         return services;
     }

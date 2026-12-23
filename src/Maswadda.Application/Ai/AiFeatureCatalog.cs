@@ -26,7 +26,8 @@ public enum AiFeatureId
     HybridSearch = 18,
     CleanAudio = 19,
     BatchEnrichment = 20,
-    AskMaswadda = 21
+    AskMaswadda = 21,
+    CodeChecker = 22
 }
 
 /// <summary>The kind of model a feature needs (one model per slot is resolved by the tier policy).</summary>
@@ -94,6 +95,7 @@ public static class AiFeatureCatalog
         new(AiFeatureId.CleanAudio, "Clean audio", AiModelSlot.Denoise, AiModelTier.Tiny, AiFeatureToggle.None, false, "the built-in spectral denoiser", "Removes background noise from a voice note."),
         new(AiFeatureId.BatchEnrichment, "Background text extraction", AiModelSlot.None, AiModelTier.Tiny, AiFeatureToggle.BatchEnrichment, true, null, "Extracts text from dropped images, PDFs and audio in the background."),
         new(AiFeatureId.AskMaswadda, "Ask Maswadda", AiModelSlot.Chat, AiModelTier.Tiny, AiFeatureToggle.None, true, null, "Answers questions and plans board commands in plain language."),
+        new(AiFeatureId.CodeChecker, "Code checker", AiModelSlot.Chat, AiModelTier.Tiny, AiFeatureToggle.None, false, "rule-based checks", "Explains, diagnoses and validates a coding task, and drafts snippets (Checker panel)."),
     ];
 
     private static readonly Dictionary<AiFeatureId, AiFeatureDescriptor> ById = Descriptors.ToDictionary(d => d.Id);

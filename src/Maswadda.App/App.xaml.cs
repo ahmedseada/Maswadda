@@ -5,6 +5,8 @@ using Maswadda.App.Elements;
 using Maswadda.App.Mcp;
 using Maswadda.App.Services;
 using Maswadda.App.Services.Voice;
+using Maswadda.App.Checker;
+using Maswadda.App.StagedWriting;
 using Maswadda.App.Terminal;
 using Maswadda.App.Voice;
 using Maswadda.App.Validation;
@@ -178,7 +180,9 @@ public partial class App : System.Windows.Application
         services.AddMaswaddaTerminal();
         services.AddMaswaddaVoiceUi();
         services.AddMaswaddaVoiceExperiences();
+        services.AddMaswaddaChecker();
         services.AddMaswaddaValidation();
+        services.AddMaswaddaStagedWriter();
 
         services.AddSingleton<NotificationCenterViewModel>();
         services.AddSingleton<INotificationCenter>(sp => sp.GetRequiredService<NotificationCenterViewModel>());
