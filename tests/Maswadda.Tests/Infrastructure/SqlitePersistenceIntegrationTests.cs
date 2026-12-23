@@ -388,6 +388,67 @@ public sealed class SqlitePersistenceIntegrationTests : IDisposable
         Assert.Equal("#312E81", loaded.BackgroundColor);
     }
 
+    [Fact]
+    public async Task BoardFoldersPinningAndExtendedElementFields_PersistInSqlite()
+    {
+        await using ServiceProvider sp = await BuildInitializedProviderAsync();
+        BoardWorkspaceService workspace = sp.GetRequiredService<BoardWorkspaceService>();
+        ICanvasItemRepository itemRepo = sp.GetRequiredService<ICanvasItemRepository>();
+
+        BoardFolder folder = await workspace.CreateFolderAsync("Architecture", sortOrder: 0);
+        Board board = await workspace.CreateBoardAsync("Code Pad");
+        board.MoveToFolder(folder.Id, DateTimeOffset.UtcNow);
+        board.SetPinned(true, DateTimeOffset.UtcNow);
+        board.SetShowCodeLineNumbers(false, DateTimeOffset.UtcNow);
+        board.SetCanvasBackgroundStyle("GraphPaper", DateTimeOffset.UtcNow);
+        await workspace.SaveBoardAsync(board);
+
+        IReadOnlyList<BoardFolder> loadedFolders = await workspace.GetFoldersAsync();
+        BoardFolder restoredFolder = Assert.Single(loadedFolders);
+        Assert.Equal("Architecture", restoredFolder.Name);
+
+        Board? loadedBoard = (await workspace.GetBoardsAsync()).FirstOrDefault(b => b.Id == board.Id);
+        Assert.NotNull(loadedBoard);
+        Assert.Equal(folder.Id, loadedBoard.FolderId);
+        Assert.True(loadedBoard.IsPinned);
+        Assert.False(loadedBoard.ShowCodeLineNumbers);
+        Assert.Equal("GraphPaper", loadedBoard.CanvasBackgroundStyle);
+
+        CanvasItem code = CanvasItem.Create(
+            board.Id,
+            CanvasItemType.Code,
+            "Sample",
+            CanvasRect.Create(10, 20, 380, 240),
+            StorageMode.Inline,
+            DateTimeOffset.UtcNow,
+            textContent: "function test(x) { return x * 2; }",
+            isCollapsed: true,
+            isTask: true,
+            isTaskDone: true,
+            borderColor: "#10B981",
+            codeLanguage: "javascript",
+            showCodeLineNumbers: true,
+            bulletMarkerStyle: "Numbered");
+
+        await itemRepo.SaveAsync(code);
+        CanvasItem? restoredItem = await itemRepo.GetByIdAsync(code.Id);
+        Assert.NotNull(restoredItem);
+        Assert.Equal(CanvasItemType.Code, restoredItem.ItemType);
+        Assert.True(restoredItem.IsCollapsed);
+        Assert.True(restoredItem.IsTask);
+        Assert.True(restoredItem.IsTaskDone);
+        Assert.Equal("#10B981", restoredItem.BorderColor);
+        Assert.Equal("javascript", restoredItem.CodeLanguage);
+        Assert.True(restoredItem.ShowCodeLineNumbers);
+        Assert.Equal("Numbered", restoredItem.BulletMarkerStyle);
+
+        // Deleting a folder safely ungroups its boards instead of deleting them.
+        await workspace.DeleteFolderAsync(folder.Id);
+        Board? ungrouped = (await workspace.GetBoardsAsync()).FirstOrDefault(b => b.Id == board.Id);
+        Assert.NotNull(ungrouped);
+        Assert.Null(ungrouped.FolderId);
+    }
+
     private async Task<ServiceProvider> BuildInitializedProviderAsync()
     {
         ServiceCollection services = new();

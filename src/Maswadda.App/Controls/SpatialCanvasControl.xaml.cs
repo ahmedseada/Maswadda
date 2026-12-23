@@ -17,6 +17,9 @@ public partial class SpatialCanvasControl : UserControl
 {
     private BoardViewModel? _board;
     private bool _isPanning;
+    private bool _isRightPanCandidate;
+    private bool _rightPanMoved;
+    private Point _rightPanStart;
     private bool _isSpaceHeld;
     private Point _panLastScreen;
 
@@ -43,6 +46,7 @@ public partial class SpatialCanvasControl : UserControl
         if (_board is not null)
         {
             _board.ViewportChanged -= OnBoardViewportChanged;
+            _board.CanvasBackgroundChanged -= OnBoardBackgroundChanged;
             _board.PropertyChanged -= OnBoardPropertyChanged;
             if (_board.PrimarySelectedItem is not null)
             {
@@ -55,8 +59,10 @@ public partial class SpatialCanvasControl : UserControl
         if (_board is not null)
         {
             _board.ViewportChanged += OnBoardViewportChanged;
+            _board.CanvasBackgroundChanged += OnBoardBackgroundChanged;
             _board.PropertyChanged += OnBoardPropertyChanged;
             _board.UpdateViewportSize(ActualWidth, ActualHeight);
+            UpdateBackgroundBrush();
             UpdateTransformAndOverlay();
         }
     }
@@ -64,12 +70,142 @@ public partial class SpatialCanvasControl : UserControl
     private void OnBoardViewportChanged(object? sender, EventArgs e) =>
         UpdateTransformAndOverlay();
 
+    private void OnBoardBackgroundChanged(object? sender, EventArgs e) =>
+        UpdateBackgroundBrush();
+
     private void OnBoardPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(BoardViewModel.PrimarySelectedItem))
+        if (e.PropertyName is nameof(BoardViewModel.PrimarySelectedItem) or nameof(BoardViewModel.IsPanToolActive))
         {
             UpdateContextualBarPosition();
+            if (!_isPanning)
+            {
+                Cursor = (_board?.IsPanToolActive == true || _isSpaceHeld) ? Cursors.Hand : Cursors.Arrow;
+            }
         }
+    }
+
+    public Rect ComputeExportBounds()
+    {
+        if (_board is null || _board.Items.Count == 0)
+        {
+            return new Rect(0, 0, Math.Max(800, ActualWidth), Math.Max(600, ActualHeight));
+        }
+
+        double minX = _board.Items.Min(i => i.X);
+        double minY = _board.Items.Min(i => i.Y);
+        double maxX = _board.Items.Max(i => i.X + i.Width);
+        double maxY = _board.Items.Max(i => i.Y + i.EffectiveHeight);
+        const double pad = 64.0;
+        return new Rect(minX - pad, minY - pad, Math.Max(200, (maxX - minX) + pad * 2), Math.Max(150, (maxY - minY) + pad * 2));
+    }
+
+    public Visual GetExportVisual() => WorldCanvas;
+
+    public Matrix BeginWorldExportTransform()
+    {
+        Matrix old = ViewportTransform.Matrix;
+        ViewportTransform.Matrix = Matrix.Identity;
+        WorldCanvas.UpdateLayout();
+        return old;
+    }
+
+    public void EndWorldExportTransform(Matrix previous)
+    {
+        ViewportTransform.Matrix = previous;
+        UpdateTransformAndOverlay();
+    }
+
+    private void UpdateBackgroundBrush()
+    {
+        if (PatternBackdrop is null || FeaturePatternBrush is null)
+        {
+            return;
+        }
+
+        string style = _board?.CanvasBackgroundStyle ?? "Doodle";
+        if (string.Equals(style, "Solid", StringComparison.OrdinalIgnoreCase))
+        {
+            PatternBackdrop.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        PatternBackdrop.Visibility = Visibility.Visible;
+        FeaturePatternBrush.Drawing = BuildPatternDrawing(style);
+        UpdateTransformAndOverlay();
+    }
+
+    private Drawing BuildPatternDrawing(string style)
+    {
+        var strokeBrush = TryFindResource("CanvasGridDotBrush") as Brush ?? Brushes.Gray;
+        if (string.Equals(style, "Dots", StringComparison.OrdinalIgnoreCase))
+        {
+            var pen = new Pen(strokeBrush, 2.2) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            var grp = new DrawingGroup();
+            for (int x = 15; x < 180; x += 30)
+            {
+                for (int y = 15; y < 180; y += 30)
+                {
+                    grp.Children.Add(new GeometryDrawing(strokeBrush, null, new EllipseGeometry(new Point(x, y), 1.4, 1.4)));
+                }
+            }
+            return grp;
+        }
+
+        if (string.Equals(style, "Grid", StringComparison.OrdinalIgnoreCase))
+        {
+            var pen = new Pen(strokeBrush, 0.8);
+            var geom = new GeometryGroup();
+            for (int i = 0; i < 180; i += 30)
+            {
+                geom.Children.Add(new LineGeometry(new Point(i, 0), new Point(i, 180)));
+                geom.Children.Add(new LineGeometry(new Point(0, i), new Point(180, i)));
+            }
+
+            return new GeometryDrawing(null, pen, geom);
+        }
+
+        if (string.Equals(style, "GraphPaper", StringComparison.OrdinalIgnoreCase))
+        {
+            var thinPen = new Pen(strokeBrush, 0.5);
+            var majorPen = new Pen(strokeBrush, 1.3);
+            var minorGeom = new GeometryGroup();
+            for (int i = 0; i < 180; i += 18)
+            {
+                minorGeom.Children.Add(new LineGeometry(new Point(i, 0), new Point(i, 180)));
+                minorGeom.Children.Add(new LineGeometry(new Point(0, i), new Point(180, i)));
+            }
+
+            var majorGeom = new GeometryGroup();
+            majorGeom.Children.Add(new LineGeometry(new Point(0, 0), new Point(180, 0)));
+            majorGeom.Children.Add(new LineGeometry(new Point(0, 0), new Point(0, 180)));
+
+            var grp = new DrawingGroup();
+            grp.Children.Add(new GeometryDrawing(null, thinPen, minorGeom));
+            grp.Children.Add(new GeometryDrawing(null, majorPen, majorGeom));
+            return grp;
+        }
+
+        // Default Doodle pattern
+        return (TryFindResource("DefaultDoodleDrawing") as Drawing) ?? (_defaultDoodleDrawing ??= CreateDefaultDoodleDrawing(strokeBrush));
+    }
+
+    private Drawing? _defaultDoodleDrawing;
+
+    private static DrawingGroup CreateDefaultDoodleDrawing(Brush strokeBrush)
+    {
+        var pen1 = new Pen(strokeBrush, 1.0);
+        var pen2 = new Pen(strokeBrush, 1.2) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        var grp = new DrawingGroup();
+        grp.Children.Add(new GeometryDrawing(null, pen1, Geometry.Parse("M 0,0 L 6,0 M 0,0 L 0,6 M 90,90 L 96,90 M 90,90 L 90,96")));
+        grp.Children.Add(new GeometryDrawing(null, pen2, Geometry.Parse("M 18,22 L 42,22 L 42,46 L 18,46 Z M 23,29 L 37,29 M 23,35 L 34,35 M 23,41 L 31,41")));
+        grp.Children.Add(new GeometryDrawing(null, pen2, Geometry.Parse("M 122,18 A 5,5 0 0 1 132,18 L 132,29 A 5,5 0 0 1 122,29 Z M 117,27 A 10,10 0 0 0 137,27 M 127,37 L 127,43 M 121,43 L 133,43")));
+        grp.Children.Add(new GeometryDrawing(null, pen2, Geometry.Parse("M 72,62 L 100,62 L 100,84 L 72,84 Z M 76,80 L 84,71 L 90,77 L 94,73 L 98,80 M 80,68 A 2,2 0 1 1 80,68.1")));
+        grp.Children.Add(new GeometryDrawing(null, pen2, Geometry.Parse("M 140,86 L 166,86 L 166,106 L 140,106 Z M 149,91 L 158,96 L 149,101 Z")));
+        grp.Children.Add(new GeometryDrawing(null, pen2, Geometry.Parse("M 28,118 A 4,4 0 1 1 28,118.1 M 52,106 A 4,4 0 1 1 52,106.1 M 52,130 A 4,4 0 1 1 52,130.1 M 31,116 L 48,108 M 31,120 L 48,128")));
+        grp.Children.Add(new GeometryDrawing(null, pen2, Geometry.Parse("M 116,130 L 132,130 L 138,136 L 138,158 L 116,158 Z M 132,130 L 132,136 L 138,136 M 121,143 L 133,143 M 121,149 L 130,149")));
+        grp.Children.Add(new GeometryDrawing(null, pen2, Geometry.Parse("M 76,144 L 79,152 L 87,155 L 79,158 L 76,166 L 73,158 L 65,155 L 73,152 Z")));
+        return grp;
     }
 
     private void OnPrimaryItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -77,7 +213,9 @@ public partial class SpatialCanvasControl : UserControl
         if (e.PropertyName is nameof(CanvasItemViewModel.X)
             or nameof(CanvasItemViewModel.Y)
             or nameof(CanvasItemViewModel.Width)
-            or nameof(CanvasItemViewModel.Height))
+            or nameof(CanvasItemViewModel.Height)
+            or nameof(CanvasItemViewModel.EffectiveHeight)
+            or nameof(CanvasItemViewModel.IsCollapsed))
         {
             UpdateContextualBarPosition();
         }
@@ -200,12 +338,24 @@ public partial class SpatialCanvasControl : UserControl
 
         Focus();
 
+        bool shiftHeld = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
         if (e.ChangedButton == MouseButton.Middle ||
-            (e.ChangedButton == MouseButton.Left && _isSpaceHeld))
+            (e.ChangedButton == MouseButton.Left && (_isSpaceHeld || (_board.IsPanToolActive && !shiftHeld && e.ClickCount == 1))))
         {
             _isPanning = true;
             _panLastScreen = e.GetPosition(this);
             Cursor = Cursors.Hand;
+            CaptureMouse();
+            e.Handled = true;
+            return;
+        }
+
+        if (e.ChangedButton == MouseButton.Right)
+        {
+            _isRightPanCandidate = true;
+            _rightPanMoved = false;
+            _rightPanStart = e.GetPosition(this);
+            _panLastScreen = _rightPanStart;
             CaptureMouse();
             e.Handled = true;
             return;
@@ -229,8 +379,7 @@ public partial class SpatialCanvasControl : UserControl
 
         if (e.ChangedButton == MouseButton.Left)
         {
-            // Background left-drag starts marquee selection.
-            if (Keyboard.Modifiers != ModifierKeys.Control && Keyboard.Modifiers != ModifierKeys.Shift)
+            if (Keyboard.Modifiers != ModifierKeys.Control && !shiftHeld)
             {
                 _board.ClearSelection();
             }
@@ -255,6 +404,30 @@ public partial class SpatialCanvasControl : UserControl
         }
 
         Point current = e.GetPosition(this);
+
+        if (_isRightPanCandidate)
+        {
+            if (!_rightPanMoved &&
+                (Math.Abs(current.X - _rightPanStart.X) > 4 || Math.Abs(current.Y - _rightPanStart.Y) > 4))
+            {
+                _rightPanMoved = true;
+                Cursor = Cursors.Hand;
+            }
+
+            if (_rightPanMoved)
+            {
+                double dx = current.X - _panLastScreen.X;
+                double dy = current.Y - _panLastScreen.Y;
+                _panLastScreen = current;
+                _board.ApplyViewport(_board.PanX + dx, _board.PanY + dy, _board.Zoom, persist: false);
+            }
+            else
+            {
+                _panLastScreen = current;
+            }
+
+            return;
+        }
 
         if (_isPanning)
         {
@@ -286,10 +459,25 @@ public partial class SpatialCanvasControl : UserControl
             return;
         }
 
+        if (_isRightPanCandidate)
+        {
+            _isRightPanCandidate = false;
+            ReleaseMouseCapture();
+            Cursor = (_board.IsPanToolActive || _isSpaceHeld) ? Cursors.Hand : Cursors.Arrow;
+            if (_rightPanMoved)
+            {
+                _board.ApplyViewport(_board.PanX, _board.PanY, _board.Zoom, persist: true);
+                e.Handled = true;
+            }
+
+            _rightPanMoved = false;
+            return;
+        }
+
         if (_isPanning)
         {
             _isPanning = false;
-            Cursor = _isSpaceHeld ? Cursors.Hand : Cursors.Arrow;
+            Cursor = (_board.IsPanToolActive || _isSpaceHeld) ? Cursors.Hand : Cursors.Arrow;
             ReleaseMouseCapture();
             _board.ApplyViewport(_board.PanX, _board.PanY, _board.Zoom, persist: true);
             e.Handled = true;
@@ -412,12 +600,193 @@ public partial class SpatialCanvasControl : UserControl
     private void OnContextBgColorClick(object sender, RoutedEventArgs e) =>
         ExecuteBoardTagCommandForContext(sender, b => b.SetPrimaryBackgroundColorCommand);
 
+    private void OnContextBorderColorClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardTagCommandForContext(sender, b => b.SetPrimaryBorderColorCommand);
+
+    private void OnContextToggleFoldClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.TogglePrimaryFoldCommand);
+
+    private void OnContextToggleTaskClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.TogglePrimaryTaskCommand);
+
+    private void OnContextBulletMarkerClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardTagCommandForContext(sender, b => b.SetPrimaryBulletMarkerCommand);
+
+    private void OnContextLineNumbersOverrideClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardTagCommandForContext(sender, b => b.SetPrimaryCodeLineNumbersOverrideCommand);
+
     private void ExecuteBoardTagCommandForContext(object sender, Func<BoardViewModel, ICommand> commandSelector)
     {
         if (sender is FrameworkElement fe)
         {
             ExecuteBoardParameterCommandForContext(sender, commandSelector, fe.Tag as string ?? string.Empty);
         }
+    }
+
+    private void OnCardFoldClick(object sender, RoutedEventArgs e)
+    {
+        if (_board is not null && sender is FrameworkElement fe && fe.DataContext is CanvasItemViewModel item)
+        {
+            _board.ToggleItemFoldCommand.Execute(item);
+            e.Handled = true;
+        }
+    }
+
+    private void OnCardTaskCheckClick(object sender, RoutedEventArgs e)
+    {
+        if (_board is not null && sender is FrameworkElement fe && fe.DataContext is CanvasItemViewModel item)
+        {
+            _board.ToggleItemTaskDoneCommand.Execute(item);
+            e.Handled = true;
+        }
+    }
+
+    private async void OnCodeLanguageLostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_board is not null && sender is FrameworkElement fe && fe.DataContext is CanvasItemViewModel item)
+        {
+            _board.SelectItem(item, additive: false);
+            await ((AsyncRelayCommand<string>)_board.SetPrimaryCodeLanguageCommand).ExecuteAsync(item.CodeLanguage);
+        }
+    }
+
+    private async void OnAddStructuredRowClick(object sender, RoutedEventArgs e)
+    {
+        if (_board is not null && sender is FrameworkElement fe && fe.DataContext is CanvasItemViewModel item)
+        {
+            item.AddStructuredRow(item.IsTaskListCard ? "New task" : "New item");
+            await _board.SaveItemTextAsync(item);
+        }
+    }
+
+    private async void OnRemoveStructuredRowClick(object sender, RoutedEventArgs e)
+    {
+        if (_board is not null && sender is FrameworkElement fe && fe.DataContext is StructuredListRowViewModel row)
+        {
+            CanvasItemViewModel? owner = FindParentCardVm(fe);
+            if (owner is not null)
+            {
+                owner.RemoveStructuredRow(row);
+                await _board.SaveItemTextAsync(owner);
+            }
+        }
+    }
+
+    private async void OnStructuredRowTextLostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_board is not null && sender is FrameworkElement fe)
+        {
+            CanvasItemViewModel? owner = FindParentCardVm(fe);
+            if (owner is not null)
+            {
+                owner.CommitBulletRows();
+                owner.CommitTaskListRows();
+                await _board.SaveItemTextAsync(owner);
+            }
+        }
+    }
+
+    private async void OnTaskListRowCheckClick(object sender, RoutedEventArgs e)
+    {
+        if (_board is not null && sender is FrameworkElement fe)
+        {
+            CanvasItemViewModel? owner = FindParentCardVm(fe);
+            if (owner is not null)
+            {
+                owner.CommitTaskListRows();
+                await _board.SaveItemTextAsync(owner);
+            }
+        }
+    }
+
+    private void OnTreeExpandClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.DataContext is TreeNodeRowViewModel node)
+        {
+            FindParentCardVm(fe)?.ToggleTreeNodeExpand(node);
+            e.Handled = true;
+        }
+    }
+
+    private async void OnAddTreeRootClick(object sender, RoutedEventArgs e)
+    {
+        if (_board is not null && sender is FrameworkElement fe && fe.DataContext is CanvasItemViewModel item)
+        {
+            item.AddTreeNode(null, "New Node");
+            await _board.SaveItemTextAsync(item);
+        }
+    }
+
+    private async void OnAddTreeChildClick(object sender, RoutedEventArgs e)
+    {
+        if (_board is not null && sender is FrameworkElement fe && fe.DataContext is TreeNodeRowViewModel node)
+        {
+            CanvasItemViewModel? owner = FindParentCardVm(fe);
+            if (owner is not null)
+            {
+                owner.AddTreeNode(node, "Sub-node");
+                await _board.SaveItemTextAsync(owner);
+            }
+        }
+    }
+
+    private async void OnRemoveTreeNodeClick(object sender, RoutedEventArgs e)
+    {
+        if (_board is not null && sender is FrameworkElement fe && fe.DataContext is TreeNodeRowViewModel node)
+        {
+            CanvasItemViewModel? owner = FindParentCardVm(fe);
+            if (owner is not null)
+            {
+                owner.RemoveTreeNode(node);
+                await _board.SaveItemTextAsync(owner);
+            }
+        }
+    }
+
+    private async void OnTreeNodeLostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_board is not null && sender is FrameworkElement fe)
+        {
+            CanvasItemViewModel? owner = FindParentCardVm(fe);
+            if (owner is not null)
+            {
+                owner.CommitTreeRows();
+                await _board.SaveItemTextAsync(owner);
+            }
+        }
+    }
+
+    private void OnCardOpenExternalShortcutClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.OpenPrimaryExternalCommand);
+
+    private void OnCardRevealShortcutClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.RevealPrimaryCommand);
+
+    private void OnCardOpenPortalClick(object sender, RoutedEventArgs e)
+    {
+        if (_board is not null && sender is FrameworkElement fe && fe.DataContext is CanvasItemViewModel item)
+        {
+            _board.OpenPortalCommand.Execute(item);
+        }
+    }
+
+    private void OnCardPreviewWebClick(object sender, RoutedEventArgs e) =>
+        ExecuteBoardCommandForContext(sender, b => b.PreviewPrimaryCommand);
+
+    private static CanvasItemViewModel? FindParentCardVm(DependencyObject element)
+    {
+        DependencyObject? current = element;
+        while (current is not null)
+        {
+            if (current is FrameworkElement fe && fe.DataContext is CanvasItemViewModel cardVm)
+            {
+                return cardVm;
+            }
+
+            current = VisualTreeHelper.GetParent(current);
+        }
+
+        return null;
     }
 
     private void ExecuteBoardParameterCommandForContext(object sender, Func<BoardViewModel, ICommand> commandSelector, object parameter)

@@ -29,6 +29,13 @@ public sealed class CanvasItem
         bool isItalic,
         string? textColor,
         string? backgroundColor,
+        bool isCollapsed,
+        bool isTask,
+        bool isTaskDone,
+        string? borderColor,
+        string? codeLanguage,
+        bool? showCodeLineNumbers,
+        string? bulletMarkerStyle,
         DateTimeOffset createdAt,
         DateTimeOffset updatedAt)
     {
@@ -54,6 +61,13 @@ public sealed class CanvasItem
         IsItalic = isItalic;
         TextColor = textColor;
         BackgroundColor = backgroundColor;
+        IsCollapsed = isCollapsed;
+        IsTask = isTask;
+        IsTaskDone = isTaskDone;
+        BorderColor = borderColor;
+        CodeLanguage = codeLanguage;
+        ShowCodeLineNumbers = showCodeLineNumbers;
+        BulletMarkerStyle = bulletMarkerStyle;
         CreatedAt = createdAt;
         UpdatedAt = updatedAt;
     }
@@ -80,6 +94,13 @@ public sealed class CanvasItem
     public bool IsItalic { get; private set; }
     public string? TextColor { get; private set; }
     public string? BackgroundColor { get; private set; }
+    public bool IsCollapsed { get; private set; }
+    public bool IsTask { get; private set; }
+    public bool IsTaskDone { get; private set; }
+    public string? BorderColor { get; private set; }
+    public string? CodeLanguage { get; private set; }
+    public bool? ShowCodeLineNumbers { get; private set; }
+    public string? BulletMarkerStyle { get; private set; }
     public DateTimeOffset CreatedAt { get; }
     public DateTimeOffset UpdatedAt { get; private set; }
 
@@ -106,7 +127,14 @@ public sealed class CanvasItem
         bool isBold = false,
         bool isItalic = false,
         string? textColor = null,
-        string? backgroundColor = null)
+        string? backgroundColor = null,
+        bool isCollapsed = false,
+        bool isTask = false,
+        bool isTaskDone = false,
+        string? borderColor = null,
+        string? codeLanguage = null,
+        bool? showCodeLineNumbers = null,
+        string? bulletMarkerStyle = null)
     {
         if (boardId == Guid.Empty)
         {
@@ -137,6 +165,13 @@ public sealed class CanvasItem
             isItalic,
             NormalizeHex(textColor),
             NormalizeHex(backgroundColor),
+            isCollapsed,
+            isTask,
+            isTask && isTaskDone,
+            NormalizeHex(borderColor),
+            string.IsNullOrWhiteSpace(codeLanguage) ? null : codeLanguage.Trim(),
+            showCodeLineNumbers,
+            string.IsNullOrWhiteSpace(bulletMarkerStyle) ? null : bulletMarkerStyle.Trim(),
             now,
             now);
     }
@@ -166,7 +201,14 @@ public sealed class CanvasItem
         bool isBold = false,
         bool isItalic = false,
         string? textColor = null,
-        string? backgroundColor = null) =>
+        string? backgroundColor = null,
+        bool isCollapsed = false,
+        bool isTask = false,
+        bool isTaskDone = false,
+        string? borderColor = null,
+        string? codeLanguage = null,
+        bool? showCodeLineNumbers = null,
+        string? bulletMarkerStyle = null) =>
         new(
             id,
             boardId,
@@ -190,8 +232,67 @@ public sealed class CanvasItem
             isItalic,
             NormalizeHex(textColor),
             NormalizeHex(backgroundColor),
+            isCollapsed,
+            isTask,
+            isTask && isTaskDone,
+            NormalizeHex(borderColor),
+            string.IsNullOrWhiteSpace(codeLanguage) ? null : codeLanguage.Trim(),
+            showCodeLineNumbers,
+            string.IsNullOrWhiteSpace(bulletMarkerStyle) ? null : bulletMarkerStyle.Trim(),
             createdAt,
             updatedAt);
+
+    public void SetCollapsed(bool isCollapsed, DateTimeOffset now)
+    {
+        IsCollapsed = isCollapsed;
+        UpdatedAt = now;
+    }
+
+    public void SetTask(bool isTask, DateTimeOffset now)
+    {
+        IsTask = isTask;
+        if (!isTask)
+        {
+            IsTaskDone = false;
+        }
+
+        UpdatedAt = now;
+    }
+
+    public void SetTaskDone(bool isTaskDone, DateTimeOffset now)
+    {
+        if (!IsTask && isTaskDone)
+        {
+            IsTask = true;
+        }
+
+        IsTaskDone = isTaskDone;
+        UpdatedAt = now;
+    }
+
+    public void SetBorderColor(string? borderColor, DateTimeOffset now)
+    {
+        BorderColor = NormalizeHex(borderColor);
+        UpdatedAt = now;
+    }
+
+    public void SetCodeLanguage(string? codeLanguage, DateTimeOffset now)
+    {
+        CodeLanguage = string.IsNullOrWhiteSpace(codeLanguage) ? null : codeLanguage.Trim();
+        UpdatedAt = now;
+    }
+
+    public void SetShowCodeLineNumbers(bool? showCodeLineNumbers, DateTimeOffset now)
+    {
+        ShowCodeLineNumbers = showCodeLineNumbers;
+        UpdatedAt = now;
+    }
+
+    public void SetBulletMarkerStyle(string? markerStyle, DateTimeOffset now)
+    {
+        BulletMarkerStyle = string.IsNullOrWhiteSpace(markerStyle) ? null : markerStyle.Trim();
+        UpdatedAt = now;
+    }
 
     public void SetMinimal(bool isMinimal, DateTimeOffset now)
     {

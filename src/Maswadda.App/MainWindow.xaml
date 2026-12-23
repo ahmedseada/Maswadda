@@ -168,20 +168,37 @@
                         </DockPanel>
                     </Border>
 
-                    <!-- Create Board CTA -->
-                    <Border DockPanel.Dock="Top" Padding="12,12,12,8">
-                        <Button Command="{Binding CreateBoardCommand}"
-                                Style="{StaticResource PrimaryAccentButtonStyle}"
-                                Padding="12,8"
-                                HorizontalAlignment="Stretch">
-                            <StackPanel Orientation="Horizontal">
-                                <Path Data="{StaticResource IconPlus}"
-                                      Width="12" Height="12" Stretch="Uniform"
-                                      Stroke="White" StrokeThickness="2"
-                                      Margin="0,0,7,0"/>
-                                <TextBlock Text="New Board" FontWeight="SemiBold"/>
-                            </StackPanel>
-                        </Button>
+                    <!-- Create Board & Folder CTA -->
+                    <Border DockPanel.Dock="Top" Padding="12,10,12,8">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Button Grid.Column="0"
+                                    Command="{Binding CreateBoardCommand}"
+                                    Style="{StaticResource PrimaryAccentButtonStyle}"
+                                    Padding="10,7"
+                                    HorizontalAlignment="Stretch">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconPlus}"
+                                          Width="12" Height="12" Stretch="Uniform"
+                                          Stroke="White" StrokeThickness="2"
+                                          Margin="0,0,6,0"/>
+                                    <TextBlock Text="New Pad" FontWeight="SemiBold"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Grid.Column="1"
+                                    Command="{Binding CreateFolderCommand}"
+                                    Style="{StaticResource CustomToolButtonStyle}"
+                                    Padding="8,7"
+                                    Margin="6,0,0,0"
+                                    ToolTip="New Folder Group">
+                                <Path Data="{StaticResource IconFolder}"
+                                      Width="14" Height="14" Stretch="Uniform"
+                                      Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.5"/>
+                            </Button>
+                        </Grid>
                     </Border>
 
                     <!-- Bottom Utilities -->
@@ -232,86 +249,196 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Boards List -->
-                    <ListBox ItemsSource="{Binding Boards}"
-                             SelectedItem="{Binding SelectedBoard, Mode=TwoWay}"
-                             Background="Transparent"
-                             BorderThickness="0"
-                             Padding="8,4"
-                             HorizontalContentAlignment="Stretch"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                        <ListBox.ItemContainerStyle>
-                            <Style TargetType="ListBoxItem">
-                                <Setter Property="Background" Value="Transparent"/>
-                                <Setter Property="BorderThickness" Value="0"/>
-                                <Setter Property="Padding" Value="0"/>
-                                <Setter Property="Margin" Value="0,2"/>
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="ListBoxItem">
-                                            <Border x:Name="Bd"
-                                                    Background="{TemplateBinding Background}"
-                                                    CornerRadius="8"
-                                                    Padding="10,8">
-                                                <ContentPresenter/>
+                    <!-- Sidebar Grouped Boards (Pinned + Folders + Ungrouped) -->
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="6,2">
+                        <StackPanel>
+                            <!-- Pinned Pads -->
+                            <StackPanel Visibility="{Binding PinnedBoards.Count, Converter={StaticResource ZeroToVisibility}, ConverterParameter=Invert}"
+                                        Margin="4,2,4,6">
+                                <TextBlock Text="PINNED"
+                                           Foreground="{DynamicResource AccentBrush}"
+                                           FontSize="10"
+                                           FontWeight="Bold"
+                                           Margin="6,4,0,3"/>
+                                <ItemsControl ItemsSource="{Binding PinnedBoards}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:BoardListItemViewModel}">
+                                            <Border CornerRadius="8" Padding="8,6" Margin="0,1" Cursor="Hand"
+                                                    Background="{DynamicResource AccentSoftBrush}"
+                                                    MouseLeftButtonDown="OnSidebarBoardCardMouseDown">
+                                                <DockPanel LastChildFill="True">
+                                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Button ToolTip="Unpin Pad" Command="{Binding DataContext.TogglePinBoardCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Style="{StaticResource CustomToolButtonStyle}" Padding="4,2">
+                                                            <Path Data="{StaticResource IconPin}" Width="11" Height="11" Stretch="Uniform" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.6"/>
+                                                        </Button>
+                                                        <Button ToolTip="Move Up" Click="OnMoveBoardUpClick" Style="{StaticResource CustomToolButtonStyle}" Padding="4,2" FontSize="10" Content="↑"/>
+                                                        <Button ToolTip="Move Down" Click="OnMoveBoardDownClick" Style="{StaticResource CustomToolButtonStyle}" Padding="4,2" FontSize="10" Content="↓"/>
+                                                        <Button ToolTip="Delete Pad" Command="{Binding DataContext.DeleteBoardCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Style="{StaticResource CustomToolButtonStyle}" Padding="4,2">
+                                                            <Path Data="{StaticResource IconClose}" Width="9" Height="9" Stretch="Uniform" Stroke="{DynamicResource DangerBrush}" StrokeThickness="1.7"/>
+                                                        </Button>
+                                                    </StackPanel>
+                                                    <Grid VerticalAlignment="Center" Margin="0,0,6,0">
+                                                        <TextBlock Text="{Binding Title}" Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVisibility}}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBox Text="{Binding EditableTitle, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding IsRenaming, Converter={StaticResource BoolToVisibility}}" Padding="4,2" FontSize="12.5" KeyDown="OnBoardRenameKeyDown" LostFocus="OnBoardRenameLostFocus"/>
+                                                    </Grid>
+                                                </DockPanel>
                                             </Border>
-                                            <ControlTemplate.Triggers>
-                                                <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
-                                                </Trigger>
-                                                <Trigger Property="IsSelected" Value="True">
-                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </Style>
-                        </ListBox.ItemContainerStyle>
-                        <ListBox.ItemTemplate>
-                            <DataTemplate DataType="{x:Type vm:BoardListItemViewModel}">
-                                <DockPanel LastChildFill="True">
-                                    <StackPanel DockPanel.Dock="Right"
-                                                Orientation="Horizontal"
-                                                VerticalAlignment="Center">
-                                        <Button ToolTip="Rename Board"
-                                                Command="{Binding DataContext.StartRenameBoardCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                CommandParameter="{Binding}"
-                                                Style="{StaticResource CustomToolButtonStyle}"
-                                                Padding="5,3">
-                                            <Path Data="{StaticResource IconEdit}"
-                                                  Width="11" Height="11" Stretch="Uniform"
-                                                  Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"/>
-                                        </Button>
-                                        <Button ToolTip="Delete Board"
-                                                Command="{Binding DataContext.DeleteBoardCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                CommandParameter="{Binding}"
-                                                Style="{StaticResource CustomToolButtonStyle}"
-                                                Padding="5,3">
-                                            <Path Data="{StaticResource IconClose}"
-                                                  Width="10" Height="10" Stretch="Uniform"
-                                                  Stroke="{DynamicResource DangerBrush}" StrokeThickness="1.7"/>
-                                        </Button>
-                                    </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
 
-                                    <Grid VerticalAlignment="Center" Margin="0,0,6,0">
-                                        <TextBlock Text="{Binding Title}"
-                                                   Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVisibility}}"
-                                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                                   FontSize="13"
-                                                   FontWeight="Medium"
-                                                   TextTrimming="CharacterEllipsis"/>
-                                        <TextBox Text="{Binding EditableTitle, UpdateSourceTrigger=PropertyChanged}"
-                                                 Visibility="{Binding IsRenaming, Converter={StaticResource BoolToVisibility}}"
-                                                 Padding="6,3"
-                                                 FontSize="13"
-                                                 KeyDown="OnBoardRenameKeyDown"
-                                                 LostFocus="OnBoardRenameLostFocus"/>
-                                    </Grid>
-                                </DockPanel>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
+                            <!-- Folder Groups -->
+                            <ItemsControl ItemsSource="{Binding Folders}" Margin="2,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:BoardFolderViewModel}">
+                                        <StackPanel Margin="0,3">
+                                            <Border Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="7" Padding="8,5">
+                                                <DockPanel LastChildFill="True">
+                                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                        <Button Content="+" ToolTip="Add Current Pad to Folder" Click="OnAssignSelectedBoardToFolderClick" Style="{StaticResource CustomToolButtonStyle}" Padding="5,1" FontSize="11"/>
+                                                        <Button ToolTip="Rename Folder" Command="{Binding DataContext.StartRenameFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Style="{StaticResource CustomToolButtonStyle}" Padding="4,2">
+                                                            <Path Data="{StaticResource IconEdit}" Width="10" Height="10" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"/>
+                                                        </Button>
+                                                        <Button ToolTip="Delete Folder (Keeps Pads)" Command="{Binding DataContext.DeleteFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Style="{StaticResource CustomToolButtonStyle}" Padding="4,2">
+                                                            <Path Data="{StaticResource IconClose}" Width="9" Height="9" Stretch="Uniform" Stroke="{DynamicResource DangerBrush}" StrokeThickness="1.7"/>
+                                                        </Button>
+                                                    </StackPanel>
+                                                    <Button DockPanel.Dock="Left" Content="{Binding CollapseGlyph}" Command="{Binding DataContext.ToggleFolderCollapsedCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Style="{StaticResource ToolbarButtonStyle}" Padding="4,1" FontSize="11" Margin="0,0,4,0"/>
+                                                    <Grid VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Name}" Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVisibility}}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBox Text="{Binding EditableName, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding IsRenaming, Converter={StaticResource BoolToVisibility}}" Padding="4,1" FontSize="12" KeyDown="OnFolderRenameKeyDown" LostFocus="OnFolderRenameLostFocus"/>
+                                                    </Grid>
+                                                </DockPanel>
+                                            </Border>
+
+                                            <ItemsControl ItemsSource="{Binding Boards}"
+                                                          Visibility="{Binding IsCollapsed, Converter={StaticResource InverseBoolToVisibility}}"
+                                                          Margin="12,2,0,0">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate DataType="{x:Type vm:BoardListItemViewModel}">
+                                                        <Border CornerRadius="7" Padding="8,6" Margin="0,1" Cursor="Hand"
+                                                                Background="{DynamicResource SurfaceBrush}"
+                                                                BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
+                                                                MouseLeftButtonDown="OnSidebarBoardCardMouseDown">
+                                                            <DockPanel LastChildFill="True">
+                                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                                    <Button ToolTip="Pin Pad" Command="{Binding DataContext.TogglePinBoardCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Style="{StaticResource CustomToolButtonStyle}" Padding="4,2">
+                                                                        <Path Data="{StaticResource IconPin}" Width="10" Height="10" Stretch="Uniform" Stroke="{DynamicResource TextMutedBrush}" StrokeThickness="1.5"/>
+                                                                    </Button>
+                                                                    <Button ToolTip="Remove from Folder" Command="{Binding DataContext.RemoveBoardFromFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Style="{StaticResource CustomToolButtonStyle}" Padding="4,2" FontSize="10" Content="↗"/>
+                                                                    <Button ToolTip="Move Up" Click="OnMoveBoardUpClick" Style="{StaticResource CustomToolButtonStyle}" Padding="3,2" FontSize="10" Content="↑"/>
+                                                                    <Button ToolTip="Move Down" Click="OnMoveBoardDownClick" Style="{StaticResource CustomToolButtonStyle}" Padding="3,2" FontSize="10" Content="↓"/>
+                                                                </StackPanel>
+                                                                <Grid VerticalAlignment="Center" Margin="0,0,4,0">
+                                                                    <TextBlock Text="{Binding Title}" Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVisibility}}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                                                                    <TextBox Text="{Binding EditableTitle, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding IsRenaming, Converter={StaticResource BoolToVisibility}}" Padding="4,1" FontSize="12" KeyDown="OnBoardRenameKeyDown" LostFocus="OnBoardRenameLostFocus"/>
+                                                                </Grid>
+                                                            </DockPanel>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <!-- Ungrouped Pads -->
+                            <TextBlock Text="SCRATCHPADS"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       FontSize="10"
+                                       FontWeight="Bold"
+                                       Margin="10,8,0,3"/>
+                            <ListBox ItemsSource="{Binding UngroupedBoards}"
+                                     SelectedItem="{Binding SelectedBoard, Mode=TwoWay}"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     Padding="2,2"
+                                     HorizontalContentAlignment="Stretch"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="Background" Value="Transparent"/>
+                                        <Setter Property="BorderThickness" Value="0"/>
+                                        <Setter Property="Padding" Value="0"/>
+                                        <Setter Property="Margin" Value="0,2"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListBoxItem">
+                                                    <Border x:Name="Bd"
+                                                            Background="{TemplateBinding Background}"
+                                                            CornerRadius="8"
+                                                            Padding="9,7">
+                                                        <ContentPresenter/>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                                                        </Trigger>
+                                                        <Trigger Property="IsSelected" Value="True">
+                                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:BoardListItemViewModel}">
+                                        <DockPanel LastChildFill="True">
+                                            <StackPanel DockPanel.Dock="Right"
+                                                        Orientation="Horizontal"
+                                                        VerticalAlignment="Center">
+                                                <Button ToolTip="Pin Pad"
+                                                        Command="{Binding DataContext.TogglePinBoardCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}"
+                                                        Style="{StaticResource CustomToolButtonStyle}"
+                                                        Padding="4,3">
+                                                    <Path Data="{StaticResource IconPin}" Width="10" Height="10" Stretch="Uniform"
+                                                          Stroke="{DynamicResource TextMutedBrush}" StrokeThickness="1.5"/>
+                                                </Button>
+                                                <Button ToolTip="Move Up" Click="OnMoveBoardUpClick" Style="{StaticResource CustomToolButtonStyle}" Padding="3,2" FontSize="10" Content="↑"/>
+                                                <Button ToolTip="Move Down" Click="OnMoveBoardDownClick" Style="{StaticResource CustomToolButtonStyle}" Padding="3,2" FontSize="10" Content="↓"/>
+                                                <Button ToolTip="Rename Pad"
+                                                        Command="{Binding DataContext.StartRenameBoardCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}"
+                                                        Style="{StaticResource CustomToolButtonStyle}"
+                                                        Padding="4,3">
+                                                    <Path Data="{StaticResource IconEdit}" Width="10" Height="10" Stretch="Uniform"
+                                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"/>
+                                                </Button>
+                                                <Button ToolTip="Delete Pad"
+                                                        Command="{Binding DataContext.DeleteBoardCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}"
+                                                        Style="{StaticResource CustomToolButtonStyle}"
+                                                        Padding="4,3">
+                                                    <Path Data="{StaticResource IconClose}" Width="9" Height="9" Stretch="Uniform"
+                                                          Stroke="{DynamicResource DangerBrush}" StrokeThickness="1.7"/>
+                                                </Button>
+                                            </StackPanel>
+
+                                            <Grid VerticalAlignment="Center" Margin="0,0,6,0">
+                                                <TextBlock Text="{Binding Title}"
+                                                           Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVisibility}}"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                           FontSize="12.5"
+                                                           FontWeight="Medium"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <TextBox Text="{Binding EditableTitle, UpdateSourceTrigger=PropertyChanged}"
+                                                         Visibility="{Binding IsRenaming, Converter={StaticResource BoolToVisibility}}"
+                                                         Padding="6,3"
+                                                         FontSize="12.5"
+                                                         KeyDown="OnBoardRenameKeyDown"
+                                                         LostFocus="OnBoardRenameLostFocus"/>
+                                            </Grid>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </StackPanel>
+                    </ScrollViewer>
                 </DockPanel>
             </Border>
 
@@ -459,9 +586,21 @@
                                         </Button>
                                     </Border>
 
-                                    <Grid Width="290">
+                                    <Button Command="{Binding NavigateBackBoardCommand}"
+                                            Visibility="{Binding CanGoBackBoard, Converter={StaticResource BoolToVisibility}}"
+                                            Style="{StaticResource CustomToolButtonStyle}"
+                                            Content="{Binding BackBreadcrumbText}"
+                                            Padding="9,5"
+                                            FontSize="12"
+                                            Margin="0,0,8,0"
+                                            ToolTip="Return to Previous Nested Scratchpad"/>
+
+                                    <Grid Width="245" Margin="0,0,8,0">
                                         <TextBox x:Name="GlobalSearchBox"
                                                  Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                                 GotKeyboardFocus="OnGlobalSearchGotFocus"
+                                                 PreviewMouseLeftButtonDown="OnGlobalSearchMouseDown"
+                                                 LostKeyboardFocus="OnGlobalSearchLostFocus"
                                                  ToolTip="Search across all boards (Ctrl+F)"
                                                  Padding="30,6,28,6"/>
                                         <Path Data="{StaticResource IconSearch}"
@@ -471,7 +610,7 @@
                                               VerticalAlignment="Center"
                                               Margin="10,0,0,0"
                                               IsHitTestVisible="False"/>
-                                        <TextBlock Text="Search boards &amp; cards (Ctrl+F)..."
+                                        <TextBlock Text="Search (Ctrl+F)..."
                                                    Foreground="{DynamicResource TextMutedBrush}"
                                                    FontSize="12"
                                                    IsHitTestVisible="False"
@@ -490,10 +629,11 @@
                                                   Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.6"/>
                                         </Button>
 
-                                        <Popup IsOpen="{Binding IsSearchPopupOpen, Mode=TwoWay}"
+                                        <Popup x:Name="SearchResultsPopup"
+                                               IsOpen="{Binding IsSearchPopupOpen, Mode=TwoWay}"
                                                PlacementTarget="{Binding ElementName=GlobalSearchBox}"
                                                Placement="Bottom"
-                                               StaysOpen="False"
+                                               StaysOpen="True"
                                                AllowsTransparency="True">
                                             <Border Width="400"
                                                     MaxHeight="340"
@@ -550,6 +690,40 @@
                                             </Border>
                                         </Popup>
                                     </Grid>
+
+                                    <!-- Dynamic Island Quick Open / Command Palette Trigger -->
+                                    <Button Command="{Binding OpenQuickOpenCommand}"
+                                            Style="{StaticResource CustomToolButtonStyle}"
+                                            Background="{DynamicResource SurfaceSubtleBrush}"
+                                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                            BorderThickness="1"
+                                            Padding="12,5"
+                                            Margin="0,0,8,0"
+                                            ToolTip="Quick Open Elements &amp; Boards (Ctrl+P) | Command Palette (Ctrl+Shift+P)">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Data="{StaticResource IconSparkle}" Width="12" Height="12" Stretch="Uniform" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" Margin="0,0,6,0"/>
+                                            <TextBlock Text="Quick Open" FontSize="12" FontWeight="Medium" Margin="0,0,8,0"/>
+                                            <Border Background="{DynamicResource ControlHoverBrush}" CornerRadius="4" Padding="5,1">
+                                                <TextBlock Text="Ctrl+P" FontSize="10" FontFamily="Consolas" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            </Border>
+                                        </StackPanel>
+                                    </Button>
+
+                                    <!-- Dashboard Task Counter Pill -->
+                                    <Border Style="{StaticResource ToolbarGroupBorderStyle}" Margin="0,0,8,0" Padding="8,4"
+                                            ToolTip="Mark any element as a task to track progress here">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Data="{StaticResource IconTasks}" Width="13" Height="13" Stretch="Uniform"
+                                                  Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.6" Margin="0,0,6,0"/>
+                                            <TextBlock Text="{Binding Board.TasksDashboardSummary}"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       FontSize="11.5"
+                                                       FontWeight="SemiBold"
+                                                       Margin="0,0,7,0"/>
+                                            <ProgressBar Width="52" Height="6" Minimum="0" Maximum="100"
+                                                         Value="{Binding Board.TaskCompletionPercent, Mode=OneWay}"/>
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
 
                                 <!-- Right: Theme Dropdown + Activity + AI + Bell + Settings -->
@@ -846,142 +1020,33 @@
                                     </StackPanel>
                                 </Border>
 
-                                <!-- Left: Capture, Canvas & Selected Card Pill Groups -->
-                                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <!-- Capture Pill Group: All Item Types Available Directly -->
-                                    <Border Style="{StaticResource ToolbarGroupBorderStyle}">
+                                <!-- Left: Elements Slider + Canvas & Export Controls -->
+                                <DockPanel LastChildFill="True" VerticalAlignment="Center">
+                                    <!-- Canvas Interaction, Background Switcher & Export Pill Group -->
+                                    <Border DockPanel.Dock="Right" Style="{StaticResource ToolbarGroupBorderStyle}" Margin="6,0,8,0">
                                         <StackPanel Orientation="Horizontal">
-                                            <Button Command="{Binding NewNoteCommand}"
-                                                    Style="{StaticResource PrimaryAccentButtonStyle}"
-                                                    Padding="10,5"
-                                                    Margin="0,0,2,0"
-                                                    ToolTip="New Text Note (Ctrl+N)">
+                                            <ToggleButton IsChecked="{Binding Board.IsPanToolActive, Mode=OneWay}"
+                                                          Command="{Binding Board.TogglePanToolCommand}"
+                                                          Style="{StaticResource CustomToolToggleStyle}"
+                                                          ToolTip="Toggle Drag Whole View (Hand Pan [H]) vs Box Select ([V])"
+                                                          Margin="0,0,2,0">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <Path Data="{StaticResource IconNote}"
-                                                          Width="13" Height="13" Stretch="Uniform"
-                                                          Stroke="White" StrokeThickness="1.5"
-                                                          Margin="0,0,6,0"/>
-                                                    <TextBlock Text="Note" FontWeight="SemiBold"/>
+                                                    <Path Data="{StaticResource IconHand}" Width="13" Height="13" Stretch="Uniform"
+                                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                                          StrokeThickness="1.5" Margin="0,0,5,0"/>
+                                                    <TextBlock Text="{Binding Board.PanToolLabel}"/>
                                                 </StackPanel>
-                                            </Button>
+                                            </ToggleButton>
 
-                                            <Button Command="{Binding NewMinimalNoteCommand}"
-                                                    Style="{StaticResource CustomToolButtonStyle}"
-                                                    ToolTip="New Quick Minimal Text Note (or double-click canvas)"
-                                                    Margin="0,0,2,0">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Path Data="{StaticResource IconQuickText}"
-                                                          Width="13" Height="13" Stretch="Uniform"
-                                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
-                                                          Margin="0,0,5,0"/>
-                                                    <TextBlock Text="Quick Text"/>
-                                                </StackPanel>
-                                            </Button>
-
-                                            <Button Command="{Binding NewBulletListCommand}"
-                                                    Style="{StaticResource CustomToolButtonStyle}"
-                                                    ToolTip="New Bullet Checklist Card"
-                                                    Margin="0,0,2,0">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Path Data="{StaticResource IconBulletList}"
-                                                          Width="13" Height="13" Stretch="Uniform"
-                                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
-                                                          Margin="0,0,5,0"/>
-                                                    <TextBlock Text="Bullets"/>
-                                                </StackPanel>
-                                            </Button>
-
-                                            <Button Command="{Binding NewCodeSnippetCommand}"
-                                                    Style="{StaticResource CustomToolButtonStyle}"
-                                                    ToolTip="New Monospace Code Snippet Card"
-                                                    Margin="0,0,2,0">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Path Data="{StaticResource IconCode}"
-                                                          Width="13" Height="13" Stretch="Uniform"
-                                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
-                                                          Margin="0,0,5,0"/>
-                                                    <TextBlock Text="Code"/>
-                                                </StackPanel>
-                                            </Button>
-
-                                            <Button Command="{Binding NewLinkCommand}"
-                                                    Style="{StaticResource CustomToolButtonStyle}"
-                                                    ToolTip="Pin Web Link Card"
-                                                    Margin="0,0,2,0">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Path Data="{StaticResource IconGlobe}"
-                                                          Width="13" Height="13" Stretch="Uniform"
-                                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
-                                                          Margin="0,0,5,0"/>
-                                                    <TextBlock Text="Link"/>
-                                                </StackPanel>
-                                            </Button>
-
-                                            <Button Command="{Binding ToggleVoiceRecordingCommand}"
-                                                    ToolTip="Record Microphone Voice Note"
-                                                    Margin="0,0,2,0">
-                                                <Button.Style>
-                                                    <Style TargetType="Button" BasedOn="{StaticResource CustomToolButtonStyle}">
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsRecording}" Value="True">
-                                                                <Setter Property="Background" Value="{DynamicResource DangerBrush}"/>
-                                                                <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
-                                                                <Setter Property="Foreground" Value="White"/>
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Button.Style>
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Path Data="{StaticResource IconMic}"
-                                                          Width="13" Height="13" Stretch="Uniform"
-                                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                                          StrokeThickness="1.5"
-                                                          Margin="0,0,6,0"/>
-                                                    <TextBlock Text="{Binding VoiceButtonLabel}"/>
-                                                </StackPanel>
-                                            </Button>
-
-                                            <Button Command="{Binding PasteCommand}"
-                                                    Style="{StaticResource CustomToolButtonStyle}"
-                                                    ToolTip="Paste Text, Image, or Files (Ctrl+V)"
-                                                    Margin="0,0,2,0">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Path Data="{StaticResource IconPaste}"
-                                                          Width="13" Height="13" Stretch="Uniform"
-                                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
-                                                          Margin="0,0,5,0"/>
-                                                    <TextBlock Text="Paste"/>
-                                                </StackPanel>
-                                            </Button>
-
-                                            <Button Command="{Binding AddFilesCommand}"
-                                                    Style="{StaticResource CustomToolButtonStyle}"
-                                                    ToolTip="Import Local Files onto Board">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Path Data="{StaticResource IconAttach}"
-                                                          Width="13" Height="13" Stretch="Uniform"
-                                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
-                                                          Margin="0,0,5,0"/>
-                                                    <TextBlock Text="Add Files"/>
-                                                </StackPanel>
-                                            </Button>
-                                        </StackPanel>
-                                    </Border>
-
-                                    <!-- Canvas & Mind-Map Pill Group -->
-                                    <Border Style="{StaticResource ToolbarGroupBorderStyle}">
-                                        <StackPanel Orientation="Horizontal">
                                             <ToggleButton IsChecked="{Binding Board.IsConnectMode, Mode=OneWay}"
                                                           Command="{Binding Board.ToggleConnectModeCommand}"
                                                           Style="{StaticResource CustomToolToggleStyle}"
                                                           ToolTip="Connect Two Cards (Mind-Map Link)"
                                                           Margin="0,0,2,0">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <Path Data="{StaticResource IconLink}"
-                                                          Width="13" Height="13" Stretch="Uniform"
+                                                    <Path Data="{StaticResource IconLink}" Width="13" Height="13" Stretch="Uniform"
                                                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
-                                                          StrokeThickness="1.5"
-                                                          Margin="0,0,5,0"/>
+                                                          StrokeThickness="1.5" Margin="0,0,5,0"/>
                                                     <TextBlock Text="Connect"/>
                                                 </StackPanel>
                                             </ToggleButton>
@@ -991,112 +1056,190 @@
                                                           Style="{StaticResource CustomToolToggleStyle}"
                                                           ToolTip="Snap Cards to Grid"
                                                           Margin="0,0,2,0">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Path Data="{StaticResource IconGrid}"
-                                                          Width="12" Height="12" Stretch="Uniform"
-                                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
-                                                          StrokeThickness="1.5"
-                                                          Margin="0,0,5,0"/>
-                                                    <TextBlock Text="Snap"/>
-                                                </StackPanel>
+                                                <Path Data="{StaticResource IconGrid}" Width="12" Height="12" Stretch="Uniform"
+                                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                                      StrokeThickness="1.5"/>
                                             </ToggleButton>
 
-                                            <Button Command="{Binding Board.SelectAllCommand}"
-                                                    Style="{StaticResource CustomToolButtonStyle}"
-                                                    ToolTip="Select All Cards (Ctrl+A)">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Path Data="{StaticResource IconSelectAll}"
-                                                          Width="13" Height="13" Stretch="Uniform"
-                                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.4"
-                                                          Margin="0,0,5,0"/>
-                                                    <TextBlock Text="Select All"/>
-                                                </StackPanel>
-                                            </Button>
-                                        </StackPanel>
-                                    </Border>
+                                            <ToggleButton IsChecked="{Binding Board.BoardShowCodeLineNumbers, Mode=OneWay}"
+                                                          Command="{Binding Board.ToggleBoardCodeLineNumbersCommand}"
+                                                          Style="{StaticResource CustomToolToggleStyle}"
+                                                          ToolTip="Toggle Code Block Line Numbers for this Pad"
+                                                          Margin="0,0,4,0"
+                                                          Content="# Lines"/>
 
-                                    <!-- Selected Card Quick Actions Pill Group -->
-                                    <Border Style="{StaticResource ToolbarGroupBorderStyle}">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Button Command="{Binding Board.PreviewPrimaryCommand}"
+                                            <ComboBox Width="96"
+                                                      ItemsSource="{Binding Board.AvailableBackgroundStyles}"
+                                                      SelectedItem="{Binding Board.CanvasBackgroundStyle, Mode=OneWay}"
+                                                      SelectionChanged="OnCanvasBackgroundSelectionChanged"
+                                                      ToolTip="Switch Canvas Background Style"
+                                                      Margin="0,0,4,0"/>
+
+                                            <Button Command="{Binding ExportBoardPngCommand}"
                                                     Style="{StaticResource CustomToolButtonStyle}"
-                                                    ToolTip="Quick Preview Selected Card"
+                                                    ToolTip="Export Full Scratchpad as PNG Image (Ctrl+E)"
                                                     Margin="0,0,2,0">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <Path Data="{StaticResource IconPreview}"
-                                                          Width="14" Height="14" Stretch="Uniform"
-                                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
-                                                          Margin="0,0,5,0"/>
-                                                    <TextBlock Text="Preview"/>
+                                                    <Path Data="{StaticResource IconExport}" Width="13" Height="13" Stretch="Uniform"
+                                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
+                                                    <TextBlock Text="Export PNG"/>
                                                 </StackPanel>
-                                            </Button>
-
-                                            <Button Command="{Binding Board.OpenPrimaryExternalCommand}"
-                                                    Style="{StaticResource CustomToolButtonStyle}"
-                                                    ToolTip="Open Selected File/Link in Default App"
-                                                    Margin="0,0,2,0">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Path Data="{StaticResource IconExternal}"
-                                                          Width="12" Height="12" Stretch="Uniform"
-                                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
-                                                          Margin="0,0,5,0"/>
-                                                    <TextBlock Text="Open"/>
-                                                </StackPanel>
-                                            </Button>
-
-                                            <Button Command="{Binding Board.RevealPrimaryCommand}"
-                                                    Style="{StaticResource CustomToolButtonStyle}"
-                                                    ToolTip="Reveal Selected File in Explorer"
-                                                    Margin="0,0,2,0">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Path Data="{StaticResource IconFolder}"
-                                                          Width="13" Height="13" Stretch="Uniform"
-                                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
-                                                          Margin="0,0,5,0"/>
-                                                    <TextBlock Text="Folder"/>
-                                                </StackPanel>
-                                            </Button>
-
-                                            <Button Command="{Binding Board.BringPrimaryToFrontCommand}"
-                                                    Style="{StaticResource CustomToolButtonStyle}"
-                                                    ToolTip="Bring Selected Card to Front"
-                                                    Margin="0,0,2,0">
-                                                <Path Data="{StaticResource IconFront}"
-                                                      Width="11" Height="11" Stretch="Uniform"
-                                                      Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.6"/>
-                                            </Button>
-
-                                            <Button Command="{Binding Board.SendPrimaryToBackCommand}"
-                                                    Style="{StaticResource CustomToolButtonStyle}"
-                                                    ToolTip="Send Selected Card to Back"
-                                                    Margin="0,0,2,0">
-                                                <Path Data="{StaticResource IconBack}"
-                                                      Width="11" Height="11" Stretch="Uniform"
-                                                      Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.6"/>
                                             </Button>
 
                                             <Button Command="{Binding Board.DeleteSelectedCommand}"
                                                     Style="{StaticResource CustomToolButtonStyle}"
                                                     ToolTip="Delete Selected Cards or Link (Del)">
-                                                <Path Data="{StaticResource IconTrash}"
-                                                      Width="13" Height="13" Stretch="Uniform"
+                                                <Path Data="{StaticResource IconTrash}" Width="13" Height="13" Stretch="Uniform"
                                                       Stroke="{DynamicResource DangerBrush}" StrokeThickness="1.5"/>
                                             </Button>
                                         </StackPanel>
                                     </Border>
-                                </WrapPanel>
+
+                                    <!-- Scrollable Slider Strip for Unique Non-Duplicate Elements -->
+                                    <Border Style="{StaticResource ToolbarGroupBorderStyle}" Margin="0">
+                                        <DockPanel LastChildFill="True">
+                                            <Button DockPanel.Dock="Left" Click="OnElementSliderLeftClick"
+                                                    Style="{StaticResource CustomToolButtonStyle}" Padding="6,5" ToolTip="Scroll Elements Left">
+                                                <Path Data="{StaticResource IconChevronLeft}" Width="10" Height="10" Stretch="Uniform"
+                                                      Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.7"/>
+                                            </Button>
+                                            <Button DockPanel.Dock="Right" Click="OnElementSliderRightClick"
+                                                    Style="{StaticResource CustomToolButtonStyle}" Padding="6,5" ToolTip="Scroll Elements Right">
+                                                <Path Data="{StaticResource IconChevronRight}" Width="10" Height="10" Stretch="Uniform"
+                                                      Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.7"/>
+                                            </Button>
+
+                                            <ScrollViewer x:Name="ElementsSliderScroll"
+                                                          HorizontalScrollBarVisibility="Hidden"
+                                                          VerticalScrollBarVisibility="Disabled"
+                                                          PreviewMouseWheel="OnElementSliderMouseWheel">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Button Command="{Binding NewNoteCommand}" Style="{StaticResource PrimaryAccentButtonStyle}" Padding="10,5" Margin="0,0,3,0" ToolTip="Text Note (Ctrl+N)">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Path Data="{StaticResource IconNote}" Width="13" Height="13" Stretch="Uniform" Stroke="White" StrokeThickness="1.5" Margin="0,0,5,0"/>
+                                                            <TextBlock Text="Note" FontWeight="SemiBold"/>
+                                                        </StackPanel>
+                                                    </Button>
+
+                                                    <Button Command="{Binding NewCodeSnippetCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="0,0,2,0" ToolTip="Code Block with Language &amp; Line Gutter">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Path Data="{StaticResource IconCode}" Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
+                                                            <TextBlock Text="Code"/>
+                                                        </StackPanel>
+                                                    </Button>
+
+                                                    <Button Command="{Binding NewBulletListCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="0,0,2,0" ToolTip="Bullet List with Custom Markers">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Path Data="{StaticResource IconBulletList}" Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
+                                                            <TextBlock Text="Bullets"/>
+                                                        </StackPanel>
+                                                    </Button>
+
+                                                    <Button Command="{Binding NewTaskListCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="0,0,2,0" ToolTip="Interactive Multi-Task Checklist">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Path Data="{StaticResource IconTasks}" Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
+                                                            <TextBlock Text="Task List"/>
+                                                        </StackPanel>
+                                                    </Button>
+
+                                                    <Button Command="{Binding NewTreeViewCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="0,0,2,0" ToolTip="Foldable Hierarchical Tree View">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Path Data="{StaticResource IconTree}" Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
+                                                            <TextBlock Text="Tree View"/>
+                                                        </StackPanel>
+                                                    </Button>
+
+                                                    <Button Command="{Binding NewLinkCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="0,0,2,0" ToolTip="Web Link Card (Browse in Popup Viewer)">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Path Data="{StaticResource IconGlobe}" Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
+                                                            <TextBlock Text="Web Link"/>
+                                                        </StackPanel>
+                                                    </Button>
+
+                                                    <Button Command="{Binding NewEmbedBrowserCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="0,0,2,0" ToolTip="Embedded Interactive Web Browser Card">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Path Data="{StaticResource IconPreview}" Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
+                                                            <TextBlock Text="Browser"/>
+                                                        </StackPanel>
+                                                    </Button>
+
+                                                    <Button Command="{Binding NewFolderShortcutCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="0,0,2,0" ToolTip="Pin Local Windows Folder Shortcut">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Path Data="{StaticResource IconFolder}" Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
+                                                            <TextBlock Text="Folder"/>
+                                                        </StackPanel>
+                                                    </Button>
+
+                                                    <Button Command="{Binding NewAppShortcutCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="0,0,2,0" ToolTip="Pin Executable / Application Launcher">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Path Data="{StaticResource IconApp}" Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
+                                                            <TextBlock Text="App"/>
+                                                        </StackPanel>
+                                                    </Button>
+
+                                                    <Button Command="{Binding NewBoardPortalCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="0,0,2,0" ToolTip="Nested Scratchpad Portal (Pad-in-Pad Navigation)">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Path Data="{StaticResource IconPortal}" Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
+                                                            <TextBlock Text="Pad Portal"/>
+                                                        </StackPanel>
+                                                    </Button>
+
+                                                    <Button Command="{Binding NewMarkdownCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="0,0,2,0" ToolTip="Markdown Note Card">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Path Data="{StaticResource IconMarkdown}" Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
+                                                            <TextBlock Text="Markdown"/>
+                                                        </StackPanel>
+                                                    </Button>
+
+                                                    <Button Command="{Binding NewSectionHeaderCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="0,0,2,0" ToolTip="Section Group Divider Banner">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Path Data="{StaticResource IconSection}" Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
+                                                            <TextBlock Text="Section"/>
+                                                        </StackPanel>
+                                                    </Button>
+
+                                                    <Button Command="{Binding NewCalloutCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="0,0,2,0" ToolTip="Highlight Callout Banner">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Path Data="{StaticResource IconCallout}" Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource WarningBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
+                                                            <TextBlock Text="Callout"/>
+                                                        </StackPanel>
+                                                    </Button>
+
+                                                    <Button Command="{Binding ToggleVoiceRecordingCommand}" ToolTip="Record Microphone Voice Note">
+                                                        <Button.Style>
+                                                            <Style TargetType="Button" BasedOn="{StaticResource CustomToolButtonStyle}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsRecording}" Value="True">
+                                                                        <Setter Property="Background" Value="{DynamicResource DangerBrush}"/>
+                                                                        <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
+                                                                        <Setter Property="Foreground" Value="White"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Button.Style>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Path Data="{StaticResource IconMic}" Width="13" Height="13" Stretch="Uniform"
+                                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" Margin="0,0,5,0"/>
+                                                            <TextBlock Text="{Binding VoiceButtonLabel}"/>
+                                                        </StackPanel>
+                                                    </Button>
+                                                </StackPanel>
+                                            </ScrollViewer>
+                                        </DockPanel>
+                                    </Border>
+                                </DockPanel>
                             </DockPanel>
                         </Border>
                     </StackPanel>
                 </Border>
 
-                <!-- Spatial Canvas + Drawers + Toast Overlay -->
+                <!-- Spatial Canvas + Drawers + Popup Previewer + Dynamic Island Quick Open -->
                 <Grid Grid.Row="1">
                     <controls:SpatialCanvasControl x:Name="CanvasControl"
                                                    DataContext="{Binding Board}"/>
 
                     <controls:QuickPreviewDrawer DataContext="{Binding Preview}"
-                                                 HorizontalAlignment="Right"/>
+                                                 Panel.ZIndex="20"/>
 
                     <controls:NotificationCenterDrawer DataContext="{Binding Notifications}"
                                                        HorizontalAlignment="Right"/>
@@ -1105,6 +1248,9 @@
                                                 HorizontalAlignment="Right"/>
 
                     <controls:SettingsDrawer DataContext="{Binding Settings}"/>
+
+                    <controls:QuickOpenOverlay DataContext="{Binding QuickOpen}"
+                                               Panel.ZIndex="45"/>
 
                     <!-- Auto-popping Non-blocking Toast Overlay Stack -->
                     <ItemsControl ItemsSource="{Binding Notifications.ActiveToasts}"

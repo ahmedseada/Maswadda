@@ -64,7 +64,7 @@ public sealed class SqliteSettingsServiceTests : IDisposable
         Assert.Equal(AppSettings.Default, loaded);
         Assert.Equal(AppSettings.Default, settingsService.Current);
         Assert.False(loaded.IsDarkTheme);
-        Assert.True(loaded.DefaultRtlText);
+        Assert.False(loaded.DefaultRtlText);
         Assert.Equal(14.0, loaded.DefaultFontSize);
         Assert.True(loaded.ShowToastNotifications);
         Assert.Equal(5, loaded.ToastDurationSeconds);

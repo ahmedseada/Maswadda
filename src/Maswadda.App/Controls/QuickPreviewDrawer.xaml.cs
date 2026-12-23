@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Maswadda.App.ViewModels;
@@ -19,6 +20,12 @@ public partial class QuickPreviewDrawer : UserControl
     private readonly DispatcherTimer _mediaTimer;
     private QuickPreviewViewModel? _viewModel;
     private bool _isDraggingSeek;
+    private bool _isDraggingPopup;
+    private Point _popupDragStart;
+    private double _popupDragOriginX;
+    private double _popupDragOriginY;
+    private double _floatingWidth = 740;
+    private double _floatingHeight = 560;
     private bool _webViewReady;
     private bool _webViewUnavailable;
 
@@ -63,18 +70,195 @@ public partial class QuickPreviewDrawer : UserControl
                 return;
             }
 
+            ApplyPopupWindowLayout();
+
             if (_viewModel.IsMediaPreview && !string.IsNullOrWhiteSpace(_viewModel.ResolvedPath))
             {
                 LoadMediaSafely(_viewModel.ResolvedPath);
             }
             else if (_viewModel.Kind == PreviewKind.Pdf && !string.IsNullOrWhiteSpace(_viewModel.ResolvedPath))
             {
-                await LoadPdfSafelyAsync(_viewModel.ResolvedPath);
+                await LoadWebViewUriAsync(new Uri(_viewModel.ResolvedPath, UriKind.Absolute).AbsoluteUri);
+            }
+            else if (_viewModel.Kind == PreviewKind.Web)
+            {
+                string raw = (_viewModel.BrowserUrl ?? string.Empty).Trim();
+                if (!string.IsNullOrWhiteSpace(raw))
+                {
+                    if (!raw.Contains("://", StringComparison.Ordinal))
+                    {
+                        raw = $"https://{raw}";
+                        _viewModel.BrowserUrl = raw;
+                    }
+
+                    await LoadWebViewUriAsync(raw);
+                }
             }
         }
         catch (Exception ex)
         {
             _viewModel?.ReportWebViewFailure("Preview could not be initialized safely.", ex);
+        }
+    }
+
+    private void OnToggleExpandClick(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        _viewModel.ToggleExpandCommand.Execute(null);
+        ApplyPopupWindowLayout();
+    }
+
+    private void ApplyPopupWindowLayout()
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        if (_viewModel.IsExpandedFullSize)
+        {
+            PopupWindowBorder.HorizontalAlignment = HorizontalAlignment.Stretch;
+            PopupWindowBorder.VerticalAlignment = VerticalAlignment.Stretch;
+            PopupWindowBorder.Width = double.NaN;
+            PopupWindowBorder.Height = double.NaN;
+            PopupWindowBorder.Margin = new Thickness(16);
+            PopupTranslate.X = 0;
+            PopupTranslate.Y = 0;
+            PopupResizeThumb.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            PopupWindowBorder.HorizontalAlignment = HorizontalAlignment.Center;
+            PopupWindowBorder.VerticalAlignment = VerticalAlignment.Center;
+            PopupWindowBorder.Width = _floatingWidth;
+            PopupWindowBorder.Height = _floatingHeight;
+            PopupWindowBorder.Margin = new Thickness(0);
+            PopupResizeThumb.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void OnHeaderMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_viewModel is null || _viewModel.IsExpandedFullSize || e.OriginalSource is ButtonBase)
+        {
+            return;
+        }
+
+        _isDraggingPopup = true;
+        _popupDragStart = e.GetPosition(PopupRootGrid);
+        _popupDragOriginX = PopupTranslate.X;
+        _popupDragOriginY = PopupTranslate.Y;
+        ((UIElement)sender).CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void OnHeaderMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_isDraggingPopup)
+        {
+            return;
+        }
+
+        Point pos = e.GetPosition(PopupRootGrid);
+        PopupTranslate.X = _popupDragOriginX + (pos.X - _popupDragStart.X);
+        PopupTranslate.Y = _popupDragOriginY + (pos.Y - _popupDragStart.Y);
+    }
+
+    private void OnHeaderMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isDraggingPopup)
+        {
+            return;
+        }
+
+        _isDraggingPopup = false;
+        ((UIElement)sender).ReleaseMouseCapture();
+        e.Handled = true;
+    }
+
+    private void OnPopupResizeDragDelta(object sender, DragDeltaEventArgs e)
+    {
+        if (_viewModel?.IsExpandedFullSize == true)
+        {
+            return;
+        }
+
+        _floatingWidth = Math.Clamp(PopupWindowBorder.ActualWidth + e.HorizontalChange, 400, Math.Max(460, ActualWidth - 40));
+        _floatingHeight = Math.Clamp(PopupWindowBorder.ActualHeight + e.VerticalChange, 300, Math.Max(360, ActualHeight - 40));
+        PopupWindowBorder.Width = _floatingWidth;
+        PopupWindowBorder.Height = _floatingHeight;
+        e.Handled = true;
+    }
+
+    private void OnBackdropMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (ReferenceEquals(e.Source, sender))
+        {
+            _viewModel?.Close();
+            e.Handled = true;
+        }
+    }
+
+    private void OnWindowBorderMouseDown(object sender, MouseButtonEventArgs e) => e.Handled = true;
+
+    private async void OnWebGoClick(object sender, RoutedEventArgs e) => await NavigateAddressBarAsync();
+
+    private async void OnWebUrlKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            await NavigateAddressBarAsync();
+        }
+    }
+
+    private async Task NavigateAddressBarAsync()
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        string url = (_viewModel.BrowserUrl ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return;
+        }
+
+        if (!url.Contains("://", StringComparison.Ordinal))
+        {
+            url = $"https://{url}";
+            _viewModel.BrowserUrl = url;
+        }
+
+        await LoadWebViewUriAsync(url);
+    }
+
+    private void OnWebBackClick(object sender, RoutedEventArgs e)
+    {
+        if (_webViewReady && PdfWebView.CoreWebView2?.CanGoBack == true)
+        {
+            PdfWebView.CoreWebView2.GoBack();
+        }
+    }
+
+    private void OnWebForwardClick(object sender, RoutedEventArgs e)
+    {
+        if (_webViewReady && PdfWebView.CoreWebView2?.CanGoForward == true)
+        {
+            PdfWebView.CoreWebView2.GoForward();
+        }
+    }
+
+    private void OnWebRefreshClick(object sender, RoutedEventArgs e)
+    {
+        if (_webViewReady && PdfWebView.CoreWebView2 is not null)
+        {
+            PdfWebView.CoreWebView2.Reload();
         }
     }
 
@@ -129,18 +313,12 @@ public partial class QuickPreviewDrawer : UserControl
         }
     }
 
-    private async Task LoadPdfSafelyAsync(string pdfPath)
+    private async Task LoadWebViewUriAsync(string uri)
     {
-        if (!File.Exists(pdfPath))
-        {
-            _viewModel?.ReportWebViewFailure("PDF file was not found on disk.");
-            return;
-        }
-
         if (_webViewUnavailable)
         {
             _viewModel?.ReportWebViewFailure(
-                "PDF preview requires Microsoft Edge WebView2 Runtime. Open in Default App instead.");
+                "Embedded preview requires Microsoft Edge WebView2 Runtime. Click 'Open in Default App' instead.");
             return;
         }
 
@@ -155,25 +333,36 @@ public partial class QuickPreviewDrawer : UserControl
                     userDataFolder: userDataFolder);
 
                 await PdfWebView.EnsureCoreWebView2Async(env);
+                PdfWebView.CoreWebView2.SourceChanged += (_, _) =>
+                {
+                    if (_viewModel is not null && PdfWebView.CoreWebView2 is not null)
+                    {
+                        string current = PdfWebView.CoreWebView2.Source;
+                        if (!string.Equals(current, "about:blank", StringComparison.OrdinalIgnoreCase))
+                        {
+                            _viewModel.BrowserUrl = current;
+                        }
+                    }
+                };
                 _webViewReady = true;
             }
 
-            if (_viewModel?.IsOpen == true && _viewModel.Kind == PreviewKind.Pdf && PdfWebView.CoreWebView2 is not null)
+            if (_viewModel?.IsOpen == true && _viewModel.IsWebViewHostVisible && PdfWebView.CoreWebView2 is not null)
             {
-                PdfWebView.CoreWebView2.Navigate(new Uri(pdfPath, UriKind.Absolute).AbsoluteUri);
+                PdfWebView.CoreWebView2.Navigate(uri);
             }
         }
         catch (WebView2RuntimeNotFoundException ex)
         {
             _webViewUnavailable = true;
             _viewModel?.ReportWebViewFailure(
-                "Microsoft Edge WebView2 Runtime is not installed. Click 'Open in Default App' to view this PDF.",
+                "Microsoft Edge WebView2 Runtime is not installed. Click 'Open in Default App' instead.",
                 ex);
         }
         catch (Exception ex)
         {
             _viewModel?.ReportWebViewFailure(
-                "Embedded PDF preview could not start. Click 'Open in Default App' to view this PDF.",
+                "Embedded browser preview could not start. Click 'Open in Default App' instead.",
                 ex);
         }
     }

@@ -1,0 +1,96 @@
+<UserControl x:Class="Maswadda.App.Controls.ColorPickerButton"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Name="RootPicker">
+
+    <Grid>
+        <Button x:Name="TriggerButton"
+                Width="22"
+                Height="22"
+                Padding="2"
+                Cursor="Hand"
+                ToolTip="{Binding Label, ElementName=RootPicker}"
+                Click="OnTriggerClick"
+                Style="{StaticResource ToolbarButtonStyle}">
+            <Border x:Name="PreviewSwatch"
+                    Width="15"
+                    Height="15"
+                    CornerRadius="7.5"
+                    BorderBrush="{DynamicResource BorderStrongBrush}"
+                    BorderThickness="1.2"/>
+        </Button>
+
+        <Popup x:Name="PickerPopup"
+               PlacementTarget="{Binding ElementName=TriggerButton}"
+               Placement="Bottom"
+               StaysOpen="False"
+               AllowsTransparency="True">
+            <Border Width="226"
+                    Margin="0,4,0,0"
+                    Background="{DynamicResource SurfaceElevatedBrush}"
+                    BorderBrush="{DynamicResource BorderStrongBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="10">
+                <StackPanel>
+                    <DockPanel LastChildFill="True" Margin="0,0,0,6">
+                        <Button DockPanel.Dock="Right"
+                                Content="Default"
+                                Click="OnClearClick"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Padding="6,2"
+                                FontSize="10.5"/>
+                        <TextBlock Text="{Binding Label, ElementName=RootPicker}"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   FontWeight="SemiBold"
+                                   FontSize="11.5"
+                                   VerticalAlignment="Center"/>
+                    </DockPanel>
+
+                    <!-- Rich Preset Swatches -->
+                    <UniformGrid x:Name="SwatchesGrid" Columns="6" Margin="0,0,0,8"/>
+
+                    <!-- Live RGB Sliders -->
+                    <StackPanel Margin="0,0,0,6">
+                        <DockPanel Margin="0,1">
+                            <TextBlock Text="R" Width="14" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
+                            <Slider x:Name="SliderR" Minimum="0" Maximum="255" IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="OnRgbSliderChanged"/>
+                        </DockPanel>
+                        <DockPanel Margin="0,1">
+                            <TextBlock Text="G" Width="14" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
+                            <Slider x:Name="SliderG" Minimum="0" Maximum="255" IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="OnRgbSliderChanged"/>
+                        </DockPanel>
+                        <DockPanel Margin="0,1">
+                            <TextBlock Text="B" Width="14" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
+                            <Slider x:Name="SliderB" Minimum="0" Maximum="255" IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="OnRgbSliderChanged"/>
+                        </DockPanel>
+                    </StackPanel>
+
+                    <!-- Hex Input + Apply -->
+                    <DockPanel LastChildFill="True">
+                        <Button DockPanel.Dock="Right"
+                                Content="Apply"
+                                Click="OnApplyHexClick"
+                                Style="{StaticResource PrimaryAccentButtonStyle}"
+                                Padding="9,4"
+                                FontSize="11"
+                                Margin="6,0,0,0"/>
+                        <Border x:Name="CustomColorChip"
+                                DockPanel.Dock="Left"
+                                Width="22"
+                                Height="22"
+                                CornerRadius="5"
+                                BorderBrush="{DynamicResource BorderStrongBrush}"
+                                BorderThickness="1"
+                                Margin="0,0,6,0"/>
+                        <TextBox x:Name="HexInputBox"
+                                 Padding="6,3"
+                                 FontSize="11.5"
+                                 FontFamily="Consolas"
+                                 KeyDown="OnHexBoxKeyDown"/>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+        </Popup>
+    </Grid>
+</UserControl>

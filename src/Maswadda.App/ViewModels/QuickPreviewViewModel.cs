@@ -24,10 +24,12 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
     private readonly ILogger<QuickPreviewViewModel> _logger;
 
     private bool _isOpen;
+    private bool _isExpandedFullSize;
     private CanvasItemViewModel? _currentItem;
     private PreviewKind _kind;
     private string _title = string.Empty;
     private string? _textContent;
+    private string _browserUrl = string.Empty;
     private string? _resolvedPath;
     private string? _statusMessage;
     private string? _webViewFallbackMessage;
@@ -56,6 +58,7 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
         _logger = logger;
 
         CloseCommand = new RelayCommand(Close, onError: ex => _notifications.ReportCrash("Close Preview", ex));
+        ToggleExpandCommand = new RelayCommand(() => IsExpandedFullSize = !IsExpandedFullSize, onError: ex => _notifications.ReportCrash("Toggle Full Preview", ex));
         OpenInDefaultAppCommand = new RelayCommand(OpenInDefaultApp, () => CanOpenExternally, ex => _notifications.ReportCrash("Open Default App", ex));
         RevealInExplorerCommand = new RelayCommand(RevealInExplorer, () => HasFileOnDisk, ex => _notifications.ReportCrash("Reveal in Explorer", ex));
         ZoomImageInCommand = new RelayCommand(() => ImageZoom = Math.Min(4.0, Math.Round(ImageZoom + 0.25, 2)), () => IsImagePreview, ex => _notifications.ReportCrash("Image Zoom", ex));
@@ -66,6 +69,7 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
     public event EventHandler? PreviewTargetChanged;
 
     public ICommand CloseCommand { get; }
+    public ICommand ToggleExpandCommand { get; }
     public ICommand OpenInDefaultAppCommand { get; }
     public ICommand RevealInExplorerCommand { get; }
     public ICommand ZoomImageInCommand { get; }
@@ -76,6 +80,26 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
     {
         get => _isOpen;
         private set => SetProperty(ref _isOpen, value);
+    }
+
+    public bool IsExpandedFullSize
+    {
+        get => _isExpandedFullSize;
+        set
+        {
+            if (SetProperty(ref _isExpandedFullSize, value))
+            {
+                OnPropertyChanged(nameof(ExpandButtonLabel));
+            }
+        }
+    }
+
+    public string ExpandButtonLabel => IsExpandedFullSize ? "Restore Popup" : "Full Size";
+
+    public string BrowserUrl
+    {
+        get => _browserUrl;
+        set => SetProperty(ref _browserUrl, value);
     }
 
     public CanvasItemViewModel? CurrentItem
@@ -97,6 +121,8 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(IsVideoPreview));
                 OnPropertyChanged(nameof(IsMediaPreview));
                 OnPropertyChanged(nameof(IsPdfPreview));
+                OnPropertyChanged(nameof(IsWebPreview));
+                OnPropertyChanged(nameof(IsWebViewHostVisible));
                 OnPropertyChanged(nameof(IsFallbackPreview));
                 ((RelayCommand)ZoomImageInCommand).NotifyCanExecuteChanged();
                 ((RelayCommand)ZoomImageOutCommand).NotifyCanExecuteChanged();
@@ -213,6 +239,8 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
     public bool IsVideoPreview => Kind == PreviewKind.Video;
     public bool IsMediaPreview => Kind is PreviewKind.Audio or PreviewKind.Video;
     public bool IsPdfPreview => Kind == PreviewKind.Pdf && !HasWebViewFallback;
+    public bool IsWebPreview => Kind == PreviewKind.Web && !HasWebViewFallback;
+    public bool IsWebViewHostVisible => (Kind == PreviewKind.Pdf || Kind == PreviewKind.Web) && !HasWebViewFallback;
     public bool IsFallbackPreview => Kind == PreviewKind.None || HasWebViewFallback;
     public bool HasStatusMessage => !string.IsNullOrWhiteSpace(StatusMessage);
     public bool HasWebViewFallback => !string.IsNullOrWhiteSpace(WebViewFallbackMessage);
@@ -256,6 +284,7 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
             CurrentItem = item;
             Title = descriptor.Title;
             TextContent = descriptor.TextContent;
+            BrowserUrl = descriptor.Kind == PreviewKind.Web ? (descriptor.TextContent ?? string.Empty) : string.Empty;
             TextDirection = item.Direction;
             ResolvedPath = descriptor.ResolvedPath;
             StatusMessage = descriptor.StatusMessage;
@@ -334,6 +363,8 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
         WebViewFallbackMessage = userMessage;
         StatusMessage = userMessage;
         OnPropertyChanged(nameof(IsPdfPreview));
+        OnPropertyChanged(nameof(IsWebPreview));
+        OnPropertyChanged(nameof(IsWebViewHostVisible));
         OnPropertyChanged(nameof(IsFallbackPreview));
     }
 

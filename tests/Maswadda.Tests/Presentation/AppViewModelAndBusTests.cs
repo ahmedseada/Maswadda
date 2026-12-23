@@ -383,6 +383,95 @@ public sealed class AppViewModelAndBusTests : IDisposable
         Assert.True(lastQuarterAvg > firstQuarterAvg, $"Expected loud end bars ({lastQuarterAvg}) > quiet start bars ({firstQuarterAvg}).");
     }
 
+    [Fact]
+    public void CanvasItemViewModel_EnforcesLtrOnCode_SupportsStructuredBulletsTreeAndFolding()
+    {
+        SynchronousTestDeliveryBus bus = new();
+        FakeNotificationCenter notifications = new();
+        Guid boardId = Guid.NewGuid();
+
+        using CanvasItemViewModel codeVm = new(
+            CanvasItem.Create(
+                boardId,
+                CanvasItemType.Code,
+                "Function",
+                CanvasRect.Create(0, 0, 380, 240),
+                StorageMode.Inline,
+                _clock.UtcNow,
+                textContent: "function test() {\n  return (1 + 2);\n}",
+                codeLanguage: "javascript"),
+            _vault, bus, notifications, NullLogger.Instance);
+
+        Assert.Equal(FlowDirection.LeftToRight, codeVm.Direction);
+        Assert.Equal("1\n2\n3", codeVm.CodeLineNumbersText);
+        codeVm.BoardShowCodeLineNumbers = false;
+        Assert.False(codeVm.EffectiveShowCodeLineNumbers);
+        codeVm.ShowCodeLineNumbersOverride = true;
+        Assert.True(codeVm.EffectiveShowCodeLineNumbers);
+
+        using CanvasItemViewModel bulletVm = new(
+            CanvasItem.Create(
+                boardId,
+                CanvasItemType.BulletList,
+                "Bullets",
+                CanvasRect.Create(0, 0, 300, 210),
+                StorageMode.Inline,
+                _clock.UtcNow,
+                textContent: "Alpha\nBeta",
+                bulletMarkerStyle: "Numbered"),
+            _vault, bus, notifications, NullLogger.Instance);
+
+        Assert.Equal(2, bulletVm.BulletRows.Count);
+        Assert.Equal("1.", bulletVm.BulletRows[0].DisplayMarker);
+        Assert.Equal("2.", bulletVm.BulletRows[1].DisplayMarker);
+
+        using CanvasItemViewModel treeVm = new(
+            CanvasItem.Create(
+                boardId,
+                CanvasItemType.TreeView,
+                "Tree",
+                CanvasRect.Create(0, 0, 320, 240),
+                StorageMode.Inline,
+                _clock.UtcNow,
+                textContent: "Parent\n  Child 1\n    Grandchild"),
+            _vault, bus, notifications, NullLogger.Instance);
+
+        Assert.Equal(3, treeVm.TreeRows.Count);
+        Assert.True(treeVm.TreeRows[0].HasChildren);
+        treeVm.ToggleTreeNodeExpand(treeVm.TreeRows[0]);
+        Assert.False(treeVm.TreeRows[1].IsVisible);
+        Assert.False(treeVm.TreeRows[2].IsVisible);
+
+        codeVm.IsCollapsed = true;
+        Assert.Equal(38.0, codeVm.EffectiveHeight);
+    }
+
+    [Fact]
+    public void QuickOpenViewModel_FiltersElementsAndExecutesSelectedCommand()
+    {
+        FakeNotificationCenter notifications = new();
+        QuickOpenViewModel quickOpen = new(notifications);
+        bool executed = false;
+
+        quickOpen.Open(
+            commandMode: false,
+            [
+                new QuickOpenEntry(QuickOpenKind.Element, "CODE", "Auth Helper", "function login()", null, () => { }),
+                new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Export PNG", "Render board", "Ctrl+E", () => executed = true)
+            ]);
+
+        Assert.True(quickOpen.IsOpen);
+        Assert.Equal(2, quickOpen.FilteredEntries.Count);
+
+        quickOpen.Query = ">export";
+        QuickOpenEntry match = Assert.Single(quickOpen.FilteredEntries);
+        Assert.Equal("Export PNG", match.Title);
+
+        quickOpen.ExecuteSelectedCommand.Execute(null);
+        Assert.True(executed);
+        Assert.False(quickOpen.IsOpen);
+    }
+
     private string CreateSampleFile(string fileName)
     {
         string path = Path.Combine(_tempRoot, fileName);

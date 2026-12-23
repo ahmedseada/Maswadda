@@ -2,7 +2,7 @@ using Maswadda.Domain.ValueObjects;
 
 namespace Maswadda.Domain.Entities;
 
-/// <summary>Container scratchpad holding positioned multimedia items and mind-map links.</summary>
+/// <summary>Container scratchpad holding positioned multimedia items, mind-map links, and workspace preferences.</summary>
 public sealed class Board
 {
     private Board(
@@ -11,6 +11,11 @@ public sealed class Board
         string? description,
         ViewportState viewport,
         bool isGridSnapEnabled,
+        Guid? folderId,
+        bool isPinned,
+        int sortOrder,
+        bool showCodeLineNumbers,
+        string? canvasBackgroundStyle,
         DateTimeOffset createdAt,
         DateTimeOffset updatedAt)
     {
@@ -19,6 +24,11 @@ public sealed class Board
         Description = description;
         Viewport = viewport;
         IsGridSnapEnabled = isGridSnapEnabled;
+        FolderId = folderId;
+        IsPinned = isPinned;
+        SortOrder = sortOrder;
+        ShowCodeLineNumbers = showCodeLineNumbers;
+        CanvasBackgroundStyle = canvasBackgroundStyle;
         CreatedAt = createdAt;
         UpdatedAt = updatedAt;
     }
@@ -28,11 +38,24 @@ public sealed class Board
     public string? Description { get; private set; }
     public ViewportState Viewport { get; private set; }
     public bool IsGridSnapEnabled { get; private set; }
+    public Guid? FolderId { get; private set; }
+    public bool IsPinned { get; private set; }
+    public int SortOrder { get; private set; }
+    public bool ShowCodeLineNumbers { get; private set; }
+    public string? CanvasBackgroundStyle { get; private set; }
     public DateTimeOffset CreatedAt { get; }
     public DateTimeOffset UpdatedAt { get; private set; }
 
     /// <summary>Creates a new scratchpad board.</summary>
-    public static Board Create(string title, string? description, DateTimeOffset now)
+    public static Board Create(
+        string title,
+        string? description,
+        DateTimeOffset now,
+        Guid? folderId = null,
+        bool isPinned = false,
+        int sortOrder = 0,
+        bool showCodeLineNumbers = true,
+        string? canvasBackgroundStyle = null)
     {
         string normalized = NormalizeTitle(title);
         return new Board(
@@ -41,6 +64,11 @@ public sealed class Board
             string.IsNullOrWhiteSpace(description) ? null : description.Trim(),
             ViewportState.Default,
             isGridSnapEnabled: false,
+            folderId,
+            isPinned,
+            sortOrder,
+            showCodeLineNumbers,
+            string.IsNullOrWhiteSpace(canvasBackgroundStyle) ? null : canvasBackgroundStyle.Trim(),
             now,
             now);
     }
@@ -53,8 +81,25 @@ public sealed class Board
         ViewportState viewport,
         bool isGridSnapEnabled,
         DateTimeOffset createdAt,
-        DateTimeOffset updatedAt) =>
-        new(id, NormalizeTitle(title), description, viewport, isGridSnapEnabled, createdAt, updatedAt);
+        DateTimeOffset updatedAt,
+        Guid? folderId = null,
+        bool isPinned = false,
+        int sortOrder = 0,
+        bool showCodeLineNumbers = true,
+        string? canvasBackgroundStyle = null) =>
+        new(
+            id,
+            NormalizeTitle(title),
+            description,
+            viewport,
+            isGridSnapEnabled,
+            folderId,
+            isPinned,
+            sortOrder,
+            showCodeLineNumbers,
+            string.IsNullOrWhiteSpace(canvasBackgroundStyle) ? null : canvasBackgroundStyle.Trim(),
+            createdAt,
+            updatedAt);
 
     public void Rename(string title, DateTimeOffset now)
     {
@@ -77,6 +122,36 @@ public sealed class Board
     public void SetGridSnap(bool enabled, DateTimeOffset now)
     {
         IsGridSnapEnabled = enabled;
+        UpdatedAt = now;
+    }
+
+    public void MoveToFolder(Guid? folderId, DateTimeOffset now)
+    {
+        FolderId = folderId == Guid.Empty ? null : folderId;
+        UpdatedAt = now;
+    }
+
+    public void SetPinned(bool pinned, DateTimeOffset now)
+    {
+        IsPinned = pinned;
+        UpdatedAt = now;
+    }
+
+    public void SetSortOrder(int sortOrder, DateTimeOffset now)
+    {
+        SortOrder = sortOrder;
+        UpdatedAt = now;
+    }
+
+    public void SetShowCodeLineNumbers(bool enabled, DateTimeOffset now)
+    {
+        ShowCodeLineNumbers = enabled;
+        UpdatedAt = now;
+    }
+
+    public void SetCanvasBackgroundStyle(string? style, DateTimeOffset now)
+    {
+        CanvasBackgroundStyle = string.IsNullOrWhiteSpace(style) ? null : style.Trim();
         UpdatedAt = now;
     }
 

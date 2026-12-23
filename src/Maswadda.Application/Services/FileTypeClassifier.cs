@@ -73,9 +73,29 @@ public static class FileTypeClassifier
             CanvasItemType.Audio => (320, 148),
             CanvasItemType.Video => (320, 224),
             CanvasItemType.Pdf => (260, 145),
-            CanvasItemType.Link => (280, 120),
+            CanvasItemType.Link => (300, 130),
+            CanvasItemType.Code => (380, 240),
+            CanvasItemType.BulletList => (300, 210),
+            CanvasItemType.TreeView => (320, 240),
+            CanvasItemType.TaskList => (310, 230),
+            CanvasItemType.FolderShortcut => (280, 124),
+            CanvasItemType.AppShortcut => (280, 124),
+            CanvasItemType.BoardPortal => (280, 134),
+            CanvasItemType.Markdown => (320, 210),
+            CanvasItemType.SectionHeader => (420, 84),
+            CanvasItemType.Callout => (300, 128),
+            CanvasItemType.EmbedBrowser => (460, 340),
             _ => (250, 120)
         };
+
+    public static bool IsExecutableOrShortcut(string filePath)
+    {
+        string ext = Path.GetExtension(filePath);
+        return string.Equals(ext, ".exe", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(ext, ".lnk", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(ext, ".bat", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(ext, ".cmd", StringComparison.OrdinalIgnoreCase);
+    }
 
     private static (double Width, double Height) ComputeImageCardSize(int? imageWidth, int? imageHeight)
     {

@@ -6,240 +6,300 @@
              UseLayoutRounding="True"
              SnapsToDevicePixels="True">
 
-    <Border Width="440"
-            Background="{DynamicResource SurfaceBrush}"
-            BorderBrush="{DynamicResource BorderSubtleBrush}"
-            BorderThickness="1,0,0,0">
-        <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-            </Grid.RowDefinitions>
+    <!-- Popup Overlay Scrim -->
+    <Grid x:Name="PopupRootGrid" Background="#44090D16" MouseLeftButtonDown="OnBackdropMouseDown">
+        <Border x:Name="PopupWindowBorder"
+                Width="740"
+                Height="560"
+                MinWidth="380"
+                MinHeight="280"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderStrongBrush}"
+                BorderThickness="1.2"
+                CornerRadius="14"
+                MouseLeftButtonDown="OnWindowBorderMouseDown">
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="PopupTranslate" X="0" Y="0"/>
+            </Border.RenderTransform>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
 
-            <!-- Drawer Header -->
-            <Border Grid.Row="0"
-                    Padding="16,12"
-                    BorderBrush="{DynamicResource BorderSubtleBrush}"
-                    BorderThickness="0,0,0,1">
-                <DockPanel LastChildFill="True">
-                    <Button DockPanel.Dock="Right"
-                            Content="×"
-                            Command="{Binding CloseCommand}"
-                            Style="{StaticResource ToolbarButtonStyle}"
-                            FontSize="16"
-                            FontWeight="Bold"
-                            Padding="8,2"
-                            ToolTip="Close Preview (Esc)"/>
+                <!-- Draggable Popup Title Bar -->
+                <Border Grid.Row="0"
+                        Background="{DynamicResource ToolbarBackgroundBrush}"
+                        CornerRadius="13,13,0,0"
+                        Padding="14,10"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="0,0,0,1"
+                        Cursor="SizeAll"
+                        MouseLeftButtonDown="OnHeaderMouseLeftButtonDown"
+                        MouseMove="OnHeaderMouseMove"
+                        MouseLeftButtonUp="OnHeaderMouseUp">
+                    <DockPanel LastChildFill="True">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="{Binding ExpandButtonLabel}"
+                                    Click="OnToggleExpandClick"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    Padding="9,4"
+                                    FontSize="11.5"
+                                    Margin="0,0,6,0"
+                                    ToolTip="Toggle Full Size / Floating Popup"/>
+                            <Button Content="×"
+                                    Command="{Binding CloseCommand}"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    FontSize="15"
+                                    FontWeight="Bold"
+                                    Padding="9,2"
+                                    ToolTip="Close Preview (Esc)"/>
+                        </StackPanel>
 
-                    <TextBlock Text="{Binding Title}"
-                               Foreground="{DynamicResource TextPrimaryBrush}"
-                               FontSize="15"
-                               FontWeight="SemiBold"
-                               TextTrimming="CharacterEllipsis"
-                               VerticalAlignment="Center"
-                               Margin="0,0,10,0"/>
-                </DockPanel>
-            </Border>
+                        <TextBlock Text="{Binding Title}"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   FontSize="14.5"
+                                   FontWeight="SemiBold"
+                                   TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,12,0"/>
+                    </DockPanel>
+                </Border>
 
-            <!-- Quick Actions Bar -->
-            <Border Grid.Row="1"
-                    Padding="16,8"
-                    Background="{DynamicResource SurfaceSubtleBrush}"
-                    BorderBrush="{DynamicResource BorderSubtleBrush}"
-                    BorderThickness="0,0,0,1">
-                <DockPanel LastChildFill="False">
-                    <Button DockPanel.Dock="Left"
-                            Content="Open in Default App"
-                            Command="{Binding OpenInDefaultAppCommand}"
-                            Style="{StaticResource PrimaryAccentButtonStyle}"
-                            Padding="10,5"
-                            FontSize="12"
-                            Margin="0,0,8,0"/>
-                    <Button DockPanel.Dock="Left"
-                            Content="Reveal in Explorer"
-                            Command="{Binding RevealInExplorerCommand}"
-                            Visibility="{Binding HasFileOnDisk, Converter={StaticResource BoolToVisibility}}"
-                            Style="{StaticResource ToolbarButtonStyle}"
-                            Padding="10,5"
-                            FontSize="12"/>
-                </DockPanel>
-            </Border>
+                <!-- Quick Actions & Embedded Browser Address Bar -->
+                <Border Grid.Row="1"
+                        Padding="12,8"
+                        Background="{DynamicResource SurfaceSubtleBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="0,0,0,1">
+                    <StackPanel>
+                        <DockPanel LastChildFill="False">
+                            <Button DockPanel.Dock="Left"
+                                    Content="Open in Default App"
+                                    Command="{Binding OpenInDefaultAppCommand}"
+                                    Style="{StaticResource PrimaryAccentButtonStyle}"
+                                    Padding="10,5"
+                                    FontSize="12"
+                                    Margin="0,0,8,0"/>
+                            <Button DockPanel.Dock="Left"
+                                    Content="Reveal in Explorer"
+                                    Command="{Binding RevealInExplorerCommand}"
+                                    Visibility="{Binding HasFileOnDisk, Converter={StaticResource BoolToVisibility}}"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    Padding="10,5"
+                                    FontSize="12"/>
+                        </DockPanel>
 
-            <!-- Content Area -->
-            <Grid Grid.Row="2" Margin="14">
-                <!-- TEXT PREVIEW -->
-                <TextBox Text="{Binding TextContent, Mode=OneWay}"
-                         Visibility="{Binding IsTextPreview, Converter={StaticResource BoolToVisibility}}"
-                         IsReadOnly="True"
-                         TextWrapping="Wrap"
-                         AcceptsReturn="True"
-                         VerticalScrollBarVisibility="Auto"
-                         Background="{DynamicResource SurfaceSubtleBrush}"
-                         Foreground="{DynamicResource TextPrimaryBrush}"
-                         BorderBrush="{DynamicResource BorderSubtleBrush}"
-                         BorderThickness="1"
-                         Padding="12"
-                         FontSize="13.5"
-                         FlowDirection="{Binding TextDirection}"/>
-
-                <!-- IMAGE PREVIEW -->
-                <Grid Visibility="{Binding IsImagePreview, Converter={StaticResource BoolToVisibility}}">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-
-                    <ScrollViewer Grid.Row="0"
-                                  HorizontalScrollBarVisibility="Auto"
-                                  VerticalScrollBarVisibility="Auto"
-                                  Background="{DynamicResource SurfaceSubtleBrush}">
-                        <Image Source="{Binding PreviewImage}"
-                               Stretch="Uniform"
-                               RenderOptions.BitmapScalingMode="HighQuality"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center">
-                            <Image.LayoutTransform>
-                                <ScaleTransform ScaleX="{Binding ImageZoom}"
-                                                ScaleY="{Binding ImageZoom}"/>
-                            </Image.LayoutTransform>
-                        </Image>
-                    </ScrollViewer>
-
-                    <StackPanel Grid.Row="1"
-                                Orientation="Horizontal"
-                                HorizontalAlignment="Center"
-                                Margin="0,10,0,0">
-                        <Button Content="-"
-                                Command="{Binding ZoomImageOutCommand}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="10,4"/>
-                        <Button Content="100%"
-                                Command="{Binding ResetImageZoomCommand}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="10,4"
-                                Margin="6,0"/>
-                        <Button Content="+"
-                                Command="{Binding ZoomImageInCommand}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="10,4"/>
+                        <!-- Browser Navigation Bar for Links & Embedded Web Elements -->
+                        <DockPanel Margin="0,8,0,0"
+                                   Visibility="{Binding IsWebPreview, Converter={StaticResource BoolToVisibility}}"
+                                   LastChildFill="True">
+                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,6,0">
+                                <Button Content="◀" Click="OnWebBackClick" Style="{StaticResource CustomToolButtonStyle}" Padding="7,4" ToolTip="Back"/>
+                                <Button Content="▶" Click="OnWebForwardClick" Style="{StaticResource CustomToolButtonStyle}" Padding="7,4" Margin="2,0" ToolTip="Forward"/>
+                                <Button Content="↻" Click="OnWebRefreshClick" Style="{StaticResource CustomToolButtonStyle}" Padding="7,4" ToolTip="Reload"/>
+                            </StackPanel>
+                            <Button DockPanel.Dock="Right"
+                                    Content="Go"
+                                    Click="OnWebGoClick"
+                                    Style="{StaticResource PrimaryAccentButtonStyle}"
+                                    Padding="10,4"
+                                    FontSize="11.5"
+                                    Margin="6,0,0,0"/>
+                            <TextBox x:Name="BrowserUrlInput"
+                                     Text="{Binding BrowserUrl, UpdateSourceTrigger=PropertyChanged}"
+                                     Padding="8,4"
+                                     FontSize="12"
+                                     KeyDown="OnWebUrlKeyDown"/>
+                        </DockPanel>
                     </StackPanel>
-                </Grid>
+                </Border>
 
-                <!-- AUDIO / VIDEO PREVIEW -->
-                <Grid Visibility="{Binding IsMediaPreview, Converter={StaticResource BoolToVisibility}}">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
+                <!-- Content Area -->
+                <Grid Grid.Row="2" Margin="14">
+                    <!-- TEXT PREVIEW -->
+                    <TextBox Text="{Binding TextContent, Mode=OneWay}"
+                             Visibility="{Binding IsTextPreview, Converter={StaticResource BoolToVisibility}}"
+                             IsReadOnly="True"
+                             TextWrapping="Wrap"
+                             AcceptsReturn="True"
+                             VerticalScrollBarVisibility="Auto"
+                             Background="{DynamicResource SurfaceSubtleBrush}"
+                             Foreground="{DynamicResource TextPrimaryBrush}"
+                             BorderBrush="{DynamicResource BorderSubtleBrush}"
+                             BorderThickness="1"
+                             Padding="12"
+                             FontSize="13.5"
+                             FlowDirection="{Binding TextDirection}"/>
 
-                    <Border Grid.Row="0"
+                    <!-- IMAGE PREVIEW -->
+                    <Grid Visibility="{Binding IsImagePreview, Converter={StaticResource BoolToVisibility}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <ScrollViewer Grid.Row="0"
+                                      HorizontalScrollBarVisibility="Auto"
+                                      VerticalScrollBarVisibility="Auto"
+                                      Background="{DynamicResource SurfaceSubtleBrush}">
+                            <Image Source="{Binding PreviewImage}"
+                                   Stretch="Uniform"
+                                   RenderOptions.BitmapScalingMode="HighQuality"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center">
+                                <Image.LayoutTransform>
+                                    <ScaleTransform ScaleX="{Binding ImageZoom}"
+                                                    ScaleY="{Binding ImageZoom}"/>
+                                </Image.LayoutTransform>
+                            </Image>
+                        </ScrollViewer>
+
+                        <StackPanel Grid.Row="1"
+                                    Orientation="Horizontal"
+                                    HorizontalAlignment="Center"
+                                    Margin="0,10,0,0">
+                            <Button Content="-"
+                                    Command="{Binding ZoomImageOutCommand}"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    Padding="10,4"/>
+                            <Button Content="100%"
+                                    Command="{Binding ResetImageZoomCommand}"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    Padding="10,4"
+                                    Margin="6,0"/>
+                            <Button Content="+"
+                                    Command="{Binding ZoomImageInCommand}"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    Padding="10,4"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- AUDIO / VIDEO PREVIEW -->
+                    <Grid Visibility="{Binding IsMediaPreview, Converter={StaticResource BoolToVisibility}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <Border Grid.Row="0"
+                                Background="{DynamicResource SurfaceSubtleBrush}"
+                                CornerRadius="10"
+                                ClipToBounds="True">
+                            <Grid>
+                                <MediaElement x:Name="PreviewMediaElement"
+                                              LoadedBehavior="Manual"
+                                              UnloadedBehavior="Stop"
+                                              Stretch="Uniform"
+                                              MediaOpened="OnMediaOpened"
+                                              MediaEnded="OnMediaEnded"
+                                              MediaFailed="OnMediaFailed"/>
+
+                                <StackPanel HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            Visibility="{Binding IsAudioPreview, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock Text="♫"
+                                               FontSize="44"
+                                               Foreground="{DynamicResource AccentBrush}"
+                                               HorizontalAlignment="Center"/>
+                                    <TextBlock Text="{Binding Title}"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                               FontSize="14"
+                                               FontWeight="SemiBold"
+                                               Margin="0,8,0,0"
+                                               HorizontalAlignment="Center"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <Border Grid.Row="1"
+                                Margin="0,12,0,0"
+                                Padding="10"
+                                CornerRadius="8"
+                                Background="{DynamicResource SurfaceSubtleBrush}">
+                            <StackPanel>
+                                <Slider x:Name="MediaSeekSlider"
+                                        Minimum="0"
+                                        Maximum="{Binding MediaDurationSeconds}"
+                                        Value="{Binding MediaPositionSeconds, Mode=TwoWay}"
+                                        PreviewMouseLeftButtonDown="OnSeekDragStarted"
+                                        PreviewMouseLeftButtonUp="OnSeekDragCompleted"
+                                        ValueChanged="OnSeekSliderValueChanged"/>
+
+                                <DockPanel Margin="0,8,0,0" LastChildFill="False">
+                                    <Button DockPanel.Dock="Left" Content="▶ Play" Click="OnPlayMediaClick"
+                                            Style="{StaticResource PrimaryAccentButtonStyle}" Padding="10,5" Margin="0,0,6,0"/>
+                                    <Button DockPanel.Dock="Left" Content="❚❚ Pause" Click="OnPauseMediaClick"
+                                            Style="{StaticResource ToolbarButtonStyle}" Padding="10,5" Margin="0,0,6,0"/>
+                                    <Button DockPanel.Dock="Left" Content="■ Stop" Click="OnStopMediaClick"
+                                            Style="{StaticResource ToolbarButtonStyle}" Padding="10,5"/>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding MediaTimeDisplay}"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- PDF OR EMBEDDED WEB BROWSER (WebView2) -->
+                    <Border Visibility="{Binding IsWebViewHostVisible, Converter={StaticResource BoolToVisibility}}"
+                            CornerRadius="8"
+                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1"
+                            ClipToBounds="True">
+                        <wv2:WebView2 x:Name="PdfWebView"/>
+                    </Border>
+
+                    <!-- FALLBACK / MISSING FILE / WEBVIEW2 MISSING -->
+                    <Border Visibility="{Binding IsFallbackPreview, Converter={StaticResource BoolToVisibility}}"
                             Background="{DynamicResource SurfaceSubtleBrush}"
                             CornerRadius="10"
-                            ClipToBounds="True">
-                        <Grid>
-                            <MediaElement x:Name="PreviewMediaElement"
-                                          LoadedBehavior="Manual"
-                                          UnloadedBehavior="Stop"
-                                          Stretch="Uniform"
-                                          MediaOpened="OnMediaOpened"
-                                          MediaEnded="OnMediaEnded"
-                                          MediaFailed="OnMediaFailed"/>
-
-                            <!-- Audio visual placeholder -->
-                            <StackPanel HorizontalAlignment="Center"
-                                        VerticalAlignment="Center"
-                                        Visibility="{Binding IsAudioPreview, Converter={StaticResource BoolToVisibility}}">
-                                <TextBlock Text="♫"
-                                           FontSize="44"
-                                           Foreground="{DynamicResource AccentBrush}"
-                                           HorizontalAlignment="Center"/>
-                                <TextBlock Text="{Binding Title}"
-                                           Foreground="{DynamicResource TextPrimaryBrush}"
-                                           FontSize="14"
-                                           FontWeight="SemiBold"
-                                           Margin="0,8,0,0"
-                                           HorizontalAlignment="Center"/>
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-
-                    <Border Grid.Row="1"
-                            Margin="0,12,0,0"
-                            Padding="10"
-                            CornerRadius="8"
-                            Background="{DynamicResource SurfaceSubtleBrush}">
-                        <StackPanel>
-                            <Slider x:Name="MediaSeekSlider"
-                                    Minimum="0"
-                                    Maximum="{Binding MediaDurationSeconds}"
-                                    Value="{Binding MediaPositionSeconds, Mode=TwoWay}"
-                                    PreviewMouseLeftButtonDown="OnSeekDragStarted"
-                                    PreviewMouseLeftButtonUp="OnSeekDragCompleted"
-                                    ValueChanged="OnSeekSliderValueChanged"/>
-
-                            <DockPanel Margin="0,8,0,0" LastChildFill="False">
-                                <Button DockPanel.Dock="Left"
-                                        Content="▶ Play"
-                                        Click="OnPlayMediaClick"
-                                        Style="{StaticResource PrimaryAccentButtonStyle}"
-                                        Padding="10,5"
-                                        Margin="0,0,6,0"/>
-                                <Button DockPanel.Dock="Left"
-                                        Content="❚❚ Pause"
-                                        Click="OnPauseMediaClick"
-                                        Style="{StaticResource ToolbarButtonStyle}"
-                                        Padding="10,5"
-                                        Margin="0,0,6,0"/>
-                                <Button DockPanel.Dock="Left"
-                                        Content="■ Stop"
-                                        Click="OnStopMediaClick"
-                                        Style="{StaticResource ToolbarButtonStyle}"
-                                        Padding="10,5"/>
-                                <TextBlock DockPanel.Dock="Right"
-                                           Text="{Binding MediaTimeDisplay}"
-                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                           FontSize="12"
-                                           VerticalAlignment="Center"/>
-                            </DockPanel>
+                            Padding="24">
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                            <TextBlock Text="Preview Info"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       FontSize="15"
+                                       FontWeight="SemiBold"
+                                       HorizontalAlignment="Center"/>
+                            <TextBlock Text="{Binding StatusMessage}"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       FontSize="12.5"
+                                       TextWrapping="Wrap"
+                                       TextAlignment="Center"
+                                       Margin="0,8,0,16"/>
+                            <Button Content="Open in Default App"
+                                    Command="{Binding OpenInDefaultAppCommand}"
+                                    Style="{StaticResource PrimaryAccentButtonStyle}"
+                                    Padding="14,7"
+                                    HorizontalAlignment="Center"/>
                         </StackPanel>
                     </Border>
+
+                    <!-- Bottom-right Popup Resize Thumb -->
+                    <Thumb x:Name="PopupResizeThumb"
+                           Width="16"
+                           Height="16"
+                           HorizontalAlignment="Right"
+                           VerticalAlignment="Bottom"
+                           Margin="0,0,-8,-8"
+                           Cursor="SizeNWSE"
+                           DragDelta="OnPopupResizeDragDelta">
+                        <Thumb.Template>
+                            <ControlTemplate TargetType="Thumb">
+                                <Border Background="Transparent">
+                                    <Path Data="M 4,13 L 13,4 M 8,13 L 13,8"
+                                          Stroke="{DynamicResource TextMutedBrush}"
+                                          StrokeThickness="1.6"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round"/>
+                                </Border>
+                            </ControlTemplate>
+                        </Thumb.Template>
+                    </Thumb>
                 </Grid>
-
-                <!-- PDF PREVIEW (WebView2) -->
-                <Border Visibility="{Binding IsPdfPreview, Converter={StaticResource BoolToVisibility}}"
-                        CornerRadius="8"
-                        BorderBrush="{DynamicResource BorderSubtleBrush}"
-                        BorderThickness="1"
-                        ClipToBounds="True">
-                    <wv2:WebView2 x:Name="PdfWebView"/>
-                </Border>
-
-                <!-- FALLBACK / MISSING FILE / WEBVIEW2 MISSING -->
-                <Border Visibility="{Binding IsFallbackPreview, Converter={StaticResource BoolToVisibility}}"
-                        Background="{DynamicResource SurfaceSubtleBrush}"
-                        CornerRadius="10"
-                        Padding="24">
-                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                        <TextBlock Text="Preview Unavailable"
-                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                   FontSize="15"
-                                   FontWeight="SemiBold"
-                                   HorizontalAlignment="Center"/>
-                        <TextBlock Text="{Binding StatusMessage}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   FontSize="12.5"
-                                   TextWrapping="Wrap"
-                                   TextAlignment="Center"
-                                   Margin="0,8,0,16"/>
-                        <Button Content="Open in Default App"
-                                Command="{Binding OpenInDefaultAppCommand}"
-                                Style="{StaticResource PrimaryAccentButtonStyle}"
-                                Padding="14,7"
-                                HorizontalAlignment="Center"/>
-                    </StackPanel>
-                </Border>
             </Grid>
-        </Grid>
-    </Border>
+        </Border>
+    </Grid>
 </UserControl>

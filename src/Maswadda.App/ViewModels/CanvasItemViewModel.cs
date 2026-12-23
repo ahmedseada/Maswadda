@@ -66,6 +66,15 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
     private bool _isItalic;
     private string? _textColor;
     private string? _backgroundColor;
+    private string? _borderColor;
+    private bool _isCollapsed;
+    private bool _isTask;
+    private bool _isTaskDone;
+    private string? _codeLanguage;
+    private bool? _showCodeLineNumbersOverride;
+    private bool _boardShowCodeLineNumbers = true;
+    private string? _bulletMarkerStyle;
+    private bool _syncingStructured;
     private ImageSource? _thumbnailSource;
     private string? _imageLoadError;
     private bool _isThumbnailLoading;
@@ -97,8 +106,9 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
         _title = model.Title;
         _textContent = model.TextContent;
         _accentColor = model.AccentColor;
-        _direction = DetectPreferredFlowDirection(model.Title, model.TextContent);
+        _direction = DetectPreferredFlowDirection(model.ItemType, model.Title, model.TextContent);
         SyncTypographyFromModel(model);
+        RebuildStructuredRowsFromText();
 
         ToggleDirectionCommand = new RelayCommand(ToggleDirection, onError: ex => _notifications.ReportCrash("Toggle Direction", ex));
         TogglePlayAudioCommand = new RelayCommand(TogglePlayAudio, () => CanPlayAudio, ex => _notifications.ReportCrash("Audio Playback", ex));
@@ -116,6 +126,9 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
     }
 
     public ObservableCollection<SpectrumBarViewModel> SpectrumBars { get; } = [];
+    public ObservableCollection<StructuredListRowViewModel> BulletRows { get; } = [];
+    public ObservableCollection<StructuredListRowViewModel> TaskListRows { get; } = [];
+    public ObservableCollection<TreeNodeRowViewModel> TreeRows { get; } = [];
 
     public CanvasItem Model => _model;
     public Guid Id => _model.Id;
@@ -153,8 +166,16 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
     public double Height
     {
         get => _height;
-        private set => SetProperty(ref _height, value);
+        private set
+        {
+            if (SetProperty(ref _height, value))
+            {
+                OnPropertyChanged(nameof(EffectiveHeight));
+            }
+        }
     }
+
+    public double EffectiveHeight => IsCollapsed ? (ShowStandardHeader ? 38.0 : 34.0) : Height;
 
     public int ZIndex
     {
@@ -171,7 +192,23 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
     public string? TextContent
     {
         get => _textContent;
-        set => SetProperty(ref _textContent, value);
+        set
+        {
+            if (SetProperty(ref _textContent, value))
+            {
+                OnPropertyChanged(nameof(CodeLineNumbersText));
+                if (!_syncingStructured)
+                {
+                    RebuildStructuredRowsFromText();
+                }
+
+                // Auto-fix direction when code/Latin functions replace Arabic placeholder cleanly
+                if (IsCodeCard || (!IsRtl && ContainsCodeSyntax(value)))
+                {
+                    Direction = FlowDirection.LeftToRight;
+                }
+            }
+        }
     }
 
     public string? AccentColor
@@ -327,6 +364,144 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
 
     public bool HasCustomBackground => !string.IsNullOrWhiteSpace(_backgroundColor);
 
+    public string? BorderColor
+    {
+        get => _borderColor;
+        set
+        {
+            if (SetProperty(ref _borderColor, value))
+            {
+                OnPropertyChanged(nameof(HasCustomBorderColor));
+            }
+        }
+    }
+
+    public bool HasCustomBorderColor => !string.IsNullOrWhiteSpace(_borderColor);
+
+    public bool IsCollapsed
+    {
+        get => _isCollapsed;
+        set
+        {
+            if (SetProperty(ref _isCollapsed, value))
+            {
+                OnPropertyChanged(nameof(EffectiveHeight));
+                OnPropertyChanged(nameof(IsBodyExpanded));
+                OnPropertyChanged(nameof(FoldChevron));
+            }
+        }
+    }
+
+    public bool IsBodyExpanded => !IsCollapsed;
+    public string FoldChevron => IsCollapsed ? "▸" : "▾";
+
+    public bool IsTask
+    {
+        get => _isTask;
+        set => SetProperty(ref _isTask, value);
+    }
+
+    public bool IsTaskDone
+    {
+        get => _isTaskDone;
+        set => SetProperty(ref _isTaskDone, value);
+    }
+
+    public string? CodeLanguage
+    {
+        get => _codeLanguage;
+        set
+        {
+            if (SetProperty(ref _codeLanguage, value))
+            {
+                OnPropertyChanged(nameof(EffectiveCodeLanguage));
+            }
+        }
+    }
+
+    public string EffectiveCodeLanguage => string.IsNullOrWhiteSpace(_codeLanguage) ? "csharp" : _codeLanguage;
+
+    public bool? ShowCodeLineNumbersOverride
+    {
+        get => _showCodeLineNumbersOverride;
+        set
+        {
+            if (SetProperty(ref _showCodeLineNumbersOverride, value))
+            {
+                OnPropertyChanged(nameof(EffectiveShowCodeLineNumbers));
+                OnPropertyChanged(nameof(CodeLineNumbersOverrideLabel));
+            }
+        }
+    }
+
+    public bool BoardShowCodeLineNumbers
+    {
+        get => _boardShowCodeLineNumbers;
+        set
+        {
+            if (SetProperty(ref _boardShowCodeLineNumbers, value))
+            {
+                OnPropertyChanged(nameof(EffectiveShowCodeLineNumbers));
+            }
+        }
+    }
+
+    public bool EffectiveShowCodeLineNumbers => ShowCodeLineNumbersOverride ?? BoardShowCodeLineNumbers;
+
+    public string CodeLineNumbersOverrideLabel => ShowCodeLineNumbersOverride switch
+    {
+        true => "Line #: On (Card)",
+        false => "Line #: Off (Card)",
+        _ => "Line #: Inherit Pad"
+    };
+
+    public string CodeLineNumbersText
+    {
+        get
+        {
+            string raw = TextContent ?? string.Empty;
+            int lineCount = Math.Max(1, raw.Split('\n').Length);
+            return string.Join('\n', Enumerable.Range(1, lineCount));
+        }
+    }
+
+    public string BulletMarkerStyle
+    {
+        get => string.IsNullOrWhiteSpace(_bulletMarkerStyle) ? "Disc" : _bulletMarkerStyle;
+        set
+        {
+            if (SetProperty(ref _bulletMarkerStyle, value))
+            {
+                OnPropertyChanged(nameof(BulletMarkerLabel));
+                foreach (StructuredListRowViewModel row in BulletRows)
+                {
+                    row.MarkerStyle = value;
+                }
+            }
+        }
+    }
+
+    public string BulletMarkerLabel => BulletMarkerStyle switch
+    {
+        "Circle" => "◦ Circle",
+        "Square" => "▪ Square",
+        "Dash" => "— Dash",
+        "Arrow" => "▸ Arrow",
+        "Numbered" => "1. Numbered",
+        "Check" => "✓ Check",
+        _ => "• Disc"
+    };
+
+    public string TaskListSummary
+    {
+        get
+        {
+            int total = TaskListRows.Count;
+            int done = TaskListRows.Count(r => r.IsChecked);
+            return total == 0 ? "0 tasks" : $"{done}/{total} done";
+        }
+    }
+
     public bool HasVideoPoster => IsVideoCard && ThumbnailSource is not null;
     public bool IsVideoWithoutPoster => IsVideoCard && ThumbnailSource is null;
 
@@ -463,11 +638,34 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
         CanvasItemType.Video => "VIDEO",
         CanvasItemType.Pdf => "PDF",
         CanvasItemType.Link => "LINK",
+        CanvasItemType.Code => "CODE",
+        CanvasItemType.BulletList => "LIST",
+        CanvasItemType.TreeView => "TREE",
+        CanvasItemType.TaskList => "TASKS",
+        CanvasItemType.FolderShortcut => "FOLDER",
+        CanvasItemType.AppShortcut => "APP",
+        CanvasItemType.BoardPortal => "PAD",
+        CanvasItemType.Markdown => "MD",
+        CanvasItemType.SectionHeader => "SECTION",
+        CanvasItemType.Callout => "CALLOUT",
+        CanvasItemType.EmbedBrowser => "BROWSER",
         _ => "FILE"
     };
 
     // Contextual capability flags
-    public bool IsTextCard => ItemType == CanvasItemType.Text;
+    public bool IsTextCard => ItemType is CanvasItemType.Text or CanvasItemType.Markdown or CanvasItemType.SectionHeader or CanvasItemType.Callout;
+    public bool IsPlainTextNoteCard => ItemType == CanvasItemType.Text;
+    public bool IsCodeCard => ItemType == CanvasItemType.Code;
+    public bool IsBulletListCard => ItemType == CanvasItemType.BulletList;
+    public bool IsTreeViewCard => ItemType == CanvasItemType.TreeView;
+    public bool IsTaskListCard => ItemType == CanvasItemType.TaskList;
+    public bool IsFolderShortcutCard => ItemType == CanvasItemType.FolderShortcut;
+    public bool IsAppShortcutCard => ItemType == CanvasItemType.AppShortcut;
+    public bool IsBoardPortalCard => ItemType == CanvasItemType.BoardPortal;
+    public bool IsMarkdownCard => ItemType == CanvasItemType.Markdown;
+    public bool IsSectionHeaderCard => ItemType == CanvasItemType.SectionHeader;
+    public bool IsCalloutCard => ItemType == CanvasItemType.Callout;
+    public bool IsEmbedBrowserCard => ItemType == CanvasItemType.EmbedBrowser;
     public bool IsImageCard => ItemType == CanvasItemType.Image;
     public bool IsAudioCard => ItemType == CanvasItemType.Audio;
     public bool IsVideoCard => ItemType == CanvasItemType.Video;
@@ -475,13 +673,21 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
     public bool IsFileCard => ItemType == CanvasItemType.File;
     public bool IsLinkCard => ItemType == CanvasItemType.Link;
     public bool IsOcrCapableCard => ItemType is CanvasItemType.Image or CanvasItemType.Pdf;
+    public bool IsAnyTextOrCodeCard => IsTextCard || IsCodeCard || IsBulletListCard || IsTreeViewCard || IsTaskListCard;
 
-    public bool CanEditText => ItemType == CanvasItemType.Text;
-    public bool CanEditCaption => ItemType != CanvasItemType.Text && ItemType != CanvasItemType.Link;
-    public bool CanPreviewInApp => ItemType is CanvasItemType.Text or CanvasItemType.Image or CanvasItemType.Audio or CanvasItemType.Video or CanvasItemType.Pdf or CanvasItemType.Link;
+    public bool CanEditText => IsTextCard || IsCodeCard;
+    public bool CanEditCaption => !CanEditText && ItemType is not CanvasItemType.Link and not CanvasItemType.EmbedBrowser and not CanvasItemType.BoardPortal;
+    public bool CanPreviewInApp => ItemType is CanvasItemType.Text or CanvasItemType.Markdown or CanvasItemType.Code
+        or CanvasItemType.BulletList or CanvasItemType.TreeView or CanvasItemType.TaskList
+        or CanvasItemType.SectionHeader or CanvasItemType.Callout
+        or CanvasItemType.Image or CanvasItemType.Audio or CanvasItemType.Video or CanvasItemType.Pdf
+        or CanvasItemType.Link or CanvasItemType.EmbedBrowser;
     public bool CanPlayAudio => ItemType == CanvasItemType.Audio && HasFileOnDisk;
-    public bool CanOpenLink => ItemType == CanvasItemType.Link && !string.IsNullOrWhiteSpace(TextContent);
-    public bool CanEmbedToVault => IsExternalLinked && HasFileOnDisk;
+    public bool CanOpenLink => ItemType is CanvasItemType.Link or CanvasItemType.EmbedBrowser && !string.IsNullOrWhiteSpace(TextContent);
+    public bool CanOpenFolderOrApp =>
+        (IsFolderShortcutCard && Directory.Exists(ResolvedFilePath ?? TextContent ?? string.Empty)) ||
+        (IsAppShortcutCard && File.Exists(ResolvedFilePath ?? TextContent ?? string.Empty));
+    public bool CanEmbedToVault => IsExternalLinked && HasFileOnDisk && !IsFolderShortcutCard && !IsAppShortcutCard;
     public bool CanTranscribeWithIdrak => IsAudioCard && HasFileOnDisk;
     public bool CanOcrWithIdrak => IsOcrCapableCard && HasFileOnDisk;
     public string IdrakTooltip => "Run Idrak AI (configure in Settings)";
@@ -564,6 +770,244 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
         IsItalic = source.IsItalic;
         TextColor = source.TextColor;
         BackgroundColor = source.BackgroundColor;
+        BorderColor = source.BorderColor;
+        IsCollapsed = source.IsCollapsed;
+        IsTask = source.IsTask;
+        IsTaskDone = source.IsTaskDone;
+        CodeLanguage = source.CodeLanguage;
+        ShowCodeLineNumbersOverride = source.ShowCodeLineNumbers;
+        BulletMarkerStyle = source.BulletMarkerStyle ?? "Disc";
+        OnPropertyChanged(nameof(CodeLineNumbersText));
+    }
+
+    public void AddStructuredRow(string text)
+    {
+        if (IsBulletListCard)
+        {
+            BulletRows.Add(new StructuredListRowViewModel(text, false, BulletRows.Count, BulletMarkerStyle));
+            CommitBulletRows();
+        }
+        else if (IsTaskListCard)
+        {
+            TaskListRows.Add(new StructuredListRowViewModel(text, false, TaskListRows.Count, "Check"));
+            CommitTaskListRows();
+        }
+    }
+
+    public void RemoveStructuredRow(StructuredListRowViewModel row)
+    {
+        if (IsBulletListCard && BulletRows.Remove(row))
+        {
+            for (int i = 0; i < BulletRows.Count; i++)
+            {
+                BulletRows[i].RowIndex = i;
+            }
+
+            CommitBulletRows();
+        }
+        else if (IsTaskListCard && TaskListRows.Remove(row))
+        {
+            for (int i = 0; i < TaskListRows.Count; i++)
+            {
+                TaskListRows[i].RowIndex = i;
+            }
+
+            CommitTaskListRows();
+        }
+    }
+
+    public void CommitBulletRows()
+    {
+        if (!IsBulletListCard)
+        {
+            return;
+        }
+
+        _syncingStructured = true;
+        TextContent = string.Join('\n', BulletRows.Select(r => r.Text));
+        _syncingStructured = false;
+    }
+
+    public void CommitTaskListRows()
+    {
+        if (!IsTaskListCard)
+        {
+            return;
+        }
+
+        _syncingStructured = true;
+        TextContent = string.Join('\n', TaskListRows.Select(r => $"{(r.IsChecked ? "[x]" : "[ ]")} {r.Text}"));
+        _syncingStructured = false;
+        OnPropertyChanged(nameof(TaskListSummary));
+    }
+
+    public void ToggleTreeNodeExpand(TreeNodeRowViewModel node)
+    {
+        node.IsExpanded = !node.IsExpanded;
+        RefreshTreeNodeVisibility();
+    }
+
+    public void AddTreeNode(TreeNodeRowViewModel? parent, string title)
+    {
+        int insertIndex = parent is null ? TreeRows.Count : TreeRows.IndexOf(parent) + 1;
+        int depth = parent is null ? 0 : Math.Min(5, parent.Depth + 1);
+        if (parent is not null)
+        {
+            parent.IsExpanded = true;
+            parent.HasChildren = true;
+            while (insertIndex < TreeRows.Count && TreeRows[insertIndex].Depth > parent.Depth)
+            {
+                insertIndex++;
+            }
+        }
+
+        TreeRows.Insert(insertIndex, new TreeNodeRowViewModel(title, depth));
+        RefreshTreeNodeHierarchy();
+        CommitTreeRows();
+    }
+
+    public void RemoveTreeNode(TreeNodeRowViewModel node)
+    {
+        int idx = TreeRows.IndexOf(node);
+        if (idx < 0)
+        {
+            return;
+        }
+
+        int targetDepth = node.Depth;
+        TreeRows.RemoveAt(idx);
+        while (idx < TreeRows.Count && TreeRows[idx].Depth > targetDepth)
+        {
+            TreeRows.RemoveAt(idx);
+        }
+
+        RefreshTreeNodeHierarchy();
+        CommitTreeRows();
+    }
+
+    public void CommitTreeRows()
+    {
+        if (!IsTreeViewCard)
+        {
+            return;
+        }
+
+        _syncingStructured = true;
+        TextContent = string.Join('\n', TreeRows.Select(n => $"{new string(' ', n.Depth * 2)}{n.Title}"));
+        _syncingStructured = false;
+    }
+
+    private void RebuildStructuredRowsFromText()
+    {
+        if (IsBulletListCard)
+        {
+            BulletRows.Clear();
+            string[] lines = (TextContent ?? string.Empty).Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string clean = StripLeadingBulletMarker(lines[i].TrimEnd('\r'));
+                if (lines.Length == 1 && string.IsNullOrWhiteSpace(clean))
+                {
+                    continue;
+                }
+
+                BulletRows.Add(new StructuredListRowViewModel(clean, false, BulletRows.Count, BulletMarkerStyle));
+            }
+        }
+        else if (IsTaskListCard)
+        {
+            TaskListRows.Clear();
+            string[] lines = (TextContent ?? string.Empty).Split('\n');
+            foreach (string rawLine in lines)
+            {
+                string trimmed = rawLine.TrimEnd('\r').TrimStart();
+                if (string.IsNullOrWhiteSpace(trimmed))
+                {
+                    continue;
+                }
+
+                bool done = trimmed.StartsWith("[x]", StringComparison.OrdinalIgnoreCase);
+                string label = trimmed.StartsWith("[x]", StringComparison.OrdinalIgnoreCase) || trimmed.StartsWith("[ ]", StringComparison.Ordinal)
+                    ? trimmed[3..].TrimStart()
+                    : StripLeadingBulletMarker(trimmed);
+                TaskListRows.Add(new StructuredListRowViewModel(label, done, TaskListRows.Count, "Check"));
+            }
+
+            OnPropertyChanged(nameof(TaskListSummary));
+        }
+        else if (IsTreeViewCard)
+        {
+            TreeRows.Clear();
+            string[] lines = (TextContent ?? string.Empty).Split('\n');
+            foreach (string rawLine in lines)
+            {
+                string trimmedEnd = rawLine.TrimEnd('\r');
+                if (string.IsNullOrWhiteSpace(trimmedEnd))
+                {
+                    continue;
+                }
+
+                int spaces = 0;
+                while (spaces < trimmedEnd.Length && (trimmedEnd[spaces] == ' ' || trimmedEnd[spaces] == '\t'))
+                {
+                    spaces++;
+                }
+
+                int depth = Math.Clamp(spaces / 2, 0, 5);
+                string label = trimmedEnd[spaces..].Trim();
+                TreeRows.Add(new TreeNodeRowViewModel(label, depth));
+            }
+
+            RefreshTreeNodeHierarchy();
+        }
+    }
+
+    private void RefreshTreeNodeHierarchy()
+    {
+        for (int i = 0; i < TreeRows.Count; i++)
+        {
+            bool hasChild = i + 1 < TreeRows.Count && TreeRows[i + 1].Depth > TreeRows[i].Depth;
+            TreeRows[i].HasChildren = hasChild;
+        }
+
+        RefreshTreeNodeVisibility();
+    }
+
+    private void RefreshTreeNodeVisibility()
+    {
+        int? collapsedParentDepth = null;
+        foreach (TreeNodeRowViewModel node in TreeRows)
+        {
+            if (collapsedParentDepth.HasValue && node.Depth > collapsedParentDepth.Value)
+            {
+                node.IsVisible = false;
+                continue;
+            }
+
+            collapsedParentDepth = null;
+            node.IsVisible = true;
+            if (node.HasChildren && !node.IsExpanded)
+            {
+                collapsedParentDepth = node.Depth;
+            }
+        }
+    }
+
+    private static string StripLeadingBulletMarker(string line)
+    {
+        string trimmed = line.TrimStart();
+        if (trimmed.StartsWith("• ", StringComparison.Ordinal) ||
+            trimmed.StartsWith("- ", StringComparison.Ordinal) ||
+            trimmed.StartsWith("* ", StringComparison.Ordinal) ||
+            trimmed.StartsWith("◦ ", StringComparison.Ordinal) ||
+            trimmed.StartsWith("▪ ", StringComparison.Ordinal) ||
+            trimmed.StartsWith("▸ ", StringComparison.Ordinal) ||
+            trimmed.StartsWith("✓ ", StringComparison.Ordinal))
+        {
+            return trimmed[2..];
+        }
+
+        return trimmed;
     }
 
     public void ToggleDirection() =>
@@ -832,32 +1276,76 @@ public sealed class CanvasItemViewModel : ObservableObject, IDisposable
             _ => System.Windows.TextAlignment.Left
         };
 
-    private static FlowDirection DetectPreferredFlowDirection(string? title, string? content)
+    private static FlowDirection DetectPreferredFlowDirection(CanvasItemType itemType, string? title, string? content)
     {
-        if (ContainsArabicCharacters(content) || ContainsArabicCharacters(title))
+        if (itemType is CanvasItemType.Code or CanvasItemType.BulletList or CanvasItemType.TreeView
+            or CanvasItemType.TaskList or CanvasItemType.Link or CanvasItemType.EmbedBrowser
+            or CanvasItemType.FolderShortcut or CanvasItemType.AppShortcut)
+        {
+            return FlowDirection.LeftToRight;
+        }
+
+        if (ContainsCodeSyntax(content))
+        {
+            return FlowDirection.LeftToRight;
+        }
+
+        (int arabicContent, int latinContent) = CountScripts(content);
+        if (arabicContent > 0 && arabicContent >= latinContent)
         {
             return FlowDirection.RightToLeft;
+        }
+
+        if (string.IsNullOrWhiteSpace(content))
+        {
+            (int arabicTitle, int latinTitle) = CountScripts(title);
+            if (arabicTitle > 0 && arabicTitle > latinTitle)
+            {
+                return FlowDirection.RightToLeft;
+            }
         }
 
         return FlowDirection.LeftToRight;
     }
 
-    private static bool ContainsArabicCharacters(string? text)
+    private static (int ArabicCount, int LatinCount) CountScripts(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return (0, 0);
+        }
+
+        int arabic = 0;
+        int latin = 0;
+        foreach (char ch in text)
+        {
+            if (ch is >= '\u0600' and <= '\u06FF' or >= '\u0750' and <= '\u077F' or >= '\u08A0' and <= '\u08FF')
+            {
+                arabic++;
+            }
+            else if (ch is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z'))
+            {
+                latin++;
+            }
+        }
+
+        return (arabic, latin);
+    }
+
+    private static bool ContainsCodeSyntax(string? text)
     {
         if (string.IsNullOrEmpty(text))
         {
             return false;
         }
 
-        foreach (char ch in text)
-        {
-            if (ch is >= '\u0600' and <= '\u06FF' or >= '\u0750' and <= '\u077F' or >= '\u08A0' and <= '\u08FF')
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return text.Contains("=>", StringComparison.Ordinal) ||
+               text.Contains("()", StringComparison.Ordinal) ||
+               text.Contains('{') && text.Contains('}') ||
+               text.Contains("function ", StringComparison.OrdinalIgnoreCase) ||
+               text.Contains("return ", StringComparison.OrdinalIgnoreCase) ||
+               text.Contains("def ", StringComparison.OrdinalIgnoreCase) ||
+               text.Contains("public ", StringComparison.OrdinalIgnoreCase);
     }
 
     public void Dispose()

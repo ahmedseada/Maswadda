@@ -1,13 +1,16 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media.Imaging;
+using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
+using Microsoft.Win32;
 
 namespace Maswadda.App;
 
@@ -33,10 +36,12 @@ public partial class MainWindow : Window
         _viewModel = viewModel;
         DataContext = viewModel;
         _viewModel.ThemeChanged += OnThemeChanged;
+        _viewModel.ExportBoardImageRequested += OnExportBoardImageRequested;
         StateChanged += OnWindowStateChanged;
         Closed += (_, _) =>
         {
             _viewModel.ThemeChanged -= OnThemeChanged;
+            _viewModel.ExportBoardImageRequested -= OnExportBoardImageRequested;
             StateChanged -= OnWindowStateChanged;
             _hwndSource?.RemoveHook(WndProc);
             ReleaseNativeIcons();
@@ -279,11 +284,35 @@ public partial class MainWindow : Window
         {
             bool isTypingInTextBox = Keyboard.FocusedElement is TextBoxBase;
             bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+            bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+
+            if (ctrl && e.Key == Key.P)
+            {
+                if (shift)
+                {
+                    _viewModel.OpenCommandPaletteCommand.Execute(null);
+                }
+                else
+                {
+                    _viewModel.OpenQuickOpenCommand.Execute(null);
+                }
+
+                e.Handled = true;
+                return;
+            }
+
+            if (ctrl && e.Key == Key.K)
+            {
+                _viewModel.OpenCommandPaletteCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
 
             if (ctrl && e.Key == Key.F)
             {
                 GlobalSearchBox.Focus();
                 GlobalSearchBox.SelectAll();
+                _viewModel.ReopenSearchPopup();
                 e.Handled = true;
                 return;
             }
@@ -291,6 +320,27 @@ public partial class MainWindow : Window
             if (ctrl && e.Key == Key.N)
             {
                 _viewModel.NewNoteCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+
+            if (ctrl && e.Key == Key.E)
+            {
+                _viewModel.ExportBoardPngCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+
+            if (ctrl && e.Key == Key.B)
+            {
+                _viewModel.ToggleSidebarCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+
+            if (ctrl && (e.Key == Key.D0 || e.Key == Key.NumPad0))
+            {
+                _viewModel.Board.FitToContentCommand.Execute(null);
                 e.Handled = true;
                 return;
             }
@@ -321,6 +371,16 @@ public partial class MainWindow : Window
             else if (ctrl && e.Key == Key.A)
             {
                 _viewModel.Board.SelectAllCommand.Execute(null);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.H && !ctrl)
+            {
+                _viewModel.Board.IsPanToolActive = true;
+                e.Handled = true;
+            }
+            else if (e.Key == Key.V && !ctrl)
+            {
+                _viewModel.Board.IsPanToolActive = false;
                 e.Handled = true;
             }
             else if (e.Key == Key.F2)
@@ -364,6 +424,153 @@ public partial class MainWindow : Window
         if (sender is FrameworkElement fe && fe.DataContext is BoardListItemViewModel board && board.IsRenaming)
         {
             _viewModel.CommitRenameBoardCommand.Execute(board);
+        }
+    }
+
+    private void OnFolderRenameKeyDown(object sender, KeyEventArgs e)
+    {
+        if (sender is not FrameworkElement fe || fe.DataContext is not BoardFolderViewModel folder)
+        {
+            return;
+        }
+
+        if (e.Key == Key.Enter)
+        {
+            _viewModel.CommitRenameFolderCommand.Execute(folder);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            folder.EditableName = folder.Name;
+            folder.IsRenaming = false;
+            e.Handled = true;
+        }
+    }
+
+    private void OnFolderRenameLostFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.DataContext is BoardFolderViewModel folder && folder.IsRenaming)
+        {
+            _viewModel.CommitRenameFolderCommand.Execute(folder);
+        }
+    }
+
+    private void OnSidebarBoardCardMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject src && IsInsideButtonOrTextBox(src))
+        {
+            return;
+        }
+
+        if (sender is FrameworkElement fe && fe.DataContext is BoardListItemViewModel board)
+        {
+            _viewModel.SelectedBoard = board;
+        }
+    }
+
+    private static bool IsInsideButtonOrTextBox(DependencyObject? d)
+    {
+        while (d is not null)
+        {
+            if (d is ButtonBase or TextBoxBase)
+            {
+                return true;
+            }
+
+            d = System.Windows.Media.VisualTreeHelper.GetParent(d);
+        }
+
+        return false;
+    }
+
+    private void OnMoveBoardUpClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.DataContext is BoardListItemViewModel board)
+        {
+            _viewModel.MoveBoardUpCommand.Execute(board);
+            e.Handled = true;
+        }
+    }
+
+    private void OnMoveBoardDownClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.DataContext is BoardListItemViewModel board)
+        {
+            _viewModel.MoveBoardDownCommand.Execute(board);
+            e.Handled = true;
+        }
+    }
+
+    private void OnAssignSelectedBoardToFolderClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.DataContext is BoardFolderViewModel folder && _viewModel.SelectedBoard is { } board)
+        {
+            _viewModel.MoveBoardToFolderCommand.Execute((board, folder));
+            e.Handled = true;
+        }
+    }
+
+    private void OnGlobalSearchGotFocus(object sender, RoutedEventArgs e) =>
+        _viewModel.ReopenSearchPopup();
+
+    private void OnGlobalSearchMouseDown(object sender, MouseButtonEventArgs e) =>
+        _viewModel.ReopenSearchPopup();
+
+    private void OnGlobalSearchLostFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            bool searchFocused = GlobalSearchBox.IsKeyboardFocusWithin || SearchResultsPopup.IsKeyboardFocusWithin || SearchResultsPopup.IsMouseOver;
+            if (!searchFocused)
+            {
+                _viewModel.IsSearchPopupOpen = false;
+            }
+        });
+    }
+
+    private void OnCanvasBackgroundSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ComboBox combo && combo.SelectedItem is string style && _viewModel.Board.CanvasBackgroundStyle != style)
+        {
+            _viewModel.Board.SetCanvasBackgroundStyleCommand.Execute(style);
+        }
+    }
+
+    private void OnElementSliderLeftClick(object sender, RoutedEventArgs e) =>
+        ElementsSliderScroll.ScrollToHorizontalOffset(Math.Max(0, ElementsSliderScroll.HorizontalOffset - 180));
+
+    private void OnElementSliderRightClick(object sender, RoutedEventArgs e) =>
+        ElementsSliderScroll.ScrollToHorizontalOffset(ElementsSliderScroll.HorizontalOffset + 180);
+
+    private void OnElementSliderMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        ElementsSliderScroll.ScrollToHorizontalOffset(Math.Max(0, ElementsSliderScroll.HorizontalOffset - (e.Delta * 0.6)));
+        e.Handled = true;
+    }
+
+    private void OnExportBoardImageRequested(object? sender, EventArgs e)
+    {
+        try
+        {
+            var dialog = new SaveFileDialog
+            {
+                Title = "Export Scratchpad as PNG Image",
+                Filter = "PNG Image (*.png)|*.png",
+                DefaultExt = ".png",
+                FileName = $"{_viewModel.Board.BoardTitle.Replace(' ', '_')}.png"
+            };
+
+            if (dialog.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dialog.FileName))
+            {
+                return;
+            }
+
+            CanvasPngExporter.ExportBoardToPng(CanvasControl, dialog.FileName);
+            _viewModel.Notifications.Publish("Exported PNG", $"Saved scratchpad snapshot to \"{System.IO.Path.GetFileName(dialog.FileName)}\".", ToastSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            _viewModel.Notifications.ReportCrash("Export Scratchpad PNG", ex);
         }
     }
 }

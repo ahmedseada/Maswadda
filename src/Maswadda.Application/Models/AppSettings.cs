@@ -40,7 +40,7 @@ public sealed record AppSettings
         init => _theme = value ? (_theme == AppTheme.Light ? AppTheme.Dark : _theme) : AppTheme.Light;
     }
 
-    public bool DefaultRtlText { get; init; } = true;
+    public bool DefaultRtlText { get; init; } = false;
     public double DefaultFontSize { get; init; } = 14.0;
     public bool ShowToastNotifications { get; init; } = true;
     public int ToastDurationSeconds { get; init; } = 5;

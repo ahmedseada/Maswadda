@@ -72,6 +72,11 @@ public sealed class SqliteSchemaMigrator
         {
             await ApplyMigrationV5Async(connection, ct);
         }
+
+        if (!appliedVersions.Contains(6))
+        {
+            await ApplyMigrationV6Async(connection, ct);
+        }
     }
 
     /// <summary>
@@ -147,6 +152,15 @@ public sealed class SqliteSchemaMigrator
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
+            CREATE TABLE IF NOT EXISTS board_folders (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                is_collapsed INTEGER NOT NULL DEFAULT 0,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS boards (
                 id TEXT PRIMARY KEY,
                 title TEXT NOT NULL,
@@ -155,6 +169,11 @@ public sealed class SqliteSchemaMigrator
                 pan_y REAL NOT NULL,
                 zoom REAL NOT NULL,
                 is_grid_snap_enabled INTEGER NOT NULL DEFAULT 0,
+                folder_id TEXT NULL,
+                is_pinned INTEGER NOT NULL DEFAULT 0,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                show_code_line_numbers INTEGER NOT NULL DEFAULT 1,
+                canvas_background TEXT NULL,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
@@ -185,6 +204,13 @@ public sealed class SqliteSchemaMigrator
                 is_italic INTEGER NOT NULL DEFAULT 0,
                 text_color TEXT NULL,
                 background_color TEXT NULL,
+                is_collapsed INTEGER NOT NULL DEFAULT 0,
+                is_task INTEGER NOT NULL DEFAULT 0,
+                is_task_done INTEGER NOT NULL DEFAULT 0,
+                border_color TEXT NULL,
+                code_language TEXT NULL,
+                show_code_line_numbers INTEGER NULL,
+                bullet_marker_style TEXT NULL,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
@@ -290,6 +316,7 @@ public sealed class SqliteSchemaMigrator
             connection,
             version: 5,
             description: "Add font styling and color customization columns to canvas_items",
+            tableName: "canvas_items",
             columns:
             [
                 ("font_family", "TEXT NULL"),
@@ -301,17 +328,100 @@ public sealed class SqliteSchemaMigrator
             ],
             ct);
 
+    private async Task ApplyMigrationV6Async(SqliteConnection connection, CancellationToken ct)
+    {
+        await using (SqliteCommand folderTableCmd = connection.CreateCommand())
+        {
+            folderTableCmd.CommandText = """
+                CREATE TABLE IF NOT EXISTS board_folders (
+                    id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    is_collapsed INTEGER NOT NULL DEFAULT 0,
+                    sort_order INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                """;
+            await folderTableCmd.ExecuteNonQueryAsync(ct);
+        }
+
+        await AddMissingColumnsAsync(
+            connection,
+            tableName: "boards",
+            columns:
+            [
+                ("folder_id", "TEXT NULL"),
+                ("is_pinned", "INTEGER NOT NULL DEFAULT 0"),
+                ("sort_order", "INTEGER NOT NULL DEFAULT 0"),
+                ("show_code_line_numbers", "INTEGER NOT NULL DEFAULT 1"),
+                ("canvas_background", "TEXT NULL")
+            ],
+            ct);
+
+        await ApplyColumnMigrationAsync(
+            connection,
+            version: 6,
+            description: "Add board folders, pinning, ordering, canvas backgrounds, folding, task tracking, border color, code & list options",
+            tableName: "canvas_items",
+            columns:
+            [
+                ("is_collapsed", "INTEGER NOT NULL DEFAULT 0"),
+                ("is_task", "INTEGER NOT NULL DEFAULT 0"),
+                ("is_task_done", "INTEGER NOT NULL DEFAULT 0"),
+                ("border_color", "TEXT NULL"),
+                ("code_language", "TEXT NULL"),
+                ("show_code_line_numbers", "INTEGER NULL"),
+                ("bullet_marker_style", "TEXT NULL")
+            ],
+            ct);
+    }
+
+    private Task ApplyColumnMigrationAsync(
+        SqliteConnection connection,
+        int version,
+        string description,
+        IReadOnlyList<(string ColumnName, string ColumnDefinition)> columns,
+        CancellationToken ct) =>
+        ApplyColumnMigrationAsync(connection, version, description, "canvas_items", columns, ct);
+
     private async Task ApplyColumnMigrationAsync(
         SqliteConnection connection,
         int version,
         string description,
+        string tableName,
+        IReadOnlyList<(string ColumnName, string ColumnDefinition)> columns,
+        CancellationToken ct)
+    {
+        await AddMissingColumnsAsync(connection, tableName, columns, ct);
+
+        await using SqliteTransaction tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
+        await using (SqliteCommand migCmd = connection.CreateCommand())
+        {
+            migCmd.Transaction = tx;
+            migCmd.CommandText = """
+                INSERT INTO schema_migrations (version, applied_at, description)
+                VALUES (@version, @appliedAt, @description);
+                """;
+            migCmd.Parameters.AddWithValue("@version", version);
+            migCmd.Parameters.AddWithValue("@appliedAt", SqlitePersistenceHelpers.FormatTimestamp(DateTimeOffset.UtcNow));
+            migCmd.Parameters.AddWithValue("@description", description);
+            await migCmd.ExecuteNonQueryAsync(ct);
+        }
+
+        await tx.CommitAsync(ct);
+        _logger.LogInformation("Applied SQLite schema migration v{Version} at {DatabasePath}", version, _options.DatabasePath);
+    }
+
+    private static async Task AddMissingColumnsAsync(
+        SqliteConnection connection,
+        string tableName,
         IReadOnlyList<(string ColumnName, string ColumnDefinition)> columns,
         CancellationToken ct)
     {
         HashSet<string> existingColumns = new(StringComparer.OrdinalIgnoreCase);
         await using (SqliteCommand checkCmd = connection.CreateCommand())
         {
-            checkCmd.CommandText = "PRAGMA table_info(canvas_items);";
+            checkCmd.CommandText = $"PRAGMA table_info({tableName});";
             await using SqliteDataReader reader = await checkCmd.ExecuteReaderAsync(ct);
             while (await reader.ReadAsync(ct))
             {
@@ -329,24 +439,10 @@ public sealed class SqliteSchemaMigrator
 
             await using SqliteCommand alterCmd = connection.CreateCommand();
             alterCmd.Transaction = tx;
-            alterCmd.CommandText = $"ALTER TABLE canvas_items ADD COLUMN {columnName} {columnDef};";
+            alterCmd.CommandText = $"ALTER TABLE {tableName} ADD COLUMN {columnName} {columnDef};";
             await alterCmd.ExecuteNonQueryAsync(ct);
         }
 
-        await using (SqliteCommand migCmd = connection.CreateCommand())
-        {
-            migCmd.Transaction = tx;
-            migCmd.CommandText = """
-                INSERT INTO schema_migrations (version, applied_at, description)
-                VALUES (@version, @appliedAt, @description);
-                """;
-            migCmd.Parameters.AddWithValue("@version", version);
-            migCmd.Parameters.AddWithValue("@appliedAt", SqlitePersistenceHelpers.FormatTimestamp(DateTimeOffset.UtcNow));
-            migCmd.Parameters.AddWithValue("@description", description);
-            await migCmd.ExecuteNonQueryAsync(ct);
-        }
-
         await tx.CommitAsync(ct);
-        _logger.LogInformation("Applied SQLite schema migration v{Version} at {DatabasePath}", version, _options.DatabasePath);
     }
 }

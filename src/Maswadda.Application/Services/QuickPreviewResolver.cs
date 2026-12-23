@@ -17,9 +17,40 @@ public sealed class QuickPreviewResolver
 
     public PreviewDescriptor Resolve(CanvasItem item)
     {
-        if (item.ItemType is CanvasItemType.Text or CanvasItemType.Link)
+        if (item.ItemType is CanvasItemType.Link or CanvasItemType.EmbedBrowser)
+        {
+            return new PreviewDescriptor(PreviewKind.Web, true, item.Title, item.TextContent, item.TextContent);
+        }
+
+        if (item.ItemType is CanvasItemType.Text or CanvasItemType.Code or CanvasItemType.BulletList
+            or CanvasItemType.TreeView or CanvasItemType.TaskList or CanvasItemType.Markdown
+            or CanvasItemType.SectionHeader or CanvasItemType.Callout)
         {
             return new PreviewDescriptor(PreviewKind.Text, true, item.Title, item.FilePath, item.TextContent);
+        }
+
+        if (item.ItemType == CanvasItemType.FolderShortcut)
+        {
+            string? folderPath = item.FilePath ?? item.TextContent;
+            bool exists = !string.IsNullOrWhiteSpace(folderPath) && Directory.Exists(folderPath);
+            return new PreviewDescriptor(
+                PreviewKind.None,
+                false,
+                item.Title,
+                folderPath,
+                item.TextContent,
+                exists ? "Folder shortcut — click Reveal in Explorer or Open to browse files." : "Folder path not found on disk.");
+        }
+
+        if (item.ItemType == CanvasItemType.AppShortcut)
+        {
+            return new PreviewDescriptor(
+                PreviewKind.None,
+                false,
+                item.Title,
+                item.FilePath ?? item.TextContent,
+                item.TextContent,
+                "App shortcut — click Open in Default App to launch this application.");
         }
 
         if (string.IsNullOrWhiteSpace(item.FilePath))

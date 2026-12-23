@@ -115,6 +115,46 @@ public sealed class ItemCaptureService
         return item;
     }
 
+    public async Task<CanvasItem> CreateElementAsync(
+        Guid boardId,
+        CanvasItemType itemType,
+        double x,
+        double y,
+        int zIndex = 0,
+        string? title = null,
+        string? textContent = null,
+        string? filePath = null,
+        string? originalFileName = null,
+        string? codeLanguage = null,
+        string? bulletMarkerStyle = null,
+        string? fontFamily = null,
+        string? borderColor = null,
+        string? backgroundColor = null,
+        CancellationToken ct = default)
+    {
+        (double width, double height) = FileTypeClassifier.GetDefaultSize(itemType);
+        CanvasItem item = CanvasItem.Create(
+            boardId,
+            itemType,
+            string.IsNullOrWhiteSpace(title) ? itemType.ToString() : title,
+            CanvasRect.Create(x, y, width, height),
+            filePath is not null ? StorageMode.ExternalLinked : StorageMode.Inline,
+            _clock.UtcNow,
+            textContent: textContent,
+            filePath: filePath,
+            originalFileName: originalFileName,
+            zIndex: zIndex,
+            fontFamily: fontFamily,
+            backgroundColor: backgroundColor,
+            borderColor: borderColor,
+            codeLanguage: codeLanguage,
+            bulletMarkerStyle: bulletMarkerStyle);
+
+        await _items.SaveAsync(item, ct);
+        _logger.LogInformation("Created {ItemType} card {ItemId} on board {BoardId}", itemType, item.Id, boardId);
+        return item;
+    }
+
     public async Task<IReadOnlyList<CanvasItem>> PasteFromClipboardAsync(
         Guid boardId,
         double targetX,
@@ -158,6 +198,26 @@ public sealed class ItemCaptureService
                 case ClipboardPayloadKind.Text when !string.IsNullOrWhiteSpace(payload.Text):
                 {
                     string text = payload.Text.Trim();
+                    if (Directory.Exists(text))
+                    {
+                        (double fw, double fh) = FileTypeClassifier.GetDefaultSize(CanvasItemType.FolderShortcut);
+                        string folderName = Path.GetFileName(text.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                        CanvasItem folderItem = CanvasItem.Create(
+                            boardId,
+                            CanvasItemType.FolderShortcut,
+                            string.IsNullOrWhiteSpace(folderName) ? text : folderName,
+                            CanvasRect.Create(targetX, targetY, fw, fh),
+                            StorageMode.ExternalLinked,
+                            _clock.UtcNow,
+                            textContent: text,
+                            filePath: text,
+                            originalFileName: folderName,
+                            zIndex: baseZIndex);
+                        await _items.SaveAsync(folderItem, ct);
+                        op?.Complete("Pasted folder shortcut");
+                        return [folderItem];
+                    }
+
                     bool isUrl = FileTypeClassifier.IsWebUrl(text);
                     CanvasItemType type = isUrl ? CanvasItemType.Link : CanvasItemType.Text;
                     (double w, double h) = FileTypeClassifier.GetDefaultSize(type);
@@ -207,7 +267,7 @@ public sealed class ItemCaptureService
         CancellationToken ct = default)
     {
         List<string> validPaths = filePaths
-            .Where(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path))
+            .Where(path => !string.IsNullOrWhiteSpace(path) && (File.Exists(path) || Directory.Exists(path)))
             .ToList();
 
         if (validPaths.Count == 0)
@@ -223,7 +283,6 @@ public sealed class ItemCaptureService
         try
         {
             int completed = 0;
-            // Prepare file metadata, text snippets, and optional vault copies in parallel with bounded concurrency.
             CanvasItem[] prepared = new CanvasItem[validPaths.Count];
             await Parallel.ForEachAsync(
                 Enumerable.Range(0, validPaths.Count),
@@ -235,22 +294,46 @@ public sealed class ItemCaptureService
                 async (index, token) =>
                 {
                     string sourcePath = validPaths[index];
-                    (CanvasItemType type, string mimeType) = FileTypeClassifier.ClassifyFile(sourcePath);
+                    double cascade = index * 28.0;
+                    if (Directory.Exists(sourcePath))
+                    {
+                        (double fw, double fh) = FileTypeClassifier.GetDefaultSize(CanvasItemType.FolderShortcut);
+                        string folderName = Path.GetFileName(sourcePath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                        prepared[index] = CanvasItem.Create(
+                            boardId,
+                            CanvasItemType.FolderShortcut,
+                            string.IsNullOrWhiteSpace(folderName) ? sourcePath : folderName,
+                            CanvasRect.Create(startX + cascade, startY + cascade, fw, fh),
+                            StorageMode.ExternalLinked,
+                            _clock.UtcNow,
+                            textContent: sourcePath,
+                            filePath: sourcePath,
+                            originalFileName: folderName,
+                            zIndex: baseZIndex + index);
+                        int doneDir = Interlocked.Increment(ref completed);
+                        op?.Report(doneDir * 100.0 / validPaths.Count, $"Added folder {doneDir}/{validPaths.Count}: {folderName}");
+                        return;
+                    }
+
+                    bool isApp = FileTypeClassifier.IsExecutableOrShortcut(sourcePath);
+                    (CanvasItemType type, string mimeType) = isApp
+                        ? (CanvasItemType.AppShortcut, "application/x-ms-shortcut")
+                        : FileTypeClassifier.ClassifyFile(sourcePath);
                     (double w, double h) = FileTypeClassifier.GetDefaultSize(type);
 
-                    string? textContent = null;
+                    string? textContent = isApp ? sourcePath : null;
                     long size = new FileInfo(sourcePath).Length;
-                    if (type == CanvasItemType.Text && size <= 256 * 1024)
+                    if (!isApp && type == CanvasItemType.Text && size <= 256 * 1024)
                     {
                         textContent = await File.ReadAllTextAsync(sourcePath, token);
                     }
 
-                    string storedPath = copyToVault
+                    bool effectiveVault = copyToVault && !isApp;
+                    string storedPath = effectiveVault
                         ? await _vault.CopyFileToVaultAsync(boardId, sourcePath, token)
                         : sourcePath;
 
-                    StorageMode mode = copyToVault ? StorageMode.VaultManaged : StorageMode.ExternalLinked;
-                    double cascade = index * 28.0;
+                    StorageMode mode = effectiveVault ? StorageMode.VaultManaged : StorageMode.ExternalLinked;
 
                     prepared[index] = CanvasItem.Create(
                         boardId,

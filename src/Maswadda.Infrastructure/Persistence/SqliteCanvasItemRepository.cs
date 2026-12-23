@@ -15,18 +15,24 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
     private const string SelectColumns =
         "id, board_id, item_type, title, text_content, storage_mode, file_path, original_file_name, " +
         "mime_type, file_size_bytes, duration_ms, x, y, width, height, z_index, accent_color, is_minimal, text_alignment, " +
-        "font_family, font_size, is_bold, is_italic, text_color, background_color, created_at, updated_at";
+        "font_family, font_size, is_bold, is_italic, text_color, background_color, " +
+        "is_collapsed, is_task, is_task_done, border_color, code_language, show_code_line_numbers, bullet_marker_style, " +
+        "created_at, updated_at";
 
     private const string UpsertSql = """
         INSERT INTO canvas_items (
             id, board_id, item_type, title, text_content, storage_mode, file_path, original_file_name,
             mime_type, file_size_bytes, duration_ms, x, y, width, height, z_index, accent_color, is_minimal, text_alignment,
-            font_family, font_size, is_bold, is_italic, text_color, background_color, created_at, updated_at
+            font_family, font_size, is_bold, is_italic, text_color, background_color,
+            is_collapsed, is_task, is_task_done, border_color, code_language, show_code_line_numbers, bullet_marker_style,
+            created_at, updated_at
         )
         VALUES (
             @id, @boardId, @itemType, @title, @textContent, @storageMode, @filePath, @originalFileName,
             @mimeType, @fileSizeBytes, @durationMs, @x, @y, @width, @height, @zIndex, @accentColor, @isMinimal, @textAlignment,
-            @fontFamily, @fontSize, @isBold, @isItalic, @textColor, @backgroundColor, @createdAt, @updatedAt
+            @fontFamily, @fontSize, @isBold, @isItalic, @textColor, @backgroundColor,
+            @isCollapsed, @isTask, @isTaskDone, @borderColor, @codeLanguage, @showCodeLineNumbers, @bulletMarkerStyle,
+            @createdAt, @updatedAt
         )
         ON CONFLICT(id) DO UPDATE SET
             item_type = excluded.item_type,
@@ -52,6 +58,13 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
             is_italic = excluded.is_italic,
             text_color = excluded.text_color,
             background_color = excluded.background_color,
+            is_collapsed = excluded.is_collapsed,
+            is_task = excluded.is_task,
+            is_task_done = excluded.is_task_done,
+            border_color = excluded.border_color,
+            code_language = excluded.code_language,
+            show_code_line_numbers = excluded.show_code_line_numbers,
+            bullet_marker_style = excluded.bullet_marker_style,
             updated_at = excluded.updated_at;
         """;
 
@@ -325,6 +338,13 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
             IsItalic: cmd.Parameters.Add("@isItalic", SqliteType.Integer),
             TextColor: cmd.Parameters.Add("@textColor", SqliteType.Text),
             BackgroundColor: cmd.Parameters.Add("@backgroundColor", SqliteType.Text),
+            IsCollapsed: cmd.Parameters.Add("@isCollapsed", SqliteType.Integer),
+            IsTask: cmd.Parameters.Add("@isTask", SqliteType.Integer),
+            IsTaskDone: cmd.Parameters.Add("@isTaskDone", SqliteType.Integer),
+            BorderColor: cmd.Parameters.Add("@borderColor", SqliteType.Text),
+            CodeLanguage: cmd.Parameters.Add("@codeLanguage", SqliteType.Text),
+            ShowCodeLineNumbers: cmd.Parameters.Add("@showCodeLineNumbers", SqliteType.Integer),
+            BulletMarkerStyle: cmd.Parameters.Add("@bulletMarkerStyle", SqliteType.Text),
             CreatedAt: cmd.Parameters.Add("@createdAt", SqliteType.Text),
             UpdatedAt: cmd.Parameters.Add("@updatedAt", SqliteType.Text));
 
@@ -358,6 +378,13 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
         p.IsItalic.Value = item.IsItalic ? 1 : 0;
         p.TextColor.Value = SqlitePersistenceHelpers.ToDbValue(item.TextColor);
         p.BackgroundColor.Value = SqlitePersistenceHelpers.ToDbValue(item.BackgroundColor);
+        p.IsCollapsed.Value = item.IsCollapsed ? 1 : 0;
+        p.IsTask.Value = item.IsTask ? 1 : 0;
+        p.IsTaskDone.Value = item.IsTaskDone ? 1 : 0;
+        p.BorderColor.Value = SqlitePersistenceHelpers.ToDbValue(item.BorderColor);
+        p.CodeLanguage.Value = SqlitePersistenceHelpers.ToDbValue(item.CodeLanguage);
+        p.ShowCodeLineNumbers.Value = item.ShowCodeLineNumbers.HasValue ? (item.ShowCodeLineNumbers.Value ? 1 : 0) : DBNull.Value;
+        p.BulletMarkerStyle.Value = SqlitePersistenceHelpers.ToDbValue(item.BulletMarkerStyle);
         p.CreatedAt.Value = SqlitePersistenceHelpers.FormatTimestamp(item.CreatedAt);
         p.UpdatedAt.Value = SqlitePersistenceHelpers.FormatTimestamp(item.UpdatedAt);
     }
@@ -382,8 +409,8 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
                 reader.GetDouble(14)),
             zIndex: reader.GetInt32(15),
             accentColor: SqlitePersistenceHelpers.ReadNullableString(reader, 16),
-            createdAt: SqlitePersistenceHelpers.ParseTimestamp(reader.GetString(25)),
-            updatedAt: SqlitePersistenceHelpers.ParseTimestamp(reader.GetString(26)),
+            createdAt: SqlitePersistenceHelpers.ParseTimestamp(reader.GetString(32)),
+            updatedAt: SqlitePersistenceHelpers.ParseTimestamp(reader.GetString(33)),
             isMinimal: !reader.IsDBNull(17) && reader.GetInt32(17) != 0,
             textAlignment: reader.IsDBNull(18) ? ItemTextAlignment.Left : (ItemTextAlignment)reader.GetInt32(18),
             fontFamily: SqlitePersistenceHelpers.ReadNullableString(reader, 19),
@@ -391,7 +418,14 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
             isBold: !reader.IsDBNull(21) && reader.GetInt32(21) != 0,
             isItalic: !reader.IsDBNull(22) && reader.GetInt32(22) != 0,
             textColor: SqlitePersistenceHelpers.ReadNullableString(reader, 23),
-            backgroundColor: SqlitePersistenceHelpers.ReadNullableString(reader, 24));
+            backgroundColor: SqlitePersistenceHelpers.ReadNullableString(reader, 24),
+            isCollapsed: !reader.IsDBNull(25) && reader.GetInt32(25) != 0,
+            isTask: !reader.IsDBNull(26) && reader.GetInt32(26) != 0,
+            isTaskDone: !reader.IsDBNull(27) && reader.GetInt32(27) != 0,
+            borderColor: SqlitePersistenceHelpers.ReadNullableString(reader, 28),
+            codeLanguage: SqlitePersistenceHelpers.ReadNullableString(reader, 29),
+            showCodeLineNumbers: reader.IsDBNull(30) ? null : reader.GetInt32(30) != 0,
+            bulletMarkerStyle: SqlitePersistenceHelpers.ReadNullableString(reader, 31));
 
     private readonly record struct UpsertParameters(
         SqliteParameter Id,
@@ -419,6 +453,13 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
         SqliteParameter IsItalic,
         SqliteParameter TextColor,
         SqliteParameter BackgroundColor,
+        SqliteParameter IsCollapsed,
+        SqliteParameter IsTask,
+        SqliteParameter IsTaskDone,
+        SqliteParameter BorderColor,
+        SqliteParameter CodeLanguage,
+        SqliteParameter ShowCodeLineNumbers,
+        SqliteParameter BulletMarkerStyle,
         SqliteParameter CreatedAt,
         SqliteParameter UpdatedAt);
 }

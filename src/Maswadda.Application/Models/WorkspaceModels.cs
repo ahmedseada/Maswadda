@@ -26,7 +26,8 @@ public enum PreviewKind
     Image = 2,
     Audio = 3,
     Video = 4,
-    Pdf = 5
+    Pdf = 5,
+    Web = 6
 }
 
 /// <summary>Resolved quick-preview metadata for a canvas item.</summary>

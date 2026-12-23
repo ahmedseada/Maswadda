@@ -710,4 +710,16 @@
     <Geometry x:Key="IconBulletList">M 2.5,4 A 0.7,0.7 0 1 1 2.4,4 M 5.5,4 L 13.5,4 M 2.5,8 A 0.7,0.7 0 1 1 2.4,8 M 5.5,8 L 13.5,8 M 2.5,12 A 0.7,0.7 0 1 1 2.4,12 M 5.5,12 L 13.5,12</Geometry>
     <Geometry x:Key="IconCode">M 5.5,4.5 L 2,8 L 5.5,11.5 M 10.5,4.5 L 14,8 L 10.5,11.5 M 9,3 L 7,13</Geometry>
     <Geometry x:Key="IconGlobe">M 6,10 L 10,6 M 4.5,7.5 L 3,9 A 2.5,2.5 0 0 0 6.5,12.5 L 8,11 M 11.5,8.5 L 13,7 A 2.5,2.5 0 0 0 9.5,3.5 L 8,5</Geometry>
+    <Geometry x:Key="IconTree">M 3,3.5 L 6,3.5 M 3,3.5 L 3,12.5 M 3,8 L 7,8 M 3,12.5 L 7,12.5 M 7,2 L 13,2 L 13,5 L 7,5 Z M 7,6.5 L 13,6.5 L 13,9.5 L 7,9.5 Z M 7,11 L 13,11 L 13,14 L 7,14 Z</Geometry>
+    <Geometry x:Key="IconTasks">M 2,4 L 4,6 L 6.5,2.5 M 8.5,4.5 L 14,4.5 M 2,9.5 L 4,11.5 L 6.5,8 M 8.5,10 L 14,10 M 2.5,14 L 5.5,14 M 8.5,14 L 14,14</Geometry>
+    <Geometry x:Key="IconApp">M 2.5,2.5 L 7,2.5 L 7,7 L 2.5,7 Z M 9,2.5 L 13.5,2.5 L 13.5,7 L 9,7 Z M 2.5,9 L 7,9 L 7,13.5 L 2.5,13.5 Z M 9,9 L 13.5,9 L 13.5,13.5 L 9,13.5 Z</Geometry>
+    <Geometry x:Key="IconPortal">M 3,4 L 10,4 L 10,12 L 3,12 Z M 7,8 L 14,8 M 11.5,5.5 L 14,8 L 11.5,10.5</Geometry>
+    <Geometry x:Key="IconMarkdown">M 2,12 L 2,4 L 4.5,8 L 7,4 L 7,12 M 11,4 L 11,12 M 9,9.5 L 11,12 L 13,9.5</Geometry>
+    <Geometry x:Key="IconSection">M 2,4 L 14,4 M 2,8 L 10,8 M 2,12 L 14,12</Geometry>
+    <Geometry x:Key="IconCallout">M 8,2 L 14,13 L 2,13 Z M 8,6 L 8,9.5 M 8,11 L 8,11.5</Geometry>
+    <Geometry x:Key="IconHand">M 5,8 L 5,3.5 M 7.2,8 L 7.2,2.5 M 9.5,8 L 9.5,3 M 11.8,9 L 11.8,5 M 3.5,9.5 L 5,8 L 11.8,8 L 11.8,11.5 A 3.5,3.5 0 0 1 4.5,13 Z</Geometry>
+    <Geometry x:Key="IconExport">M 8,2 L 8,10 M 5,5 L 8,2 L 11,5 M 2.5,10 L 2.5,13.5 L 13.5,13.5 L 13.5,10</Geometry>
+    <Geometry x:Key="IconPin">M 5,2.5 L 11,2.5 L 10,6.5 L 12,8.5 L 4,8.5 L 6,6.5 Z M 8,8.5 L 8,14</Geometry>
+    <Geometry x:Key="IconChevronLeft">M 10,3 L 5,8 L 10,13</Geometry>
+    <Geometry x:Key="IconChevronRight">M 6,3 L 11,8 L 6,13</Geometry>
 </ResourceDictionary>

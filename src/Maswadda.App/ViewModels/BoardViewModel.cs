@@ -43,6 +43,9 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
     private double _panY;
     private double _zoom = 1.0;
     private bool _isGridSnapEnabled;
+    private bool _isPanToolActive = true;
+    private bool _boardShowCodeLineNumbers = true;
+    private string _canvasBackgroundStyle = "Doodle";
     private bool _isConnectMode;
     private CanvasItemViewModel? _pendingConnectionSource;
     private CanvasItemViewModel? _primarySelectedItem;
@@ -92,6 +95,9 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         _fimPort = fimPort;
 
         ToggleGridSnapCommand = new AsyncRelayCommand(ToggleGridSnapAsync, onError: ex => ReportFault("Toggle Grid Snap", ex));
+        TogglePanToolCommand = new RelayCommand(() => IsPanToolActive = !IsPanToolActive, onError: ex => ReportFault("Toggle Pan Tool", ex));
+        ToggleBoardCodeLineNumbersCommand = new AsyncRelayCommand(ToggleBoardCodeLineNumbersAsync, onError: ex => ReportFault("Toggle Line Numbers", ex));
+        SetCanvasBackgroundStyleCommand = new AsyncRelayCommand<string>(SetCanvasBackgroundStyleAsync, onError: ex => ReportFault("Switch Canvas Background", ex));
         ToggleConnectModeCommand = new RelayCommand(ToggleConnectMode, onError: ex => ReportFault("Connect Mode", ex));
         ZoomInCommand = new RelayCommand(ZoomIn, onError: ex => ReportFault("Zoom In", ex));
         ZoomOutCommand = new RelayCommand(ZoomOut, onError: ex => ReportFault("Zoom Out", ex));
@@ -118,6 +124,17 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         TogglePrimaryItalicCommand = new AsyncRelayCommand(TogglePrimaryItalicAsync, () => PrimarySelectedItem is not null, ex => ReportFault("Toggle Italic", ex));
         SetPrimaryTextColorCommand = new AsyncRelayCommand<string>(SetPrimaryTextColorAsync, _ => PrimarySelectedItem is not null, ex => ReportFault("Set Text Color", ex));
         SetPrimaryBackgroundColorCommand = new AsyncRelayCommand<string>(SetPrimaryBackgroundColorAsync, _ => PrimarySelectedItem is not null, ex => ReportFault("Set Background Color", ex));
+        SetPrimaryBorderColorCommand = new AsyncRelayCommand<string>(SetPrimaryBorderColorAsync, _ => PrimarySelectedItem is not null, ex => ReportFault("Set Border Color", ex));
+        TogglePrimaryFoldCommand = new AsyncRelayCommand(TogglePrimaryFoldAsync, () => PrimarySelectedItem is not null, ex => ReportFault("Fold Card", ex));
+        ToggleItemFoldCommand = new AsyncRelayCommand<CanvasItemViewModel>(ToggleItemFoldAsync, onError: ex => ReportFault("Fold Card", ex));
+        FoldAllCommand = new AsyncRelayCommand(() => SetAllCollapsedAsync(true), onError: ex => ReportFault("Fold All", ex));
+        UnfoldAllCommand = new AsyncRelayCommand(() => SetAllCollapsedAsync(false), onError: ex => ReportFault("Unfold All", ex));
+        TogglePrimaryTaskCommand = new AsyncRelayCommand(TogglePrimaryTaskAsync, () => PrimarySelectedItem is not null, ex => ReportFault("Mark as Task", ex));
+        ToggleItemTaskDoneCommand = new AsyncRelayCommand<CanvasItemViewModel>(ToggleItemTaskDoneAsync, onError: ex => ReportFault("Complete Task", ex));
+        SetPrimaryCodeLanguageCommand = new AsyncRelayCommand<string>(SetPrimaryCodeLanguageAsync, _ => PrimarySelectedItem?.IsCodeCard ?? false, ex => ReportFault("Set Code Language", ex));
+        SetPrimaryCodeLineNumbersOverrideCommand = new AsyncRelayCommand<string>(SetPrimaryCodeLineNumbersOverrideAsync, _ => PrimarySelectedItem?.IsCodeCard ?? false, ex => ReportFault("Toggle Card Line Numbers", ex));
+        SetPrimaryBulletMarkerCommand = new AsyncRelayCommand<string>(SetPrimaryBulletMarkerAsync, _ => PrimarySelectedItem?.IsBulletListCard ?? false, ex => ReportFault("Set Bullet Marker", ex));
+        OpenPortalCommand = new RelayCommand<CanvasItemViewModel>(OpenPortal, onError: ex => ReportFault("Open Nested Pad", ex));
         StartConnectFromPrimaryCommand = new RelayCommand(StartConnectFromPrimary, () => PrimarySelectedItem is not null, ex => ReportFault("Start Link", ex));
         TogglePrimaryDirectionCommand = new RelayCommand(() => PrimarySelectedItem?.ToggleDirection(), () => PrimarySelectedItem is not null, ex => ReportFault("Toggle RTL/LTR", ex));
         TogglePrimaryMinimalCommand = new AsyncRelayCommand(TogglePrimaryMinimalAsync, () => PrimarySelectedItem?.IsTextCard ?? false, ex => ReportFault("Toggle Minimal Card", ex));
@@ -129,11 +146,18 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
     }
 
     public event EventHandler? ViewportChanged;
+    public event EventHandler? CanvasBackgroundChanged;
+    public event EventHandler<Guid>? NavigateToBoardRequested;
+
+    public IReadOnlyList<string> AvailableBackgroundStyles { get; } = ["Doodle", "Dots", "Grid", "GraphPaper", "Solid"];
 
     public ObservableCollection<CanvasItemViewModel> Items { get; } = [];
     public ObservableCollection<ConnectionViewModel> Connections { get; } = [];
 
     public ICommand ToggleGridSnapCommand { get; }
+    public ICommand TogglePanToolCommand { get; }
+    public ICommand ToggleBoardCodeLineNumbersCommand { get; }
+    public ICommand SetCanvasBackgroundStyleCommand { get; }
     public ICommand ToggleConnectModeCommand { get; }
     public ICommand ZoomInCommand { get; }
     public ICommand ZoomOutCommand { get; }
@@ -159,6 +183,17 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
     public ICommand TogglePrimaryItalicCommand { get; }
     public ICommand SetPrimaryTextColorCommand { get; }
     public ICommand SetPrimaryBackgroundColorCommand { get; }
+    public ICommand SetPrimaryBorderColorCommand { get; }
+    public ICommand TogglePrimaryFoldCommand { get; }
+    public ICommand ToggleItemFoldCommand { get; }
+    public ICommand FoldAllCommand { get; }
+    public ICommand UnfoldAllCommand { get; }
+    public ICommand TogglePrimaryTaskCommand { get; }
+    public ICommand ToggleItemTaskDoneCommand { get; }
+    public ICommand SetPrimaryCodeLanguageCommand { get; }
+    public ICommand SetPrimaryCodeLineNumbersOverrideCommand { get; }
+    public ICommand SetPrimaryBulletMarkerCommand { get; }
+    public ICommand OpenPortalCommand { get; }
     public ICommand StartConnectFromPrimaryCommand { get; }
     public ICommand TogglePrimaryDirectionCommand { get; }
     public ICommand TogglePrimaryMinimalCommand { get; }
@@ -215,6 +250,54 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         get => _isGridSnapEnabled;
         private set => SetProperty(ref _isGridSnapEnabled, value);
     }
+
+    public bool IsPanToolActive
+    {
+        get => _isPanToolActive;
+        set
+        {
+            if (SetProperty(ref _isPanToolActive, value))
+            {
+                OnPropertyChanged(nameof(PanToolLabel));
+            }
+        }
+    }
+
+    public string PanToolLabel => IsPanToolActive ? "Hand (Pan)" : "Select Box";
+
+    public bool BoardShowCodeLineNumbers
+    {
+        get => _boardShowCodeLineNumbers;
+        private set
+        {
+            if (SetProperty(ref _boardShowCodeLineNumbers, value))
+            {
+                foreach (CanvasItemViewModel item in Items)
+                {
+                    item.BoardShowCodeLineNumbers = value;
+                }
+            }
+        }
+    }
+
+    public string CanvasBackgroundStyle
+    {
+        get => _canvasBackgroundStyle;
+        private set
+        {
+            if (SetProperty(ref _canvasBackgroundStyle, value))
+            {
+                CanvasBackgroundChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+    }
+
+    public int TotalTasksCount => Items.Count(i => i.IsTask);
+    public int FinishedTasksCount => Items.Count(i => i.IsTask && i.IsTaskDone);
+    public bool HasTasks => TotalTasksCount > 0;
+    public double TaskCompletionPercent => TotalTasksCount == 0 ? 0 : (FinishedTasksCount * 100.0 / TotalTasksCount);
+    public string TasksDashboardSummary => TotalTasksCount == 0 ? "0 / 0 Tasks" : $"{FinishedTasksCount} / {TotalTasksCount} Tasks";
+    public IReadOnlyList<CanvasItemViewModel> TaskDashboardItems => Items.Where(i => i.IsTask).OrderBy(i => i.IsTaskDone).ThenBy(i => i.Title).ToList();
 
     public bool IsConnectMode
     {
@@ -331,12 +414,15 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
 
         ActiveBoard = snapshot.Board;
         IsGridSnapEnabled = snapshot.Board.IsGridSnapEnabled || (snapshot.Items.Count == 0 && _settings.Current.DefaultGridSnap);
+        BoardShowCodeLineNumbers = snapshot.Board.ShowCodeLineNumbers;
+        CanvasBackgroundStyle = string.IsNullOrWhiteSpace(snapshot.Board.CanvasBackgroundStyle) ? "Doodle" : snapshot.Board.CanvasBackgroundStyle!;
         ApplyViewport(snapshot.Board.Viewport.PanX, snapshot.Board.Viewport.PanY, snapshot.Board.Viewport.Zoom, persist: false);
 
         var itemLookup = new Dictionary<Guid, CanvasItemViewModel>(snapshot.Items.Count);
         foreach (CanvasItem entity in snapshot.Items.OrderBy(i => i.ZIndex))
         {
             CanvasItemViewModel vm = CreateItemViewModel(entity);
+            vm.BoardShowCodeLineNumbers = BoardShowCodeLineNumbers;
             Items.Add(vm);
             itemLookup[entity.Id] = vm;
         }
@@ -351,6 +437,7 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         }
 
         OnPropertyChanged(nameof(IsEmptyBoard));
+        NotifyTaskStatsChanged();
         ClearSelection();
     }
 
@@ -642,6 +729,95 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         SelectItem(vm, additive: false);
         return vm;
     }
+
+    public async Task<CanvasItemViewModel?> CreateElementAtAsync(
+        CanvasItemType type,
+        double x,
+        double y,
+        string? title = null,
+        string? textContent = null,
+        string? filePath = null,
+        string? originalFileName = null,
+        string? codeLanguage = null,
+        string? bulletMarkerStyle = null,
+        string? fontFamily = null,
+        string? borderColor = null,
+        string? backgroundColor = null,
+        bool enterEditMode = true)
+    {
+        if (ActiveBoard is null)
+        {
+            return null;
+        }
+
+        CanvasItem item = await _capture.CreateElementAsync(
+            ActiveBoard.Id,
+            type,
+            SnapCoordinate(x),
+            SnapCoordinate(y),
+            zIndex: GetNextZIndex(),
+            title: title,
+            textContent: textContent,
+            filePath: filePath,
+            originalFileName: originalFileName,
+            codeLanguage: codeLanguage,
+            bulletMarkerStyle: bulletMarkerStyle,
+            fontFamily: fontFamily,
+            borderColor: borderColor,
+            backgroundColor: backgroundColor);
+
+        CanvasItemViewModel vm = AddItemViewModel(item);
+        SelectItem(vm, additive: false);
+        if (enterEditMode && vm.CanEditText)
+        {
+            vm.IsEditing = true;
+        }
+
+        return vm;
+    }
+
+    public Task<CanvasItemViewModel?> CreatePresetElementAtAsync(CanvasItemType type, double x, double y) =>
+        type switch
+        {
+            CanvasItemType.Code => CreateElementAtAsync(
+                type, x, y,
+                title: "Code Snippet",
+                textContent: "public int Add(int a, int b)\n{\n    return a + b;\n}",
+                codeLanguage: "csharp",
+                fontFamily: "Consolas"),
+            CanvasItemType.BulletList => CreateElementAtAsync(
+                type, x, y,
+                title: "Bullet List",
+                textContent: "Key takeaway one\nImportant point two\nNext action",
+                bulletMarkerStyle: "Disc",
+                enterEditMode: false),
+            CanvasItemType.TreeView => CreateElementAtAsync(
+                type, x, y,
+                title: "Project Tree",
+                textContent: "Root\n  Architecture\n    Domain\n    Application\n  UI Layer\n    Canvas",
+                enterEditMode: false),
+            CanvasItemType.TaskList => CreateElementAtAsync(
+                type, x, y,
+                title: "Task Checklist",
+                textContent: "[ ] Plan feature scope\n[x] Set up repository\n[ ] Ship milestone",
+                enterEditMode: false),
+            CanvasItemType.Markdown => CreateElementAtAsync(
+                type, x, y,
+                title: "Markdown Note",
+                textContent: "# Heading\nWrite structured thoughts, specifications, or documentation here."),
+            CanvasItemType.SectionHeader => CreateElementAtAsync(
+                type, x, y,
+                title: "Section Group",
+                textContent: "Group related cards cleanly under this banner.",
+                borderColor: "#6366F1"),
+            CanvasItemType.Callout => CreateElementAtAsync(
+                type, x, y,
+                title: "Highlight Callout",
+                textContent: "Important note, warning, or insight pinned to the board.",
+                borderColor: "#F59E0B",
+                backgroundColor: "#FEF3C7"),
+            _ => CreateElementAtAsync(type, x, y, title: type.ToString())
+        };
 
     public async Task DiscardEmptyMinimalNoteAsync(CanvasItemViewModel item)
     {
@@ -1010,6 +1186,143 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
     private Task SetPrimaryBackgroundColorAsync(string? hexColor) =>
         ApplyToSelectedItemsAsync((model, now) => model.SetBackgroundColor(hexColor, now));
 
+    private Task SetPrimaryBorderColorAsync(string? hexColor) =>
+        ApplyToSelectedItemsAsync((model, now) => model.SetBorderColor(hexColor, now));
+
+    private Task TogglePrimaryFoldAsync()
+    {
+        bool targetCollapsed = !(PrimarySelectedItem?.IsCollapsed ?? false);
+        return ApplyToSelectedItemsAsync((model, now) => model.SetCollapsed(targetCollapsed, now));
+    }
+
+    private async Task ToggleItemFoldAsync(CanvasItemViewModel? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        item.Model.SetCollapsed(!item.IsCollapsed, _clock.UtcNow);
+        item.RefreshFromModel();
+        await _selectionService.SaveMovedItemsAsync([item.Model]);
+    }
+
+    private async Task SetAllCollapsedAsync(bool collapsed)
+    {
+        if (Items.Count == 0)
+        {
+            return;
+        }
+
+        DateTimeOffset now = _clock.UtcNow;
+        List<CanvasItem> models = [];
+        foreach (CanvasItemViewModel item in Items)
+        {
+            item.Model.SetCollapsed(collapsed, now);
+            item.RefreshFromModel();
+            models.Add(item.Model);
+        }
+
+        await _selectionService.SaveMovedItemsAsync(models);
+    }
+
+    private async Task TogglePrimaryTaskAsync()
+    {
+        if (PrimarySelectedItem is null)
+        {
+            return;
+        }
+
+        bool next = !PrimarySelectedItem.IsTask;
+        await ApplyToSelectedItemsAsync((model, now) => model.SetTask(next, now));
+        NotifyTaskStatsChanged();
+    }
+
+    private async Task ToggleItemTaskDoneAsync(CanvasItemViewModel? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        item.Model.SetTaskDone(!item.IsTaskDone, _clock.UtcNow);
+        item.RefreshFromModel();
+        await _selectionService.SaveMovedItemsAsync([item.Model]);
+        NotifyTaskStatsChanged();
+    }
+
+    private Task SetPrimaryCodeLanguageAsync(string? language) =>
+        ApplyToSelectedItemsAsync((model, now) => model.SetCodeLanguage(language, now));
+
+    private Task SetPrimaryCodeLineNumbersOverrideAsync(string? mode)
+    {
+        bool? value = mode?.ToLowerInvariant() switch
+        {
+            "show" or "true" => true,
+            "hide" or "false" => false,
+            "cycle" => PrimarySelectedItem?.ShowCodeLineNumbersOverride switch
+            {
+                null => !BoardShowCodeLineNumbers,
+                true => false,
+                false => null
+            },
+            _ => null
+        };
+
+        return ApplyToSelectedItemsAsync((model, now) => model.SetShowCodeLineNumbers(value, now));
+    }
+
+    private Task SetPrimaryBulletMarkerAsync(string? markerStyle) =>
+        ApplyToSelectedItemsAsync((model, now) => model.SetBulletMarkerStyle(markerStyle, now));
+
+    private async Task ToggleBoardCodeLineNumbersAsync()
+    {
+        if (ActiveBoard is null)
+        {
+            return;
+        }
+
+        bool next = !BoardShowCodeLineNumbers;
+        BoardShowCodeLineNumbers = next;
+        ActiveBoard.SetShowCodeLineNumbers(next, _clock.UtcNow);
+        await _workspace.SaveBoardAsync(ActiveBoard);
+    }
+
+    private async Task SetCanvasBackgroundStyleAsync(string? style)
+    {
+        if (ActiveBoard is null || string.IsNullOrWhiteSpace(style))
+        {
+            return;
+        }
+
+        CanvasBackgroundStyle = style;
+        ActiveBoard.SetCanvasBackgroundStyle(style, _clock.UtcNow);
+        await _workspace.SaveBoardAsync(ActiveBoard);
+    }
+
+    private void OpenPortal(CanvasItemViewModel? portalItem)
+    {
+        if (portalItem is null || !portalItem.IsBoardPortalCard)
+        {
+            return;
+        }
+
+        if (Guid.TryParse(portalItem.TextContent, out Guid targetBoardId))
+        {
+            NavigateToBoardRequested?.Invoke(this, targetBoardId);
+        }
+    }
+
+    public void NotifyTaskStatsChanged()
+    {
+        OnPropertyChanged(nameof(TotalTasksCount));
+        OnPropertyChanged(nameof(FinishedTasksCount));
+        OnPropertyChanged(nameof(HasTasks));
+        OnPropertyChanged(nameof(TaskCompletionPercent));
+        OnPropertyChanged(nameof(TasksDashboardSummary));
+        OnPropertyChanged(nameof(TaskDashboardItems));
+    }
+
     private void OpenPrimaryExternal()
     {
         CanvasItemViewModel? item = PrimarySelectedItem;
@@ -1154,6 +1467,7 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         PrimarySelectedItem = null;
         OnPropertyChanged(nameof(HasSelection));
         OnPropertyChanged(nameof(IsEmptyBoard));
+        NotifyTaskStatsChanged();
         ((AsyncRelayCommand)DeleteSelectedCommand).NotifyCanExecuteChanged();
         _notifications.Publish("Deleted", $"Removed {selected.Count} item(s) from board.", ToastSeverity.Info);
     }
@@ -1419,8 +1733,10 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
     private CanvasItemViewModel AddItemViewModel(CanvasItem entity)
     {
         CanvasItemViewModel vm = CreateItemViewModel(entity);
+        vm.BoardShowCodeLineNumbers = BoardShowCodeLineNumbers;
         Items.Add(vm);
         OnPropertyChanged(nameof(IsEmptyBoard));
+        NotifyTaskStatsChanged();
         return vm;
     }
 
@@ -1445,6 +1761,12 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         ((AsyncRelayCommand)TogglePrimaryItalicCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand<string>)SetPrimaryTextColorCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand<string>)SetPrimaryBackgroundColorCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand<string>)SetPrimaryBorderColorCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)TogglePrimaryFoldCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)TogglePrimaryTaskCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand<string>)SetPrimaryCodeLanguageCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand<string>)SetPrimaryCodeLineNumbersOverrideCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand<string>)SetPrimaryBulletMarkerCommand).NotifyCanExecuteChanged();
         ((RelayCommand)StartConnectFromPrimaryCommand).NotifyCanExecuteChanged();
         ((RelayCommand)TogglePrimaryDirectionCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)TogglePrimaryMinimalCommand).NotifyCanExecuteChanged();

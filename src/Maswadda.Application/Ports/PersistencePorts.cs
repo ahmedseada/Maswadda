@@ -3,13 +3,22 @@ using Maswadda.Domain.Entities;
 
 namespace Maswadda.Application.Ports;
 
-/// <summary>Persistence port for scratchpad boards.</summary>
+/// <summary>Persistence port for scratchpad boards and grouping folders.</summary>
 public interface IBoardRepository
 {
     Task<IReadOnlyList<Board>> GetAllAsync(CancellationToken ct = default);
     Task<Board?> GetByIdAsync(Guid boardId, CancellationToken ct = default);
     Task SaveAsync(Board board, CancellationToken ct = default);
     Task DeleteAsync(Guid boardId, CancellationToken ct = default);
+
+    Task<IReadOnlyList<BoardFolder>> GetFoldersAsync(CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<BoardFolder>>([]);
+
+    Task SaveFolderAsync(BoardFolder folder, CancellationToken ct = default) =>
+        Task.CompletedTask;
+
+    Task DeleteFolderAsync(Guid folderId, CancellationToken ct = default) =>
+        Task.CompletedTask;
 }
 
 /// <summary>Persistence port for positioned items on boards.</summary>

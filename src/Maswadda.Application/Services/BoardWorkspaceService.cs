@@ -120,6 +120,26 @@ public sealed class BoardWorkspaceService
         await _boards.SaveAsync(board, ct);
     }
 
+    public Task<IReadOnlyList<BoardFolder>> GetFoldersAsync(CancellationToken ct = default) =>
+        _boards.GetFoldersAsync(ct);
+
+    public async Task<BoardFolder> CreateFolderAsync(string name, int sortOrder = 0, CancellationToken ct = default)
+    {
+        BoardFolder folder = BoardFolder.Create(name, sortOrder, _clock.UtcNow);
+        await _boards.SaveFolderAsync(folder, ct);
+        _logger.LogInformation("Created board folder {FolderId} ({Name})", folder.Id, folder.Name);
+        return folder;
+    }
+
+    public Task SaveFolderAsync(BoardFolder folder, CancellationToken ct = default) =>
+        _boards.SaveFolderAsync(folder, ct);
+
+    public Task DeleteFolderAsync(Guid folderId, CancellationToken ct = default) =>
+        _boards.DeleteFolderAsync(folderId, ct);
+
+    public Task SaveBoardAsync(Board board, CancellationToken ct = default) =>
+        _boards.SaveAsync(board, ct);
+
     public async Task DeleteBoardAsync(Guid boardId, CancellationToken ct = default)
     {
         using IOperationHandle? op = _tracker?.Begin("Deleting board", "Removing board and local vault...");

@@ -328,7 +328,7 @@ public sealed class ItemCaptureAndSelectionTests : IDisposable
             _clock.UtcNow,
             textContent: "https://example.com");
         PreviewDescriptor linkPreview = _previewResolver.Resolve(linkItem);
-        Assert.Equal(PreviewKind.Text, linkPreview.Kind);
+        Assert.Equal(PreviewKind.Web, linkPreview.Kind);
         Assert.True(linkPreview.IsSupported);
 
         string imgPath = CreateSampleFile("pic.png", "png");

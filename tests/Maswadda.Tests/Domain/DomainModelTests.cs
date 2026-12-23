@@ -264,4 +264,45 @@ public sealed class DomainModelTests
         Assert.Equal("#1E293B", item.BackgroundColor);
         Assert.Equal(later, item.UpdatedAt);
     }
+
+    [Fact]
+    public void BoardFolderAndTaskFoldBorderCodeFields_BehaveCleanly()
+    {
+        BoardFolder folder = BoardFolder.Create("Workspaces", 1, BaseTime);
+        folder.SetCollapsed(true, BaseTime.AddMinutes(1));
+        Assert.True(folder.IsCollapsed);
+
+        Board board = Board.Create("Dev Pad", null, BaseTime);
+        board.MoveToFolder(folder.Id, BaseTime.AddMinutes(1));
+        board.SetPinned(true, BaseTime.AddMinutes(2));
+        board.SetShowCodeLineNumbers(false, BaseTime.AddMinutes(3));
+        board.SetCanvasBackgroundStyle("Grid", BaseTime.AddMinutes(4));
+
+        Assert.Equal(folder.Id, board.FolderId);
+        Assert.True(board.IsPinned);
+        Assert.False(board.ShowCodeLineNumbers);
+        Assert.Equal("Grid", board.CanvasBackgroundStyle);
+
+        CanvasItem codeItem = CanvasItem.Create(
+            board.Id,
+            CanvasItemType.Code,
+            "Helper",
+            CanvasRect.Create(0, 0, 320, 200),
+            StorageMode.Inline,
+            BaseTime,
+            borderColor: " #3B82F6 ",
+            codeLanguage: "csharp");
+
+        codeItem.SetCollapsed(true, BaseTime.AddMinutes(1));
+        codeItem.SetTaskDone(true, BaseTime.AddMinutes(2));
+        Assert.True(codeItem.IsCollapsed);
+        Assert.True(codeItem.IsTask);
+        Assert.True(codeItem.IsTaskDone);
+
+        codeItem.SetTask(false, BaseTime.AddMinutes(3));
+        Assert.False(codeItem.IsTask);
+        Assert.False(codeItem.IsTaskDone);
+        Assert.Equal("#3B82F6", codeItem.BorderColor);
+        Assert.Equal("csharp", codeItem.CodeLanguage);
+    }
 }
