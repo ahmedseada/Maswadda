@@ -249,11 +249,15 @@
                                 Padding="12"
                                 Margin="0,0,0,8">
                             <StackPanel>
-                                <CheckBox Content="Enable AI Features (Idrak)"
+                                <CheckBox Content="Enable AI features"
                                           IsChecked="{Binding EnableAiFeatures}"
                                           Foreground="{DynamicResource TextPrimaryBrush}"
                                           FontWeight="SemiBold"
+                                          ToolTip="Runs local models from Idrak on this machine. Nothing leaves the computer."
                                           Margin="0,0,0,10"/>
+
+                                <!-- WAVE2-MERGE (B2): host this control in Settings → AI & Models; it brings its own view model. -->
+                                <controls:AiModelsSetupControl Margin="0,0,0,12"/>
 
                                 <StackPanel IsEnabled="{Binding EnableAiFeatures}" Margin="12,0,0,10">
                                     <CheckBox Content="Voice Transcription"
@@ -272,30 +276,12 @@
                                               IsChecked="{Binding EnableSemanticAutoConnect}"
                                               Foreground="{DynamicResource TextSecondaryBrush}"
                                               Margin="0,0,0,6"/>
-                                    <CheckBox Content="Local RAG Search"
+                                    <CheckBox Content="Local search by meaning"
                                               IsChecked="{Binding EnableLocalRagSearch}"
                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                              ToolTip="Search cards by meaning (keywords + a small embedding model) across all pads. Off: keyword search only."
                                               Margin="0,0,0,6"/>
-                                    <CheckBox Content="Turbo Scratch (Speculative Decoding)"
-                                              IsChecked="{Binding EnableSpeculativeDecoding}"
-                                              Foreground="{DynamicResource TextSecondaryBrush}"
-                                              ToolTip="Use a smaller draft model to accelerate text/code generation"/>
                                 </StackPanel>
-
-                                <Grid Margin="0,0,0,8" IsEnabled="{Binding EnableAiFeatures}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="170"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="Speculative Draft Model (optional)"
-                                               Foreground="{DynamicResource TextSecondaryBrush}"
-                                               VerticalAlignment="Center"/>
-                                    <TextBox Grid.Column="1"
-                                             Text="{Binding SpeculativeDraftModelName, UpdateSourceTrigger=PropertyChanged}"
-                                             Style="{StaticResource ModernSearchBoxStyle}"
-                                             Padding="8,4"
-                                             ToolTip="Leave blank to auto-pick a compatible tiny model"/>
-                                </Grid>
 
                                 <!-- L1.13: Compute Backend Picker per Workload -->
                                 <TextBlock Text="COMPUTE BACKENDS PER WORKLOAD"

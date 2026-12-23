@@ -123,7 +123,7 @@ public sealed class Level2IdrakTests : IDisposable
         Assert.Equal(AiCapabilityStatus.NotConfigured, ocr.Status);
         Assert.Null(ocr.Value);
         Assert.Contains("CRNN", ocr.Message);
-        Assert.Matches(@"Found [2-9]\d* text line", ocr.Message);
+        Assert.Contains("Link folder", ocr.Message);
 
         // L2.05: Deskew / Perspective Rectifier
         AiResult<byte[]> rectified = await vision.RectifyPerspectiveAsync(imgPath);
@@ -435,7 +435,7 @@ public sealed class Level2IdrakTests : IDisposable
     {
         var services = new ServiceCollection();
         services.AddMaswaddaInfrastructure(_storageOptions);
-        services.AddMaswaddaIdrakAi();
+        services.AddMaswaddaIdrakAi(o => o.SearchIdrakCaches = false);
         services.AddSingleton<IClipboardPort, FakeClipboardPort>();
         ServiceProvider sp = services.BuildServiceProvider();
         await sp.InitializeMaswaddaStorageAsync();
@@ -444,6 +444,7 @@ public sealed class Level2IdrakTests : IDisposable
         await settings.SaveAsync(AppSettings.Default with
         {
             EnableAiFeatures = true,
+            EnableBatchDropEnrichment = true,
             IdrakModelsDirectory = _modelsDir
         });
         return sp;

@@ -22,6 +22,9 @@ namespace Maswadda.App;
 public partial class App : System.Windows.Application
 {
     private ServiceProvider? _serviceProvider;
+
+    /// <summary>The app's services, for self-contained controls that bring their own view model (e.g. the AI models panel).</summary>
+    internal static IServiceProvider? Services { get; private set; }
     private ILogger<App>? _logger;
     private INotificationCenter? _notifications;
 
@@ -35,6 +38,7 @@ public partial class App : System.Windows.Application
             var services = new ServiceCollection();
             ConfigureServices(services);
             _serviceProvider = services.BuildServiceProvider();
+            Services = _serviceProvider;
 
             _logger = _serviceProvider.GetService<ILogger<App>>();
             _notifications = _serviceProvider.GetService<INotificationCenter>();
@@ -137,6 +141,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<OperationsProgressViewModel>();
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<AiWorkbenchViewModel>();
+        services.AddSingleton<AiModelsSetupViewModel>();
         services.AddSingleton<QuickPreviewViewModel>();
         services.AddSingleton<BoardViewModel>();
 

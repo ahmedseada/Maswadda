@@ -46,8 +46,6 @@ public sealed class SettingsViewModel : DrawerViewModelBase
     private bool _enableSmartSummariesAndRewrite;
     private bool _enableSemanticAutoConnect;
     private bool _enableLocalRagSearch;
-    private bool _enableSpeculativeDecoding;
-    private string? _speculativeDraftModelName;
     private bool _autoCompactLargeVaultImages;
     private bool _keepTinyModelsWarm;
     private int _heavyModelIdleMinutes;
@@ -305,18 +303,6 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         set => SetProperty(ref _embeddingModelDevice, value);
     }
 
-    public bool EnableSpeculativeDecoding
-    {
-        get => _enableSpeculativeDecoding;
-        set => SetProperty(ref _enableSpeculativeDecoding, value);
-    }
-
-    public string? SpeculativeDraftModelName
-    {
-        get => _speculativeDraftModelName;
-        set => SetProperty(ref _speculativeDraftModelName, value);
-    }
-
     public bool AutoCompactLargeVaultImages
     {
         get => _autoCompactLargeVaultImages;
@@ -430,8 +416,6 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         EnableSmartSummariesAndRewrite = settings.EnableSmartSummariesAndRewrite;
         EnableSemanticAutoConnect = settings.EnableSemanticAutoConnect;
         EnableLocalRagSearch = settings.EnableLocalRagSearch;
-        EnableSpeculativeDecoding = settings.EnableSpeculativeDecoding;
-        SpeculativeDraftModelName = settings.SpeculativeDraftModelName;
         AutoCompactLargeVaultImages = settings.AutoCompactLargeVaultImages;
         KeepTinyModelsWarm = settings.KeepTinyModelsWarm;
         HeavyModelIdleMinutes = settings.HeavyModelIdleMinutes;
@@ -450,8 +434,10 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         OnPropertyChanged(nameof(AiStatusSummary));
     }
 
+    // WAVE2-MERGE: start from the current settings so settings this drawer does not show (model tier, linked model
+    // folders, AI devices, AI CPU threads: owned by the AI models control) survive a save.
     private AppSettings BuildSettingsRecord() =>
-        new()
+        _settingsService.Current with
         {
             Theme = SelectedTheme,
             DefaultRtlText = DefaultRtlText,
@@ -474,8 +460,6 @@ public sealed class SettingsViewModel : DrawerViewModelBase
             EnableSmartSummariesAndRewrite = EnableSmartSummariesAndRewrite,
             EnableSemanticAutoConnect = EnableSemanticAutoConnect,
             EnableLocalRagSearch = EnableLocalRagSearch,
-            EnableSpeculativeDecoding = EnableSpeculativeDecoding,
-            SpeculativeDraftModelName = string.IsNullOrWhiteSpace(SpeculativeDraftModelName) ? null : SpeculativeDraftModelName.Trim(),
             AutoCompactLargeVaultImages = AutoCompactLargeVaultImages,
             KeepTinyModelsWarm = KeepTinyModelsWarm,
             HeavyModelIdleMinutes = HeavyModelIdleMinutes,

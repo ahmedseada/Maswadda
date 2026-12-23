@@ -71,7 +71,7 @@ public sealed class IdrakIntegrationTests : IDisposable
         Assert.IsType<IdrakTextAssistant>(sp.GetRequiredService<IAiTextAssistant>());
         Assert.IsType<IdrakAudioTranscriptionService>(sp.GetRequiredService<IAudioTranscriptionPort>());
         Assert.IsType<IdrakVisionOcrService>(sp.GetRequiredService<IVisionOcrPort>());
-        Assert.IsType<IdrakSemanticSearchService>(sp.GetRequiredService<ISemanticSearchPort>());
+        Assert.IsType<Maswadda.Ai.Idrak.Search.IdrakHybridSearchService>(sp.GetRequiredService<ISemanticSearchPort>());
         Assert.IsType<IdrakTextAssistant>(sp.GetRequiredService<IFillInTheMiddlePort>());
         Assert.IsType<IdrakTextAssistant>(sp.GetRequiredService<IBulletSuggestionPort>());
         Assert.IsType<IdrakScratchpadToCodePipeline>(sp.GetRequiredService<IScratchpadToCodePipeline>());
@@ -215,7 +215,7 @@ public sealed class IdrakIntegrationTests : IDisposable
         ServiceCollection services = new();
         services.AddMaswaddaInfrastructure(_storageOptions);
         services.TryAddSingleton<IOperationTracker, OperationTracker>();
-        services.AddMaswaddaIdrakAi();
+        services.AddMaswaddaIdrakAi(o => o.SearchIdrakCaches = false);
 
         ServiceProvider provider = services.BuildServiceProvider();
         await provider.InitializeMaswaddaStorageAsync();

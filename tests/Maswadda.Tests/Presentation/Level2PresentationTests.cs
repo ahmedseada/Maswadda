@@ -59,7 +59,7 @@ public sealed class Level2PresentationTests : IDisposable
     {
         await using ServiceProvider sp = await BuildStorageProviderAsync();
         ISettingsService settings = sp.GetRequiredService<ISettingsService>();
-        await settings.SaveAsync(AppSettings.Default with { EnableAiFeatures = true, EnableThinkingReasoningCards = true });
+        await settings.SaveAsync(AppSettings.Default with { EnableAiFeatures = true, EnableThinkingReasoningCards = true, EnableBatchDropEnrichment = true });
 
         IVaultStorageService vault = sp.GetRequiredService<IVaultStorageService>();
         IBoardRepository boardRepo = sp.GetRequiredService<IBoardRepository>();

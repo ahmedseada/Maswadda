@@ -411,11 +411,6 @@
                                      BorderThickness="1"
                                      Margin="0,0,0,8"/>
 
-                            <CheckBox Content="Turbo Scratch (Speculative Decoding)"
-                                      IsChecked="{Binding EnableSpeculativeDecoding, Mode=TwoWay}"
-                                      Foreground="{DynamicResource TextSecondaryBrush}"
-                                      Margin="0,0,0,6"/>
-
                             <DockPanel LastChildFill="True">
                                 <Button DockPanel.Dock="Right"
                                         Content="Unload Idle"
