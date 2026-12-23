@@ -32,6 +32,14 @@ public interface IAiTextAssistant
 {
     Task<AiResult<string>> SummarizeAsync(IReadOnlyList<string> texts, CancellationToken ct = default);
     Task<AiResult<string>> RewriteAsync(string text, string instruction, CancellationToken ct = default);
+
+    /// <summary>Free-form generation with the pad persona applied (L3.26); used by Ask Maswadda (S-D2).</summary>
+    Task<AiResult<string>> GenerateAsync(AiTextRequest request, CancellationToken ct = default) =>
+        Task.FromResult(AiResult<string>.NotConfigured("Idrak"));
+
+    /// <summary>Can the tiny text model run on this machine right now, and if not, why and how to fix it.</summary>
+    AiTextModelStatus GetTextModelStatus() =>
+        AiTextModelStatus.Unavailable("No local AI text model is configured. Fix: Settings → AI, then add a tiny chat model such as Qwen3-0.6B.");
 }
 
 /// <summary>Phase 2 Idrak port for transcribing voice notes into card text.</summary>
