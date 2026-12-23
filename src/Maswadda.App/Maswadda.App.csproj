@@ -17,6 +17,7 @@
     <ProjectReference Include="..\Maswadda.Application\Maswadda.Application.csproj" />
     <ProjectReference Include="..\Maswadda.Infrastructure\Maswadda.Infrastructure.csproj" />
     <ProjectReference Include="..\Maswadda.Ai.Idrak\Maswadda.Ai.Idrak.csproj" />
+    <ProjectReference Include="..\Maswadda.McpBridge\Maswadda.McpBridge.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -199,22 +199,7 @@ public sealed class NoOpAiServices :
         CancellationToken ct = default) =>
         NotConfiguredAsync<byte[]>();
 
-    // Level 2 Audio Workflows (L2.14-L2.19)
-    public async IAsyncEnumerable<LiveDictationUpdate> StreamLiveDictationAsync(
-        IAsyncEnumerable<LiveAudioChunk> audioChunks,
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
-    {
-        await Task.CompletedTask;
-        yield break;
-    }
-
-    public async IAsyncEnumerable<LiveDictationUpdate> StreamMicrophoneDictationAsync(
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
-    {
-        await Task.CompletedTask;
-        yield break;
-    }
-
+    // Level 2 Audio Workflows (L2.15-L2.19)
     public Task<AiResult<IReadOnlyList<SplitAudioSegmentResult>>> SplitAudioBySilenceAsync(
         Guid boardId,
         string audioFilePath,

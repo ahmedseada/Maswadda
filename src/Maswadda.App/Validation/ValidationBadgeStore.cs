@@ -13,6 +13,7 @@ public sealed class ValidationBadgeStore
     private readonly Dictionary<Guid, string> _running = [];
 
     /// <summary>The app's store, for badge views created by card templates.</summary>
+    /// <remarks>WAVE2-MERGE: when F's ElementChrome lands, its header-extras slot can bind to a view model property instead.</remarks>
     public static ValidationBadgeStore? Current { get; set; }
 
     /// <summary>Raised with the id of a card whose badge or result-card view must refresh.</summary>

@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
              xmlns:elements="clr-namespace:Maswadda.App.Elements"
+             xmlns:voice="clr-namespace:Maswadda.App.Voice"
              xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
              Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}}"
              UseLayoutRounding="True"
@@ -100,6 +101,15 @@
                                     Style="{StaticResource ToolbarButtonStyle}"
                                     Padding="10,5"
                                     FontSize="12"/>
+                            <!-- Oral flashcard quiz on the previewed card (narrated tour / quiz, Voice/VoiceExperienceActions). -->
+                            <Button DockPanel.Dock="Right"
+                                    Content="🎓 Quiz"
+                                    Command="{x:Static voice:VoiceCommands.QuizCards}"
+                                    CommandParameter="{Binding CurrentItem}"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    Padding="10,5"
+                                    FontSize="12"
+                                    ToolTip="Oral flashcard quiz on this card: questions read aloud, answer by voice or typing, spaced repetition"/>
                         </DockPanel>
 
                         <!-- Browser Navigation Bar for Links & Embedded Web Elements -->

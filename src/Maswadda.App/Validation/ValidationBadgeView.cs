@@ -13,7 +13,7 @@ namespace Maswadda.App.Validation;
 /// Validation panel on that card's result. Usage in a card template:
 /// <c>&lt;validation:ValidationBadgeView ItemId="{Binding Id}"/&gt;</c>.
 /// </summary>
-/// <remarks>Hosted once, in ElementChrome's header (next to the element's header extras), so every card can show it.</remarks>
+/// <remarks>Placed in ElementChrome's header, so every card shows its badge.</remarks>
 public sealed class ValidationBadgeView : Button
 {
     public static readonly DependencyProperty ItemIdProperty = DependencyProperty.Register(

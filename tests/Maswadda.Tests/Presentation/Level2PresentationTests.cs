@@ -40,16 +40,17 @@ public sealed class Level2PresentationTests : IDisposable
             return;
         }
 
-        for (int attempt = 0; attempt < 3; attempt++)
+        // The preview decodes images in the background; under a loaded test run it can still hold doc.png for a moment.
+        for (int attempt = 0; attempt < 20; attempt++)
         {
             try
             {
                 Directory.Delete(_tempRoot, recursive: true);
                 return;
             }
-            catch (IOException) when (attempt < 2)
+            catch (IOException)
             {
-                Thread.Sleep(50);
+                Thread.Sleep(100);
             }
         }
     }
@@ -111,7 +112,7 @@ public sealed class Level2PresentationTests : IDisposable
 
         // L2.01: Prompt-to-Spatial-Mind-Map via AiWorkbenchViewModel
         SettingsViewModel settingsVm = new(settings, fakeAi, _shellLauncher, bus, notifications, NullLogger<SettingsViewModel>.Instance);
-        using AiWorkbenchViewModel wbVm = new(settings, fakeAi, ops, _clipboard, bus, notifications, boardVm, settingsVm, NullLogger<AiWorkbenchViewModel>.Instance, spatialConversation: fakeAi, spatialAudio: fakeAi);
+        using AiWorkbenchViewModel wbVm = new(settings, fakeAi, ops, _clipboard, bus, notifications, boardVm, settingsVm, NullLogger<AiWorkbenchViewModel>.Instance, spatialConversation: fakeAi);
         wbVm.MindMapPromptInput = "Local AI Canvas";
         await ((AsyncRelayCommand)wbVm.GenerateMindMapCommand).ExecuteAsync(null);
         Assert.Contains(boardVm.Items, i => i.Title == "Mind Root");
@@ -421,20 +422,6 @@ public sealed class Level2PresentationTests : IDisposable
         public Task<AiResult<byte[]>> RasterizeBoardAsync(
             IReadOnlyList<BoardRasterCard> cards, IReadOnlyList<BoardRasterEdge> edges, BoardRasterExportOptions options, CancellationToken ct = default) =>
             Task.FromResult(AiResult<byte[]>.Ok([0x89, 0x50, 0x4E, 0x47, 6]));
-
-        public async IAsyncEnumerable<LiveDictationUpdate> StreamLiveDictationAsync(
-            IAsyncEnumerable<LiveAudioChunk> audioChunks, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
-        {
-            await Task.CompletedTask;
-            yield break;
-        }
-
-        public async IAsyncEnumerable<LiveDictationUpdate> StreamMicrophoneDictationAsync(
-            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
-        {
-            await Task.CompletedTask;
-            yield break;
-        }
 
         public Task<AiResult<IReadOnlyList<SplitAudioSegmentResult>>> SplitAudioBySilenceAsync(
             Guid boardId, string audioFilePath, double minSilenceSeconds = 0.6, double maxSegmentSeconds = 45.0, CancellationToken ct = default) =>

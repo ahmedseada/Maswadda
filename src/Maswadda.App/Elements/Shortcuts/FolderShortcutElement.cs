@@ -91,7 +91,6 @@ public sealed class FolderShortcutElementViewModel : ShortcutElementViewModel
         base.ContributeActions(actions, context);
         actions.Add("folder.openTerminal", "Open in Terminal", OpenInTerminalCommand, ActionGroups.Open, 45, ActionPlacement.ContextMenu,
             toolTip: "Open a terminal tab in this folder");
-        Validation.ValidationActions.Contribute(actions, this);
     }
 
     private void OpenInTerminal()

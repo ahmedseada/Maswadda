@@ -6,6 +6,7 @@
         xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
         xmlns:terminal="clr-namespace:Maswadda.App.Terminal"
         xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors"
+        xmlns:voice="clr-namespace:Maswadda.App.Voice"
         xmlns:validation="clr-namespace:Maswadda.App.Validation"
         Title="Maswadda • مسودة"
         Icon="pack://application:,,,/Assets/maswadda.ico"
@@ -814,6 +815,19 @@
                                             FontSize="12"
                                             Margin="0,0,8,0"
                                             ToolTip="{Binding ForwardToolTip}"/>
+
+                                    <!-- Voice command (S-B5). WAVE2-MERGE: B1 places this via the "voice.command" action descriptor. -->
+                                    <Button x:Name="VoiceCommandButton"
+                                            Command="{Binding ToggleVoiceCommandCommand}"
+                                            ToolTip="{Binding VoiceCommandTooltip}"
+                                            Style="{StaticResource VoiceMicButtonStyle}"
+                                            Width="30"
+                                            Height="30"
+                                            Margin="0,0,6,0"
+                                            AutomationProperties.Name="Voice command">
+                                        <Path Data="{StaticResource IconMic}" Width="16" Height="16" Stretch="Uniform"
+                                              Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.6"/>
+                                    </Button>
 
                                     <Grid Width="245" Margin="0,0,8,0">
                                         <TextBox x:Name="GlobalSearchBox"
@@ -1642,6 +1656,10 @@
                     <!-- Full Settings page: takes the whole content area (the canvas toolbar hides); Back / Esc returns to the board -->
                     <controls:SettingsPage DataContext="{Binding Settings}"/>
 
+                    <!-- Narrated tour bar + flashcard quiz (agent M2); no background, so the canvas stays interactive -->
+                    <voice:VoiceExperiencesHost DataContext="{Binding Voice}"
+                                                Panel.ZIndex="25"/>
+
                     <controls:QuickPreviewDrawer DataContext="{Binding Preview}"
                                                  Panel.ZIndex="20"/>
 
@@ -1659,6 +1677,10 @@
 
                     <controls:QuickOpenOverlay DataContext="{Binding QuickOpen}"
                                                Panel.ZIndex="45"/>
+
+                    <!-- Voice input listening indicator (DataContext: VoiceInputViewModel, set in MainWindow.Voice.cs) -->
+                    <controls:VoiceListeningIndicator x:Name="VoiceIndicator"
+                                                      Panel.ZIndex="50"/>
 
                     <!-- Auto-popping Non-blocking Toast Overlay Stack -->
                     <ItemsControl ItemsSource="{Binding Notifications.ActiveToasts}"

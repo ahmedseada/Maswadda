@@ -13,10 +13,9 @@ namespace Maswadda.App.Validation;
 /// Routed commands of the Validation feature, handled at window level by <see cref="ValidationPanelHost"/>.
 /// </summary>
 /// <remarks>
-/// The card entry points are the shared action descriptors in <see cref="ValidationActions"/> ("Run Tests in Sandbox"
-/// in the popover, context menu and palette of Code and FolderShortcut cards; "Show Test Results"), plus the badge.
-/// WAVE2-MERGE: still to wire: a Quick Open "Run tests…" command (B1), the AI workbench Coding section, and the MCP
-/// tool maswadda_repo_command (E2) via IValidationRunner.
+/// The card context menu entry is an element action (ValidationPanelViewModel.ContributeCardActions).
+/// WAVE2-MERGE: still to wire through F's action descriptors (B1): the card popover "Run tests", a Quick Open
+/// "Run tests…" command, the AI workbench (Coding section).
 /// </remarks>
 public static class ValidationCommands
 {

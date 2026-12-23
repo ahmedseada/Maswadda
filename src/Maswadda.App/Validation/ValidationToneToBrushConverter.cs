@@ -33,3 +33,14 @@ public sealed class ValidationToneToBrushConverter : IValueConverter
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
 }
+
+/// <summary>Visible for cards "Run tests" works on (Code, FolderShortcut); binds to the card view model itself.</summary>
+public sealed class ValidatableCardToVisibilityConverter : IValueConverter
+{
+    public static ValidatableCardToVisibilityConverter Instance { get; } = new();
+
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is ViewModels.CanvasItemViewModel card && ValidationTargetResolver.CanValidate(card.ItemType) ? Visibility.Visible : Visibility.Collapsed;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
+}

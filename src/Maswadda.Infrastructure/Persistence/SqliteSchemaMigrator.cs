@@ -87,11 +87,6 @@ public sealed class SqliteSchemaMigrator
                 columns: [("metadata", "TEXT NULL")],
                 ct);
         }
-
-        if (!appliedVersions.Contains(8))
-        {
-            await ApplyMigrationV8Async(connection, ct);
-        }
     }
 
     /// <summary>
@@ -389,42 +384,6 @@ public sealed class SqliteSchemaMigrator
                 ("bullet_marker_style", "TEXT NULL")
             ],
             ct);
-    }
-
-    /// <summary>
-    /// Sandboxed build/test validation: one badge row per card (deleted with the card through the foreign key) and
-    /// per-folder command overrides. <c>IF NOT EXISTS</c> keeps databases where an earlier build created them on first use.
-    /// </summary>
-    // WAVE2-MERGE: v8 is the validation tables (agent L, merged by C1). Branches adding another sequential migration take 9+.
-    private async Task ApplyMigrationV8Async(SqliteConnection connection, CancellationToken ct)
-    {
-        await using SqliteTransaction tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
-        await using SqliteCommand cmd = connection.CreateCommand();
-        cmd.Transaction = tx;
-        cmd.CommandText = """
-            CREATE TABLE IF NOT EXISTS validation_results (
-                item_id TEXT PRIMARY KEY REFERENCES canvas_items(id) ON DELETE CASCADE,
-                board_id TEXT NOT NULL,
-                status INTEGER NOT NULL,
-                result_json TEXT NOT NULL,
-                result_item_id TEXT NULL,
-                updated_at TEXT NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS ix_validation_results_board ON validation_results(board_id);
-            CREATE TABLE IF NOT EXISTS validation_folder_overrides (
-                folder_key TEXT PRIMARY KEY,
-                override_json TEXT NOT NULL,
-                updated_at TEXT NOT NULL
-            );
-
-            INSERT INTO schema_migrations (version, applied_at, description)
-            VALUES (8, @appliedAt, 'Add validation_results and validation_folder_overrides (sandboxed build/test badges)');
-            """;
-
-        cmd.Parameters.AddWithValue("@appliedAt", SqlitePersistenceHelpers.FormatTimestamp(DateTimeOffset.UtcNow));
-        await cmd.ExecuteNonQueryAsync(ct);
-        await tx.CommitAsync(ct);
-        _logger.LogInformation("Applied SQLite schema migration v8 at {DatabasePath}", _options.DatabasePath);
     }
 
     private Task ApplyColumnMigrationAsync(

@@ -2568,7 +2568,6 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
     // IElementHost: how element view models persist and select themselves
     // =========================================================================
 
-    /// <summary>The action context elements build their actions with (board commands + current preferences).</summary>
     /// <summary>
     /// Asks the user to approve a change an element is about to make to their content (rule 8: preview, then apply).
     /// True when approved; true without asking only where no dialog exists (unit tests).
@@ -2577,6 +2576,11 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
         _dialogService is null
             ? Task.FromResult(true)
             : _dialogService.ConfirmAsync(title, message, confirmLabel, "Cancel", DialogTone.Info);
+
+    /// <summary>App features that add actions to every card (see <see cref="ICardActionProvider"/>).</summary>
+    public IList<ICardActionProvider> CardActionProviders { get; } = new List<ICardActionProvider>();
+
+    /// <summary>The action context elements build their actions with (board commands + current preferences).</summary>
 
     public ElementActionContext CreateActionContext() =>
         new(this, _settings.Current.EnableAiFeatures, OpenPreviewOnDoubleClick);

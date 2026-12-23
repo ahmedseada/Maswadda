@@ -5,6 +5,8 @@ using System.Text;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
+using Maswadda.App.Actions;
+using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Validation;
@@ -38,7 +40,7 @@ public sealed class ValidationFailureRow
 /// status and failures. Owns the run lifecycle: badge "running" state, persistence of the result with the card, and
 /// the linked "Test results" card.
 /// </summary>
-public sealed class ValidationPanelViewModel : DrawerViewModelBase
+public sealed class ValidationPanelViewModel : DrawerViewModelBase, ICardActionProvider
 {
     private const int MaxOutputChars = 400_000;
 
@@ -98,6 +100,7 @@ public sealed class ValidationPanelViewModel : DrawerViewModelBase
         _shell = shell;
         _logger = logger;
         ValidationBadgeStore.Current = store;
+        board.CardActionProviders.Add(this);
         OverrideExecutables = [string.Empty, .. allowlist.UserSelectableExecutables];
 
         RunCommand = new AsyncRelayCommand(RunCurrentAsync, () => !IsRunning && HasTarget, ex => Fault("Run tests", ex));
@@ -211,6 +214,24 @@ public sealed class ValidationPanelViewModel : DrawerViewModelBase
         });
     }
 
+    /// <summary>Card context menu (and palette) of validatable cards (code, folder shortcut): "Run Tests in Sandbox".</summary>
+    public void ContributeCardActions(CanvasItemViewModel element, ActionList actions, ElementActionContext context)
+    {
+        if (!ValidationTargetResolver.CanValidate(element.ItemType))
+        {
+            return;
+        }
+
+        actions.Add(
+            "validation.runTests",
+            "Run Tests in Sandbox",
+            new AsyncRelayCommand(() => RunForCardAsync(element), onError: ex => Fault("Run tests", ex)),
+            ActionGroups.Element,
+            90,
+            ActionPlacement.ContextMenu | ActionPlacement.CommandPalette,
+            toolTip: "Build and test this card's project (or snippet) in an isolated copy and show a pass/fail badge");
+    }
+
     /// <summary>"Run tests" on a card: target it, open the panel and start.</summary>
     public async Task RunForCardAsync(CanvasItemViewModel card)
     {
@@ -278,7 +299,7 @@ public sealed class ValidationPanelViewModel : DrawerViewModelBase
             ? $"Folder card '{card.Title}': {_folderPath ?? "(folder missing)"}"
             : _folderPath is not null
                 ? $"Code card '{card.Title}', connected to {_folderPath}" + (ValidationTargetResolver.TargetFileFor(card.Title, _folderPath) is { } file ? $" (its code replaces {file} in the sandbox)" : string.Empty)
-                : $"Code card '{card.Title}' ({LanguageOf(card) ?? "no language"} snippet, built on its own)";
+                : $"Code card '{card.Title}' ({card.Model.CodeLanguage ?? "no language"} snippet, built on its own)";
         NotifyTargetChanged();
         _ = LoadOverrideAndPreviewAsync();
     }
@@ -327,7 +348,7 @@ public sealed class ValidationPanelViewModel : DrawerViewModelBase
     {
         if (_sourceItemId is { } id && _folderPath is null && _board.Items.FirstOrDefault(i => i.Id == id) is { } card)
         {
-            SnippetProject? project = SnippetProjectScaffolder.Create(LanguageOf(card), card.TextContent, "net10.0", out string? problem);
+            SnippetProject? project = SnippetProjectScaffolder.Create(card.Model.CodeLanguage, card.TextContent, "net10.0", out string? problem);
             ProjectText = project?.Detection.Description ?? problem ?? string.Empty;
             CommandText = project is null ? string.Empty : ValidationPlanner.CreatePlan(project.Detection, "<sandbox>").Display;
             return;
@@ -414,7 +435,7 @@ public sealed class ValidationPanelViewModel : DrawerViewModelBase
         string? problem = null;
         if (card is not null)
         {
-            var info = new CardValidationInfo(card.Id, card.ItemType, card.Title, card.TextContent, LanguageOf(card), card.IsFolderShortcutCard ? FolderOf(card) : null);
+            var info = new CardValidationInfo(card.Id, card.ItemType, card.Title, card.TextContent, card.Model.CodeLanguage, card.IsFolderShortcutCard ? FolderOf(card) : null);
             request = ValidationTargetResolver.Resolve(info, LinkedFolders(card), options, IncludeUncommittedChanges, out problem);
         }
         else
@@ -656,9 +677,6 @@ public sealed class ValidationPanelViewModel : DrawerViewModelBase
             .Where(path => path is not null)
             .Select(path => path!)
             .ToList();
-
-    /// <summary>The Code card's language as the card shows it (blank means C#); null for other cards.</summary>
-    private static string? LanguageOf(CanvasItemViewModel card) => (card as Elements.CodeElementViewModel)?.EffectiveCodeLanguage;
 
     private static string? FolderOf(CanvasItemViewModel card)
     {

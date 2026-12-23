@@ -79,6 +79,9 @@
 
     <!-- Multi-line body editor: card ink, caret and typography. -->
     <Style x:Key="ElementEditorStyle" TargetType="TextBox" BasedOn="{StaticResource CardTextEditorStyle}">
+        <!-- Voice dictation mic in every element text editor (Behaviors/VoiceDictation). -->
+        <Setter Property="behaviors:VoiceDictation.ShowMic" Value="True"/>
+        <Setter Property="behaviors:VoiceDictation.TargetName" Value="the card text"/>
         <Setter Property="FontFamily" Value="{Binding (elements:ElementChrome.Owner).EffectiveFontFamily, RelativeSource={RelativeSource Self}}"/>
         <Setter Property="FontWeight" Value="{Binding (elements:ElementChrome.Owner).EffectiveFontWeight, RelativeSource={RelativeSource Self}}"/>
         <Setter Property="FontStyle" Value="{Binding (elements:ElementChrome.Owner).EffectiveFontStyle, RelativeSource={RelativeSource Self}}"/>
@@ -294,16 +297,17 @@
                                         <TextBlock Text="{Binding DirectionBadge}" FontSize="9.5" FontWeight="SemiBold" Opacity="0.65"/>
                                     </Button>
 
+                                    <!-- Sandboxed build/test badge of any card (collapsed until the card has been validated). -->
+                                    <validation:ValidationBadgeView DockPanel.Dock="Right"
+                                                                    ItemId="{Binding Id}"
+                                                                    Margin="4,0,0,0"
+                                                                    VerticalAlignment="Center"/>
+
                                     <ContentPresenter DockPanel.Dock="Right"
                                                       Content="{Binding}"
                                                       ContentTemplateSelector="{x:Static elements:HeaderExtrasTemplateSelector.Instance}"
                                                       VerticalAlignment="Center"
                                                       Margin="4,0,0,0"/>
-
-                                    <!-- Header extras shared by every element: the sandboxed test badge (collapsed until the
-                                         card has been validated; click opens the Validation panel on its result). -->
-                                    <validation:ValidationBadgeView DockPanel.Dock="Right"
-                                                                    ItemId="{Binding Id}"/>
 
                                     <!-- Title: the shared InlineRename behaviour (same as pads and folders). Double-click begins, F2 runs the
                                          board's rename command, Enter or focus loss commits, Escape cancels. -->
@@ -330,6 +334,8 @@
                                                  FontSize="12.5"
                                                  FontWeight="SemiBold"
                                                  FlowDirection="{Binding Direction}"
+                                                 behaviors:VoiceDictation.ShowMic="True"
+                                                 behaviors:VoiceDictation.TargetName="the card title"
                                                  behaviors:InlineRename.IsEditing="{Binding IsRenamingTitle}"
                                                  behaviors:InlineRename.CommitCommand="{Binding Host.CommitRenameItemCommand}"
                                                  behaviors:InlineRename.CancelCommand="{Binding Host.CancelRenameItemCommand}"/>
@@ -337,12 +343,16 @@
                                 </DockPanel>
                                 </Border>
 
-                                <!-- Body: the element's own DataTemplate, picked by its view-model type. -->
-                                <ContentPresenter x:Name="PART_Body"
-                                                  Grid.Row="2"
-                                                  Margin="10,4,10,8"
-                                                  Content="{Binding}"
-                                                  Visibility="{Binding IsBodyExpanded, Converter={StaticResource BoolToVisibility}}"/>
+                                <!-- Body: the element's own DataTemplate, picked by its view-model type. A linked "Test results"
+                                     card (created by a sandboxed validation run) shows its clickable failures over it. -->
+                                <Grid x:Name="PART_BodyHost"
+                                      Grid.Row="2"
+                                      Margin="10,4,10,8"
+                                      Visibility="{Binding IsBodyExpanded, Converter={StaticResource BoolToVisibility}}">
+                                    <ContentPresenter x:Name="PART_Body" Content="{Binding}"/>
+                                    <validation:ValidationResultCardView ItemId="{Binding Id}"
+                                                                         IsSuppressed="{Binding IsEditing}"/>
+                                </Grid>
 
                                 <!-- Reactions strip (common to every element). -->
                                 <ContentPresenter x:Name="PART_Reactions"
@@ -412,9 +422,9 @@
                             <Setter TargetName="PART_HeaderHost" Property="Panel.ZIndex" Value="1"/>
                             <Setter TargetName="PART_HeaderHost" Property="Background" Value="{DynamicResource SurfaceElevatedBrush}"/>
                             <Setter TargetName="PART_HeaderHost" Property="Visibility" Value="Hidden"/>
-                            <Setter TargetName="PART_Body" Property="Grid.Row" Value="0"/>
-                            <Setter TargetName="PART_Body" Property="Grid.RowSpan" Value="3"/>
-                            <Setter TargetName="PART_Body" Property="Margin" Value="0"/>
+                            <Setter TargetName="PART_BodyHost" Property="Grid.Row" Value="0"/>
+                            <Setter TargetName="PART_BodyHost" Property="Grid.RowSpan" Value="3"/>
+                            <Setter TargetName="PART_BodyHost" Property="Margin" Value="0"/>
                             <Setter TargetName="PART_ResizeHandles" Property="Visibility" Value="Hidden"/>
                         </MultiDataTrigger>
                         <!-- A frameless card keeps its own background colour. -->

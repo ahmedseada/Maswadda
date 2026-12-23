@@ -13,7 +13,7 @@ namespace Maswadda.App.Validation;
 /// collapses, and the card's own Markdown text stays the readable fallback.
 /// Usage in a card body: <c>&lt;validation:ValidationResultCardView ItemId="{Binding Id}" IsSuppressed="{Binding IsEditing}"/&gt;</c>.
 /// </summary>
-/// <remarks>Part of the Code element's body template (Elements/Code/CodeElement.xaml); result cards are Code cards (language markdown).</remarks>
+/// <remarks>Hosted over the body in ElementChrome (it collapses itself on every card that is not a result card).</remarks>
 public sealed class ValidationResultCardView : ContentControl
 {
     public static readonly DependencyProperty ItemIdProperty = DependencyProperty.Register(

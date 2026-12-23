@@ -1,4 +1,5 @@
 using Maswadda.Ai.Idrak.Extras;
+using Maswadda.Ai.Idrak.Voice;
 using Maswadda.Application.Ports;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -44,6 +45,7 @@ public static class DependencyInjection
         services.Replace(ServiceDescriptor.Singleton<ICodeSyntaxVerifierPort, IdrakCodeSyntaxVerifier>());
 
         services.Replace(ServiceDescriptor.Singleton<IAudioTranscriptionPort, IdrakAudioTranscriptionService>());
+        services.Replace(ServiceDescriptor.Singleton<ISpeechClipTranscriptionPort, IdrakSpeechClipTranscriber>());
         services.Replace(ServiceDescriptor.Singleton<IVisionOcrPort, IdrakVisionOcrService>());
         services.Replace(ServiceDescriptor.Singleton<ISemanticSearchPort, IdrakSemanticSearchService>());
         services.Replace(ServiceDescriptor.Singleton<IScratchpadToCodePipeline, IdrakScratchpadToCodePipeline>());
@@ -59,6 +61,9 @@ public static class DependencyInjection
 
         // Model-free extras built on Idrak (idrak-capabilities.md Part 2; see Extras/IdrakExtrasDependencyInjection.cs)
         services.AddMaswaddaIdrakExtras();
+
+        // Narrated tour and flashcard quiz: embedding encoder and model readiness (agent M2)
+        services.AddMaswaddaVoiceStudyIdrak();
 
         return services;
     }

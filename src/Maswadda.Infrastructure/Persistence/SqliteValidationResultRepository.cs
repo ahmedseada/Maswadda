@@ -8,12 +8,32 @@ namespace Maswadda.Infrastructure.Persistence;
 
 /// <summary>
 /// Validation badges (one row per card, deleted with the card through the foreign key) and per-folder command
-/// overrides. The tables come from <see cref="SqliteSchemaMigrator"/> (migration v8).
+/// overrides. The two tables are created on first use so this feature adds no step to the shared migrator.
 /// </summary>
+/// <remarks>WAVE2-MERGE: these CREATE TABLE IF NOT EXISTS statements can move into SqliteSchemaMigrator as a numbered migration.</remarks>
 public sealed class SqliteValidationResultRepository : IValidationResultRepository
 {
+    private const string Schema = """
+        CREATE TABLE IF NOT EXISTS validation_results (
+            item_id TEXT PRIMARY KEY REFERENCES canvas_items(id) ON DELETE CASCADE,
+            board_id TEXT NOT NULL,
+            status INTEGER NOT NULL,
+            result_json TEXT NOT NULL,
+            result_item_id TEXT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS ix_validation_results_board ON validation_results(board_id);
+        CREATE TABLE IF NOT EXISTS validation_folder_overrides (
+            folder_key TEXT PRIMARY KEY,
+            override_json TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        """;
+
     private readonly SqliteConnectionFactory _connections;
     private readonly ILogger _logger;
+    private readonly SemaphoreSlim _schemaGate = new(1, 1);
+    private volatile bool _schemaReady;
 
     public SqliteValidationResultRepository(SqliteConnectionFactory connections, ILogger<SqliteValidationResultRepository>? logger = null)
     {
@@ -157,5 +177,38 @@ public sealed class SqliteValidationResultRepository : IValidationResultReposito
         }
     }
 
-    private Task<SqliteConnection> OpenAsync(CancellationToken ct) => _connections.CreateOpenConnectionAsync(ct);
+    private async Task<SqliteConnection> OpenAsync(CancellationToken ct)
+    {
+        SqliteConnection connection = await _connections.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        if (_schemaReady)
+        {
+            return connection;
+        }
+
+        try
+        {
+            await _schemaGate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                if (!_schemaReady)
+                {
+                    await using SqliteCommand cmd = connection.CreateCommand();
+                    cmd.CommandText = Schema;
+                    await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                    _schemaReady = true;
+                }
+            }
+            finally
+            {
+                _schemaGate.Release();
+            }
+
+            return connection;
+        }
+        catch
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
 }

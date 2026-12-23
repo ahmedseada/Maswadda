@@ -1049,6 +1049,11 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
         ArgumentNullException.ThrowIfNull(context);
         var list = new ActionList();
         ContributeActions(list, context);
+        foreach (ICardActionProvider provider in context.Board.CardActionProviders)
+        {
+            provider.ContributeCardActions(this, list, context);
+        }
+
         return list.Build();
     }
 
