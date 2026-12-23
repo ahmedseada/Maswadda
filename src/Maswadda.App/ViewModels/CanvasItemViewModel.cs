@@ -183,7 +183,11 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
             ]
         };
 
-    private async Task UpdateMetadataAsync(Func<CardMetadata, CardMetadata> change)
+    /// <summary>The card's common metadata (reactions, frame, per-card flags such as a Link's live page).</summary>
+    protected CardMetadata Metadata => _metadata;
+
+    /// <summary>Changes the card's common metadata, stores it in <see cref="Model"/> and saves the card through the host.</summary>
+    protected async Task UpdateMetadataAsync(Func<CardMetadata, CardMetadata> change)
     {
         CardMetadata next = change(_metadata);
         if (ReferenceEquals(next, _metadata))
@@ -227,6 +231,13 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(IsFrameless));
             OnPropertyChanged(nameof(EffectiveFrame));
         }
+
+        OnMetadataChanged();
+    }
+
+    /// <summary>Called after the common metadata was read or changed (raise notifications for per-card flags).</summary>
+    protected virtual void OnMetadataChanged()
+    {
     }
 
     // ---------------------------------------------------------------- frame (common to every element)

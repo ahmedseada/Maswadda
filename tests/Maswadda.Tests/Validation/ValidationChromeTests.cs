@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Maswadda.App.Actions;
 using Maswadda.App.Elements;
@@ -153,17 +152,7 @@ public sealed class ValidationChromeTests : IDisposable
         StartedAt = DateTimeOffset.UtcNow
     };
 
-    /// <summary>A file of the repository, found from this test file's compile-time path (works with any output folder).</summary>
-    internal static string RepoFile(string relative, [CallerFilePath] string thisFile = "")
-    {
-        DirectoryInfo? dir = new FileInfo(thisFile).Directory;
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Maswadda.slnx")))
-        {
-            dir = dir.Parent;
-        }
-
-        return Path.Combine(dir?.FullName ?? throw new DirectoryNotFoundException("Repository root not found."), relative.Replace('/', Path.DirectorySeparatorChar));
-    }
+    private static string RepoFile(string relative) => RepoPaths.File(relative);
 }
 
 /// <summary>Tests that swap the process-wide <see cref="ValidationBadgeStore.Current"/> run one at a time.</summary>

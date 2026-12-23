@@ -55,6 +55,30 @@ public sealed record CardMetadata
     public CardMetadata WithFrame(CardFrame frame, CardFrame elementDefault) =>
         this with { Frame = frame == elementDefault ? null : FrameName(frame) };
 
+    /// <summary>
+    /// A per-card on/off setting stored by name among the extra properties (e.g. a Link card's <c>"linkLivePage"</c>);
+    /// false when absent. Lets elements keep small per-card settings here without a new column or schema.
+    /// </summary>
+    public bool GetFlag(string name) =>
+        Extra is not null && Extra.TryGetValue(name, out JsonElement value) && value.ValueKind == JsonValueKind.True;
+
+    /// <summary>Sets or clears (false removes it) the per-card flag <paramref name="name"/>.</summary>
+    public CardMetadata WithFlag(string name, bool value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        var extra = Extra is null ? new Dictionary<string, JsonElement>(StringComparer.Ordinal) : new Dictionary<string, JsonElement>(Extra);
+        if (value)
+        {
+            extra[name] = JsonSerializer.SerializeToElement(true);
+        }
+        else if (!extra.Remove(name))
+        {
+            return this;
+        }
+
+        return this with { Extra = extra.Count == 0 ? null : extra };
+    }
+
     /// <summary>The stored name of <paramref name="frame"/>.</summary>
     public static string FrameName(CardFrame frame) => frame == CardFrame.Frameless ? "frameless" : "standard";
 

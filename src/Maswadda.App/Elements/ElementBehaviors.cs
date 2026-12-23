@@ -32,6 +32,47 @@ public static class ElementBehaviors
     public static readonly DependencyProperty ReactPickerOnClickProperty = DependencyProperty.RegisterAttached(
         "ReactPickerOnClick", typeof(bool), typeof(ElementBehaviors), new PropertyMetadata(false, OnReactPickerOnClickChanged));
 
+    /// <summary>Enter (without Shift) saves the owning element, like leaving the editor; for single-line editors (URL, path).</summary>
+    public static readonly DependencyProperty CommitOnEnterProperty = DependencyProperty.RegisterAttached(
+        "CommitOnEnter", typeof(bool), typeof(ElementBehaviors), new PropertyMetadata(false, OnCommitOnEnterChanged));
+
+    public static bool GetCommitOnEnter(DependencyObject d) => (bool)d.GetValue(CommitOnEnterProperty);
+
+    public static void SetCommitOnEnter(DependencyObject d, bool value) => d.SetValue(CommitOnEnterProperty, value);
+
+    private static void OnCommitOnEnterChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not UIElement element)
+        {
+            return;
+        }
+
+        element.KeyDown -= OnCommitEnterKeyDown;
+        if (e.NewValue is true)
+        {
+            element.KeyDown += OnCommitEnterKeyDown;
+        }
+    }
+
+    private static async void OnCommitEnterKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || (Keyboard.Modifiers & ModifierKeys.Shift) != 0 ||
+            sender is not DependencyObject d || ElementChrome.GetOwner(d) is not { } owner)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        try
+        {
+            await owner.CommitEditsAsync();
+        }
+        catch (Exception)
+        {
+            // The host reports persistence faults through the notification center.
+        }
+    }
+
     public static bool GetReactPickerOnClick(DependencyObject d) => (bool)d.GetValue(ReactPickerOnClickProperty);
 
     public static void SetReactPickerOnClick(DependencyObject d, bool value) => d.SetValue(ReactPickerOnClickProperty, value);

@@ -99,7 +99,10 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
         ISpatialConversationPort? spatialConversation = null,
         ISpatialVisionWorkflowPort? spatialVision = null,
         ISpatialAudioWorkflowPort? spatialAudio = null,
-        IBatchEnrichmentQueuePort? batchEnrichment = null)
+        IBatchEnrichmentQueuePort? batchEnrichment = null,
+        ILinkPreviewService? linkPreviews = null,
+        IJsonRepairPort? jsonRepair = null,
+        ITemplateRenderPort? templateRenderer = null)
     {
         _workspace = workspace;
         _capture = capture;
@@ -129,6 +132,9 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
         _spatialVision = spatialVision;
         _spatialAudio = spatialAudio;
         _batchEnrichment = batchEnrichment;
+        LinkPreviews = linkPreviews;
+        JsonRepair = jsonRepair;
+        TemplateRenderer = templateRenderer;
 
         if (_batchEnrichment is not null)
         {
@@ -211,6 +217,18 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
         SynthesizeSpeechFromPrimaryCommand = new AsyncRelayCommand(SynthesizeSpeechFromPrimaryAsync, () => PrimarySelectedItem is not null && (PrimarySelectedItem.IsTextCard || PrimarySelectedItem.IsCodeCard), ex => ReportFault("Neural TTS", ex));
         BatchEnrichSelectedCommand = new RelayCommand(BatchEnrichSelected, () => HasSelection, ex => ReportFault("Batch Enrich", ex));
     }
+
+    /// <summary>
+    /// Page previews for Link cards (title, description, favicon, image; cached in the vault). Link cards fetch only when
+    /// the user creates a link, edits its URL or presses Refresh. Null when unavailable (tests).
+    /// </summary>
+    public ILinkPreviewService? LinkPreviews { get; }
+
+    /// <summary>"Repair JSON" on Code cards with language json (G's model-free repair); null when unavailable.</summary>
+    public IJsonRepairPort? JsonRepair { get; }
+
+    /// <summary>Jinja "Template mode" on Code cards (G's renderer); null when unavailable.</summary>
+    public ITemplateRenderPort? TemplateRenderer { get; }
 
     public event EventHandler? ViewportChanged;
     public event EventHandler? CanvasBackgroundChanged;
@@ -881,7 +899,17 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
 
         CanvasItemViewModel vm = AddItemViewModel(item);
         SelectItem(vm, additive: false);
+        FetchPreviewsForNewLinks([vm]);
         return vm;
+    }
+
+    /// <summary>A link the user just created (Link button, paste) fetches its page preview once, visibly on the card.</summary>
+    private static void FetchPreviewsForNewLinks(IEnumerable<CanvasItemViewModel> created)
+    {
+        foreach (LinkElementViewModel link in created.OfType<LinkElementViewModel>())
+        {
+            _ = link.RefreshPreviewAsync(isNewLink: true);
+        }
     }
 
     public async Task<CanvasItemViewModel?> CreateElementAtAsync(
@@ -1004,6 +1032,7 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
         }
 
         SelectCreatedItems(created);
+        FetchPreviewsForNewLinks(Items.Where(i => created.Any(c => c.Id == i.Id)));
         _notifications.Publish("Pasted", $"Added {created.Count} item(s) to board.", ToastSeverity.Success);
     }
 

@@ -239,7 +239,8 @@ public sealed class AppViewModelAndBusTests : IDisposable
         AssertCapabilities(pdfVm, editText: false, editCaption: true, preview: true, playAudio: false, embed: true);
         // Every element gets the popup by default now (the preview hosts its body template).
         AssertCapabilities(fileVm, editText: false, editCaption: true, preview: true, playAudio: false, embed: true);
-        AssertCapabilities(linkVm, editText: false, editCaption: false, preview: true, playAudio: false, embed: false);
+        // Links edit their URL in place ("Edit URL", elements-qa D02/D15).
+        AssertCapabilities(linkVm, editText: true, editCaption: false, preview: true, playAudio: false, embed: false);
 
         CanvasItemViewModel CreateItemVm(CanvasItem model) => TestElements.Create(model, _vault, bus, notifications);
 
