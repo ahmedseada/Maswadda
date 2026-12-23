@@ -276,6 +276,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>"Pad ▾" popover on the canvas toolbar (background gallery and snap grid).</summary>
     public PadOptionsViewModel? PadOptions { get; }
 
+    /// <summary>Settings › General › "Include the pad background in PNG exports".</summary>
+    public bool ExportIncludesBackground => _settingsService.Current.ExportIncludesBackground;
+
     /// <summary>Paper styles offered under Export ▾ › Study sheet.</summary>
     public IReadOnlyList<StudySheetPaperStyle> StudySheetPaperStyles { get; } = Enum.GetValues<StudySheetPaperStyle>();
     public ObservableCollection<BoardListItemViewModel> Boards { get; } = [];

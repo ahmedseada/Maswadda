@@ -58,9 +58,17 @@
     </UserControl.Resources>
 
     <Grid>
-        <!-- Canvas layer: the pad's background pattern and, while snapping is on, the snap grid. Shapes come from
+        <!-- Canvas layer: the pad's optional background image with a theme-coloured veil, its pattern and, while
+             snapping is on, the snap grid. Shapes come from
              Canvas/CanvasBackgroundPresets as opacity masks set in code; colours come from the theme, so a theme
              switch recolours them at once. -->
+        <Rectangle x:Name="BackgroundImageLayer"
+                   IsHitTestVisible="False"
+                   Visibility="Collapsed"/>
+        <Rectangle x:Name="BackgroundDimLayer"
+                   IsHitTestVisible="False"
+                   Visibility="Collapsed"
+                   Fill="{DynamicResource CanvasBackgroundBrush}"/>
         <Rectangle x:Name="PatternBackdrop"
                    IsHitTestVisible="False"
                    Fill="{DynamicResource CanvasPatternBrush}"/>

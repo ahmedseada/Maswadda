@@ -239,18 +239,42 @@
                          TextWrapping="Wrap"
                          MaxWidth="340"
                          TextAlignment="Right"
-                         Visibility="{Binding IsShortcut, Converter={StaticResource InverseBoolToVisibility}}"/>
-                <Border Visibility="{Binding IsShortcut, Converter={StaticResource BoolToVisibility}}"
-                        Background="{DynamicResource ControlHoverBrush}"
-                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                         Visibility="{Binding IsBadge, Converter={StaticResource InverseBoolToVisibility}}"/>
+                <Border Visibility="{Binding IsBadge, Converter={StaticResource BoolToVisibility}}"
                         BorderThickness="1"
                         CornerRadius="5"
                         Padding="8,2"
                         HorizontalAlignment="Right">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Tone}" Value="Good">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource SuccessBrush}"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Tone}" Value="Warning">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Tone}" Value="Problem">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
                     <TextBlock Text="{Binding ValueText}"
-                               FontFamily="Consolas"
                                FontSize="11.5"
-                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+                               Foreground="{DynamicResource TextPrimaryBrush}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsShortcut}" Value="True">
+                                        <Setter Property="FontFamily" Value="Consolas"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                 </Border>
             </Grid>
         </HeaderedContentControl>

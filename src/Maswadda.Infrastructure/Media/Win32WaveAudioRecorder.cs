@@ -20,6 +20,9 @@ public sealed class Win32WaveAudioRecorder : IAudioRecorderPort, IDisposable
 
     private readonly ILogger<Win32WaveAudioRecorder> _logger;
     private readonly IUiDeliveryBus? _uiBus;
+    private readonly ISettingsService? _settings;
+    private readonly ILiveAudioCleanupPort? _liveCleanup;
+    private IPcmBlockProcessor? _cleanupProcessor;
     private readonly SemaphoreSlim _stateLock = new(1, 1);
 
     private IntPtr _waveInHandle;
@@ -36,10 +39,67 @@ public sealed class Win32WaveAudioRecorder : IAudioRecorderPort, IDisposable
 
     public Win32WaveAudioRecorder(
         ILogger<Win32WaveAudioRecorder> logger,
-        IUiDeliveryBus? uiBus = null)
+        IUiDeliveryBus? uiBus = null,
+        ISettingsService? settings = null,
+        ILiveAudioCleanupPort? liveCleanup = null)
     {
         _logger = logger;
         _uiBus = uiBus;
+        _settings = settings;
+        _liveCleanup = liveCleanup;
+    }
+
+    /// <summary>Settings › General › "Clean up the microphone while recording": opens the live cleanup chain, or null.</summary>
+    private IPcmBlockProcessor? OpenLiveCleanup()
+    {
+        if (_liveCleanup is null || _settings?.Current.LiveMicCleanup != true)
+        {
+            return null;
+        }
+
+        string? chain = string.IsNullOrWhiteSpace(_settings.Current.LiveMicCleanupChain) ? null : _settings.Current.LiveMicCleanupChain;
+        AiResult<IPcmBlockProcessor> opened = _liveCleanup.Open(WavHeaderHelper.SampleRate, WavHeaderHelper.Channels, chain);
+        if (!opened.IsSuccess || opened.Value is null)
+        {
+            _logger.LogWarning("Live microphone cleanup unavailable, recording raw audio: {Reason}", opened.Message);
+            return null;
+        }
+
+        return opened.Value;
+    }
+
+    private void WritePcm(ReadOnlySpan<byte> pcm)
+    {
+        if (pcm.Length == 0 || _outputStream is null)
+        {
+            return;
+        }
+
+        _outputStream.Write(pcm);
+        Interlocked.Add(ref _totalPcmBytes, pcm.Length);
+    }
+
+    /// <summary>Writes what the cleanup stages still hold, then releases them.</summary>
+    private void FlushLiveCleanup()
+    {
+        IPcmBlockProcessor? processor = Interlocked.Exchange(ref _cleanupProcessor, null);
+        if (processor is null)
+        {
+            return;
+        }
+
+        try
+        {
+            WritePcm(processor.Flush());
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Live microphone cleanup failed to flush.");
+        }
+        finally
+        {
+            processor.Dispose();
+        }
     }
 
     public bool IsRecording => _isRecording;
@@ -79,6 +139,7 @@ public sealed class Win32WaveAudioRecorder : IAudioRecorderPort, IDisposable
                 Directory.CreateDirectory(directory);
             }
 
+            _cleanupProcessor = OpenLiveCleanup();
             InitializeCaptureSession(fullPath);
             _isRecording = true;
             _uiBus?.Post(new RecordingStateMessage(true, TimeSpan.Zero));
@@ -130,6 +191,7 @@ public sealed class Win32WaveAudioRecorder : IAudioRecorderPort, IDisposable
                 await _writerTask;
             }
 
+            FlushLiveCleanup();
             long totalPcm = Interlocked.Read(ref _totalPcmBytes);
             uint clampedDataBytes = totalPcm > uint.MaxValue - WavHeaderHelper.HeaderSizeBytes
                 ? uint.MaxValue - WavHeaderHelper.HeaderSizeBytes
@@ -185,6 +247,7 @@ public sealed class Win32WaveAudioRecorder : IAudioRecorderPort, IDisposable
 
             _completedBuffers?.Writer.TryComplete();
             _writerTask?.GetAwaiter().GetResult();
+            FlushLiveCleanup();
 
             if (_outputStream is not null && _isRecording)
             {
@@ -355,8 +418,27 @@ public sealed class Win32WaveAudioRecorder : IAudioRecorderPort, IDisposable
                     int bytesRecorded = (int)Math.Min(header.dwBytesRecorded, (uint)slot.Data.Length);
                     if (bytesRecorded > 0 && _outputStream is not null)
                     {
-                        _outputStream.Write(slot.Data, 0, bytesRecorded);
-                        long total = Interlocked.Add(ref _totalPcmBytes, bytesRecorded);
+                        ReadOnlySpan<byte> raw = slot.Data.AsSpan(0, bytesRecorded);
+                        IPcmBlockProcessor? cleanup = _cleanupProcessor;
+                        if (cleanup is not null)
+                        {
+                            try
+                            {
+                                WritePcm(cleanup.Process(raw));
+                            }
+                            catch (Exception ex)
+                            {
+                                _logger.LogWarning(ex, "Live microphone cleanup failed; continuing with raw audio.");
+                                Interlocked.Exchange(ref _cleanupProcessor, null)?.Dispose();
+                                WritePcm(raw);
+                            }
+                        }
+                        else
+                        {
+                            WritePcm(raw);
+                        }
+
+                        long total = Interlocked.Read(ref _totalPcmBytes);
 
                         long elapsedMs = WavHeaderHelper.ComputeDurationMs(total);
                         long prevMs = Interlocked.Read(ref _lastProgressNotifyMs);
@@ -389,6 +471,7 @@ public sealed class Win32WaveAudioRecorder : IAudioRecorderPort, IDisposable
 
     private async Task CleanupSessionResourcesAsync()
     {
+        Interlocked.Exchange(ref _cleanupProcessor, null)?.Dispose();
         if (_completedBuffers is not null)
         {
             _completedBuffers.Writer.TryComplete();

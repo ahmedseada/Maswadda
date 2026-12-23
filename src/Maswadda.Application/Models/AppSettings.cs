@@ -64,8 +64,11 @@ public sealed record AppSettings
     public bool ConfirmBeforeDelete { get; init; } = false;
     public bool OpenPreviewOnDoubleClick { get; init; } = true;
 
-    /// <summary>Background preset id given to new pads (see the canvas background preset registry).</summary>
+    /// <summary>Background given to new pads: a pattern preset id, or a serialized background spec (pattern + image).</summary>
     public string DefaultCanvasBackground { get; init; } = "Doodle";
+
+    /// <summary>Show dark-theme inverted copies of light whiteboard/diagram images on Image cards.</summary>
+    public bool SmartInvertImagesInDarkThemes { get; init; } = false;
 
     // Elements
     public bool DefaultShowCodeLineNumbers { get; init; } = true;
@@ -77,9 +80,24 @@ public sealed record AppSettings
     public int MaxInlineTextPreviewKb { get; init; } = 256;
     public bool VerboseLogging { get; init; } = false;
 
+    /// <summary>PNG export draws the pad's background (colour, pattern, image) instead of a plain theme colour.</summary>
+    public bool ExportIncludesBackground { get; init; } = true;
+
     // Media & Audio
     public bool AutoPlayMediaInPreview { get; init; } = false;
     public int MaxVoiceNoteMinutes { get; init; } = 15;
+    public bool LiveMicCleanup { get; init; } = false;
+    public string? LiveMicCleanupChain { get; init; }
+
+    // Performance (eco mode)
+    public bool EcoModeEnabled { get; init; } = false;
+    public bool EcoPauseBackgroundAiOnBattery { get; init; } = true;
+
+    /// <summary>AI thread cap in eco mode; 0 = automatic (half the cores, a quarter on battery).</summary>
+    public int EcoMaxCpuThreads { get; init; } = 0;
+
+    /// <summary>AI memory cap in eco mode, MB; 0 = automatic (a quarter of RAM, at most 2 GB).</summary>
+    public int EcoMaxMemoryMegabytes { get; init; } = 0;
 
     // AI & Idrak (Phase 2 & Level 1 Controls)
     public bool EnableAiFeatures { get; init; } = false;

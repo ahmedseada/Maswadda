@@ -739,6 +739,23 @@
                                         </StackPanel>
                                     </Button>
 
+                                    <!-- Eco mode leaf: shown while eco mode caps AI work; opens Settings › Performance -->
+                                    <!-- WAVE2-MERGE: switch to shared IconButton style (A) -->
+                                    <Button Command="{Binding Settings.OpenCategoryCommand}"
+                                            CommandParameter="Performance"
+                                            Visibility="{Binding Settings.IsEcoActive, Converter={StaticResource BoolToVisibility}}"
+                                            Style="{StaticResource CustomToolButtonStyle}"
+                                            MinHeight="28"
+                                            Padding="7,4"
+                                            Margin="0,0,8,0"
+                                            ToolTip="{Binding Settings.EcoSummary}"
+                                            AutomationProperties.Name="Eco mode">
+                                        <Path Data="M 3,17 C 3,8 9,3 17,3 C 17,11 12,17 3,17 Z M 3,17 L 11,9"
+                                              Width="16" Height="16" Stretch="Uniform"
+                                              Stroke="{DynamicResource SuccessBrush}" StrokeThickness="1.6"
+                                              VerticalAlignment="Center"/>
+                                    </Button>
+
                                     <!-- L1.14: Live Hardware Telemetry Pill -->
                                     <Border Style="{StaticResource ToolbarGroupBorderStyle}" Margin="0,0,8,0" Padding="8,4"
                                             ToolTip="{Binding TelemetryTooltip}">
@@ -1104,20 +1121,23 @@
                                                    StaysOpen="False"
                                                    AllowsTransparency="True"
                                                    PopupAnimation="Fade">
-                                                <Border Width="400"
+                                                <Border Width="420"
                                                         Margin="0,6,0,0"
-                                                        Padding="14,12"
                                                         Background="{DynamicResource SurfaceElevatedBrush}"
                                                         BorderBrush="{DynamicResource BorderStrongBrush}"
                                                         BorderThickness="1"
-                                                        CornerRadius="10">
+                                                        CornerRadius="10"
+                                                        AllowDrop="True"
+                                                        DragOver="OnPadPopupDragOver"
+                                                        Drop="OnPadPopupDrop">
+                                                    <ScrollViewer MaxHeight="680" VerticalScrollBarVisibility="Auto" Padding="14,12">
                                                     <StackPanel>
                                                         <DockPanel Margin="0,0,0,8">
                                                             <TextBlock DockPanel.Dock="Right"
                                                                        Text="{Binding PadOptions.CurrentBackgroundName}"
                                                                        Foreground="{DynamicResource TextMutedBrush}"
                                                                        FontSize="11.5"/>
-                                                            <TextBlock Text="BACKGROUND OF THIS PAD" Style="{StaticResource SectionHeaderStyle}" Margin="0"/>
+                                                            <TextBlock Text="PATTERN" Style="{StaticResource SectionHeaderStyle}" Margin="0"/>
                                                         </DockPanel>
                                                         <ItemsControl ItemsSource="{Binding PadOptions.Backgrounds}" Focusable="False">
                                                             <ItemsControl.ItemsPanel>
@@ -1162,6 +1182,85 @@
                                                         </ItemsControl>
 
                                                         <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,6,0,8"/>
+                                                        <DockPanel Margin="0,0,0,6">
+                                                            <TextBlock DockPanel.Dock="Right"
+                                                                       Text="Copying image…"
+                                                                       Visibility="{Binding PadOptions.IsBusy, Converter={StaticResource BoolToVisibility}}"
+                                                                       Foreground="{DynamicResource TextMutedBrush}"
+                                                                       FontSize="11.5"/>
+                                                            <TextBlock Text="BACKGROUND IMAGE" Style="{StaticResource SectionHeaderStyle}" Margin="0"/>
+                                                        </DockPanel>
+                                                        <WrapPanel Margin="0,0,0,4">
+                                                            <Button Content="Choose image…" Command="{Binding PadOptions.ChooseImageCommand}"
+                                                                    Style="{StaticResource CustomToolButtonStyle}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                                    MinHeight="28" Margin="0,0,6,6"
+                                                                    ToolTip="Pick an image file; a copy is kept in the vault so the pad never depends on the original"/>
+                                                            <Button Content="Paste" Command="{Binding PadOptions.PasteImageCommand}"
+                                                                    Style="{StaticResource CustomToolButtonStyle}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                                    MinHeight="28" Margin="0,0,6,6"
+                                                                    ToolTip="Use the image (or image file) on the clipboard"/>
+                                                            <Button Content="Remove image" Command="{Binding PadOptions.RemoveImageCommand}"
+                                                                    Style="{StaticResource CustomToolButtonStyle}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                                    MinHeight="28" Margin="0,0,6,6"
+                                                                    ToolTip="Go back to the pattern only"/>
+                                                            <Button Content="Use for new pads" Command="{Binding PadOptions.UseForNewPadsCommand}"
+                                                                    Style="{StaticResource CustomToolButtonStyle}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                                    MinHeight="28" Margin="0,0,6,6"
+                                                                    ToolTip="New pads start with this pad's background (pattern and image)"/>
+                                                        </WrapPanel>
+                                                        <TextBlock Text="Or drop an image file anywhere on this panel. Recent images and built-in wallpapers:"
+                                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                                   FontSize="11"
+                                                                   TextWrapping="Wrap"
+                                                                   Margin="0,0,0,6"/>
+                                                        <ItemsControl ItemsSource="{Binding PadOptions.ImageOptions}" Focusable="False">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <WrapPanel/>
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate DataType="{x:Type vm:BackgroundImageOptionViewModel}">
+                                                                    <Button Command="{Binding DataContext.PadOptions.SelectImageCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                            CommandParameter="{Binding}"
+                                                                            ToolTip="{Binding Name}"
+                                                                            Cursor="Hand"
+                                                                            Margin="0,0,6,6">
+                                                                        <Button.Template>
+                                                                            <ControlTemplate TargetType="Button">
+                                                                                <Border x:Name="Bd" Padding="4" CornerRadius="8" BorderThickness="2" BorderBrush="Transparent" Background="Transparent">
+                                                                                    <ContentPresenter/>
+                                                                                </Border>
+                                                                                <ControlTemplate.Triggers>
+                                                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                                                                                    </Trigger>
+                                                                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                                        <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                                                    </DataTrigger>
+                                                                                </ControlTemplate.Triggers>
+                                                                            </ControlTemplate>
+                                                                        </Button.Template>
+                                                                        <StackPanel>
+                                                                            <Border Width="68" Height="44" CornerRadius="6" ClipToBounds="True"
+                                                                                    BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
+                                                                                <Image Source="{Binding Thumbnail}" Stretch="UniformToFill"/>
+                                                                            </Border>
+                                                                            <TextBlock Text="{Binding Name}"
+                                                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                                       FontSize="11"
+                                                                                       HorizontalAlignment="Center"
+                                                                                       Margin="0,4,0,0"/>
+                                                                        </StackPanel>
+                                                                    </Button>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                        <ItemsControl ItemsSource="{Binding PadOptions.ImageRows}" Focusable="False"
+                                                                      Visibility="{Binding PadOptions.HasImage, Converter={StaticResource BoolToVisibility}}"/>
+
+                                                        <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,6,0,8"/>
                                                         <TextBlock Text="SNAP GRID" Style="{StaticResource SectionHeaderStyle}" Margin="0"/>
                                                         <ItemsControl ItemsSource="{Binding PadOptions.Rows}" Focusable="False"/>
                                                         <DockPanel Margin="0,8,0,0">
@@ -1171,7 +1270,7 @@
                                                                     Style="{StaticResource CustomToolButtonStyle}"
                                                                     FontSize="11.5"
                                                                     Padding="8,4"
-                                                                    ToolTip="Open Settings › Pads"/>
+                                                                    ToolTip="New-pad defaults: background in Settings › Appearance, snapping in Settings › Pads"/>
                                                             <TextBlock Text="Grid size applies to every pad."
                                                                        Foreground="{DynamicResource TextMutedBrush}"
                                                                        FontSize="11"
@@ -1179,6 +1278,7 @@
                                                                        VerticalAlignment="Center"/>
                                                         </DockPanel>
                                                     </StackPanel>
+                                                    </ScrollViewer>
                                                 </Border>
                                             </Popup>
 

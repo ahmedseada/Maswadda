@@ -14,7 +14,7 @@ namespace Maswadda.App.Services;
 /// </summary>
 public static class CanvasPngExporter
 {
-    public static async Task ExportBoardToPngAsync(SpatialCanvasControl canvasControl, string outputFilePath, CancellationToken ct = default)
+    public static async Task ExportBoardToPngAsync(SpatialCanvasControl canvasControl, string outputFilePath, bool includeBackground = true, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(canvasControl);
         if (string.IsNullOrWhiteSpace(outputFilePath))
@@ -44,13 +44,14 @@ public static class CanvasPngExporter
             }
         }
 
-        ExportBoardToPng(canvasControl, outputFilePath, snapshots);
+        ExportBoardToPng(canvasControl, outputFilePath, snapshots, includeBackground);
     }
 
     public static void ExportBoardToPng(
         SpatialCanvasControl canvasControl,
         string outputFilePath,
-        IReadOnlyList<(FrameworkElement Host, ImageSource Image)>? snapshots = null)
+        IReadOnlyList<(FrameworkElement Host, ImageSource Image)>? snapshots = null,
+        bool includeBackground = true)
     {
         ArgumentNullException.ThrowIfNull(canvasControl);
         if (string.IsNullOrWhiteSpace(outputFilePath))
@@ -82,7 +83,7 @@ public static class CanvasPngExporter
                 dc.PushTransform(new TranslateTransform(-worldBounds.X, -worldBounds.Y));
 
                 // Same canvas layer as on screen: the pad's background pattern and, when snapping is on, the grid.
-                canvasControl.RenderCanvasLayer(dc, new Rect(worldBounds.X, worldBounds.Y, pixelWidth / scale, pixelHeight / scale));
+                canvasControl.RenderCanvasLayer(dc, new Rect(worldBounds.X, worldBounds.Y, pixelWidth / scale, pixelHeight / scale), includeBackground);
                 dc.DrawRectangle(
                     new VisualBrush(worldVisual)
                     {

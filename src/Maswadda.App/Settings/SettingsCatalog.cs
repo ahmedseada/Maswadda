@@ -18,17 +18,31 @@ public static class SettingsCatalog
     public const string ProbeHardwareAction = "ProbeHardware";
     public const string UnloadIdleModelsAction = "UnloadIdleModels";
     public const string ResetAllAction = "ResetAllSettings";
+    public const string CheckModelsAction = "CheckInstalledModels";
+    public const string RunAiDoctorAction = "RunAiDoctor";
+    public const string ReleaseAiMemoryAction = "ReleaseAiMemory";
+    public const string ClearDefaultImageAction = "ClearDefaultPadImage";
+    public const string EcoStatusInfo = "EcoStatus";
+    public const string AiStatusInfo = "AiStatus";
+
+    /// <summary>Section of AI &amp; Models that lists installed models with their fit verdicts.</summary>
+    public const string InstalledModelsSection = "Installed models";
+
+    /// <summary>Section of Diagnostics that lists the AI Doctor's checks.</summary>
+    public const string DoctorSection = "AI Doctor";
 
     private static readonly Func<AppSettings, bool> AiOn = s => s.EnableAiFeatures;
 
     public static IReadOnlyList<SettingCategoryInfo> Categories { get; } =
     [
-        new(SettingCategory.General, "General", "Notifications, deleting, previews, dropped files and exports", "IconSettings"),
-        new(SettingCategory.Appearance, "Appearance", "Theme and the look of new notes", "IconPalette"),
+        new(SettingCategory.General, "General", "Notifications, deleting, previews, audio, dropped files and exports", "IconSettings"),
+        new(SettingCategory.Appearance, "Appearance", "Theme, background of new pads and the look of new notes", "IconPalette"),
         new(SettingCategory.Canvas, "Canvas", "Snap grid size and zoom", "IconGrid"),
         new(SettingCategory.Elements, "Elements", "Defaults for code blocks and other elements", "IconCode"),
-        new(SettingCategory.Pads, "Pads", "Background and snapping for new pads", "IconNote"),
+        new(SettingCategory.Pads, "Pads", "Snapping for new pads", "IconNote"),
         new(SettingCategory.AiModels, "AI & Models", "Idrak AI features, models and compute devices", "IconSparkle"),
+        new(SettingCategory.Performance, "Performance", "Eco mode: keep the canvas smooth and save battery", "IconFit"),
+        new(SettingCategory.Diagnostics, "Diagnostics", "AI Doctor: what works on this PC and what to fix", "IconPreview"),
         new(SettingCategory.Shortcuts, "Shortcuts", "Keyboard and mouse shortcuts", "IconQuickText"),
         new(SettingCategory.LogsAbout, "Logs & About", "Version, data folders, logging and reset", "IconActivity")
     ];
@@ -127,6 +141,18 @@ public static class SettingsCatalog
             new NumberRange(1, 120, WholeNumber: true, Unit: "min"),
             s => s.MaxVoiceNoteMinutes, (s, v) => s with { MaxVoiceNoteMinutes = (int)v })
         { Section = "Media", Keywords = ["record", "microphone", "audio", "limit"] });
+        list.Add(new ToggleSettingDescriptor(
+            nameof(AppSettings.LiveMicCleanup), SettingCategory.General,
+            "Clean up the microphone while recording",
+            "Voice notes are cleaned as you record: hum cut, background noise reduced, level held steady. Needs no AI model.",
+            s => s.LiveMicCleanup, (s, v) => s with { LiveMicCleanup = v })
+        { Section = "Audio", Keywords = ["noise", "denoise", "microphone", "voice", "clean", "hum"] });
+        list.Add(new TextSettingDescriptor(
+            nameof(AppSettings.LiveMicCleanupChain), SettingCategory.General,
+            "Advanced cleanup chain",
+            "Filter chain used while recording. Leave empty for the default chain; an invalid chain records plain audio.",
+            s => s.LiveMicCleanupChain, (s, v) => s with { LiveMicCleanupChain = TextSettingDescriptor.Normalize(v) })
+        { Section = "Audio", Placeholder = "Default chain", EnabledWhen = s => s.LiveMicCleanup, Keywords = ["chain", "filter", "ffmpeg", "advanced"] });
         list.Add(new ChoiceSettingDescriptor(
             nameof(AppSettings.DefaultDroppedFileStorage), SettingCategory.General,
             "Dropped files",
@@ -151,8 +177,14 @@ public static class SettingsCatalog
             "Paper used by Export ▾ › Study sheet unless you pick another style there.",
             ChoiceSettingDescriptor.EnumOptions<StudySheetPaperStyle>(PaperStyleLabel),
             s => s.DefaultStudySheetPaperStyle,
-            ChoiceSettingDescriptor.EnumSetter<StudySheetPaperStyle>((s, v) => s with { DefaultStudySheetPaperStyle = v }))
+            ChoiceSettingDescriptor<AppSettings>.EnumSetter<StudySheetPaperStyle>((s, v) => s with { DefaultStudySheetPaperStyle = v }))
         { Section = "Export", Keywords = ["study sheet", "paper", "export", "png", "print"] });
+        list.Add(new ToggleSettingDescriptor(
+            nameof(AppSettings.ExportIncludesBackground), SettingCategory.General,
+            "Include the pad background in PNG exports",
+            "On: the image shows the pad's pattern or background image. Off: a plain theme-coloured background.",
+            s => s.ExportIncludesBackground, (s, v) => s with { ExportIncludesBackground = v })
+        { Section = "Export", Keywords = ["export", "png", "background", "image", "pattern"] });
 
         // ---------------- Appearance ----------------
         list.Add(new ChoiceSettingDescriptor(
@@ -161,7 +193,7 @@ public static class SettingsCatalog
             "Colours of the whole app. Also on the top toolbar.",
             ChoiceSettingDescriptor.EnumOptions<AppTheme>(t => t switch { AppTheme.Dark => "Dark", AppTheme.Dracula => "Dracula", _ => "Light" }),
             s => s.Theme,
-            ChoiceSettingDescriptor.EnumSetter<AppTheme>((s, v) => s with { Theme = v }))
+            ChoiceSettingDescriptor<AppSettings>.EnumSetter<AppTheme>((s, v) => s with { Theme = v }))
         { Section = "Theme", Keywords = ["dark", "light", "dracula", "colour", "color", "mode"] });
         list.Add(new NumberSettingDescriptor(
             nameof(AppSettings.DefaultFontSize), SettingCategory.Appearance,
@@ -176,6 +208,30 @@ public static class SettingsCatalog
             "New notes start right-aligned in Arabic reading direction.",
             s => s.DefaultRtlText, (s, v) => s with { DefaultRtlText = v })
         { Section = "New notes", Keywords = ["arabic", "rtl", "direction", "bidi"] });
+        list.Add(new ChoiceSettingDescriptor(
+            nameof(AppSettings.DefaultCanvasBackground), SettingCategory.Appearance,
+            "Background pattern of new pads",
+            "Pattern a new pad starts with. Change the open pad's background, or give it an image, from Pad ▾ on the canvas toolbar.",
+            CanvasBackgroundPresets.All.Select(p => new ChoiceOption(p.Id, p.DisplayName, p.Description, p)).ToList(),
+            s => CanvasBackgroundSpec.Parse(s.DefaultCanvasBackground).PatternId,
+            (s, v) => v is string id
+                ? s with { DefaultCanvasBackground = (CanvasBackgroundSpec.Parse(s.DefaultCanvasBackground) with { PatternId = id }).Serialize() }
+                : s)
+        { Section = "New pads", Keywords = ["background", "pattern", "doodle", "dots", "grid", "paper", "wallpaper", "pads"] });
+        list.Add(new ActionSettingDescriptor(
+            ClearDefaultImageAction, SettingCategory.Appearance,
+            "Background image of new pads",
+            "To give new pads an image, open Pad ▾ on a pad with the image you like and choose \"Use for new pads\".",
+            "Remove default image")
+        { Section = "New pads", EnabledWhen = s => CanvasBackgroundSpec.Parse(s.DefaultCanvasBackground).HasImage, Keywords = ["background", "image", "wallpaper", "photo", "pads"] });
+        // WAVE2-MERGE: C/F — the Image card body shows IImageSmartInvertPort.RenderInvertedAsync output (cached per path +
+        // mtime) when this is on and the theme is Dark/Dracula; the consumer lives in the element template, not on this branch.
+        list.Add(new ToggleSettingDescriptor(
+            nameof(AppSettings.SmartInvertImagesInDarkThemes), SettingCategory.Appearance,
+            "Invert whiteboard images in dark themes",
+            "Light whiteboard photos, scans and diagrams on Image cards are shown light-on-dark in Dark and Dracula. The files are not changed.",
+            s => s.SmartInvertImagesInDarkThemes, (s, v) => s with { SmartInvertImagesInDarkThemes = v })
+        { Section = "Images", Keywords = ["invert", "dark", "whiteboard", "scan", "diagram", "image"] });
 
         // ---------------- Canvas ----------------
         list.Add(new NumberSettingDescriptor(
@@ -216,14 +272,7 @@ public static class SettingsCatalog
         { Section = "Code blocks", Keywords = ["language", "syntax", "csharp", "python", "code"] });
 
         // ---------------- Pads ----------------
-        list.Add(new ChoiceSettingDescriptor(
-            nameof(AppSettings.DefaultCanvasBackground), SettingCategory.Pads,
-            "Background of new pads",
-            "Pattern a new pad starts with. Change the open pad's background from Pad ▾ on the canvas toolbar.",
-            CanvasBackgroundPresets.All.Select(p => new ChoiceOption(p.Id, p.DisplayName, p.Description, p)).ToList(),
-            s => CanvasBackgroundPresets.Resolve(s.DefaultCanvasBackground).Id,
-            (s, v) => v is string id ? s with { DefaultCanvasBackground = id } : s)
-        { Section = "New pads", Keywords = ["background", "pattern", "doodle", "dots", "grid", "paper", "appearance", "wallpaper"] });
+
         list.Add(new ToggleSettingDescriptor(
             nameof(AppSettings.DefaultGridSnap), SettingCategory.Pads,
             "Snap cards to the grid on new pads",
@@ -283,6 +332,12 @@ public static class SettingsCatalog
             s => s.HeavyModelIdleMinutes, (s, v) => s with { HeavyModelIdleMinutes = (int)v })
         { Section = "Models", EnabledWhen = AiOn, Keywords = ["idle", "unload", "memory", "timeout"] });
         list.Add(new ActionSettingDescriptor(
+            CheckModelsAction, SettingCategory.AiModels,
+            "Will my models run here?",
+            "Reads each installed model's size and checks it against this PC's memory: Tiny (AI features use it), Too large for the tiny rule, or Too big.",
+            "Check models")
+        { Section = InstalledModelsSection, Keywords = ["model", "fit", "size", "tiny", "memory", "gguf", "verdict"] });
+        list.Add(new ActionSettingDescriptor(
             UnloadIdleModelsAction, SettingCategory.AiModels,
             "Loaded models",
             "Free the memory used by big models that are not in use right now.",
@@ -327,6 +382,54 @@ public static class SettingsCatalog
             new NumberRange(0.15, 5, Unit: "s", Decimals: 2),
             s => s.SilenceSplitMinSilenceSeconds, (s, v) => s with { SilenceSplitMinSilenceSeconds = v })
         { Section = "Voice", EnabledWhen = AiOn, Keywords = ["split", "silence", "audio", "gap"] });
+
+        // ---------------- Performance ----------------
+        list.Add(new InfoSettingDescriptor(
+            EcoStatusInfo, SettingCategory.Performance,
+            "Status",
+            "What eco mode is doing right now. A leaf icon on the top toolbar shows while it is on.",
+            _ => string.Empty)
+        { Section = "Eco mode", Keywords = ["eco", "battery", "status"] });
+        list.Add(new ToggleSettingDescriptor(
+            nameof(AppSettings.EcoModeEnabled), SettingCategory.Performance,
+            "Eco mode",
+            "Caps the threads and memory AI work may use so the canvas stays smooth and the battery lasts longer.",
+            s => s.EcoModeEnabled, (s, v) => s with { EcoModeEnabled = v })
+        { Section = "Eco mode", Keywords = ["eco", "battery", "power", "cpu", "ram", "smooth", "performance"] });
+        list.Add(new ToggleSettingDescriptor(
+            nameof(AppSettings.EcoPauseBackgroundAiOnBattery), SettingCategory.Performance,
+            "Pause background AI on battery",
+            "Background enrichment and indexing wait until the PC is plugged in.",
+            s => s.EcoPauseBackgroundAiOnBattery, (s, v) => s with { EcoPauseBackgroundAiOnBattery = v })
+        { Section = "Eco mode", EnabledWhen = s => s.EcoModeEnabled, Keywords = ["battery", "background", "pause", "defer"] });
+        list.Add(new NumberSettingDescriptor(
+            nameof(AppSettings.EcoMaxCpuThreads), SettingCategory.Performance,
+            "Most CPU threads for AI",
+            "0 = automatic (half the cores, a quarter on battery).",
+            new NumberRange(0, 256, WholeNumber: true, Unit: "threads"),
+            s => s.EcoMaxCpuThreads, (s, v) => s with { EcoMaxCpuThreads = (int)v })
+        { Section = "Eco mode", EnabledWhen = s => s.EcoModeEnabled, Keywords = ["threads", "cpu", "cores", "limit"] });
+        list.Add(new NumberSettingDescriptor(
+            nameof(AppSettings.EcoMaxMemoryMegabytes), SettingCategory.Performance,
+            "Most memory for AI",
+            "0 = automatic (a quarter of the PC's memory, at most 2 GB).",
+            new NumberRange(0, 262144, WholeNumber: true, Unit: "MB"),
+            s => s.EcoMaxMemoryMegabytes, (s, v) => s with { EcoMaxMemoryMegabytes = (int)v })
+        { Section = "Eco mode", EnabledWhen = s => s.EcoModeEnabled, Keywords = ["memory", "ram", "limit", "mb"] });
+        list.Add(new ActionSettingDescriptor(
+            ReleaseAiMemoryAction, SettingCategory.Performance,
+            "Free AI memory now",
+            "Hands memory the AI runtime keeps cached back to Windows.",
+            "Free memory")
+        { Section = "Eco mode", Keywords = ["memory", "free", "release", "cache"] });
+
+        // ---------------- Diagnostics ----------------
+        list.Add(new ActionSettingDescriptor(
+            RunAiDoctorAction, SettingCategory.Diagnostics,
+            "AI Doctor",
+            "Checks devices, models for each role, model files and storage, and runs a short CPU/GPU self-test. Each problem comes with a fix.",
+            "Run AI Doctor")
+        { Section = DoctorSection, Keywords = ["doctor", "diagnose", "check", "gpu", "cpu", "models", "self-test", "problem"] });
 
         // ---------------- Shortcuts ----------------
         foreach ((string action, string keys, string section) in Shortcuts)
@@ -434,7 +537,7 @@ public static class SettingsCatalog
                 _ => "Automatic"
             }),
             s => get(s),
-            ChoiceSettingDescriptor.EnumSetter(set))
+            ChoiceSettingDescriptor<AppSettings>.EnumSetter(set))
         { Section = "Compute devices", EnabledWhen = AiOn, Keywords = ["device", "gpu", "cpu", "cuda", "vulkan", "hardware", "compute"] });
     }
 }

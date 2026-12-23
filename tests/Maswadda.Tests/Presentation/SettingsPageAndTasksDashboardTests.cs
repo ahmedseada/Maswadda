@@ -242,16 +242,16 @@ public sealed class SettingsPageAndTasksDashboardTests : IDisposable
             switch (descriptor)
             {
                 case ToggleSettingDescriptor t:
-                    changed = t.Set(changed, !t.DefaultValue);
-                    expected[t.Key] = !t.DefaultValue;
+                    changed = t.Set(changed, !t.DefaultValue());
+                    expected[t.Key] = !t.DefaultValue();
                     break;
                 case NumberSettingDescriptor n:
-                    double value = Math.Abs(n.Range.Max - n.DefaultValue) > 1e-9 ? n.Range.Max : n.Range.Min;
+                    double value = Math.Abs(n.Range.Max - n.DefaultValue()) > 1e-9 ? n.Range.Max : n.Range.Min;
                     changed = n.Set(changed, value);
                     expected[n.Key] = value;
                     break;
                 case ChoiceSettingDescriptor c:
-                    object option = c.Options.Last(o => !Equals(o.Value, c.DefaultValue)).Value;
+                    object option = c.Options.Last(o => !Equals(o.Value, c.DefaultValue())).Value;
                     changed = c.Set(changed, option);
                     expected[c.Key] = option;
                     break;

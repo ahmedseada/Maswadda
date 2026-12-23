@@ -26,6 +26,14 @@ public sealed class SettingsViewModel : DrawerViewModelBase
     private readonly IComputeDeviceCatalogPort? _deviceCatalog;
     private readonly IModelLeaseManagerPort? _leaseManager;
     private readonly IDialogService? _dialog;
+    private IEcoModePort? _ecoMode;
+    private IModelFitAdvisorPort? _modelFit;
+    private IAiDoctorPort? _aiDoctor;
+    private EcoModeOptions? _appliedEco;
+    private EcoModeStatus? _ecoStatus;
+    private string? _modelCheckSummary;
+    private string? _doctorSummary;
+    private bool _modelsChecked;
     private readonly SemaphoreSlim _saveGate = new(1, 1);
     private readonly Dictionary<string, SettingRowViewModel> _rowsByKey = new(StringComparer.Ordinal);
     private readonly Dictionary<SettingCategory, List<SettingRowViewModel>> _rowsByCategory = [];
@@ -75,6 +83,24 @@ public sealed class SettingsViewModel : DrawerViewModelBase
             }
         });
         ClearSearchCommand = new RelayCommand(() => SearchText = string.Empty);
+        CheckModelsCommand = new AsyncRelayCommand(CheckModelsAsync, onError: ex => _notifications.ReportCrash("Check Models", ex));
+        RunAiDoctorCommand = new AsyncRelayCommand(RunAiDoctorAsync, onError: ex => _notifications.ReportCrash("AI Doctor", ex));
+        ReleaseAiMemoryCommand = new RelayCommand(() =>
+        {
+            _ecoMode?.ReleaseCachedMemory();
+            _notifications.Publish("AI Memory", "Cached AI memory was handed back to Windows.", ToastSeverity.Info, NotificationCategory.System);
+        }, onError: ex => _notifications.ReportCrash("Free AI Memory", ex));
+        ClearDefaultImageCommand = new AsyncRelayCommand(
+            () => UpdateAsync(s => s with { DefaultCanvasBackground = (CanvasLayer.CanvasBackgroundSpec.Parse(s.DefaultCanvasBackground) with { ImageKey = null }).Serialize() }),
+            onError: ex => _notifications.ReportCrash("Remove Default Image", ex));
+        OpenCategoryCommand = new RelayCommand<object>(p =>
+        {
+            Open();
+            if (p is SettingCategory category || (p is string text && Enum.TryParse(text, out category)))
+            {
+                ShowCategory(category);
+            }
+        });
 
         RefreshHardwareInfo();
         BuildRows();
@@ -94,6 +120,20 @@ public sealed class SettingsViewModel : DrawerViewModelBase
     public ICommand UnloadIdleModelsCommand { get; }
     public ICommand SelectCategoryCommand { get; }
     public ICommand ClearSearchCommand { get; }
+    public ICommand CheckModelsCommand { get; }
+    public ICommand RunAiDoctorCommand { get; }
+    public ICommand ReleaseAiMemoryCommand { get; }
+    public ICommand ClearDefaultImageCommand { get; }
+
+    /// <summary>Opens the page on a category (parameter: a <see cref="SettingCategory"/> or its name).</summary>
+    public ICommand OpenCategoryCommand { get; }
+
+    /// <summary>True while eco mode caps AI work (shows the toolbar leaf icon).</summary>
+    public bool IsEcoActive => _ecoStatus?.Enabled ?? _working.EcoModeEnabled;
+
+    public string EcoSummary => _ecoStatus?.Summary is { Length: > 0 } summary
+        ? $"Eco mode: {summary}"
+        : _working.EcoModeEnabled ? "Eco mode is on" : "Eco mode is off";
 
     public IReadOnlyList<SettingsCategoryViewModel> Categories { get; }
 
@@ -108,6 +148,10 @@ public sealed class SettingsViewModel : DrawerViewModelBase
             if (value is not null && SetProperty(ref _selectedCategory, value))
             {
                 RebuildVisibleSections();
+                if (value.Id == SettingCategory.AiModels && !_modelsChecked && _modelFit is not null)
+                {
+                    _ = CheckModelsSafeAsync();
+                }
             }
         }
     }
@@ -168,6 +212,38 @@ public sealed class SettingsViewModel : DrawerViewModelBase
             ? $"On · {_aiCapabilities.ProviderName} runtime ready"
             : "On · local Idrak runtime";
 
+    /// <summary>
+    /// Connects the AI diagnostics services (eco mode, model fit, AI Doctor). They start the AI runtime, so the app attaches
+    /// them after the window is up (see App startup) instead of resolving them while the page is built.
+    /// </summary>
+    public void AttachAiDiagnostics(IEcoModePort? ecoMode, IModelFitAdvisorPort? modelFit, IAiDoctorPort? aiDoctor)
+    {
+        if (_ecoMode is not null)
+        {
+            _ecoMode.StatusChanged -= OnEcoStatusChanged;
+        }
+
+        _ecoMode = ecoMode;
+        _modelFit = modelFit;
+        _aiDoctor = aiDoctor;
+        _appliedEco = null;
+        if (_ecoMode is not null)
+        {
+            _ecoStatus = _ecoMode.Current;
+            _ecoMode.StatusChanged += OnEcoStatusChanged;
+        }
+
+        ApplyEcoMode(_working);
+        RefreshRows(SettingsCatalog.CheckModelsAction, SettingsCatalog.RunAiDoctorAction, SettingsCatalog.EcoStatusInfo);
+    }
+
+    /// <summary>Shows one category (clearing any search).</summary>
+    public void ShowCategory(SettingCategory category)
+    {
+        SearchText = string.Empty;
+        SelectedCategory = Categories.First(c => c.Id == category);
+    }
+
     /// <summary>Returns the row generated for a setting key (an <c>AppSettings</c> property name or an action id).</summary>
     public SettingRowViewModel? FindRow(string key) =>
         _rowsByKey.TryGetValue(key, out SettingRowViewModel? row) ? row : null;
@@ -216,17 +292,24 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         }
     }
 
+    /// <summary>Makes a full background (pattern + optional image, serialized) the default for new pads.</summary>
+    public Task SetDefaultPadBackgroundAsync(string serializedBackground) =>
+        UpdateAsync(s => s with { DefaultCanvasBackground = serializedBackground });
+
     /// <summary>Re-reads every row from <paramref name="settings"/> (after a save here or a change elsewhere, such as the toolbar theme box).</summary>
     public void LoadFromModel(AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
         _working = settings;
+        ApplyEcoMode(settings);
         foreach (SettingRowViewModel row in _rowsByKey.Values)
         {
             row.Refresh();
         }
 
         OnPropertyChanged(nameof(AiStatusSummary));
+        OnPropertyChanged(nameof(IsEcoActive));
+        OnPropertyChanged(nameof(EcoSummary));
     }
 
     protected override void OnOpened()
@@ -293,47 +376,27 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         Func<bool>? enabled = descriptor.EnabledWhen is { } when ? () => when(_working) : null;
         Action<Exception> onError = ex => _notifications.ReportCrash($"Change setting \"{descriptor.Label}\"", ex);
 
+        SettingRowViewModel? valueRow = SettingRowFactory.CreateValueRow<AppSettings>(
+            descriptor,
+            () => _working,
+            UpdateAsync,
+            enabled,
+            onError,
+            row => new AsyncRelayCommand(() => BrowseFolderAsync(row, descriptor.Label), onError: onError));
+        if (valueRow is not null)
+        {
+            return valueRow;
+        }
+
         switch (descriptor)
         {
-            case ToggleSettingDescriptor toggle:
-                return new ToggleSettingRow(toggle.Key, toggle.Label, toggle.Description,
-                    () => toggle.Get(_working), v => UpdateAsync(s => toggle.Set(s, v)))
-                { Descriptor = descriptor, Section = descriptor.Section, IsEnabledProvider = enabled, OnError = onError };
-
-            case NumberSettingDescriptor number:
-                return new NumberSettingRow(number.Key, number.Label, number.Description, number.Range,
-                    () => number.Get(_working), v => UpdateAsync(s => number.Set(s, v)))
-                { Descriptor = descriptor, Section = descriptor.Section, IsEnabledProvider = enabled, OnError = onError };
-
-            case ChoiceSettingDescriptor choice:
-                return new ChoiceSettingRow(choice.Key, choice.Label, choice.Description, choice.Options,
-                    () => choice.Get(_working), v => UpdateAsync(s => choice.Set(s, v)))
-                { Descriptor = descriptor, Section = descriptor.Section, IsEnabledProvider = enabled, OnError = onError };
-
-            case TextSettingDescriptor text:
-                TextSettingRow? textRow = null;
-                textRow = new TextSettingRow(text.Key, text.Label, text.Description,
-                    () => text.Get(_working), v => UpdateAsync(s => text.Set(s, v)))
-                {
-                    Descriptor = descriptor,
-                    Section = descriptor.Section,
-                    IsEnabledProvider = enabled,
-                    OnError = onError,
-                    IsPath = text.IsPath,
-                    Placeholder = text.Placeholder,
-                    BrowseCommand = text.IsPath
-                        ? new AsyncRelayCommand(() => BrowseFolderAsync(textRow!, text.Label), onError: onError)
-                        : null
-                };
-                return textRow;
-
             case ActionSettingDescriptor action:
                 (ICommand command, Func<string?>? status) = ResolveAction(action.ActionId);
                 return new ActionSettingRow(action.Key, action.Label, action.Description, action.ButtonLabel, command, status)
                 { Descriptor = descriptor, Section = descriptor.Section, IsEnabledProvider = enabled, OnError = onError };
 
             case InfoSettingDescriptor info:
-                Func<string> value = info.Key == "AiStatus" ? () => AiStatusSummary : () => info.Value(_working);
+                Func<string> value = ResolveInfo(info);
                 return new InfoSettingRow(info.Key, info.Label, info.Description, value)
                 { Descriptor = descriptor, Section = descriptor.Section, IsEnabledProvider = enabled, IsShortcut = info.IsShortcut };
 
@@ -349,8 +412,194 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         SettingsCatalog.ProbeHardwareAction => (RefreshHardwareInfoCommand, () => DetectedDevicesSummary),
         SettingsCatalog.UnloadIdleModelsAction => (UnloadIdleModelsCommand, () => LoadedModelsSummary),
         SettingsCatalog.ResetAllAction => (ResetToDefaultsCommand, null),
+        SettingsCatalog.CheckModelsAction => (CheckModelsCommand, () => _modelFit is null ? "Model checks are not available in this build." : _modelCheckSummary),
+        SettingsCatalog.RunAiDoctorAction => (RunAiDoctorCommand, () => _aiDoctor is null ? "AI Doctor is not available in this build." : _doctorSummary),
+        SettingsCatalog.ReleaseAiMemoryAction => (ReleaseAiMemoryCommand, null),
+        SettingsCatalog.ClearDefaultImageAction => (ClearDefaultImageCommand, () => CanvasLayer.CanvasBackgroundSpec.Parse(_working.DefaultCanvasBackground).HasImage ? "New pads start with an image." : "None: new pads start with a pattern only."),
         _ => throw new NotSupportedException($"Unknown settings action '{actionId}'.")
     };
+
+    private Func<string> ResolveInfo(InfoSettingDescriptor info) => info.Key switch
+    {
+        SettingsCatalog.AiStatusInfo => () => AiStatusSummary,
+        SettingsCatalog.EcoStatusInfo => () => EcoSummary,
+        _ => () => info.Value(_working)
+    };
+
+    /// <summary>Applies the eco mode settings to the AI runtime when they change (at startup and after every save).</summary>
+    private void ApplyEcoMode(AppSettings settings)
+    {
+        if (_ecoMode is null)
+        {
+            return;
+        }
+
+        var options = new EcoModeOptions(
+            settings.EcoModeEnabled,
+            settings.EcoPauseBackgroundAiOnBattery,
+            settings.EcoMaxCpuThreads > 0 ? settings.EcoMaxCpuThreads : null,
+            settings.EcoMaxMemoryMegabytes > 0 ? settings.EcoMaxMemoryMegabytes : null);
+        if (options == _appliedEco)
+        {
+            return;
+        }
+
+        _appliedEco = options;
+        IEcoModePort eco = _ecoMode;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                EcoModeStatus status = eco.Apply(options);
+                OnEcoStatusChanged(status);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not apply eco mode settings.");
+            }
+        });
+    }
+
+    private void OnEcoStatusChanged(EcoModeStatus status) =>
+        _ = _deliveryBus.RunOnUiAsync(() =>
+        {
+            _ecoStatus = status;
+            OnPropertyChanged(nameof(IsEcoActive));
+            OnPropertyChanged(nameof(EcoSummary));
+            FindRow(SettingsCatalog.EcoStatusInfo)?.Refresh();
+        });
+
+    private async Task CheckModelsSafeAsync()
+    {
+        try
+        {
+            await CheckModelsAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Model fit check failed.");
+        }
+    }
+
+    /// <summary>Assesses every installed model and lists them with a verdict badge under the "Check models" button.</summary>
+    private async Task CheckModelsAsync()
+    {
+        if (_modelFit is null)
+        {
+            return;
+        }
+
+        _modelsChecked = true;
+        _modelCheckSummary = "Checking…";
+        RefreshRows(SettingsCatalog.CheckModelsAction);
+        AiResult<IReadOnlyList<ModelFitAssessment>> result = await _modelFit.AssessInstalledAsync();
+        await _deliveryBus.RunOnUiAsync(() =>
+        {
+            if (!result.IsSuccess || result.Value is null)
+            {
+                _modelCheckSummary = result.Message ?? "Could not check the installed models.";
+                ReplaceDynamicRows(SettingCategory.AiModels, SettingsCatalog.CheckModelsAction, []);
+            }
+            else
+            {
+                IReadOnlyList<ModelFitAssessment> models = result.Value;
+                _modelCheckSummary = models.Count == 0
+                    ? "No models installed yet. Add them in the models folder above."
+                    : $"{models.Count(m => m.Verdict == ModelFitVerdict.Tiny)} of {models.Count} model(s) are tiny enough for AI features.";
+                ReplaceDynamicRows(SettingCategory.AiModels, SettingsCatalog.CheckModelsAction, models.Select(m => (SettingRowViewModel)new InfoSettingRow(
+                    "ModelFit:" + m.Path,
+                    string.IsNullOrWhiteSpace(m.Role) ? m.Name : $"{m.Name} ({m.Role})",
+                    m.Suggestion is { Length: > 0 } suggestion ? $"{m.Reason} {suggestion}" : m.Reason,
+                    () => VerdictLabel(m.Verdict))
+                {
+                    Section = SettingsCatalog.InstalledModelsSection,
+                    Tone = m.Verdict switch
+                    {
+                        ModelFitVerdict.Tiny => BadgeTone.Good,
+                        ModelFitVerdict.TooLargeForTinyRule => BadgeTone.Warning,
+                        ModelFitVerdict.TooBig => BadgeTone.Problem,
+                        _ => BadgeTone.Neutral
+                    }
+                }).ToList());
+            }
+
+            RefreshRows(SettingsCatalog.CheckModelsAction);
+        });
+    }
+
+    private static string VerdictLabel(ModelFitVerdict verdict) => verdict switch
+    {
+        ModelFitVerdict.Tiny => "Tiny",
+        ModelFitVerdict.TooLargeForTinyRule => "Too large for the tiny rule",
+        ModelFitVerdict.TooBig => "Too big for this PC",
+        _ => "Size unknown"
+    };
+
+    /// <summary>Runs the AI Doctor and lists each check (with its fix) under the button.</summary>
+    private async Task RunAiDoctorAsync()
+    {
+        if (_aiDoctor is null)
+        {
+            return;
+        }
+
+        _doctorSummary = "Running checks and a short self-test…";
+        RefreshRows(SettingsCatalog.RunAiDoctorAction);
+        AiResult<AiDoctorReport> result = await _aiDoctor.RunAsync(includeSelfTest: true);
+        await _deliveryBus.RunOnUiAsync(() =>
+        {
+            if (!result.IsSuccess || result.Value is null)
+            {
+                _doctorSummary = result.Message ?? "The AI Doctor could not run.";
+                ReplaceDynamicRows(SettingCategory.Diagnostics, SettingsCatalog.RunAiDoctorAction, []);
+            }
+            else
+            {
+                AiDoctorReport report = result.Value;
+                _doctorSummary = string.Create(CultureInfo.InvariantCulture, $"{report.Summary} · {report.Checks.Count} checks in {report.Duration.TotalSeconds:0.0} s");
+                ReplaceDynamicRows(SettingCategory.Diagnostics, SettingsCatalog.RunAiDoctorAction, report.Checks.Select((c, i) => (SettingRowViewModel)new InfoSettingRow(
+                    $"Doctor:{i}",
+                    $"{c.Area}: {c.Name}",
+                    c.Fix is { Length: > 0 } fix ? $"{c.Detail} Fix: {fix}" : c.Detail,
+                    () => c.Status switch
+                    {
+                        DoctorCheckStatus.Ok => "OK",
+                        DoctorCheckStatus.Info => "Info",
+                        DoctorCheckStatus.Warning => "Warning",
+                        _ => "Problem"
+                    })
+                {
+                    Section = SettingsCatalog.DoctorSection,
+                    Tone = c.Status switch
+                    {
+                        DoctorCheckStatus.Ok => BadgeTone.Good,
+                        DoctorCheckStatus.Warning => BadgeTone.Warning,
+                        DoctorCheckStatus.Problem => BadgeTone.Problem,
+                        _ => BadgeTone.Neutral
+                    }
+                }).ToList());
+            }
+
+            RefreshRows(SettingsCatalog.RunAiDoctorAction);
+        });
+    }
+
+    /// <summary>Replaces the result rows listed right after the row <paramref name="anchorKey"/> (model verdicts, doctor checks).</summary>
+    private void ReplaceDynamicRows(SettingCategory category, string anchorKey, IReadOnlyList<SettingRowViewModel> rows)
+    {
+        if (!_rowsByCategory.TryGetValue(category, out List<SettingRowViewModel>? list))
+        {
+            return;
+        }
+
+        list.RemoveAll(r => r.Descriptor is null);
+        int anchor = list.FindIndex(r => r.Key == anchorKey);
+        list.InsertRange(anchor < 0 ? list.Count : anchor + 1, rows);
+        if (_selectedCategory.Id == category || IsSearching)
+        {
+            RebuildVisibleSections();
+        }
+    }
 
     private void RebuildVisibleSections()
     {

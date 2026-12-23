@@ -554,6 +554,28 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnPadPopupDragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private async void OnPadPopupDrop(object sender, DragEventArgs e)
+    {
+        try
+        {
+            e.Handled = true;
+            if (_viewModel.PadOptions is { } padOptions && e.Data.GetData(DataFormats.FileDrop) is string[] files)
+            {
+                await padOptions.UseDroppedFilesAsync(files);
+            }
+        }
+        catch (Exception ex)
+        {
+            _viewModel.Notifications.ReportCrash("Drop Background Image", ex);
+        }
+    }
+
     private void OnPadDefaultsClick(object sender, RoutedEventArgs e)
     {
         if (_viewModel.PadOptions is { } padOptions)
@@ -562,8 +584,7 @@ public partial class MainWindow : Window
         }
 
         _viewModel.Settings.OpenSettingsCommand.Execute(null);
-        _viewModel.Settings.SelectCategoryCommand.Execute(
-            _viewModel.Settings.Categories.First(c => c.Id == Settings.SettingCategory.Pads));
+        _viewModel.Settings.ShowCategory(Settings.SettingCategory.Appearance);
     }
 
     private void OnElementSliderLeftClick(object sender, RoutedEventArgs e) =>
@@ -595,7 +616,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            await CanvasPngExporter.ExportBoardToPngAsync(CanvasControl, dialog.FileName);
+            await CanvasPngExporter.ExportBoardToPngAsync(CanvasControl, dialog.FileName, _viewModel.ExportIncludesBackground);
             _viewModel.Notifications.Publish("Exported PNG", $"Saved scratchpad snapshot to \"{System.IO.Path.GetFileName(dialog.FileName)}\".", ToastSeverity.Success);
         }
         catch (Exception ex)

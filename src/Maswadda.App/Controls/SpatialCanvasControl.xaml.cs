@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using Maswadda.App.CanvasLayer;
 using Maswadda.App.ViewModels;
 using Maswadda.Domain.ValueObjects;
@@ -118,42 +119,54 @@ public partial class SpatialCanvasControl : UserControl
     }
 
     // ---------------------------------------------------------------------------------------------------------
-    // Canvas layer: background pattern + snap grid (shapes from CanvasBackgroundPresets, colours from the theme)
+    // Canvas layer: background image (optional), theme veil, pattern and snap grid. Shapes come from
+    // CanvasBackgroundPresets, layout from BackgroundImageLayout, colours from the theme.
     // ---------------------------------------------------------------------------------------------------------
 
+    private readonly BackgroundImageStore _backgroundImages = BackgroundImageStore.Default;
     private CanvasBackgroundPreset? _patternPreset;
     private DrawingBrush? _patternMask;
     private double _patternTilePixels;
     private double _patternGridSize;
     private DrawingBrush? _snapGridMask;
     private double _snapGridTilePixels;
+    private ImageBrush? _imageBrush;
+    private string? _imageKey;
 
-    /// <summary>Rebuilds the pattern and snap-grid masks (after a background, grid size, snap or zoom change).</summary>
+    private CanvasBackgroundSpec CurrentSpec => CanvasBackgroundSpec.Parse(_board?.CanvasBackgroundStyle);
+
+    /// <summary>Rebuilds the pattern, image and snap-grid layers (after a background, grid size, snap or zoom change).</summary>
     private void UpdateBackgroundBrush()
     {
         _patternPreset = null;
         _patternMask = null;
         _snapGridMask = null;
+        _imageKey = null;
+        _imageBrush = null;
         UpdateCanvasLayer();
     }
 
-    /// <summary>Keeps the pattern and snap grid aligned to world (0,0) and sized to the zoom; masks are rebuilt only when the tile size changes.</summary>
+    /// <summary>Keeps every layer aligned to the view; masks and brushes are rebuilt only when their size or source changes.</summary>
     private void UpdateCanvasLayer()
     {
-        if (PatternBackdrop is null || SnapGridOverlay is null || _board is null)
+        if (PatternBackdrop is null || SnapGridOverlay is null || BackgroundImageLayer is null || _board is null)
         {
             return;
         }
 
         double zoom = Math.Max(ViewportState.MinZoom, _board.Zoom);
         double gridSize = _board.ActiveGridSize;
+        CanvasBackgroundSpec spec = CurrentSpec;
 
-        CanvasBackgroundPreset preset = CanvasBackgroundPresets.Resolve(_board.CanvasBackgroundStyle);
-        if (preset.IsSolid)
+        UpdateImageLayer(spec, zoom);
+
+        CanvasBackgroundPreset preset = CanvasBackgroundPresets.Resolve(spec.PatternId);
+        if (preset.IsSolid || !spec.ShowsPattern)
         {
             PatternBackdrop.OpacityMask = null;
             PatternBackdrop.Visibility = Visibility.Collapsed;
-            _patternPreset = preset;
+            _patternPreset = null;
+            _patternMask = null;
         }
         else
         {
@@ -203,22 +216,92 @@ public partial class SpatialCanvasControl : UserControl
         }
     }
 
+    private void UpdateImageLayer(CanvasBackgroundSpec spec, double zoom)
+    {
+        ImageSource? image = spec.HasImage ? _backgroundImages.Load(spec.ImageKey) : null;
+        if (image is null)
+        {
+            BackgroundImageLayer.Visibility = Visibility.Collapsed;
+            BackgroundImageLayer.Fill = null;
+            BackgroundDimLayer.Visibility = Visibility.Collapsed;
+            _imageBrush = null;
+            _imageKey = null;
+            return;
+        }
+
+        if (_imageBrush is null || !string.Equals(_imageKey, spec.ImageKey, StringComparison.Ordinal))
+        {
+            _imageBrush = new ImageBrush(image) { ViewportUnits = BrushMappingMode.Absolute, Stretch = Stretch.Fill, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top };
+            _imageKey = spec.ImageKey;
+            BackgroundImageLayer.Fill = _imageBrush;
+        }
+
+        var natural = new Size(image.Width, image.Height);
+        Rect destination = spec.MovesWithCanvas
+            ? BackgroundImageLayout.ComputeWorldAnchored(natural, spec.Fit, _board!.PanX, _board.PanY, zoom)
+            : BackgroundImageLayout.Compute(new Rect(0, 0, ActualWidth, ActualHeight), natural, spec.Fit);
+        if (destination.IsEmpty)
+        {
+            BackgroundImageLayer.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        _imageBrush.TileMode = spec.Fit == BackgroundImageFit.Tile ? TileMode.Tile : TileMode.None;
+        _imageBrush.Viewport = destination;
+        BackgroundImageLayer.Opacity = spec.Opacity;
+        BackgroundImageLayer.Effect = spec.Blur > 0.1 ? new BlurEffect { Radius = spec.Blur, KernelType = KernelType.Gaussian } : null;
+        BackgroundImageLayer.Visibility = Visibility.Visible;
+        BackgroundDimLayer.Opacity = spec.Dim;
+        BackgroundDimLayer.Visibility = spec.Dim > 0.005 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     /// <summary>
-    /// Draws the canvas layer (theme background colour, the pad's pattern and, when snapping is on, the snap grid) in
-    /// world coordinates over <paramref name="worldRect"/>. Used by the PNG export so images match the screen.
+    /// Draws the canvas layer in world coordinates over <paramref name="worldRect"/> for the PNG export: the theme colour,
+    /// then (when <paramref name="includeBackground"/>) the pad's image, veil, pattern and the snap grid when snapping is on.
     /// </summary>
-    public void RenderCanvasLayer(DrawingContext dc, Rect worldRect)
+    public void RenderCanvasLayer(DrawingContext dc, Rect worldRect, bool includeBackground = true)
     {
         ArgumentNullException.ThrowIfNull(dc);
-        dc.DrawRectangle(Background ?? Brushes.White, null, worldRect);
-        if (_board is null)
+        Brush themeBackground = Background ?? Brushes.White;
+        dc.DrawRectangle(themeBackground, null, worldRect);
+        if (_board is null || !includeBackground)
         {
             return;
         }
 
+        CanvasBackgroundSpec spec = CurrentSpec;
+        if (spec.HasImage && _backgroundImages.Load(spec.ImageKey) is { } image)
+        {
+            var natural = new Size(image.Width, image.Height);
+            Rect destination = spec.MovesWithCanvas
+                ? BackgroundImageLayout.ComputeWorldAnchored(natural, spec.Fit, 0, 0, 1)
+                : BackgroundImageLayout.Compute(worldRect, natural, spec.Fit);
+            if (!destination.IsEmpty)
+            {
+                var brush = new ImageBrush(image)
+                {
+                    ViewportUnits = BrushMappingMode.Absolute,
+                    Viewport = destination,
+                    Stretch = Stretch.Fill,
+                    TileMode = spec.Fit == BackgroundImageFit.Tile ? TileMode.Tile : TileMode.None,
+                    Opacity = spec.Opacity
+                };
+                dc.PushClip(new RectangleGeometry(worldRect));
+                dc.DrawRectangle(brush, null, worldRect);
+                dc.Pop();
+            }
+
+            if (spec.Dim > 0.005)
+            {
+                dc.PushOpacity(spec.Dim);
+                dc.DrawRectangle(themeBackground, null, worldRect);
+                dc.Pop();
+            }
+        }
+
         double gridSize = _board.ActiveGridSize;
-        CanvasBackgroundPreset preset = CanvasBackgroundPresets.Resolve(_board.CanvasBackgroundStyle);
-        if (!preset.IsSolid)
+        CanvasBackgroundPreset preset = CanvasBackgroundPresets.Resolve(spec.PatternId);
+        if (!preset.IsSolid && spec.ShowsPattern)
         {
             double tile = preset.WorldTileSize(gridSize);
             DrawingBrush? mask = preset.CreateMaskBrush(tile, new Rect(0, 0, tile, tile));
@@ -254,6 +337,7 @@ public partial class SpatialCanvasControl : UserControl
     private void OnControlSizeChanged(object sender, SizeChangedEventArgs e)
     {
         _board?.UpdateViewportSize(e.NewSize.Width, e.NewSize.Height);
+        UpdateCanvasLayer();
         UpdateContextualBarPosition();
     }
 

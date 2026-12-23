@@ -57,6 +57,7 @@ public partial class App : System.Windows.Application
 
             MainViewModel mainVm = _serviceProvider.GetRequiredService<MainViewModel>();
             await mainVm.InitializeAsync();
+            _ = AttachAiDiagnosticsAsync(_serviceProvider, mainVm.Settings);
         }
         catch (Exception ex)
         {
@@ -67,6 +68,26 @@ public partial class App : System.Windows.Application
                 "Maswadda Startup Error",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
+        }
+    }
+
+    /// <summary>
+    /// Resolves the AI diagnostics services (they start the AI runtime) off the UI thread once the board is shown, then
+    /// hands them to the Settings page (eco mode is applied, model checks and AI Doctor become available).
+    /// </summary>
+    private async Task AttachAiDiagnosticsAsync(IServiceProvider services, SettingsViewModel settings)
+    {
+        try
+        {
+            (IEcoModePort? eco, IModelFitAdvisorPort? fit, IAiDoctorPort? doctor) = await Task.Run(() => (
+                services.GetService<IEcoModePort>(),
+                services.GetService<IModelFitAdvisorPort>(),
+                services.GetService<IAiDoctorPort>()));
+            await Dispatcher.InvokeAsync(() => settings.AttachAiDiagnostics(eco, fit, doctor));
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "AI diagnostics services could not be attached.");
         }
     }
 

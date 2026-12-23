@@ -13,7 +13,9 @@ public enum SettingCategory
     Pads = 4,
     AiModels = 5,
     Shortcuts = 6,
-    LogsAbout = 7
+    LogsAbout = 7,
+    Performance = 8,
+    Diagnostics = 9
 }
 
 /// <summary>Title, one-line description and icon of a settings category.</summary>
@@ -82,55 +84,44 @@ public abstract class SettingDescriptor
     }
 }
 
-/// <summary>A setting stored on <see cref="AppSettings"/> with a typed getter and a non-destructive setter (<c>with</c>).</summary>
-public abstract class ValueSettingDescriptor<T> : SettingDescriptor
+/// <summary>
+/// A value setting on a model (<see cref="AppSettings"/> for the Settings page, or another record such as a pad's
+/// background) with a typed getter and a non-destructive setter (<c>with</c>). The same row types and templates render
+/// any model's descriptors.
+/// </summary>
+public abstract class ValueSettingDescriptor<TModel, T> : SettingDescriptor
 {
     protected ValueSettingDescriptor(
         string key,
         SettingCategory category,
         string label,
         string description,
-        Func<AppSettings, T> get,
-        Func<AppSettings, T, AppSettings> set)
+        Func<TModel, T> get,
+        Func<TModel, T, TModel> set)
         : base(key, category, label, description)
     {
         Get = get ?? throw new ArgumentNullException(nameof(get));
         Set = set ?? throw new ArgumentNullException(nameof(set));
     }
 
-    public Func<AppSettings, T> Get { get; }
+    public Func<TModel, T> Get { get; }
 
-    public Func<AppSettings, T, AppSettings> Set { get; }
-
-    public T DefaultValue => Get(AppSettings.Default);
+    public Func<TModel, T, TModel> Set { get; }
 }
 
 /// <summary>On/off setting (check box).</summary>
-public sealed class ToggleSettingDescriptor : ValueSettingDescriptor<bool>
+public class ToggleSettingDescriptor<TModel> : ValueSettingDescriptor<TModel, bool>
 {
-    public ToggleSettingDescriptor(
-        string key,
-        SettingCategory category,
-        string label,
-        string description,
-        Func<AppSettings, bool> get,
-        Func<AppSettings, bool, AppSettings> set)
+    public ToggleSettingDescriptor(string key, SettingCategory category, string label, string description, Func<TModel, bool> get, Func<TModel, bool, TModel> set)
         : base(key, category, label, description, get, set)
     {
     }
 }
 
 /// <summary>Numeric setting typed into a box and validated when committed (Enter or leaving the box).</summary>
-public sealed class NumberSettingDescriptor : ValueSettingDescriptor<double>
+public class NumberSettingDescriptor<TModel> : ValueSettingDescriptor<TModel, double>
 {
-    public NumberSettingDescriptor(
-        string key,
-        SettingCategory category,
-        string label,
-        string description,
-        NumberRange range,
-        Func<AppSettings, double> get,
-        Func<AppSettings, double, AppSettings> set)
+    public NumberSettingDescriptor(string key, SettingCategory category, string label, string description, NumberRange range, Func<TModel, double> get, Func<TModel, double, TModel> set)
         : base(key, category, label, description, get, set)
     {
         Range = range ?? throw new ArgumentNullException(nameof(range));
@@ -140,16 +131,9 @@ public sealed class NumberSettingDescriptor : ValueSettingDescriptor<double>
 }
 
 /// <summary>Pick-one setting (drop-down, or a swatch gallery when the options carry previews).</summary>
-public sealed class ChoiceSettingDescriptor : ValueSettingDescriptor<object>
+public class ChoiceSettingDescriptor<TModel> : ValueSettingDescriptor<TModel, object>
 {
-    public ChoiceSettingDescriptor(
-        string key,
-        SettingCategory category,
-        string label,
-        string description,
-        IReadOnlyList<ChoiceOption> options,
-        Func<AppSettings, object> get,
-        Func<AppSettings, object, AppSettings> set)
+    public ChoiceSettingDescriptor(string key, SettingCategory category, string label, string description, IReadOnlyList<ChoiceOption> options, Func<TModel, object> get, Func<TModel, object, TModel> set)
         : base(key, category, label, description, get, set)
     {
         Options = options ?? throw new ArgumentNullException(nameof(options));
@@ -157,27 +141,16 @@ public sealed class ChoiceSettingDescriptor : ValueSettingDescriptor<object>
 
     public IReadOnlyList<ChoiceOption> Options { get; }
 
-    /// <summary>One option per member of an enum, labelled by <paramref name="optionLabel"/>.</summary>
-    public static IReadOnlyList<ChoiceOption> EnumOptions<TEnum>(Func<TEnum, string> optionLabel)
-        where TEnum : struct, Enum =>
-        Enum.GetValues<TEnum>().Select(v => new ChoiceOption(v, optionLabel(v))).ToList();
-
     /// <summary>Adapts a typed enum setter to the boxed setter of a choice (ignores values of another type).</summary>
-    public static Func<AppSettings, object, AppSettings> EnumSetter<TEnum>(Func<AppSettings, TEnum, AppSettings> set)
+    public static Func<TModel, object, TModel> EnumSetter<TEnum>(Func<TModel, TEnum, TModel> set)
         where TEnum : struct, Enum =>
-        (s, v) => v is TEnum typed ? set(s, typed) : s;
+        (m, v) => v is TEnum typed ? set(m, typed) : m;
 }
 
 /// <summary>Free text setting; <see cref="IsPath"/> adds a folder picker.</summary>
-public sealed class TextSettingDescriptor : ValueSettingDescriptor<string?>
+public class TextSettingDescriptor<TModel> : ValueSettingDescriptor<TModel, string?>
 {
-    public TextSettingDescriptor(
-        string key,
-        SettingCategory category,
-        string label,
-        string description,
-        Func<AppSettings, string?> get,
-        Func<AppSettings, string?, AppSettings> set)
+    public TextSettingDescriptor(string key, SettingCategory category, string label, string description, Func<TModel, string?> get, Func<TModel, string?, TModel> set)
         : base(key, category, label, description, get, set)
     {
     }
@@ -185,10 +158,59 @@ public sealed class TextSettingDescriptor : ValueSettingDescriptor<string?>
     public bool IsPath { get; init; }
 
     public string? Placeholder { get; init; }
+}
+
+/// <summary>An <see cref="AppSettings"/> on/off setting.</summary>
+public sealed class ToggleSettingDescriptor : ToggleSettingDescriptor<AppSettings>
+{
+    public ToggleSettingDescriptor(string key, SettingCategory category, string label, string description, Func<AppSettings, bool> get, Func<AppSettings, bool, AppSettings> set)
+        : base(key, category, label, description, get, set)
+    {
+    }
+}
+
+/// <summary>An <see cref="AppSettings"/> number setting.</summary>
+public sealed class NumberSettingDescriptor : NumberSettingDescriptor<AppSettings>
+{
+    public NumberSettingDescriptor(string key, SettingCategory category, string label, string description, NumberRange range, Func<AppSettings, double> get, Func<AppSettings, double, AppSettings> set)
+        : base(key, category, label, description, range, get, set)
+    {
+    }
+}
+
+/// <summary>An <see cref="AppSettings"/> pick-one setting.</summary>
+public sealed class ChoiceSettingDescriptor : ChoiceSettingDescriptor<AppSettings>
+{
+    public ChoiceSettingDescriptor(string key, SettingCategory category, string label, string description, IReadOnlyList<ChoiceOption> options, Func<AppSettings, object> get, Func<AppSettings, object, AppSettings> set)
+        : base(key, category, label, description, options, get, set)
+    {
+    }
+
+    /// <summary>One option per member of an enum, labelled by <paramref name="optionLabel"/>.</summary>
+    public static IReadOnlyList<ChoiceOption> EnumOptions<TEnum>(Func<TEnum, string> optionLabel)
+        where TEnum : struct, Enum =>
+        Enum.GetValues<TEnum>().Select(v => new ChoiceOption(v, optionLabel(v))).ToList();
+}
+
+/// <summary>An <see cref="AppSettings"/> text setting.</summary>
+public sealed class TextSettingDescriptor : TextSettingDescriptor<AppSettings>
+{
+    public TextSettingDescriptor(string key, SettingCategory category, string label, string description, Func<AppSettings, string?> get, Func<AppSettings, string?, AppSettings> set)
+        : base(key, category, label, description, get, set)
+    {
+    }
 
     /// <summary>Trims the input and turns blank text into null.</summary>
     public static string? Normalize(string? text) =>
         string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+}
+
+/// <summary>Helpers for <see cref="AppSettings"/> descriptors.</summary>
+public static class SettingDescriptorExtensions
+{
+    /// <summary>The value the setting has in <see cref="AppSettings.Default"/>.</summary>
+    public static T DefaultValue<T>(this ValueSettingDescriptor<AppSettings, T> descriptor) =>
+        descriptor.Get(AppSettings.Default);
 }
 
 /// <summary>A button that runs an action (open a folder, probe hardware, reset). The view model maps <see cref="ActionId"/> to a command.</summary>
@@ -218,6 +240,15 @@ public sealed class InfoSettingDescriptor : SettingDescriptor
 
     /// <summary>Render the value as a key chord badge (Shortcuts page).</summary>
     public bool IsShortcut { get; init; }
+}
+
+/// <summary>Colour of an information badge (model verdicts, AI Doctor results).</summary>
+public enum BadgeTone
+{
+    Neutral = 0,
+    Good = 1,
+    Warning = 2,
+    Problem = 3
 }
 
 /// <summary>Allowed range of a number setting, with parsing and validation used when the value is committed.</summary>

@@ -407,6 +407,11 @@ public sealed class InfoSettingRow : SettingRowViewModel
 
     public bool IsShortcut { get; init; }
 
+    /// <summary>Badge colour when the value is a status (model verdicts, AI Doctor checks).</summary>
+    public BadgeTone Tone { get; init; }
+
+    public bool IsBadge => IsShortcut || Tone != BadgeTone.Neutral;
+
     public string ValueText
     {
         get => _valueText;
@@ -455,4 +460,79 @@ public sealed class SettingsCategoryViewModel
     public string IconKey => Info.IconKey;
 
     public int RowCount { get; }
+}
+
+/// <summary>
+/// Builds the row for a value descriptor of any model: the read delegate supplies the current model, the update
+/// delegate applies a change (<c>model =&gt; descriptor.Set(model, value)</c>) and persists it. The Settings page and the
+/// Pad ▾ popover both use it, so validation, commit and refresh behave the same everywhere.
+/// </summary>
+public static class SettingRowFactory
+{
+    public static SettingRowViewModel? CreateValueRow<TModel>(
+        SettingDescriptor descriptor,
+        Func<TModel> current,
+        Func<Func<TModel, TModel>, Task> update,
+        Func<bool>? isEnabled = null,
+        Action<Exception>? onError = null,
+        Func<TextSettingRow, ICommand?>? browseCommand = null)
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(update);
+
+        switch (descriptor)
+        {
+            case ToggleSettingDescriptor<TModel> toggle:
+                return new ToggleSettingRow(toggle.Key, toggle.Label, toggle.Description,
+                    () => toggle.Get(current()), v => update(m => toggle.Set(m, v)))
+                { Descriptor = descriptor, Section = descriptor.Section, IsEnabledProvider = isEnabled, OnError = onError };
+
+            case NumberSettingDescriptor<TModel> number:
+                return new NumberSettingRow(number.Key, number.Label, number.Description, number.Range,
+                    () => number.Get(current()), v => update(m => number.Set(m, v)))
+                { Descriptor = descriptor, Section = descriptor.Section, IsEnabledProvider = isEnabled, OnError = onError };
+
+            case ChoiceSettingDescriptor<TModel> choice:
+                return new ChoiceSettingRow(choice.Key, choice.Label, choice.Description, choice.Options,
+                    () => choice.Get(current()), v => update(m => choice.Set(m, v)))
+                { Descriptor = descriptor, Section = descriptor.Section, IsEnabledProvider = isEnabled, OnError = onError };
+
+            case TextSettingDescriptor<TModel> text:
+                TextSettingRow? row = null;
+                row = new TextSettingRow(text.Key, text.Label, text.Description,
+                    () => text.Get(current()), v => update(m => text.Set(m, v)))
+                {
+                    Descriptor = descriptor,
+                    Section = descriptor.Section,
+                    IsEnabledProvider = isEnabled,
+                    OnError = onError,
+                    IsPath = text.IsPath,
+                    Placeholder = text.Placeholder,
+                    BrowseCommand = text.IsPath && browseCommand is not null ? new LazyCommand(() => browseCommand(row!)) : null
+                };
+                return row;
+
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>Defers building a command until the row it needs exists.</summary>
+    private sealed class LazyCommand(Func<ICommand?> factory) : ICommand
+    {
+        private ICommand? _inner;
+
+        public event EventHandler? CanExecuteChanged
+        {
+            add => CommandManager.RequerySuggested += value;
+            remove => CommandManager.RequerySuggested -= value;
+        }
+
+        private ICommand? Inner => _inner ??= factory();
+
+        public bool CanExecute(object? parameter) => Inner?.CanExecute(parameter) ?? false;
+
+        public void Execute(object? parameter) => Inner?.Execute(parameter);
+    }
 }
