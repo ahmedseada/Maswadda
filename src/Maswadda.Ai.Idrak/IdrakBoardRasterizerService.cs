@@ -301,43 +301,7 @@ public sealed class IdrakBoardRasterizerService : IBoardRasterExportPort
 
         lock (_fontGate)
         {
-            if (_primaryFont is not null && _fallbackFonts is not null)
-            {
-                return (_primaryFont, _fallbackFonts);
-            }
-
-            string fontsDir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
-            string[] candidates =
-            [
-                Path.Combine(fontsDir, "tahoma.ttf"),
-                Path.Combine(fontsDir, "arial.ttf"),
-                Path.Combine(fontsDir, "segoeui.ttf"),
-                Path.Combine(fontsDir, "calibri.ttf"),
-                Path.Combine(fontsDir, "DejaVuSans.ttf")
-            ];
-
-            var loaded = new List<IFontFace>();
-            foreach (string path in candidates)
-            {
-                if (!File.Exists(path))
-                {
-                    continue;
-                }
-
-                try
-                {
-                    IReadOnlyList<IFontFace> faces = FontFormats.Read(path);
-                    if (faces.Count > 0)
-                    {
-                        loaded.Add(faces[0]);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogDebug(ex, "Skipping font file {FontPath}.", path);
-                }
-            }
-
+            IReadOnlyList<IFontFace> loaded = Extras.IdrakSystemFonts.Faces(_logger);
             _primaryFont = loaded.FirstOrDefault();
             _fallbackFonts = loaded.Count > 1 ? loaded.Skip(1).ToList() : [];
             return (_primaryFont, _fallbackFonts);
