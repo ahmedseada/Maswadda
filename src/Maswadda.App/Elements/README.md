@@ -115,7 +115,7 @@ save and reload. Do not touch `SpatialCanvasControl`, `MainWindow`, `BoardViewMo
 | `ChromeMode` | `Standard` | `Frameless`: no background, border, accent or header until hovered/selected (stickers); still selectable and resizable |
 | `ResourceDictionaryPath` | null | The element's body-template dictionary |
 | `LoadCore(string?)` | null | Tolerant factory of the element's `IPersistedElementCore` |
-| `IsPlaceholder` | false | A real definition for the same type replaces a placeholder (see `FramePlaceholderElement.cs`) |
+| `IsPlaceholder` | false | A real definition for the same type replaces a placeholder (Frame used one until its real definition landed) |
 | `Create(model, services)` | abstract | Constructs the view model (registry calls `CreateViewModel`, which initializes it) |
 | `CreateNewAsync(context)` | element at the viewport centre | Creation from the slider / Quick Open; override for prompts and pickers (`context.Services`) |
 | implement `ICardActionProvider` | — | Actions this type offers on OTHER cards ("React with a GIF…" on every card, "QR Code from This Link" on links, "Compare Selected Cards", "Apply Palette Colour"); the board registers such definitions from the registry and runs them after the element's own actions |
@@ -152,6 +152,18 @@ Common (non-virtual) state on the base: `Id`, `Model`, `ItemType`, `Definition`,
 `BorderColor`/`AccentColor`, `EffectiveTextColor` (custom ink, else black/white by WCAG contrast with the custom
 background via `ColorValue.ReadableForeground`), `Direction`, `Reactions`, `IsFrameless`, thumbnails, file metadata.
 `BoardCommand(b => b.SomeCommand)` gives body buttons a command that selects the card and runs a board command.
+
+## Shared services of the new elements
+
+* **Element alerts** (`Services/ElementNotificationService.cs`, `Services/ScheduledAlertService.cs`): ONE notification
+  service (in-app toast + Windows tray balloon while Maswadda is not the active window) and ONE scheduler with a single
+  UI timer that sleeps until the next due Timer/Reminder (from every pad) and drives live clocks
+  (`SubscribeLive(onTick, Second | Minute)`); cards call `RequestCheck()` after changing a schedule. Notifications only
+  inform; clicking one brings the card forward.
+* **Mermaid rendering** (`Services/MermaidRenderService.cs`): one hidden WebView2 with the bundled
+  `Assets/Mermaid/mermaid.min.js` (virtual host, no CDN) rasterizes diagrams to PNG, so cards zoom and export normally.
+* **Frame membership** (`Elements/Frame/FrameElement.cs`, `FrameMembership`): cards hidden by a folded frame; the canvas
+  binds card and connection visibility to it.
 
 ## App services
 
