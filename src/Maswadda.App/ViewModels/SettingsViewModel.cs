@@ -450,8 +450,9 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         OnPropertyChanged(nameof(AiStatusSummary));
     }
 
+    // WAVE2-MERGE: (E2) start from Current so settings edited elsewhere (MCP server token, external MCP servers, web search tool) survive a save.
     private AppSettings BuildSettingsRecord() =>
-        new()
+        _settingsService.Current with
         {
             Theme = SelectedTheme,
             DefaultRtlText = DefaultRtlText,

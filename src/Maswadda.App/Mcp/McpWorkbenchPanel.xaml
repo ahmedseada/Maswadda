@@ -1,0 +1,346 @@
+<UserControl x:Class="Maswadda.App.Mcp.McpWorkbenchPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True">
+    <UserControl.Resources>
+        <Style x:Key="McpSectionTitle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+        <Style x:Key="McpCard" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="12"/>
+            <Setter Property="Margin" Value="0,0,0,14"/>
+        </Style>
+        <Style x:Key="McpHint" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="McpCheck" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Margin" Value="0,4,0,0"/>
+        </Style>
+    </UserControl.Resources>
+
+    <StackPanel>
+        <!-- MASWADDA AS AN MCP SERVER (L3.17) -->
+        <TextBlock Text="MCP SERVER (CLAUDE CODE, IDEs, SCRIPTS)" Style="{StaticResource McpSectionTitle}"/>
+        <Border Style="{StaticResource McpCard}">
+            <StackPanel>
+                <DockPanel LastChildFill="True" Margin="0,0,0,6">
+                    <Button DockPanel.Dock="Right"
+                            Content="{Binding ServerButtonLabel}"
+                            Command="{Binding ToggleServerCommand}"
+                            Style="{StaticResource PrimaryAccentButtonStyle}"
+                            ToolTip="Start or stop Maswadda's MCP server (127.0.0.1 only, bearer token required)"
+                            Padding="10,5"
+                            Margin="6,0,0,0"/>
+                    <TextBlock Text="{Binding ServerStatusText}"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               FontSize="11.5"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center"/>
+                </DockPanel>
+                <TextBlock Text="{Binding ActivityText}"
+                           Visibility="{Binding ActivityText, Converter={StaticResource NullToVisibility}}"
+                           Style="{StaticResource McpHint}"
+                           Margin="0,0,0,6"/>
+                <WrapPanel Margin="0,0,0,4">
+                    <Button Content="Copy Claude Code config"
+                            Command="{Binding CopyClaudeCodeConfigCommand}"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            ToolTip="Copies the .mcp.json entry (streamable HTTP + bearer token) for Claude Code"
+                            Padding="8,4"
+                            Margin="0,0,6,4"/>
+                    <Button Content="Copy stdio client config"
+                            Command="{Binding CopyStdioConfigCommand}"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            ToolTip="Copies a generic stdio client entry that starts Maswadda.McpBridge (relays to this app over a named pipe)"
+                            Padding="8,4"
+                            Margin="0,0,6,4"/>
+                    <Button Content="New token"
+                            Command="{Binding RegenerateTokenCommand}"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            ToolTip="Replace the bearer token; existing client configs stop working"
+                            Padding="8,4"
+                            Margin="0,0,6,4"/>
+                </WrapPanel>
+                <CheckBox Content="Start the server when Maswadda starts"
+                          IsChecked="{Binding StartWithApp, Mode=TwoWay}"
+                          ToolTip="Off by default. The server only listens on this computer."
+                          Style="{StaticResource McpCheck}"/>
+                <CheckBox Content="Allow write tools (create/move cards, connect, run repo commands)"
+                          IsChecked="{Binding AllowWriteTools, Mode=TwoWay}"
+                          ToolTip="When off, MCP clients can only read boards"
+                          Style="{StaticResource McpCheck}"/>
+                <CheckBox Content="Ask me before each change an MCP client makes"
+                          IsChecked="{Binding ConfirmWriteTools, Mode=TwoWay}"
+                          ToolTip="Shows a confirmation in Maswadda for every write tool call"
+                          Style="{StaticResource McpCheck}"/>
+                <Expander Header="Served tools" Margin="0,8,0,0" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5">
+                    <ItemsControl ItemsSource="{Binding ServedTools}" Margin="0,4,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,0,0,6" ToolTip="{Binding Description}">
+                                    <TextBlock FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}">
+                                        <Run Text="{Binding Name, Mode=OneWay}" FontFamily="Consolas"/>
+                                        <Run Text="  ·  " Foreground="{DynamicResource TextMutedBrush}"/>
+                                        <Run Text="{Binding Access, Mode=OneWay}" Foreground="{DynamicResource AccentBrush}"/>
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding Stats}" Style="{StaticResource McpHint}"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Expander>
+            </StackPanel>
+        </Border>
+
+        <!-- EXTERNAL MCP CLIENT HUB + DIAGNOSTICS (L3.18) -->
+        <TextBlock Text="MCP CLIENT HUB (EXTERNAL SERVERS)" Style="{StaticResource McpSectionTitle}"/>
+        <Border Style="{StaticResource McpCard}">
+            <StackPanel>
+                <TextBox Text="{Binding NewServerInput, UpdateSourceTrigger=PropertyChanged}"
+                         Style="{StaticResource ModernSearchBoxStyle}"
+                         ToolTip="A command (npx -y @modelcontextprotocol/server-filesystem C:\notes), an http(s) URL, or a pasted mcpServers JSON"
+                         Padding="8,5"
+                         Margin="0,0,0,6"/>
+                <Grid Margin="0,0,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="6"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox Grid.Column="0"
+                             Text="{Binding NewServerName, UpdateSourceTrigger=PropertyChanged}"
+                             Style="{StaticResource ModernSearchBoxStyle}"
+                             ToolTip="Short name (optional); its tools appear as name:tool"
+                             Padding="8,4"/>
+                    <TextBox Grid.Column="2"
+                             Text="{Binding NewServerToken, UpdateSourceTrigger=PropertyChanged}"
+                             Style="{StaticResource ModernSearchBoxStyle}"
+                             ToolTip="Bearer token for an http server (optional)"
+                             Padding="8,4"/>
+                    <Button Grid.Column="3"
+                            Content="Add server"
+                            Command="{Binding AddServerCommand}"
+                            Style="{StaticResource PrimaryAccentButtonStyle}"
+                            ToolTip="Add the server and probe it (a command is started only now, because you asked)"
+                            Padding="10,4"
+                            Margin="6,0,0,0"/>
+                </Grid>
+                <CheckBox Content="Connect automatically when tools are needed"
+                          IsChecked="{Binding NewServerAutoConnect, Mode=TwoWay}"
+                          ToolTip="Off: the server is only started when you click Probe or call one of its tools"
+                          Style="{StaticResource McpCheck}"
+                          Margin="0,0,0,8"/>
+
+                <DockPanel LastChildFill="True" Margin="0,0,0,4" Visibility="{Binding HasExternalServers, Converter={StaticResource BoolToVisibility}}">
+                    <Button DockPanel.Dock="Right"
+                            Content="Probe all"
+                            Command="{Binding ProbeAllCommand}"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            ToolTip="Reconnect every server and measure ping latency"
+                            Padding="8,3"/>
+                    <TextBlock Text="Servers" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" VerticalAlignment="Center"/>
+                </DockPanel>
+                <ItemsControl ItemsSource="{Binding ExternalServers}" Margin="0,0,0,8">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="0,4">
+                                <DockPanel LastChildFill="True">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                                        <Button Content="Probe"
+                                                Command="{Binding DataContext.ProbeServerCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                CommandParameter="{Binding}"
+                                                Style="{StaticResource ToolbarButtonStyle}"
+                                                ToolTip="Connect, list tools and measure ping latency"
+                                                Padding="7,2"
+                                                Margin="4,0,0,0"/>
+                                        <Button Content="Remove"
+                                                Command="{Binding DataContext.RemoveServerCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                CommandParameter="{Binding}"
+                                                Style="{StaticResource ToolbarButtonStyle}"
+                                                ToolTip="Disconnect and remove this server"
+                                                Padding="7,2"
+                                                Margin="4,0,0,0"/>
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <TextBlock FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis">
+                                            <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold"/>
+                                            <Run Text="{Binding Health, Mode=OneWay}" Foreground="{DynamicResource AccentBrush}"/>
+                                            <Run Text="{Binding Transport, Mode=OneWay}" Foreground="{DynamicResource TextMutedBrush}"/>
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding Target}" Style="{StaticResource McpHint}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip="{Binding Target}"/>
+                                        <TextBlock Text="{Binding Details}" Style="{StaticResource McpHint}"/>
+                                        <TextBlock Text="{Binding LastError}"
+                                                   Visibility="{Binding LastError, Converter={StaticResource NullToVisibility}}"
+                                                   Foreground="{DynamicResource DangerBrush}"
+                                                   FontSize="11"
+                                                   TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="Call a tool" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" Margin="0,0,0,4"/>
+                <DockPanel LastChildFill="True" Margin="0,0,0,4">
+                    <Button DockPanel.Dock="Right"
+                            Content="Run tool"
+                            Command="{Binding InvokeToolCommand}"
+                            Style="{StaticResource PrimaryAccentButtonStyle}"
+                            ToolTip="Call the selected tool with the JSON arguments below"
+                            Padding="10,4"
+                            Margin="6,0,0,0"/>
+                    <ComboBox ItemsSource="{Binding HubTools}"
+                              SelectedItem="{Binding SelectedTool}"
+                              DisplayMemberPath="QualifiedName"
+                              ToolTip="Built-in web tools and the tools of connected servers"
+                              Padding="6,4"/>
+                </DockPanel>
+                <TextBlock Text="{Binding SelectedToolDescription}"
+                           Visibility="{Binding SelectedToolDescription, Converter={StaticResource NullToVisibility}}"
+                           Style="{StaticResource McpHint}"
+                           Margin="0,0,0,4"/>
+                <TextBox Text="{Binding ToolArgumentsJson, UpdateSourceTrigger=PropertyChanged}"
+                         AcceptsReturn="True"
+                         MinHeight="44"
+                         MaxHeight="120"
+                         VerticalScrollBarVisibility="Auto"
+                         Style="{StaticResource ModernSearchBoxStyle}"
+                         FontFamily="Consolas"
+                         FontSize="11.5"
+                         ToolTip="Tool arguments (JSON); a skeleton is filled from the tool's schema"
+                         Padding="8,4"/>
+                <TextBox Text="{Binding ToolOutput, Mode=OneWay}"
+                         Visibility="{Binding ToolOutput, Converter={StaticResource NullToVisibility}}"
+                         IsReadOnly="True"
+                         TextWrapping="Wrap"
+                         MaxHeight="160"
+                         VerticalScrollBarVisibility="Auto"
+                         Style="{StaticResource ModernSearchBoxStyle}"
+                         FontFamily="Consolas"
+                         FontSize="11"
+                         Margin="0,6,0,0"
+                         Padding="8"/>
+                <Button Content="Drop result as card"
+                        Command="{Binding DropToolOutputCommand}"
+                        Visibility="{Binding ToolOutput, Converter={StaticResource NullToVisibility}}"
+                        Style="{StaticResource ToolbarButtonStyle}"
+                        ToolTip="Place the result on the open board as a card"
+                        HorizontalAlignment="Left"
+                        Padding="10,4"
+                        Margin="0,6,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <!-- MCP WEB RESEARCH -> SUMMARY + LINK CLUSTER (L3.19) -->
+        <TextBlock Text="WEB RESEARCH → SUMMARY + LINK CARDS" Style="{StaticResource McpSectionTitle}"/>
+        <Border Style="{StaticResource McpCard}">
+            <StackPanel>
+                <DockPanel LastChildFill="True" Margin="0,0,0,6">
+                    <Button DockPanel.Dock="Right"
+                            Content="Research"
+                            Command="{Binding ResearchCommand}"
+                            Style="{StaticResource PrimaryAccentButtonStyle}"
+                            ToolTip="Search, read the top pages, summarize locally and place a summary card with Link cards around it"
+                            Padding="10,5"
+                            Margin="6,0,0,0"/>
+                    <TextBox Text="{Binding ResearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                             Style="{StaticResource ModernSearchBoxStyle}"
+                             ToolTip="What to research"
+                             Padding="8,5"/>
+                </DockPanel>
+                <DockPanel LastChildFill="True">
+                    <TextBlock Text="Search with" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox ItemsSource="{Binding SearchToolOptions}"
+                              SelectedItem="{Binding SelectedSearchTool}"
+                              ToolTip="Which MCP search tool research uses (connect a search server in the hub to add one)"
+                              Padding="6,3"/>
+                </DockPanel>
+                <TextBlock Text="{Binding ResearchStatus}"
+                           Visibility="{Binding ResearchStatus, Converter={StaticResource NullToVisibility}}"
+                           Style="{StaticResource McpHint}"
+                           Margin="0,6,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <!-- IMPORTER (L3.23) -->
+        <TextBlock Text="IMPORT FROM HUGGING FACE · GITHUB · KAGGLE · ARCHIVE" Style="{StaticResource McpSectionTitle}"/>
+        <Border Style="{StaticResource McpCard}">
+            <StackPanel>
+                <DockPanel LastChildFill="True" Margin="0,0,0,6">
+                    <Button DockPanel.Dock="Right"
+                            Content="Preview"
+                            Command="{Binding PreviewImportCommand}"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            ToolTip="Read the model card, README, file or item page"
+                            Padding="10,5"
+                            Margin="6,0,0,0"/>
+                    <TextBox Text="{Binding ImportUrl, UpdateSourceTrigger=PropertyChanged}"
+                             Style="{StaticResource ModernSearchBoxStyle}"
+                             ToolTip="A Hugging Face model or dataset, GitHub repository or file, Kaggle dataset or Internet Archive item link"
+                             Padding="8,5"/>
+                </DockPanel>
+                <TextBlock Text="{Binding ImportStatus}"
+                           Visibility="{Binding ImportStatus, Converter={StaticResource NullToVisibility}}"
+                           Style="{StaticResource McpHint}"
+                           Margin="0,0,0,6"/>
+                <TextBlock Text="{Binding ImportPreviewText}"
+                           Visibility="{Binding ImportPreviewText, Converter={StaticResource NullToVisibility}}"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           FontSize="11.5"
+                           TextWrapping="Wrap"
+                           Margin="0,0,0,6"/>
+                <Button Content="Import to board"
+                        Command="{Binding ImportToBoardCommand}"
+                        Visibility="{Binding ImportPreviewText, Converter={StaticResource NullToVisibility}}"
+                        Style="{StaticResource PrimaryAccentButtonStyle}"
+                        ToolTip="Place a Markdown card, a Link card to the source and a file tree on the open board"
+                        HorizontalAlignment="Left"
+                        Padding="10,4"
+                        Margin="0,0,0,8"/>
+                <Border Visibility="{Binding HasModelCandidate, Converter={StaticResource BoolToVisibility}}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="0,1,0,0"
+                        Padding="0,8,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Model download (size gate follows your model tier)" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" Margin="0,0,0,4"/>
+                        <TextBlock Text="{Binding ModelVerdictText}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding ModelWarningText}"
+                                   Visibility="{Binding ModelWarningText, Converter={StaticResource NullToVisibility}}"
+                                   Foreground="{DynamicResource WarningBrush}"
+                                   FontSize="11.5"
+                                   TextWrapping="Wrap"
+                                   Margin="0,4,0,0"/>
+                        <DockPanel LastChildFill="True" Margin="0,6,0,0">
+                            <Button DockPanel.Dock="Left"
+                                    Content="Download model"
+                                    Command="{Binding DownloadModelCommand}"
+                                    Style="{StaticResource PrimaryAccentButtonStyle}"
+                                    ToolTip="Downloads only now, because you clicked; progress shows here and in the operations bar"
+                                    Padding="10,4"
+                                    Margin="0,0,8,0"/>
+                            <ProgressBar Value="{Binding DownloadProgress}"
+                                         Maximum="100"
+                                         Height="6"
+                                         VerticalAlignment="Center"
+                                         Visibility="{Binding IsDownloading, Converter={StaticResource BoolToVisibility}}"/>
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

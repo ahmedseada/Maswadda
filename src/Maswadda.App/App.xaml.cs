@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Threading;
 using Maswadda.Ai.Idrak;
+using Maswadda.App.Mcp;
 using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Models;
@@ -120,6 +121,7 @@ public partial class App : System.Windows.Application
     {
         services.AddMaswaddaInfrastructure(MaswaddaStorageOptions.Default);
         services.AddMaswaddaIdrakAi();
+        services.AddMaswaddaMcpApp();
 
         services.AddSingleton<IClipboardPort, WpfClipboardPort>();
         services.AddSingleton<IUiDeliveryBus, DispatcherUiDeliveryBus>();
