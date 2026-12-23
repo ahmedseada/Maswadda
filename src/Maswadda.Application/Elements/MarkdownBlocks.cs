@@ -2,6 +2,15 @@ using System.Text;
 
 namespace Maswadda.Application.Elements;
 
+/// <summary>Column alignment of a GitHub-flavoured Markdown table (<c>---</c>, <c>:---</c>, <c>:---:</c>, <c>---:</c>).</summary>
+public enum MarkdownAlignment
+{
+    Default = 0,
+    Left = 1,
+    Center = 2,
+    Right = 3
+}
+
 /// <summary>Markdown building blocks shared by every element's "Copy with format" rendering.</summary>
 public static class MarkdownBlocks
 {
@@ -70,8 +79,12 @@ public static class MarkdownBlocks
     /// <summary>
     /// A GitHub-flavoured Markdown table. Ragged rows are padded, pipes are escaped and line breaks inside a cell become
     /// <c>&lt;br&gt;</c>. When <paramref name="headers"/> is empty, spreadsheet-style column letters are used.
+    /// <paramref name="alignments"/> sets each column's alignment (missing entries use the default), e.g. right-aligned numbers.
     /// </summary>
-    public static string Table(IReadOnlyList<string>? headers, IEnumerable<IReadOnlyList<string>> rows)
+    public static string Table(
+        IReadOnlyList<string>? headers,
+        IEnumerable<IReadOnlyList<string>> rows,
+        IReadOnlyList<MarkdownAlignment>? alignments = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
         List<IReadOnlyList<string>> body = rows.ToList();
@@ -90,7 +103,14 @@ public static class MarkdownBlocks
         sb.Append('|');
         for (int c = 0; c < columns; c++)
         {
-            sb.Append(" --- |");
+            MarkdownAlignment alignment = alignments is not null && c < alignments.Count ? alignments[c] : MarkdownAlignment.Default;
+            sb.Append(alignment switch
+            {
+                MarkdownAlignment.Left => " :--- |",
+                MarkdownAlignment.Center => " :---: |",
+                MarkdownAlignment.Right => " ---: |",
+                _ => " --- |"
+            });
         }
 
         sb.Append('\n');
