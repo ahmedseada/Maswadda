@@ -202,7 +202,7 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
         CompactPrimaryImageCommand = new AsyncRelayCommand(CompactPrimaryImageAsync, () => PrimarySelectedItem?.CanOptimizeImage ?? false, ex => ReportFault("Optimize Vault Image", ex));
         CleanPrimaryAudioCommand = new AsyncRelayCommand(CleanPrimaryAudioAsync, () => PrimarySelectedItem?.CanProcessAudio ?? false, ex => ReportFault("Clean Audio", ex));
         ExportPrimaryAudioAsMp3Command = new AsyncRelayCommand(ExportPrimaryAudioAsMp3Async, () => PrimarySelectedItem?.CanProcessAudio ?? false, ex => ReportFault("Export Audio MP3", ex));
-        VerifyPrimaryCodeSyntaxCommand = new RelayCommand(VerifyPrimaryCodeSyntax, () => PrimarySelectedItem?.IsCodeCard ?? false, ex => ReportFault("Verify C# Syntax", ex));
+        VerifyPrimaryCodeSyntaxCommand = new RelayCommand(VerifyPrimaryCodeSyntax, () => PrimarySelectedItem is CodeElementViewModel { CanCheckSyntax: true }, ex => ReportFault("Check Syntax", ex));
 
         // Level 2 Spatial Canvas Workflows
         BranchConversationFromPrimaryCommand = new AsyncRelayCommand(() => PrimarySelectedItem is not null ? BranchConversationAsync(PrimarySelectedItem) : Task.CompletedTask, () => PrimarySelectedItem is not null, ex => ReportFault("Branch Conversation", ex));
@@ -2337,6 +2337,7 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
         });
     }
 
+    /// <summary>Check Syntax for the selected Code card, with the checker of its language (D21).</summary>
     private void VerifyPrimaryCodeSyntax()
     {
         if (PrimarySelectedItem is not CodeElementViewModel item)
@@ -2344,17 +2345,21 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
             return;
         }
 
-        if (_codeSyntaxVerifier is null)
+        if (!item.CanCheckSyntax)
         {
-            _notifications.Publish("Syntax Verifier Unavailable", "C# syntax verifier service is not configured.", ToastSeverity.Info);
+            _notifications.Publish("Check Syntax", $"There is no syntax check for \"{item.EffectiveCodeLanguage}\" cards.", ToastSeverity.Info);
             return;
         }
 
-        CodeSyntaxCheckResult result = _codeSyntaxVerifier.VerifyCSharpSyntax(item.TextContent ?? string.Empty);
-        item.SetSyntaxDiagnostics(result);
+        CodeSyntaxCheckResult? result = item.RunSyntaxCheck(_codeSyntaxVerifier);
+        if (result is null)
+        {
+            _notifications.Publish("Syntax Verifier Unavailable", "The C# syntax verifier is not available in this build.", ToastSeverity.Info);
+            return;
+        }
 
         ToastSeverity severity = result.IsValid ? ToastSeverity.Success : ToastSeverity.Warning;
-        _notifications.Publish("C# Syntax Check", result.Summary, severity, NotificationCategory.Feature);
+        _notifications.Publish($"{item.CheckLanguageName} Syntax Check", result.Summary, severity, NotificationCategory.Feature);
     }
 
     public void RefreshSelectionTokenBudget()
@@ -2564,6 +2569,15 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
     // =========================================================================
 
     /// <summary>The action context elements build their actions with (board commands + current preferences).</summary>
+    /// <summary>
+    /// Asks the user to approve a change an element is about to make to their content (rule 8: preview, then apply).
+    /// True when approved; true without asking only where no dialog exists (unit tests).
+    /// </summary>
+    public Task<bool> ConfirmChangeAsync(string title, string message, string confirmLabel = "Apply") =>
+        _dialogService is null
+            ? Task.FromResult(true)
+            : _dialogService.ConfirmAsync(title, message, confirmLabel, "Cancel", DialogTone.Info);
+
     public ElementActionContext CreateActionContext() =>
         new(this, _settings.Current.EnableAiFeatures, OpenPreviewOnDoubleClick);
 

@@ -79,6 +79,27 @@ public sealed record CardMetadata
         return this with { Extra = extra.Count == 0 ? null : extra };
     }
 
+    /// <summary>A per-card text setting stored by name among the extra properties (e.g. a template's output card id), or null.</summary>
+    public string? GetText(string name) =>
+        Extra is not null && Extra.TryGetValue(name, out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    /// <summary>Sets or clears (null or blank removes it) the per-card text setting <paramref name="name"/>.</summary>
+    public CardMetadata WithText(string name, string? value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        var extra = Extra is null ? new Dictionary<string, JsonElement>(StringComparer.Ordinal) : new Dictionary<string, JsonElement>(Extra);
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            extra[name] = JsonSerializer.SerializeToElement(value);
+        }
+        else if (!extra.Remove(name))
+        {
+            return this;
+        }
+
+        return this with { Extra = extra.Count == 0 ? null : extra };
+    }
+
     /// <summary>The stored name of <paramref name="frame"/>.</summary>
     public static string FrameName(CardFrame frame) => frame == CardFrame.Frameless ? "frameless" : "standard";
 

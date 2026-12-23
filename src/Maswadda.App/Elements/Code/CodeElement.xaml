@@ -1,7 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:elements="clr-namespace:Maswadda.App.Elements"
-                    xmlns:validation="clr-namespace:Maswadda.App.Validation">
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements">
 
     <!-- Header extras: language chip (visible when folded too). -->
     <DataTemplate x:Key="CodeElementViewModel.HeaderExtras" DataType="{x:Type elements:CodeElementViewModel}">
@@ -10,7 +9,8 @@
         </Border>
     </DataTemplate>
 
-    <!-- Body of the Code element: language box, line gutter, editor (strict LTR), syntax diagnostics. -->
+    <!-- Body of the Code element: language box and tools, line gutter that follows wrapping, editor (strict LTR,
+         wrapping from Settings > Elements "Wrap long code lines"), formatted Markdown in the popup, diagnostics. -->
     <DataTemplate DataType="{x:Type elements:CodeElementViewModel}">
         <Border Style="{StaticResource ElementInsetPanelStyle}" Padding="0" FlowDirection="LeftToRight">
             <Grid>
@@ -29,31 +29,71 @@
                                  Padding="5,1"
                                  FontSize="11"
                                  FontFamily="Consolas"
-                                 ToolTip="Language (csharp, python, js, markdown…)"
+                                 ToolTip="Language (csharp, json, yaml, python, js, markdown, jinja…)"
+                                 elements:ElementBehaviors.CommitOnEnter="True"
                                  elements:ElementBehaviors.LostFocusCommand="{Binding CommitLanguageCommand}"/>
+
+                        <!-- Check per language (hidden for Markdown, Jinja and languages without a checker, D21). -->
                         <Button DockPanel.Dock="Right"
-                                Content="Check Syntax"
+                                Content="{Binding CheckSyntaxLabel}"
                                 Command="{Binding CheckSyntaxCommand}"
+                                ToolTip="{Binding CheckSyntaxToolTip}"
+                                Visibility="{Binding CanCheckSyntax, Converter={StaticResource BoolToVisibility}}"
                                 Style="{StaticResource ElementInlineButtonStyle}"
                                 Padding="6,1"
                                 FontSize="10"
-                                Margin="6,0,0,0"
-                                ToolTip="Verify C# syntax &amp; missing usings (L1.12)"/>
+                                Margin="6,0,0,0"/>
+                        <Button DockPanel.Dock="Right"
+                                Content="Repair JSON"
+                                Command="{Binding RepairJsonCommand}"
+                                ToolTip="Fix trailing commas, quotes, comments and unquoted keys; you see the result before it replaces the text"
+                                Visibility="{Binding IsJson, Converter={StaticResource BoolToVisibility}}"
+                                Style="{StaticResource ElementInlineButtonStyle}"
+                                Padding="6,1"
+                                FontSize="10"
+                                Margin="6,0,0,0"/>
+                        <Button DockPanel.Dock="Right"
+                                Content="Render ▸"
+                                Command="{Binding RenderTemplateCommand}"
+                                ToolTip="{Binding TemplateVariablesHelp}"
+                                Visibility="{Binding IsJinja, Converter={StaticResource BoolToVisibility}}"
+                                Style="{StaticResource ElementInlineButtonStyle}"
+                                Padding="6,1"
+                                FontSize="10"
+                                Margin="6,0,0,0"/>
+                        <!-- Popup of a Markdown card: formatted text or source. -->
+                        <Button DockPanel.Dock="Right"
+                                Content="{Binding MarkdownToggleLabel}"
+                                Command="{Binding ToggleMarkdownSourceCommand}"
+                                ToolTip="Switch between the formatted Markdown and its source"
+                                Style="{StaticResource ElementInlineButtonStyle}"
+                                Padding="6,1"
+                                FontSize="10"
+                                Margin="6,0,0,0">
+                            <Button.Visibility>
+                                <MultiBinding Converter="{x:Static elements:AllTrueToVisibilityConverter.Instance}">
+                                    <Binding Path="IsMarkdown"/>
+                                    <Binding Path="(elements:ElementChrome.IsPreview)" RelativeSource="{RelativeSource Self}"/>
+                                </MultiBinding>
+                            </Button.Visibility>
+                        </Button>
                         <TextBlock DockPanel.Dock="Right" Text="{Binding CodeLineNumbersOverrideLabel}" Style="{StaticResource ElementMutedTextStyle}" FontSize="10"/>
                     </DockPanel>
                 </Border>
 
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <!-- Editor with its gutter (CodeGutter keeps the numbers level with wrapped lines, D05). -->
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <Grid Margin="4,6">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
 
-                        <TextBlock Grid.Column="0"
-                                   Text="{Binding CodeLineNumbersText}"
+                        <TextBlock x:Name="Gutter"
+                                   Grid.Column="0"
+                                   Text="1"
                                    Visibility="{Binding EffectiveShowCodeLineNumbers, Converter={StaticResource BoolToVisibility}}"
-                                   FontFamily="Consolas"
+                                   FontFamily="Consolas, Cascadia Mono"
                                    FontSize="{Binding BodyFontSize}"
                                    Opacity="0.55"
                                    TextAlignment="Right"
@@ -67,10 +107,41 @@
                                  FlowDirection="LeftToRight"
                                  TextAlignment="Left"
                                  AcceptsTab="True"
+                                 TextWrapping="{DynamicResource CodeEditorTextWrapping}"
+                                 HorizontalScrollBarVisibility="Auto"
+                                 VerticalScrollBarVisibility="Disabled"
+                                 elements:CodeGutter.Gutter="{Binding ElementName=Gutter}"
                                  elements:ElementBehaviors.FimShortcut="True"
                                  elements:ElementBehaviors.CommitOnLostFocus="True"/>
                     </Grid>
                 </ScrollViewer>
+
+                <!-- Jinja Template mode, empty template: an example to start from. -->
+                <StackPanel Grid.Row="1" Margin="12" VerticalAlignment="Center"
+                            Visibility="{Binding ShowJinjaEmptyState, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="Jinja template: connect cards to this one, then Render ▸ writes the result into a linked card."
+                               Style="{StaticResource ElementSecondaryTextStyle}" TextWrapping="Wrap"/>
+                    <Button Content="Insert example template"
+                            Command="{Binding InsertTemplateExampleCommand}"
+                            ToolTip="{Binding TemplateVariablesHelp}"
+                            Style="{StaticResource ElementInlineButtonStyle}"
+                            HorizontalAlignment="Left"
+                            Margin="0,6,0,0"/>
+                </StackPanel>
+
+                <!-- Popup of a Markdown card: the formatted Markdown over the editor. -->
+                <Border Grid.Row="1" Padding="10,6" Background="{DynamicResource SurfaceBrush}">
+                    <Border.Visibility>
+                        <MultiBinding Converter="{x:Static elements:AllTrueToVisibilityConverter.Instance}">
+                            <Binding Path="IsMarkdown"/>
+                            <Binding Path="(elements:ElementChrome.IsPreview)" RelativeSource="{RelativeSource Self}"/>
+                            <Binding Path="ShowFormattedMarkdown"/>
+                        </MultiBinding>
+                    </Border.Visibility>
+                    <elements:MarkdownView Markdown="{Binding TextContent}"
+                                           FontFamily="{Binding EffectiveFontFamily}"
+                                           FontSize="{Binding BodyFontSize}"/>
+                </Border>
 
                 <Border Grid.Row="2"
                         Visibility="{Binding HasSyntaxDiagnostics, Converter={StaticResource BoolToVisibility}}"
@@ -89,18 +160,35 @@
                         </Style>
                     </Border.Style>
                     <StackPanel>
-                        <TextBlock Text="{Binding SyntaxStatusText}" FontSize="10.5" FontWeight="SemiBold" TextWrapping="Wrap">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsSyntaxValid}" Value="False">
-                                            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
+                        <DockPanel LastChildFill="True">
+                            <Button DockPanel.Dock="Right"
+                                    Content="Repair JSON"
+                                    Command="{Binding RepairJsonCommand}"
+                                    Visibility="{Binding ShowRepairJsonHint, Converter={StaticResource BoolToVisibility}}"
+                                    ToolTip="Try to repair this JSON (you approve the result first)"
+                                    Style="{StaticResource ElementInlineButtonStyle}"
+                                    Padding="6,1"
+                                    FontSize="10"/>
+                            <TextBlock Text="{Binding SyntaxStatusText}" FontSize="10.5" FontWeight="SemiBold" TextWrapping="Wrap">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsSyntaxValid}" Value="False">
+                                                <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </DockPanel>
+                        <TextBlock Text="{Binding SyntaxDetailsText}"
+                                   Visibility="{Binding HasSyntaxDetails, Converter={StaticResource BoolToVisibility}}"
+                                   Opacity="0.8"
+                                   FontSize="10"
+                                   FontFamily="Consolas"
+                                   TextWrapping="Wrap"
+                                   Margin="0,2,0,0"/>
                         <TextBlock Text="{Binding SyntaxSuggestedUsingsText}"
                                    Visibility="{Binding HasSyntaxSuggestedUsings, Converter={StaticResource BoolToVisibility}}"
                                    Opacity="0.65"
@@ -109,13 +197,6 @@
                                    TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
-
-                <!-- "Test results" cards (created by a sandboxed test run): clickable failures over the Markdown report.
-                     Collapsed on every other Code card and while the card is edited (the raw Markdown shows then). -->
-                <validation:ValidationResultCardView Grid.Row="0"
-                                                     Grid.RowSpan="3"
-                                                     ItemId="{Binding Id}"
-                                                     IsSuppressed="{Binding IsEditing}"/>
             </Grid>
         </Border>
     </DataTemplate>

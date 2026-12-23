@@ -3,6 +3,7 @@ using Maswadda.App.Actions;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Services.Extras;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 
@@ -13,7 +14,7 @@ public sealed class CodeElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Code;
     public override string DisplayName => "Code";
-    public override string Description => "Code block with language, line gutter and syntax check (language \"markdown\" for Markdown notes)";
+    public override string Description => "Code block with language, line gutter and syntax check (language \"markdown\" for Markdown notes, \"jinja\" for templates)";
     public override string IconKey => "IconCode";
     public override ElementCategory Category => ElementCategory.Text;
     public override int SliderOrder => 10;
@@ -47,28 +48,56 @@ public sealed class CodeElementDefinition : ElementDefinition
     }
 }
 
-/// <summary>Code element: language (column <c>code_language</c>), per-card line numbers and syntax diagnostics.</summary>
+/// <summary>
+/// Code element: language (column <c>code_language</c>), per-card line numbers, a syntax check per language (C# via
+/// Roslyn; JSON, YAML, Python, JavaScript light checks; none for Markdown), "Repair JSON" on JSON cards, a Jinja
+/// "Template mode" that renders into a linked output card, and formatted Markdown in the popup for Markdown cards.
+/// </summary>
 public sealed class CodeElementViewModel : CanvasItemViewModel
 {
+    /// <summary>Common-metadata key holding the id of the card a Jinja template renders into.</summary>
+    public const string TemplateOutputKey = "templateOutput";
+
     private string? _codeLanguage;
     private bool? _showCodeLineNumbersOverride;
     private bool _boardShowCodeLineNumbers = true;
     private string? _syntaxStatusText;
     private bool _isSyntaxValid = true;
     private string? _syntaxSuggestedUsingsText;
+    private string? _syntaxDetailsText;
+    private bool _showMarkdownSource;
 
     public CodeElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
         : base(definition, model, services)
     {
         CommitLanguageCommand = new AsyncRelayCommand(CommitLanguageAsync, onError: ex => Notifications.ReportCrash("Set Code Language", ex));
         CheckSyntaxCommand = BoardCommand(b => b.VerifyPrimaryCodeSyntaxCommand);
+        RepairJsonCommand = new AsyncRelayCommand(RepairJsonAsync, () => IsJson, ex => Notifications.ReportCrash("Repair JSON", ex));
+        RenderTemplateCommand = new AsyncRelayCommand(RenderTemplateAsync, () => IsJinja, ex => Notifications.ReportCrash("Render Template", ex));
+        InsertTemplateExampleCommand = new AsyncRelayCommand(InsertTemplateExampleAsync, () => IsJinja, ex => Notifications.ReportCrash("Insert Template Example", ex));
+        ToggleTemplateModeCommand = new AsyncRelayCommand(ToggleTemplateModeAsync, onError: ex => Notifications.ReportCrash("Template Mode", ex));
+        ToggleMarkdownSourceCommand = new RelayCommand(() => ShowMarkdownSource = !ShowMarkdownSource);
     }
 
     /// <summary>Persists the language typed in the body's "Lang" box (bound to its LostFocus).</summary>
     public ICommand CommitLanguageCommand { get; }
 
-    /// <summary>Runs the syntax check for this card.</summary>
+    /// <summary>Runs this card's language check ("Check C#", "Check JSON", …).</summary>
     public ICommand CheckSyntaxCommand { get; }
+
+    /// <summary>JSON cards: repairs the JSON (trailing commas, quotes, comments…) after the user approves the preview.</summary>
+    public ICommand RepairJsonCommand { get; }
+
+    /// <summary>Jinja cards: renders the template with the connected cards into the linked output card.</summary>
+    public ICommand RenderTemplateCommand { get; }
+
+    public ICommand InsertTemplateExampleCommand { get; }
+
+    /// <summary>Turns the Jinja Template mode on (language "jinja") or off (back to "markdown").</summary>
+    public ICommand ToggleTemplateModeCommand { get; }
+
+    /// <summary>Popup of a Markdown card: formatted view or the raw source.</summary>
+    public ICommand ToggleMarkdownSourceCommand { get; }
 
     public string? CodeLanguage
     {
@@ -79,15 +108,74 @@ public sealed class CodeElementViewModel : CanvasItemViewModel
             {
                 OnPropertyChanged(nameof(EffectiveCodeLanguage));
                 OnPropertyChanged(nameof(IsMarkdown));
+                OnPropertyChanged(nameof(IsJson));
+                OnPropertyChanged(nameof(IsJinja));
+                OnPropertyChanged(nameof(CheckLanguage));
+                OnPropertyChanged(nameof(CanCheckSyntax));
+                OnPropertyChanged(nameof(CheckLanguageName));
+                OnPropertyChanged(nameof(CheckSyntaxLabel));
+                OnPropertyChanged(nameof(CheckSyntaxToolTip));
+                OnPropertyChanged(nameof(ShowJinjaEmptyState));
+                OnPropertyChanged(nameof(ShowRepairJsonHint));
+                ((AsyncRelayCommand)RepairJsonCommand).NotifyCanExecuteChanged();
+                ((AsyncRelayCommand)RenderTemplateCommand).NotifyCanExecuteChanged();
+                ((AsyncRelayCommand)InsertTemplateExampleCommand).NotifyCanExecuteChanged();
+                ClearSyntaxDiagnostics();
             }
         }
     }
 
-    public string EffectiveCodeLanguage => string.IsNullOrWhiteSpace(_codeLanguage) ? "csharp" : _codeLanguage;
+    public string EffectiveCodeLanguage => string.IsNullOrWhiteSpace(_codeLanguage) ? CodeLanguages.Default : _codeLanguage.Trim();
 
     /// <summary>True for Markdown notes (language "markdown", including cards migrated from the old Markdown type).</summary>
-    public bool IsMarkdown => string.Equals(_codeLanguage?.Trim(), LegacyElementMigration.MarkdownLanguage, StringComparison.OrdinalIgnoreCase)
-        || string.Equals(_codeLanguage?.Trim(), "md", StringComparison.OrdinalIgnoreCase);
+    public bool IsMarkdown => !string.IsNullOrWhiteSpace(_codeLanguage) && CodeLanguages.IsMarkdown(_codeLanguage);
+
+    /// <summary>True for JSON cards ("Repair JSON").</summary>
+    public bool IsJson => CodeLanguages.IsJson(_codeLanguage);
+
+    /// <summary>True in the Jinja Template mode (language "jinja").</summary>
+    public bool IsJinja => CodeLanguages.IsJinja(_codeLanguage);
+
+    // ---------------------------------------------------------------- syntax check per language (D21)
+
+    public CodeCheckLanguage CheckLanguage => CodeLanguages.CheckerFor(_codeLanguage);
+
+    /// <summary>False for Markdown, Jinja, plain text and other languages without a checker (the button hides).</summary>
+    public bool CanCheckSyntax => CheckLanguage != CodeCheckLanguage.None;
+
+    public string CheckLanguageName => CodeLanguages.DisplayName(CheckLanguage);
+
+    public string CheckSyntaxLabel => $"Check {CheckLanguageName}";
+
+    public string CheckSyntaxToolTip => CheckLanguage switch
+    {
+        CodeCheckLanguage.CSharp => "Check C# syntax and missing usings (Roslyn)",
+        CodeCheckLanguage.Json => "Parse the JSON and point at the first error",
+        CodeCheckLanguage.Yaml => "Parse the YAML and point at the first error",
+        CodeCheckLanguage.Python => "Light Python check: brackets, strings, block colons and indentation",
+        CodeCheckLanguage.JavaScript => "Light JavaScript/TypeScript check: brackets, strings, comments, template literals",
+        _ => "No syntax check for this language"
+    };
+
+    /// <summary>
+    /// Runs the check of this card's language and shows the result on the card; null when the language has no check
+    /// or the C# verifier is unavailable.
+    /// </summary>
+    public CodeSyntaxCheckResult? RunSyntaxCheck(ICodeSyntaxVerifierPort? csharpVerifier)
+    {
+        string code = TextContent ?? string.Empty;
+        CodeSyntaxCheckResult? result = CheckLanguage == CodeCheckLanguage.CSharp
+            ? csharpVerifier?.VerifyCSharpSyntax(code)
+            : LightSyntaxChecker.Check(CheckLanguage, code);
+        if (result is not null)
+        {
+            SetSyntaxDiagnostics(result);
+        }
+
+        return result;
+    }
+
+    // ---------------------------------------------------------------- line numbers
 
     public bool? ShowCodeLineNumbersOverride
     {
@@ -120,18 +208,13 @@ public sealed class CodeElementViewModel : CanvasItemViewModel
     {
         true => "Line #: On (Card)",
         false => "Line #: Off (Card)",
-        _ => "Line #: Inherit Pad"
+        _ => "Line #: Default (Settings)"
     };
 
-    public string CodeLineNumbersText
-    {
-        get
-        {
-            string raw = TextContent ?? string.Empty;
-            int lineCount = Math.Max(1, raw.Split('\n').Length);
-            return string.Join('\n', Enumerable.Range(1, lineCount));
-        }
-    }
+    /// <summary>One number per logical line (the gutter itself is laid out by <see cref="CodeGutter"/> to follow wrapping).</summary>
+    public string CodeLineNumbersText => CodeGutterLayout.Build(TextContent);
+
+    // ---------------------------------------------------------------- diagnostics
 
     public string? SyntaxStatusText
     {
@@ -150,7 +233,13 @@ public sealed class CodeElementViewModel : CanvasItemViewModel
     public bool IsSyntaxValid
     {
         get => _isSyntaxValid;
-        private set => SetProperty(ref _isSyntaxValid, value);
+        private set
+        {
+            if (SetProperty(ref _isSyntaxValid, value))
+            {
+                OnPropertyChanged(nameof(ShowRepairJsonHint));
+            }
+        }
     }
 
     public string? SyntaxSuggestedUsingsText
@@ -167,20 +256,75 @@ public sealed class CodeElementViewModel : CanvasItemViewModel
 
     public bool HasSyntaxSuggestedUsings => !string.IsNullOrWhiteSpace(SyntaxSuggestedUsingsText);
 
+    /// <summary>The problems found, one per line ("✖ Line 3, col 7: …").</summary>
+    public string? SyntaxDetailsText
+    {
+        get => _syntaxDetailsText;
+        private set
+        {
+            if (SetProperty(ref _syntaxDetailsText, value))
+            {
+                OnPropertyChanged(nameof(HasSyntaxDetails));
+            }
+        }
+    }
+
+    public bool HasSyntaxDetails => !string.IsNullOrWhiteSpace(SyntaxDetailsText);
+
+    /// <summary>A failed JSON check offers "Repair JSON" next to the errors.</summary>
+    public bool ShowRepairJsonHint => IsJson && !IsSyntaxValid;
+
     public void SetSyntaxDiagnostics(CodeSyntaxCheckResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
         IsSyntaxValid = result.IsValid;
         SyntaxStatusText = result.Summary;
         SyntaxSuggestedUsingsText = result.SuggestedUsings.Count > 0 ? "Suggested: " + string.Join(" ", result.SuggestedUsings) : null;
+        SyntaxDetailsText = result.Diagnostics.Count > 1 ? LightSyntaxChecker.FormatDiagnostics(result.Diagnostics) : null;
     }
 
     public void ClearSyntaxDiagnostics()
     {
         SyntaxStatusText = null;
         SyntaxSuggestedUsingsText = null;
+        SyntaxDetailsText = null;
         IsSyntaxValid = true;
     }
+
+    // ---------------------------------------------------------------- Markdown preview
+
+    /// <summary>In the popup, a Markdown card shows its source instead of the formatted text.</summary>
+    public bool ShowMarkdownSource
+    {
+        get => _showMarkdownSource;
+        set
+        {
+            if (SetProperty(ref _showMarkdownSource, value))
+            {
+                OnPropertyChanged(nameof(MarkdownToggleLabel));
+                OnPropertyChanged(nameof(ShowFormattedMarkdown));
+            }
+        }
+    }
+
+    /// <summary>The popup shows the formatted Markdown (the default) rather than the source.</summary>
+    public bool ShowFormattedMarkdown => !_showMarkdownSource;
+
+    public string MarkdownToggleLabel => ShowMarkdownSource ? "Show Formatted" : "Show Source";
+
+    // ---------------------------------------------------------------- Jinja template mode
+
+    /// <summary>The Template mode's empty state: an example and the variables.</summary>
+    public bool ShowJinjaEmptyState => IsJinja && string.IsNullOrWhiteSpace(TextContent);
+
+    /// <summary>The variables a template can use, for the tooltip of the Render button.</summary>
+    public string TemplateVariablesHelp =>
+        "Renders with the cards connected to this one:\n" + string.Join('\n', TemplateContextBuilder.VariableHelp.Select(v => "• " + v));
+
+    /// <summary>The card this template renders into, when one was created.</summary>
+    public Guid? TemplateOutputId => Guid.TryParse(Metadata.GetText(TemplateOutputKey), out Guid id) ? id : null;
+
+    // ---------------------------------------------------------------- overrides
 
     public override void ApplyBoardSettings(ElementBoardSettings settings)
     {
@@ -205,6 +349,7 @@ public sealed class CodeElementViewModel : CanvasItemViewModel
     {
         base.OnTextContentChanged();
         OnPropertyChanged(nameof(CodeLineNumbersText));
+        OnPropertyChanged(nameof(ShowJinjaEmptyState));
         if (HasSyntaxDiagnostics)
         {
             ClearSyntaxDiagnostics();
@@ -223,20 +368,50 @@ public sealed class CodeElementViewModel : CanvasItemViewModel
             Order = 0,
             Children =
             [
-                Child("code.lineNumbers.inherit", "Inherit Pad Setting", b.SetPrimaryCodeLineNumbersOverrideCommand, "Inherit", ShowCodeLineNumbersOverride is null),
+                Child("code.lineNumbers.inherit", "Default (Settings)", b.SetPrimaryCodeLineNumbersOverrideCommand, "Inherit", ShowCodeLineNumbersOverride is null),
                 Child("code.lineNumbers.show", "Always Show", b.SetPrimaryCodeLineNumbersOverrideCommand, "Show", ShowCodeLineNumbersOverride == true),
                 Child("code.lineNumbers.hide", "Always Hide", b.SetPrimaryCodeLineNumbersOverrideCommand, "Hide", ShowCodeLineNumbersOverride == false)
             ]
         });
         actions.Add("code.lineNumbers.cycle", "Line #", b.SetPrimaryCodeLineNumbersOverrideCommand, ActionGroups.Element, 1, ActionPlacement.Popover,
-            parameter: "cycle", toolTip: "Cycle Line Numbers Override (Inherit / Show / Hide)");
+            parameter: "cycle", toolTip: "Cycle line numbers for this card: Default (Settings) / Show / Hide");
 
-        actions.Add("code.verifySyntax", "Verify C# Syntax (Roslyn)", b.VerifyPrimaryCodeSyntaxCommand, ActionGroups.Ai, 0, Everywhere,
-            toolTip: "Verify C# syntax & missing usings");
+        if (CanCheckSyntax)
+        {
+            actions.Add("code.verifySyntax", $"Check {CheckLanguageName} Syntax", b.VerifyPrimaryCodeSyntaxCommand, ActionGroups.Element, 10, Everywhere,
+                toolTip: CheckSyntaxToolTip);
+        }
+
+        if (IsJson)
+        {
+            actions.Add("code.repairJson", "Repair JSON", RepairJsonCommand, ActionGroups.Element, 11, Everywhere,
+                toolTip: b.JsonRepair is null
+                    ? "JSON repair is not available in this build"
+                    : "Fix trailing commas, quotes, comments and unquoted keys; you see the result before it replaces the text");
+        }
+
+        actions.Add(new ActionDescriptor("code.templateMode", "Jinja Template Mode", ToggleTemplateModeCommand)
+        {
+            Group = ActionGroups.Element,
+            Order = 20,
+            Placement = ActionPlacement.ContextMenu | ActionPlacement.CommandPalette,
+            IsChecked = IsJinja,
+            ToolTip = "Write a Jinja template that renders the connected cards into a linked output card"
+        });
+        if (IsJinja)
+        {
+            actions.Add("code.renderTemplate", "Render Template", RenderTemplateCommand, ActionGroups.Element, 21, Everywhere,
+                toolTip: TemplateVariablesHelp);
+        }
+
         actions.Add("ai.fim", "Fill-in-the-Middle Complete", b.FimCompletePrimaryCommand, ActionGroups.Ai, 10, Everywhere,
             shortcut: "Ctrl+Space", toolTip: "Neighbor-aware Fill-in-the-Middle", requiresAi: true);
         Validation.ValidationActions.Contribute(actions, this);
     }
+
+    protected override void OnMetadataChanged() => OnPropertyChanged(nameof(TemplateOutputId));
+
+    // ---------------------------------------------------------------- commands
 
     private async Task CommitLanguageAsync()
     {
@@ -251,5 +426,175 @@ public sealed class CodeElementViewModel : CanvasItemViewModel
         {
             await Host.SaveElementAsync(this);
         }
+    }
+
+    private async Task ToggleTemplateModeAsync()
+    {
+        CodeLanguage = IsJinja ? "markdown" : "jinja";
+        await CommitLanguageAsync();
+    }
+
+    /// <summary>Repairs the card's JSON through G's repair port; the user sees the result and approves it first.</summary>
+    public async Task RepairJsonAsync()
+    {
+        if (Host?.CreateActionContext().Board is not { } board)
+        {
+            return;
+        }
+
+        if (board.JsonRepair is not { } repair)
+        {
+            Notifications.Publish("Repair JSON", "JSON repair is not available in this build.", ToastSeverity.Info);
+            return;
+        }
+
+        string original = TextContent ?? string.Empty;
+        JsonRepairOutcome outcome = repair.Repair(original, indent: true);
+        if (!outcome.IsValid)
+        {
+            SetSyntaxDiagnostics(LightSyntaxChecker.CheckJson(original));
+            Notifications.Publish("Repair JSON", $"This JSON could not be repaired: {outcome.Error ?? "unknown problem"}", ToastSeverity.Warning);
+            return;
+        }
+
+        if (string.Equals(outcome.Text, original, StringComparison.Ordinal))
+        {
+            SetSyntaxDiagnostics(LightSyntaxChecker.CheckJson(original));
+            Notifications.Publish("Repair JSON", "The JSON is already valid; nothing to repair.", ToastSeverity.Success);
+            return;
+        }
+
+        string preview = outcome.Text.Length > 600 ? outcome.Text[..600] + "\n…" : outcome.Text;
+        string what = outcome.WasRepaired ? "The repaired JSON" : "The formatted JSON";
+        bool approved = await board.ConfirmChangeAsync(
+            "Repair JSON",
+            $"{what} will replace this card's text:\n\n{preview}",
+            confirmLabel: "Replace Text");
+        if (!approved)
+        {
+            return;
+        }
+
+        TextContent = outcome.Text;
+        if (Host is not null)
+        {
+            await Host.CommitElementEditAsync(this);
+        }
+
+        SetSyntaxDiagnostics(LightSyntaxChecker.CheckJson(outcome.Text));
+    }
+
+    private async Task InsertTemplateExampleAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(TextContent))
+        {
+            return;
+        }
+
+        TextContent = TemplateContextBuilder.MeetingMinutesExample;
+        if (Host is not null)
+        {
+            await Host.CommitElementEditAsync(this);
+        }
+    }
+
+    /// <summary>
+    /// Renders this Jinja template with the cards connected to it (TemplateContextBuilder variables) into its linked
+    /// output card, creating and connecting a Markdown card to the right the first time.
+    /// </summary>
+    public async Task RenderTemplateAsync()
+    {
+        if (Host?.CreateActionContext().Board is not { } board)
+        {
+            return;
+        }
+
+        if (board.TemplateRenderer is not { } renderer)
+        {
+            Notifications.Publish("Render Template", "Template rendering is not available in this build.", ToastSeverity.Info);
+            return;
+        }
+
+        string template = TextContent ?? string.Empty;
+        TemplateRenderOutcome valid = renderer.Validate(template);
+        if (!valid.Succeeded)
+        {
+            ShowTemplateError(valid.Error);
+            return;
+        }
+
+        CanvasItemViewModel? output = TemplateOutputId is { } outputId ? board.Items.FirstOrDefault(i => i.Id == outputId) : null;
+        List<TemplateSourceCard> sources = board.Connections
+            .Select(c => c.Source.Id == Id ? c.Target : c.Target.Id == Id ? c.Source : null)
+            .OfType<CanvasItemViewModel>()
+            .Where(card => card.Id != output?.Id)
+            .Distinct()
+            .Select(ToTemplateSource)
+            .ToList();
+
+        IReadOnlyDictionary<string, object?> variables = TemplateContextBuilder.Build(Title, board.BoardTitle, sources, DateTimeOffset.Now);
+        TemplateRenderOutcome rendered = renderer.Render(template, variables);
+        if (!rendered.Succeeded)
+        {
+            ShowTemplateError(rendered.Error);
+            return;
+        }
+
+        if (output is not null)
+        {
+            output.TextContent = rendered.Output;
+            await board.SaveItemTextAsync(output);
+        }
+        else
+        {
+            output = await board.CreateElementAtAsync(
+                CanvasItemType.Code,
+                X + Width + 48,
+                Y,
+                title: $"{Title} (rendered)",
+                textContent: rendered.Output,
+                codeLanguage: "markdown",
+                enterEditMode: false,
+                size: new System.Windows.Size(Math.Max(Width, 320), Math.Max(Height, 240)));
+            if (output is null)
+            {
+                return;
+            }
+
+            await board.ConnectCardsAsync(this, output, "rendered");
+            await UpdateMetadataAsync(m => m.WithText(TemplateOutputKey, output.Id.ToString("D")));
+            Host?.SelectElement(this);
+        }
+
+        IsSyntaxValid = true;
+        SyntaxStatusText = $"Rendered {sources.Count} connected card{(sources.Count == 1 ? string.Empty : "s")} into \"{output.Title}\".";
+        SyntaxDetailsText = null;
+    }
+
+    private void ShowTemplateError(string? error)
+    {
+        IsSyntaxValid = false;
+        SyntaxStatusText = $"Template error: {error ?? "the template could not be rendered."}";
+        SyntaxDetailsText = null;
+        Notifications.Publish("Render Template", SyntaxStatusText, ToastSeverity.Warning);
+    }
+
+    /// <summary>What a template sees of a connected card (cards kept out of AI context, such as Secret, give only their title).</summary>
+    private static TemplateSourceCard ToTemplateSource(CanvasItemViewModel card)
+    {
+        string text = card.AiContextText is null ? string.Empty : card.ToPlainText();
+        string type = card.ItemType.ToString();
+        return card switch
+        {
+            TaskListElementViewModel tasks => new TemplateSourceCard(card.Title, type, text, card.IsTask, card.IsTaskDone,
+                Tasks: tasks.Rows.Select(r => new TemplateTaskItem(r.Text, r.IsChecked)).ToList()),
+            StructuredListElementViewModel list => new TemplateSourceCard(card.Title, type, text, card.IsTask, card.IsTaskDone,
+                Items: list.Rows.Select(r => r.Text).ToList()),
+            TreeViewElementViewModel tree => new TemplateSourceCard(card.Title, type, text, card.IsTask, card.IsTaskDone,
+                Items: tree.Nodes.Select(n => new string(' ', n.Depth * 2) + n.Title).ToList()),
+            LinkElementViewModel link => new TemplateSourceCard(card.Title, type, text, card.IsTask, card.IsTaskDone, Url: link.Url),
+            CodeElementViewModel code => new TemplateSourceCard(card.Title, type, text, card.IsTask, card.IsTaskDone, Language: code.EffectiveCodeLanguage),
+            _ => new TemplateSourceCard(card.Title, type, text, card.IsTask, card.IsTaskDone)
+        };
     }
 }
