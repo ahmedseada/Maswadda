@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:Maswadda.App.Controls"
              xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
+             xmlns:conv="clr-namespace:Maswadda.App.Conversion"
              x:Name="RootControl"
              AllowDrop="True"
              Focusable="True"
@@ -262,7 +263,8 @@
                                 MouseMove="OnCardMouseMove"
                                 MouseLeftButtonUp="OnCardMouseUp">
                             <Border.ContextMenu>
-                                <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
+                                             conv:ConvertMenuBehavior.IsEnabled="True">
                                     <MenuItem Header="Quick Preview / Web Browse"
                                               Visibility="{Binding CanPreviewInApp, Converter={StaticResource BoolToVisibility}}"
                                               Click="OnContextPreviewClick"/>

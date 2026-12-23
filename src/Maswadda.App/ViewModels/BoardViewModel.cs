@@ -17,7 +17,7 @@ namespace Maswadda.App.ViewModels;
 /// Manages the active scratchpad board's items, mind-map connections, pan/zoom viewport,
 /// marquee/multi selection, connect mode, and contextual toolset actions.
 /// </summary>
-public sealed class BoardViewModel : ObservableObject, IDisposable
+public sealed partial class BoardViewModel : ObservableObject, IDisposable
 {
     public const double GridSnapStep = 20.0;
 

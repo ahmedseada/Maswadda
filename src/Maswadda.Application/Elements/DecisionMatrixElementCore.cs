@@ -47,7 +47,7 @@ public sealed record DecisionMatrixResult(IReadOnlyList<DecisionOptionResult> Op
 /// DecisionMatrix element core: options × criteria with weights and a score per cell, weighted totals (Σ weight × score),
 /// percent of the best possible total, ranks and the winner.
 /// </summary>
-public sealed class DecisionMatrixElementCore : ElementCoreBase<DecisionMatrixElementData>
+public sealed partial class DecisionMatrixElementCore : ElementCoreBase<DecisionMatrixElementData>
 {
     public const decimal DefaultMaxScore = 10;
 

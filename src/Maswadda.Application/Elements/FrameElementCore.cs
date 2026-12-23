@@ -23,7 +23,7 @@ public readonly record struct FrameLayoutItem(Guid Id, CanvasRect Bounds);
 /// (<see cref="GetMembers"/>), folding hides them (<see cref="Fold"/>/<see cref="Unfold"/>) and old SectionHeader
 /// content loads as the frame's description.
 /// </summary>
-public sealed class FrameElementCore : ElementCoreBase<FrameElementData>
+public sealed partial class FrameElementCore : ElementCoreBase<FrameElementData>
 {
     public const double DefaultWidth = 640;
     public const double DefaultHeight = 420;

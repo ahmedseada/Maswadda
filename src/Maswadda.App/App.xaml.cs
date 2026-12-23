@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Threading;
 using Maswadda.Ai.Idrak;
+using Maswadda.App.Conversion;
 using Maswadda.App.Services;
 using Maswadda.App.Terminal;
 using Maswadda.App.ViewModels;
@@ -137,6 +138,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<AiWorkbenchViewModel>();
         services.AddSingleton<QuickPreviewViewModel>();
         services.AddSingleton<BoardViewModel>();
+        services.AddMaswaddaConversion();
         services.AddSingleton<MainViewModel>();
         services.AddTransient<MainWindow>();
     }
