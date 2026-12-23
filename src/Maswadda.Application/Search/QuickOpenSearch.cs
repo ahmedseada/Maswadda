@@ -31,6 +31,9 @@ public sealed record CardSearchHit(SearchableCard Card, int Score, TextSearchHit
 /// Finds cards for Quick Open. The default is <see cref="KeywordCardSearchProvider"/> (Arabic-aware, typo-tolerant
 /// keyword matching); E1's hybrid (keyword + embedding) search replaces it by registering its own implementation.
 /// </summary>
+// WAVE2-MERGE: E1 — main now has IHybridSearchPort (IdrakHybridSearchService). Register an ICardSearchProvider adapter
+// over it (keyword + embedding ranking of the same SearchableCard corpus, falling back to KeywordCardSearchProvider when
+// the embedder cannot run) in DI; QuickOpenViewModel takes ICardSearchProvider from the container, nothing else changes.
 public interface ICardSearchProvider
 {
     Task<IReadOnlyList<CardSearchHit>> SearchAsync(string query, IReadOnlyList<SearchableCard> cards, int limit, CancellationToken ct = default);
