@@ -1,12 +1,15 @@
+using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
 using Maswadda.Infrastructure.Ai;
 using Maswadda.Infrastructure.Configuration;
 using Maswadda.Infrastructure.Media;
 using Maswadda.Infrastructure.Persistence;
+using Maswadda.Infrastructure.Security;
 using Maswadda.Infrastructure.Storage;
 using Maswadda.Infrastructure.SystemServices;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Serilog;
 using Serilog.Core;
@@ -62,6 +65,9 @@ public static class DependencyInjection
         services.AddSingleton<ICanvasItemRepository, SqliteCanvasItemRepository>();
         services.AddSingleton<IConnectionRepository, SqliteConnectionRepository>();
         services.AddSingleton<ISettingsService, SqliteSettingsService>();
+        // Secret element values are DPAPI-encrypted at rest; Timer/Reminder alerts read every pad (single registrations).
+        services.TryAddSingleton<ISecretProtector, DpapiSecretProtector>();
+        services.TryAddSingleton<IScheduledElementQuery, SqliteScheduledElementQuery>();
 
         // Local vault & OS services (IClipboardPort is registered by the WPF App layer)
         services.AddSingleton<IVaultStorageService, LocalVaultStorageService>();

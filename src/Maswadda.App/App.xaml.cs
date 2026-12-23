@@ -37,6 +37,7 @@ public partial class App : System.Windows.Application
             var services = new ServiceCollection();
             ConfigureServices(services);
             _serviceProvider = services.BuildServiceProvider();
+            _serviceProvider.UseElementAppServices();
 
             _logger = _serviceProvider.GetService<ILogger<App>>();
             _notifications = _serviceProvider.GetService<INotificationCenter>();
@@ -61,6 +62,7 @@ public partial class App : System.Windows.Application
 
             MainViewModel mainVm = _serviceProvider.GetRequiredService<MainViewModel>();
             await mainVm.InitializeAsync();
+            _serviceProvider.StartElementAlerts();
             _ = AttachAiDiagnosticsAsync(_serviceProvider, mainVm.Settings);
         }
         catch (Exception ex)
@@ -165,6 +167,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<IClipboardPort, WpfClipboardPort>();
         services.AddSingleton<IUiDeliveryBus, DispatcherUiDeliveryBus>();
         services.AddMaswaddaTerminal();
+        services.AddElementAppServices();
 
         services.AddSingleton<NotificationCenterViewModel>();
         services.AddSingleton<INotificationCenter>(sp => sp.GetRequiredService<NotificationCenterViewModel>());

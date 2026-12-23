@@ -277,8 +277,20 @@ public sealed class TableElementCore : ElementCoreBase<TableElementData>
     /// <summary>TSV, which pastes straight into Excel or Sheets.</summary>
     public override string ToPlainText() => ToDelimited('\t');
 
-    public override string ToMarkdown(string title) =>
-        MarkdownBlocks.Heading(title) + MarkdownBlocks.Table(GetHeaders(), GetBodyRows());
+    /// <summary>A Markdown table; columns holding only numbers are right-aligned.</summary>
+    public override string ToMarkdown(string title)
+    {
+        IReadOnlyList<IReadOnlyList<string>> body = GetBodyRows();
+        return MarkdownBlocks.Heading(title) + MarkdownBlocks.Table(GetHeaders(), body, MarkdownBlocks.NumericRightAlignments(body, ColumnCount));
+    }
+
+    /// <summary>True when the column's non-empty body cells are all numbers (shown and exported right-aligned).</summary>
+    public bool IsNumericColumn(int column)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(column);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(column, ColumnCount);
+        return MarkdownBlocks.NumericRightAlignments(GetBodyRows(), ColumnCount)[column] == MarkdownColumnAlignment.Right;
+    }
 
     private static TableElementData CreateDefaultData()
     {

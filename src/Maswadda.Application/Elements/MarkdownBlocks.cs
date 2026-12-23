@@ -70,8 +70,13 @@ public static class MarkdownBlocks
     /// <summary>
     /// A GitHub-flavoured Markdown table. Ragged rows are padded, pipes are escaped and line breaks inside a cell become
     /// <c>&lt;br&gt;</c>. When <paramref name="headers"/> is empty, spreadsheet-style column letters are used.
+    /// <paramref name="alignments"/> sets each column's alignment marker (<c>:---</c>, <c>:---:</c>, <c>---:</c>); missing
+    /// entries stay unaligned. <see cref="NumericRightAlignments"/> right-aligns the columns that hold only numbers.
     /// </summary>
-    public static string Table(IReadOnlyList<string>? headers, IEnumerable<IReadOnlyList<string>> rows)
+    public static string Table(
+        IReadOnlyList<string>? headers,
+        IEnumerable<IReadOnlyList<string>> rows,
+        IReadOnlyList<MarkdownColumnAlignment>? alignments = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
         List<IReadOnlyList<string>> body = rows.ToList();
@@ -90,7 +95,14 @@ public static class MarkdownBlocks
         sb.Append('|');
         for (int c = 0; c < columns; c++)
         {
-            sb.Append(" --- |");
+            MarkdownColumnAlignment alignment = alignments is not null && c < alignments.Count ? alignments[c] : MarkdownColumnAlignment.None;
+            sb.Append(alignment switch
+            {
+                MarkdownColumnAlignment.Left => " :--- |",
+                MarkdownColumnAlignment.Center => " :---: |",
+                MarkdownColumnAlignment.Right => " ---: |",
+                _ => " --- |"
+            });
         }
 
         sb.Append('\n');
@@ -100,6 +112,61 @@ public static class MarkdownBlocks
         }
 
         return sb.ToString().TrimEnd('\n');
+    }
+
+    /// <summary>
+    /// Right alignment for every column whose non-empty body cells are all numbers (currency symbols, thousands separators,
+    /// percent signs and a leading sign are allowed, e.g. "1,250", "-3.5", "$12", "40%"); other columns stay unaligned.
+    /// Columns without any value stay unaligned too.
+    /// </summary>
+    public static IReadOnlyList<MarkdownColumnAlignment> NumericRightAlignments(IEnumerable<IReadOnlyList<string>> rows, int columns)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        int count = Math.Max(0, columns);
+        bool[] sawNumber = new bool[count];
+        bool[] sawText = new bool[count];
+        foreach (IReadOnlyList<string> row in rows)
+        {
+            for (int c = 0; c < count && c < row.Count; c++)
+            {
+                string cell = row[c]?.Trim() ?? string.Empty;
+                if (cell.Length == 0)
+                {
+                    continue;
+                }
+
+                if (IsNumericCell(cell))
+                {
+                    sawNumber[c] = true;
+                }
+                else
+                {
+                    sawText[c] = true;
+                }
+            }
+        }
+
+        MarkdownColumnAlignment[] result = new MarkdownColumnAlignment[count];
+        for (int c = 0; c < count; c++)
+        {
+            result[c] = sawNumber[c] && !sawText[c] ? MarkdownColumnAlignment.Right : MarkdownColumnAlignment.None;
+        }
+
+        return result;
+    }
+
+    /// <summary>True for a cell that reads as one number ("12", "-3.5", "1,250.00", "$12", "40%", "€ 9").</summary>
+    public static bool IsNumericCell(string? cell)
+    {
+        if (string.IsNullOrWhiteSpace(cell))
+        {
+            return false;
+        }
+
+        string value = cell.Trim().Trim('$', '€', '£', '¥', '%', ' ').Replace(",", string.Empty, StringComparison.Ordinal).Replace("_", string.Empty, StringComparison.Ordinal);
+        return value.Length > 0 &&
+               value.Any(char.IsAsciiDigit) &&
+               decimal.TryParse(value, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out _);
     }
 
     /// <summary>Spreadsheet-style column name: 0 → A, 25 → Z, 26 → AA.</summary>
@@ -151,4 +218,13 @@ public static class MarkdownBlocks
 
         return longest;
     }
+}
+
+/// <summary>Alignment marker of a Markdown table column.</summary>
+public enum MarkdownColumnAlignment
+{
+    None = 0,
+    Left = 1,
+    Center = 2,
+    Right = 3
 }
