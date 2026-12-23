@@ -46,6 +46,10 @@ public partial class App : System.Windows.Application
                 _notifications?.ReportCrash("Storage Initialization", ex);
             }
 
+            ISettingsService settingsService = _serviceProvider.GetRequiredService<ISettingsService>();
+            ApplySettingResources(settingsService.Current);
+            settingsService.SettingsChanged += updated => Dispatcher.BeginInvoke(() => ApplySettingResources(updated));
+
             MainWindow window = _serviceProvider.GetRequiredService<MainWindow>();
             MainWindow = window;
             window.Show();
@@ -97,6 +101,17 @@ public partial class App : System.Windows.Application
         }
     }
 
+    /// <summary>
+    /// Publishes settings that templates consume as dynamic resources. <c>CodeEditorTextWrapping</c> follows
+    /// Settings > Elements "Wrap long code lines".
+    /// </summary>
+    // WAVE2-MERGE: the code element's editor should bind TextWrapping="{DynamicResource CodeEditorTextWrapping}"
+    // (element templates belong to F/C; this branch stays out of them).
+    private void ApplySettingResources(AppSettings settings)
+    {
+        Resources["CodeEditorTextWrapping"] = settings.WrapCodeLines ? TextWrapping.Wrap : TextWrapping.NoWrap;
+    }
+
     protected override async void OnExit(ExitEventArgs e)
     {
         try
@@ -135,6 +150,8 @@ public partial class App : System.Windows.Application
         services.AddSingleton<AiWorkbenchViewModel>();
         services.AddSingleton<QuickPreviewViewModel>();
         services.AddSingleton<BoardViewModel>();
+        services.AddSingleton<TasksDashboardViewModel>();
+        services.AddSingleton<PadOptionsViewModel>();
         services.AddSingleton<MainViewModel>();
         services.AddTransient<MainWindow>();
     }

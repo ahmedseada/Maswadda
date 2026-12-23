@@ -6,6 +6,9 @@
     <SolidColorBrush x:Key="ToolbarBackgroundBrush" Color="#202022"/>
     <SolidColorBrush x:Key="CanvasBackgroundBrush" Color="#1E1E1E"/>
     <SolidColorBrush x:Key="CanvasGridDotBrush" Color="#2E2E32"/>
+    <!-- Canvas background pattern and snap grid: tuned to stay clearly visible on CanvasBackgroundBrush -->
+    <SolidColorBrush x:Key="CanvasPatternBrush" Color="#45454D"/>
+    <SolidColorBrush x:Key="CanvasSnapGridBrush" Color="#553794FF"/>
     <SolidColorBrush x:Key="SurfaceBrush" Color="#252526"/>
     <SolidColorBrush x:Key="SurfaceElevatedBrush" Color="#2D2D30"/>
     <SolidColorBrush x:Key="SurfaceSubtleBrush" Color="#323236"/>

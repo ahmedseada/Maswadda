@@ -266,8 +266,7 @@ public sealed class Level2PresentationTests : IDisposable
         Assert.True(previewVm.AlignedWords[1].IsActive);
 
         // L2.13: SettingsViewModel paper style + MainViewModel Study Sheet Export
-        settingsVm.DefaultStudySheetPaperStyle = StudySheetPaperStyle.Lined;
-        await ((AsyncRelayCommand)settingsVm.SaveCommand).ExecuteAsync(null);
+        Assert.True(await settingsVm.SetValueAsync(nameof(AppSettings.DefaultStudySheetPaperStyle), StudySheetPaperStyle.Lined));
         Assert.Equal(StudySheetPaperStyle.Lined, settings.Current.DefaultStudySheetPaperStyle);
 
         string exportPath = Path.Combine(_tempRoot, "study_sheet.png");

@@ -16,6 +16,7 @@ public sealed class ItemCaptureService
     private readonly IDateTimeProvider _clock;
     private readonly ILogger<ItemCaptureService> _logger;
     private readonly IOperationTracker? _tracker;
+    private readonly ISettingsService? _settings;
 
     public ItemCaptureService(
         ICanvasItemRepository items,
@@ -24,7 +25,8 @@ public sealed class ItemCaptureService
         IClipboardPort clipboard,
         IDateTimeProvider clock,
         ILogger<ItemCaptureService> logger,
-        IOperationTracker? tracker = null)
+        IOperationTracker? tracker = null,
+        ISettingsService? settings = null)
     {
         _items = items;
         _connections = connections;
@@ -33,7 +35,11 @@ public sealed class ItemCaptureService
         _clock = clock;
         _logger = logger;
         _tracker = tracker;
+        _settings = settings;
     }
+
+    /// <summary>Dropped text files up to this size are read into the card (Settings > General > "Read dropped text files inline").</summary>
+    private long InlineTextLimitBytes => Math.Clamp(_settings?.Current.MaxInlineTextPreviewKb ?? 256, 16, 4096) * 1024L;
 
     public async Task<CanvasItem> CreateTextNoteAsync(
         Guid boardId,
@@ -323,7 +329,7 @@ public sealed class ItemCaptureService
 
                     string? textContent = isApp ? sourcePath : null;
                     long size = new FileInfo(sourcePath).Length;
-                    if (!isApp && type == CanvasItemType.Text && size <= 256 * 1024)
+                    if (!isApp && type == CanvasItemType.Text && size <= InlineTextLimitBytes)
                     {
                         textContent = await File.ReadAllTextAsync(sourcePath, token);
                     }

@@ -57,7 +57,6 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
     private double _panY;
     private double _zoom = 1.0;
     private bool _isGridSnapEnabled;
-    private bool _isPanToolActive;
     private bool _boardShowCodeLineNumbers = true;
     private string _canvasBackgroundStyle = "Doodle";
     private bool _isConnectMode;
@@ -133,9 +132,10 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
             _batchEnrichment.ItemEnriched += OnBatchItemEnriched;
         }
 
+        _boardShowCodeLineNumbers = settings.Current.DefaultShowCodeLineNumbers;
+        _settings.SettingsChanged += OnSettingsChanged;
+
         ToggleGridSnapCommand = new AsyncRelayCommand(ToggleGridSnapAsync, onError: ex => ReportFault("Toggle Grid Snap", ex));
-        TogglePanToolCommand = new RelayCommand(() => IsPanToolActive = !IsPanToolActive, onError: ex => ReportFault("Toggle Pan Tool", ex));
-        ToggleBoardCodeLineNumbersCommand = new AsyncRelayCommand(ToggleBoardCodeLineNumbersAsync, onError: ex => ReportFault("Toggle Line Numbers", ex));
         SetCanvasBackgroundStyleCommand = new AsyncRelayCommand<string>(SetCanvasBackgroundStyleAsync, onError: ex => ReportFault("Switch Canvas Background", ex));
         ToggleConnectModeCommand = new RelayCommand(ToggleConnectMode, onError: ex => ReportFault("Connect Mode", ex));
         ZoomInCommand = new RelayCommand(ZoomIn, onError: ex => ReportFault("Zoom In", ex));
@@ -209,14 +209,11 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
     public event EventHandler? CanvasBackgroundChanged;
     public event EventHandler<Guid>? NavigateToBoardRequested;
 
-    public IReadOnlyList<string> AvailableBackgroundStyles { get; } = ["Doodle", "Dots", "Grid", "GraphPaper", "Solid"];
 
     public ObservableCollection<CanvasItemViewModel> Items { get; } = [];
     public ObservableCollection<ConnectionViewModel> Connections { get; } = [];
 
     public ICommand ToggleGridSnapCommand { get; }
-    public ICommand TogglePanToolCommand { get; }
-    public ICommand ToggleBoardCodeLineNumbersCommand { get; }
     public ICommand SetCanvasBackgroundStyleCommand { get; }
     public ICommand ToggleConnectModeCommand { get; }
     public ICommand ZoomInCommand { get; }
@@ -330,20 +327,7 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         private set => SetProperty(ref _isGridSnapEnabled, value);
     }
 
-    public bool IsPanToolActive
-    {
-        get => _isPanToolActive;
-        set
-        {
-            if (SetProperty(ref _isPanToolActive, value))
-            {
-                OnPropertyChanged(nameof(PanToolLabel));
-            }
-        }
-    }
-
-    public string PanToolLabel => IsPanToolActive ? "Hand (Pan)" : "Select Box";
-
+    /// <summary>App-wide default for code line numbers (Settings > Elements); cards can still override it.</summary>
     public bool BoardShowCodeLineNumbers
     {
         get => _boardShowCodeLineNumbers;
@@ -527,8 +511,9 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         ClearItemsAndConnections();
 
         ActiveBoard = snapshot.Board;
-        IsGridSnapEnabled = snapshot.Board.IsGridSnapEnabled || (snapshot.Items.Count == 0 && _settings.Current.DefaultGridSnap);
-        BoardShowCodeLineNumbers = snapshot.Board.ShowCodeLineNumbers;
+        // New pads get the "snap" default when created (BoardWorkspaceService), so the stored flag is the truth here.
+        IsGridSnapEnabled = snapshot.Board.IsGridSnapEnabled;
+        BoardShowCodeLineNumbers = _settings.Current.DefaultShowCodeLineNumbers;
         CanvasBackgroundStyle = string.IsNullOrWhiteSpace(snapshot.Board.CanvasBackgroundStyle) ? "Doodle" : snapshot.Board.CanvasBackgroundStyle!;
         ApplyViewport(snapshot.Board.Viewport.PanX, snapshot.Board.Viewport.PanY, snapshot.Board.Viewport.Zoom, persist: false);
 
@@ -737,6 +722,11 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
             {
                 RefreshSelectionTokenBudget();
             }
+
+            if (item.Model.ItemType == CanvasItemType.TaskList)
+            {
+                NotifyTaskStatsChanged();
+            }
         }
         catch (Exception ex)
         {
@@ -827,7 +817,8 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
             zIndex: GetNextZIndex(),
             isMinimal: isMinimal,
             textAlignment: defaultAlign,
-            fontFamily: fontFamily);
+            fontFamily: fontFamily,
+            fontSize: DefaultNoteFontSize);
 
         CanvasItemViewModel vm = AddItemViewModel(item);
         vm.Direction = _settings.Current.DefaultRtlText ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
@@ -835,6 +826,10 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         vm.IsEditing = enterEditMode;
         return vm;
     }
+
+    /// <summary>Settings > Appearance "Font size of new notes"; null keeps the card's built-in 13 pt.</summary>
+    private double? DefaultNoteFontSize =>
+        Math.Abs(_settings.Current.DefaultFontSize - 13.0) < 0.05 ? null : Math.Clamp(_settings.Current.DefaultFontSize, 10.0, 28.0);
 
     public async Task<CanvasItemViewModel?> CreateLinkAtAsync(double x, double y, string url, string? title = null)
     {
@@ -905,11 +900,14 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
     public Task<CanvasItemViewModel?> CreatePresetElementAtAsync(CanvasItemType type, double x, double y) =>
         type switch
         {
+            // WAVE2-MERGE: keep the language default from Settings > Elements when creation moves to the element registry.
             CanvasItemType.Code => CreateElementAtAsync(
                 type, x, y,
                 title: "Code Snippet",
-                textContent: "public int Add(int a, int b)\n{\n    return a + b;\n}",
-                codeLanguage: "csharp",
+                textContent: string.Equals(_settings.Current.DefaultCodeLanguage, "csharp", StringComparison.OrdinalIgnoreCase)
+                    ? "public int Add(int a, int b)\n{\n    return a + b;\n}"
+                    : string.Empty,
+                codeLanguage: string.IsNullOrWhiteSpace(_settings.Current.DefaultCodeLanguage) ? "csharp" : _settings.Current.DefaultCodeLanguage,
                 fontFamily: "Consolas"),
             CanvasItemType.BulletList => CreateElementAtAsync(
                 type, x, y,
@@ -1036,6 +1034,20 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         SelectCreatedItems(created);
         _notifications.Publish("Files Added", $"Added {created.Count} file(s) onto the canvas.", ToastSeverity.Success);
 
+        if (_settings.Current.EnableAiFeatures && _settings.Current.AutoCompactLargeVaultImages)
+        {
+            // Settings > AI & Models "Shrink large dropped images": recompress big images copied into the vault.
+            foreach (CanvasItem image in created.Where(c => c.ItemType == CanvasItemType.Image
+                && c.StorageMode == StorageMode.VaultManaged
+                && c.FileSizeBytes is > AutoCompactThresholdBytes))
+            {
+                if (Items.FirstOrDefault(i => i.Id == image.Id) is { } imageVm)
+                {
+                    await CompactImageItemAsync(imageVm);
+                }
+            }
+        }
+
         if (created.Count(IsBatchEnrichable) >= 3
             && _batchEnrichment is not null
             && _settings.Current.EnableAiFeatures
@@ -1099,7 +1111,8 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
 
     public void ZoomIn() => ZoomAroundScreenPoint(Zoom * (1.0 + ActiveZoomStep), new Point(_viewportWidth / 2.0, _viewportHeight / 2.0));
     public void ZoomOut() => ZoomAroundScreenPoint(Zoom / (1.0 + ActiveZoomStep), new Point(_viewportWidth / 2.0, _viewportHeight / 2.0));
-    public void ResetZoom() => ApplyViewport(0, 0, 1.0, persist: true);
+    /// <summary>Back to 100 % around the centre of the view, keeping your place (it does not jump to the origin).</summary>
+    public void ResetZoom() => ZoomAroundScreenPoint(1.0, new Point(_viewportWidth / 2.0, _viewportHeight / 2.0));
 
     public void FitToContent()
     {
@@ -1165,16 +1178,19 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task ToggleGridSnapAsync()
+    private Task ToggleGridSnapAsync() => SetGridSnapAsync(!IsGridSnapEnabled);
+
+    /// <summary>Turns grid snapping on or off for the open pad (saved to that pad only).</summary>
+    public async Task SetGridSnapAsync(bool enabled)
     {
         if (ActiveBoard is null)
         {
             return;
         }
 
-        bool next = !IsGridSnapEnabled;
-        await _workspace.SetGridSnapAsync(ActiveBoard.Id, next);
-        IsGridSnapEnabled = next;
+        await _workspace.SetGridSnapAsync(ActiveBoard.Id, enabled);
+        ActiveBoard.SetGridSnap(enabled, _clock.UtcNow);
+        IsGridSnapEnabled = enabled;
     }
 
     private void ToggleConnectMode()
@@ -1409,19 +1425,6 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
     private Task SetPrimaryBulletMarkerAsync(string? markerStyle) =>
         ApplyToSelectedItemsAsync((model, now) => model.SetBulletMarkerStyle(markerStyle, now));
 
-    private async Task ToggleBoardCodeLineNumbersAsync()
-    {
-        if (ActiveBoard is null)
-        {
-            return;
-        }
-
-        bool next = !BoardShowCodeLineNumbers;
-        BoardShowCodeLineNumbers = next;
-        ActiveBoard.SetShowCodeLineNumbers(next, _clock.UtcNow);
-        await _workspace.SaveBoardAsync(ActiveBoard);
-    }
-
     private async Task SetCanvasBackgroundStyleAsync(string? style)
     {
         if (ActiveBoard is null || string.IsNullOrWhiteSpace(style))
@@ -1431,8 +1434,18 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
 
         CanvasBackgroundStyle = style;
         ActiveBoard.SetCanvasBackgroundStyle(style, _clock.UtcNow);
-        await _workspace.SaveBoardAsync(ActiveBoard);
+
+        // Targeted save: only the background column changes, so folder, pin, order and snap are never overwritten.
+        await _workspace.SetCanvasBackgroundStyleAsync(ActiveBoard.Id, style);
     }
+
+    private void OnSettingsChanged(AppSettings updated) =>
+        _ = _deliveryBus.RunOnUiAsync(() =>
+        {
+            BoardShowCodeLineNumbers = updated.DefaultShowCodeLineNumbers;
+            OnPropertyChanged(nameof(ActiveGridSize));
+            OnPropertyChanged(nameof(ActiveZoomStep));
+        });
 
     private void OpenPortal(CanvasItemViewModel? portalItem)
     {
@@ -2094,9 +2107,13 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         });
     }
 
-    private async Task CompactPrimaryImageAsync()
+    private const long AutoCompactThresholdBytes = 1024 * 1024;
+
+    private Task CompactPrimaryImageAsync() =>
+        PrimarySelectedItem is { } item ? CompactImageItemAsync(item) : Task.CompletedTask;
+
+    private async Task CompactImageItemAsync(CanvasItemViewModel? item)
     {
-        CanvasItemViewModel? item = PrimarySelectedItem;
         string? path = item?.ResolvedFilePath;
         if (item is null || ActiveBoard is null || string.IsNullOrWhiteSpace(path))
         {
@@ -2428,6 +2445,7 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
             _batchEnrichment.ItemEnriched -= OnBatchItemEnriched;
         }
 
+        _settings.SettingsChanged -= OnSettingsChanged;
         CancelPendingViewportSave();
         ClearItemsAndConnections();
     }

@@ -1,0 +1,440 @@
+using System.Reflection;
+using Maswadda.App.CanvasLayer;
+using Maswadda.Application.Models;
+using Maswadda.Domain.Enums;
+using Maswadda.Infrastructure.Configuration;
+
+namespace Maswadda.App.Settings;
+
+/// <summary>
+/// The single list of every setting shown on the Settings page. Each entry says where it lives, what it does, its type
+/// and range, and how it maps onto <see cref="AppSettings"/>; the page, its search, validation and persistence are
+/// generated from this list.
+/// </summary>
+public static class SettingsCatalog
+{
+    public const string OpenDataFolderAction = "OpenDataFolder";
+    public const string OpenLogsFolderAction = "OpenLogsFolder";
+    public const string ProbeHardwareAction = "ProbeHardware";
+    public const string UnloadIdleModelsAction = "UnloadIdleModels";
+    public const string ResetAllAction = "ResetAllSettings";
+
+    private static readonly Func<AppSettings, bool> AiOn = s => s.EnableAiFeatures;
+
+    public static IReadOnlyList<SettingCategoryInfo> Categories { get; } =
+    [
+        new(SettingCategory.General, "General", "Notifications, deleting, previews, dropped files and exports", "IconSettings"),
+        new(SettingCategory.Appearance, "Appearance", "Theme and the look of new notes", "IconPalette"),
+        new(SettingCategory.Canvas, "Canvas", "Snap grid size and zoom", "IconGrid"),
+        new(SettingCategory.Elements, "Elements", "Defaults for code blocks and other elements", "IconCode"),
+        new(SettingCategory.Pads, "Pads", "Background and snapping for new pads", "IconNote"),
+        new(SettingCategory.AiModels, "AI & Models", "Idrak AI features, models and compute devices", "IconSparkle"),
+        new(SettingCategory.Shortcuts, "Shortcuts", "Keyboard and mouse shortcuts", "IconQuickText"),
+        new(SettingCategory.LogsAbout, "Logs & About", "Version, data folders, logging and reset", "IconActivity")
+    ];
+
+    public static SettingCategoryInfo CategoryInfo(SettingCategory category) =>
+        Categories.First(c => c.Id == category);
+
+    /// <summary>Common languages offered for new code blocks (the card's own language box still accepts anything).</summary>
+    public static IReadOnlyList<ChoiceOption> CodeLanguages { get; } =
+    [
+        new("csharp", "C#"),
+        new("python", "Python"),
+        new("javascript", "JavaScript"),
+        new("typescript", "TypeScript"),
+        new("json", "JSON"),
+        new("xml", "XML"),
+        new("html", "HTML"),
+        new("css", "CSS"),
+        new("sql", "SQL"),
+        new("powershell", "PowerShell"),
+        new("bash", "Bash"),
+        new("markdown", "Markdown"),
+        new("plaintext", "Plain text")
+    ];
+
+    /// <summary>Every real keyboard and mouse shortcut, as shown on the Shortcuts page.</summary>
+    // WAVE2-MERGE: when the shared action registry lands (F defines it, B1 consumes it), build this list from the
+    // registry's shortcut fields instead of keeping it by hand.
+    public static IReadOnlyList<(string Action, string Keys, string Section)> Shortcuts { get; } =
+    [
+        ("Quick Open (pads, cards, commands)", "Ctrl+P", "Navigation"),
+        ("Command palette", "Ctrl+Shift+P  or  Ctrl+K", "Navigation"),
+        ("Search text in all pads", "Ctrl+F", "Navigation"),
+        ("Open Settings", "Ctrl+,", "Navigation"),
+        ("Show or hide the sidebar", "Ctrl+B", "Navigation"),
+        ("Close the open panel, or clear the selection", "Esc", "Navigation"),
+        ("New note at the centre of the view", "Ctrl+N", "Cards"),
+        ("New quick text where you click", "Double-click empty canvas", "Cards"),
+        ("Paste as cards", "Ctrl+V", "Cards"),
+        ("Select every card", "Ctrl+A", "Cards"),
+        ("Add or remove a card from the selection", "Ctrl+click  or  Shift+click", "Cards"),
+        ("Rename the selected card", "F2", "Cards"),
+        ("Delete the selected cards or link", "Delete", "Cards"),
+        ("AI code completion at the cursor", "Ctrl+Space", "Cards"),
+        ("Pan the view", "Right-drag  or  middle-drag", "View"),
+        ("Zoom at the cursor", "Mouse wheel", "View"),
+        ("Fit all cards in view", "Ctrl+0", "View"),
+        ("Export the pad as a PNG image", "Ctrl+E", "View")
+    ];
+
+    public static IReadOnlyList<SettingDescriptor> All { get; } = Build();
+
+    public static SettingDescriptor? Find(string key) =>
+        All.FirstOrDefault(d => string.Equals(d.Key, key, StringComparison.Ordinal));
+
+    private static List<SettingDescriptor> Build()
+    {
+        var list = new List<SettingDescriptor>();
+
+        // ---------------- General ----------------
+        list.Add(new ToggleSettingDescriptor(
+            nameof(AppSettings.ShowToastNotifications), SettingCategory.General,
+            "Show pop-up notifications",
+            "Brief messages in the bottom-right corner after actions. Errors always show.",
+            s => s.ShowToastNotifications, (s, v) => s with { ShowToastNotifications = v })
+        { Section = "Notifications", Keywords = ["toast", "popup", "message"] });
+        list.Add(new NumberSettingDescriptor(
+            nameof(AppSettings.ToastDurationSeconds), SettingCategory.General,
+            "Notification duration",
+            "How long a pop-up notification stays on screen.",
+            new NumberRange(2, 30, WholeNumber: true, Unit: "s"),
+            s => s.ToastDurationSeconds, (s, v) => s with { ToastDurationSeconds = (int)v })
+        { Section = "Notifications", Keywords = ["toast", "seconds"] });
+        list.Add(new ToggleSettingDescriptor(
+            nameof(AppSettings.ConfirmBeforeDelete), SettingCategory.General,
+            "Ask before deleting cards",
+            "Show a confirmation before the selected cards are deleted.",
+            s => s.ConfirmBeforeDelete, (s, v) => s with { ConfirmBeforeDelete = v })
+        { Section = "Cards", Keywords = ["delete", "confirm", "remove"] });
+        list.Add(new ToggleSettingDescriptor(
+            nameof(AppSettings.OpenPreviewOnDoubleClick), SettingCategory.General,
+            "Double-click a card to preview it",
+            "Opens the large preview window when you double-click a card.",
+            s => s.OpenPreviewOnDoubleClick, (s, v) => s with { OpenPreviewOnDoubleClick = v })
+        { Section = "Cards", Keywords = ["popup", "maximize", "preview"] });
+        list.Add(new ToggleSettingDescriptor(
+            nameof(AppSettings.AutoPlayMediaInPreview), SettingCategory.General,
+            "Play audio and video when previewed",
+            "Media starts playing as soon as its preview opens.",
+            s => s.AutoPlayMediaInPreview, (s, v) => s with { AutoPlayMediaInPreview = v })
+        { Section = "Media", Keywords = ["autoplay", "sound", "music"] });
+        list.Add(new NumberSettingDescriptor(
+            nameof(AppSettings.MaxVoiceNoteMinutes), SettingCategory.General,
+            "Longest voice note",
+            "Recording stops and saves the voice note automatically after this many minutes.",
+            new NumberRange(1, 120, WholeNumber: true, Unit: "min"),
+            s => s.MaxVoiceNoteMinutes, (s, v) => s with { MaxVoiceNoteMinutes = (int)v })
+        { Section = "Media", Keywords = ["record", "microphone", "audio", "limit"] });
+        list.Add(new ChoiceSettingDescriptor(
+            nameof(AppSettings.DefaultDroppedFileStorage), SettingCategory.General,
+            "Dropped files",
+            "What happens to a file you drop or paste onto a pad.",
+            [
+                new ChoiceOption(StorageMode.ExternalLinked, "Link to the original file", "The card points at the file where it is."),
+                new ChoiceOption(StorageMode.VaultManaged, "Copy into the pad's vault", "A private copy is kept with the pad.")
+            ],
+            s => s.DefaultDroppedFileStorage,
+            (s, v) => v is StorageMode m ? s with { DefaultDroppedFileStorage = m } : s)
+        { Section = "Dropped files", Keywords = ["drag", "drop", "import", "storage", "vault", "copy", "link"] });
+        list.Add(new NumberSettingDescriptor(
+            nameof(AppSettings.MaxInlineTextPreviewKb), SettingCategory.General,
+            "Read dropped text files into the card up to",
+            "Text files up to this size show their content on the card; bigger files become file cards.",
+            new NumberRange(16, 4096, WholeNumber: true, Unit: "KB"),
+            s => s.MaxInlineTextPreviewKb, (s, v) => s with { MaxInlineTextPreviewKb = (int)v })
+        { Section = "Dropped files", Keywords = ["inline", "text", "size", "limit", "kb"] });
+        list.Add(new ChoiceSettingDescriptor(
+            nameof(AppSettings.DefaultStudySheetPaperStyle), SettingCategory.General,
+            "Default study sheet paper",
+            "Paper used by Export ▾ › Study sheet unless you pick another style there.",
+            ChoiceSettingDescriptor.EnumOptions<StudySheetPaperStyle>(PaperStyleLabel),
+            s => s.DefaultStudySheetPaperStyle,
+            ChoiceSettingDescriptor.EnumSetter<StudySheetPaperStyle>((s, v) => s with { DefaultStudySheetPaperStyle = v }))
+        { Section = "Export", Keywords = ["study sheet", "paper", "export", "png", "print"] });
+
+        // ---------------- Appearance ----------------
+        list.Add(new ChoiceSettingDescriptor(
+            nameof(AppSettings.Theme), SettingCategory.Appearance,
+            "Theme",
+            "Colours of the whole app. Also on the top toolbar.",
+            ChoiceSettingDescriptor.EnumOptions<AppTheme>(t => t switch { AppTheme.Dark => "Dark", AppTheme.Dracula => "Dracula", _ => "Light" }),
+            s => s.Theme,
+            ChoiceSettingDescriptor.EnumSetter<AppTheme>((s, v) => s with { Theme = v }))
+        { Section = "Theme", Keywords = ["dark", "light", "dracula", "colour", "color", "mode"] });
+        list.Add(new NumberSettingDescriptor(
+            nameof(AppSettings.DefaultFontSize), SettingCategory.Appearance,
+            "Font size of new notes",
+            "Text size of notes you create from now on. Existing notes keep their size (change it with A− / A+ on the card).",
+            new NumberRange(10, 28, Unit: "pt", Decimals: 1),
+            s => s.DefaultFontSize, (s, v) => s with { DefaultFontSize = v })
+        { Section = "New notes", Keywords = ["text", "size", "typography", "font"] });
+        list.Add(new ToggleSettingDescriptor(
+            nameof(AppSettings.DefaultRtlText), SettingCategory.Appearance,
+            "Write new notes right-to-left",
+            "New notes start right-aligned in Arabic reading direction.",
+            s => s.DefaultRtlText, (s, v) => s with { DefaultRtlText = v })
+        { Section = "New notes", Keywords = ["arabic", "rtl", "direction", "bidi"] });
+
+        // ---------------- Canvas ----------------
+        list.Add(new NumberSettingDescriptor(
+            nameof(AppSettings.GridSize), SettingCategory.Canvas,
+            "Snap grid size",
+            "Distance between grid lines when a pad snaps cards to the grid. The grid is drawn while snapping is on.",
+            new NumberRange(8, 96, WholeNumber: true, Unit: "px"),
+            s => s.GridSize, (s, v) => s with { GridSize = v })
+        { Section = "Grid", Keywords = ["snap", "grid", "align", "spacing"] });
+        list.Add(new NumberSettingDescriptor(
+            nameof(AppSettings.ZoomStep), SettingCategory.Canvas,
+            "Zoom step",
+            "How much one mouse-wheel notch or the − / + buttons zoom (0.12 = 12 %).",
+            new NumberRange(0.05, 0.5, Decimals: 2),
+            s => s.ZoomStep, (s, v) => s with { ZoomStep = v })
+        { Section = "Zoom", Keywords = ["wheel", "zoom", "scale", "speed"] });
+
+        // ---------------- Elements ----------------
+        list.Add(new ToggleSettingDescriptor(
+            nameof(AppSettings.DefaultShowCodeLineNumbers), SettingCategory.Elements,
+            "Show line numbers in code blocks",
+            "Default for every code block. A single block can override it with \"Line #\" on its toolbar.",
+            s => s.DefaultShowCodeLineNumbers, (s, v) => s with { DefaultShowCodeLineNumbers = v })
+        { Section = "Code blocks", Keywords = ["gutter", "line numbers", "code"] });
+        list.Add(new ToggleSettingDescriptor(
+            nameof(AppSettings.WrapCodeLines), SettingCategory.Elements,
+            "Wrap long code lines",
+            "Long lines in code blocks continue on the next line instead of scrolling sideways.",
+            s => s.WrapCodeLines, (s, v) => s with { WrapCodeLines = v })
+        { Section = "Code blocks", Keywords = ["wrap", "word wrap", "code"] });
+        list.Add(new ChoiceSettingDescriptor(
+            nameof(AppSettings.DefaultCodeLanguage), SettingCategory.Elements,
+            "Language of new code blocks",
+            "Language a new code block starts with. You can still type any language in the block's Lang box.",
+            CodeLanguages,
+            s => CodeLanguages.FirstOrDefault(o => string.Equals((string)o.Value, s.DefaultCodeLanguage, StringComparison.OrdinalIgnoreCase))?.Value ?? s.DefaultCodeLanguage,
+            (s, v) => v is string lang ? s with { DefaultCodeLanguage = lang } : s)
+        { Section = "Code blocks", Keywords = ["language", "syntax", "csharp", "python", "code"] });
+
+        // ---------------- Pads ----------------
+        list.Add(new ChoiceSettingDescriptor(
+            nameof(AppSettings.DefaultCanvasBackground), SettingCategory.Pads,
+            "Background of new pads",
+            "Pattern a new pad starts with. Change the open pad's background from Pad ▾ on the canvas toolbar.",
+            CanvasBackgroundPresets.All.Select(p => new ChoiceOption(p.Id, p.DisplayName, p.Description, p)).ToList(),
+            s => CanvasBackgroundPresets.Resolve(s.DefaultCanvasBackground).Id,
+            (s, v) => v is string id ? s with { DefaultCanvasBackground = id } : s)
+        { Section = "New pads", Keywords = ["background", "pattern", "doodle", "dots", "grid", "paper", "appearance", "wallpaper"] });
+        list.Add(new ToggleSettingDescriptor(
+            nameof(AppSettings.DefaultGridSnap), SettingCategory.Pads,
+            "Snap cards to the grid on new pads",
+            "New pads start with grid snapping on. Turn it on or off for the open pad from Pad ▾.",
+            s => s.DefaultGridSnap, (s, v) => s with { DefaultGridSnap = v })
+        { Section = "New pads", Keywords = ["snap", "grid", "align"] });
+
+        // ---------------- AI & Models ----------------
+        list.Add(new InfoSettingDescriptor(
+            "AiStatus", SettingCategory.AiModels,
+            "Status",
+            "Whether AI features are on and which runtime answers them.",
+            s => s.EnableAiFeatures ? "AI features are on" : "AI features are off")
+        { Section = "Idrak AI", Keywords = ["ai", "runtime"] });
+        list.Add(new ToggleSettingDescriptor(
+            nameof(AppSettings.EnableAiFeatures), SettingCategory.AiModels,
+            "Turn on AI features",
+            "Master switch for every Idrak AI action. Everything runs locally on tiny models.",
+            s => s.EnableAiFeatures, (s, v) => s with { EnableAiFeatures = v })
+        { Section = "Idrak AI", Keywords = ["ai", "idrak", "enable", "llm"] });
+        AddAiToggle(list, nameof(AppSettings.EnableVoiceTranscription), "Voice transcription", "Turn voice notes into text.",
+            s => s.EnableVoiceTranscription, (s, v) => s with { EnableVoiceTranscription = v }, "Features", "speech", "whisper", "audio");
+        AddAiToggle(list, nameof(AppSettings.EnableImageAndPdfOcr), "Read text from images and PDFs (OCR)", "Extract text from pictures and scanned documents.",
+            s => s.EnableImageAndPdfOcr, (s, v) => s with { EnableImageAndPdfOcr = v }, "Features", "ocr", "vision", "scan");
+        AddAiToggle(list, nameof(AppSettings.EnableSmartSummariesAndRewrite), "Summaries and rewriting", "Summarize, rewrite, translate and title cards.",
+            s => s.EnableSmartSummariesAndRewrite, (s, v) => s with { EnableSmartSummariesAndRewrite = v }, "Features", "summary", "rewrite", "translate");
+        AddAiToggle(list, nameof(AppSettings.EnableLocalRagSearch), "Meaning-based search", "Find cards by meaning with a local embedding model.",
+            s => s.EnableLocalRagSearch, (s, v) => s with { EnableLocalRagSearch = v }, "Features", "rag", "semantic", "embedding", "search");
+        AddAiToggle(list, nameof(AppSettings.EnableThinkingReasoningCards), "Show reasoning cards", "AI replies add a folded \"Reasoning trace\" card next to the answer.",
+            s => s.EnableThinkingReasoningCards, (s, v) => s with { EnableThinkingReasoningCards = v }, "Features", "think", "reasoning", "trace");
+        AddAiToggle(list, nameof(AppSettings.EnableBatchDropEnrichment), "Enrich dropped batches", "When 3 or more files are dropped at once, tag and describe them in the background.",
+            s => s.EnableBatchDropEnrichment, (s, v) => s with { EnableBatchDropEnrichment = v }, "Features", "batch", "drop", "enrich", "queue");
+        AddAiToggle(list, nameof(AppSettings.AutoCompactLargeVaultImages), "Shrink large dropped images", "Images over 1 MB copied into the vault are resized and recompressed automatically.",
+            s => s.AutoCompactLargeVaultImages, (s, v) => s with { AutoCompactLargeVaultImages = v }, "Features", "compress", "image", "vault", "optimize");
+
+        list.Add(new TextSettingDescriptor(
+            nameof(AppSettings.IdrakModelsDirectory), SettingCategory.AiModels,
+            "Models folder",
+            "Folder holding the Idrak model files. Leave empty for the default folder.",
+            s => s.IdrakModelsDirectory, (s, v) => s with { IdrakModelsDirectory = TextSettingDescriptor.Normalize(v) })
+        { Section = "Models", IsPath = true, Placeholder = "Default models folder", EnabledWhen = AiOn, Keywords = ["models", "folder", "directory", "path", "gguf", "onnx"] });
+        AddAiToggle(list, nameof(AppSettings.EnableSpeculativeDecoding), "Faster replies with a draft model", "Speculative decoding: a tiny draft model proposes words that the main model checks.",
+            s => s.EnableSpeculativeDecoding, (s, v) => s with { EnableSpeculativeDecoding = v }, "Models", "speculative", "turbo", "draft");
+        list.Add(new TextSettingDescriptor(
+            nameof(AppSettings.SpeculativeDraftModelName), SettingCategory.AiModels,
+            "Draft model",
+            "Name of the draft model to use. Leave empty to pick one automatically.",
+            s => s.SpeculativeDraftModelName, (s, v) => s with { SpeculativeDraftModelName = TextSettingDescriptor.Normalize(v) })
+        { Section = "Models", Placeholder = "Automatic", EnabledWhen = s => s.EnableAiFeatures && s.EnableSpeculativeDecoding, Keywords = ["speculative", "draft", "model"] });
+        AddAiToggle(list, nameof(AppSettings.KeepTinyModelsWarm), "Keep tiny models loaded", "Completion and embedding models stay in memory for instant answers.",
+            s => s.KeepTinyModelsWarm, (s, v) => s with { KeepTinyModelsWarm = v }, "Models", "warm", "memory", "cache");
+        list.Add(new NumberSettingDescriptor(
+            nameof(AppSettings.HeavyModelIdleMinutes), SettingCategory.AiModels,
+            "Unload big models after",
+            "Minutes of inactivity before larger models are freed from memory. -1 keeps them loaded.",
+            new NumberRange(-1, 240, WholeNumber: true, Unit: "min"),
+            s => s.HeavyModelIdleMinutes, (s, v) => s with { HeavyModelIdleMinutes = (int)v })
+        { Section = "Models", EnabledWhen = AiOn, Keywords = ["idle", "unload", "memory", "timeout"] });
+        list.Add(new ActionSettingDescriptor(
+            UnloadIdleModelsAction, SettingCategory.AiModels,
+            "Loaded models",
+            "Free the memory used by big models that are not in use right now.",
+            "Unload idle models")
+        { Section = "Models", EnabledWhen = AiOn, Keywords = ["unload", "memory", "cache", "ram", "vram"] });
+
+        AddDevice(list, nameof(AppSettings.PreferredIdrakDevice), "Default compute device", "Hardware used by AI features that have no device of their own below.",
+            s => s.PreferredIdrakDevice, (s, v) => s with { PreferredIdrakDevice = v });
+        AddDevice(list, nameof(AppSettings.TextModelDevice), "Text, chat and completion", "Hardware for text models.",
+            s => s.TextModelDevice, (s, v) => s with { TextModelDevice = v });
+        AddDevice(list, nameof(AppSettings.VisionModelDevice), "Vision and OCR", "Hardware for image models.",
+            s => s.VisionModelDevice, (s, v) => s with { VisionModelDevice = v });
+        AddDevice(list, nameof(AppSettings.SpeechModelDevice), "Speech", "Hardware for transcription models.",
+            s => s.SpeechModelDevice, (s, v) => s with { SpeechModelDevice = v });
+        AddDevice(list, nameof(AppSettings.EmbeddingModelDevice), "Embeddings", "Hardware for meaning-based search models.",
+            s => s.EmbeddingModelDevice, (s, v) => s with { EmbeddingModelDevice = v });
+        list.Add(new ActionSettingDescriptor(
+            ProbeHardwareAction, SettingCategory.AiModels,
+            "Detected hardware",
+            "Look again for CPUs and GPUs that AI features can use.",
+            "Detect again")
+        { Section = "Compute devices", Keywords = ["gpu", "cpu", "cuda", "vulkan", "hardware", "probe"] });
+
+        list.Add(new NumberSettingDescriptor(
+            nameof(AppSettings.LiveDictationStepSeconds), SettingCategory.AiModels,
+            "Live dictation update interval",
+            "How often live dictation transcribes what you have said so far.",
+            new NumberRange(0.3, 5, Unit: "s", Decimals: 1),
+            s => s.LiveDictationStepSeconds, (s, v) => s with { LiveDictationStepSeconds = v })
+        { Section = "Voice", EnabledWhen = AiOn, Keywords = ["dictation", "live", "step", "interval"] });
+        list.Add(new NumberSettingDescriptor(
+            nameof(AppSettings.LiveDictationSilenceSeconds), SettingCategory.AiModels,
+            "Pause that starts a new dictation card",
+            "Silence longer than this during live dictation starts a new card.",
+            new NumberRange(0.3, 5, Unit: "s", Decimals: 1),
+            s => s.LiveDictationSilenceSeconds, (s, v) => s with { LiveDictationSilenceSeconds = v })
+        { Section = "Voice", EnabledWhen = AiOn, Keywords = ["dictation", "silence", "pause", "branch"] });
+        list.Add(new NumberSettingDescriptor(
+            nameof(AppSettings.SilenceSplitMinSilenceSeconds), SettingCategory.AiModels,
+            "Pause that splits a recording",
+            "\"Split at silences\" cuts an audio card wherever the silence is at least this long.",
+            new NumberRange(0.15, 5, Unit: "s", Decimals: 2),
+            s => s.SilenceSplitMinSilenceSeconds, (s, v) => s with { SilenceSplitMinSilenceSeconds = v })
+        { Section = "Voice", EnabledWhen = AiOn, Keywords = ["split", "silence", "audio", "gap"] });
+
+        // ---------------- Shortcuts ----------------
+        foreach ((string action, string keys, string section) in Shortcuts)
+        {
+            list.Add(new InfoSettingDescriptor("Shortcut:" + action, SettingCategory.Shortcuts, action, string.Empty, _ => keys)
+            { Section = section, IsShortcut = true, Keywords = ["shortcut", "key", "keyboard", keys] });
+        }
+
+        // ---------------- Logs & About ----------------
+        list.Add(new InfoSettingDescriptor(
+            "Version", SettingCategory.LogsAbout,
+            "Maswadda version",
+            "The version of the app you are running.",
+            _ => AppVersion)
+        { Section = "About", Keywords = ["version", "about", "build"] });
+        list.Add(new InfoSettingDescriptor(
+            "DataFolder", SettingCategory.LogsAbout,
+            "Data folder",
+            "Where your pads, vault files, settings and logs are stored.",
+            _ => MaswaddaStorageOptions.Default.DataDirectory)
+        { Section = "About", Keywords = ["data", "folder", "database", "sqlite", "vault"] });
+        list.Add(new ActionSettingDescriptor(
+            OpenDataFolderAction, SettingCategory.LogsAbout,
+            "Open the data folder",
+            "Show the data folder in File Explorer.",
+            "Open data folder")
+        { Section = "About", Keywords = ["data", "folder", "explorer", "vault"] });
+        list.Add(new ActionSettingDescriptor(
+            OpenLogsFolderAction, SettingCategory.LogsAbout,
+            "Open the logs folder",
+            "Show the daily log files in File Explorer (useful when reporting a problem).",
+            "Open logs folder")
+        { Section = "Logs", Keywords = ["logs", "folder", "diagnostics", "explorer"] });
+        list.Add(new ToggleSettingDescriptor(
+            nameof(AppSettings.VerboseLogging), SettingCategory.LogsAbout,
+            "Verbose logging",
+            "Write detailed diagnostic messages to the log files. Takes effect immediately.",
+            s => s.VerboseLogging, (s, v) => s with { VerboseLogging = v })
+        { Section = "Logs", Keywords = ["debug", "diagnostics", "logs", "verbose"] });
+        list.Add(new ActionSettingDescriptor(
+            ResetAllAction, SettingCategory.LogsAbout,
+            "Reset all settings",
+            "Put every setting back to its default. Your pads and cards are not touched.",
+            "Reset to defaults…")
+        { Section = "Reset", Keywords = ["reset", "defaults", "restore"] });
+
+        return list;
+    }
+
+    public static string AppVersion
+    {
+        get
+        {
+            Assembly assembly = typeof(SettingsCatalog).Assembly;
+            string? informational = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+            if (!string.IsNullOrWhiteSpace(informational))
+            {
+                int plus = informational.IndexOf('+', StringComparison.Ordinal);
+                return plus > 0 ? informational[..plus] : informational;
+            }
+
+            return assembly.GetName().Version?.ToString() ?? "1.0";
+        }
+    }
+
+    public static string PaperStyleLabel(StudySheetPaperStyle style) => style switch
+    {
+        StudySheetPaperStyle.Lined => "Lined paper",
+        StudySheetPaperStyle.Grid => "Grid paper",
+        StudySheetPaperStyle.Sticky => "Sticky note",
+        StudySheetPaperStyle.Archive => "Archive paper",
+        _ => "Clean white"
+    };
+
+    private static void AddAiToggle(
+        List<SettingDescriptor> list,
+        string key,
+        string label,
+        string description,
+        Func<AppSettings, bool> get,
+        Func<AppSettings, bool, AppSettings> set,
+        string section,
+        params string[] keywords)
+    {
+        list.Add(new ToggleSettingDescriptor(key, SettingCategory.AiModels, label, description, get, set)
+        { Section = section, EnabledWhen = AiOn, Keywords = ["ai", .. keywords] });
+    }
+
+    private static void AddDevice(
+        List<SettingDescriptor> list,
+        string key,
+        string label,
+        string description,
+        Func<AppSettings, IdrakComputeDevice> get,
+        Func<AppSettings, IdrakComputeDevice, AppSettings> set)
+    {
+        list.Add(new ChoiceSettingDescriptor(
+            key, SettingCategory.AiModels, label, description,
+            ChoiceSettingDescriptor.EnumOptions<IdrakComputeDevice>(d => d switch
+            {
+                IdrakComputeDevice.Cpu => "CPU",
+                IdrakComputeDevice.Cuda => "NVIDIA GPU (CUDA)",
+                IdrakComputeDevice.Vulkan => "Any GPU (Vulkan)",
+                IdrakComputeDevice.Hip => "AMD GPU (HIP)",
+                _ => "Automatic"
+            }),
+            s => get(s),
+            ChoiceSettingDescriptor.EnumSetter(set))
+        { Section = "Compute devices", EnabledWhen = AiOn, Keywords = ["device", "gpu", "cpu", "cuda", "vulkan", "hardware", "compute"] });
+    }
+}

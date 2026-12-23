@@ -51,7 +51,9 @@ public sealed record AppSettings
     }
 
     public bool DefaultRtlText { get; init; } = false;
-    public double DefaultFontSize { get; init; } = 14.0;
+
+    /// <summary>Body font size given to new text notes (13 is the card's built-in size).</summary>
+    public double DefaultFontSize { get; init; } = 13.0;
     public bool ShowToastNotifications { get; init; } = true;
     public int ToastDurationSeconds { get; init; } = 5;
 
@@ -61,6 +63,14 @@ public sealed record AppSettings
     public double ZoomStep { get; init; } = 0.12;
     public bool ConfirmBeforeDelete { get; init; } = false;
     public bool OpenPreviewOnDoubleClick { get; init; } = true;
+
+    /// <summary>Background preset id given to new pads (see the canvas background preset registry).</summary>
+    public string DefaultCanvasBackground { get; init; } = "Doodle";
+
+    // Elements
+    public bool DefaultShowCodeLineNumbers { get; init; } = true;
+    public bool WrapCodeLines { get; init; } = false;
+    public string DefaultCodeLanguage { get; init; } = "csharp";
 
     // Storage & Capture
     public StorageMode DefaultDroppedFileStorage { get; init; } = StorageMode.ExternalLinked;
@@ -76,7 +86,6 @@ public sealed record AppSettings
     public bool EnableVoiceTranscription { get; init; } = true;
     public bool EnableImageAndPdfOcr { get; init; } = true;
     public bool EnableSmartSummariesAndRewrite { get; init; } = true;
-    public bool EnableSemanticAutoConnect { get; init; } = true;
     public bool EnableLocalRagSearch { get; init; } = true;
     public bool EnableSpeculativeDecoding { get; init; } = false;
     public string? SpeculativeDraftModelName { get; init; }

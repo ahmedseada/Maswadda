@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.IO;
 using System.Windows.Input;
+using Maswadda.App.Settings;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
-using Maswadda.Domain.Enums;
 using Maswadda.Infrastructure.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
@@ -11,8 +11,9 @@ using Microsoft.Win32;
 namespace Maswadda.App.ViewModels;
 
 /// <summary>
-/// ViewModel backing the Settings drawer, binding all <see cref="AppSettings"/> preferences
-/// (Appearance, Canvas, Storage, Media, and Phase 2 Idrak AI controls) to <see cref="ISettingsService"/>.
+/// The full Settings page (opened with the toolbar gear or Ctrl+,). Its rows are generated from
+/// <see cref="SettingsCatalog"/>; every change is validated, written to <see cref="ISettingsService"/> (SQLite) and
+/// applied at once, so there is no Save button. Search filters rows across all categories.
 /// </summary>
 public sealed class SettingsViewModel : DrawerViewModelBase
 {
@@ -24,47 +25,17 @@ public sealed class SettingsViewModel : DrawerViewModelBase
     private readonly ILogger<SettingsViewModel> _logger;
     private readonly IComputeDeviceCatalogPort? _deviceCatalog;
     private readonly IModelLeaseManagerPort? _leaseManager;
+    private readonly IDialogService? _dialog;
+    private readonly SemaphoreSlim _saveGate = new(1, 1);
+    private readonly Dictionary<string, SettingRowViewModel> _rowsByKey = new(StringComparer.Ordinal);
+    private readonly Dictionary<SettingCategory, List<SettingRowViewModel>> _rowsByCategory = [];
 
-    private AppTheme _selectedTheme;
-    private bool _defaultRtlText;
-    private double _defaultFontSize;
-    private bool _showToastNotifications;
-    private int _toastDurationSeconds;
-    private bool _defaultGridSnap;
-    private double _gridSize;
-    private double _zoomStep;
-    private bool _confirmBeforeDelete;
-    private bool _openPreviewOnDoubleClick;
-    private StorageMode _defaultDroppedFileStorage;
-    private int _maxInlineTextPreviewKb;
-    private bool _verboseLogging;
-    private bool _autoPlayMediaInPreview;
-    private int _maxVoiceNoteMinutes;
-    private bool _enableAiFeatures;
-    private bool _enableVoiceTranscription;
-    private bool _enableImageAndPdfOcr;
-    private bool _enableSmartSummariesAndRewrite;
-    private bool _enableSemanticAutoConnect;
-    private bool _enableLocalRagSearch;
-    private bool _enableSpeculativeDecoding;
-    private string? _speculativeDraftModelName;
-    private bool _autoCompactLargeVaultImages;
-    private bool _keepTinyModelsWarm;
-    private int _heavyModelIdleMinutes;
-    private IdrakComputeDevice _preferredIdrakDevice;
-    private IdrakComputeDevice _textModelDevice;
-    private IdrakComputeDevice _visionModelDevice;
-    private IdrakComputeDevice _speechModelDevice;
-    private IdrakComputeDevice _embeddingModelDevice;
-    private string? _idrakModelsDirectory;
-    private bool _enableThinkingReasoningCards;
-    private bool _enableBatchDropEnrichment;
-    private double _liveDictationStepSeconds;
-    private double _liveDictationSilenceSeconds;
-    private double _silenceSplitMinSilenceSeconds;
-    private StudySheetPaperStyle _defaultStudySheetPaperStyle;
+    private AppSettings _working;
+    private SettingsCategoryViewModel _selectedCategory;
+    private string _searchText = string.Empty;
+    private IReadOnlyList<SettingsSectionViewModel> _visibleSections = [];
     private string _detectedDevicesSummary = "CPU";
-    private string _loadedModelsSummary = "No models currently loaded";
+    private string _loadedModelsSummary = "No models loaded";
 
     public SettingsViewModel(
         ISettingsService settingsService,
@@ -74,7 +45,8 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         INotificationCenter notifications,
         ILogger<SettingsViewModel> logger,
         IComputeDeviceCatalogPort? deviceCatalog = null,
-        IModelLeaseManagerPort? leaseManager = null)
+        IModelLeaseManagerPort? leaseManager = null,
+        IDialogService? dialog = null)
     {
         _settingsService = settingsService;
         _aiCapabilities = aiCapabilities;
@@ -84,256 +56,99 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         _logger = logger;
         _deviceCatalog = deviceCatalog;
         _leaseManager = leaseManager;
+        _dialog = dialog;
+        _working = settingsService.Current;
 
         OpenSettingsCommand = new RelayCommand(Open, onError: ex => _notifications.ReportCrash("Open Settings", ex));
         CloseSettingsCommand = new RelayCommand(Close, onError: ex => _notifications.ReportCrash("Close Settings", ex));
-        SaveCommand = new AsyncRelayCommand(SaveAsync, onError: ex => _notifications.ReportCrash("Save Settings", ex));
         ResetToDefaultsCommand = new AsyncRelayCommand(ResetToDefaultsAsync, onError: ex => _notifications.ReportCrash("Reset Settings", ex));
-        OpenDataFolderCommand = new RelayCommand(() => OpenDirectory(DataDirectory, "Data"), onError: ex => _notifications.ReportCrash("Open Data Folder", ex));
-        OpenLogsFolderCommand = new RelayCommand(() => OpenDirectory(LogsDirectory, "Logs"), onError: ex => _notifications.ReportCrash("Open Logs Folder", ex));
-        BrowseModelsDirectoryCommand = new RelayCommand(BrowseModelsDirectory, onError: ex => _notifications.ReportCrash("Browse Models Directory", ex));
-        RefreshHardwareInfoCommand = new RelayCommand(RefreshHardwareInfo, onError: ex => _notifications.ReportCrash("Inspect Hardware", ex));
+        OpenDataFolderCommand = new RelayCommand(() => OpenDirectory(MaswaddaStorageOptions.Default.DataDirectory, "Data"), onError: ex => _notifications.ReportCrash("Open Data Folder", ex));
+        OpenLogsFolderCommand = new RelayCommand(() => OpenDirectory(MaswaddaStorageOptions.Default.LogsDirectory, "Logs"), onError: ex => _notifications.ReportCrash("Open Logs Folder", ex));
+        RefreshHardwareInfoCommand = new RelayCommand(RefreshHardwareInfo, onError: ex => _notifications.ReportCrash("Detect Hardware", ex));
         UnloadIdleModelsCommand = new AsyncRelayCommand(UnloadIdleModelsAsync, onError: ex => _notifications.ReportCrash("Unload Idle Models", ex));
+        SelectCategoryCommand = new RelayCommand<SettingsCategoryViewModel>(c =>
+        {
+            if (c is not null)
+            {
+                SearchText = string.Empty;
+                SelectedCategory = c;
+            }
+        });
+        ClearSearchCommand = new RelayCommand(() => SearchText = string.Empty);
 
-        LoadFromModel(_settingsService.Current);
         RefreshHardwareInfo();
+        BuildRows();
+        Categories = SettingsCatalog.Categories
+            .Select(info => new SettingsCategoryViewModel(info, _rowsByCategory.TryGetValue(info.Id, out List<SettingRowViewModel>? rows) ? rows.Count : 0))
+            .ToList();
+        _selectedCategory = Categories[0];
+        RebuildVisibleSections();
     }
-
-    public IReadOnlyList<AppTheme> AvailableThemes { get; } = Enum.GetValues<AppTheme>();
-
-    public IReadOnlyList<StorageMode> DroppedFileStorageModes { get; } =
-        [StorageMode.ExternalLinked, StorageMode.VaultManaged];
-
-    public IReadOnlyList<IdrakComputeDevice> ComputeDevices { get; } =
-        Enum.GetValues<IdrakComputeDevice>();
-
-    public IReadOnlyList<StudySheetPaperStyle> StudySheetPaperStyles { get; } =
-        Enum.GetValues<StudySheetPaperStyle>();
 
     public ICommand OpenSettingsCommand { get; }
     public ICommand CloseSettingsCommand { get; }
-    public ICommand SaveCommand { get; }
     public ICommand ResetToDefaultsCommand { get; }
     public ICommand OpenDataFolderCommand { get; }
     public ICommand OpenLogsFolderCommand { get; }
-    public ICommand BrowseModelsDirectoryCommand { get; }
     public ICommand RefreshHardwareInfoCommand { get; }
     public ICommand UnloadIdleModelsCommand { get; }
+    public ICommand SelectCategoryCommand { get; }
+    public ICommand ClearSearchCommand { get; }
 
-    public string DataDirectory => MaswaddaStorageOptions.Default.DataDirectory;
-    public string VaultDirectory => MaswaddaStorageOptions.Default.VaultDirectory;
-    public string LogsDirectory => MaswaddaStorageOptions.Default.LogsDirectory;
+    public IReadOnlyList<SettingsCategoryViewModel> Categories { get; }
 
-    // Appearance & Typography
-    public AppTheme SelectedTheme
+    /// <summary>Every generated row, in catalog order.</summary>
+    public IReadOnlyList<SettingRowViewModel> AllRows => [.. _rowsByKey.Values];
+
+    public SettingsCategoryViewModel SelectedCategory
     {
-        get => _selectedTheme;
+        get => _selectedCategory;
         set
         {
-            if (SetProperty(ref _selectedTheme, value))
+            if (value is not null && SetProperty(ref _selectedCategory, value))
             {
-                OnPropertyChanged(nameof(IsDarkTheme));
+                RebuildVisibleSections();
             }
         }
     }
 
-    public bool IsDarkTheme
+    public string SearchText
     {
-        get => _selectedTheme != AppTheme.Light;
-        set => SelectedTheme = value
-            ? (_selectedTheme == AppTheme.Light ? AppTheme.Dark : _selectedTheme)
-            : AppTheme.Light;
-    }
-
-    public bool DefaultRtlText
-    {
-        get => _defaultRtlText;
-        set => SetProperty(ref _defaultRtlText, value);
-    }
-
-    public double DefaultFontSize
-    {
-        get => _defaultFontSize;
-        set => SetProperty(ref _defaultFontSize, Math.Clamp(value, 10.0, 28.0));
-    }
-
-    public bool ShowToastNotifications
-    {
-        get => _showToastNotifications;
-        set => SetProperty(ref _showToastNotifications, value);
-    }
-
-    public int ToastDurationSeconds
-    {
-        get => _toastDurationSeconds;
-        set => SetProperty(ref _toastDurationSeconds, Math.Clamp(value, 2, 30));
-    }
-
-    // Canvas & Interaction
-    public bool DefaultGridSnap
-    {
-        get => _defaultGridSnap;
-        set => SetProperty(ref _defaultGridSnap, value);
-    }
-
-    public double GridSize
-    {
-        get => _gridSize;
-        set => SetProperty(ref _gridSize, Math.Clamp(value, 8.0, 96.0));
-    }
-
-    public double ZoomStep
-    {
-        get => _zoomStep;
-        set => SetProperty(ref _zoomStep, Math.Clamp(value, 0.05, 0.50));
-    }
-
-    public bool ConfirmBeforeDelete
-    {
-        get => _confirmBeforeDelete;
-        set => SetProperty(ref _confirmBeforeDelete, value);
-    }
-
-    public bool OpenPreviewOnDoubleClick
-    {
-        get => _openPreviewOnDoubleClick;
-        set => SetProperty(ref _openPreviewOnDoubleClick, value);
-    }
-
-    // Storage & Capture
-    public StorageMode DefaultDroppedFileStorage
-    {
-        get => _defaultDroppedFileStorage;
-        set => SetProperty(ref _defaultDroppedFileStorage, value);
-    }
-
-    public int MaxInlineTextPreviewKb
-    {
-        get => _maxInlineTextPreviewKb;
-        set => SetProperty(ref _maxInlineTextPreviewKb, Math.Clamp(value, 16, 4096));
-    }
-
-    public bool VerboseLogging
-    {
-        get => _verboseLogging;
-        set => SetProperty(ref _verboseLogging, value);
-    }
-
-    // Audio & Media
-    public bool AutoPlayMediaInPreview
-    {
-        get => _autoPlayMediaInPreview;
-        set => SetProperty(ref _autoPlayMediaInPreview, value);
-    }
-
-    public int MaxVoiceNoteMinutes
-    {
-        get => _maxVoiceNoteMinutes;
-        set => SetProperty(ref _maxVoiceNoteMinutes, Math.Clamp(value, 1, 120));
-    }
-
-    // AI & Idrak (Phase 2 Controls)
-    public bool EnableAiFeatures
-    {
-        get => _enableAiFeatures;
+        get => _searchText;
         set
         {
-            if (SetProperty(ref _enableAiFeatures, value))
+            if (SetProperty(ref _searchText, value ?? string.Empty))
             {
-                OnPropertyChanged(nameof(AiStatusSummary));
+                OnPropertyChanged(nameof(IsSearching));
+                RebuildVisibleSections();
             }
         }
     }
 
-    public bool EnableVoiceTranscription
+    public bool IsSearching => !string.IsNullOrWhiteSpace(_searchText);
+
+    /// <summary>What the right-hand pane shows: the selected category's sections, or search hits grouped by category.</summary>
+    public IReadOnlyList<SettingsSectionViewModel> VisibleSections
     {
-        get => _enableVoiceTranscription;
-        set => SetProperty(ref _enableVoiceTranscription, value);
+        get => _visibleSections;
+        private set
+        {
+            SetProperty(ref _visibleSections, value);
+            OnPropertyChanged(nameof(HasNoResults));
+            OnPropertyChanged(nameof(PageTitle));
+            OnPropertyChanged(nameof(PageSubtitle));
+        }
     }
 
-    public bool EnableImageAndPdfOcr
-    {
-        get => _enableImageAndPdfOcr;
-        set => SetProperty(ref _enableImageAndPdfOcr, value);
-    }
+    public bool HasNoResults => IsSearching && _visibleSections.Count == 0;
 
-    public bool EnableSmartSummariesAndRewrite
-    {
-        get => _enableSmartSummariesAndRewrite;
-        set => SetProperty(ref _enableSmartSummariesAndRewrite, value);
-    }
+    public string PageTitle => IsSearching ? "Search results" : _selectedCategory.Title;
 
-    public bool EnableSemanticAutoConnect
-    {
-        get => _enableSemanticAutoConnect;
-        set => SetProperty(ref _enableSemanticAutoConnect, value);
-    }
-
-    public bool EnableLocalRagSearch
-    {
-        get => _enableLocalRagSearch;
-        set => SetProperty(ref _enableLocalRagSearch, value);
-    }
-
-    public IdrakComputeDevice PreferredIdrakDevice
-    {
-        get => _preferredIdrakDevice;
-        set => SetProperty(ref _preferredIdrakDevice, value);
-    }
-
-    public IdrakComputeDevice TextModelDevice
-    {
-        get => _textModelDevice;
-        set => SetProperty(ref _textModelDevice, value);
-    }
-
-    public IdrakComputeDevice VisionModelDevice
-    {
-        get => _visionModelDevice;
-        set => SetProperty(ref _visionModelDevice, value);
-    }
-
-    public IdrakComputeDevice SpeechModelDevice
-    {
-        get => _speechModelDevice;
-        set => SetProperty(ref _speechModelDevice, value);
-    }
-
-    public IdrakComputeDevice EmbeddingModelDevice
-    {
-        get => _embeddingModelDevice;
-        set => SetProperty(ref _embeddingModelDevice, value);
-    }
-
-    public bool EnableSpeculativeDecoding
-    {
-        get => _enableSpeculativeDecoding;
-        set => SetProperty(ref _enableSpeculativeDecoding, value);
-    }
-
-    public string? SpeculativeDraftModelName
-    {
-        get => _speculativeDraftModelName;
-        set => SetProperty(ref _speculativeDraftModelName, value);
-    }
-
-    public bool AutoCompactLargeVaultImages
-    {
-        get => _autoCompactLargeVaultImages;
-        set => SetProperty(ref _autoCompactLargeVaultImages, value);
-    }
-
-    public bool KeepTinyModelsWarm
-    {
-        get => _keepTinyModelsWarm;
-        set => SetProperty(ref _keepTinyModelsWarm, value);
-    }
-
-    public int HeavyModelIdleMinutes
-    {
-        get => _heavyModelIdleMinutes;
-        set => SetProperty(ref _heavyModelIdleMinutes, Math.Clamp(value, -1, 240));
-    }
+    public string PageSubtitle => IsSearching
+        ? (_visibleSections.Count == 0
+            ? $"No setting matches \"{_searchText.Trim()}\". Try another word, such as grid, theme, logs or AI."
+            : $"{_visibleSections.Sum(s => s.Rows.Count)} setting(s) match \"{_searchText.Trim()}\"")
+        : _selectedCategory.Description;
 
     public string DetectedDevicesSummary
     {
@@ -347,173 +162,282 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         private set => SetProperty(ref _loadedModelsSummary, value);
     }
 
-    public string? IdrakModelsDirectory
-    {
-        get => _idrakModelsDirectory;
-        set => SetProperty(ref _idrakModelsDirectory, value);
-    }
-
-    public bool EnableThinkingReasoningCards
-    {
-        get => _enableThinkingReasoningCards;
-        set => SetProperty(ref _enableThinkingReasoningCards, value);
-    }
-
-    public bool EnableBatchDropEnrichment
-    {
-        get => _enableBatchDropEnrichment;
-        set => SetProperty(ref _enableBatchDropEnrichment, value);
-    }
-
-    public double LiveDictationStepSeconds
-    {
-        get => _liveDictationStepSeconds;
-        set => SetProperty(ref _liveDictationStepSeconds, Math.Clamp(value, 0.3, 5.0));
-    }
-
-    public double LiveDictationSilenceSeconds
-    {
-        get => _liveDictationSilenceSeconds;
-        set => SetProperty(ref _liveDictationSilenceSeconds, Math.Clamp(value, 0.3, 5.0));
-    }
-
-    public double SilenceSplitMinSilenceSeconds
-    {
-        get => _silenceSplitMinSilenceSeconds;
-        set => SetProperty(ref _silenceSplitMinSilenceSeconds, Math.Clamp(value, 0.15, 5.0));
-    }
-
-    public StudySheetPaperStyle DefaultStudySheetPaperStyle
-    {
-        get => _defaultStudySheetPaperStyle;
-        set => SetProperty(ref _defaultStudySheetPaperStyle, value);
-    }
-
-    public string AiStatusSummary => !EnableAiFeatures
-        ? "AI Features Disabled"
+    public string AiStatusSummary => !_working.EnableAiFeatures
+        ? "AI features are off"
         : _aiCapabilities.IsConfigured
-            ? $"{_aiCapabilities.ProviderName} Runtime Ready"
-            : "Enabled • Idrak Runtime Planned (Phase 2)";
+            ? $"On · {_aiCapabilities.ProviderName} runtime ready"
+            : "On · local Idrak runtime";
+
+    /// <summary>Returns the row generated for a setting key (an <c>AppSettings</c> property name or an action id).</summary>
+    public SettingRowViewModel? FindRow(string key) =>
+        _rowsByKey.TryGetValue(key, out SettingRowViewModel? row) ? row : null;
+
+    /// <summary>Opens the page on the category that holds <paramref name="key"/> and filters to that setting.</summary>
+    // WAVE2-MERGE: Quick Open (B1) can list SettingsCatalog.All as "Settings" hits and call this to jump to one.
+    public void OpenAt(string key)
+    {
+        SettingDescriptor? descriptor = SettingsCatalog.Find(key);
+        Open();
+        if (descriptor is null)
+        {
+            return;
+        }
+
+        SelectedCategory = Categories.First(c => c.Id == descriptor.Category);
+        SearchText = descriptor.Label;
+    }
+
+    /// <summary>Writes a setting through its row, with the same validation as the page (used by tests and commands).</summary>
+    public async Task<bool> SetValueAsync(string key, object? value)
+    {
+        switch (FindRow(key))
+        {
+            case ToggleSettingRow toggle when value is bool b:
+                await toggle.SetValueAsync(b);
+                return true;
+            case ChoiceSettingRow choice when value is not null:
+                ChoiceOption? option = choice.Options.FirstOrDefault(o => Equals(o.Value, value));
+                if (option is null)
+                {
+                    return false;
+                }
+
+                await choice.SetValueAsync(option.Value);
+                return true;
+            case NumberSettingRow number:
+                number.Text = Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
+                return await number.CommitAsync();
+            case TextSettingRow text:
+                text.Text = value as string ?? string.Empty;
+                await text.CommitAsync();
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>Re-reads every row from <paramref name="settings"/> (after a save here or a change elsewhere, such as the toolbar theme box).</summary>
+    public void LoadFromModel(AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        _working = settings;
+        foreach (SettingRowViewModel row in _rowsByKey.Values)
+        {
+            row.Refresh();
+        }
+
+        OnPropertyChanged(nameof(AiStatusSummary));
+    }
 
     protected override void OnOpened()
     {
         LoadFromModel(_settingsService.Current);
         RefreshHardwareInfo();
+        RefreshRows(SettingsCatalog.ProbeHardwareAction, SettingsCatalog.UnloadIdleModelsAction);
     }
 
-    public void LoadFromModel(AppSettings settings)
+    protected override void OnClosed()
     {
-        ArgumentNullException.ThrowIfNull(settings);
-
-        SelectedTheme = settings.Theme;
-        DefaultRtlText = settings.DefaultRtlText;
-        DefaultFontSize = settings.DefaultFontSize;
-        ShowToastNotifications = settings.ShowToastNotifications;
-        ToastDurationSeconds = settings.ToastDurationSeconds;
-
-        DefaultGridSnap = settings.DefaultGridSnap;
-        GridSize = settings.GridSize;
-        ZoomStep = settings.ZoomStep;
-        ConfirmBeforeDelete = settings.ConfirmBeforeDelete;
-        OpenPreviewOnDoubleClick = settings.OpenPreviewOnDoubleClick;
-
-        DefaultDroppedFileStorage = settings.DefaultDroppedFileStorage;
-        MaxInlineTextPreviewKb = settings.MaxInlineTextPreviewKb;
-        VerboseLogging = settings.VerboseLogging;
-
-        AutoPlayMediaInPreview = settings.AutoPlayMediaInPreview;
-        MaxVoiceNoteMinutes = settings.MaxVoiceNoteMinutes;
-
-        EnableAiFeatures = settings.EnableAiFeatures;
-        EnableVoiceTranscription = settings.EnableVoiceTranscription;
-        EnableImageAndPdfOcr = settings.EnableImageAndPdfOcr;
-        EnableSmartSummariesAndRewrite = settings.EnableSmartSummariesAndRewrite;
-        EnableSemanticAutoConnect = settings.EnableSemanticAutoConnect;
-        EnableLocalRagSearch = settings.EnableLocalRagSearch;
-        EnableSpeculativeDecoding = settings.EnableSpeculativeDecoding;
-        SpeculativeDraftModelName = settings.SpeculativeDraftModelName;
-        AutoCompactLargeVaultImages = settings.AutoCompactLargeVaultImages;
-        KeepTinyModelsWarm = settings.KeepTinyModelsWarm;
-        HeavyModelIdleMinutes = settings.HeavyModelIdleMinutes;
-        PreferredIdrakDevice = settings.PreferredIdrakDevice;
-        TextModelDevice = settings.TextModelDevice;
-        VisionModelDevice = settings.VisionModelDevice;
-        SpeechModelDevice = settings.SpeechModelDevice;
-        EmbeddingModelDevice = settings.EmbeddingModelDevice;
-        IdrakModelsDirectory = settings.IdrakModelsDirectory;
-        EnableThinkingReasoningCards = settings.EnableThinkingReasoningCards;
-        EnableBatchDropEnrichment = settings.EnableBatchDropEnrichment;
-        LiveDictationStepSeconds = settings.LiveDictationStepSeconds;
-        LiveDictationSilenceSeconds = settings.LiveDictationSilenceSeconds;
-        SilenceSplitMinSilenceSeconds = settings.SilenceSplitMinSilenceSeconds;
-        DefaultStudySheetPaperStyle = settings.DefaultStudySheetPaperStyle;
-        OnPropertyChanged(nameof(AiStatusSummary));
-    }
-
-    private AppSettings BuildSettingsRecord() =>
-        new()
+        // Leaving the page drops text that never passed validation, so reopening shows the stored values.
+        foreach (SettingRowViewModel row in _rowsByKey.Values)
         {
-            Theme = SelectedTheme,
-            DefaultRtlText = DefaultRtlText,
-            DefaultFontSize = DefaultFontSize,
-            ShowToastNotifications = ShowToastNotifications,
-            ToastDurationSeconds = ToastDurationSeconds,
-            DefaultGridSnap = DefaultGridSnap,
-            GridSize = GridSize,
-            ZoomStep = ZoomStep,
-            ConfirmBeforeDelete = ConfirmBeforeDelete,
-            OpenPreviewOnDoubleClick = OpenPreviewOnDoubleClick,
-            DefaultDroppedFileStorage = DefaultDroppedFileStorage,
-            MaxInlineTextPreviewKb = MaxInlineTextPreviewKb,
-            VerboseLogging = VerboseLogging,
-            AutoPlayMediaInPreview = AutoPlayMediaInPreview,
-            MaxVoiceNoteMinutes = MaxVoiceNoteMinutes,
-            EnableAiFeatures = EnableAiFeatures,
-            EnableVoiceTranscription = EnableVoiceTranscription,
-            EnableImageAndPdfOcr = EnableImageAndPdfOcr,
-            EnableSmartSummariesAndRewrite = EnableSmartSummariesAndRewrite,
-            EnableSemanticAutoConnect = EnableSemanticAutoConnect,
-            EnableLocalRagSearch = EnableLocalRagSearch,
-            EnableSpeculativeDecoding = EnableSpeculativeDecoding,
-            SpeculativeDraftModelName = string.IsNullOrWhiteSpace(SpeculativeDraftModelName) ? null : SpeculativeDraftModelName.Trim(),
-            AutoCompactLargeVaultImages = AutoCompactLargeVaultImages,
-            KeepTinyModelsWarm = KeepTinyModelsWarm,
-            HeavyModelIdleMinutes = HeavyModelIdleMinutes,
-            PreferredIdrakDevice = PreferredIdrakDevice,
-            TextModelDevice = TextModelDevice,
-            VisionModelDevice = VisionModelDevice,
-            SpeechModelDevice = SpeechModelDevice,
-            EmbeddingModelDevice = EmbeddingModelDevice,
-            IdrakModelsDirectory = string.IsNullOrWhiteSpace(IdrakModelsDirectory) ? null : IdrakModelsDirectory.Trim(),
-            EnableThinkingReasoningCards = EnableThinkingReasoningCards,
-            EnableBatchDropEnrichment = EnableBatchDropEnrichment,
-            LiveDictationStepSeconds = LiveDictationStepSeconds,
-            LiveDictationSilenceSeconds = LiveDictationSilenceSeconds,
-            SilenceSplitMinSilenceSeconds = SilenceSplitMinSilenceSeconds,
-            DefaultStudySheetPaperStyle = DefaultStudySheetPaperStyle
-        };
+            if (row is NumberSettingRow { HasError: true } number)
+            {
+                number.Revert();
+            }
+        }
+    }
 
-    private async Task SaveAsync()
+    /// <summary>Applies one change on top of the latest settings and persists it; saves are serialized so quick edits never overwrite each other.</summary>
+    private async Task UpdateAsync(Func<AppSettings, AppSettings> change)
     {
-        AppSettings updated = BuildSettingsRecord();
-        await _settingsService.SaveAsync(updated);
-        _deliveryBus.Post(new StatusToastMessage(
-            "Settings saved",
-            ToastSeverity.Success,
-            Title: "Settings",
-            Category: NotificationCategory.System));
-        IsOpen = false;
+        await _saveGate.WaitAsync();
+        try
+        {
+            AppSettings updated = change(_working);
+            if (updated == _working)
+            {
+                return;
+            }
+
+            _working = updated;
+            await _settingsService.SaveAsync(updated);
+        }
+        finally
+        {
+            _saveGate.Release();
+        }
+
+        await _deliveryBus.RunOnUiAsync(() => LoadFromModel(_working));
+    }
+
+    private void BuildRows()
+    {
+        foreach (SettingDescriptor descriptor in SettingsCatalog.All)
+        {
+            SettingRowViewModel row = CreateRow(descriptor);
+            _rowsByKey[descriptor.Key] = row;
+            if (!_rowsByCategory.TryGetValue(descriptor.Category, out List<SettingRowViewModel>? list))
+            {
+                list = [];
+                _rowsByCategory[descriptor.Category] = list;
+            }
+
+            list.Add(row);
+            row.Refresh();
+        }
+    }
+
+    private SettingRowViewModel CreateRow(SettingDescriptor descriptor)
+    {
+        Func<bool>? enabled = descriptor.EnabledWhen is { } when ? () => when(_working) : null;
+        Action<Exception> onError = ex => _notifications.ReportCrash($"Change setting \"{descriptor.Label}\"", ex);
+
+        switch (descriptor)
+        {
+            case ToggleSettingDescriptor toggle:
+                return new ToggleSettingRow(toggle.Key, toggle.Label, toggle.Description,
+                    () => toggle.Get(_working), v => UpdateAsync(s => toggle.Set(s, v)))
+                { Descriptor = descriptor, Section = descriptor.Section, IsEnabledProvider = enabled, OnError = onError };
+
+            case NumberSettingDescriptor number:
+                return new NumberSettingRow(number.Key, number.Label, number.Description, number.Range,
+                    () => number.Get(_working), v => UpdateAsync(s => number.Set(s, v)))
+                { Descriptor = descriptor, Section = descriptor.Section, IsEnabledProvider = enabled, OnError = onError };
+
+            case ChoiceSettingDescriptor choice:
+                return new ChoiceSettingRow(choice.Key, choice.Label, choice.Description, choice.Options,
+                    () => choice.Get(_working), v => UpdateAsync(s => choice.Set(s, v)))
+                { Descriptor = descriptor, Section = descriptor.Section, IsEnabledProvider = enabled, OnError = onError };
+
+            case TextSettingDescriptor text:
+                TextSettingRow? textRow = null;
+                textRow = new TextSettingRow(text.Key, text.Label, text.Description,
+                    () => text.Get(_working), v => UpdateAsync(s => text.Set(s, v)))
+                {
+                    Descriptor = descriptor,
+                    Section = descriptor.Section,
+                    IsEnabledProvider = enabled,
+                    OnError = onError,
+                    IsPath = text.IsPath,
+                    Placeholder = text.Placeholder,
+                    BrowseCommand = text.IsPath
+                        ? new AsyncRelayCommand(() => BrowseFolderAsync(textRow!, text.Label), onError: onError)
+                        : null
+                };
+                return textRow;
+
+            case ActionSettingDescriptor action:
+                (ICommand command, Func<string?>? status) = ResolveAction(action.ActionId);
+                return new ActionSettingRow(action.Key, action.Label, action.Description, action.ButtonLabel, command, status)
+                { Descriptor = descriptor, Section = descriptor.Section, IsEnabledProvider = enabled, OnError = onError };
+
+            case InfoSettingDescriptor info:
+                Func<string> value = info.Key == "AiStatus" ? () => AiStatusSummary : () => info.Value(_working);
+                return new InfoSettingRow(info.Key, info.Label, info.Description, value)
+                { Descriptor = descriptor, Section = descriptor.Section, IsEnabledProvider = enabled, IsShortcut = info.IsShortcut };
+
+            default:
+                throw new NotSupportedException($"No row type for setting descriptor {descriptor.GetType().Name}.");
+        }
+    }
+
+    private (ICommand Command, Func<string?>? Status) ResolveAction(string actionId) => actionId switch
+    {
+        SettingsCatalog.OpenDataFolderAction => (OpenDataFolderCommand, null),
+        SettingsCatalog.OpenLogsFolderAction => (OpenLogsFolderCommand, () => MaswaddaStorageOptions.Default.LogsDirectory),
+        SettingsCatalog.ProbeHardwareAction => (RefreshHardwareInfoCommand, () => DetectedDevicesSummary),
+        SettingsCatalog.UnloadIdleModelsAction => (UnloadIdleModelsCommand, () => LoadedModelsSummary),
+        SettingsCatalog.ResetAllAction => (ResetToDefaultsCommand, null),
+        _ => throw new NotSupportedException($"Unknown settings action '{actionId}'.")
+    };
+
+    private void RebuildVisibleSections()
+    {
+        if (IsSearching)
+        {
+            var hits = new List<SettingsSectionViewModel>();
+            foreach (SettingCategoryInfo category in SettingsCatalog.Categories)
+            {
+                if (!_rowsByCategory.TryGetValue(category.Id, out List<SettingRowViewModel>? rows))
+                {
+                    continue;
+                }
+
+                List<SettingRowViewModel> matching = rows
+                    .Where(r => r.Descriptor?.Matches(_searchText, category.Title) ?? false)
+                    .ToList();
+                if (matching.Count > 0)
+                {
+                    hits.Add(new SettingsSectionViewModel(category.Title, null, matching));
+                }
+            }
+
+            VisibleSections = hits;
+            return;
+        }
+
+        if (!_rowsByCategory.TryGetValue(_selectedCategory.Id, out List<SettingRowViewModel>? categoryRows))
+        {
+            VisibleSections = [];
+            return;
+        }
+
+        VisibleSections = categoryRows
+            .GroupBy(r => r.Section ?? string.Empty)
+            .Select(g => new SettingsSectionViewModel(g.Key, null, g.ToList()))
+            .ToList();
     }
 
     private async Task ResetToDefaultsAsync()
     {
-        AppSettings defaults = await _settingsService.ResetToDefaultsAsync();
-        LoadFromModel(defaults);
+        if (_dialog is not null)
+        {
+            bool confirmed = await _dialog.ConfirmAsync(
+                "Reset all settings",
+                "Every setting goes back to its default. Your pads and cards are not changed.",
+                confirmLabel: "Reset",
+                cancelLabel: "Cancel",
+                tone: DialogTone.Warning);
+            if (!confirmed)
+            {
+                return;
+            }
+        }
+
+        await _saveGate.WaitAsync();
+        try
+        {
+            _working = await _settingsService.ResetToDefaultsAsync();
+        }
+        finally
+        {
+            _saveGate.Release();
+        }
+
+        LoadFromModel(_working);
         _deliveryBus.Post(new StatusToastMessage(
             "Settings reset to defaults",
             ToastSeverity.Success,
             Title: "Settings",
             Category: NotificationCategory.System));
+    }
+
+    private Task BrowseFolderAsync(TextSettingRow row, string title)
+    {
+        var dialog = new OpenFolderDialog { Title = $"Choose the {title.ToLowerInvariant()}", Multiselect = false };
+        if (!string.IsNullOrWhiteSpace(row.Text) && Directory.Exists(row.Text))
+        {
+            dialog.InitialDirectory = row.Text;
+        }
+
+        if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.FolderName))
+        {
+            return Task.CompletedTask;
+        }
+
+        row.Text = dialog.FolderName;
+        return row.CommitAsync();
     }
 
     private void OpenDirectory(string path, string label)
@@ -533,25 +457,6 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         }
     }
 
-    private void BrowseModelsDirectory()
-    {
-        var dialog = new OpenFolderDialog
-        {
-            Title = "Select Idrak AI Models Directory",
-            Multiselect = false
-        };
-
-        if (!string.IsNullOrWhiteSpace(IdrakModelsDirectory) && Directory.Exists(IdrakModelsDirectory))
-        {
-            dialog.InitialDirectory = IdrakModelsDirectory;
-        }
-
-        if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.FolderName))
-        {
-            IdrakModelsDirectory = dialog.FolderName;
-        }
-    }
-
     public void RefreshHardwareInfo()
     {
         if (_deviceCatalog is not null)
@@ -563,7 +468,7 @@ public sealed class SettingsViewModel : DrawerViewModelBase
                     ? string.Create(CultureInfo.InvariantCulture, $"{d.Backend}: {d.Name} ({d.MemoryBytes.Value / (1024.0 * 1024.0 * 1024.0):0.0} GB)")
                     : $"{d.Backend}: {d.Name}")
                 .ToList();
-            DetectedDevicesSummary = available.Count > 0 ? string.Join(" | ", available) : "CPU fallback";
+            DetectedDevicesSummary = available.Count > 0 ? string.Join(" | ", available) : "CPU only";
         }
         else
         {
@@ -574,8 +479,18 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         {
             IReadOnlyList<LoadedModelLeaseInfo> leases = _leaseManager.GetLoadedModels();
             LoadedModelsSummary = leases.Count == 0
-                ? "0 models currently cached in RAM/VRAM"
-                : $"{leases.Count} cached: " + string.Join(", ", leases.Select(l => l.IsPinnedWarm ? $"{l.Name} [Warm]" : l.Name));
+                ? "No models in memory"
+                : $"{leases.Count} in memory: " + string.Join(", ", leases.Select(l => l.IsPinnedWarm ? $"{l.Name} (kept loaded)" : l.Name));
+        }
+
+        RefreshRows(SettingsCatalog.ProbeHardwareAction, SettingsCatalog.UnloadIdleModelsAction);
+    }
+
+    private void RefreshRows(params string[] keys)
+    {
+        foreach (string key in keys)
+        {
+            FindRow(key)?.Refresh();
         }
     }
 
@@ -590,7 +505,7 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         RefreshHardwareInfo();
         _notifications.Publish(
             "Model Cache",
-            unloaded > 0 ? $"Unloaded {unloaded} idle heavy model(s)." : "No idle non-pinned models to unload.",
+            unloaded > 0 ? $"Unloaded {unloaded} idle model(s)." : "No idle models to unload.",
             ToastSeverity.Info,
             NotificationCategory.System);
     }

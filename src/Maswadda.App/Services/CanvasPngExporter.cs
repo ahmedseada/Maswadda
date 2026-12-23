@@ -2,14 +2,55 @@ using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Maswadda.App.CanvasLayer;
 using Maswadda.App.Controls;
 
 namespace Maswadda.App.Services;
 
-/// <summary>Renders an entire scratchpad board (all items and connections in world coordinates) into a crisp PNG file.</summary>
+/// <summary>
+/// Renders an entire scratchpad board (background pattern, all items and connections in world coordinates) into a crisp
+/// PNG file. Cards that RenderTargetBitmap cannot see (WebView2 content) can supply their own snapshot through
+/// <see cref="CardSnapshotRegistry"/>; it is drawn over that card's area.
+/// </summary>
 public static class CanvasPngExporter
 {
-    public static void ExportBoardToPng(SpatialCanvasControl canvasControl, string outputFilePath)
+    public static async Task ExportBoardToPngAsync(SpatialCanvasControl canvasControl, string outputFilePath, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(canvasControl);
+        if (string.IsNullOrWhiteSpace(outputFilePath))
+        {
+            throw new ArgumentException("Output file path is required.", nameof(outputFilePath));
+        }
+
+        Visual worldVisual = canvasControl.GetExportVisual();
+        var snapshots = new List<(FrameworkElement Host, ImageSource Image)>();
+        foreach (CardSnapshotSource source in CardSnapshotRegistry.Current)
+        {
+            if (!source.Host.IsVisible || !source.Host.IsDescendantOf(worldVisual))
+            {
+                continue;
+            }
+
+            try
+            {
+                if (await source.CaptureAsync(ct) is { } image)
+                {
+                    snapshots.Add((source.Host, image));
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // A failed custom snapshot falls back to the normal capture of that card.
+            }
+        }
+
+        ExportBoardToPng(canvasControl, outputFilePath, snapshots);
+    }
+
+    public static void ExportBoardToPng(
+        SpatialCanvasControl canvasControl,
+        string outputFilePath,
+        IReadOnlyList<(FrameworkElement Host, ImageSource Image)>? snapshots = null)
     {
         ArgumentNullException.ThrowIfNull(canvasControl);
         if (string.IsNullOrWhiteSpace(outputFilePath))
@@ -39,6 +80,9 @@ public static class CanvasPngExporter
                 dc.DrawRectangle(background, null, new Rect(0, 0, pixelWidth, pixelHeight));
                 dc.PushTransform(new ScaleTransform(scale, scale));
                 dc.PushTransform(new TranslateTransform(-worldBounds.X, -worldBounds.Y));
+
+                // Same canvas layer as on screen: the pad's background pattern and, when snapping is on, the grid.
+                canvasControl.RenderCanvasLayer(dc, new Rect(worldBounds.X, worldBounds.Y, pixelWidth / scale, pixelHeight / scale));
                 dc.DrawRectangle(
                     new VisualBrush(worldVisual)
                     {
@@ -48,6 +92,16 @@ public static class CanvasPngExporter
                     },
                     null,
                     worldBounds);
+
+                foreach ((FrameworkElement host, ImageSource image) in snapshots ?? [])
+                {
+                    if (host.IsDescendantOf(worldVisual))
+                    {
+                        Rect hostWorld = host.TransformToAncestor(worldVisual).TransformBounds(new Rect(host.RenderSize));
+                        dc.DrawImage(image, hostWorld);
+                    }
+                }
+
                 dc.Pop();
                 dc.Pop();
             }
