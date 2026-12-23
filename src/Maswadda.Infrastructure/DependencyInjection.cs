@@ -1,9 +1,11 @@
+using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
 using Maswadda.Infrastructure.Ai;
 using Maswadda.Infrastructure.Configuration;
 using Maswadda.Infrastructure.Media;
 using Maswadda.Infrastructure.Persistence;
+using Maswadda.Infrastructure.Security;
 using Maswadda.Infrastructure.Storage;
 using Maswadda.Infrastructure.SystemServices;
 using Microsoft.Extensions.DependencyInjection;
@@ -69,6 +71,9 @@ public static class DependencyInjection
         services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
         services.AddSingleton<IShellLauncherPort, ShellLauncherService>();
         services.AddSingleton<IAudioRecorderPort, Win32WaveAudioRecorder>();
+
+        // The ONE DPAPI protector (current Windows user): Secret elements and the GIPHY API key both use it.
+        services.AddSingleton<ISecretProtector, DpapiSecretProtector>();
 
         // Application layer services
         services.AddSingleton<IOperationTracker, OperationTracker>();

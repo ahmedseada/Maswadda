@@ -1,0 +1,23 @@
+<Window x:Class="Maswadda.App.Giphy.GiphyPickerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:giphy="clr-namespace:Maswadda.App.Giphy"
+        Title="{Binding WindowTitle}"
+        Width="800"
+        Height="680"
+        MinWidth="560"
+        MinHeight="460"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="CanResizeWithGrip"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        MouseLeftButtonDown="OnWindowMouseLeftButtonDown">
+    <Grid Margin="10">
+        <Grid.Effect>
+            <DropShadowEffect BlurRadius="18" ShadowDepth="2" Opacity="0.35"/>
+        </Grid.Effect>
+        <giphy:GiphyPickerPanel x:Name="Panel"/>
+    </Grid>
+</Window>

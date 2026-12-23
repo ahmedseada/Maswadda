@@ -1,4 +1,5 @@
 using System.Windows;
+using Maswadda.App.Actions;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
@@ -64,11 +65,17 @@ public enum ElementCategory
 }
 
 /// <summary>The constructor dependencies every element view model receives.</summary>
+/// <param name="AppServices">
+/// The application's service provider (null in unit tests that do not need it). Elements resolve optional
+/// app services from it (clipboard, JSON repair, the GIF picker…) through <c>CanvasItemViewModel.GetAppService</c>,
+/// so an element that needs a service touches no shared file.
+/// </param>
 public sealed record ElementServices(
     IVaultStorageService Vault,
     IUiDeliveryBus DeliveryBus,
     INotificationCenter Notifications,
-    ILogger Logger);
+    ILogger Logger,
+    IServiceProvider? AppServices = null);
 
 /// <summary>
 /// Describes one element type: how it looks in the slider, its default size and capabilities, which view model
@@ -178,6 +185,16 @@ public abstract class ElementDefinition
 
     /// <summary>Starter content for a new card (default empty).</summary>
     protected virtual string? CreateInitialContent() => null;
+
+    /// <summary>
+    /// Adds the actions this element type offers on OTHER cards, e.g. "QR Code from This Link" on Link cards or
+    /// "React with a GIF…" on every card. Called for every registered definition after <paramref name="element"/>
+    /// contributed its own actions, so an element adds such actions from its own file. Default: none.
+    /// App services come from <c>context.Board.AppServices</c>.
+    /// </summary>
+    public virtual void ContributeActionsTo(CanvasItemViewModel element, ActionList actions, ElementActionContext context)
+    {
+    }
 
     public override string ToString() => $"{Type} ({DisplayName})";
 }

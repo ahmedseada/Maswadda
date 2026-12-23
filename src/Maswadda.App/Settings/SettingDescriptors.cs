@@ -15,7 +15,8 @@ public enum SettingCategory
     Shortcuts = 6,
     LogsAbout = 7,
     Performance = 8,
-    Diagnostics = 9
+    Diagnostics = 9,
+    Integrations = 10
 }
 
 /// <summary>Title, one-line description and icon of a settings category.</summary>
