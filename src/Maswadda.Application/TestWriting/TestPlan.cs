@@ -215,6 +215,20 @@ public static partial class TestPlanBuilder
         }
 
         string file = cases.FirstOrDefault()?.FilePath ?? framework.SuggestFilePath(string.IsNullOrWhiteSpace(subject) ? "Task" : subject);
+
+        // A model may call a checkable criterion "not testable"; only criteria that need a person's judgement stay so.
+        var criteria = plan.Criteria.ToList();
+        for (int i = 0; i < criteria.Count; i++)
+        {
+            TestPlanCriterion criterion = criteria[i];
+            if (!criterion.IsTestable && NotTestableReason(criterion.Text) is null)
+            {
+                criteria[i] = criterion with { IsTestable = true, NotTestableReason = null };
+                notes.Add($"The model marked {criterion.Label} not testable ({criterion.NotTestableReason}), but it can be checked by a test, so one was added. Remove it in the plan text if you agree with the model.");
+            }
+        }
+
+        plan = plan with { Criteria = criteria };
         foreach (TestPlanCriterion criterion in plan.Criteria.Where(c => c.IsTestable))
         {
             if (!cases.Any(c => c.Criteria.Contains(criterion.Number)))

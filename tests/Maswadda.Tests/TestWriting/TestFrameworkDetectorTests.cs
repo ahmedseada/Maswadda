@@ -306,6 +306,22 @@ public sealed class TestPlanTests
     }
 
     [Fact]
+    public void Complete_KeepsCheckableCriteriaTestable_WhenAModelSaysOtherwise()
+    {
+        TestPlan fromModel = TestPlanText.Parse(
+            "C1: Divide(1, 0) throws DivideByZeroException\n  ! not testable: the criteria do not say how\nC2: The invoice screen looks good\n  ! not testable: visual\n",
+            ["Divide(1, 0) throws DivideByZeroException", "The invoice screen looks good"]);
+        var notes = new List<string>();
+
+        TestPlan plan = TestPlanBuilder.Complete(fromModel, Framework, new TestPathPolicy(Framework), "Calculator", notes);
+
+        Assert.True(plan.Criteria[0].IsTestable);
+        Assert.Single(plan.CasesFor(1));
+        Assert.False(plan.Criteria[1].IsTestable);                       // needs a person's judgement: stays
+        Assert.Contains(notes, n => n.StartsWith("The model marked C1 not testable", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Complete_RefusesProductPaths_AndCoversForgottenCriteria()
     {
         TestPlan fromModel = TestPlanText.Parse("C1: a\n  - A_Works @ src/Calc/Calculator.cs\nC2: b\n  - B_Works @ tests/Calc.Tests/CalcTests.cs\n", ["a", "b"]);

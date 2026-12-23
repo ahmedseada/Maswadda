@@ -79,7 +79,7 @@
                 <!-- Iterate on request (run steps only) -->
                 <WrapPanel Margin="0,4,0,0">
                     <Button Content="Fix failing tests" Command="{Binding FixTestsCommand}" Style="{DynamicResource PrimaryButton}"
-                            ToolTip="The model rewrites the failing TEST files only (test bugs and unclear failures; failures that show the code doesn't meet a criterion are kept). You see the diff; nothing runs until you click Run again."/>
+                            ToolTip="The model rewrites the failing TEST files only. Enabled when a failure looks like a test bug or is unclear; failures that show the code doesn't meet a criterion are findings and are kept (use Redo… with an instruction to change such a test anyway). You see the diff; nothing runs until you click Run again."/>
                     <Button Content="Run again" Command="{Binding RunAgainCommand}" Style="{DynamicResource ActionButton}"
                             ToolTip="Approves the proposed fix (if any) and runs the tests again in the sandbox."/>
                     <Button Content="Discard fix" Command="{Binding DiscardFixCommand}" Style="{DynamicResource ActionButton}"
