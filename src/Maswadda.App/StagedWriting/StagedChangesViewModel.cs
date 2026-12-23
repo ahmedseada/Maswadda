@@ -12,8 +12,10 @@ using Maswadda.Application.Workspaces;
 namespace Maswadda.App.StagedWriting;
 
 /// <summary>Services the staged-changes window uses (one bundle so the view model stays testable).</summary>
+/// <param name="Executor">Any staged executor: agent P's code writer, agent Q's test writer.</param>
+/// <param name="PanelFactory">Adds the executor's own section to the window (e.g. the test writer's plan editor and verdict).</param>
 public sealed record StagedWriterServices(
-    StagedWriterExecutor Executor,
+    IStagedCodeTaskExecutor Executor,
     ICodeCheckModelPort? Model,
     ClaudeCodeReviewLauncher Launcher,
     TerminalSessionService Terminals,
@@ -21,7 +23,38 @@ public sealed record StagedWriterServices(
     INotificationCenter Notifications,
     IClipboardPort Clipboard,
     IShellLauncherPort Shell,
-    IStagedWriterBoardBridge Board);
+    IStagedWriterBoardBridge Board,
+    IStagedExecutorPanelFactory? PanelFactory = null);
+
+/// <summary>An executor's own section in the staged-changes window (its view model; the view is a DataTemplate for its type).</summary>
+public interface IStagedExecutorPanel : System.ComponentModel.INotifyPropertyChanged
+{
+    /// <summary>One line under the window title, replacing the code writer's.</summary>
+    string Intro { get; }
+
+    /// <summary>The tiers to offer (best first, default first); null for the window's Tiny/Standard choice.</summary>
+    IReadOnlyList<TierChoice>? TierOptions { get; }
+
+    /// <summary>The readiness text for a tier (VRAM/RAM, placement, quality note); null for the model's status line.</summary>
+    string? DescribeReadiness(AiModelTier tier, AiModelReadiness? readiness);
+
+    /// <summary>Called on the UI thread after every session change (and when a new session starts).</summary>
+    void OnExecutionChanged(CodeTaskExecutionSession? session);
+
+    /// <summary>Title prefix of the record card, e.g. "Tests" (null: "Staged change").</summary>
+    string? RecordTitlePrefix => null;
+
+    /// <summary>Markdown appended to the record card (e.g. the test verdict and iteration log); null for none.</summary>
+    string? RecordAppendix => null;
+}
+
+/// <summary>Creates an executor's panel for a window; registered per executor id.</summary>
+public interface IStagedExecutorPanelFactory
+{
+    string ExecutorId { get; }
+
+    IStagedExecutorPanel Create(StagedChangesViewModel host);
+}
 
 /// <summary>A model tier choice with its hardware note (agent J's tiers).</summary>
 public sealed record TierChoice(AiModelTier Tier, string Label, string Tooltip)
@@ -93,12 +126,15 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
             ? app.Dispatcher.InvokeAsync(work).Task.Unwrap()
             : work());
 
-        TierOptions =
+        Panel = services.PanelFactory is { } panelFactory && string.Equals(panelFactory.ExecutorId, services.Executor.Id, StringComparison.OrdinalIgnoreCase)
+            ? panelFactory.Create(this)
+            : null;
+        TierOptions = Panel?.TierOptions ??
         [
             new TierChoice(AiModelTier.Tiny, "Tiny (default)", "About 1B parameters or less: runs on any CPU (about 2–3 GB of free RAM). Drafts small edits; Claude Code's review matters most here."),
             new TierChoice(AiModelTier.Standard, "Standard (opt-in)", "About 1.5B–4B parameters: better plans and code; needs about 6–12 GB of free RAM or a GPU.")
         ];
-        _selectedTier = TierOptions[0];
+        _selectedTier = TierOptions.FirstOrDefault(t => t.Tier == services.Executor.DefaultTier) ?? TierOptions[0];
 
         ProposePlanCommand = Track(new AsyncRelayCommand(ProposePlanAsync, () => !IsBusy && CanStartPlanning, ReportError));
         RevisePlanCommand = Track(new AsyncRelayCommand(RevisePlanAsync, () => !IsBusy && State == CodeTaskSessionState.AwaitingPlanApproval, ReportError));
@@ -129,6 +165,18 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
     }
 
     // ------------------------------------------------------------------ bindable state
+
+    /// <summary>The executor's own section (null for the code writer).</summary>
+    public IStagedExecutorPanel? Panel { get; }
+
+    /// <summary>The executor this window drives.</summary>
+    public string ExecutorId => _services.Executor.Id;
+
+    /// <summary>Window and header title, e.g. "Write code for this task" or "Write &amp; run tests for this task".</summary>
+    public string WindowTitle => _services.Executor.DisplayName.TrimEnd('…', '.', ' ');
+
+    public string WindowIntro => Panel?.Intro
+        ?? "Plan → approve → one step at a time in an isolated staging copy (approve, redo or skip each) → Claude Code reviews it in a terminal tab → build and test → Apply writes only what you approved.";
 
     public ObservableCollection<FolderChoice> FolderChoices { get; } = [];
 
@@ -432,7 +480,8 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
         _findings = request.Findings;
         Goal = request.Packet.Goal;
         CriteriaText = string.Join(Environment.NewLine, request.Packet.AcceptanceCriteria);
-        SelectedTier = TierOptions.FirstOrDefault(t => t.Tier == request.Tier) ?? TierOptions[0];
+        AiModelTier tier = request.Tier ?? _services.Executor.DefaultTier;
+        SelectedTier = TierOptions.FirstOrDefault(t => t.Tier == tier) ?? TierOptions[0];
         string? target = request.Packet.TargetRepoFolder ?? request.Packet.LinkedFolders.FirstOrDefault() ?? FolderChoices.FirstOrDefault()?.Path;
         TargetFolder = target ?? string.Empty;
         SelectedFolderChoice = FolderChoices.FirstOrDefault(f => string.Equals(f.Path, target, StringComparison.OrdinalIgnoreCase));
@@ -475,9 +524,32 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
         return p;
     }
 
-    private void RefreshReadiness() =>
-        ReadinessText = _services.Model?.CheckReadiness(SelectedTier.Tier, CodeModelPurpose.WriteCode).StatusLine
+    private void RefreshReadiness()
+    {
+        AiModelReadiness? readiness = _services.Model?.CheckReadiness(SelectedTier.Tier, CodeModelPurpose.WriteCode);
+        ReadinessText = Panel?.DescribeReadiness(SelectedTier.Tier, readiness)
+            ?? readiness?.StatusLine
             ?? "No local AI is set up: plan from the task's files and let Claude Code write the change in the review step.";
+    }
+
+    /// <summary>Runs a panel action on the session (e.g. the test writer's "Fix failing tests"), reporting errors like the window's own commands.</summary>
+    public async Task RunPanelActionAsync(Func<CodeTaskExecutionSession, Task> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        if (_execution is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await action(_execution);
+        }
+        catch (Exception ex)
+        {
+            ReportError(ex);
+        }
+    }
 
     private void TogglePreview()
     {
@@ -503,6 +575,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
         RecordSaved = false;
         ApplySummary = string.Empty;
         OnExecutionChanged(_execution);
+        Panel?.OnExecutionChanged(_execution);
         await _execution.PlanAsync();
     }
 
@@ -654,6 +727,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
         OnPropertyChanged(nameof(CanEditTask));
         OnPropertyChanged(nameof(StagingSummary));
         RefreshCommands();
+        Panel?.OnExecutionChanged(s);
     }
 
     private void Detach(CodeTaskExecutionSession session)
@@ -889,7 +963,12 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
             ? $"Applied {outcomes.Count(o => o.Applied)} file(s)"
             : $"Not applied ({StateLabel})";
         string markdown = staging.BuildRecordMarkdown(_lastDiffs, outcomes, summary);
-        string title = "Staged change: " + (string.IsNullOrWhiteSpace(Goal) ? "code task" : Goal.Trim().Split('\n')[0]);
+        if (Panel?.RecordAppendix is { Length: > 0 } appendix)
+        {
+            markdown = markdown.TrimEnd() + "\n\n" + appendix.Replace("\r\n", "\n", StringComparison.Ordinal).Trim() + "\n";
+        }
+
+        string title = (Panel?.RecordTitlePrefix ?? "Staged change") + ": " + (string.IsNullOrWhiteSpace(Goal) ? "code task" : Goal.Trim().Split('\n')[0]);
         RecordSaved = await _services.Board.AddRecordCardAsync(title, markdown);
         StatusMessage = RecordSaved ? "Record card added to the pad." : "Open a pad to save the record card.";
         RefreshCommands();

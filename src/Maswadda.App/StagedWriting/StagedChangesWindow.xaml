@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:Maswadda.App.Controls"
         xmlns:sw="clr-namespace:Maswadda.App.StagedWriting"
-        Title="Write code for this task (staged)"
+        Title="{Binding WindowTitle}"
         Width="1320" Height="880" MinWidth="980" MinHeight="600"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource WindowBackgroundBrush}"
@@ -13,6 +13,11 @@
         UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Display">
     <Window.Resources>
+        <ResourceDictionary>
+        <ResourceDictionary.MergedDictionaries>
+            <!-- Executor panels (agent Q's test writer): DataTemplates keyed by the panel view model's type -->
+            <ResourceDictionary Source="/Maswadda.App;component/TestWriting/TestWriterPanel.xaml"/>
+        </ResourceDictionary.MergedDictionaries>
         <Style x:Key="StepTitle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -57,6 +62,7 @@
             <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Courier New"/>
             <Setter Property="FontSize" Value="12"/>
         </Style>
+        </ResourceDictionary>
     </Window.Resources>
 
     <Grid>
@@ -73,10 +79,9 @@
                     <Border DockPanel.Dock="Right" Background="{DynamicResource AccentSoftBrush}" CornerRadius="10" Padding="10,3" VerticalAlignment="Center">
                         <TextBlock Text="{Binding StateLabel}" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold"/>
                     </Border>
-                    <TextBlock Text="Write code for this task" FontSize="16" FontWeight="SemiBold"/>
+                    <TextBlock Text="{Binding WindowTitle}" FontSize="16" FontWeight="SemiBold"/>
                 </DockPanel>
-                <TextBlock Text="Plan → approve → one step at a time in an isolated staging copy (approve, redo or skip each) → Claude Code reviews it in a terminal tab → build and test → Apply writes only what you approved."
-                           Style="{StaticResource Note}"/>
+                <TextBlock Text="{Binding WindowIntro}" Style="{StaticResource Note}"/>
                 <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource AccentBrush}"/>
             </StackPanel>
         </Border>
@@ -165,6 +170,9 @@
                             <TextBlock Text="{Binding PlanRisks}" Style="{StaticResource WarningNote}"/>
                         </StackPanel>
                     </Border>
+
+                    <!-- The executor's own section (e.g. the test writer's plan editor, runs and verdict) -->
+                    <ContentControl Content="{Binding Panel}" Focusable="False"/>
 
                     <!-- 3 Steps -->
                     <Border Style="{StaticResource StepCard}">

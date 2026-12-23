@@ -40,6 +40,9 @@ public sealed partial class StagedWritingSession
     /// <summary>The task (agent J's packet).</summary>
     public CodeTaskPacket Packet { get; set; } = new();
 
+    /// <summary>Label of the staging copy's branch and workspace purpose, e.g. "staged" or "tests".</summary>
+    public string StagingLabel { get; init; } = "staged";
+
     /// <summary>The Checker's findings for the task, when it ran (added to the review bundle as hints).</summary>
     public CheckerResult? Findings { get; set; }
 
@@ -85,10 +88,10 @@ public sealed partial class StagedWritingSession
         string slug = Slug(Packet.Goal.Split('\n')[0]);
         var options = new IsolatedWorkspaceOptions
         {
-            BranchName = CommandAllowlist.WorkspaceBranchPrefix + "staged-" + Guid.NewGuid().ToString("N")[..8] + (slug.Length > 0 ? "-" + slug : string.Empty),
+            BranchName = CommandAllowlist.WorkspaceBranchPrefix + StagingLabel + "-" + Guid.NewGuid().ToString("N")[..8] + (slug.Length > 0 ? "-" + slug : string.Empty),
             DeleteBranchOnDispose = true,
             IncludeUncommittedChanges = true,
-            Purpose = "staged-writer"
+            Purpose = StagingLabel == "staged" ? "staged-writer" : StagingLabel
         };
         IIsolatedWorkspace workspace = await _workspaces.CreateFromFolderAsync(folder, options, progress, ct).ConfigureAwait(false);
         Workspace = workspace;
@@ -321,6 +324,27 @@ public sealed partial class StagedWritingSession
         entry.Message = $"Written by {reply.Value.ModelName}.";
         WrittenWith = reply.Value.ModelName;
         return AiResult<string>.Ok(code);
+    }
+
+    /// <summary>
+    /// Writes text an executor generated itself (e.g. the test writer's tests) into the staging copy, keeping the
+    /// file's line-break style and BOM, and marks the file written by <paramref name="writtenWith"/>.
+    /// </summary>
+    public Task WriteGeneratedAsync(string relativePath, string content, string writtenWith, CancellationToken ct = default) =>
+        Locked(() => WriteGeneratedCoreAsync(relativePath, content, writtenWith, ct), ct);
+
+    private async Task WriteGeneratedCoreAsync(string relativePath, string content, string writtenWith, CancellationToken ct)
+    {
+        IIsolatedWorkspace workspace = RequireWorkspace();
+        StagedFileEntry entry = FindOrAdd(relativePath);
+        string fullPath = ResolveInside(workspace.RootPath, entry.RelativePath);
+        await Baseline.KeepAsync(entry.RelativePath, ct).ConfigureAwait(false);
+        byte[]? existing = await FileBytes.ReadOrNullAsync(fullPath, ct).ConfigureAwait(false)
+            ?? (await Baseline.ReadAsync(entry.RelativePath, null, ct).ConfigureAwait(false)).Bytes;
+        await WriteStagedTextAsync(workspace, entry.RelativePath, content, existing, ct).ConfigureAwait(false);
+        entry.Status = StagedFileStatus.Written;
+        entry.Message = $"Written by {writtenWith}.";
+        WrittenWith = writtenWith;
     }
 
     public void Approve(string relativePath)
