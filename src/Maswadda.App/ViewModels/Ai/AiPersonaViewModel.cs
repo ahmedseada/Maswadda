@@ -54,9 +54,6 @@ public sealed record AiPersonaLanguageOption(AiPersonaLanguage Value, string Lab
     public override string ToString() => Label;
 }
 
-// WAVE2-MERGE: agent B2 owns the labelled "Pad ▾" menu of the second toolbar. Add an "AI persona…" item there bound to
-// OpenEditorCommand (tooltip: ChipToolTip) and remove the temporary persona chip from MainWindow.xaml's toolbar.
-
 /// <summary>
 /// The per-pad AI persona (L3.26): the toolbar chip that shows the active persona, and the self-contained editor
 /// panel to choose a built-in preset, write a custom one, and apply it to the open pad.

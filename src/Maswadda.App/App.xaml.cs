@@ -4,8 +4,12 @@ using Maswadda.Ai.Idrak;
 using Maswadda.App.Conversion;
 using Maswadda.App.Elements;
 using Maswadda.App.CanvasIntelligence;
+using Maswadda.App.Mcp;
 using Maswadda.App.Services;
+using Maswadda.App.Services.Voice;
 using Maswadda.App.Terminal;
+using Maswadda.App.Voice;
+using Maswadda.App.Validation;
 using Maswadda.App.ViewModels;
 using Maswadda.App.ViewModels.Ai;
 using Maswadda.Application.Ai.Commands;
@@ -26,6 +30,9 @@ namespace Maswadda.App;
 public partial class App : System.Windows.Application
 {
     private ServiceProvider? _serviceProvider;
+
+    /// <summary>The app's services, for self-contained controls that bring their own view model (e.g. the AI models panel).</summary>
+    internal static IServiceProvider? Services { get; private set; }
     private ILogger<App>? _logger;
     private INotificationCenter? _notifications;
 
@@ -44,6 +51,7 @@ public partial class App : System.Windows.Application
             var services = new ServiceCollection();
             ConfigureServices(services);
             _serviceProvider = services.BuildServiceProvider();
+            Services = _serviceProvider;
 
             _logger = _serviceProvider.GetService<ILogger<App>>();
             _notifications = _serviceProvider.GetService<INotificationCenter>();
@@ -84,17 +92,17 @@ public partial class App : System.Windows.Application
 
     /// <summary>
     /// Resolves the AI diagnostics services (they start the AI runtime) off the UI thread once the board is shown, then
-    /// hands them to the Settings page (eco mode is applied, model checks and AI Doctor become available).
+    /// hands them to the Settings page (eco mode is applied and the AI Doctor becomes available). Installed models and their
+    /// fit are listed by the AI models panel (AiModelsSetupControl) in Settings › AI &amp; Models.
     /// </summary>
     private async Task AttachAiDiagnosticsAsync(IServiceProvider services, SettingsViewModel settings)
     {
         try
         {
-            (IEcoModePort? eco, IModelFitAdvisorPort? fit, IAiDoctorPort? doctor) = await Task.Run(() => (
+            (IEcoModePort? eco, IAiDoctorPort? doctor) = await Task.Run(() => (
                 services.GetService<IEcoModePort>(),
-                services.GetService<IModelFitAdvisorPort>(),
                 services.GetService<IAiDoctorPort>()));
-            await Dispatcher.InvokeAsync(() => settings.AttachAiDiagnostics(eco, fit, doctor));
+            await Dispatcher.InvokeAsync(() => settings.AttachAiDiagnostics(eco, doctor));
         }
         catch (Exception ex)
         {
@@ -168,11 +176,15 @@ public partial class App : System.Windows.Application
     {
         services.AddMaswaddaInfrastructure(MaswaddaStorageOptions.Default);
         services.AddMaswaddaIdrakAi();
+        services.AddMaswaddaMcpApp();
 
         services.AddSingleton<IClipboardPort, WpfClipboardPort>();
         services.AddSingleton<IUiDeliveryBus, DispatcherUiDeliveryBus>();
         services.AddMaswaddaTerminal();
         services.AddMaswaddaCanvasIntelligence();
+        services.AddMaswaddaVoiceUi();
+        services.AddMaswaddaVoiceExperiences();
+        services.AddMaswaddaValidation();
 
         services.AddSingleton<NotificationCenterViewModel>();
         services.AddSingleton<INotificationCenter>(sp => sp.GetRequiredService<NotificationCenterViewModel>());
@@ -183,6 +195,9 @@ public partial class App : System.Windows.Application
         services.AddSingleton<OperationsProgressViewModel>();
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<AiWorkbenchViewModel>();
+        services.AddSingleton<AiModelsSetupViewModel>();
+        // Stored-card plain text from the element cores (hybrid search index, model arena); Secret gives nothing.
+        services.AddSingleton<Maswadda.Application.Elements.ICardPlainTextPort>(_ => new ElementPlainTextPort(ElementRegistry.Default));
         services.AddSingleton<QuickPreviewViewModel>();
         services.AddSingleton<BoardViewModel>();
         services.AddSingleton<TaskCountService>(); // the ONE task count (pill, dashboard, pad badges)

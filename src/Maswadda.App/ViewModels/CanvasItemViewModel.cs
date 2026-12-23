@@ -1009,7 +1009,13 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
         ArgumentNullException.ThrowIfNull(context);
         var list = new ActionList();
         ContributeActions(list, context);
-        return CardActionLayout.Arrange(list.Build(), GetPrimaryAction(context)?.Id, context.IsAiEnabled);
+        foreach (ICardActionProvider provider in context.Board.CardActionProviders)
+        {
+            provider.ContributeCardActions(this, list, context);
+        }
+
+        // AI actions that cannot run here are disabled with the reason (E1), then the popover / menu split is applied.
+        return CardActionLayout.Arrange(context.Board.AiActions.Apply(list.Build(), ItemType), GetPrimaryAction(context)?.Id, context.IsAiEnabled);
     }
 
     /// <summary>The actions for one placement.</summary>

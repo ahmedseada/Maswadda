@@ -20,9 +20,8 @@ public enum AiPromptKind
 /// <summary>The final prompt an adapter sends to the model.</summary>
 public sealed record AiComposedPrompt(string SystemPrompt, string UserPrompt, string? ExpectedScript, AiPersona? AppliedPersona);
 
-// WAVE2-MERGE: E1's shared Idrak adapter base should own prompt assembly. If it adds its own composer, keep this
-// interface as the single entry point (or replace the implementation behind it) so persona + task + context are
-// composed the same way by every L1/L2/L3 service.
+// E1's shared Idrak adapter base calls this composer in its single generation path (IdrakAiContext.Prompts), so persona +
+// task + context are composed the same way by every L1/L2/L3 service.
 
 /// <summary>
 /// The ONE place prompts are assembled: pad persona + task system prompt + context. Every AI adapter calls it so all

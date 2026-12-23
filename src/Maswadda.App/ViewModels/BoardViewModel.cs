@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
+using Maswadda.App.Actions;
 using Maswadda.App.Elements;
 using Maswadda.Application.CardGraph;
 using Maswadda.Application.Models;
@@ -105,8 +106,10 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         ICanvasChangeHistory? history = null,
         IClipboardPort? clipboard = null,
         IBidiTextPort? bidi = null,
-        ITextCleanerPort? cleaner = null)
+        ITextCleanerPort? cleaner = null,
+        IAiFeatureReadinessPort? aiReadiness = null)
     {
+        AiActions = new AiActionReadiness(aiReadiness);
         _workspace = workspace;
         _capture = capture;
         _selectionService = selectionService;
@@ -1758,11 +1761,34 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         }
 
         _notifications.Publish(
-            "Idrak AI Disabled",
-            "Enable 'AI Features (Idrak)' in Settings to run transcription, OCR, or generation.",
+            "AI is off",
+            Maswadda.Application.Ai.AiGuidance.AiOff("This AI action"),
             ToastSeverity.Info,
             NotificationCategory.Feature);
         return false;
+    }
+
+    // Rule 8: no AI result reaches a card unseen. The user reviews it, then Apply or Discard.
+    private async Task<bool> ReviewAiResultAsync(string feature, string cardTitle, string proposed)
+    {
+        if (_dialogService is null)
+        {
+            return true;
+        }
+
+        string shown = proposed.Length > 1500 ? proposed[..1500] + "…" : proposed;
+        bool apply = await _dialogService.ConfirmAsync(
+            $"{feature}: review the result",
+            $"For \"{cardTitle}\":\n\n{shown}",
+            "Apply",
+            "Discard",
+            DialogTone.Info);
+        if (!apply)
+        {
+            _notifications.Publish(feature, "Discarded: the card was not changed.", ToastSeverity.Info, NotificationCategory.Feature);
+        }
+
+        return apply;
     }
 
     private void ReportAiFailure<T>(string feature, AiResult<T> result)
@@ -1772,7 +1798,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             : ToastSeverity.Warning;
         _notifications.Publish(
             feature,
-            result.Message ?? "Idrak AI model is not available yet. Fetch a model in the Idrak AI Workbench.",
+            result.Message ?? Maswadda.Application.Ai.AiGuidance.Unavailable,
             severity,
             NotificationCategory.Feature);
     }
@@ -1804,6 +1830,12 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         {
             if (result.IsSuccess)
             {
+                if (!await ReviewAiResultAsync("Transcription", item.Title, result.Value!.Trim()))
+                {
+                    op.Complete("Discarded");
+                    return;
+                }
+
                 item.TextContent = result.Value!.Trim();
                 await SaveItemTextAsync(item);
                 op.Complete("Transcript saved");
@@ -1844,6 +1876,12 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         {
             if (result.IsSuccess)
             {
+                if (!await ReviewAiResultAsync("OCR", item.Title, result.Value!.Trim()))
+                {
+                    op.Complete("Discarded");
+                    return;
+                }
+
                 item.TextContent = result.Value!.Trim();
                 await SaveItemTextAsync(item);
                 op.Complete("OCR caption saved");
@@ -1879,6 +1917,12 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         {
             if (result.IsSuccess)
             {
+                if (!await ReviewAiResultAsync("Summarize", source.Title, result.Value!.Trim()))
+                {
+                    op.Complete("Discarded");
+                    return;
+                }
+
                 CanvasItemViewModel? summaryCard = await CreateTextNoteWithContentAsync(
                     source.X + source.Width + 40,
                     source.Y,
@@ -1924,6 +1968,12 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             if (result.IsSuccess && result.Value!.Count > 0)
             {
                 string bullets = string.Join(Environment.NewLine, result.Value.Select(b => b.StartsWith('•') || b.StartsWith('-') ? b : $"• {b}"));
+                if (!await ReviewAiResultAsync("Suggest bullets", item.Title, bullets))
+                {
+                    op.Complete("Discarded");
+                    return;
+                }
+
                 item.TextContent = string.IsNullOrWhiteSpace(item.TextContent)
                     ? bullets
                     : $"{item.TextContent.TrimEnd()}{Environment.NewLine}{Environment.NewLine}{bullets}";
@@ -1979,6 +2029,12 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         {
             if (result.IsSuccess)
             {
+                if (!await ReviewAiResultAsync("Code completion", item.Title, result.Value!))
+                {
+                    op.Complete("Discarded");
+                    return;
+                }
+
                 item.TextContent = $"{prefix}{result.Value}{suffix}";
                 await SaveItemTextAsync(item);
                 op.Complete("FIM completion inserted");
@@ -2045,6 +2101,12 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             if (result.IsSuccess)
             {
                 string translated = result.Value!.Trim();
+                if (!await ReviewAiResultAsync("Translate", item.Title, translated))
+                {
+                    op.Complete("Discarded");
+                    return;
+                }
+
                 bool isArabic = ScriptDriftGuard.IsPrimarilyArabic(translated);
                 item.Model.UpdateText(translated, _clock.UtcNow);
                 item.Model.SetTextAlignment(
@@ -2087,6 +2149,12 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         {
             if (result.IsSuccess)
             {
+                if (!await ReviewAiResultAsync("Auto-title", item.Title, result.Value!.Trim()))
+                {
+                    op.Complete("Discarded");
+                    return;
+                }
+
                 item.Title = result.Value!.Trim();
                 await SaveItemTitleAsync(item);
                 op.Complete("Title updated");
@@ -2128,6 +2196,12 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             if (result.IsSuccess)
             {
                 string rewritten = result.Value!.Trim();
+                if (!await ReviewAiResultAsync("Rewrite", item.Title, rewritten))
+                {
+                    op.Complete("Discarded");
+                    return;
+                }
+
                 bool forceArabic = preset == CardRewritePreset.FormalArabic || ScriptDriftGuard.IsPrimarilyArabic(rewritten);
                 item.Model.UpdateText(rewritten, _clock.UtcNow);
                 if (preset == CardRewritePreset.FormalArabic)
@@ -2173,6 +2247,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         int classified = 0;
         AiResult<CardClassificationResult>? lastFailure = null;
         var modified = new List<CanvasItem>();
+        var proposals = new List<(CanvasItemViewModel Card, CardClassificationResult Tag)>();
 
         foreach (CanvasItemViewModel vm in selected)
         {
@@ -2185,22 +2260,33 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
                 break;
             }
 
-            CardClassificationResult tag = res.Value!;
-            DateTimeOffset now = _clock.UtcNow;
-            vm.Model.SetTask(tag.IsTask, now);
-            vm.Model.SetAccentColor(tag.AccentColorHex, now);
-            vm.Model.SetBorderColor(tag.BorderColorHex, now);
-            if (!string.IsNullOrWhiteSpace(tag.BackgroundColorHex))
-            {
-                vm.Model.SetBackgroundColor(tag.BackgroundColorHex, now);
-            }
-
-            modified.Add(vm.Model);
-            classified++;
+            proposals.Add((vm, res.Value!));
         }
 
         await _deliveryBus.RunOnUiAsync(async () =>
         {
+            if (proposals.Count > 0
+                && await ReviewAiResultAsync(
+                    "Auto-tag",
+                    $"{proposals.Count} card(s)",
+                    string.Join("\n", proposals.Select(p => $"{p.Card.Title}: {p.Tag.Category}{(p.Tag.IsTask ? " (task)" : string.Empty)} — {p.Tag.Reason}"))))
+            {
+                foreach ((CanvasItemViewModel vm, CardClassificationResult tag) in proposals)
+                {
+                    DateTimeOffset now = _clock.UtcNow;
+                    vm.Model.SetTask(tag.IsTask, now);
+                    vm.Model.SetAccentColor(tag.AccentColorHex, now);
+                    vm.Model.SetBorderColor(tag.BorderColorHex, now);
+                    if (!string.IsNullOrWhiteSpace(tag.BackgroundColorHex))
+                    {
+                        vm.Model.SetBackgroundColor(tag.BackgroundColorHex, now);
+                    }
+
+                    modified.Add(vm.Model);
+                    classified++;
+                }
+            }
+
             if (modified.Count > 0)
             {
                 foreach (CanvasItemViewModel vm in selected.Where(s => modified.Contains(s.Model)))
@@ -2595,6 +2681,12 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     // =========================================================================
 
     /// <summary>The action context elements build their actions with (board commands + current preferences).</summary>
+    /// <summary>"Can this AI action run here?": disables AI actions that cannot run, with the reason and fix (rule 5).</summary>
+    public AiActionReadiness AiActions { get; }
+
+    /// <summary>App features that add actions to every card (see <see cref="ICardActionProvider"/>).</summary>
+    public IList<ICardActionProvider> CardActionProviders { get; } = new List<ICardActionProvider>();
+
     public ElementActionContext CreateActionContext() =>
         new(this, _settings.Current.EnableAiFeatures, OpenPreviewOnDoubleClick);
 
@@ -2649,6 +2741,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             _batchEnrichment.ItemEnriched -= OnBatchItemEnriched;
         }
 
+        AiActions.Dispose();
         _settings.SettingsChanged -= OnSettingsChanged;
         CancelPendingViewportSave();
         ClearItemsAndConnections();
@@ -3259,7 +3352,8 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             try
             {
                 CanvasItemViewModel? vm = Items.FirstOrDefault(i => i.Id == evt.ItemId);
-                if (vm is null || !string.IsNullOrWhiteSpace(vm.TextContent))
+                if (vm is null || !string.IsNullOrWhiteSpace(vm.TextContent)
+                    || !await ReviewAiResultAsync("Background text extraction", vm.Title, evt.ExtractedText))
                 {
                     return;
                 }
@@ -3288,6 +3382,13 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             {
                 op.Fail(result.Message ?? $"{actionLabel} failed");
                 ReportAiFailure(featureName, result);
+                return;
+            }
+
+            // Rule 8: the transformed picture replaces the card's image only after the user applies it.
+            if (!await ReviewAiResultAsync(featureName, item.Title, $"{actionLabel} image ready ({result.Value!.LongLength / 1024.0:0} KB). Apply replaces this card's image; the original file is kept."))
+            {
+                op.Complete("Discarded");
                 return;
             }
 

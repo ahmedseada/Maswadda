@@ -179,10 +179,10 @@ public interface IBoardRasterExportPort
         CancellationToken ct = default);
 }
 
-/// <summary>Chunk of mono or multi-channel PCM audio passed into live streaming dictation (L2.14).</summary>
-public sealed record LiveAudioChunk(float[] Samples, int SampleRate, int Channels = 1);
-
-/// <summary>Live streaming dictation update emitted while speaking (L2.14).</summary>
+/// <summary>
+/// Live dictation update while speaking (L2.14): tentative text for the phrase being spoken, then the ended segment.
+/// Produced from the shared voice input pipeline by VoiceSessionStreams.ToLiveDictationUpdates.
+/// </summary>
 public sealed record LiveDictationUpdate(
     string CommittedText,
     string TentativeText,
@@ -227,16 +227,12 @@ public sealed record AlignedScriptWord(
     double EndSeconds,
     double Confidence);
 
-/// <summary>Port for live streaming dictation, silence audio splitting, timestamped scrubbing, subtitles, VITS TTS, and forced word alignment (L2.14–L2.19).</summary>
+/// <summary>
+/// Port for silence audio splitting, timestamped scrubbing, subtitles, VITS TTS, and forced word alignment (L2.15–L2.19).
+/// L2.14 live dictation runs on the shared voice input pipeline (IVoiceInputService), not here.
+/// </summary>
 public interface ISpatialAudioWorkflowPort
 {
-    IAsyncEnumerable<LiveDictationUpdate> StreamLiveDictationAsync(
-        IAsyncEnumerable<LiveAudioChunk> audioChunks,
-        CancellationToken ct = default);
-
-    IAsyncEnumerable<LiveDictationUpdate> StreamMicrophoneDictationAsync(
-        CancellationToken ct = default);
-
     Task<AiResult<IReadOnlyList<SplitAudioSegmentResult>>> SplitAudioBySilenceAsync(
         Guid boardId,
         string audioFilePath,
@@ -281,7 +277,14 @@ public sealed record BatchEnrichProgressSnapshot(
     int Queued,
     int Completed,
     int Failed,
-    bool IsRunning);
+    bool IsRunning)
+{
+    /// <summary>Whether the user paused the queue (or eco mode is holding it on battery).</summary>
+    public bool IsPaused { get; init; }
+
+    /// <summary>Why it is paused, for the queue's status line; null when running.</summary>
+    public string? PauseReason { get; init; }
+}
 
 /// <summary>Text extracted for a queued card: OCR of an image, a PDF's text layer, or an audio transcript (L2.21).</summary>
 public sealed record BatchItemEnrichedEvent(
@@ -297,4 +300,26 @@ public interface IBatchEnrichmentQueuePort
     event Action<BatchItemEnrichedEvent>? ItemEnriched;
     void EnqueueItems(IEnumerable<BatchEnrichItemRequest> items);
     Task FlushAsync(CancellationToken ct = default);
+
+    /// <summary>The items waiting, in order (for the visible queue).</summary>
+    IReadOnlyList<BatchEnrichItemRequest> PendingItems => [];
+
+    /// <summary>Holds the queue after the current item until <see cref="Resume"/>.</summary>
+    void Pause()
+    {
+    }
+
+    void Resume()
+    {
+    }
+
+    /// <summary>Drops one waiting item.</summary>
+    void Cancel(Guid itemId)
+    {
+    }
+
+    /// <summary>Drops every waiting item.</summary>
+    void CancelAll()
+    {
+    }
 }

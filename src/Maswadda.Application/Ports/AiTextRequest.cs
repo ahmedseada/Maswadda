@@ -3,9 +3,8 @@ using Maswadda.Application.Ai.Prompts;
 
 namespace Maswadda.Application.Ports;
 
-// WAVE2-MERGE: E1 re-implements IAiTextAssistant with model tiers. Keep this request type (or fold its fields into
-// E1's request) with Persona / UsePadPersona / Kind, and route the final system prompt through IAiPromptComposer
-// in the adapter base's single generation path, so the pad persona (L3.26) reaches every AI action.
+// The adapter base's single generation path routes this request through IAiPromptComposer, so the pad persona (L3.26)
+// reaches every AI action.
 
 /// <summary>
 /// A free-form generation request on <see cref="IAiTextAssistant.GenerateAsync"/>. The adapter composes the final

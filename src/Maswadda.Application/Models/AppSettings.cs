@@ -11,7 +11,7 @@ public enum AppTheme
     Dracula = 2
 }
 
-/// <summary>Preferred compute backend for future Phase 2 Idrak AI execution.</summary>
+/// <summary>Legacy compute backend choice; superseded by <see cref="AppSettings.AiDevice"/> and <see cref="AppSettings.AiSlotDevices"/>.</summary>
 public enum IdrakComputeDevice
 {
     Auto = 0,
@@ -19,6 +19,17 @@ public enum IdrakComputeDevice
     Cuda = 2,
     Vulkan = 3,
     Hip = 4
+}
+
+/// <summary>
+/// The model size tier: Tiny is the default and the baseline every feature runs at on any device (about 1.1B parameters
+/// or less, CPU); Standard (about 1.5B-4B) and Large (7B+, GPU recommended) are opt-in.
+/// </summary>
+public enum AiModelTier
+{
+    Tiny = 0,
+    Standard = 1,
+    Large = 2
 }
 
 /// <summary>Skeuomorphic paper background style for board and study sheet exports (L2.13).</summary>
@@ -102,27 +113,65 @@ public sealed record AppSettings
     /// <summary>AI memory cap in eco mode, MB; 0 = automatic (a quarter of RAM, at most 2 GB).</summary>
     public int EcoMaxMemoryMegabytes { get; init; } = 0;
 
+    // Voice input: dictation and voice commands share one microphone → cleanup → pause detection → local Whisper pipeline.
+    // The cleanup stage follows LiveMicCleanup / LiveMicCleanupChain (one switch for voice notes and voice input).
+    public VoiceLanguage VoiceLanguage { get; init; } = VoiceLanguage.Auto;
+    public VoiceActivationMode VoiceActivationMode { get; init; } = VoiceActivationMode.PushToTalk;
+    public string VoiceHotkey { get; init; } = "Ctrl+Shift+Space";
+    public bool EnableVoiceCommands { get; init; } = true;
+    public bool VoiceSpokenConfirmations { get; init; } = true;
+
     // AI & Idrak (Phase 2 & Level 1 Controls)
     public bool EnableAiFeatures { get; init; } = false;
     public bool EnableVoiceTranscription { get; init; } = true;
     public bool EnableImageAndPdfOcr { get; init; } = true;
     public bool EnableSmartSummariesAndRewrite { get; init; } = true;
     public bool EnableLocalRagSearch { get; init; } = true;
-    public bool EnableSpeculativeDecoding { get; init; } = false;
-    public string? SpeculativeDraftModelName { get; init; }
     public bool AutoCompactLargeVaultImages { get; init; } = false;
-    public bool KeepTinyModelsWarm { get; init; } = true;
+    /// <summary>Keep small models loaded between uses (opt-in: off, a model unloads after <see cref="HeavyModelIdleMinutes"/>).</summary>
+    public bool KeepTinyModelsWarm { get; init; } = false;
     public int HeavyModelIdleMinutes { get; init; } = 5;
+    // Legacy per-workload backend choices (read only when AiDevice/AiSlotDevices say nothing).
     public IdrakComputeDevice PreferredIdrakDevice { get; init; } = IdrakComputeDevice.Auto;
     public IdrakComputeDevice TextModelDevice { get; init; } = IdrakComputeDevice.Auto;
     public IdrakComputeDevice VisionModelDevice { get; init; } = IdrakComputeDevice.Auto;
     public IdrakComputeDevice SpeechModelDevice { get; init; } = IdrakComputeDevice.Auto;
     public IdrakComputeDevice EmbeddingModelDevice { get; init; } = IdrakComputeDevice.Auto;
+
+    /// <summary>An optional extra folder to look for models in, besides Idrak's own caches (which are always searched).</summary>
     public string? IdrakModelsDirectory { get; init; }
+
+    /// <summary>
+    /// Model folders or files the user linked in Settings → AI & Models (used in place, never copied or deleted), joined
+    /// with '|' (read and write it with <see cref="Ai.AiSettingLists"/>; a string keeps the record's value equality).
+    /// </summary>
+    public string? LinkedModelFolders { get; init; }
+
+    /// <summary>The model size tier (Tiny by default); larger tiers are opt-in.</summary>
+    public AiModelTier ModelTier { get; init; } = AiModelTier.Tiny;
+
+    /// <summary>
+    /// The device AI models run on: "auto" (tiny models on the CPU, larger ones on the best available GPU that fits, else
+    /// the CPU), "cpu", or a device id from the device list ("cuda:0", "vulkan:1", "hip:0").
+    /// </summary>
+    public string AiDevice { get; init; } = "auto";
+
+    /// <summary>
+    /// Per-model-slot device choices as "Slot=device;Slot=device" (slots: Chat, Coder, Embedding, Speech, LineOcr,
+    /// SpeechSynthesis); a missing slot uses <see cref="AiDevice"/>. Read and write it with <see cref="Ai.AiSettingLists"/>.
+    /// </summary>
+    public string? AiSlotDevices { get; init; }
+
+    /// <summary>CPU threads AI may use: 0 means automatic (all logical cores but one, so the app stays responsive).</summary>
+    public int AiMaxCpuThreads { get; init; }
 
     // AI & Idrak Level 2 Spatial Workflow Controls
     public bool EnableThinkingReasoningCards { get; init; } = true;
-    public bool EnableBatchDropEnrichment { get; init; } = true;
+    /// <summary>Offer background text extraction for dropped media (opt-in; results are reviewed before they reach a card).</summary>
+    public bool EnableBatchDropEnrichment { get; init; } = false;
+
+    /// <summary>Keep the search index in step with card edits (visible and pausable; it never changes content).</summary>
+    public bool EnableSearchIndexUpdates { get; init; } = true;
     public double LiveDictationStepSeconds { get; init; } = 1.0;
     public double LiveDictationSilenceSeconds { get; init; } = 1.2;
     public double SilenceSplitMinSilenceSeconds { get; init; } = 0.6;
@@ -131,6 +180,30 @@ public sealed record AppSettings
     // Canvas intelligence (K1). WAVE2-MERGE: B2 — add a Settings row (AI › Auto-file); the Auto-file panel binds it too.
     /// <summary>Suggest a destination pad when a card lands in a pad named "Inbox" (off by default).</summary>
     public bool AutoFileSuggestOnInboxPaste { get; init; } = false;
+
+    // MCP server (L3.17) and external client hub (L3.18). The server binds to 127.0.0.1 only and always requires the token.
+    // The Settings page shows these under AI & Models > MCP (SettingsCatalog).
+    //   McpServerToken / McpExternalServers / McpWebSearchTool are edited in the AI workbench's MCP panel, not as rows.
+    public bool McpServerStartWithApp { get; init; } = false;
+    public int McpServerPort { get; init; } = 47615;
+    public string? McpServerToken { get; init; }
+    public bool McpServerEnableStdioBridge { get; init; } = true;
+    public bool McpAllowWriteTools { get; init; } = true;
+    public bool McpConfirmWriteTools { get; init; } = true;
+    public string McpRepoCommandPrograms { get; init; } = "dotnet,git";
+    public int McpRepoCommandTimeoutSeconds { get; init; } = 120;
+    public string? McpExternalServersJson { get; init; }
+
+    /// <summary>The external MCP servers (stored as JSON in <see cref="McpExternalServersJson"/> so settings keep value equality).</summary>
+    [JsonIgnore]
+    public IReadOnlyList<McpExternalServerSettings> McpExternalServers
+    {
+        get => McpExternalServerJson.Read(McpExternalServersJson);
+        init => McpExternalServersJson = McpExternalServerJson.Write(value);
+    }
+
+    public string? McpWebSearchTool { get; init; }
+    public int McpResearchMaxSources { get; init; } = 4;
 
     public static AppSettings Default { get; } = new();
 }

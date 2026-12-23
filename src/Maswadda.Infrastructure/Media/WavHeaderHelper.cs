@@ -33,8 +33,13 @@ public static class WavHeaderHelper
     }
 
     /// <summary>Builds a little-endian 44-byte PCM WAV header for the specified payload byte count.</summary>
-    public static byte[] CreateHeader(uint dataBytesWritten)
+    public static byte[] CreateHeader(uint dataBytesWritten) =>
+        CreateHeader(dataBytesWritten, SampleRate, Channels, BitsPerSample);
+
+    /// <summary>Builds a 44-byte PCM WAV header for any rate, channel count and sample size.</summary>
+    public static byte[] CreateHeader(uint dataBytesWritten, int sampleRate, short channels, short bitsPerSample)
     {
+        int blockAlign = channels * (bitsPerSample / 8);
         byte[] buffer = new byte[HeaderSizeBytes];
         using MemoryStream ms = new(buffer, writable: true);
         using BinaryWriter writer = new(ms, Encoding.ASCII, leaveOpen: true);
@@ -45,11 +50,11 @@ public static class WavHeaderHelper
         writer.Write(Encoding.ASCII.GetBytes("fmt "));
         writer.Write(16); // PCM subchunk size
         writer.Write((short)1); // AudioFormat = 1 (PCM)
-        writer.Write(Channels);
-        writer.Write(SampleRate);
-        writer.Write(ByteRate);
-        writer.Write((short)BlockAlign);
-        writer.Write(BitsPerSample);
+        writer.Write(channels);
+        writer.Write(sampleRate);
+        writer.Write(sampleRate * blockAlign);
+        writer.Write((short)blockAlign);
+        writer.Write(bitsPerSample);
         writer.Write(Encoding.ASCII.GetBytes("data"));
         writer.Write(dataBytesWritten);
 

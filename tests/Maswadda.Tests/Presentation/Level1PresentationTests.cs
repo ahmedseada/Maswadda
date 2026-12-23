@@ -180,12 +180,12 @@ public sealed class Level1PresentationTests : IDisposable
         // L1.13 & L1.15: SettingsViewModel
         SettingsViewModel settingsVm = new(settingsService, fakeAi, _shellLauncher, bus, notifications, NullLogger<SettingsViewModel>.Instance, fakeAi, fakeAi);
         Assert.True(await settingsVm.SetValueAsync(nameof(AppSettings.EnableAiFeatures), true));
-        Assert.True(await settingsVm.SetValueAsync(nameof(AppSettings.EnableSpeculativeDecoding), true));
-        Assert.True(await settingsVm.SetValueAsync(nameof(AppSettings.VisionModelDevice), IdrakComputeDevice.Vulkan));
+        Assert.True(await settingsVm.SetValueAsync(nameof(AppSettings.EnableLocalRagSearch), false));
+        Assert.True(await settingsVm.SetValueAsync(nameof(AppSettings.AiMaxCpuThreads), 3));
         Assert.True(await settingsVm.SetValueAsync(nameof(AppSettings.HeavyModelIdleMinutes), 7));
         Assert.Equal(7, settingsService.Current.HeavyModelIdleMinutes);
-        Assert.Equal(IdrakComputeDevice.Vulkan, settingsService.Current.VisionModelDevice);
-        Assert.True(settingsService.Current.EnableSpeculativeDecoding);
+        Assert.Equal(3, settingsService.Current.AiMaxCpuThreads);
+        Assert.False(settingsService.Current.EnableLocalRagSearch);
         await ((AsyncRelayCommand)settingsVm.UnloadIdleModelsCommand).ExecuteAsync(null);
         Assert.Equal(1, fakeAi.UnloadIdleCount);
 

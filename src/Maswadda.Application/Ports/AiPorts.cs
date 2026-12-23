@@ -1,6 +1,8 @@
+using Maswadda.Application.Ai;
+
 namespace Maswadda.Application.Ports;
 
-/// <summary>Availability state for Phase 2 Idrak AI integrations.</summary>
+/// <summary>Availability state of an AI port call.</summary>
 public enum AiCapabilityStatus
 {
     Ready = 0,
@@ -13,8 +15,12 @@ public sealed record AiResult<T>(AiCapabilityStatus Status, T? Value, string? Me
 {
     public bool IsSuccess => Status == AiCapabilityStatus.Ready && Value is not null;
 
-    public static AiResult<T> NotConfigured(string provider = "Idrak") =>
-        new(AiCapabilityStatus.NotConfigured, default, $"{provider} AI integration is planned for Phase 2 and not configured yet.");
+    /// <summary>The recommended model (its key in Settings → AI & Models) whose download fixes a NotConfigured result, or null.</summary>
+    public string? MissingModelKey { get; init; }
+
+    /// <summary>A result that cannot run here; <paramref name="message"/> says why and how to fix it (see <see cref="AiGuidance"/>).</summary>
+    public static AiResult<T> NotConfigured(string? message = null) =>
+        new(AiCapabilityStatus.NotConfigured, default, string.IsNullOrWhiteSpace(message) ? AiGuidance.Unavailable : message);
 
     public static AiResult<T> Ok(T value) => new(AiCapabilityStatus.Ready, value);
     public static AiResult<T> Fail(string message) => new(AiCapabilityStatus.Failed, default, message);

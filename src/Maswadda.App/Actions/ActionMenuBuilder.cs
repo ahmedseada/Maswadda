@@ -54,10 +54,8 @@ public static class ActionMenuBuilder
             Tag = action.Id
         };
 
-        if (!action.IsEnabled && action.ToolTip is not null)
-        {
-            ToolTipService.SetShowOnDisabled(item, true); // a greyed-out entry says why
-        }
+        // A disabled action explains why (e.g. an AI feature that cannot run on this machine).
+        ToolTipService.SetShowOnDisabled(item, true);
 
         if (action.IsChecked.HasValue)
         {

@@ -72,6 +72,7 @@ public static class DependencyInjection
         services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
         services.AddSingleton<IShellLauncherPort, ShellLauncherService>();
         services.AddSingleton<IAudioRecorderPort, Win32WaveAudioRecorder>();
+        services.AddMaswaddaVoiceInput();
 
         // Application layer services
         services.AddSingleton<IOperationTracker, OperationTracker>();
@@ -112,6 +113,9 @@ public static class DependencyInjection
         services.AddSingleton<IBoardRasterExportPort>(sp => sp.GetRequiredService<NoOpAiServices>());
         services.AddSingleton<ISpatialAudioWorkflowPort>(sp => sp.GetRequiredService<NoOpAiServices>());
         services.AddSingleton<IBatchEnrichmentQueuePort>(sp => sp.GetRequiredService<NoOpAiServices>());
+        services.AddSingleton<IAiFeatureReadinessPort>(sp => sp.GetRequiredService<NoOpAiServices>());
+        services.AddSingleton<IAiModelSetupPort>(sp => sp.GetRequiredService<NoOpAiServices>());
+        services.AddSingleton<IHybridSearchPort, RepositoryKeywordSearch>();
         services.AddSingleton<ITokenCounterPort, HeuristicTokenCounterService>();
         services.AddSingleton<ICodeSyntaxVerifierPort, BasicCodeSyntaxVerifier>();
         services.AddSingleton<IComputeDeviceCatalogPort, CpuOnlyDeviceCatalog>();
@@ -119,6 +123,9 @@ public static class DependencyInjection
 
         // Model-free Idrak extras fallbacks (replaced by AddMaswaddaIdrakExtras in Maswadda.Ai.Idrak)
         services.AddMaswaddaIdrakExtrasFallbacks();
+
+        // Narrated tour and flashcard quiz: deck store, services and model-free fallbacks (agent M2)
+        services.AddMaswaddaVoiceStudyFallbacks();
 
         return services;
     }

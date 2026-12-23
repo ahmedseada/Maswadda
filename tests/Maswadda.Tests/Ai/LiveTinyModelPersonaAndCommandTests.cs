@@ -53,7 +53,7 @@ public sealed class LiveTinyModelPersonaAndCommandTests : IDisposable
         ServiceCollection services = new();
         services.AddMaswaddaInfrastructure(new MaswaddaStorageOptions { DataDirectory = Path.Combine(_tempRoot, "Data") });
         services.TryAddSingleton<IOperationTracker, OperationTracker>();
-        services.AddMaswaddaIdrakAi();
+        services.AddMaswaddaIdrakAi(o => o.SearchIdrakCaches = false); // only the folder given above
         await using ServiceProvider sp = services.BuildServiceProvider();
         await sp.InitializeMaswaddaStorageAsync();
         await sp.GetRequiredService<ISettingsService>().SaveAsync(AppSettings.Default with

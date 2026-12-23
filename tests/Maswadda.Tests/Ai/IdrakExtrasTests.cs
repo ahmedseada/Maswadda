@@ -554,7 +554,7 @@ public sealed class IdrakExtrasTests : IDisposable
     {
         var services = new ServiceCollection();
         services.AddMaswaddaInfrastructure(storageOptions);
-        services.AddMaswaddaIdrakAi();
+        services.AddMaswaddaIdrakAi(o => o.SearchIdrakCaches = false);
         services.AddSingleton<IClipboardPort, FakeClipboardPort>();
         ServiceProvider sp = services.BuildServiceProvider();
         await sp.InitializeMaswaddaStorageAsync();

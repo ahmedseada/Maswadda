@@ -79,6 +79,28 @@ public sealed partial class MainViewModel
         [ShortcutCatalog.ReopenTab] = (ReopenClosedTabCommand, null)
     };
 
+    /// <summary>
+    /// Extra palette entries of features that build their own (voice input adds "Voice: …" commands); asked each time the
+    /// palette opens and listed with the other commands.
+    /// </summary>
+    public List<Func<IEnumerable<QuickOpenEntry>>> CommandEntryProviders { get; } = [];
+
+    /// <summary>Opens Quick Open with <paramref name="query"/> typed in (voice commands that match no action land here).</summary>
+    public void OpenQuickOpenWithQuery(string query) => _ = OpenQuickOpenAsync(commandMode: false, query ?? string.Empty);
+
+    /// <summary>
+    /// The palette's commands as Quick Open entries (what voice commands match against): every command descriptor of
+    /// <see cref="BuildCommandActions"/> plus the entries of <see cref="CommandEntryProviders"/>.
+    /// </summary>
+    public IReadOnlyList<QuickOpenEntry> BuildCommandEntries() =>
+    [
+        .. BuildCommandActions().Select(a => new QuickOpenEntry(QuickOpenKind.Command, "CMD", a.Label, a.Group, a.Shortcut, () => a.TryExecute())
+        {
+            Group = QuickOpenViewModel.CommandsGroup
+        }),
+        .. CommandEntryProviders.SelectMany(provider => provider())
+    ];
+
     /// <summary>Runs the shortcut for a key press (see <see cref="ShortcutCatalog.Resolve"/>); true when it was one.</summary>
     public bool TryRunShortcut(Key key, ModifierKeys modifiers, bool isTyping, bool inCardEditor)
     {
@@ -237,6 +259,7 @@ public sealed partial class MainViewModel
             OpenPadCards = Board.Items.Select(ToSearchableCard).ToList(),
             LoadOtherCards = ct => LoadOtherPadCardsAsync(openPad, ct),
             Commands = BuildCommandActions(),
+            ExtraCommands = CommandEntryProviders.SelectMany(provider => provider()).ToList(),
             Settings = SettingsCatalog.All
                 .Select(d => new QuickOpenSetting(d.Key, d.Label, SettingsCatalog.CategoryInfo(d.Category).Title, d.Description, d.Keywords))
                 .ToList(),

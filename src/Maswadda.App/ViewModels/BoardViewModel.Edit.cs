@@ -59,8 +59,6 @@ public sealed partial class BoardViewModel
     /// <summary>The pads "Move to pad ▸" offers (set by the main view model; the open pad is left out).</summary>
     public Func<IReadOnlyList<PadChoice>>? PadDirectory { get; set; }
 
-    /// <summary>Card actions of features outside the board (K1's auto-file and near-duplicates), set by the main view model.</summary>
-    public Func<CanvasItemViewModel, IEnumerable<ActionDescriptor>>? ShellCardActions { get; set; }
 
     /// <summary>The floating popover's controls for the selected card (see <see cref="CardActionLayout"/>).</summary>
     public ObservableCollection<PopoverSlot> PopoverActions { get; } = [];
@@ -319,11 +317,6 @@ public sealed partial class BoardViewModel
         foreach (ActionDescriptor conversion in ConversionActions.ForCard(this, element))
         {
             actions.Add(conversion);
-        }
-
-        foreach (ActionDescriptor shell in ShellCardActions?.Invoke(element) ?? [])
-        {
-            actions.Add(shell);
         }
     }
 

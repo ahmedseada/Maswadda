@@ -184,10 +184,17 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         TasksDashboardViewModel? tasks = null,
         PadOptionsViewModel? padOptions = null,
         IClipboardPort? clipboard = null,
+        Voice.VoiceExperiencesViewModel? voice = null,
         AiPersonaViewModel? persona = null,
         CanvasIntelligenceViewModel? canvasIntelligence = null,
         IPlaceholderTextPort? placeholderText = null)
     {
+        Voice = voice;
+        if (Voice is not null)
+        {
+            // Narrated tour and flashcard quiz commands (palette and Quick Open).
+            CommandEntryProviders.Add(Voice.QuickOpenEntries);
+        }
         _workspace = workspace;
         _vault = vault;
         _audioRecorder = audioRecorder;
@@ -214,12 +221,8 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         CanvasIntelligence = canvasIntelligence;
         CanvasIntelligence?.AttachNavigation(id => NavigateToBoardAsync(id, pushHistory: true));
 
-        // Card context menu: "Move to pad ▸" lists the pads; K1's auto-file and near-duplicates join the Organize group.
+        // Card context menu: "Move to pad ▸" lists the pads (K1's card actions come through ICardActionProvider).
         Board.PadDirectory = () => Boards.Select(b => new PadChoice(b.Id, b.Title)).ToList();
-        if (CanvasIntelligence is { } intelligence)
-        {
-            Board.ShellCardActions = card => CanvasIntelligenceActions.ToCardDescriptors(intelligence, card);
-        }
 
         InitializePadCommands();
         InitializeTabCommands(clipboard);
@@ -295,13 +298,16 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
     public OperationsProgressViewModel Operations { get; }
     public SettingsViewModel Settings { get; }
     public AiWorkbenchViewModel AiWorkbench { get; }
+
+    /// <summary>Narrated tour (S-B7) and oral flashcard quiz (L4.13), hosted over the canvas (agent M2).</summary>
+    public Voice.VoiceExperiencesViewModel? Voice { get; }
     public DialogViewModel Dialog { get; }
     public QuickOpenViewModel QuickOpen { get; }
 
     /// <summary>Organize / Duplicates / Auto-file drawer (null in tests that do not wire it).</summary>
     public CanvasIntelligenceViewModel? CanvasIntelligence { get; }
 
-    /// <summary>Per-pad AI persona (L3.26): edited from Pad ▾ › "AI persona…"; null when not wired (tests).</summary>
+    /// <summary>Per-pad AI persona (Pad ▾ › AI persona…) and its editor (L3.26); null when not wired (tests).</summary>
     public AiPersonaViewModel? Persona { get; }
 
     /// <summary>Tasks dashboard (toolbar tasks pill); null only in tests that do not need it.</summary>

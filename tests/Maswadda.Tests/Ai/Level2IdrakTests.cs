@@ -123,7 +123,7 @@ public sealed class Level2IdrakTests : IDisposable
         Assert.Equal(AiCapabilityStatus.NotConfigured, ocr.Status);
         Assert.Null(ocr.Value);
         Assert.Contains("CRNN", ocr.Message);
-        Assert.Matches(@"Found [2-9]\d* text line", ocr.Message);
+        Assert.Contains("Link folder", ocr.Message);
 
         // L2.05: Deskew / Perspective Rectifier
         AiResult<byte[]> rectified = await vision.RectifyPerspectiveAsync(imgPath);
@@ -223,7 +223,7 @@ public sealed class Level2IdrakTests : IDisposable
     }
 
     [Fact]
-    public async Task IdrakSpatialAudioService_SplitsBySilence_Subtitles_Aligns_And_StreamsLiveDictation()
+    public async Task IdrakSpatialAudioService_SplitsBySilence_Subtitles_And_Aligns()
     {
         await using ServiceProvider sp = await BuildInitializedProviderAsync();
         ISpatialAudioWorkflowPort audio = sp.GetRequiredService<ISpatialAudioWorkflowPort>();
@@ -270,19 +270,6 @@ public sealed class Level2IdrakTests : IDisposable
         Assert.Equal("mrhba", uroman.Romanize("مرحبا"));
         AiResult<SpeechSynthesisResult> tts = await audio.SynthesizeSpeechAsync(Guid.NewGuid(), "مرحبا");
         Assert.Equal(AiCapabilityStatus.NotConfigured, tts.Status);
-
-        // L2.14: LiveTranscriber streaming with scripted fake recognizer
-        using var fakeRecognizer = new ScriptedSpeechRecognizer();
-        var liveUpdates = new List<LiveDictationUpdate>();
-        await foreach (LiveDictationUpdate upd in IdrakSpatialAudioService.StreamWithRecognizerAsync(
-            fakeRecognizer,
-            GenerateLiveAudioChunks(),
-            AppSettings.Default with { LiveDictationStepSeconds = 0.4, LiveDictationSilenceSeconds = 0.5 }))
-        {
-            liveUpdates.Add(upd);
-        }
-
-        Assert.Contains(liveUpdates, u => u.SegmentEnded && !string.IsNullOrWhiteSpace(u.FullSegment));
     }
 
     [Fact]
@@ -419,12 +406,6 @@ public sealed class Level2IdrakTests : IDisposable
         public Task<AiResult<BoardPaletteHarmony>> SamplePaletteHarmonyAsync(string imagePath, bool darkSurface = false, CancellationToken ct = default) => Unused<BoardPaletteHarmony>();
         public Task<AiResult<byte[]>> NormalizeScanLightingAsync(string imagePath, bool darkModeTarget = false, CancellationToken ct = default) => Unused<byte[]>();
 
-        public IAsyncEnumerable<LiveDictationUpdate> StreamLiveDictationAsync(IAsyncEnumerable<LiveAudioChunk> audioChunks, CancellationToken ct = default) =>
-            AsyncEnumerable.Empty<LiveDictationUpdate>();
-
-        public IAsyncEnumerable<LiveDictationUpdate> StreamMicrophoneDictationAsync(CancellationToken ct = default) =>
-            AsyncEnumerable.Empty<LiveDictationUpdate>();
-
         public Task<AiResult<IReadOnlyList<SplitAudioSegmentResult>>> SplitAudioBySilenceAsync(Guid boardId, string audioFilePath, double minSilenceSeconds = 0.6, double maxSegmentSeconds = 45.0, CancellationToken ct = default) => Unused<IReadOnlyList<SplitAudioSegmentResult>>();
         public Task<AiResult<SubtitleExportResult>> GenerateSubtitlesAsync(string mediaFilePath, IReadOnlyList<TimestampedTranscriptSegment>? existingSegments = null, bool vtt = false, CancellationToken ct = default) => Unused<SubtitleExportResult>();
         public Task<AiResult<SpeechSynthesisResult>> SynthesizeSpeechAsync(Guid boardId, string text, string? languageHint = null, float rate = 1.0f, CancellationToken ct = default) => Unused<SpeechSynthesisResult>();
@@ -435,7 +416,7 @@ public sealed class Level2IdrakTests : IDisposable
     {
         var services = new ServiceCollection();
         services.AddMaswaddaInfrastructure(_storageOptions);
-        services.AddMaswaddaIdrakAi();
+        services.AddMaswaddaIdrakAi(o => o.SearchIdrakCaches = false);
         services.AddSingleton<IClipboardPort, FakeClipboardPort>();
         ServiceProvider sp = services.BuildServiceProvider();
         await sp.InitializeMaswaddaStorageAsync();
@@ -444,6 +425,7 @@ public sealed class Level2IdrakTests : IDisposable
         await settings.SaveAsync(AppSettings.Default with
         {
             EnableAiFeatures = true,
+            EnableBatchDropEnrichment = true,
             IdrakModelsDirectory = _modelsDir
         });
         return sp;
@@ -507,64 +489,5 @@ public sealed class Level2IdrakTests : IDisposable
         var audio = new AudioData(samples, 1, sampleRate);
         using FileStream fs = File.Create(path);
         AudioEncoders.Get("wav").Encode(audio, fs, new AudioEncodeOptions { BitsPerSample = 16 });
-    }
-
-    private static async IAsyncEnumerable<LiveAudioChunk> GenerateLiveAudioChunks(
-        [EnumeratorCancellation] CancellationToken ct = default)
-    {
-        int sr = 16000;
-        int block = 3200; // 0.2s per chunk
-
-        // 0.8s of speech
-        for (int k = 0; k < 4; k++)
-        {
-            ct.ThrowIfCancellationRequested();
-            float[] s = new float[block];
-            for (int i = 0; i < block; i++)
-            {
-                s[i] = 0.5f * MathF.Sin(2 * MathF.PI * 330f * i / sr);
-            }
-
-            yield return new LiveAudioChunk(s, sr, 1);
-            await Task.Delay(5, ct);
-        }
-
-        // 0.8s of silence to trigger SilenceSeconds split
-        for (int k = 0; k < 4; k++)
-        {
-            ct.ThrowIfCancellationRequested();
-            yield return new LiveAudioChunk(new float[block], sr, 1);
-            await Task.Delay(5, ct);
-        }
-    }
-
-    private sealed class ScriptedSpeechRecognizer : ISpeechRecognizer
-    {
-        public Device Device => Device.Cpu;
-        public IReadOnlySet<string> Languages { get; } = new HashSet<string>(["en", "ar"]);
-
-        public Transcription Transcribe(
-            AudioData audio,
-            TranscriptionOptions? options = null,
-            IProgress<TranscriptionProgress>? progress = null,
-            CancellationToken cancellationToken = default)
-        {
-            var seg = new TranscriptSegment(0, audio.Duration.TotalSeconds, "Hello Maswadda live note", -0.1f, []);
-            var stats = new TranscriptionStats(audio.Duration, TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, 0, 1, 1);
-            return new Transcription("Hello Maswadda live note", "en", [seg], stats);
-        }
-
-        public async IAsyncEnumerable<TranscriptSegment> TranscribeStream(
-            IAsyncEnumerable<AudioData> chunks,
-            TranscriptionOptions? options = null,
-            [EnumeratorCancellation] CancellationToken cancellationToken = default)
-        {
-            await Task.CompletedTask;
-            yield break;
-        }
-
-        public void Dispose()
-        {
-        }
     }
 }

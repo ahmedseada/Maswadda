@@ -1,0 +1,146 @@
+<UserControl x:Class="Maswadda.App.Controls.VoiceListeningIndicator"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Visibility="{Binding IsVisible, Converter={StaticResource BoolToVisibility}}"
+             HorizontalAlignment="Center"
+             VerticalAlignment="Bottom"
+             Margin="0,0,0,26"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True">
+
+    <!-- Compact listening indicator: state, level meter, live transcript, language, stop/cancel, Run/Cancel for commands. -->
+    <Border MinWidth="380"
+            MaxWidth="680"
+            Padding="12,8,8,8"
+            CornerRadius="18"
+            Background="{DynamicResource SurfaceElevatedBrush}"
+            BorderBrush="{DynamicResource BorderStrongBrush}"
+            BorderThickness="1">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.28"/>
+        </Border.Effect>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="26"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- State icon -->
+            <Grid Grid.Column="0" VerticalAlignment="Center" HorizontalAlignment="Left">
+                <Ellipse Style="{StaticResource VoiceListeningDotStyle}"
+                         Visibility="{Binding IsListening, Converter={StaticResource BoolToVisibility}}"
+                         ToolTip="The microphone is open"/>
+                <Path Data="{StaticResource IconMic}" Width="15" Height="15" Stretch="Uniform"
+                      Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.6"
+                      Visibility="{Binding IsWorking, Converter={StaticResource BoolToVisibility}}"/>
+                <TextBlock Text="?" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource WarningBrush}"
+                           Visibility="{Binding IsConfirming, Converter={StaticResource BoolToVisibility}}"/>
+                <TextBlock Text="✓" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}"
+                           Visibility="{Binding IsDone, Converter={StaticResource BoolToVisibility}}"/>
+                <TextBlock Text="!" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource DangerBrush}"
+                           Visibility="{Binding IsError, Converter={StaticResource BoolToVisibility}}"/>
+            </Grid>
+
+            <!-- Title, live transcript (or hint/result/error) -->
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                <TextBlock Text="{Binding Title}"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           FontSize="12.5"
+                           FontWeight="SemiBold"
+                           TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="{Binding PartialText}"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           FontSize="12.5"
+                           FontStyle="Italic"
+                           TextWrapping="Wrap"
+                           MaxHeight="36"
+                           TextTrimming="CharacterEllipsis"
+                           Margin="0,2,0,0"
+                           Visibility="{Binding HasPartialText, Converter={StaticResource BoolToVisibility}}"/>
+                <TextBlock Text="{Binding Detail}"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           FontSize="11.5"
+                           TextWrapping="Wrap"
+                           MaxHeight="48"
+                           TextTrimming="CharacterEllipsis"
+                           Margin="0,2,0,0"
+                           Visibility="{Binding HasPartialText, Converter={StaticResource InverseBoolToVisibility}}"/>
+            </StackPanel>
+
+            <!-- Level meter: input level of the open microphone (red when clipping) -->
+            <Grid Grid.Column="2"
+                  Width="64"
+                  Height="6"
+                  VerticalAlignment="Center"
+                  Margin="0,0,10,0"
+                  Visibility="{Binding ShowsLevel, Converter={StaticResource BoolToVisibility}}"
+                  ToolTip="Microphone level (red: too loud, move back a little)">
+                <Border Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="3"/>
+                <Border CornerRadius="3" HorizontalAlignment="Stretch" RenderTransformOrigin="0,0.5">
+                    <Border.RenderTransform>
+                        <ScaleTransform ScaleX="{Binding LevelFraction}"/>
+                    </Border.RenderTransform>
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="{DynamicResource SuccessBrush}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsClipping}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource DangerBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                </Border>
+            </Grid>
+
+            <!-- Language (click to change: Auto → العربية → English) -->
+            <Button Grid.Column="3"
+                    Command="{Binding CycleLanguageCommand}"
+                    Style="{StaticResource VoiceMicButtonStyle}"
+                    Padding="8,2"
+                    Margin="0,0,4,0"
+                    VerticalAlignment="Center"
+                    ToolTip="Speech language: Auto detects Arabic or English; click to switch to العربية or English">
+                <TextBlock Text="{Binding LanguageLabel}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
+            </Button>
+
+            <!-- Actions -->
+            <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="Run"
+                        Command="{Binding ConfirmRunCommand}"
+                        Style="{StaticResource VoiceMicButtonStyle}"
+                        Padding="10,3"
+                        Margin="0,0,4,0"
+                        FontWeight="SemiBold"
+                        Foreground="{DynamicResource AccentBrush}"
+                        ToolTip="Run the command (or say yes / نعم)"
+                        Visibility="{Binding IsConfirming, Converter={StaticResource BoolToVisibility}}"/>
+                <Button Content="Cancel"
+                        Command="{Binding ConfirmCancelCommand}"
+                        Style="{StaticResource VoiceMicButtonStyle}"
+                        Padding="10,3"
+                        Margin="0,0,4,0"
+                        ToolTip="Don't run it (or say no / لا)"
+                        Visibility="{Binding IsConfirming, Converter={StaticResource BoolToVisibility}}"/>
+                <Button Command="{Binding StopCommand}"
+                        Style="{StaticResource VoiceMicButtonStyle}"
+                        Width="26" Height="26"
+                        Margin="0,0,2,0"
+                        ToolTip="Stop listening and keep what was said"
+                        Visibility="{Binding IsListening, Converter={StaticResource BoolToVisibility}}">
+                    <Rectangle Width="9" Height="9" RadiusX="1.5" RadiusY="1.5" Fill="{DynamicResource TextPrimaryBrush}"/>
+                </Button>
+                <Button Command="{Binding CancelCommand}"
+                        Style="{StaticResource VoiceMicButtonStyle}"
+                        Width="26" Height="26"
+                        ToolTip="Cancel: stop listening and discard (Esc)">
+                    <Path Data="{StaticResource IconClose}" Width="10" Height="10" Stretch="Uniform"
+                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.6"/>
+                </Button>
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

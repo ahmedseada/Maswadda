@@ -40,19 +40,19 @@ internal sealed class FakeEmbeddingPort(Func<string, float[]> embed) : ITextEmbe
     public List<string> SeenTexts { get; } = [];
     public int Calls { get; private set; }
 
-    public Task<AiResult<IReadOnlyList<float[]>>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken ct = default)
+    public Task<AiResult<TextEmbeddings>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken ct = default)
     {
         Calls++;
         SeenTexts.AddRange(texts);
-        return Task.FromResult(AiResult<IReadOnlyList<float[]>>.Ok([.. texts.Select(embed)]));
+        return Task.FromResult(AiResult<TextEmbeddings>.Ok(new TextEmbeddings([.. texts.Select(embed)], "fake")));
     }
 }
 
 /// <summary>Embedding port that cannot run (model missing / AI off).</summary>
 internal sealed class UnavailableEmbeddingPort(string reason) : ITextEmbeddingPort
 {
-    public Task<AiResult<IReadOnlyList<float[]>>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken ct = default) =>
-        Task.FromResult(new AiResult<IReadOnlyList<float[]>>(AiCapabilityStatus.NotConfigured, null, reason));
+    public Task<AiResult<TextEmbeddings>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken ct = default) =>
+        Task.FromResult(new AiResult<TextEmbeddings>(AiCapabilityStatus.NotConfigured, null, reason));
 }
 
 /// <summary>Chat port double for group naming.</summary>

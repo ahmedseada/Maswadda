@@ -179,7 +179,7 @@ public sealed class CardEmbeddingIndex
         if (texts.Count == 0)
         {
             // Probe once so the caller still learns whether the model can run.
-            AiResult<IReadOnlyList<float[]>> probe = await _embeddings!.EmbedAsync(["probe"], ct).ConfigureAwait(false);
+            AiResult<TextEmbeddings> probe = await _embeddings!.EmbedAsync(["probe"], ct).ConfigureAwait(false);
             return probe.IsSuccess ? (result, null) : (null, DescribeFailure(probe));
         }
 
@@ -188,7 +188,7 @@ public sealed class CardEmbeddingIndex
         {
             ct.ThrowIfCancellationRequested();
             List<int> batch = missing.GetRange(offset, Math.Min(BatchSize, missing.Count - offset));
-            AiResult<IReadOnlyList<float[]>> embedded;
+            AiResult<TextEmbeddings> embedded;
             try
             {
                 embedded = await _embeddings!.EmbedAsync([.. batch.Select(i => texts[i])], ct).ConfigureAwait(false);
@@ -202,14 +202,14 @@ public sealed class CardEmbeddingIndex
                 return (null, $"the embedding model failed ({ex.Message}).");
             }
 
-            if (!embedded.IsSuccess || embedded.Value!.Count != batch.Count)
+            if (!embedded.IsSuccess || embedded.Value!.Vectors.Count != batch.Count)
             {
                 return (null, DescribeFailure(embedded));
             }
 
             for (int j = 0; j < batch.Count; j++)
             {
-                float[] vector = embedded.Value[j];
+                float[] vector = embedded.Value.Vectors[j];
                 if (vector.Length == 0)
                 {
                     return (null, "the embedding model returned an empty vector.");
@@ -242,7 +242,7 @@ public sealed class CardEmbeddingIndex
         return (result, null);
     }
 
-    private static string DescribeFailure(AiResult<IReadOnlyList<float[]>> result) =>
+    private static string DescribeFailure(AiResult<TextEmbeddings> result) =>
         result.Status switch
         {
             AiCapabilityStatus.NotConfigured => string.IsNullOrWhiteSpace(result.Message)

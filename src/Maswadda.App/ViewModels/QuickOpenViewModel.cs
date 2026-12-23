@@ -68,6 +68,9 @@ public sealed class QuickOpenCatalog
 
     public IReadOnlyList<ActionDescriptor> Commands { get; init; } = [];
 
+    /// <summary>Command entries of features that build their own (voice commands, tour, quiz).</summary>
+    public IReadOnlyList<QuickOpenEntry> ExtraCommands { get; init; } = [];
+
     public IReadOnlyList<QuickOpenSetting> Settings { get; init; } = [];
 
     public Action<QuickOpenPad>? OpenPad { get; init; }
@@ -106,6 +109,7 @@ public sealed class QuickOpenViewModel : ObservableObject
     private readonly QuickOpenMatcher _matcher;
     private readonly ICardSearchProvider _cardSearch;
     private readonly List<QuickOpenEntry> _legacyEntries = [];
+    private readonly List<QuickOpenEntry> _extraCommands = [];
     private QuickOpenCatalog _catalog = new();
     private IReadOnlyList<SearchableCard> _otherCards = [];
     private CancellationTokenSource? _loadCts;
@@ -273,6 +277,8 @@ public sealed class QuickOpenViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(catalog);
         _catalog = catalog;
         _legacyEntries.Clear();
+        _extraCommands.Clear();
+        _extraCommands.AddRange(catalog.ExtraCommands.Select(c => c with { Group = CommandsGroup }));
         _otherCards = [];
         IsCommandMode = commandMode;
         _query = commandMode ? ">" : initialQuery;
@@ -287,7 +293,7 @@ public sealed class QuickOpenViewModel : ObservableObject
     public void Open(bool commandMode, IReadOnlyList<QuickOpenEntry> entries)
     {
         Open(new QuickOpenCatalog(), commandMode);
-        _legacyEntries.AddRange(entries);
+        _legacyEntries.AddRange(entries.Select(c => c.Group.Length == 0 ? c with { Group = CommandsGroup } : c));
         ApplyFilter();
     }
 
@@ -429,7 +435,7 @@ public sealed class QuickOpenViewModel : ObservableObject
             return;
         }
 
-        List<QuickOpenEntry> pads = PadEntries(term);
+        List<QuickOpenEntry> pads = [.. PadEntries(term), .. _legacyEntries.Where(e => e.Kind != QuickOpenKind.Command && Matches(term, e))];
         List<QuickOpenEntry> rest = [.. CommandEntries(term, MaxCommands), .. SettingEntries(term), .. AskEntry(term)];
         Show(pads, rest);
         SearchCards(term, pads, rest);
@@ -477,10 +483,14 @@ public sealed class QuickOpenViewModel : ObservableObject
             .ToList();
     }
 
+    private bool Matches(string term, QuickOpenEntry entry) =>
+        term.Length == 0 || _matcher.Match(term, $"{entry.Title} {entry.Subtitle} {entry.Badge}", allowTypos: false) is not null;
+
     private List<QuickOpenEntry> CommandEntries(string term, int limit)
     {
-        IEnumerable<QuickOpenEntry> legacy = _legacyEntries
-            .Where(e => term.Length == 0 || _matcher.Match(term, $"{e.Title} {e.Subtitle} {e.Badge}") is not null);
+        IEnumerable<QuickOpenEntry> legacy = _extraCommands
+            .Concat(_legacyEntries.Where(e => e.Kind == QuickOpenKind.Command))
+            .Where(e => Matches(term, e));
         if (term.Length == 0)
         {
             return [.. _catalog.Commands.Take(limit).Select(c => CommandEntry(c, null)), .. legacy];

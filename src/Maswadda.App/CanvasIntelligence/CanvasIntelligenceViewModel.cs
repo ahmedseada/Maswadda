@@ -1,5 +1,6 @@
 using System.Collections.Specialized;
 using System.Windows.Input;
+using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.CanvasIntelligence;
 using Maswadda.Application.CardGraph;
@@ -37,7 +38,7 @@ public interface ICanvasIntelligenceHost
 /// and Auto-file (suggest a pad, move/copy). Owns the shared busy strip, the keyword-only switch, Undo/Redo of the
 /// card-graph history, and the refresh of the open pad after any change.
 /// </summary>
-public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIntelligenceHost, IDisposable
+public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIntelligenceHost, ICardActionProvider, IDisposable
 {
     public const int OrganizeTab = 0;
     public const int DuplicatesTab = 1;
@@ -104,9 +105,19 @@ public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIn
 
         _history.Changed += OnHistoryChanged;
         Board.Items.CollectionChanged += OnBoardItemsChanged;
+        Board.CardActionProviders.Add(this); // card context menu: auto-file and near-duplicates of the card
     }
 
     public BoardViewModel Board { get; }
+
+    /// <inheritdoc />
+    public void ContributeCardActions(CanvasItemViewModel element, Actions.ActionList actions, ElementActionContext context)
+    {
+        foreach (Actions.ActionDescriptor action in CanvasIntelligenceActions.ToCardDescriptors(this, element))
+        {
+            actions.Add(action);
+        }
+    }
     public OrganizerPanelViewModel Organizer { get; }
     public DuplicatesPanelViewModel Duplicates { get; }
     public AutoFilePanelViewModel AutoFile { get; }

@@ -2,6 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:Maswadda.App.Controls"
+             xmlns:mcp="clr-namespace:Maswadda.App.Mcp"
              UseLayoutRounding="True"
              SnapsToDevicePixels="True">
 
@@ -339,76 +340,9 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- 3. MCP WEB SEARCH & TOOL HUB -->
-                    <TextBlock Text="MCP WEB SEARCH &amp; TOOL HUB"
-                               Foreground="{DynamicResource AccentBrush}"
-                               FontSize="11"
-                               FontWeight="Bold"
-                               Margin="0,0,0,6"/>
-                    <Border Background="{DynamicResource SurfaceSubtleBrush}"
-                            BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1"
-                            CornerRadius="10"
-                            Padding="12"
-                            Margin="0,0,0,14">
-                        <StackPanel>
-                            <DockPanel LastChildFill="True" Margin="0,0,0,8">
-                                <Button DockPanel.Dock="Right"
-                                        Content="Web Search"
-                                        Command="{Binding RunMcpSearchCommand}"
-                                        Style="{StaticResource PrimaryAccentButtonStyle}"
-                                        Padding="10,5"
-                                        Margin="6,0,0,0"/>
-                                <TextBox Text="{Binding McpSearchQuery, UpdateSourceTrigger=PropertyChanged}"
-                                         Style="{StaticResource ModernSearchBoxStyle}"
-                                         ToolTip="Search web &amp; summarize via Idrak.Mcp"
-                                         Padding="8,5"/>
-                            </DockPanel>
-
-                            <DockPanel LastChildFill="True" Margin="0,0,0,6">
-                                <Button DockPanel.Dock="Right"
-                                        Content="Invoke"
-                                        Command="{Binding InvokeMcpToolCommand}"
-                                        Style="{StaticResource ToolbarButtonStyle}"
-                                        Padding="8,4"
-                                        Margin="4,0,0,0"/>
-                                <Button DockPanel.Dock="Right"
-                                        Content="Refresh Tools"
-                                        Command="{Binding RefreshMcpToolsCommand}"
-                                        Style="{StaticResource ToolbarButtonStyle}"
-                                        Padding="8,4"
-                                        Margin="6,0,0,0"/>
-                                <ComboBox ItemsSource="{Binding ConnectedMcpTools}"
-                                          SelectedItem="{Binding SelectedMcpTool}"
-                                          Padding="6,4"/>
-                            </DockPanel>
-
-                            <TextBox Text="{Binding McpToolArgumentsJson, UpdateSourceTrigger=PropertyChanged}"
-                                     Style="{StaticResource ModernSearchBoxStyle}"
-                                     FontFamily="Consolas"
-                                     FontSize="11.5"
-                                     ToolTip="Tool JSON arguments"
-                                     Padding="8,4"/>
-
-                            <TextBox Text="{Binding McpOutput, Mode=OneWay}"
-                                     Visibility="{Binding McpOutput, Converter={StaticResource NullToVisibility}}"
-                                     IsReadOnly="True"
-                                     TextWrapping="Wrap"
-                                     MaxHeight="150"
-                                     VerticalScrollBarVisibility="Auto"
-                                     Style="{StaticResource ModernSearchBoxStyle}"
-                                     Margin="0,8,0,0"
-                                     Padding="8"/>
-
-                            <Button Content="Drop Summary Card on Board"
-                                    Command="{Binding DropMcpOutputAsCardCommand}"
-                                    Visibility="{Binding McpOutput, Converter={StaticResource NullToVisibility}}"
-                                    Style="{StaticResource PrimaryAccentButtonStyle}"
-                                    HorizontalAlignment="Left"
-                                    Padding="10,4"
-                                    Margin="0,6,0,0"/>
-                        </StackPanel>
-                    </Border>
+                    <!-- 3. MCP: SERVER, CLIENT HUB, WEB RESEARCH, IMPORTER (E2: src/Maswadda.App/Mcp) -->
+                    <mcp:McpWorkbenchPanel DataContext="{Binding Mcp}"
+                                           Visibility="{Binding Mcp, Converter={StaticResource NullToVisibility}}"/>
 
                     <!-- 4. MODEL FETCHER (IDRAK.DATA) -->
                     <TextBlock Text="MODEL FETCHER (IDRAK.DATA)"
@@ -453,11 +387,6 @@
                                      BorderBrush="{DynamicResource BorderSubtleBrush}"
                                      BorderThickness="1"
                                      Margin="0,0,0,8"/>
-
-                            <CheckBox Content="Turbo Scratch (Speculative Decoding)"
-                                      IsChecked="{Binding EnableSpeculativeDecoding, Mode=TwoWay}"
-                                      Foreground="{DynamicResource TextSecondaryBrush}"
-                                      Margin="0,0,0,6"/>
 
                             <DockPanel LastChildFill="True">
                                 <Button DockPanel.Dock="Right"

@@ -1,111 +1,50 @@
 using System.Text.Json.Nodes;
-using Idrak.Models;
 using Idrak.Text.Abstractions;
+using Maswadda.Application.Ai;
 using Maswadda.Application.Ai.Prompts;
-using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
-using Microsoft.Extensions.Logging;
 
 namespace Maswadda.Ai.Idrak;
 
 /// <summary>
-/// Real Idrak semantic auto-tagger, accent colorizer, and task classifier (L1.07).
-/// Classifies cards into <see cref="CardSemanticCategory"/> via JSON output repaired with <see cref="JsonRepairs"/>.
+/// Semantic auto-tagger, accent colorizer and task classifier (L1.07) on the tier's chat model, with a keyword fallback
+/// when no chat model is installed. The model's JSON is repaired with <see cref="JsonRepairs"/>.
 /// </summary>
-public sealed class IdrakCardClassifierService : ICardClassifierPort
+public sealed class IdrakCardClassifierService : IdrakAiServiceBase, ICardClassifierPort
 {
-    private readonly ISettingsService _settingsService;
-    private readonly IdrakModelLocator _modelLocator;
-    private readonly IdrakModelHost _modelHost;
-    private readonly IOperationTracker _operations;
-    private readonly ILogger<IdrakCardClassifierService> _logger;
-    private readonly IHardwareTelemetryPort? _telemetry;
-    private readonly IAiPromptComposer _prompts;
-
-    public IdrakCardClassifierService(
-        ISettingsService settingsService,
-        IdrakModelLocator modelLocator,
-        IdrakModelHost modelHost,
-        IOperationTracker operations,
-        ILogger<IdrakCardClassifierService> logger,
-        IHardwareTelemetryPort? telemetry = null,
-        IAiPromptComposer? prompts = null)
+    public IdrakCardClassifierService(IdrakAiContext ai)
+        : base(ai)
     {
-        _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
-        _modelLocator = modelLocator ?? throw new ArgumentNullException(nameof(modelLocator));
-        _modelHost = modelHost ?? throw new ArgumentNullException(nameof(modelHost));
-        _operations = operations ?? throw new ArgumentNullException(nameof(operations));
-        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        _telemetry = telemetry;
-        _prompts = prompts ?? AiPromptComposer.WithoutPersona;
     }
 
     /// <inheritdoc />
-    public async Task<AiResult<CardClassificationResult>> ClassifyCardAsync(
-        string title,
-        string? textContent,
-        CancellationToken ct = default)
+    public Task<AiResult<CardClassificationResult>> ClassifyCardAsync(string title, string? textContent, CancellationToken ct = default)
     {
-        string combined = string.IsNullOrWhiteSpace(textContent) ? title : $"{title}\n{textContent}";
+        string combined = string.IsNullOrWhiteSpace(textContent) ? title ?? string.Empty : $"{title}\n{textContent}";
         if (string.IsNullOrWhiteSpace(combined))
         {
-            return AiResult<CardClassificationResult>.Fail("Card has no text to classify.");
+            return Task.FromResult(AiResult<CardClassificationResult>.Fail("The card has no text to classify."));
         }
 
-        AppSettings settings = _settingsService.Current;
-        if (!settings.EnableAiFeatures || !settings.EnableSmartSummariesAndRewrite)
+        return RunAsync(AiFeatureId.AutoTag, title, async run =>
         {
-            return AiResult<CardClassificationResult>.NotConfigured("Idrak");
-        }
+            if (run.Model is null)
+            {
+                CardClassificationResult byKeywords = ParseClassification(string.Empty, combined);
+                return AiResult<CardClassificationResult>.Ok(byKeywords with { Reason = "keyword match (no chat model installed)" });
+            }
 
-        DiscoveredIdrakModel? modelInfo = _modelLocator.FindChatModel();
-        if (modelInfo is null)
-        {
-            return AiResult<CardClassificationResult>.NotConfigured("Idrak (no local chat/text model found)");
-        }
-
-        using IOperationHandle op = _operations.Begin("Idrak Auto-Classify", title, 10);
-        try
-        {
-            op.Report(35, $"Loading {modelInfo.Name}");
-            PretrainedModel model = await _modelHost.GetOrLoadPretrainedAsync(
-                modelInfo.Path,
-                IdrakWorkloadKind.Text,
-                isTinyOrFim: false,
-                ct).ConfigureAwait(false);
-
-            op.Report(65, "Classifying card");
-            string systemPrompt = """
+            string raw = await run.ChatAsync(
+                """
                 Classify the user's note into exactly ONE category: Task, Decision, Risk, Idea, or Reference.
                 Return ONLY a JSON object: {"category":"Task|Decision|Risk|Idea|Reference","reason":"short 4-8 word reason"}.
-                """;
-            string userPrompt = combined.Length > 2500 ? combined[..2500] : combined;
-
-            string raw = await IdrakTextAssistant.GenerateChatTextAsync(
-                model,
-                _prompts.ComposeSystem(systemPrompt, AiPromptKind.Structured).SystemPrompt,
-                userPrompt,
+                """,
+                combined.Length > 2500 ? combined[..2500] : combined,
                 maxTokens: 96,
                 temperature: 0.1f,
-                draft: null,
-                stats => _telemetry?.RecordGenerationMetrics(stats.TokensPerSecond, modelInfo.Name),
-                ct).ConfigureAwait(false);
-
-            CardClassificationResult mapped = ParseClassification(raw, combined);
-            op.Complete($"Classified as {mapped.Category}");
-            return AiResult<CardClassificationResult>.Ok(mapped);
-        }
-        catch (OperationCanceledException)
-        {
-            op.Fail("Classification cancelled");
-            return AiResult<CardClassificationResult>.Fail("Card classification was cancelled.");
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Idrak ClassifyCardAsync failed.");
-            op.Fail(ex.Message, ex);
-            return AiResult<CardClassificationResult>.Fail($"Classification failed: {ex.Message}");
-        }
+                personaKind: AiPromptKind.Structured).ConfigureAwait(false);
+            return AiResult<CardClassificationResult>.Ok(ParseClassification(raw, combined));
+        }, ct);
     }
 
     internal static CardClassificationResult ParseClassification(string raw, string sourceText)

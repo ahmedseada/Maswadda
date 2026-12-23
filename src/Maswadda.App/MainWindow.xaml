@@ -8,6 +8,8 @@
         xmlns:terminal="clr-namespace:Maswadda.App.Terminal"
         xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors"
         xmlns:ci="clr-namespace:Maswadda.App.CanvasIntelligence"
+        xmlns:voice="clr-namespace:Maswadda.App.Voice"
+        xmlns:validation="clr-namespace:Maswadda.App.Validation"
         Title="Maswadda • مسودة"
         Icon="pack://application:,,,/Assets/maswadda.ico"
         WindowStyle="None"
@@ -745,6 +747,19 @@
                                             Margin="0,0,8,0"
                                             ToolTip="{Binding ForwardToolTip}"/>
 
+                                    <!-- Voice command (S-B5). -->
+                                    <Button x:Name="VoiceCommandButton"
+                                            Command="{Binding ToggleVoiceCommandCommand}"
+                                            ToolTip="{Binding VoiceCommandTooltip}"
+                                            Style="{StaticResource VoiceMicButtonStyle}"
+                                            Width="30"
+                                            Height="30"
+                                            Margin="0,0,6,0"
+                                            AutomationProperties.Name="Voice command">
+                                        <Path Data="{StaticResource IconMic}" Width="16" Height="16" Stretch="Uniform"
+                                              Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.6"/>
+                                    </Button>
+
 
                                     <!-- The ONE search: Quick Open over pads, every card's text, commands and settings (Ctrl+P / Ctrl+F) -->
                                     <Button Command="{Binding OpenQuickOpenCommand}"
@@ -1288,6 +1303,27 @@
                                                         <ItemsControl ItemsSource="{Binding PadOptions.ImageRows}" Focusable="False"
                                                                       Visibility="{Binding PadOptions.HasImage, Converter={StaticResource BoolToVisibility}}"/>
 
+                                                        <StackPanel Visibility="{Binding Persona, Converter={StaticResource NullToVisibility}}">
+                                                            <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,6,0,8"/>
+                                                            <TextBlock Text="AI PERSONA" Style="{StaticResource SectionHeaderStyle}" Margin="0,0,0,6"/>
+                                                            <Button Click="OnPadPersonaClick"
+                                                                    Style="{StaticResource CustomToolButtonStyle}"
+                                                                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                                    HorizontalAlignment="Left"
+                                                                    MinHeight="28"
+                                                                    Margin="0,0,0,4"
+                                                                    ToolTip="{Binding Persona.ChipToolTip}"
+                                                                    AutomationProperties.Name="AI persona">
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <Path Data="{StaticResource IconSparkle}" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center"
+                                                                          Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" Margin="0,0,6,0"/>
+                                                                    <TextBlock Text="AI persona…" Margin="0,0,6,0"/>
+                                                                    <TextBlock Text="{Binding Persona.ActivePersonaName}" MaxWidth="220" TextTrimming="CharacterEllipsis"
+                                                                               Foreground="{DynamicResource TextMutedBrush}"/>
+                                                                </StackPanel>
+                                                            </Button>
+                                                        </StackPanel>
+
                                                         <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,6,0,8"/>
                                                         <TextBlock Text="AI PERSONA" Style="{StaticResource SectionHeaderStyle}" Margin="0"
                                                                    Visibility="{Binding Persona, Converter={StaticResource NullToVisibility}}"/>
@@ -1477,6 +1513,10 @@
                     <ci:AutoFileSuggestionPopup DataContext="{Binding CanvasIntelligence.InboxPopup}"
                                                 Panel.ZIndex="30"/>
 
+                    <!-- Narrated tour bar + flashcard quiz (agent M2); no background, so the canvas stays interactive -->
+                    <voice:VoiceExperiencesHost DataContext="{Binding Voice}"
+                                                Panel.ZIndex="25"/>
+
                     <controls:QuickPreviewDrawer DataContext="{Binding Preview}"
                                                  Panel.ZIndex="20"/>
 
@@ -1492,8 +1532,16 @@
                                                 HorizontalAlignment="Right"
                                                 Visibility="{Binding Converter={StaticResource NullToVisibility}}"/>
 
+                    <!-- Sandboxed build/test validation (DataContext set by MainWindow: ValidationPanelViewModel) -->
+                    <validation:ValidationDrawer x:Name="ValidationDrawer"
+                                                 HorizontalAlignment="Right"/>
+
                     <controls:QuickOpenOverlay DataContext="{Binding QuickOpen}"
                                                Panel.ZIndex="45"/>
+
+                    <!-- Voice input listening indicator (DataContext: VoiceInputViewModel, set in MainWindow.Voice.cs) -->
+                    <controls:VoiceListeningIndicator x:Name="VoiceIndicator"
+                                                      Panel.ZIndex="50"/>
 
                     <!-- Per-pad AI persona editor (L3.26), opened from the persona chip or Quick Open -->
                     <aictl:AiPersonaEditorPanel DataContext="{Binding Persona}"
