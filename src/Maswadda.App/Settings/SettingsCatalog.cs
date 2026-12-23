@@ -18,16 +18,13 @@ public static class SettingsCatalog
     public const string ProbeHardwareAction = "ProbeHardware";
     public const string UnloadIdleModelsAction = "UnloadIdleModels";
     public const string ResetAllAction = "ResetAllSettings";
-    public const string CheckModelsAction = "CheckInstalledModels";
     public const string RunAiDoctorAction = "RunAiDoctor";
     public const string ReleaseAiMemoryAction = "ReleaseAiMemory";
     public const string ClearDefaultImageAction = "ClearDefaultPadImage";
     public const string EcoStatusInfo = "EcoStatus";
     public const string AiStatusInfo = "AiStatus";
     public const string CheckVoiceReadinessAction = "CheckVoiceReadiness";
-
-    /// <summary>Section of AI &amp; Models that lists installed models with their fit verdicts.</summary>
-    public const string InstalledModelsSection = "Installed models";
+    public const string CompareModelsAction = "CompareModels";
 
     /// <summary>Section of Diagnostics that lists the AI Doctor's checks.</summary>
     public const string DoctorSection = "AI Doctor";
@@ -304,26 +301,20 @@ public static class SettingsCatalog
             s => s.EnableLocalRagSearch, (s, v) => s with { EnableLocalRagSearch = v }, "Features", "rag", "semantic", "embedding", "search");
         AddAiToggle(list, nameof(AppSettings.EnableThinkingReasoningCards), "Show reasoning cards", "AI replies add a folded \"Reasoning trace\" card next to the answer.",
             s => s.EnableThinkingReasoningCards, (s, v) => s with { EnableThinkingReasoningCards = v }, "Features", "think", "reasoning", "trace");
-        AddAiToggle(list, nameof(AppSettings.EnableBatchDropEnrichment), "Enrich dropped batches", "When 3 or more files are dropped at once, tag and describe them in the background.",
+        AddAiToggle(list, nameof(AppSettings.EnableBatchDropEnrichment), "Enrich dropped batches", "Off by default. When on, text is extracted from dropped media in a visible, pausable queue, and each result is shown for Apply or Discard before it reaches a card.",
             s => s.EnableBatchDropEnrichment, (s, v) => s with { EnableBatchDropEnrichment = v }, "Features", "batch", "drop", "enrich", "queue");
+        AddAiToggle(list, nameof(AppSettings.EnableSearchIndexUpdates), "Keep the search index up to date", "Card edits update the search-by-meaning index (shown with Pause/Resume in the AI models panel above). It never changes your cards.",
+            s => s.EnableSearchIndexUpdates, (s, v) => s with { EnableSearchIndexUpdates = v }, "Features", "index", "search", "background", "pause");
         AddAiToggle(list, nameof(AppSettings.AutoCompactLargeVaultImages), "Shrink large dropped images", "Images over 1 MB copied into the vault are resized and recompressed automatically.",
             s => s.AutoCompactLargeVaultImages, (s, v) => s with { AutoCompactLargeVaultImages = v }, "Features", "compress", "image", "vault", "optimize");
 
         list.Add(new TextSettingDescriptor(
             nameof(AppSettings.IdrakModelsDirectory), SettingCategory.AiModels,
-            "Models folder",
-            "Folder holding the Idrak model files. Leave empty for the default folder.",
+            "Extra models folder",
+            "An optional extra folder to look for models in. Idrak's own model caches are always searched; link more folders in the AI models panel above.",
             s => s.IdrakModelsDirectory, (s, v) => s with { IdrakModelsDirectory = TextSettingDescriptor.Normalize(v) })
-        { Section = "Models", IsPath = true, Placeholder = "Default models folder", EnabledWhen = AiOn, Keywords = ["models", "folder", "directory", "path", "gguf", "onnx"] });
-        AddAiToggle(list, nameof(AppSettings.EnableSpeculativeDecoding), "Faster replies with a draft model", "Speculative decoding: a tiny draft model proposes words that the main model checks.",
-            s => s.EnableSpeculativeDecoding, (s, v) => s with { EnableSpeculativeDecoding = v }, "Models", "speculative", "turbo", "draft");
-        list.Add(new TextSettingDescriptor(
-            nameof(AppSettings.SpeculativeDraftModelName), SettingCategory.AiModels,
-            "Draft model",
-            "Name of the draft model to use. Leave empty to pick one automatically.",
-            s => s.SpeculativeDraftModelName, (s, v) => s with { SpeculativeDraftModelName = TextSettingDescriptor.Normalize(v) })
-        { Section = "Models", Placeholder = "Automatic", EnabledWhen = s => s.EnableAiFeatures && s.EnableSpeculativeDecoding, Keywords = ["speculative", "draft", "model"] });
-        AddAiToggle(list, nameof(AppSettings.KeepTinyModelsWarm), "Keep tiny models loaded", "Completion and embedding models stay in memory for instant answers.",
+        { Section = "Models", IsPath = true, Placeholder = "None (Idrak caches only)", EnabledWhen = AiOn, Keywords = ["models", "folder", "directory", "path", "gguf", "onnx"] });
+        AddAiToggle(list, nameof(AppSettings.KeepTinyModelsWarm), "Keep tiny models loaded", "Off by default: models unload after the idle time below. On: small models stay in memory for instant answers.",
             s => s.KeepTinyModelsWarm, (s, v) => s with { KeepTinyModelsWarm = v }, "Models", "warm", "memory", "cache");
         list.Add(new NumberSettingDescriptor(
             nameof(AppSettings.HeavyModelIdleMinutes), SettingCategory.AiModels,
@@ -333,11 +324,11 @@ public static class SettingsCatalog
             s => s.HeavyModelIdleMinutes, (s, v) => s with { HeavyModelIdleMinutes = (int)v })
         { Section = "Models", EnabledWhen = AiOn, Keywords = ["idle", "unload", "memory", "timeout"] });
         list.Add(new ActionSettingDescriptor(
-            CheckModelsAction, SettingCategory.AiModels,
-            "Will my models run here?",
-            "Reads each installed model's size and checks it against this PC's memory: Tiny (AI features use it), Too large for the tiny rule, or Too big.",
-            "Check models")
-        { Section = InstalledModelsSection, Keywords = ["model", "fit", "size", "tiny", "memory", "gguf", "verdict"] });
+            CompareModelsAction, SettingCategory.AiModels,
+            "Compare models",
+            Services.ModelArenaActions.SettingsCompare.Tooltip,
+            Services.ModelArenaActions.SettingsCompare.Label)
+        { Section = "Models", EnabledWhen = AiOn, Keywords = ["arena", "compare", "benchmark", "leaderboard", "model", "vote", "wer", "cer"] });
         list.Add(new ActionSettingDescriptor(
             UnloadIdleModelsAction, SettingCategory.AiModels,
             "Loaded models",
@@ -345,16 +336,13 @@ public static class SettingsCatalog
             "Unload idle models")
         { Section = "Models", EnabledWhen = AiOn, Keywords = ["unload", "memory", "cache", "ram", "vram"] });
 
-        AddDevice(list, nameof(AppSettings.PreferredIdrakDevice), "Default compute device", "Hardware used by AI features that have no device of their own below.",
-            s => s.PreferredIdrakDevice, (s, v) => s with { PreferredIdrakDevice = v });
-        AddDevice(list, nameof(AppSettings.TextModelDevice), "Text, chat and completion", "Hardware for text models.",
-            s => s.TextModelDevice, (s, v) => s with { TextModelDevice = v });
-        AddDevice(list, nameof(AppSettings.VisionModelDevice), "Vision and OCR", "Hardware for image models.",
-            s => s.VisionModelDevice, (s, v) => s with { VisionModelDevice = v });
-        AddDevice(list, nameof(AppSettings.SpeechModelDevice), "Speech", "Hardware for transcription models.",
-            s => s.SpeechModelDevice, (s, v) => s with { SpeechModelDevice = v });
-        AddDevice(list, nameof(AppSettings.EmbeddingModelDevice), "Embeddings", "Hardware for meaning-based search models.",
-            s => s.EmbeddingModelDevice, (s, v) => s with { EmbeddingModelDevice = v });
+        list.Add(new NumberSettingDescriptor(
+            nameof(AppSettings.AiMaxCpuThreads), SettingCategory.AiModels,
+            "CPU threads for AI",
+            "0 = automatic: all logical cores but one, so the app stays responsive. Choose the device for each model in the AI models panel above.",
+            new NumberRange(0, 256, WholeNumber: true, Unit: "threads"),
+            s => s.AiMaxCpuThreads, (s, v) => s with { AiMaxCpuThreads = (int)v })
+        { Section = "Compute devices", EnabledWhen = AiOn, Keywords = ["threads", "cpu", "cores", "device", "compute", "performance"] });
         list.Add(new ActionSettingDescriptor(
             ProbeHardwareAction, SettingCategory.AiModels,
             "Detected hardware",
@@ -621,28 +609,5 @@ public static class SettingsCatalog
     {
         list.Add(new ToggleSettingDescriptor(key, SettingCategory.AiModels, label, description, get, set)
         { Section = section, EnabledWhen = AiOn, Keywords = ["ai", .. keywords] });
-    }
-
-    private static void AddDevice(
-        List<SettingDescriptor> list,
-        string key,
-        string label,
-        string description,
-        Func<AppSettings, IdrakComputeDevice> get,
-        Func<AppSettings, IdrakComputeDevice, AppSettings> set)
-    {
-        list.Add(new ChoiceSettingDescriptor(
-            key, SettingCategory.AiModels, label, description,
-            ChoiceSettingDescriptor.EnumOptions<IdrakComputeDevice>(d => d switch
-            {
-                IdrakComputeDevice.Cpu => "CPU",
-                IdrakComputeDevice.Cuda => "NVIDIA GPU (CUDA)",
-                IdrakComputeDevice.Vulkan => "Any GPU (Vulkan)",
-                IdrakComputeDevice.Hip => "AMD GPU (HIP)",
-                _ => "Automatic"
-            }),
-            s => get(s),
-            ChoiceSettingDescriptor<AppSettings>.EnumSetter(set))
-        { Section = "Compute devices", EnabledWhen = AiOn, Keywords = ["device", "gpu", "cpu", "cuda", "vulkan", "hardware", "compute"] });
     }
 }

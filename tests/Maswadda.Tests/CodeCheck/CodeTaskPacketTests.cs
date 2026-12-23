@@ -1,6 +1,7 @@
 using Maswadda.Application.CodeCheck;
 using Maswadda.Infrastructure.CodeCheck;
 using Xunit;
+using Maswadda.Application.Models;
 
 namespace Maswadda.Tests.CodeCheck;
 

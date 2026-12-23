@@ -498,6 +498,20 @@ public partial class MainWindow : Window
         _viewModel.Settings.ShowCategory(Settings.SettingCategory.Appearance);
     }
 
+    // Pad ▾ › AI persona…: close the popup, then open the per-pad persona editor (L3.26).
+    private void OnPadPersonaClick(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.PadOptions is { } padOptions)
+        {
+            padOptions.IsOpen = false;
+        }
+
+        if (_viewModel.Persona?.OpenEditorCommand is { } open && open.CanExecute(null))
+        {
+            open.Execute(null);
+        }
+    }
+
     private void OnElementSliderLeftClick(object sender, RoutedEventArgs e) =>
         ElementsSliderScroll.ScrollToHorizontalOffset(Math.Max(0, ElementsSliderScroll.HorizontalOffset - 180));
 

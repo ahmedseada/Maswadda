@@ -4,6 +4,8 @@ using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using Maswadda.App.Elements;
+using Maswadda.App.Services;
+using Maswadda.App.ViewModels.Ai;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
@@ -144,6 +146,7 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
     private readonly ILogger<MainViewModel> _logger;
     private readonly IHardwareTelemetryPort? _telemetry;
     private readonly IBoardRasterExportPort? _boardRasterizer;
+    private readonly ModelArenaLauncher? _arenaLauncher;
     private readonly IDisposable _recordingSub;
     private readonly IDisposable _itemUpdatedSub;
 
@@ -185,7 +188,9 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         TasksDashboardViewModel? tasks = null,
         PadOptionsViewModel? padOptions = null,
         IClipboardPort? clipboard = null,
-        Voice.VoiceExperiencesViewModel? voice = null)
+        Voice.VoiceExperiencesViewModel? voice = null,
+        AiPersonaViewModel? persona = null,
+        ModelArenaLauncher? arenaLauncher = null)
     {
         Voice = voice;
         if (Voice is not null)
@@ -209,12 +214,14 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         AiWorkbench = aiWorkbench;
         Dialog = dialog ?? new DialogViewModel(deliveryBus);
         QuickOpen = quickOpen ?? new QuickOpenViewModel(notifications);
+        Persona = persona;
         _logger = logger;
         _telemetry = telemetry;
         _boardRasterizer = boardRasterizer;
         _uiState = uiState;
         Tasks = tasks;
         PadOptions = padOptions;
+        _arenaLauncher = arenaLauncher;
 
         InitializePadCommands();
         InitializeTabCommands(clipboard);
@@ -291,6 +298,9 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
     public Voice.VoiceExperiencesViewModel? Voice { get; }
     public DialogViewModel Dialog { get; }
     public QuickOpenViewModel QuickOpen { get; }
+
+    /// <summary>Per-pad AI persona (Pad ▾ › AI persona…) and its editor (L3.26); null when not wired (tests).</summary>
+    public AiPersonaViewModel? Persona { get; }
 
     /// <summary>Tasks dashboard (toolbar tasks pill); null only in tests that do not need it.</summary>
     public TasksDashboardViewModel? Tasks { get; }
@@ -548,7 +558,20 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
 
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "New Folder Group (Sidebar)", "Group boards cleanly into a folder", null, () => CreateFolderCommand.Execute(null)));
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Open Idrak AI Workbench", "Run local AI assistant", null, () => AiWorkbench.ToggleDrawerCommand.Execute(null)));
+        if (Persona is not null)
+        {
+            entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "AI", $"AI Persona for This Pad… ({Persona.ActivePersonaName})", "Choose or edit the prompt preset every AI action on this pad uses", null, () => Persona.OpenEditorCommand.Execute(null)));
+        }
+
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Open Settings & AI Preferences", "Configure app and Idrak device", "Ctrl+,", () => Settings.OpenSettingsCommand.Execute(null)));
+        if (_arenaLauncher is { } arena)
+        {
+            foreach (ArenaEntryPoint action in (IEnumerable<ArenaEntryPoint>)[ModelArenaActions.QuickOpen, .. ModelArenaActions.QuickOpenPerTask])
+            {
+                entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "AI", action.Label, action.Tooltip, null, () => arena.Open(action.Task)));
+            }
+        }
+
         foreach (Func<IEnumerable<QuickOpenEntry>> provider in CommandEntryProviders)
         {
             entries.AddRange(provider());

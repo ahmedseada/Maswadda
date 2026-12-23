@@ -46,6 +46,22 @@ public partial class QuickOpenOverlay : UserControl
             return;
         }
 
+        if (_viewModel.IsAskMode && _viewModel.Ask is { } ask)
+        {
+            if (e.Key == Key.Enter)
+            {
+                _ = ask.SubmitAsync();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape)
+            {
+                ask.CancelCommand.Execute(null);
+                e.Handled = true;
+            }
+
+            return;
+        }
+
         if (e.Key == Key.Down)
         {
             _viewModel.MoveSelection(1);

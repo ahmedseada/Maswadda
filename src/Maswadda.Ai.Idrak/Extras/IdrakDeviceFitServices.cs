@@ -6,6 +6,7 @@ using Idrak.Abstraction.Devices;
 using Idrak.Audio.Plugins.RnNoise;
 using Idrak.Diagnostics;
 using Idrak.Models;
+using Maswadda.Application.Ai;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services.Extras;
 using Microsoft.Extensions.Logging;
@@ -111,21 +112,25 @@ internal static class IdrakMachine
 /// <summary>
 /// "Will it run here?" (S-F1): reads each model's headers (<see cref="GgufFile"/> metadata and tensor index, or
 /// config.json and <see cref="SafeTensorsReader"/> indexes), never its weights, and judges it with
-/// <see cref="ModelFitRules"/> against the preferred device's memory.
+/// <see cref="ModelFitRules"/> (with the tier policy's limits, <see cref="AiTierLimits"/>) against the memory of the device
+/// the model's slot runs on (<see cref="IdrakDeviceResolver.ChooseFor"/>).
 /// </summary>
 public sealed class IdrakModelFitAdvisor : IModelFitAdvisorPort
 {
     private readonly IdrakModelLocator _locator;
     private readonly IdrakDeviceResolver _devices;
+    private readonly ISettingsService _settings;
     private readonly IOperationTracker _operations;
     private readonly ILogger<IdrakModelFitAdvisor> _logger;
 
     public IdrakModelFitAdvisor(
         IdrakModelLocator locator,
         IdrakDeviceResolver devices,
+        ISettingsService settings,
         IOperationTracker operations,
         ILogger<IdrakModelFitAdvisor> logger)
     {
+        _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _locator = locator ?? throw new ArgumentNullException(nameof(locator));
         _devices = devices ?? throw new ArgumentNullException(nameof(devices));
         _operations = operations ?? throw new ArgumentNullException(nameof(operations));
@@ -165,25 +170,20 @@ public sealed class IdrakModelFitAdvisor : IModelFitAdvisorPort
 
     private ModelFitAssessment Assess(DiscoveredIdrakModel model, int contextTokens)
     {
-        IdrakWorkloadKind workload = model.Role switch
-        {
-            IdrakModelRole.VisionOcr or IdrakModelRole.VisionDetector or IdrakModelRole.VisionSegmenter
-                or IdrakModelRole.ImageClassifier or IdrakModelRole.LineOcrCrnn => IdrakWorkloadKind.Vision,
-            IdrakModelRole.SpeechWhisper or IdrakModelRole.SpeechVits or IdrakModelRole.SpeechCtc => IdrakWorkloadKind.Speech,
-            IdrakModelRole.Embedding => IdrakWorkloadKind.Embedding,
-            _ => IdrakWorkloadKind.Text,
-        };
-
-        DeviceMemoryBudget budget = IdrakMachine.Budget(_devices.ResolveForWorkload(workload));
+        AiModelSlot slot = ModelTierPolicy.SlotFor(model.Role);
+        DeviceChoice device = _devices.ChooseFor(slot == AiModelSlot.None ? AiModelSlot.Chat : slot, ModelTierPolicy.EstimateRuntimeBytes(model, onGpu: true));
+        DeviceMemoryBudget budget = device is { IsGpu: true, MemoryBytes: > 0 }
+            ? new DeviceMemoryBudget($"{device.Name} ({device.DeviceId})", device.MemoryBytes.Value, true)
+            : new DeviceMemoryBudget("CPU (RAM)", IdrakMachine.PhysicalMemoryBytes(), false);
         ModelSizeFacts facts = ReadFacts(model);
-        return ModelFitRules.Judge(model.Name, model.Path, model.Role.ToString(), facts, budget, Math.Clamp(contextTokens, 256, 1 << 20));
+        return ModelFitRules.Judge(model.Name, model.Path, model.Role.ToString(), facts, budget, Math.Clamp(contextTokens, 256, 1 << 20), _settings.Current.ModelTier);
     }
 
     /// <summary>The size facts of <paramref name="model"/> from its headers (missing facts stay null).</summary>
     internal ModelSizeFacts ReadFacts(DiscoveredIdrakModel model)
     {
         long weightBytes = IdrakModelLocator.EstimateWeightBytes(model);
-        bool decoder = model.Role is IdrakModelRole.Chat or IdrakModelRole.Coding or IdrakModelRole.FillInMiddle or IdrakModelRole.VisionOcr;
+        bool decoder = model.Role is IdrakModelRole.Chat or IdrakModelRole.Coding or IdrakModelRole.VisionLanguage;
         try
         {
             string? gguf = model.IsGguf && File.Exists(model.Path) ? model.Path
@@ -420,15 +420,14 @@ public sealed class IdrakEcoModeService : IEcoModePort, IDisposable
 /// </summary>
 public sealed class IdrakAiDoctorService : IAiDoctorPort
 {
-    private static readonly (IdrakModelRole Role, string Label, string Features)[] Roles =
+    private static readonly (AiModelSlot Slot, string Label, string Features)[] Roles =
     [
-        (IdrakModelRole.Chat, "Chat model", "rewrite, summaries, mind maps, branching chats"),
-        (IdrakModelRole.FillInMiddle, "Autocomplete model", "inline code and text completion"),
-        (IdrakModelRole.Embedding, "Embedding model", "semantic search"),
-        (IdrakModelRole.Seq2Seq, "Translation model", "Arabic ↔ English translation and title condensing"),
-        (IdrakModelRole.SpeechWhisper, "Speech-to-text model", "transcription, dictation and subtitles"),
-        (IdrakModelRole.SpeechVits, "Text-to-speech model", "read aloud"),
-        (IdrakModelRole.LineOcrCrnn, "Line OCR model", "the OCR overlay on images"),
+        (AiModelSlot.Chat, "Chat model", "rewrite, summaries, translation, titles, mind maps, branching chats"),
+        (AiModelSlot.Coder, "Code completion model", "fill-in-the-middle code completion"),
+        (AiModelSlot.Embedding, "Embedding model", "search by meaning"),
+        (AiModelSlot.Speech, "Speech-to-text model", "transcription, dictation and subtitles"),
+        (AiModelSlot.SpeechSynthesis, "Text-to-speech model", "read aloud"),
+        (AiModelSlot.LineOcr, "Line OCR model", "OCR of images and the OCR overlay"),
     ];
 
     private readonly IdrakModelLocator _locator;
@@ -487,7 +486,7 @@ public sealed class IdrakAiDoctorService : IAiDoctorPort
                 : new DoctorCheck("Devices", device.Backend, DoctorCheckStatus.Info, $"Not available: {device.UnavailableReason ?? "no compatible device"}"));
         }
 
-        checks.Add(new DoctorCheck("Devices", "Preferred device", DoctorCheckStatus.Info, _devices.DescribeCurrent()));
+        checks.Add(new DoctorCheck("Devices", "Preferred device", DoctorCheckStatus.Info, _devices.DescribeWorkloadDevice(IdrakWorkloadKind.General)));
     }
 
     private static void CheckMemory(List<DoctorCheck> checks)
@@ -501,29 +500,29 @@ public sealed class IdrakAiDoctorService : IAiDoctorPort
 
     private void CheckModels(List<DoctorCheck> checks)
     {
-        string root = _locator.GetModelsRootDirectory();
+        IReadOnlyList<string> roots = _locator.GetSearchRoots();
         IReadOnlyList<DiscoveredIdrakModel> installed = _locator.DiscoverInstalledModels();
-        checks.Add(new DoctorCheck("Models", "Models folder", Directory.Exists(root) ? DoctorCheckStatus.Info : DoctorCheckStatus.Warning,
-            Directory.Exists(root) ? $"{root} ({installed.Count} model{(installed.Count == 1 ? "" : "s")})" : $"{root} does not exist yet",
-            Directory.Exists(root) ? null : "Download a model in Settings ▸ AI ▸ Models, or set the models folder."));
+        checks.Add(new DoctorCheck("Models", "Model folders", roots.Count > 0 ? DoctorCheckStatus.Info : DoctorCheckStatus.Warning,
+            roots.Count > 0 ? $"{string.Join("; ", roots)} ({installed.Count(m => m.IsUsable)} usable model(s))" : "No model folder exists yet",
+            roots.Count > 0 ? null : $"Download the recommended tiny models in {AiGuidance.SettingsPath}."));
 
-        foreach ((IdrakModelRole role, string label, string features) in Roles)
+        foreach ((AiModelSlot slot, string label, string features) in Roles)
         {
-            DiscoveredIdrakModel? tiny = _locator.FindTinyModel(role);
-            if (tiny is not null)
+            SlotResolution resolution = _locator.Resolve(slot);
+            if (resolution.Chosen is { } chosen)
             {
                 checks.Add(new DoctorCheck("Models", label, DoctorCheckStatus.Ok,
-                    $"{tiny.Name} ({ModelFitRules.FormatBytes(IdrakModelLocator.EstimateWeightBytes(tiny))})"));
+                    $"{chosen.Name} ({ModelFitRules.FormatBytes(chosen.DiskBytes)})"));
                 continue;
             }
 
-            DiscoveredIdrakModel? large = installed.FirstOrDefault(m => m.Role == role);
+            DiscoveredIdrakModel? large = resolution.TooBigForTier.FirstOrDefault();
+            RecommendedModel? tiny = RecommendedModels.TinyFor(slot);
+            string fix = tiny is null ? $"See {AiGuidance.SettingsPath}." : $"Get {tiny.DisplayName} ({AiGuidance.FormatBytes(tiny.ApproxDownloadBytes)}) in {AiGuidance.SettingsPath}.";
             checks.Add(large is not null
                 ? new DoctorCheck("Models", label, DoctorCheckStatus.Warning,
-                    $"Only {large.Name} is installed, which is above the tiny-model limit; {features} stay off.",
-                    "Install a model of about 1B parameters or fewer for this role.")
-                : new DoctorCheck("Models", label, DoctorCheckStatus.Info, $"None installed; {features} stay off.",
-                    "Download one in Settings ▸ AI ▸ Models to turn these on."));
+                    $"Only {large.Name} is installed, which is above the {AiGuidance.TierLabel(_locator.CurrentTier)} tier; {features} stay off.", fix)
+                : new DoctorCheck("Models", label, DoctorCheckStatus.Info, $"None installed; {features} stay off.", fix));
         }
     }
 

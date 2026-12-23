@@ -34,6 +34,11 @@ public sealed class IdrakBatchEnrichmentQueueService : IBatchEnrichmentQueuePort
     private bool _isRunning;
     private TaskCompletionSource? _idleTcs;
     private int _disposed;
+    private readonly IEcoModePort? _ecoMode;
+    private readonly List<BatchEnrichItemRequest> _pending = [];
+    private readonly HashSet<Guid> _cancelled = [];
+    private volatile bool _paused;
+    private TaskCompletionSource _resumed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public IdrakBatchEnrichmentQueueService(
         ISettingsService settingsService,
@@ -41,8 +46,10 @@ public sealed class IdrakBatchEnrichmentQueueService : IBatchEnrichmentQueuePort
         IVisionOcrPort pdfText,
         ISpatialAudioWorkflowPort audio,
         IOperationTracker operations,
-        ILogger<IdrakBatchEnrichmentQueueService> logger)
+        ILogger<IdrakBatchEnrichmentQueueService> logger,
+        IEcoModePort? ecoMode = null)
     {
+        _ecoMode = ecoMode;
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _vision = vision ?? throw new ArgumentNullException(nameof(vision));
         _pdfText = pdfText ?? throw new ArgumentNullException(nameof(pdfText));
@@ -60,7 +67,12 @@ public sealed class IdrakBatchEnrichmentQueueService : IBatchEnrichmentQueuePort
         {
             lock (_stateLock)
             {
-                return new BatchEnrichProgressSnapshot(_queued, _completed, _failed, _isRunning);
+                bool ecoHold = _ecoMode?.ShouldDeferBackgroundWork == true;
+                return new BatchEnrichProgressSnapshot(_queued, _completed, _failed, _isRunning)
+                {
+                    IsPaused = _paused || ecoHold,
+                    PauseReason = _paused ? "Paused" : ecoHold ? "Waiting: eco mode pauses background AI on battery" : null
+                };
             }
         }
     }
@@ -87,6 +99,8 @@ public sealed class IdrakBatchEnrichmentQueueService : IBatchEnrichmentQueuePort
             {
                 if (_channel.Writer.TryWrite(item))
                 {
+                    _pending.Add(item);
+                    _cancelled.Remove(item.ItemId);
                     _queued++;
                     added++;
                 }
@@ -103,6 +117,79 @@ public sealed class IdrakBatchEnrichmentQueueService : IBatchEnrichmentQueuePort
         {
             PublishProgress();
         }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<BatchEnrichItemRequest> PendingItems
+    {
+        get
+        {
+            lock (_stateLock)
+            {
+                return [.. _pending];
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public void Pause()
+    {
+        lock (_stateLock)
+        {
+            if (_paused)
+            {
+                return;
+            }
+
+            _paused = true;
+            _resumed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        PublishProgress();
+    }
+
+    /// <inheritdoc />
+    public void Resume()
+    {
+        lock (_stateLock)
+        {
+            _paused = false;
+            _resumed.TrySetResult();
+        }
+
+        PublishProgress();
+    }
+
+    /// <inheritdoc />
+    public void Cancel(Guid itemId)
+    {
+        lock (_stateLock)
+        {
+            if (_pending.RemoveAll(i => i.ItemId == itemId) > 0)
+            {
+                _cancelled.Add(itemId);
+                _queued = Math.Max(0, _queued - 1);
+            }
+        }
+
+        PublishProgress();
+    }
+
+    /// <inheritdoc />
+    public void CancelAll()
+    {
+        lock (_stateLock)
+        {
+            foreach (BatchEnrichItemRequest item in _pending)
+            {
+                _cancelled.Add(item.ItemId);
+            }
+
+            _pending.Clear();
+            _queued = 0;
+        }
+
+        PublishProgress();
     }
 
     /// <inheritdoc />
@@ -133,9 +220,50 @@ public sealed class IdrakBatchEnrichmentQueueService : IBatchEnrichmentQueuePort
                 using IOperationHandle op = _operations.Begin("Batch Multimodal Enrichment", "Processing queued items...", 10);
                 int batchProcessed = 0;
 
-                while (_channel.Reader.TryRead(out BatchEnrichItemRequest? item))
+                while (_channel.Reader.TryPeek(out _))
                 {
                     ct.ThrowIfCancellationRequested();
+
+                    // The user paused the queue: wait for Resume (nothing runs meanwhile).
+                    if (_paused)
+                    {
+                        op.Report(null, "Paused");
+                        Task resumed;
+                        lock (_stateLock)
+                        {
+                            resumed = _resumed.Task;
+                        }
+
+                        await resumed.WaitAsync(ct).ConfigureAwait(false);
+                        continue;
+                    }
+
+                    // Eco mode: background AI waits while the machine is on battery (it resumes on mains power).
+                    if (_ecoMode?.ShouldDeferBackgroundWork == true)
+                    {
+                        op.Report(null, "Waiting: eco mode pauses background AI on battery");
+                        await Task.Delay(TimeSpan.FromSeconds(30), ct).ConfigureAwait(false);
+                        continue;
+                    }
+
+                    if (!_channel.Reader.TryRead(out BatchEnrichItemRequest? item))
+                    {
+                        break;
+                    }
+
+                    bool skip;
+                    lock (_stateLock)
+                    {
+                        skip = _cancelled.Remove(item.ItemId);
+                        _pending.Remove(item);
+                    }
+
+                    if (skip)
+                    {
+                        PublishProgress();
+                        continue;
+                    }
+
                     try
                     {
                         await ProcessSingleItemAsync(item, ct).ConfigureAwait(false);

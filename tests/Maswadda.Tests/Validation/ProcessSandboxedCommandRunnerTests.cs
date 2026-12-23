@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Maswadda.App.Validation;
 using Maswadda.Application.Validation;
 using Xunit;
@@ -18,9 +19,46 @@ public sealed class ProcessSandboxedCommandRunnerTests
     /// <summary>cmd.exe (child of the runner) running ping.exe (grandchild) for about two minutes.</summary>
     private static SandboxCommand CmdPing(string folder) => new("cmd", ["/c", "ping -n 120 127.0.0.1"], folder);
 
-    private static HashSet<int> PingProcessIds() => Process.GetProcessesByName("PING").Select(p => { using (p) { return p.Id; } }).ToHashSet();
+    /// <summary>
+    /// ping.exe processes that are this test process's grandchildren (ping's parent is the cmd.exe the runner started), so
+    /// pings that other test runs on the machine start at the same time are never counted.
+    /// </summary>
+    private static HashSet<int> PingProcessIds() =>
+        Process.GetProcessesByName("PING")
+            .Select(p => { using (p) { return p.Id; } })
+            .Where(id => ParentOf(id) is int parent && ParentOf(parent) == Environment.ProcessId)
+            .ToHashSet();
 
-    /// <summary>Collects ping.exe processes that appear while the command runs (ours: the grandchild).</summary>
+    private static int? ParentOf(int pid)
+    {
+        try
+        {
+            using Process process = Process.GetProcessById(pid);
+            var info = new ProcessBasicInformation();
+            int status = NtQueryInformationProcess(process.Handle, 0, ref info, Marshal.SizeOf<ProcessBasicInformation>(), out _);
+            return status == 0 ? (int)info.InheritedFromUniqueProcessId : null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ProcessBasicInformation
+    {
+        public IntPtr ExitStatus;
+        public IntPtr PebBaseAddress;
+        public IntPtr AffinityMask;
+        public IntPtr BasePriority;
+        public IntPtr UniqueProcessId;
+        public IntPtr InheritedFromUniqueProcessId;
+    }
+
+    [DllImport("ntdll.dll")]
+    private static extern int NtQueryInformationProcess(IntPtr process, int infoClass, ref ProcessBasicInformation info, int size, out int returned);
+
+    /// <summary>Collects our grandchild ping.exe processes that appear while the command runs.</summary>
     private static Task<HashSet<int>> WatchNewPingsAsync(HashSet<int> before, CancellationToken stop, CancellationTokenSource? stopWhenFound = null) =>
         Task.Run(async () =>
         {

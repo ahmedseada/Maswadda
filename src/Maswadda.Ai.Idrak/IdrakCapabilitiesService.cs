@@ -1,22 +1,20 @@
+using Maswadda.Application.Ai;
 using Maswadda.Application.Ports;
 
 namespace Maswadda.Ai.Idrak;
 
-/// <summary>Reports active Idrak local AI availability to the UI.</summary>
+/// <summary>Reports whether local AI can run here: AI is on and a chat model fits the tier and this machine.</summary>
 public sealed class IdrakCapabilitiesService : IAiCapabilities
 {
-    private readonly ISettingsService _settingsService;
-    private readonly IdrakModelLocator _modelLocator;
+    private readonly IAiFeatureReadinessPort _readiness;
 
-    public IdrakCapabilitiesService(ISettingsService settingsService, IdrakModelLocator modelLocator)
+    public IdrakCapabilitiesService(IAiFeatureReadinessPort readiness)
     {
-        _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
-        _modelLocator = modelLocator ?? throw new ArgumentNullException(nameof(modelLocator));
+        _readiness = readiness ?? throw new ArgumentNullException(nameof(readiness));
     }
 
     /// <inheritdoc />
-    public bool IsConfigured =>
-        _settingsService.Current.EnableAiFeatures && _modelLocator.DiscoverInstalledModels().Count > 0;
+    public bool IsConfigured => _readiness.Check(AiFeatureId.Summarize).CanRun;
 
     /// <inheritdoc />
     public string ProviderName => "Idrak (Local AI)";

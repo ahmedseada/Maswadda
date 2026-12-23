@@ -3,6 +3,7 @@ using Maswadda.Application.CodeCheck;
 using Maswadda.Application.Validation;
 using Maswadda.Infrastructure.CodeCheck;
 using Xunit;
+using Maswadda.Application.Models;
 
 namespace Maswadda.Tests.CodeCheck;
 
@@ -389,8 +390,14 @@ public sealed class SnippetAndExecutorTests
         Assert.Equal(expected, IdrakCodeCheckModel.ShortName(name));
 
     [Fact]
-    public void IdrakNeededMemory_IsAboutTwiceTheWeights() =>
-        Assert.Equal((1_000_000_000L * 2) + (384L * 1024 * 1024), IdrakCodeCheckModel.EstimateNeededBytes(1_000_000_000));
+    public void CodeChecker_IsAnE1CatalogFeatureWithTheRuleBasedFallback()
+    {
+        // The Checker's tier requests go through E1's tier policy; its row in Settings → AI & Models comes from the catalog.
+        Maswadda.Application.Ai.AiFeatureDescriptor feature = Maswadda.Application.Ai.AiFeatureCatalog.Get(Maswadda.Application.Ai.AiFeatureId.CodeChecker);
+        Assert.Equal(AiModelTier.Tiny, feature.MinimumTier);
+        Assert.False(feature.RequiresAi);
+        Assert.Equal("rule-based checks", feature.FallbackDescription);
+    }
 
     private static CodeTaskExecutionRequest Request() =>
         new(new CodeTaskPacket { Goal = "Fix it", TargetRepoFolder = @"C:\repo", LinkedFolders = [@"C:\repo"] }, null, "# Task", AiModelTier.Tiny);

@@ -1,4 +1,5 @@
 using System.IO;
+using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.CodeCheck;
 using Maswadda.Domain.Enums;
@@ -18,7 +19,7 @@ public static class CheckerCardSources
         string text = card.TextContent ?? string.Empty;
         return card.ItemType switch
         {
-            CanvasItemType.Code => new CodeTaskSource(CodeTaskSourceKind.Code, text, card.Title, (card as Maswadda.App.Elements.CodeElementViewModel)?.EffectiveCodeLanguage, card.Id),
+            CanvasItemType.Code => new CodeTaskSource(CodeTaskSourceKind.Code, text, card.Title, (card as CodeElementViewModel)?.EffectiveCodeLanguage, card.Id),
             CanvasItemType.TaskList => new CodeTaskSource(CodeTaskSourceKind.TaskList, text, card.Title, null, card.Id),
             CanvasItemType.Text or CanvasItemType.Markdown or CanvasItemType.Callout or CanvasItemType.SectionHeader
                 or CanvasItemType.BulletList or CanvasItemType.TreeView when !string.IsNullOrWhiteSpace(text) =>

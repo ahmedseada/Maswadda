@@ -15,9 +15,9 @@ public sealed record TextEmbeddings(IReadOnlyList<float[]> Vectors, string Model
 /// Embeds short texts with the local multilingual sentence encoder (paraphrase-multilingual-MiniLM-L12-v2), e.g. to
 /// compare a spoken answer with the expected one. NotConfigured when no embedding model can run here.
 /// </summary>
-// The ONE embed port on main: the flashcard answer scorer and the MCP maswadda_model "embed" mode both use it.
-// WAVE2-MERGE: E1 (AI core) and K1 (embedding canvas): reuse this port (E1's IdrakHybridSearchService wraps the
-// encoder in a LeasingEmbedder; point IdrakTextEmbeddingService at it).
+// The ONE embed port: the flashcard answer scorer and the MCP maswadda_model "embed" mode use it; the Idrak
+// implementation shares hybrid search's readiness gate and leased encoder (E1's adapter base).
+// WAVE2-MERGE: K1 (embedding canvas): reuse this port.
 public interface ITextEmbeddingPort
 {
     Task<AiResult<TextEmbeddings>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken ct = default);
@@ -88,8 +88,7 @@ public sealed record CapabilityReadiness(
 }
 
 /// <summary>Checks which voice-experience capabilities can run on this machine.</summary>
-// WAVE2-MERGE: E1's AiReadiness.Check(AiFeatureId.…) is the shared "can run" check; once it is on main, implement this
-// port over it (TextToSpeech, SpeechRecognition, Embedding, Chat at Tiny / Standard tier).
+// The Idrak implementation runs over the shared IAiFeatureReadinessPort (tier, model, memory, download fix).
 public interface IVoiceStudyReadinessPort
 {
     CapabilityReadiness Check(VoiceStudyCapability capability);

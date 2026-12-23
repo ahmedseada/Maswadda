@@ -144,7 +144,7 @@ public sealed class TourAudioTests
         {
             new DiscoveredIdrakModel("facebook/mms-tts-eng", "C:/m/eng", IdrakModelRole.SpeechVits, "VitsModel", false),
             new DiscoveredIdrakModel("facebook/mms-tts-ara", "C:/m/ara", IdrakModelRole.SpeechVits, "VitsModel", false),
-            new DiscoveredIdrakModel("bakrianoo/arabic-legal-documents-ocr-1.0", "C:/m/ocr", IdrakModelRole.VisionOcr, null, false)
+            new DiscoveredIdrakModel("bakrianoo/arabic-legal-documents-ocr-1.0", "C:/m/ocr", IdrakModelRole.VisionLanguage, null, false)
         };
 
         Assert.Equal("C:/m/ara", IdrakVoiceModels.FindVitsModelFor(models, "ar")!.Path);

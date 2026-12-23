@@ -1,31 +1,32 @@
-using Idrak.Abstraction.Formats;
-using Idrak.Data;
-using Idrak.Models;
+using Maswadda.Application.Ai;
 using Maswadda.Application.Ports;
 using Microsoft.Extensions.Logging;
 
 namespace Maswadda.Ai.Idrak;
 
 /// <summary>
-/// Real Idrak.Data implementation of <see cref="IIdrakModelCatalogPort"/>: lists locally installed models
-/// under <see cref="IdrakModelLocator"/> and downloads Hugging Face models (transformers or GGUF) or URLs
-/// with live progress reported to <see cref="IOperationTracker"/>.
+/// The Workbench's model list and fetcher (<see cref="IIdrakModelCatalogPort"/>): lists every model found with the
+/// policy's verdict, and downloads a Hugging Face repository through <see cref="IdrakModelDownloader"/>, refused when it is
+/// over the current tier's download limit.
 /// </summary>
 public sealed class IdrakModelCatalogService : IIdrakModelCatalogPort
 {
     private readonly ISettingsService _settingsService;
     private readonly IdrakModelLocator _modelLocator;
+    private readonly IdrakModelDownloader _downloader;
     private readonly IOperationTracker _operations;
     private readonly ILogger<IdrakModelCatalogService> _logger;
 
     public IdrakModelCatalogService(
         ISettingsService settingsService,
         IdrakModelLocator modelLocator,
+        IdrakModelDownloader downloader,
         IOperationTracker operations,
         ILogger<IdrakModelCatalogService> logger)
     {
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _modelLocator = modelLocator ?? throw new ArgumentNullException(nameof(modelLocator));
+        _downloader = downloader ?? throw new ArgumentNullException(nameof(downloader));
         _operations = operations ?? throw new ArgumentNullException(nameof(operations));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
@@ -34,20 +35,18 @@ public sealed class IdrakModelCatalogService : IIdrakModelCatalogPort
     public Task<AiResult<IReadOnlyList<string>>> ListLocalModelsAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        try
-        {
-            IReadOnlyList<DiscoveredIdrakModel> models = _modelLocator.DiscoverInstalledModels();
-            IReadOnlyList<string> formatted =
-            [
-                .. models.Select(m => $"[{m.Role}] {m.Name} ({m.Architecture ?? "unknown"}) — {m.Path}")
-            ];
-            return Task.FromResult(AiResult<IReadOnlyList<string>>.Ok(formatted));
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to enumerate local Idrak models.");
-            return Task.FromResult(AiResult<IReadOnlyList<string>>.Fail($"Model scan failed: {ex.Message}"));
-        }
+        var tier = _settingsService.Current.ModelTier;
+        IReadOnlyList<string> lines =
+        [
+            .. _modelLocator.DiscoverInstalledModels().Select(m =>
+                $"[{m.Role}] {m.Name}"
+                + (m.Parameters is > 0 ? $" ({AiGuidance.FormatParameters(m.Parameters.Value)})" : string.Empty)
+                + (m.Rejection is not null ? $" — not used: {m.Rejection}"
+                    : !ModelTierPolicy.IsWithinTier(m, tier) ? $" — over the {AiGuidance.TierLabel(tier)} tier"
+                    : string.Empty)
+                + $" — {m.Path}")
+        ];
+        return Task.FromResult(AiResult<IReadOnlyList<string>>.Ok(lines));
     }
 
     /// <inheritdoc />
@@ -55,140 +54,40 @@ public sealed class IdrakModelCatalogService : IIdrakModelCatalogPort
     {
         if (string.IsNullOrWhiteSpace(modelIdOrRepo))
         {
-            return AiResult<string>.Fail("Model ID, GGUF path, or repository cannot be empty.");
+            return AiResult<string>.Fail("Enter a Hugging Face repository such as Qwen/Qwen2.5-Coder-0.5B.");
         }
 
-        if (!_settingsService.Current.EnableAiFeatures)
+        string repo = modelIdOrRepo.Trim();
+        if (repo.Count(c => c == '/') != 1 || repo.Contains(' ', StringComparison.Ordinal))
         {
-            return AiResult<string>.NotConfigured("Idrak");
+            return AiResult<string>.Fail($"'{repo}' is not a Hugging Face repository id (owner/name).");
         }
 
-        string target = modelIdOrRepo.Trim();
-        using IOperationHandle op = _operations.Begin("Idrak Model Download", target, 0);
+        using IOperationHandle op = _operations.Begin("Model download", repo, 0);
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(_logger);
-
-            string cacheDir = _modelLocator.GetDownloadsCacheDirectory();
-            Directory.CreateDirectory(cacheDir);
-
-            var downloadProgress = new Progress<DownloadProgress>(p =>
+            AiResult<string> result = await _downloader.DownloadAsync(repo, repo, _settingsService.Current.ModelTier, null, op, ct).ConfigureAwait(false);
+            if (result.IsSuccess)
             {
-                double? pct = p.Total is > 0
-                    ? Math.Clamp(100.0 * p.Received / p.Total.Value, 0.0, 100.0)
-                    : null;
-                string detail = p.Total is > 0
-                    ? $"{p.File}: {Downloader.Size(p.Received)} / {Downloader.Size(p.Total.Value)}"
-                    : $"{p.File}: {Downloader.Size(p.Received)}";
-                op.Report(pct, detail);
-            });
-
-            var pullProgress = new Progress<ModelPullProgress>(p =>
-            {
-                double pct = Math.Clamp(p.Fraction * 100.0, 0.0, 100.0);
-                string filePart = string.IsNullOrWhiteSpace(p.File) ? string.Empty : $" ({p.File})";
-                op.Report(pct, $"{p.FilesDone}/{p.Files} files{filePart} • {Downloader.Size(p.Received)} / {Downloader.Size(p.Total)}");
-            });
-
-            var downloader = new Downloader(cacheFolder: cacheDir)
-            {
-                Progress = downloadProgress,
-                Log = line => _logger.LogInformation("Idrak.Data Downloader: {Line}", line)
-            };
-
-            string resolvedPath;
-            if (Uri.TryCreate(target, UriKind.Absolute, out Uri? url) && url.Scheme is "http" or "https")
-            {
-                resolvedPath = await downloader.DownloadAsync(target, cancellationToken: ct).ConfigureAwait(false);
-            }
-            else if (ModelSource.IsModelId(target))
-            {
-                resolvedPath = await DownloadHuggingFaceModelOrGgufAsync(target, downloader, pullProgress, ct).ConfigureAwait(false);
+                op.Complete(result.Message);
             }
             else
             {
-                var sourceOptions = new ModelSourceOptions
-                {
-                    Download = true,
-                    Downloader = downloader,
-                    Progress = pullProgress
-                };
-                resolvedPath = await Task.Run(() => ModelSource.Resolve(target, sourceOptions), ct).ConfigureAwait(false);
+                op.Fail(result.Message ?? "Download refused");
             }
 
-            op.Report(100, "Model ready");
-            op.Complete(resolvedPath);
-            return AiResult<string>.Ok(resolvedPath);
+            return result;
         }
         catch (OperationCanceledException)
         {
             op.Fail("Download cancelled");
-            return AiResult<string>.Fail($"Model download for '{target}' was cancelled.");
+            return AiResult<string>.Fail($"The download of {repo} was cancelled.");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            _logger.LogError(ex, "Idrak FetchModelAsync failed for '{Target}'.", target);
+            _logger.LogError(ex, "Model download failed for {Repo}.", repo);
             op.Fail(ex.Message, ex);
-            return AiResult<string>.Fail($"Model fetch failed: {ex.Message}");
+            return AiResult<string>.Fail(AiGuidance.Failed($"Downloading {repo}", ex));
         }
-    }
-
-    private async Task<string> DownloadHuggingFaceModelOrGgufAsync(
-        string repo,
-        Downloader downloader,
-        IProgress<ModelPullProgress> pullProgress,
-        CancellationToken ct)
-    {
-        try
-        {
-            return await HuggingFaceModels.DownloadFolderAsync(
-                repo,
-                subfolder: string.Empty,
-                revision: "main",
-                token: null,
-                downloader: downloader,
-                progress: pullProgress,
-                cancellationToken: ct).ConfigureAwait(false);
-        }
-        catch (FileNotFoundException ex) when (ex.Message.Contains("GGUF", StringComparison.OrdinalIgnoreCase))
-        {
-            _logger.LogInformation("Repository {Repo} contains GGUF files; selecting best GGUF artifact.", repo);
-            IReadOnlyList<RepoFile> files = await HuggingFace.ListFilesAsync(repo, "models", "main", null, downloader, ct).ConfigureAwait(false);
-            RepoFile? chosen = SelectBestGgufFile(files);
-            if (chosen is null)
-            {
-                throw new FileNotFoundException($"No downloadable .gguf file was found in Hugging Face repository '{repo}'.", ex);
-            }
-
-            string localGguf = await HuggingFace.DownloadFileAsync(repo, chosen.Path, "models", "main", null, downloader, ct).ConfigureAwait(false);
-            // Prepare metadata once so GGUF models are ready for immediate loading.
-            await Task.Run(() => GgufModel.Prepare(localGguf, _modelLocator.GetModelsRootDirectory()), ct).ConfigureAwait(false);
-            return localGguf;
-        }
-    }
-
-    private static RepoFile? SelectBestGgufFile(IReadOnlyList<RepoFile> files)
-    {
-        List<RepoFile> ggufs =
-        [
-            .. files.Where(f => f.Path.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase))
-        ];
-
-        if (ggufs.Count == 0)
-        {
-            return null;
-        }
-
-        string[] preferredQuantMarkers = ["q4_k_m", "q4_k_s", "q4_0", "q5_k_m", "q8_0"];
-        foreach (string marker in preferredQuantMarkers)
-        {
-            RepoFile? match = ggufs.FirstOrDefault(f => f.Path.Contains(marker, StringComparison.OrdinalIgnoreCase));
-            if (match is not null)
-            {
-                return match;
-            }
-        }
-
-        return ggufs.OrderBy(f => f.Size > 0 ? f.Size : long.MaxValue).First();
     }
 }

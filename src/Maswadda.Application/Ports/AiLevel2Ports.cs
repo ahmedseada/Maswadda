@@ -277,7 +277,14 @@ public sealed record BatchEnrichProgressSnapshot(
     int Queued,
     int Completed,
     int Failed,
-    bool IsRunning);
+    bool IsRunning)
+{
+    /// <summary>Whether the user paused the queue (or eco mode is holding it on battery).</summary>
+    public bool IsPaused { get; init; }
+
+    /// <summary>Why it is paused, for the queue's status line; null when running.</summary>
+    public string? PauseReason { get; init; }
+}
 
 /// <summary>Text extracted for a queued card: OCR of an image, a PDF's text layer, or an audio transcript (L2.21).</summary>
 public sealed record BatchItemEnrichedEvent(
@@ -293,4 +300,26 @@ public interface IBatchEnrichmentQueuePort
     event Action<BatchItemEnrichedEvent>? ItemEnriched;
     void EnqueueItems(IEnumerable<BatchEnrichItemRequest> items);
     Task FlushAsync(CancellationToken ct = default);
+
+    /// <summary>The items waiting, in order (for the visible queue).</summary>
+    IReadOnlyList<BatchEnrichItemRequest> PendingItems => [];
+
+    /// <summary>Holds the queue after the current item until <see cref="Resume"/>.</summary>
+    void Pause()
+    {
+    }
+
+    void Resume()
+    {
+    }
+
+    /// <summary>Drops one waiting item.</summary>
+    void Cancel(Guid itemId)
+    {
+    }
+
+    /// <summary>Drops every waiting item.</summary>
+    void CancelAll()
+    {
+    }
 }

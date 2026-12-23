@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Input;
+using Maswadda.App.Services;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services.Voice;
 using Maswadda.Domain.Enums;
@@ -54,7 +55,7 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
     private string _fimLanguageHint = "csharp";
     private string _fimOutput = string.Empty;
 
-    private string _modelRepoInput = "Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF";
+    private string _modelRepoInput = "Qwen/Qwen2.5-Coder-0.5B";
     private int _disposed;
 
     public AiWorkbenchViewModel(
@@ -74,7 +75,9 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
         IModelLeaseManagerPort? leaseManager = null,
         ISpatialConversationPort? spatialConversation = null,
         IVoiceInputService? voiceInput = null,
-        Maswadda.App.Mcp.McpWorkbenchViewModel? mcp = null)
+        Maswadda.App.Mcp.McpWorkbenchViewModel? mcp = null,
+        ISpatialAudioWorkflowPort? spatialAudio = null,
+        ModelArenaLauncher? arenaLauncher = null)
     {
         _settingsService = settingsService;
         _aiCapabilities = aiCapabilities;
@@ -121,6 +124,16 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
         ToggleLiveDictationCommand = new AsyncRelayCommand(ToggleLiveDictationAsync, onError: ReportFault);
         SpeakTextAsCardCommand = new AsyncRelayCommand(SpeakTextAsCardAsync, onError: ReportFault);
 
+        // WAVE2-MERGE: (N model-arena) AI workbench "Arena" entry point (ModelArenaActions.Workbench).
+        OpenModelArenaCommand = new RelayCommand(
+            () =>
+            {
+                IsOpen = false;
+                arenaLauncher?.Open();
+            },
+            () => arenaLauncher is not null,
+            ReportFault);
+
         _settingsService.SettingsChanged += OnSettingsChanged;
     }
 
@@ -146,6 +159,9 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
     public ICommand GenerateMindMapCommand { get; }
     public ICommand ToggleLiveDictationCommand { get; }
     public ICommand SpeakTextAsCardCommand { get; }
+    public ICommand OpenModelArenaCommand { get; }
+    public string ModelArenaLabel => ModelArenaActions.Workbench.Label;
+    public string ModelArenaTooltip => ModelArenaActions.Workbench.Tooltip;
 
     public string MindMapPromptInput
     {
@@ -197,18 +213,6 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
         set => SetProperty(ref _ttsInputText, value);
     }
 
-    public bool EnableSpeculativeDecoding
-    {
-        get => _settingsService.Current.EnableSpeculativeDecoding;
-        set
-        {
-            if (_settingsService.Current.EnableSpeculativeDecoding != value)
-            {
-                _ = ToggleSpeculativeDecodingAsync(value);
-            }
-        }
-    }
-
     public string LoadedLeaseSummary
     {
         get
@@ -242,10 +246,10 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
     public bool IsAiConfigured => _aiCapabilities.IsConfigured;
 
     public string StatusBannerText => !IsAiEnabled
-        ? "Idrak AI is currently disabled in Settings."
+        ? Maswadda.Application.Ai.AiGuidance.AiOff("The AI Workbench")
         : IsAiConfigured
-            ? $"{_aiCapabilities.ProviderName} Runtime Ready"
-            : $"{_aiCapabilities.ProviderName} enabled • awaiting local models / runtime wiring";
+            ? $"{_aiCapabilities.ProviderName}: ready"
+            : $"{_aiCapabilities.ProviderName}: no chat model can run yet. See {Maswadda.Application.Ai.AiGuidance.SettingsPath} for the model to download.";
 
     public CodingIdeaOutputKind SelectedOutputKind
     {
@@ -564,8 +568,8 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
         }
 
         _notifications.Publish(
-            "Idrak AI Disabled",
-            "Turn on 'Enable AI Features (Idrak)' in Settings to use the AI Workbench.",
+            "AI is off",
+            Maswadda.Application.Ai.AiGuidance.AiOff("The AI Workbench"),
             ToastSeverity.Info,
             NotificationCategory.Feature);
         return false;
@@ -574,7 +578,7 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
     private void PublishNotConfigured(string feature) =>
         _notifications.Publish(
             feature,
-            "Idrak AI provider is not wired or models are not downloaded yet.",
+            Maswadda.Application.Ai.AiGuidance.Unavailable,
             ToastSeverity.Info,
             NotificationCategory.Feature);
 
@@ -599,25 +603,7 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsAiDisabled));
         OnPropertyChanged(nameof(IsAiConfigured));
         OnPropertyChanged(nameof(StatusBannerText));
-        OnPropertyChanged(nameof(EnableSpeculativeDecoding));
         OnPropertyChanged(nameof(LoadedLeaseSummary));
-    }
-
-    private async Task ToggleSpeculativeDecodingAsync(bool enabled)
-    {
-        try
-        {
-            Maswadda.Application.Models.AppSettings updated = _settingsService.Current with
-            {
-                EnableSpeculativeDecoding = enabled
-            };
-            await _settingsService.SaveAsync(updated);
-            OnPropertyChanged(nameof(EnableSpeculativeDecoding));
-        }
-        catch (Exception ex)
-        {
-            ReportFault(ex);
-        }
     }
 
     private async Task UnloadIdleModelsAsync()

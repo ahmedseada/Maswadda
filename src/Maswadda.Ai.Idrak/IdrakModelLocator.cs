@@ -1,220 +1,346 @@
 using System.Text.Json.Nodes;
+using Idrak.Abstraction;
+using Idrak.Audio.Plugins.RnNoise;
 using Idrak.Data;
+using Idrak.Models;
+using Maswadda.Application.Ai;
+using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Microsoft.Extensions.Logging;
 
 namespace Maswadda.Ai.Idrak;
 
-/// <summary>Functional role detected for a locally installed Idrak model.</summary>
+/// <summary>What a discovered model is, by its registered Idrak architecture.</summary>
 public enum IdrakModelRole
 {
-    Chat = 0,
-    Coding = 1,
-    FillInMiddle = 2,
-    VisionOcr = 3,
+    Unknown = 0,
+    Chat = 1,
+    Coding = 2,
+    Embedding = 3,
     SpeechWhisper = 4,
-    Embedding = 5,
-    Seq2Seq = 6,
-    SpeechVits = 7,
-    LineOcrCrnn = 8,
-    VisionDetector = 9,
-    VisionSegmenter = 10,
-    ImageClassifier = 11,
-    SpeechCtc = 12
+    SpeechCtc = 5,
+    SpeechVits = 6,
+    LineOcrCrnn = 7,
+    VisionDetector = 8,
+    VisionSegmenter = 9,
+    ImageClassifier = 10,
+    Seq2Seq = 11,
+    VisionLanguage = 12,
+    Denoiser = 13
 }
 
-/// <summary>Metadata describing a discovered local model folder or GGUF file.</summary>
+/// <summary>A model folder or file found on disk, with what the policy knows about it.</summary>
 public sealed record DiscoveredIdrakModel(
     string Name,
     string Path,
     IdrakModelRole Role,
     string? Architecture,
-    bool IsGguf);
+    bool IsGguf)
+{
+    /// <summary>Parameters (from the decoder spec, the GGUF tensors, or the weights' bytes), or null when unknown.</summary>
+    public long? Parameters { get; init; }
+
+    /// <summary>Bytes of the weight files.</summary>
+    public long DiskBytes { get; init; }
+
+    /// <summary>Whisper's d_model (tiny 384, base 512, small 768 …), or null.</summary>
+    public int? AudioWidth { get; init; }
+
+    /// <summary>Why the model can never be used (whatever the tier), or null when it can.</summary>
+    public string? Rejection { get; init; }
+
+    /// <summary>Whether the model came from a folder the user linked (never deleted by Maswadda).</summary>
+    public bool IsLinked { get; init; }
+
+    public bool IsUsable => Rejection is null && Role is not (IdrakModelRole.Unknown or IdrakModelRole.VisionLanguage or IdrakModelRole.Seq2Seq);
+}
+
+/// <summary>Which model serves a slot at a tier, and why the others were passed over.</summary>
+public sealed record SlotResolution(
+    AiModelSlot Slot,
+    DiscoveredIdrakModel? Chosen,
+    IReadOnlyList<DiscoveredIdrakModel> Candidates,
+    IReadOnlyList<DiscoveredIdrakModel> TooBigForTier,
+    IReadOnlyList<DiscoveredIdrakModel> DoesNotFitMachine);
+
+/// <summary>Options of the AI layer's model discovery.</summary>
+public sealed class IdrakAiOptions
+{
+    /// <summary>Search Idrak's own caches (the CLI cache, IDRAK_CACHE or ~/.cache/idrak, and the Idrak desktop app's). On by default.</summary>
+    public bool SearchIdrakCaches { get; set; } = true;
+
+    /// <summary>More folders to search (tests, tools).</summary>
+    public IList<string> ExtraRoots { get; } = [];
+
+    /// <summary>Where downloads go: null for Idrak's shared CLI cache (so the Idrak CLI and Maswadda share models).</summary>
+    public string? DownloadCacheFolder { get; set; }
+}
 
 /// <summary>
-/// Discovers local Idrak models under <see cref="ISettingsService.Current"/>'s
-/// <c>IdrakModelsDirectory</c> (defaulting to <c>%LocalAppData%\Maswadda\Models\Idrak</c>)
-/// and resolves the best installed model for Chat, FIM, Coding, VLM OCR, Whisper, and Embeddings.
+/// Finds the models on this machine and picks one per slot under the tier policy (<see cref="ModelTierPolicy"/>). Searched
+/// by default: Idrak's caches (the CLI cache and the Idrak desktop app's data cache); optionally the folder in
+/// <see cref="AppSettings.IdrakModelsDirectory"/> and the folders in <see cref="AppSettings.LinkedModelFolders"/>. A model is
+/// classified only through Idrak's registries (<see cref="ModelClassifier"/>); folders without safetensors weights, partial
+/// downloads and unregistered architectures are listed with the reason and never used. The scan is cached.
 /// </summary>
-public sealed class IdrakModelLocator
+public sealed class IdrakModelLocator : IDisposable
 {
-    private static readonly HashSet<string> VlmArchitectures = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "Gemma3ForConditionalGeneration",
-        "Qwen2_5_VLForConditionalGeneration",
-        "Qwen2VLForConditionalGeneration",
-        "LlavaForConditionalGeneration",
-        "IdrakVisionForConditionalGeneration"
-    };
-
-    private static readonly HashSet<string> EncoderArchitectures = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "BertModel",
-        "BertForMaskedLM",
-        "BertForSequenceClassification"
-    };
-
-    private static readonly HashSet<string> CausalLmArchitectures = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "Qwen2ForCausalLM",
-        "Qwen3ForCausalLM",
-        "Qwen2MoeForCausalLM",
-        "Qwen3MoeForCausalLM",
-        "LlamaForCausalLM",
-        "MistralForCausalLM",
-        "MixtralForCausalLM",
-        "GemmaForCausalLM",
-        "Gemma2ForCausalLM",
-        "Gemma3ForCausalLM"
-    };
+    private static readonly TimeSpan CacheLifetime = TimeSpan.FromSeconds(30);
+    private static readonly HashSet<string> SkippedFolders = new(StringComparer.OrdinalIgnoreCase) { "datasets", "packed", ".git", "node_modules", "tuning", "bench" };
 
     private readonly ISettingsService _settingsService;
+    private readonly IdrakAiOptions _options;
+    private readonly IModelArchitectureCatalog _catalog;
     private readonly ILogger<IdrakModelLocator> _logger;
+    private readonly Lock _gate = new();
+    private IReadOnlyList<DiscoveredIdrakModel>? _cache;
+    private DateTimeOffset _cachedAt;
+    private string _cacheKey = string.Empty;
+    private string? _lastFolderSettings;
 
-    public IdrakModelLocator(ISettingsService settingsService, ILogger<IdrakModelLocator> logger)
+    public IdrakModelLocator(
+        ISettingsService settingsService,
+        ILogger<IdrakModelLocator> logger,
+        IdrakAiOptions? options = null,
+        IModelArchitectureCatalog? catalog = null)
     {
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _options = options ?? new IdrakAiOptions();
+        _catalog = catalog ?? IdrakArchitectureCatalog.Instance;
+        _settingsService.SettingsChanged += OnSettingsChanged;
     }
 
-    /// <summary>Default local root directory when <c>IdrakModelsDirectory</c> is not set.</summary>
-    public static string DefaultModelsDirectory => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "Maswadda",
-        "Models",
-        "Idrak");
+    /// <summary>Raised when the installed models may have changed (rescan, download, removal, link, settings).</summary>
+    public event Action? ModelsChanged;
 
-    /// <summary>Resolves the configured models root directory (without throwing if absent).</summary>
+    /// <summary>Maswadda's own (legacy) models folder; searched when it exists.</summary>
+    public static string DefaultModelsDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Maswadda", "Models", "Idrak");
+
+    /// <summary>The tier from settings.</summary>
+    public AiModelTier CurrentTier => _settingsService.Current.ModelTier;
+
+    /// <summary>The folder in settings, or Maswadda's default folder (used for mcp-servers.json and as a search root).</summary>
     public string GetModelsRootDirectory()
     {
         string? configured = _settingsService.Current.IdrakModelsDirectory;
-        return string.IsNullOrWhiteSpace(configured)
-            ? DefaultModelsDirectory
-            : Path.GetFullPath(configured.Trim());
+        return string.IsNullOrWhiteSpace(configured) ? DefaultModelsDirectory : Path.GetFullPath(configured.Trim());
     }
 
-    /// <summary>Returns the download cache folder inside the active models directory.</summary>
-    public string GetDownloadsCacheDirectory() => Path.Combine(GetModelsRootDirectory(), "downloads");
+    /// <summary>Where downloads go: Idrak's shared CLI cache (downloads/huggingface/models/&lt;owner&gt;/&lt;name&gt;/&lt;revision&gt;).</summary>
+    public string GetDownloadsCacheDirectory() =>
+        _options.DownloadCacheFolder ?? Path.Combine(ComputeResources.CacheFolder, "downloads");
 
-    /// <summary>Discovers all complete model folders and GGUF files in the configured models directory.</summary>
-    public IReadOnlyList<DiscoveredIdrakModel> DiscoverInstalledModels()
+    /// <summary>Idrak's standard caches on this machine: the CLI cache and each Idrak desktop app data cache.</summary>
+    public static IReadOnlyList<string> IdrakCacheRoots()
     {
-        string root = GetModelsRootDirectory();
-        if (!Directory.Exists(root))
+        var roots = new List<string> { Path.Combine(ComputeResources.CacheFolder, "downloads") };
+        string appRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Idrak");
+        try
         {
-            return [];
+            if (Directory.Exists(appRoot))
+            {
+                foreach (string app in Directory.EnumerateDirectories(appRoot))
+                {
+                    string downloads = Path.Combine(app, "Data", "idrak", "downloads");
+                    if (Directory.Exists(downloads))
+                    {
+                        roots.Add(downloads);
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // An unreadable app folder is simply not searched.
         }
 
-        var discovered = new List<DiscoveredIdrakModel>();
-        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        ScanDirectory(root, root, depth: 0, maxDepth: 6, discovered, seenPaths);
-
-        return discovered
-            .OrderBy(m => m.Role)
-            .ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        return roots;
     }
 
-    /// <summary>Finds the best installed model for general chat / summarization / rewrite.</summary>
-    public DiscoveredIdrakModel? FindChatModel()
+    /// <summary>Every folder searched, in order, that exists.</summary>
+    public IReadOnlyList<string> GetSearchRoots()
     {
-        IReadOnlyList<DiscoveredIdrakModel> all = DiscoverInstalledModels();
-        return all.FirstOrDefault(m => m.Role == IdrakModelRole.Chat)
-            ?? all.FirstOrDefault(m => m.Role == IdrakModelRole.Coding)
-            ?? all.FirstOrDefault(m => m.Role == IdrakModelRole.FillInMiddle)
-            ?? all.FirstOrDefault(m => m.Role == IdrakModelRole.VisionOcr);
+        var roots = new List<string>();
+        if (_options.SearchIdrakCaches)
+        {
+            roots.AddRange(IdrakCacheRoots());
+            roots.Add(DefaultModelsDirectory);
+        }
+
+        if (!string.IsNullOrWhiteSpace(_settingsService.Current.IdrakModelsDirectory))
+        {
+            roots.Add(GetModelsRootDirectory());
+        }
+
+        roots.AddRange(_options.ExtraRoots);
+        return [.. roots.Select(SafeFullPath).Where(r => r is not null && Directory.Exists(r)).Select(r => r!).Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
-    /// <summary>Finds the best installed model for Fill-in-the-Middle autocomplete.</summary>
-    public DiscoveredIdrakModel? FindFimModel()
+    /// <summary>The folders the user linked.</summary>
+    public IReadOnlyList<string> GetLinkedFolders() =>
+        [.. AiSettingLists.Paths(_settingsService.Current.LinkedModelFolders).Select(SafeFullPath).Where(p => p is not null).Select(p => p!).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>Forgets the cached scan.</summary>
+    public void Invalidate()
     {
-        IReadOnlyList<DiscoveredIdrakModel> all = DiscoverInstalledModels();
-        return all.FirstOrDefault(m => m.Role == IdrakModelRole.FillInMiddle)
-            ?? all.FirstOrDefault(m => m.Role == IdrakModelRole.Coding)
-            ?? all.FirstOrDefault(m => m.Role == IdrakModelRole.Chat);
+        lock (_gate)
+        {
+            _cache = null;
+        }
+
+        ModelsChanged?.Invoke();
     }
 
-    /// <summary>Finds the best installed model for coding tasks (e.g., Qwen Coder).</summary>
-    public DiscoveredIdrakModel? FindCodingModel()
+    /// <summary>Every model found (usable or not, any size), cached for a short time.</summary>
+    public IReadOnlyList<DiscoveredIdrakModel> DiscoverInstalledModels()
     {
-        IReadOnlyList<DiscoveredIdrakModel> all = DiscoverInstalledModels();
-        return all.FirstOrDefault(m => m.Role == IdrakModelRole.Coding)
-            ?? all.FirstOrDefault(m => m.Role == IdrakModelRole.FillInMiddle)
-            ?? all.FirstOrDefault(m => m.Role == IdrakModelRole.Chat);
+        IReadOnlyList<string> roots = GetSearchRoots();
+        IReadOnlyList<string> linked = GetLinkedFolders();
+        string key = string.Join('|', roots) + "||" + string.Join('|', linked);
+        lock (_gate)
+        {
+            if (_cache is not null && key == _cacheKey && DateTimeOffset.UtcNow - _cachedAt < CacheLifetime)
+            {
+                return _cache;
+            }
+        }
+
+        var found = new List<DiscoveredIdrakModel>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string folder in linked)
+        {
+            if (File.Exists(folder))
+            {
+                AddFile(folder, found, seen, linkedSource: true);
+            }
+            else if (Directory.Exists(folder))
+            {
+                Scan(folder, 0, 3, found, seen, linkedSource: true);
+            }
+        }
+
+        foreach (string root in roots)
+        {
+            Scan(root, 0, 6, found, seen, linkedSource: false);
+        }
+
+        AddRnNoiseModels(found, seen);
+
+        IReadOnlyList<DiscoveredIdrakModel> result =
+        [
+            .. found.OrderBy(m => m.Role).ThenBy(m => m.Parameters ?? long.MaxValue).ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
+        ];
+        lock (_gate)
+        {
+            _cache = result;
+            _cachedAt = DateTimeOffset.UtcNow;
+            _cacheKey = key;
+        }
+
+        return result;
     }
 
-    /// <summary>Finds the best installed Vision-Language model (Gemma3 / Qwen2.5-VL).</summary>
-    public DiscoveredIdrakModel? FindVisionModel()
+    /// <summary>The model for <paramref name="slot"/> at <paramref name="tier"/> (the settings' tier when null) on <paramref name="machine"/>.</summary>
+    public SlotResolution Resolve(
+        AiModelSlot slot,
+        AiModelTier? tier = null,
+        MachineProfileInfo? machine = null,
+        Func<DiscoveredIdrakModel, DeviceChoice>? deviceFor = null)
     {
-        IReadOnlyList<DiscoveredIdrakModel> all = DiscoverInstalledModels();
-        return all
-            .Where(m => m.Role == IdrakModelRole.VisionOcr)
-            .OrderByDescending(m => m.Name.Contains("gemma", StringComparison.OrdinalIgnoreCase)
-                                    || m.Name.Contains("qwen", StringComparison.OrdinalIgnoreCase))
-            .FirstOrDefault();
+        AiModelTier effectiveTier = tier ?? CurrentTier;
+        IdrakModelRole? role = ModelTierPolicy.RoleFor(slot);
+        if (role is null)
+        {
+            return new SlotResolution(slot, null, [], [], []);
+        }
+
+        List<DiscoveredIdrakModel> candidates = [.. DiscoverInstalledModels().Where(m => m.Role == role && m.IsUsable && !ModelTierPolicy.IsToyChatModel(m))];
+        List<DiscoveredIdrakModel> tooBig = [.. candidates.Where(m => !ModelTierPolicy.IsWithinTier(m, effectiveTier))];
+        List<DiscoveredIdrakModel> withinTier = [.. candidates.Where(m => ModelTierPolicy.IsWithinTier(m, effectiveTier))];
+        List<DiscoveredIdrakModel> noFit = machine is null
+            ? []
+            : [.. withinTier.Where(m => ModelTierPolicy.MachineFit(m, machine, deviceFor?.Invoke(m)) == MachineFitVerdict.DoesNotFit)];
+        List<DiscoveredIdrakModel> fitting = [.. withinTier.Except(noFit)];
+
+        // The model the user bound to this slot (the model arena's "Use this model") wins while it is installed, within
+        // the tier and fits this machine; otherwise the tier policy picks as usual.
+        DiscoveredIdrakModel? chosen = BoundModel(slot, fitting) ?? ModelTierPolicy.Pick(fitting, effectiveTier, machine, deviceFor);
+        return new SlotResolution(slot, chosen, candidates, tooBig, noFit);
     }
 
-    /// <summary>Finds the best installed Whisper speech recognition model (preferring Arabic-capable tiny/small models).</summary>
-    public DiscoveredIdrakModel? FindWhisperModel()
+    /// <summary>The model bound to <paramref name="slot"/> in <see cref="AppSettings.AiSlotModels"/> among <paramref name="eligible"/>, or null.</summary>
+    private DiscoveredIdrakModel? BoundModel(AiModelSlot slot, IReadOnlyList<DiscoveredIdrakModel> eligible)
     {
-        IReadOnlyList<DiscoveredIdrakModel> all = DiscoverInstalledModels();
-        return all
-            .Where(m => m.Role == IdrakModelRole.SpeechWhisper)
-            .OrderByDescending(m => m.Name.Contains("arabic", StringComparison.OrdinalIgnoreCase)
-                                    || m.Name.Contains("whisper-ar", StringComparison.OrdinalIgnoreCase))
-            .ThenByDescending(m => m.Name.Contains("tiny", StringComparison.OrdinalIgnoreCase))
-            .FirstOrDefault();
+        string? bound = ModelSlotBindings.TryGetPath(_settingsService.Current, slot.ToString());
+        return bound is null ? null : eligible.FirstOrDefault(m => ModelSlotBindings.SamePath(m.Path, bound));
     }
 
-    /// <summary>Finds an installed BERT / sequence-encoder embedding model.</summary>
-    public DiscoveredIdrakModel? FindEmbeddingModel()
-    {
-        IReadOnlyList<DiscoveredIdrakModel> all = DiscoverInstalledModels();
-        return all.FirstOrDefault(m => m.Role == IdrakModelRole.Embedding);
-    }
+    /// <summary>The chat model at the current tier (never a VLM, never a coder base model).</summary>
+    public DiscoveredIdrakModel? FindChatModel() => Resolve(AiModelSlot.Chat).Chosen;
 
-    /// <summary>Finds an installed T5 / mT5 encoder-decoder model for translation or condensing (L1.03).</summary>
-    public DiscoveredIdrakModel? FindSeq2SeqModel()
-    {
-        IReadOnlyList<DiscoveredIdrakModel> all = DiscoverInstalledModels();
-        return all.FirstOrDefault(m => m.Role == IdrakModelRole.Seq2Seq);
-    }
+    /// <summary>The fill-in-the-middle coder at the current tier, or null (FIM is then disabled).</summary>
+    public DiscoveredIdrakModel? FindFimModel() => Resolve(AiModelSlot.Coder).Chosen;
 
-    /// <summary>
-    /// The largest weights (on disk) a Level 2 workflow will load: about a 1B-parameter model in bfloat16, or a quantized
-    /// model of similar size, so every Level 2 feature runs on a CPU-only 8 GB laptop.
-    /// </summary>
-    public const long TinyModelMaxBytes = 2_400L * 1024 * 1024;
+    /// <summary>Alias of <see cref="FindFimModel"/>.</summary>
+    public DiscoveredIdrakModel? FindCodingModel() => FindFimModel();
 
-    private static readonly string[] WeightFilePatterns = ["*.safetensors", "*.gguf", "*.bin", "*.pt", "*.onnx"];
+    /// <summary>The sentence embedder at the current tier.</summary>
+    public DiscoveredIdrakModel? FindEmbeddingModel() => Resolve(AiModelSlot.Embedding).Chosen;
 
-    /// <summary>The bytes of <paramref name="model"/>'s weight files (0 when none are found, e.g. a synthetic test model).</summary>
+    /// <summary>The Whisper model at the current tier (tiny/base at Tiny).</summary>
+    public DiscoveredIdrakModel? FindWhisperModel() => Resolve(AiModelSlot.Speech).Chosen;
+
+    /// <summary>Alias of <see cref="FindWhisperModel"/> (the tier policy already caps Whisper's size).</summary>
+    public DiscoveredIdrakModel? FindTinyWhisperModel() => FindWhisperModel();
+
+    /// <summary>Alias of <see cref="FindChatModel"/>.</summary>
+    public DiscoveredIdrakModel? FindTinyChatModel() => FindChatModel();
+
+    /// <summary>The CRNN line reader.</summary>
+    public DiscoveredIdrakModel? FindCrnnModel() => Resolve(AiModelSlot.LineOcr).Chosen;
+
+    /// <summary>The VITS text-to-speech model (e.g. MMS-TTS).</summary>
+    public DiscoveredIdrakModel? FindVitsModel() => Resolve(AiModelSlot.SpeechSynthesis).Chosen;
+
+    /// <summary>The RNNoise model file (.rnnn), or null.</summary>
+    public DiscoveredIdrakModel? FindDenoiserModel() => Resolve(AiModelSlot.Denoise).Chosen;
+
+    /// <summary>The smallest usable model of <paramref name="role"/> within the current tier (roles no slot serves: CTC, detectors …).</summary>
+    public DiscoveredIdrakModel? FindByRole(IdrakModelRole role) =>
+        ModelTierPolicy.Pick(DiscoverInstalledModels().Where(m => m.Role == role), AiModelTier.Tiny, null)
+        ?? ModelTierPolicy.Pick(DiscoverInstalledModels().Where(m => m.Role == role), CurrentTier, null);
+
+    public DiscoveredIdrakModel? FindCtcSpeechModel() => FindByRole(IdrakModelRole.SpeechCtc);
+
+    public DiscoveredIdrakModel? FindDetectorModel() => FindByRole(IdrakModelRole.VisionDetector);
+
+    public DiscoveredIdrakModel? FindSegmenterModel() => FindByRole(IdrakModelRole.VisionSegmenter);
+
+    public DiscoveredIdrakModel? FindClassifierModel() => FindByRole(IdrakModelRole.ImageClassifier);
+
+    /// <summary>The weight bytes of <paramref name="model"/> (read from its files when the scan did not record them).</summary>
     public static long EstimateWeightBytes(DiscoveredIdrakModel model)
     {
         ArgumentNullException.ThrowIfNull(model);
+        if (model.DiskBytes > 0)
+        {
+            return model.DiskBytes;
+        }
+
         try
         {
-            if (model.IsGguf || File.Exists(model.Path))
+            if (File.Exists(model.Path))
             {
-                return File.Exists(model.Path) ? new FileInfo(model.Path).Length : 0;
+                return SafeLength(model.Path);
             }
 
-            if (!Directory.Exists(model.Path))
-            {
-                return 0;
-            }
-
-            long total = 0;
-            foreach (string pattern in WeightFilePatterns)
-            {
-                foreach (string file in Directory.EnumerateFiles(model.Path, pattern, SearchOption.AllDirectories))
-                {
-                    total += new FileInfo(file).Length;
-                }
-            }
-
-            return total;
+            return Directory.Exists(model.Path)
+                ? Directory.EnumerateFiles(model.Path, "*.safetensors", SearchOption.TopDirectoryOnly)
+                    .Concat(Directory.EnumerateFiles(model.Path, "*.gguf", SearchOption.TopDirectoryOnly))
+                    .Sum(SafeLength)
+                : 0;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -222,381 +348,241 @@ public sealed class IdrakModelLocator
         }
     }
 
-    /// <summary>
-    /// The smallest installed model of the first of <paramref name="roles"/> that has one within
-    /// <see cref="TinyModelMaxBytes"/>; null when only larger models (or none) are installed. Level 2 workflows use this
-    /// so they default to tiny, CPU-friendly models and never pick a large one.
-    /// </summary>
-    public DiscoveredIdrakModel? FindTinyModel(params IdrakModelRole[] roles)
-    {
-        ArgumentNullException.ThrowIfNull(roles);
-        IReadOnlyList<DiscoveredIdrakModel> all = DiscoverInstalledModels();
-        foreach (IdrakModelRole role in roles)
-        {
-            DiscoveredIdrakModel? smallest = all
-                .Where(m => m.Role == role)
-                .Select(m => (Model: m, Bytes: EstimateWeightBytes(m)))
-                .Where(x => x.Bytes <= TinyModelMaxBytes)
-                .OrderBy(x => x.Bytes)
-                .ThenBy(x => x.Model.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(x => x.Model)
-                .FirstOrDefault();
-            if (smallest is not null)
-            {
-                return smallest;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>The smallest tiny chat-capable text model (chat, then coder, then FIM) for Level 2 graph and branch workflows (L2.01–L2.03).</summary>
-    public DiscoveredIdrakModel? FindTinyChatModel() =>
-        FindTinyModel(IdrakModelRole.Chat, IdrakModelRole.Coding, IdrakModelRole.FillInMiddle);
-
-    /// <summary>The smallest tiny Whisper model (tiny/base) for Level 2 dictation, scrubbing and subtitles (L2.14, L2.16, L2.17).</summary>
-    public DiscoveredIdrakModel? FindTinyWhisperModel() => FindTinyModel(IdrakModelRole.SpeechWhisper);
-
-    /// <summary>The smallest tiny vision-language model (e.g. a 256M–500M VLM), used only as a line-reading fallback (L2.04).</summary>
-    public DiscoveredIdrakModel? FindTinyVisionModel() => FindTinyModel(IdrakModelRole.VisionOcr);
-
-    /// <summary>Finds the smallest installed VITS neural Text-to-Speech model (L2.18).</summary>
-    public DiscoveredIdrakModel? FindVitsModel() => FindTinyModel(IdrakModelRole.SpeechVits);
-
-    /// <summary>Finds the smallest installed CRNN line-recognition OCR model (L2.04).</summary>
-    public DiscoveredIdrakModel? FindCrnnModel() => FindTinyModel(IdrakModelRole.LineOcrCrnn);
-
-    /// <summary>Finds the smallest installed object detection model for UI region splitting (L2.07).</summary>
-    public DiscoveredIdrakModel? FindDetectorModel() => FindTinyModel(IdrakModelRole.VisionDetector);
-
-    /// <summary>Finds the smallest installed pixel segmentation model for subject cutouts (L2.08).</summary>
-    public DiscoveredIdrakModel? FindSegmenterModel() => FindTinyModel(IdrakModelRole.VisionSegmenter);
-
-    /// <summary>Finds the smallest installed region/image classification model (L2.09).</summary>
-    public DiscoveredIdrakModel? FindClassifierModel() => FindTinyModel(IdrakModelRole.ImageClassifier);
-
-    /// <summary>Finds the smallest installed IdrakAudio CTC speech model for forced alignment (L2.19).</summary>
-    public DiscoveredIdrakModel? FindCtcSpeechModel() => FindTinyModel(IdrakModelRole.SpeechCtc);
-
-    /// <summary>
-    /// Finds a smaller compatible draft model for speculative decoding alongside <paramref name="target"/> (L1.02).
-    /// </summary>
-    public DiscoveredIdrakModel? FindDraftModelFor(DiscoveredIdrakModel target, string? preferredDraftName = null)
-    {
-        ArgumentNullException.ThrowIfNull(target);
-        IReadOnlyList<DiscoveredIdrakModel> all = DiscoverInstalledModels();
-        var candidates = all
-            .Where(m => !string.Equals(m.Path, target.Path, StringComparison.OrdinalIgnoreCase)
-                        && m.Role is IdrakModelRole.Chat or IdrakModelRole.Coding or IdrakModelRole.FillInMiddle)
-            .ToList();
-
-        if (candidates.Count == 0)
-        {
-            return null;
-        }
-
-        if (!string.IsNullOrWhiteSpace(preferredDraftName))
-        {
-            DiscoveredIdrakModel? explicitMatch = candidates.FirstOrDefault(m =>
-                m.Name.Contains(preferredDraftName.Trim(), StringComparison.OrdinalIgnoreCase)
-                || string.Equals(m.Path, preferredDraftName.Trim(), StringComparison.OrdinalIgnoreCase));
-            if (explicitMatch is not null)
-            {
-                return explicitMatch;
-            }
-        }
-
-        // Prefer tiny 0.5B / 1.5B / 1B models sharing the target's architecture or family name prefix.
-        string familyToken = ExtractFamilyToken(target.Name);
-        return candidates
-            .OrderByDescending(m => !string.IsNullOrEmpty(familyToken) && m.Name.Contains(familyToken, StringComparison.OrdinalIgnoreCase))
-            .ThenByDescending(m => m.Name.Contains("0.5b", StringComparison.OrdinalIgnoreCase)
-                                    || m.Name.Contains("1.5b", StringComparison.OrdinalIgnoreCase)
-                                    || m.Name.Contains("1b", StringComparison.OrdinalIgnoreCase)
-                                    || m.Name.Contains("mini", StringComparison.OrdinalIgnoreCase)
-                                    || m.Name.Contains("tiny", StringComparison.OrdinalIgnoreCase))
-            .FirstOrDefault();
-    }
-
-    /// <summary>Reads <c>max_position_embeddings</c> from config.json when available, defaulting to 4096.</summary>
-    public static int ReadMaxPositions(DiscoveredIdrakModel model, int fallback = 4096)
-    {
-        if (model.IsGguf || string.IsNullOrWhiteSpace(model.Path) || !Directory.Exists(model.Path))
-        {
-            return fallback;
-        }
-
-        try
-        {
-            string configPath = Path.Combine(model.Path, "config.json");
-            if (!File.Exists(configPath))
-            {
-                return fallback;
-            }
-
-            if (JsonNode.Parse(File.ReadAllText(configPath)) is JsonObject json)
-            {
-                int? maxPos = (int?)json["max_position_embeddings"] ?? (int?)json["n_positions"];
-                if (maxPos is > 128 and <= 1_048_576)
-                {
-                    return maxPos.Value;
-                }
-            }
-        }
-        catch
-        {
-            // Safe fallback.
-        }
-
-        return fallback;
-    }
-
-    private static string ExtractFamilyToken(string name)
-    {
-        string leaf = name.Contains('/') ? name.Split('/')[^1] : name;
-        int dash = leaf.IndexOfAny(['-', '_']);
-        return dash > 0 ? leaf[..dash] : leaf;
-    }
-
-    private void ScanDirectory(
-        string root,
-        string current,
-        int depth,
-        int maxDepth,
-        List<DiscoveredIdrakModel> results,
-        HashSet<string> seenPaths)
+    private void Scan(string current, int depth, int maxDepth, List<DiscoveredIdrakModel> found, HashSet<string> seen, bool linkedSource)
     {
         if (depth > maxDepth)
         {
             return;
         }
 
-        string dirName = Path.GetFileName(current);
-        if (depth > 0 && (dirName.StartsWith('.') || dirName.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)))
+        string dirName = Path.GetFileName(current.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        if (depth > 0 && (dirName.StartsWith('.') || dirName.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) || SkippedFolders.Contains(dirName)))
         {
             return;
         }
 
         try
         {
-            string configPath = Path.Combine(current, "config.json");
-            if (File.Exists(configPath) && IsCompletedFolder(current))
+            string config = Path.Combine(current, "config.json");
+            if (File.Exists(config))
             {
-                if (TryInspectModelFolder(root, current, configPath, out DiscoveredIdrakModel? folderModel)
-                    && folderModel is not null
-                    && seenPaths.Add(folderModel.Path))
+                DiscoveredIdrakModel? model = InspectFolder(current, config, linkedSource);
+                if (model is not null && seen.Add(model.Path))
                 {
-                    results.Add(folderModel);
+                    found.Add(model);
                 }
 
-                // A model folder is a leaf unit; do not recurse inside it.
-                return;
+                return;                                                   // a model folder is a leaf
             }
 
-            foreach (string gguf in Directory.EnumerateFiles(current, "*.gguf", SearchOption.TopDirectoryOnly))
+            foreach (string file in Directory.EnumerateFiles(current, "*.gguf", SearchOption.TopDirectoryOnly))
             {
-                if (gguf.EndsWith(".part", StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                string fullGguf = Path.GetFullPath(gguf);
-                if (seenPaths.Add(fullGguf))
-                {
-                    string name = Path.GetFileNameWithoutExtension(fullGguf);
-                    IdrakModelRole role = ClassifyByName(name);
-                    results.Add(new DiscoveredIdrakModel(name, fullGguf, role, "gguf", IsGguf: true));
-                }
+                AddFile(file, found, seen, linkedSource);
             }
 
             foreach (string sub in Directory.EnumerateDirectories(current))
             {
-                ScanDirectory(root, sub, depth + 1, maxDepth, results, seenPaths);
+                Scan(sub, depth + 1, maxDepth, found, seen, linkedSource);
             }
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
         {
-            _logger.LogDebug(ex, "Skipping inaccessible model scan directory {Directory}.", current);
+            _logger.LogDebug(ex, "Skipping unreadable model folder {Folder}.", current);
         }
     }
 
-    private static bool IsCompletedFolder(string folder)
+    private void AddFile(string file, List<DiscoveredIdrakModel> found, HashSet<string> seen, bool linkedSource)
+    {
+        string full = Path.GetFullPath(file);
+        if (!seen.Add(full))
+        {
+            return;
+        }
+
+        if (full.EndsWith(".rnnn", StringComparison.OrdinalIgnoreCase))
+        {
+            found.Add(new DiscoveredIdrakModel(Path.GetFileNameWithoutExtension(full), full, IdrakModelRole.Denoiser, "rnnoise", false)
+            {
+                DiskBytes = SafeLength(full),
+                IsLinked = linkedSource
+            });
+            return;
+        }
+
+        if (full.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase))
+        {
+            DiscoveredIdrakModel model = InspectGguf(full) with { IsLinked = linkedSource };
+            found.Add(model);
+        }
+    }
+
+    private DiscoveredIdrakModel? InspectFolder(string folder, string configPath, bool linkedSource)
+    {
+        string full = Path.GetFullPath(folder);
+        string name = DeriveName(full);
+        try
+        {
+            if (!HuggingFaceModels.IsFinished(full))
+            {
+                return new DiscoveredIdrakModel(name, full, IdrakModelRole.Unknown, null, false)
+                {
+                    Rejection = "the download is not finished (partial files)",
+                    IsLinked = linkedSource
+                };
+            }
+
+            long weightBytes = Directory.EnumerateFiles(full, "*.safetensors", SearchOption.TopDirectoryOnly).Sum(SafeLength);
+            if (JsonNode.Parse(File.ReadAllText(configPath)) is not JsonObject config)
+            {
+                return null;
+            }
+
+            if (weightBytes == 0)
+            {
+                bool torchOnly = Directory.EnumerateFiles(full, "*.bin", SearchOption.TopDirectoryOnly).Any()
+                    || Directory.EnumerateFiles(full, "*.pt", SearchOption.TopDirectoryOnly).Any()
+                    || Directory.EnumerateFiles(full, "*.pth", SearchOption.TopDirectoryOnly).Any();
+                return new DiscoveredIdrakModel(name, full, IdrakModelRole.Unknown, (string?)config["architectures"]?[0], false)
+                {
+                    Rejection = torchOnly ? "it has only .bin/.pt weights; Maswadda loads safetensors" : "it has no weights",
+                    IsLinked = linkedSource
+                };
+            }
+
+            return ModelClassifier.Classify(_catalog, name, full, config, weightBytes) with { IsLinked = linkedSource };
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _logger.LogDebug(ex, "Could not inspect model folder {Folder}.", full);
+            return new DiscoveredIdrakModel(name, full, IdrakModelRole.Unknown, null, false)
+            {
+                Rejection = $"its config.json could not be read ({ex.Message})",
+                IsLinked = linkedSource
+            };
+        }
+    }
+
+    private DiscoveredIdrakModel InspectGguf(string file)
+    {
+        string name = Path.GetFileNameWithoutExtension(file);
+        long bytes = SafeLength(file);
+        var model = new DiscoveredIdrakModel(name, file, IdrakModelRole.Unknown, "gguf", true) { DiskBytes = bytes };
+        if (file.EndsWith(".part", StringComparison.OrdinalIgnoreCase) || name.Contains("mmproj", StringComparison.OrdinalIgnoreCase))
+        {
+            return model with { Rejection = name.Contains("mmproj", StringComparison.OrdinalIgnoreCase) ? "a vision projector, not a text model" : "a partial download" };
+        }
+
+        try
+        {
+            using GgufFile gguf = GgufFile.Open(file);
+            string arch = gguf.Get("general.architecture", string.Empty);
+            string? hf = _catalog.GgufArchitecture(arch);
+            if (hf is null)
+            {
+                return model with { Architecture = arch, Rejection = $"GGUF architecture '{arch}' is not registered in Idrak" };
+            }
+
+            long parameters = gguf.Tensors.Values.Sum(t => t.Count);
+            string display = gguf.Get("general.name", name);
+            IdrakModelRole role = ModelClassifier.IsCoderName(display) || ModelClassifier.IsCoderName(name) ? IdrakModelRole.Coding : IdrakModelRole.Chat;
+            return model with { Role = role, Architecture = hf, Parameters = parameters };
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return model with { Rejection = $"the GGUF file could not be read ({ex.Message})" };
+        }
+    }
+
+    private void AddRnNoiseModels(List<DiscoveredIdrakModel> found, HashSet<string> seen)
+    {
+        var files = new List<string>();
+        try
+        {
+            if (Environment.GetEnvironmentVariable(RnNoisePlugin.ModelVariable) is { Length: > 0 } variable && File.Exists(variable))
+            {
+                files.Add(variable);
+            }
+
+            string defaultFolder = Path.GetDirectoryName(RnNoisePlugin.DefaultModelPath)!;
+            IEnumerable<string> folders = new[] { defaultFolder }
+                .Concat(GetSearchRoots())
+                .Concat(GetSearchRoots().Select(r => Path.Combine(r, "rnnoise")))
+                .Concat(GetLinkedFolders().Where(Directory.Exists));
+            foreach (string folder in folders.Where(Directory.Exists))
+            {
+                files.AddRange(Directory.EnumerateFiles(folder, "*.rnnn", SearchOption.TopDirectoryOnly));
+            }
+
+            files.AddRange(GetLinkedFolders().Where(f => f.EndsWith(".rnnn", StringComparison.OrdinalIgnoreCase) && File.Exists(f)));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogDebug(ex, "RNNoise model search skipped a folder.");
+        }
+
+        foreach (string file in files)
+        {
+            AddFile(file, found, seen, linkedSource: GetLinkedFolders().Any(l => file.StartsWith(l, StringComparison.OrdinalIgnoreCase)));
+        }
+    }
+
+    // Hugging Face cache layout <owner>/<name>/<revision>: shown as owner/name; otherwise the folder name.
+    private static string DeriveName(string folder)
+    {
+        string leaf = Path.GetFileName(folder);
+        bool revision = leaf.Length is >= 7 and <= 40 && leaf.All(Uri.IsHexDigit);
+        DirectoryInfo? parent = Directory.GetParent(folder);
+        if (revision && parent?.Parent is { } owner)
+        {
+            return $"{owner.Name}/{parent.Name}";
+        }
+
+        return leaf;
+    }
+
+    private static long SafeLength(string file)
     {
         try
         {
-            if (File.Exists(Path.Combine(folder, HuggingFaceModels.PullMarker)))
-            {
-                return false;
-            }
-
-            bool hasWeights = Directory.EnumerateFiles(folder, "*.safetensors", SearchOption.TopDirectoryOnly).Any()
-                || Directory.EnumerateFiles(folder, "*.bin", SearchOption.TopDirectoryOnly).Any()
-                || Directory.EnumerateFiles(folder, "*.pth", SearchOption.TopDirectoryOnly).Any()
-                || Directory.EnumerateFiles(folder, "*.pt", SearchOption.TopDirectoryOnly).Any();
-
-            if (!hasWeights)
-            {
-                return false;
-            }
-
-            return !Directory.EnumerateFiles(folder, "*.part", SearchOption.TopDirectoryOnly).Any();
+            return new FileInfo(file).Length;
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return false;
+            return 0;
         }
     }
 
-    private bool TryInspectModelFolder(
-        string root,
-        string folder,
-        string configPath,
-        out DiscoveredIdrakModel? model)
+    private static string? SafeFullPath(string? path)
     {
-        model = null;
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
         try
         {
-            JsonObject? config = JsonNode.Parse(File.ReadAllText(configPath)) as JsonObject;
-            if (config is null)
-            {
-                return false;
-            }
-
-            string? arch = (string?)config["architectures"]?[0] ?? (string?)config["architecture"];
-            bool hasVisionConfig = config["vision_config"] is JsonObject;
-            string displayName = DeriveModelName(root, folder);
-            IdrakModelRole role = ClassifyModel(displayName, arch, hasVisionConfig);
-
-            model = new DiscoveredIdrakModel(displayName, Path.GetFullPath(folder), role, arch, IsGguf: false);
-            return true;
+            return Path.GetFullPath(path.Trim());
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            _logger.LogDebug(ex, "Failed to inspect config.json in {Folder}.", folder);
-            return false;
+            return null;
         }
     }
 
-    private static string DeriveModelName(string root, string folder)
+    private void OnSettingsChanged(AppSettings settings)
     {
-        string relative = Path.GetRelativePath(root, folder).Replace('\\', '/');
-        // Collapse cache paths like downloads/huggingface/models/<owner>/<name>/<commit> -> <owner>/<name>
-        const string hfPrefix = "downloads/huggingface/models/";
-        int idx = relative.IndexOf(hfPrefix, StringComparison.OrdinalIgnoreCase);
-        if (idx >= 0)
+        string folders = (settings.IdrakModelsDirectory ?? string.Empty) + "||" + (settings.LinkedModelFolders ?? string.Empty);
+        lock (_gate)
         {
-            string rest = relative[(idx + hfPrefix.Length)..];
-            string[] parts = rest.Split('/', StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length >= 2)
+            if (!string.Equals(folders, _lastFolderSettings, StringComparison.OrdinalIgnoreCase))
             {
-                return $"{parts[0]}/{parts[1]}";
+                _cache = null;
+                _lastFolderSettings = folders;
             }
         }
 
-        return relative == "." ? Path.GetFileName(folder) : relative;
+        ModelsChanged?.Invoke();
     }
 
-    private static IdrakModelRole ClassifyModel(string name, string? arch, bool hasVisionConfig)
-    {
-        if (string.Equals(arch, "T5ForConditionalGeneration", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(arch, "MT5ForConditionalGeneration", StringComparison.OrdinalIgnoreCase))
-        {
-            return IdrakModelRole.Seq2Seq;
-        }
-
-        if (string.Equals(arch, "WhisperForConditionalGeneration", StringComparison.OrdinalIgnoreCase))
-        {
-            return IdrakModelRole.SpeechWhisper;
-        }
-
-        if (string.Equals(arch, "VitsModel", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(arch, "Vits", StringComparison.OrdinalIgnoreCase))
-        {
-            return IdrakModelRole.SpeechVits;
-        }
-
-        // Idrak.Vision.Plugins' CRNN line recognizer (CrnnPlugin.Architecture).
-        if (string.Equals(arch, "CrnnForLineRecognition", StringComparison.OrdinalIgnoreCase))
-        {
-            return IdrakModelRole.LineOcrCrnn;
-        }
-
-        if (string.Equals(arch, "DetrForObjectDetection", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(arch, "YolosForObjectDetection", StringComparison.OrdinalIgnoreCase))
-        {
-            return IdrakModelRole.VisionDetector;
-        }
-
-        if (string.Equals(arch, "SegformerForSemanticSegmentation", StringComparison.OrdinalIgnoreCase))
-        {
-            return IdrakModelRole.VisionSegmenter;
-        }
-
-        if (string.Equals(arch, "ResNetForImageClassification", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(arch, "ViTForImageClassification", StringComparison.OrdinalIgnoreCase))
-        {
-            return IdrakModelRole.ImageClassifier;
-        }
-
-        if (string.Equals(arch, "IdrakAudio", StringComparison.OrdinalIgnoreCase))
-        {
-            return IdrakModelRole.SpeechCtc;
-        }
-
-        if (hasVisionConfig || (arch is not null && VlmArchitectures.Contains(arch)))
-        {
-            return IdrakModelRole.VisionOcr;
-        }
-
-        if (arch is not null && EncoderArchitectures.Contains(arch))
-        {
-            return IdrakModelRole.Embedding;
-        }
-
-        if (arch is not null && CausalLmArchitectures.Contains(arch))
-        {
-            return ClassifyByName(name);
-        }
-
-        return ClassifyByName(name);
-    }
-
-    private static IdrakModelRole ClassifyByName(string name)
-    {
-        if (name.Contains("whisper", StringComparison.OrdinalIgnoreCase))
-        {
-            return IdrakModelRole.SpeechWhisper;
-        }
-
-        if (name.Contains("-vl", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("gemma-3", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("gemma3", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("llava", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("vision", StringComparison.OrdinalIgnoreCase))
-        {
-            return IdrakModelRole.VisionOcr;
-        }
-
-        if (name.Contains("embed", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("bge", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("minilm", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("bert", StringComparison.OrdinalIgnoreCase))
-        {
-            return IdrakModelRole.Embedding;
-        }
-
-        if (name.Contains("fim", StringComparison.OrdinalIgnoreCase))
-        {
-            return IdrakModelRole.FillInMiddle;
-        }
-
-        if (name.Contains("coder", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("code", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("codestral", StringComparison.OrdinalIgnoreCase))
-        {
-            return IdrakModelRole.Coding;
-        }
-
-        return IdrakModelRole.Chat;
-    }
+    public void Dispose() => _settingsService.SettingsChanged -= OnSettingsChanged;
 }

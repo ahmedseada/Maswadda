@@ -9,6 +9,7 @@ using Maswadda.Application.Ports;
 using Maswadda.Application.Validation;
 using Maswadda.Domain.Enums;
 using Microsoft.Extensions.Logging;
+using Maswadda.Application.Models;
 
 namespace Maswadda.App.Checker;
 

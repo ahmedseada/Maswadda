@@ -209,6 +209,20 @@ public sealed class ElementBoardIntegrationTests : IDisposable
         Assert.True(Assert.IsAssignableFrom<ShortcutElementViewModel>(folder).CanOpenInTerminal);
         Assert.DoesNotContain("folder.openTerminal", Ids(CanvasItemType.Text));
 
+        // P's staged writer adds "Write Code for This Task…" to task cards and folders through the card-action hook.
+        CanvasItemViewModel? opened = null;
+        board.CardActionProviders.Add(new Maswadda.App.StagedWriting.StagedWriterCardActions(card => opened = card));
+        foreach (CanvasItemType type in new[] { CanvasItemType.Text, CanvasItemType.Code, CanvasItemType.BulletList, CanvasItemType.FolderShortcut })
+        {
+            Assert.Contains(Maswadda.App.StagedWriting.StagedWriterCardActions.WriteCodeActionId, Ids(type));
+        }
+
+        Assert.DoesNotContain(Maswadda.App.StagedWriting.StagedWriterCardActions.WriteCodeActionId, Ids(CanvasItemType.Image));
+        ActionDescriptor write = board.Items.Single(i => i.ItemType == CanvasItemType.Code).GetActions(context, ActionPlacement.ContextMenu)
+            .Single(a => a.Id == Maswadda.App.StagedWriting.StagedWriterCardActions.WriteCodeActionId);
+        write.Command!.Execute(null);
+        Assert.Equal(CanvasItemType.Code, opened?.ItemType);
+
         // The React action offers quick picks plus "More…".
         ActionDescriptor react = board.Items[0].GetActions(context).Single(a => a.Id == "card.react");
         Assert.True((react.Placement & ActionPlacement.Popover) != 0);

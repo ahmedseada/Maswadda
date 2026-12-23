@@ -1,4 +1,5 @@
 using Maswadda.Application.CodeCheck;
+using Maswadda.Application.Models;
 using Maswadda.Application.TestWriting;
 using Maswadda.Application.Validation;
 using Xunit;
@@ -197,26 +198,6 @@ public sealed class ModelPlacementTests
         Assert.False(placement.Fits);
         Assert.Contains("CPU only", placement.Summary, StringComparison.Ordinal);
     }
-
-    [Theory]
-    [InlineData("Qwen2.5-Coder-7B-Instruct-GGUF", 7.0, AiModelTier.Large)]
-    [InlineData("qwen2.5-coder-7b-instruct-q4_k_m.gguf", 7.0, AiModelTier.Large)]
-    [InlineData("Qwen3-1.7B", 1.7, AiModelTier.Standard)]
-    [InlineData("Qwen3-4B", 4.0, AiModelTier.Standard)]
-    [InlineData("Qwen2.5-Coder-0.5B", 0.5, AiModelTier.Tiny)]
-    [InlineData("gemma-3-270m", 0.27, AiModelTier.Tiny)]
-    public void ParameterCountFromTheName_GivesTheTier(string name, double billions, AiModelTier tier)
-    {
-        double? parsed = ModelPlacementEstimator.ParameterBillionsFromName(name);
-
-        Assert.NotNull(parsed);
-        Assert.Equal(billions, parsed!.Value, 3);
-        Assert.Equal(tier, ModelPlacementEstimator.TierForParameters(parsed.Value));
-    }
-
-    [Fact]
-    public void NoParameterCountInTheName_ReturnsNull() =>
-        Assert.Null(ModelPlacementEstimator.ParameterBillionsFromName("tiny-qwen3-q8"));
 
     [Fact]
     public void TierGuidance_DefaultsToLarge_WithHonestWarningsBelowIt()

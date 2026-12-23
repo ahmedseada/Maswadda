@@ -1,23 +1,8 @@
 using System.Globalization;
+using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 
 namespace Maswadda.Application.CodeCheck;
-
-/// <summary>
-/// Model size tier. Tiny (the default) runs on any CPU-only machine; Standard and Large are opt-in and need more memory.
-/// </summary>
-/// <remarks>WAVE2-MERGE: agent E1 defines the app-wide tier enum and can-run report; switch to it when the branches merge.</remarks>
-public enum AiModelTier
-{
-    /// <summary>About 1B parameters or less (about 2.4 GB of weights at most), CPU-friendly. Default.</summary>
-    Tiny = 0,
-
-    /// <summary>About 1.5B–4B parameters; needs roughly 6–12 GB of free memory.</summary>
-    Standard = 1,
-
-    /// <summary>Above 4B parameters; needs a large GPU or lots of RAM.</summary>
-    Large = 2
-}
 
 /// <summary>What the model will be used for (picks a coder or a chat model first).</summary>
 public enum CodeModelPurpose
@@ -100,9 +85,9 @@ public sealed record CodeModelReply(string Text, string ModelName, AiModelTier T
 /// adapter picks the smallest installed model of the tier; a NoOp fallback reports "can't run" with the fix.
 /// </summary>
 /// <remarks>
-/// WAVE2-MERGE: agent E1 is rebuilding the shared Idrak adapter base (tiny-model policy, device choice, leases, can-run
-/// report). When it lands, implement this port on top of it (or replace it with E1's port) instead of the standalone
-/// adapter in Maswadda.Ai.Idrak/IdrakCodeCheckModel.cs.
+/// The tier is the app-wide <see cref="AiModelTier"/>; the Idrak adapter (Maswadda.Ai.Idrak/IdrakCodeCheckModel.cs) sits on
+/// E1's adapter base and answers with its tier policy (<c>AiTierLimits</c>, the Settings tier as the opt-in ceiling), machine
+/// fit and <c>AiGuidance</c> wording.
 /// </remarks>
 public interface ICodeCheckModelPort
 {

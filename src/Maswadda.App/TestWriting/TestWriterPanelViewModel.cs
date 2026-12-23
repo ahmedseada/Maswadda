@@ -3,6 +3,7 @@ using System.Windows.Input;
 using Maswadda.App.StagedWriting;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.CodeCheck;
+using Maswadda.Application.Models;
 using Maswadda.Application.StagedWriting;
 using Maswadda.Application.TestWriting;
 using Maswadda.Application.Workspaces;

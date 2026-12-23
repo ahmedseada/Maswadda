@@ -6,6 +6,7 @@ using Maswadda.Application.Ports;
 using Maswadda.Application.StagedWriting;
 using Maswadda.Application.Validation;
 using Maswadda.Infrastructure.Workspaces;
+using Maswadda.Application.Models;
 
 namespace Maswadda.Tests.StagedWriting;
 

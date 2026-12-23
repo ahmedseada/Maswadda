@@ -2,6 +2,7 @@ using Maswadda.Application.CodeCheck;
 using Maswadda.Application.StagedWriting;
 using Maswadda.Tests.CodeCheck;
 using Xunit;
+using Maswadda.Application.Models;
 
 namespace Maswadda.Tests.StagedWriting;
 

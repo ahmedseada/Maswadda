@@ -35,7 +35,7 @@ public sealed record ModelPlacement(
 /// Estimates a model's placement on this machine from its weight size, layer count and the GPU's VRAM, mirroring Idrak's
 /// auto placement (all on the device when it fits, else the first layers on the device and the rest on the CPU).
 /// </summary>
-/// <remarks>WAVE2-MERGE: agent E1's can-run report (adapter base) should own this estimate; keep one implementation.</remarks>
+/// <remarks>WAVE2-MERGE: E1's ModelTierPolicy owns tiers and runtime estimates; this adds only the device/CPU split view. Fold it into E1's readiness when it reports a split.</remarks>
 public static class ModelPlacementEstimator
 {
     /// <summary>Runtime, tokenizer and working memory on the CPU side.</summary>
@@ -86,28 +86,6 @@ public static class ModelPlacementEstimator
         return new ModelPlacement(ModelPlacementKind.GpuCpuSplit, gpuName!, vram, usable, ramNeeded, freeRamBytes, layers, gpuLayers,
             $"GPU+CPU split: {split} ({gpuName}, ~{Format(usable)} of {Format(vram)} VRAM), the rest on the CPU (~{Format(ramNeeded)} of RAM, {free}). Slower than all-GPU.");
     }
-
-    /// <summary>Parameters in billions from a model name such as "Qwen2.5-Coder-7B-Instruct" (7), "Qwen3-0.6B" (0.6) or "gemma-3-270m" (0.27).</summary>
-    public static double? ParameterBillionsFromName(string? name)
-    {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            return null;
-        }
-
-        System.Text.RegularExpressions.Match match = System.Text.RegularExpressions.Regex.Match(
-            name, @"(?<![A-Za-z0-9.])(?<n>\d+(?:\.\d+)?)\s*(?<unit>[bBmM])(?![A-Za-z])");
-        if (!match.Success || !double.TryParse(match.Groups["n"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double value))
-        {
-            return null;
-        }
-
-        return match.Groups["unit"].Value is "m" or "M" ? value / 1000.0 : value;
-    }
-
-    /// <summary>The tier of a model of <paramref name="billions"/> parameters: Tiny ≤ 1.2B, Standard ≤ 4.5B, Large above.</summary>
-    public static AiModelTier TierForParameters(double billions) =>
-        billions <= 1.2 ? AiModelTier.Tiny : billions <= 4.5 ? AiModelTier.Standard : AiModelTier.Large;
 
     public static string Format(long bytes) => AiModelReadiness.FormatBytes(bytes);
 }
