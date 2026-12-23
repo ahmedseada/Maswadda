@@ -234,8 +234,8 @@ public sealed class QuickOpenViewModel : ObservableObject
         : IsCommandMode
             ? "Run a command (e.g. theme, export, undo, copy)…"
             : Ask is null
-                ? "Search pads, cards (all their text), commands and settings… (> for commands)"
-                : "Search pads, cards (all their text), commands and settings… (> commands, ? ask Maswadda to change this pad)";
+                ? "Search pads, cards, commands, settings… (> commands)"
+                : "Search pads, cards, commands, settings… (> commands, ? ask)";
 
     public string Query
     {

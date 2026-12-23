@@ -87,6 +87,9 @@ public sealed class QuickOpenMatcher
     /// <summary>Texts longer than this are matched without typo tolerance (fuzzy matching is O(query × text)).</summary>
     public const int FuzzyBodyLimit = 6000;
 
+    /// <summary>Shorter queries match exactly (Arabic-folded or romanized) only: one typo in three letters is another word.</summary>
+    public const int MinTypoQueryLength = 4;
+
     private readonly ITextSearchMatcherPort _matcher;
 
     public QuickOpenMatcher(ITextSearchMatcherPort matcher)
@@ -104,8 +107,10 @@ public sealed class QuickOpenMatcher
             return null;
         }
 
-        TextSearchOptions options = allowTypos && text.Length <= FuzzyBodyLimit ? TextSearchOptions.Default : TextSearchOptions.NoTypos;
         string trimmed = query.Trim();
+        TextSearchOptions options = allowTypos && text.Length <= FuzzyBodyLimit && trimmed.Length >= MinTypoQueryLength
+            ? TextSearchOptions.Default
+            : TextSearchOptions.NoTypos;
         if (_matcher.Find(trimmed, text, 0, options) is { } phrase)
         {
             return (Score(phrase, text), phrase);
@@ -121,7 +126,7 @@ public sealed class QuickOpenMatcher
         int total = 0;
         foreach (string word in words)
         {
-            TextSearchHit? hit = _matcher.Find(word, text, 0, word.Length >= 4 ? options : TextSearchOptions.NoTypos);
+            TextSearchHit? hit = _matcher.Find(word, text, 0, word.Length >= MinTypoQueryLength ? options : TextSearchOptions.NoTypos);
             if (hit is null)
             {
                 return null;
@@ -194,7 +199,11 @@ public sealed class KeywordCardSearchProvider : ICardSearchProvider
                 score -= OpenPadBonus;
             }
 
-            hits.Add(new CardSearchHit(card, score, title?.Hit, body?.Hit));
+            // A near-miss in the title is not highlighted when the content holds the real match.
+            TextSearchHit? titleHit = title?.Hit is { Kind: TextSearchMatchKind.Fuzzy } && body is not null && body.Value.Hit.Kind != TextSearchMatchKind.Fuzzy
+                ? null
+                : title?.Hit;
+            hits.Add(new CardSearchHit(card, score, titleHit, body?.Hit));
         }
 
         IReadOnlyList<CardSearchHit> ranked = hits
