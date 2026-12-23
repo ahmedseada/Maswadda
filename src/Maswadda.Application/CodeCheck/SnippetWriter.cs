@@ -56,9 +56,84 @@ public sealed partial class SnippetWriter
 
         ResolvedFileExcerpt? excerpt = packet.Files.FirstOrDefault(f => f.IsResolved && f.Lines.Count > 0 && f.FocusLine is not null)
                                        ?? packet.Files.FirstOrDefault(f => f.IsResolved && f.Lines.Count > 0);
-        return excerpt is null
-            ? null
-            : (string.Join('\n', excerpt.Lines), excerpt.Language, $"{excerpt.DisplayPath} lines {excerpt.StartLine}-{excerpt.EndLine}", null);
+        if (excerpt is null)
+        {
+            return null;
+        }
+
+        (int start, int end) = EnclosingBlock(excerpt.Lines, (excerpt.FocusLine ?? excerpt.StartLine) - excerpt.StartLine, excerpt.Language);
+        IReadOnlyList<string> block = excerpt.Lines.Skip(start).Take(end - start + 1).ToList();
+        return (Dedent(string.Join('\n', block)), excerpt.Language, $"{excerpt.DisplayPath} lines {excerpt.StartLine + start}-{excerpt.StartLine + end}", null);
+    }
+
+    /// <summary>
+    /// The function around <paramref name="focus"/> (indexes into <paramref name="lines"/>) when its definition line is in
+    /// the excerpt: up to its closing brace (C-like) or its dedent (Python); otherwise the whole excerpt.
+    /// </summary>
+    public static (int Start, int End) EnclosingBlock(IReadOnlyList<string> lines, int focus, string language)
+    {
+        int last = lines.Count - 1;
+        focus = Math.Clamp(focus, 0, Math.Max(0, last));
+        int start = -1;
+        for (int i = focus; i >= 0; i--)
+        {
+            if (RuleBasedChecker.MatchDefinition(language, lines[i]).Success)
+            {
+                start = i;
+                break;
+            }
+        }
+
+        if (start < 0)
+        {
+            return (0, last);
+        }
+
+        if (language == "python")
+        {
+            int indent = lines[start].Length - lines[start].TrimStart().Length;
+            for (int i = start + 1; i <= last; i++)
+            {
+                string l = lines[i];
+                if (l.Trim().Length > 0 && l.Length - l.TrimStart().Length <= indent)
+                {
+                    return (start, i - 1);
+                }
+            }
+
+            return (start, last);
+        }
+
+        int depth = 0;
+        bool opened = false;
+        for (int i = start; i <= last; i++)
+        {
+            foreach (char c in lines[i])
+            {
+                if (c == '{')
+                {
+                    depth++;
+                    opened = true;
+                }
+                else if (c == '}')
+                {
+                    depth--;
+                }
+            }
+
+            if (opened && depth <= 0)
+            {
+                return (start, i);
+            }
+
+            // Expression-bodied member ("=> ...;") on its definition line(s).
+            if (!opened && lines[i].TrimEnd().EndsWith(';') && lines[i].Contains("=>", StringComparison.Ordinal))
+            {
+                return (start, i);
+            }
+        }
+
+        return (start, last);
     }
 
     /// <summary>Language for the snippet: the override, the target's language, a language named in the goal, else C#.</summary>
@@ -117,7 +192,8 @@ public sealed partial class SnippetWriter
         }
 
         string language = ResolveLanguage(packet, languageOverride);
-        CheckerPrompt prompt = CheckerPromptBuilder.BuildSnippet(packet, findings, language, readiness.ContextTokens);
+        var target = FindTarget(packet);
+        CheckerPrompt prompt = CheckerPromptBuilder.BuildSnippet(packet, findings, language, readiness.ContextTokens, target?.Code);
         AiResult<CodeModelReply> reply = await _model.GenerateAsync(
             new CodeModelRequest(tier, CodeModelPurpose.WriteCode, prompt.SystemPrompt, prompt.UserPrompt, prompt.MaxTokens, 0.15f),
             ct).ConfigureAwait(false);
@@ -127,7 +203,8 @@ public sealed partial class SnippetWriter
             return new SnippetWriteOutcome(false, null, reply.Message ?? "The model returned nothing.");
         }
 
-        (string code, string? fenceLanguage) = ExtractCode(reply.Value!.Text);
+        (string extracted, string? fenceLanguage) = ExtractCode(reply.Value!.Text);
+        string code = StripLineNumbers(extracted);
         if (string.IsNullOrWhiteSpace(code))
         {
             return new SnippetWriteOutcome(false, null, "The model's reply contained no code.");
@@ -138,7 +215,6 @@ public sealed partial class SnippetWriter
             language = fenced;
         }
 
-        var target = FindTarget(packet);
         string? original = target?.Code;
         IReadOnlyList<DiffLine> diff = TextDiff.Compute(original, code);
         string unified = TextDiff.Unified(original, code, target is null ? "a" : $"a/{target.Value.Label}", "b/snippet");
@@ -158,7 +234,10 @@ public sealed partial class SnippetWriter
             unified,
             reply.Value.ModelName,
             tier);
-        return new SnippetWriteOutcome(true, proposal, $"Proposed by {reply.Value.ModelName}: review the diff, then Apply, Copy or Discard.");
+        bool unchanged = original is not null && Normalize(original) == Normalize(code);
+        return new SnippetWriteOutcome(true, proposal, unchanged
+            ? $"{reply.Value.ModelName} returned the code unchanged: no fix proposed. Try Diagnose first, edit the goal, or use the Claude Code prompt."
+            : $"Proposed by {reply.Value.ModelName}: review the diff, then Apply, Copy or Discard.");
     }
 
     /// <summary>The first fenced code block (and its language tag), or the reply minus leading prose when there is no fence.</summary>
@@ -191,11 +270,39 @@ public sealed partial class SnippetWriter
         return first < 0 ? (text, null) : (string.Join('\n', lines[first..]).TrimEnd(), null);
     }
 
+    /// <summary>Removes the indentation all non-blank lines share (so an excerpt from inside a class compares cleanly).</summary>
+    public static string Dedent(string code)
+    {
+        string[] lines = code.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        int common = lines.Where(l => l.Trim().Length > 0)
+            .Select(l => l.Length - l.TrimStart(' ', '\t').Length)
+            .DefaultIfEmpty(0)
+            .Min();
+        return common == 0 ? code : string.Join('\n', lines.Select(l => l.Length >= common ? l[common..] : l.TrimStart()));
+    }
+
+    /// <summary>Removes "  12| " / "&gt;&gt;12| " prefixes when most lines carry them (a model echoing numbered code).</summary>
+    public static string StripLineNumbers(string code)
+    {
+        string[] lines = code.Split('\n');
+        int numbered = lines.Count(l => NumberPrefixRegex().IsMatch(l));
+        int nonBlank = lines.Count(l => l.Trim().Length > 0);
+        return nonBlank > 0 && numbered * 2 > nonBlank
+            ? string.Join('\n', lines.Select(l => NumberPrefixRegex().Replace(l, string.Empty)))
+            : code;
+    }
+
+    private static string Normalize(string code) =>
+        string.Join('\n', Dedent(code).Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').Select(l => l.TrimEnd())).Trim();
+
     private static string Shorten(string value, int max)
     {
         string single = value.Replace('\n', ' ').Trim();
         return single.Length <= max ? single : single[..max] + "…";
     }
+
+    [GeneratedRegex(@"^(?:>>|▶)?\s*\d{1,5}\s?\|\s?")]
+    private static partial Regex NumberPrefixRegex();
 
     [GeneratedRegex(@"```[ \t]*(?<lang>[\w#+.\-]*)[^\n]*\n(?<code>.*?)\n?```", RegexOptions.Singleline)]
     private static partial Regex FenceRegex();

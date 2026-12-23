@@ -354,7 +354,8 @@ public static partial class RuleBasedChecker
         return suspects;
     }
 
-    private static Match MatchDefinition(string language, string line) => language switch
+    /// <summary>Matches a function/method definition line for <paramref name="language"/> (groups: name, params).</summary>
+    internal static Match MatchDefinition(string language, string line) => language switch
     {
         "python" => PythonDefRegex().Match(line),
         "javascript" or "typescript" => JsDefRegex().Match(line),

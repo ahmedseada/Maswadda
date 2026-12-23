@@ -60,43 +60,87 @@ public static class CheckerPromptBuilder
         return new CheckerPrompt(system, body + "\n" + instruction, maxTokens, trimmed, omitted);
     }
 
-    /// <summary>Builds the prompt that asks the coder model for one function or snippet.</summary>
-    public static CheckerPrompt BuildSnippet(CodeTaskPacket packet, CheckerResult? findings, string language, int contextTokens)
+    /// <summary>
+    /// Builds the prompt that asks the model for ONE function or snippet: the task, the error and its failing line, the
+    /// constraints, any diagnosis, and the code to fix shown plainly (no line numbers, so the model returns clean code).
+    /// </summary>
+    public static CheckerPrompt BuildSnippet(CodeTaskPacket packet, CheckerResult? findings, string language, int contextTokens, string? codeToFix = null)
     {
         ArgumentNullException.ThrowIfNull(packet);
         string system =
-            $"You write one small, correct {language} function or snippet. If code with a bug is given, return the fixed version of that code only. "
+            $"You write one small, correct {language} function or snippet. If code is given, return the corrected version of that code. "
             + $"Reply with exactly one fenced code block (```{language} ... ```) and nothing else. No explanations, no tests, no other files.";
 
         int budgetChars = Math.Max(1200, (int)((contextTokens - SnippetMaxTokens - 220) * CharsPerToken));
-        var extra = new StringBuilder();
+        var b = new StringBuilder();
+        b.Append("TASK: ").AppendLine(string.IsNullOrWhiteSpace(packet.Goal) ? "Fix the error below." : Truncate(packet.Goal.Trim(), 400));
+        foreach (string criterion in packet.AcceptanceCriteria.Take(4))
+        {
+            b.Append("- MUST: ").AppendLine(Truncate(criterion, 200));
+        }
+
+        foreach (string constraint in packet.Constraints.Take(4))
+        {
+            b.Append("- RULE: ").AppendLine(Truncate(constraint, 200));
+        }
+
+        if (packet.Errors.FirstOrDefault() is { } error)
+        {
+            b.Append("ERROR: ").AppendLine(Truncate(error.Headline, 300));
+            if (error.TopUserFrame is { Line: int line } frame
+                && packet.Files.FirstOrDefault(f => f.IsResolved && string.Equals(f.RequestedPath, frame.FilePath, StringComparison.OrdinalIgnoreCase)) is { } file
+                && line - file.StartLine is int index && index >= 0 && index < file.Lines.Count)
+            {
+                b.Append("FAILING LINE: ").AppendLine(file.Lines[index].Trim());
+            }
+        }
+
         if (findings is { Mode: CheckerMode.Diagnose })
         {
             string cause = string.Join(' ', findings.SectionItems("Cause"));
             if (cause.Length > 0)
             {
-                extra.Append("LIKELY CAUSE: ").AppendLine(Truncate(cause, 400));
-            }
-
-            foreach (string fix in findings.SectionItems("Suggested fixes").Take(3))
-            {
-                extra.Append("- FIX: ").AppendLine(Truncate(fix, 240));
+                b.Append("LIKELY CAUSE: ").AppendLine(Truncate(cause, 300));
             }
         }
 
-        (string body, bool trimmed, int omitted) = RenderPacket(packet, CheckerMode.Diagnose, budgetChars - extra.Length);
-        string user = body + extra + $"\nWrite the {language} code now.";
-        return new CheckerPrompt(system, user, SnippetMaxTokens, trimmed, omitted);
+        bool trimmed = false;
+        int omitted = 0;
+        if (!string.IsNullOrWhiteSpace(codeToFix))
+        {
+            string code = codeToFix.TrimEnd();
+            int room = budgetChars - b.Length - 80;
+            if (code.Length > room && room > 200)
+            {
+                omitted = code.Length - room;
+                code = code[..room];
+                trimmed = true;
+            }
+
+            b.AppendLine("CODE TO FIX:").Append("```").AppendLine(language).AppendLine(code).AppendLine("```");
+            b.Append("Return the corrected ").Append(language).AppendLine(" code in one fenced block.");
+        }
+        else
+        {
+            b.Append("Write the ").Append(language).AppendLine(" code in one fenced block.");
+        }
+
+        return new CheckerPrompt(system, b.ToString(), SnippetMaxTokens, trimmed, omitted);
     }
 
     /// <summary>Renders the packet as numbered plain text, highest-value parts first, within <paramref name="budgetChars"/>.</summary>
     public static (string Text, bool Trimmed, int OmittedChars) RenderPacket(CodeTaskPacket packet, CheckerMode mode, int budgetChars)
     {
         var head = new StringBuilder();
-        head.Append("TASK: ").AppendLine(string.IsNullOrWhiteSpace(packet.Goal) ? "(not stated)" : packet.Goal.Trim());
+        // Explain reads only the code: a stated (or drafted) goal makes tiny models describe the goal instead of the code.
+        bool explainOnly = mode == CheckerMode.Explain;
+        if (!explainOnly)
+        {
+            head.Append("TASK: ").AppendLine(string.IsNullOrWhiteSpace(packet.Goal) ? "(not stated)" : packet.Goal.Trim());
+        }
 
         IReadOnlyList<string> criteria = CriteriaForValidation(packet);
-        if (mode == CheckerMode.Validate || packet.AcceptanceCriteria.Count > 0)
+        if (!explainOnly && (mode == CheckerMode.Validate || packet.AcceptanceCriteria.Count > 0))
         {
             head.AppendLine("ACCEPTANCE CRITERIA:");
             for (int i = 0; i < criteria.Count; i++)
@@ -105,7 +149,7 @@ public static class CheckerPromptBuilder
             }
         }
 
-        if (packet.Constraints.Count > 0)
+        if (!explainOnly && packet.Constraints.Count > 0)
         {
             head.AppendLine("CONSTRAINTS:");
             foreach (string c in packet.Constraints.Take(8))
@@ -114,7 +158,7 @@ public static class CheckerPromptBuilder
             }
         }
 
-        foreach (ParsedError error in packet.Errors.Take(3))
+        foreach (ParsedError error in packet.Errors.Take(explainOnly ? 0 : 3))
         {
             head.Append("ERROR: ").AppendLine(Truncate(error.Headline, 500));
             List<StackFrameRef> frames = error.Frames.Where(f => !f.IsExternal).Take(6).ToList();
@@ -164,7 +208,7 @@ public static class CheckerPromptBuilder
             blocks.Add(b.ToString());
         }
 
-        if (packet.Notes.Length > 0)
+        if (!explainOnly && packet.Notes.Length > 0)
         {
             blocks.Add("NOTES: " + Truncate(packet.Notes, 1500) + "\n");
         }

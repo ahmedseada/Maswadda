@@ -114,15 +114,18 @@ public sealed class CodeTaskChecker
                 evidence.Insert(0, r);
             }
 
-            IReadOnlyList<string> ruleEvidence = rules.SectionItems("Evidence");
+            // The stack-trace facts (failing line and its code, callers) always come first; the model's claims follow.
+            IReadOnlyList<string> ruleEvidence = packet.Errors.Count > 0 ? rules.SectionItems("Evidence") : [];
             int evidenceIndex = merged.FindIndex(s => s.Heading == "Evidence");
             if (evidenceIndex < 0 && ruleEvidence.Count > 0)
             {
-                merged.Add(new CheckerSection("Evidence", ruleEvidence));
+                int causeIndex = merged.FindIndex(s => s.Heading == "Cause");
+                merged.Insert(causeIndex < 0 ? 0 : causeIndex + 1, new CheckerSection("Evidence", ruleEvidence));
             }
-            else if (evidenceIndex >= 0 && ruleEvidence.Count > 0 && !merged[evidenceIndex].Items.Any(i => CheckerOutputParser.ExtractLineRefs(i).Count > 0))
+            else if (evidenceIndex >= 0 && ruleEvidence.Count > 0)
             {
-                merged[evidenceIndex] = merged[evidenceIndex] with { Items = ruleEvidence.Concat(merged[evidenceIndex].Items).ToList() };
+                List<string> modelItems = merged[evidenceIndex].Items.Where(i => !ruleEvidence.Contains(i, StringComparer.Ordinal)).ToList();
+                merged[evidenceIndex] = merged[evidenceIndex] with { Items = ruleEvidence.Concat(modelItems.Select(i => "Model: " + i)).ToList() };
             }
 
             resultHeadline = packet.Errors.Count == 0 ? "Possible problems (no error message was given)" : rules.Headline;
@@ -138,6 +141,10 @@ public sealed class CodeTaskChecker
             engine += " · reply did not follow the requested headings";
         }
 
+        string[] order = mode == CheckerMode.Explain
+            ? ["Summary", "Steps", "Inputs", "Outputs", "Side effects"]
+            : ["Cause", "Evidence", "Suggested fixes"];
+        merged = merged.OrderBy(s => Array.IndexOf(order, s.Heading) is int i and >= 0 ? i : order.Length).ToList();
         return new CheckerResult(mode, resultHeadline, null, merged, [], evidence, true, modelName, tier, engine, null, clean);
     }
 
@@ -148,7 +155,10 @@ public sealed class CodeTaskChecker
         var notes = new List<string>();
         if (tier == AiModelTier.Tiny && (packet.EstimatedTokens > TinyComfortTokens || packet.IsMultiFile))
         {
-            notes.Add($"Low confidence: {modelName} is a tiny model and this packet is large ({packet.CodeSourceCount} code source(s), ~{packet.EstimatedTokens:N0} tokens). "
+            string size = packet.IsMultiFile
+                ? $"spans {packet.CodeSourceCount} code sources (~{packet.EstimatedTokens:N0} tokens)"
+                : $"is large (~{packet.EstimatedTokens:N0} tokens)";
+            notes.Add($"Low confidence: {modelName} is a tiny model and this packet {size}. "
                       + "Treat the answer as a hint; for multi-file validation switch to the Standard tier, or use the Claude Code prompt.");
         }
         else if (tier == AiModelTier.Tiny)

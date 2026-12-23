@@ -160,12 +160,27 @@ public sealed class IdrakCodeCheckModel : ICodeCheckModelPort
         }
     }
 
-    /// <summary>The smallest installed model of the tier, preferring a chat model (analyze) or a coder (write code).</summary>
+    /// <summary>
+    /// The smallest installed model of the tier. Analyze prefers chat models; writing prefers instruction-tuned coders,
+    /// then chat models, and only then base coders (a base model given a chat prompt tends to echo the prompt).
+    /// </summary>
     private (DiscoveredIdrakModel Model, long Bytes)? PickModel(AiModelTier tier, CodeModelPurpose purpose)
     {
-        IdrakModelRole[] roles = purpose == CodeModelPurpose.WriteCode
-            ? [IdrakModelRole.Coding, IdrakModelRole.FillInMiddle, IdrakModelRole.Chat]
-            : [IdrakModelRole.Chat, IdrakModelRole.Coding, IdrakModelRole.FillInMiddle];
+        Func<DiscoveredIdrakModel, bool>[] groups = purpose == CodeModelPurpose.WriteCode
+            ?
+            [
+                m => m.Role == IdrakModelRole.Coding && LooksInstructTuned(m.Name),
+                m => m.Role == IdrakModelRole.Chat,
+                m => m.Role == IdrakModelRole.Coding,
+                m => m.Role == IdrakModelRole.FillInMiddle
+            ]
+            :
+            [
+                m => m.Role == IdrakModelRole.Chat,
+                m => m.Role == IdrakModelRole.Coding && LooksInstructTuned(m.Name),
+                m => m.Role == IdrakModelRole.Coding,
+                m => m.Role == IdrakModelRole.FillInMiddle
+            ];
         (long min, long max) = tier switch
         {
             AiModelTier.Tiny => (0L, IdrakModelLocator.TinyModelMaxBytes),
@@ -174,10 +189,10 @@ public sealed class IdrakCodeCheckModel : ICodeCheckModelPort
         };
 
         IReadOnlyList<DiscoveredIdrakModel> all = _locator.DiscoverInstalledModels();
-        foreach (IdrakModelRole role in roles)
+        foreach (Func<DiscoveredIdrakModel, bool> group in groups)
         {
             var match = all
-                .Where(m => m.Role == role)
+                .Where(group)
                 .Select(m => (Model: m, Bytes: IdrakModelLocator.EstimateWeightBytes(m)))
                 .Where(x => x.Bytes > 0 && x.Bytes >= min && x.Bytes <= max)
                 .OrderBy(x => x.Bytes)
@@ -190,6 +205,19 @@ public sealed class IdrakCodeCheckModel : ICodeCheckModelPort
         }
 
         return null;
+    }
+
+    /// <summary>True for instruction/chat-tuned names (Instruct, Chat, -it, Qwen3 hybrids); false for "-Base" and plain coder bases.</summary>
+    public static bool LooksInstructTuned(string name)
+    {
+        string n = name.ToLowerInvariant();
+        if (n.Contains("-base", StringComparison.Ordinal) || n.EndsWith("base", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return n.Contains("instruct", StringComparison.Ordinal) || n.Contains("chat", StringComparison.Ordinal)
+               || n.Contains("-it", StringComparison.Ordinal) || n.Contains("qwen3", StringComparison.Ordinal);
     }
 
     /// <summary>KV cache, tokenizer and runtime working memory on top of the weights.</summary>

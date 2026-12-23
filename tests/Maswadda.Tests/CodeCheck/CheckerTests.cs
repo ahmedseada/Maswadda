@@ -136,6 +136,19 @@ public sealed class CheckerTests : IDisposable
         Assert.Equal(["Check for null before reading Name."], result.SectionItems("Suggested fixes"));
     }
 
+    [Fact]
+    public async Task Diagnose_WithModelEvidence_KeepsStackTraceFactsFirst()
+    {
+        CodeTaskPacket packet = TracePacket();
+        var model = new FakeCodeModel("CAUSE: order is null.\nEVIDENCE: line 12 - the order is read here\nFIXES:\n1. Check order.");
+
+        CheckerResult result = await new CodeTaskChecker(model).RunAsync(packet, CheckerMode.Diagnose, AiModelTier.Tiny);
+
+        IReadOnlyList<string> evidence = result.SectionItems("Evidence");
+        Assert.StartsWith("src/Shop/Orders/OrderService.cs:14 - fails here", evidence[0]);
+        Assert.Contains("Model: line 12 - the order is read here", evidence);
+    }
+
     // ---------- No-model fallbacks ----------
 
     [Fact]
@@ -212,6 +225,21 @@ public sealed class CheckerTests : IDisposable
         Assert.Contains("- ✖ **Handles unknown customers** — no null check (L14)", md);
         Assert.Contains("_Local model Qwen3-0.6B (Tiny tier)_", md);
         Assert.Contains("> ⚠ Low confidence", md);
+    }
+
+    [Fact]
+    public async Task Explain_PromptHasOnlyCode_AndSectionsAreOrdered()
+    {
+        CodeTaskPacket packet = TracePacket("\nGoal: Make Submit safe\nAcceptance criteria:\n- No crash");
+        var model = new FakeCodeModel("SIDE EFFECTS: none\nINPUTS: an order\nSUMMARY: Builds a receipt.\nSTEPS:\n1. Finds the customer (L12)");
+
+        CheckerResult result = await new CodeTaskChecker(model).RunAsync(packet, CheckerMode.Explain, AiModelTier.Tiny);
+
+        string prompt = Assert.Single(model.Requests).UserPrompt;
+        Assert.DoesNotContain("TASK:", prompt);
+        Assert.DoesNotContain("Make Submit safe", prompt);
+        Assert.Contains("FILE src/Shop/Orders/OrderService.cs", prompt);
+        Assert.Equal(["Summary", "Steps", "Inputs", "Side effects"], result.Sections.Select(s => s.Heading).ToArray());
     }
 
     [Fact]

@@ -159,8 +159,64 @@ public sealed class SnippetAndExecutorTests
         Assert.Equal((1, 1), proposal.DiffStats);
         Assert.True(proposal.Syntax.IsValid, proposal.Syntax.Summary);
         Assert.Contains("-    return c.Name;", proposal.UnifiedDiff);
-        Assert.Equal(CodeModelPurpose.WriteCode, Assert.Single(model.Requests).Purpose);
+        CodeModelRequest request = Assert.Single(model.Requests);
+        Assert.Equal(CodeModelPurpose.WriteCode, request.Purpose);
+        Assert.Contains("CODE TO FIX:\n```csharp\npublic string Name(Customer? c)", request.UserPrompt.Replace("\r\n", "\n", StringComparison.Ordinal));
+        Assert.DoesNotContain("1| ", request.UserPrompt);
     }
+
+    [Fact]
+    public void EnclosingBlock_FindsTheMethodAroundTheFocusLine()
+    {
+        string[] lines =
+        [
+            "{",
+            "    private int _x;",
+            "",
+            "    public int Get(int a)",
+            "    {",
+            "        if (a > 0) { return a; }",
+            "        return _x;",
+            "    }",
+            "}"
+        ];
+
+        Assert.Equal((3, 7), SnippetWriter.EnclosingBlock(lines, 6, "csharp"));
+        Assert.Equal((0, 8), SnippetWriter.EnclosingBlock(lines, 1, "csharp"));
+        Assert.Equal((1, 2), SnippetWriter.EnclosingBlock(["x = 1", "def f(a):", "    return a", "y = 2"], 2, "python"));
+    }
+
+    [Fact]
+    public void Dedent_RemovesSharedIndentation() =>
+        Assert.Equal("a()\n{\n    b();\n}", SnippetWriter.Dedent("    a()\n    {\n        b();\n    }"));
+
+    [Fact]
+    public async Task SnippetWriter_UnchangedReply_SaysNoFixWasProposed()
+    {
+        var builder = new CodeTaskPacketBuilder(new LinkedFolderFileReader());
+        CodeTaskPacket packet = builder.Build(new CodeTaskBuildRequest(
+            [new CodeTaskSource(CodeTaskSourceKind.Code, "int A() => 1;", "A", "csharp", Guid.NewGuid())], []));
+
+        SnippetWriteOutcome outcome = await new SnippetWriter(new FakeCodeModel("```csharp\nint A() => 1;\n```"), _syntax).WriteAsync(packet, null, AiModelTier.Tiny);
+
+        Assert.True(outcome.Succeeded);
+        Assert.Contains("unchanged", outcome.Message);
+    }
+
+    [Fact]
+    public void StripLineNumbers_RemovesEchoedNumbering()
+    {
+        Assert.Equal("int a = 1;\nint b = 2;", SnippetWriter.StripLineNumbers("  1| int a = 1;\n>>2| int b = 2;"));
+        Assert.Equal("x | y", SnippetWriter.StripLineNumbers("x | y"));
+    }
+
+    [Theory]
+    [InlineData("Qwen/Qwen2.5-Coder-0.5B", false)]
+    [InlineData("Qwen/Qwen2.5-Coder-0.5B-Instruct", true)]
+    [InlineData("Qwen/Qwen3-0.6B", true)]
+    [InlineData("Qwen/Qwen3-0.6B-Base", false)]
+    public void IdrakInstructDetection(string name, bool expected) =>
+        Assert.Equal(expected, IdrakCodeCheckModel.LooksInstructTuned(name));
 
     [Fact]
     public async Task SnippetWriter_CannotRun_ReturnsTheCanRunMessage()
