@@ -109,6 +109,7 @@ public sealed class ConnectionViewModel : ObservableObject, IDisposable
             or nameof(CanvasItemViewModel.Y)
             or nameof(CanvasItemViewModel.Width)
             or nameof(CanvasItemViewModel.Height)
+            or nameof(CanvasItemViewModel.EffectiveHeight)
             or null)
         {
             RecomputeGeometry();
@@ -118,9 +119,9 @@ public sealed class ConnectionViewModel : ObservableObject, IDisposable
     public void RecomputeGeometry()
     {
         double srcCenterX = Source.X + (Source.Width / 2.0);
-        double srcCenterY = Source.Y + (Source.Height / 2.0);
+        double srcCenterY = Source.Y + (Source.EffectiveHeight / 2.0);
         double tgtCenterX = Target.X + (Target.Width / 2.0);
-        double tgtCenterY = Target.Y + (Target.Height / 2.0);
+        double tgtCenterY = Target.Y + (Target.EffectiveHeight / 2.0);
 
         double dx = tgtCenterX - srcCenterX;
         double dy = tgtCenterY - srcCenterY;
@@ -154,8 +155,8 @@ public sealed class ConnectionViewModel : ObservableObject, IDisposable
         {
             // Vertical exit/entry anchors.
             bool goingDown = dy >= 0;
-            start = new Point(srcCenterX, goingDown ? Source.Y + Source.Height : Source.Y);
-            end = new Point(tgtCenterX, goingDown ? Target.Y : Target.Y + Target.Height);
+            start = new Point(srcCenterX, goingDown ? Source.Y + Source.EffectiveHeight : Source.Y);
+            end = new Point(tgtCenterX, goingDown ? Target.Y : Target.Y + Target.EffectiveHeight);
 
             if (Style == ConnectionStyle.Straight)
             {

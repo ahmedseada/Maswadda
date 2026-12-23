@@ -259,11 +259,7 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
     private void NotifyPreviewKindFlags()
     {
         OnPropertyChanged(nameof(IsTextPreview));
-        OnPropertyChanged(nameof(IsCodePreview));
-        OnPropertyChanged(nameof(IsBulletPreview));
-        OnPropertyChanged(nameof(IsTaskListPreview));
-        OnPropertyChanged(nameof(IsTreePreview));
-        OnPropertyChanged(nameof(IsPlainTextPreview));
+        OnPropertyChanged(nameof(IsElementBodyPreview));
         OnPropertyChanged(nameof(IsImagePreview));
         OnPropertyChanged(nameof(IsAudioPreview));
         OnPropertyChanged(nameof(IsVideoPreview));
@@ -453,11 +449,13 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
         $"{FormatSeconds(MediaPositionSeconds)} / {FormatSeconds(MediaDurationSeconds)}";
 
     public bool IsTextPreview => Kind == PreviewKind.Text;
-    public bool IsCodePreview => Kind == PreviewKind.Text && CurrentItem?.IsCodeCard == true;
-    public bool IsBulletPreview => Kind == PreviewKind.Text && CurrentItem?.IsBulletListCard == true;
-    public bool IsTaskListPreview => Kind == PreviewKind.Text && CurrentItem?.IsTaskListCard == true;
-    public bool IsTreePreview => Kind == PreviewKind.Text && CurrentItem?.IsTreeViewCard == true;
-    public bool IsPlainTextPreview => Kind == PreviewKind.Text && !IsCodePreview && !IsBulletPreview && !IsTaskListPreview && !IsTreePreview;
+
+    /// <summary>
+    /// True when the popup hosts the element's own body template (the default for every element, so the popup and
+    /// maximized view always match the card). Elements with a dedicated richer view opt out via
+    /// <see cref="CanvasItemViewModel.UsesSpecializedPreview"/>.
+    /// </summary>
+    public bool IsElementBodyPreview => CurrentItem is { UsesSpecializedPreview: false };
     public bool IsImagePreview => Kind == PreviewKind.Image;
     public bool IsAudioPreview => Kind == PreviewKind.Audio;
     public bool IsVideoPreview => Kind == PreviewKind.Video;
@@ -465,7 +463,7 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
     public bool IsPdfPreview => Kind == PreviewKind.Pdf && !HasWebViewFallback;
     public bool IsWebPreview => Kind == PreviewKind.Web && !HasWebViewFallback;
     public bool IsWebViewHostVisible => (Kind == PreviewKind.Pdf || Kind == PreviewKind.Web) && !HasWebViewFallback;
-    public bool IsFallbackPreview => Kind == PreviewKind.None || HasWebViewFallback;
+    public bool IsFallbackPreview => !IsElementBodyPreview && (Kind == PreviewKind.None || HasWebViewFallback);
     public bool HasStatusMessage => !string.IsNullOrWhiteSpace(StatusMessage);
     public bool HasWebViewFallback => !string.IsNullOrWhiteSpace(WebViewFallbackMessage);
 
@@ -500,7 +498,7 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
 
         try
         {
-            item.StopAudio();
+            item.StopMedia();
             CancelPendingImageLoad();
 
             PreviewDescriptor descriptor = _resolver.Resolve(item.Model);

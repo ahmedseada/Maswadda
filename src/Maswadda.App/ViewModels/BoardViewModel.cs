@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
+using Maswadda.App.Elements;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
@@ -17,7 +18,7 @@ namespace Maswadda.App.ViewModels;
 /// Manages the active scratchpad board's items, mind-map connections, pan/zoom viewport,
 /// marquee/multi selection, connect mode, and contextual toolset actions.
 /// </summary>
-public sealed class BoardViewModel : ObservableObject, IDisposable
+public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
 {
     public const double GridSnapStep = 20.0;
 
@@ -176,7 +177,7 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         OpenPortalCommand = new RelayCommand<CanvasItemViewModel>(OpenPortal, onError: ex => ReportFault("Open Nested Pad", ex));
         StartConnectFromPrimaryCommand = new RelayCommand(StartConnectFromPrimary, () => PrimarySelectedItem is not null, ex => ReportFault("Start Link", ex));
         TogglePrimaryDirectionCommand = new RelayCommand(() => PrimarySelectedItem?.ToggleDirection(), () => PrimarySelectedItem is not null, ex => ReportFault("Toggle RTL/LTR", ex));
-        TogglePrimaryMinimalCommand = new AsyncRelayCommand(TogglePrimaryMinimalAsync, () => PrimarySelectedItem?.IsTextCard ?? false, ex => ReportFault("Toggle Minimal Card", ex));
+        TogglePrimaryMinimalCommand = new AsyncRelayCommand(TogglePrimaryMinimalAsync, () => PrimarySelectedItem?.SupportsMinimal ?? false, ex => ReportFault("Toggle Minimal Card", ex));
         TranscribePrimaryAudioCommand = new AsyncRelayCommand(TranscribePrimaryAudioAsync, () => PrimarySelectedItem?.CanTranscribeWithIdrak ?? false, ex => ReportFault("Idrak Transcription", ex));
         OcrPrimaryItemCommand = new AsyncRelayCommand(OcrPrimaryItemAsync, () => PrimarySelectedItem?.CanOcrWithIdrak ?? false, ex => ReportFault("Idrak OCR", ex));
         SummarizePrimaryTextCommand = new AsyncRelayCommand(SummarizePrimaryTextAsync, () => PrimarySelectedItem?.IsTextCard ?? false, ex => ReportFault("Idrak Summarize", ex));
@@ -351,9 +352,10 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         {
             if (SetProperty(ref _boardShowCodeLineNumbers, value))
             {
+                ElementBoardSettings settings = CurrentElementSettings;
                 foreach (CanvasItemViewModel item in Items)
                 {
-                    item.BoardShowCodeLineNumbers = value;
+                    item.ApplyBoardSettings(settings);
                 }
             }
         }
@@ -536,7 +538,6 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         foreach (CanvasItem entity in snapshot.Items.OrderBy(i => i.ZIndex))
         {
             CanvasItemViewModel vm = CreateItemViewModel(entity);
-            vm.BoardShowCodeLineNumbers = BoardShowCodeLineNumbers;
             Items.Add(vm);
             itemLookup[entity.Id] = vm;
         }
@@ -596,8 +597,11 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
     public void SelectItemsInMarquee(CanvasRect marqueeWorld, bool additive)
     {
         SelectedConnection = null;
-        IReadOnlyList<CanvasItem> hits = _selectionService.FindItemsInMarquee(Items.Select(i => i.Model), marqueeWorld);
-        var hitIds = hits.Select(h => h.Id).ToHashSet();
+        // Hit-test what is drawn: folded cards only occupy their header (EffectiveHeight).
+        var hitIds = Items
+            .Where(i => CanvasRect.Create(i.X, i.Y, i.Width, Math.Max(CanvasRect.MinHeight, i.EffectiveHeight)).Intersects(marqueeWorld))
+            .Select(i => i.Id)
+            .ToHashSet();
 
         foreach (CanvasItemViewModel vm in Items)
         {
@@ -731,8 +735,8 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
     {
         try
         {
-            await _capture.UpdateItemTextAsync(item.Id, item.TextContent);
             item.Model.UpdateText(item.TextContent, _clock.UtcNow);
+            await _capture.UpdateItemTextAsync(item.Id, item.TextContent);
             if (item.IsSelected)
             {
                 RefreshSelectionTokenBudget();
@@ -869,13 +873,15 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         string? fontFamily = null,
         string? borderColor = null,
         string? backgroundColor = null,
-        bool enterEditMode = true)
+        bool enterEditMode = true,
+        Size? size = null)
     {
         if (ActiveBoard is null)
         {
             return null;
         }
 
+        Size resolvedSize = size ?? ElementRegistry.Default.Get(type).DefaultSize;
         CanvasItem item = await _capture.CreateElementAsync(
             ActiveBoard.Id,
             type,
@@ -890,7 +896,9 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
             bulletMarkerStyle: bulletMarkerStyle,
             fontFamily: fontFamily,
             borderColor: borderColor,
-            backgroundColor: backgroundColor);
+            backgroundColor: backgroundColor,
+            width: resolvedSize.Width,
+            height: resolvedSize.Height);
 
         CanvasItemViewModel vm = AddItemViewModel(item);
         SelectItem(vm, additive: false);
@@ -902,48 +910,12 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         return vm;
     }
 
-    public Task<CanvasItemViewModel?> CreatePresetElementAtAsync(CanvasItemType type, double x, double y) =>
-        type switch
-        {
-            CanvasItemType.Code => CreateElementAtAsync(
-                type, x, y,
-                title: "Code Snippet",
-                textContent: "public int Add(int a, int b)\n{\n    return a + b;\n}",
-                codeLanguage: "csharp",
-                fontFamily: "Consolas"),
-            CanvasItemType.BulletList => CreateElementAtAsync(
-                type, x, y,
-                title: "Bullet List",
-                textContent: "Key takeaway one\nImportant point two\nNext action",
-                bulletMarkerStyle: "Disc",
-                enterEditMode: false),
-            CanvasItemType.TreeView => CreateElementAtAsync(
-                type, x, y,
-                title: "Project Tree",
-                textContent: "Root\n  Architecture\n    Domain\n    Application\n  UI Layer\n    Canvas",
-                enterEditMode: false),
-            CanvasItemType.TaskList => CreateElementAtAsync(
-                type, x, y,
-                title: "Task Checklist",
-                textContent: "[ ] Plan feature scope\n[x] Set up repository\n[ ] Ship milestone",
-                enterEditMode: false),
-            CanvasItemType.Markdown => CreateElementAtAsync(
-                type, x, y,
-                title: "Markdown Note",
-                textContent: "# Heading\nWrite structured thoughts, specifications, or documentation here."),
-            CanvasItemType.SectionHeader => CreateElementAtAsync(
-                type, x, y,
-                title: "Section Group",
-                textContent: "Group related cards cleanly under this banner.",
-                borderColor: "#6366F1"),
-            CanvasItemType.Callout => CreateElementAtAsync(
-                type, x, y,
-                title: "Highlight Callout",
-                textContent: "Important note, warning, or insight pinned to the board.",
-                borderColor: "#F59E0B",
-                backgroundColor: "#FEF3C7"),
-            _ => CreateElementAtAsync(type, x, y, title: type.ToString())
-        };
+    /// <summary>Creates a new element of <paramref name="type"/> at the given world centre through its registry definition.</summary>
+    public Task<CanvasItemViewModel?> CreateRegisteredElementAsync(CanvasItemType type, Point center, IElementCreationServices services)
+    {
+        ElementDefinition definition = ElementRegistry.Default.Get(type);
+        return definition.CreateNewAsync(new ElementCreationContext(this, center, services));
+    }
 
     public async Task DiscardEmptyMinimalNoteAsync(CanvasItemViewModel item)
     {
@@ -1112,7 +1084,7 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         double minX = Items.Min(i => i.X);
         double minY = Items.Min(i => i.Y);
         double maxX = Items.Max(i => i.X + i.Width);
-        double maxY = Items.Max(i => i.Y + i.Height);
+        double maxY = Items.Max(i => i.Y + i.EffectiveHeight);
 
         double contentWidth = Math.Max(100.0, maxX - minX);
         double contentHeight = Math.Max(100.0, maxY - minY);
@@ -1141,7 +1113,7 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
 
         double targetZoom = Math.Max(0.85, Zoom);
         double centerX = target.X + (target.Width / 2.0);
-        double centerY = target.Y + (target.Height / 2.0);
+        double centerY = target.Y + (target.EffectiveHeight / 2.0);
         double panX = (_viewportWidth / 2.0) - (centerX * targetZoom);
         double panY = (_viewportHeight / 2.0) - (centerY * targetZoom);
 
@@ -1394,7 +1366,7 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         {
             "show" or "true" => true,
             "hide" or "false" => false,
-            "cycle" => PrimarySelectedItem?.ShowCodeLineNumbersOverride switch
+            "cycle" => (PrimarySelectedItem as CodeElementViewModel)?.ShowCodeLineNumbersOverride switch
             {
                 null => !BoardShowCodeLineNumbers,
                 true => false,
@@ -1504,7 +1476,7 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
 
     private async Task TogglePrimaryMinimalAsync()
     {
-        if (PrimarySelectedItem is null || !PrimarySelectedItem.IsTextCard)
+        if (PrimarySelectedItem is null || !PrimarySelectedItem.SupportsMinimal)
         {
             return;
         }
@@ -1841,7 +1813,7 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
 
         using IOperationHandle op = _operations.Begin("FIM autocomplete (Idrak)", item.Title);
         AiResult<string> result = await Task.Run(() =>
-            _fimPort.CompleteMiddleAsync(prefix, suffix, item.CodeLanguage, neighbors, useKeepCache: true))
+            _fimPort.CompleteMiddleAsync(prefix, suffix, item.Model.CodeLanguage, neighbors, useKeepCache: true))
             .ConfigureAwait(false);
 
         await _deliveryBus.RunOnUiAsync(async () =>
@@ -1883,7 +1855,7 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
 
         return Items
             .Where(i => neighborIds.Contains(i.Id) && !string.IsNullOrWhiteSpace(i.TextContent))
-            .Select(i => new FimContextSnippet(i.Title, i.TextContent!, i.CodeLanguage))
+            .Select(i => new FimContextSnippet(i.Title, i.TextContent!, i.Model.CodeLanguage))
             .ToList();
     }
 
@@ -2154,7 +2126,7 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
             return;
         }
 
-        item.StopAudio();
+        item.StopMedia();
         string outputPath = _vault.AllocateVaultFilePath(ActiveBoard.Id, ".wav", out string relativePath);
         using IOperationHandle op = _operations.Begin("Cleaning voice audio", item.Title);
         AiResult<string> result = await Task.Run(() =>
@@ -2168,7 +2140,7 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
                 item.Model.ConvertToVaultManaged(relativePath, newSize, _clock.UtcNow);
                 await _selectionService.SaveMovedItemsAsync([item.Model]);
                 item.RefreshFromModel();
-                item.RefreshAudioWaveform();
+                item.ReloadMedia();
                 RefreshSelectionCommandStates();
                 op.Complete(result.Message ?? "Audio cleaned");
                 _notifications.Publish("Audio Cleaned", result.Message ?? "Denoised & normalized voice note.", ToastSeverity.Success, NotificationCategory.Feature);
@@ -2236,8 +2208,7 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
 
     private void VerifyPrimaryCodeSyntax()
     {
-        CanvasItemViewModel? item = PrimarySelectedItem;
-        if (item is null || !item.IsCodeCard)
+        if (PrimarySelectedItem is not CodeElementViewModel item)
         {
             return;
         }
@@ -2258,7 +2229,8 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
     public void RefreshSelectionTokenBudget()
     {
         IReadOnlyList<string> texts = GetSelectedItems()
-            .Select(i => string.IsNullOrWhiteSpace(i.TextContent) ? i.Title : $"{i.Title}\n{i.TextContent}")
+            .Select(i => i.AiContextText)
+            .OfType<string>()
             .Where(t => !string.IsNullOrWhiteSpace(t))
             .ToList();
 
@@ -2294,15 +2266,25 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
     private CanvasItemViewModel AddItemViewModel(CanvasItem entity)
     {
         CanvasItemViewModel vm = CreateItemViewModel(entity);
-        vm.BoardShowCodeLineNumbers = BoardShowCodeLineNumbers;
         Items.Add(vm);
         OnPropertyChanged(nameof(IsEmptyBoard));
         NotifyTaskStatsChanged();
         return vm;
     }
 
-    private CanvasItemViewModel CreateItemViewModel(CanvasItem entity) =>
-        new(entity, _vault, _deliveryBus, _notifications, _logger);
+    /// <summary>Board settings every element receives (see <see cref="CanvasItemViewModel.ApplyBoardSettings"/>).</summary>
+    private ElementBoardSettings CurrentElementSettings => new(BoardShowCodeLineNumbers);
+
+    /// <summary>Creates the element view model through the registry (legacy types migrate here) and hosts it on this board.</summary>
+    private CanvasItemViewModel CreateItemViewModel(CanvasItem entity)
+    {
+        CanvasItemViewModel vm = ElementRegistry.Default.CreateViewModel(
+            entity,
+            new ElementServices(_vault, _deliveryBus, _notifications, _logger));
+        vm.Host = this;
+        vm.ApplyBoardSettings(CurrentElementSettings);
+        return vm;
+    }
 
     private void RefreshSelectionCommandStates()
     {
@@ -2415,6 +2397,53 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
 
     private void ReportFault(string operation, Exception ex) =>
         _notifications.ReportCrash(operation, ex);
+
+    // =========================================================================
+    // IElementHost: how element view models persist and select themselves
+    // =========================================================================
+
+    /// <summary>The action context elements build their actions with (board commands + current preferences).</summary>
+    public ElementActionContext CreateActionContext() =>
+        new(this, _settings.Current.EnableAiFeatures, OpenPreviewOnDoubleClick);
+
+    void IElementHost.SelectElement(CanvasItemViewModel element, bool additive) => SelectItem(element, additive);
+
+    Task IElementHost.CommitElementEditAsync(CanvasItemViewModel element) =>
+        RunGuardedAsync("Save Card", () => element.IsMinimal && string.IsNullOrWhiteSpace(element.TextContent)
+            ? DiscardEmptyMinimalNoteAsync(element)
+            : SaveItemTextAsync(element));
+
+    Task IElementHost.SaveElementAsync(CanvasItemViewModel element) =>
+        RunGuardedAsync("Save Card", () => _selectionService.SaveMovedItemsAsync([element.Model]));
+
+    Task IElementHost.SaveElementTitleAsync(CanvasItemViewModel element) =>
+        RunGuardedAsync("Rename Card", () => SaveItemTitleAsync(element));
+
+    Task IElementHost.ToggleElementFoldAsync(CanvasItemViewModel element) =>
+        RunGuardedAsync("Fold Card", () => ToggleItemFoldAsync(element));
+
+    Task IElementHost.ToggleElementTaskDoneAsync(CanvasItemViewModel element) =>
+        RunGuardedAsync("Complete Task", () => ToggleItemTaskDoneAsync(element));
+
+    Task<string?> IElementHost.PromptAsync(string title, string message, string initialValue) =>
+        _dialogService is null
+            ? Task.FromResult<string?>(null)
+            : _dialogService.PromptAsync(title, message, initialValue, string.Empty, "OK", "Cancel");
+
+    Task IElementHost.CompleteFimAsync(CanvasItemViewModel element, string prefix, string suffix) =>
+        RunGuardedAsync("Idrak FIM Complete", () => CompleteFimAtCursorAsync(element, prefix, suffix));
+
+    private async Task RunGuardedAsync(string operation, Func<Task> action)
+    {
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            ReportFault(operation, ex);
+        }
+    }
 
     public void Dispose()
     {

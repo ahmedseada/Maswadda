@@ -1,0 +1,57 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements"
+                    xmlns:vm="clr-namespace:Maswadda.App.ViewModels">
+
+    <!-- Body of the Task List element: done counter, checkable editable rows, "+ Add Task". -->
+    <DataTemplate DataType="{x:Type elements:TaskListElementViewModel}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <TextBlock Grid.Row="0"
+                       Text="{Binding TaskListSummary}"
+                       Style="{StaticResource ElementAccentTextStyle}"
+                       FontSize="10.5"
+                       FontWeight="SemiBold"
+                       Margin="0,0,0,4"/>
+
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding Rows}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:StructuredListRowViewModel}">
+                            <DockPanel Margin="0,2" LastChildFill="True">
+                                <Button DockPanel.Dock="Right"
+                                        Content="×"
+                                        ToolTip="Remove task"
+                                        Command="{Binding DataContext.RemoveRowCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        CommandParameter="{Binding}"
+                                        Style="{StaticResource ElementInlineButtonStyle}"
+                                        Padding="4,0"/>
+                                <CheckBox DockPanel.Dock="Left"
+                                          IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                          Command="{Binding DataContext.CommitCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                          ToolTip="Mark done"
+                                          Margin="0,0,5,0"
+                                          VerticalAlignment="Center"/>
+                                <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
+                                         Style="{StaticResource ElementRowEditorStyle}"
+                                         elements:ElementBehaviors.CommitOnLostFocus="True"/>
+                            </DockPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <Button Grid.Row="2"
+                    Content="+ Add Task"
+                    Command="{Binding AddRowCommand}"
+                    Style="{StaticResource ElementInlineButtonStyle}"
+                    HorizontalAlignment="Left"
+                    Margin="0,4,0,0"/>
+        </Grid>
+    </DataTemplate>
+</ResourceDictionary>

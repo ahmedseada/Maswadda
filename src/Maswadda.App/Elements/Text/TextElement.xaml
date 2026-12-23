@@ -1,0 +1,42 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements">
+
+    <!-- Body of the Text element. On the card: read view, editor while editing. In the preview: always the editor. -->
+    <DataTemplate DataType="{x:Type elements:TextElementViewModel}">
+        <Grid>
+            <TextBlock Text="{Binding TextContent}" TextTrimming="CharacterEllipsis">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource ElementPrimaryTextStyle}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsEditing}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding (elements:ElementChrome.IsPreview), RelativeSource={RelativeSource Self}}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+            <TextBox Text="{Binding TextContent, UpdateSourceTrigger=PropertyChanged}"
+                     elements:ElementBehaviors.FocusWhenVisible="True"
+                     elements:ElementBehaviors.FimShortcut="True"
+                     elements:ElementBehaviors.CommitOnLostFocus="True">
+                <TextBox.Style>
+                    <Style TargetType="TextBox" BasedOn="{StaticResource ElementEditorStyle}">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsEditing}" Value="True">
+                                <Setter Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding (elements:ElementChrome.IsPreview), RelativeSource={RelativeSource Self}}" Value="True">
+                                <Setter Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBox.Style>
+            </TextBox>
+        </Grid>
+    </DataTemplate>
+</ResourceDictionary>

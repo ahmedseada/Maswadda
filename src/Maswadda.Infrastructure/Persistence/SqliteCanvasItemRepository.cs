@@ -1,3 +1,4 @@
+using Maswadda.Application.Elements;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
@@ -17,7 +18,7 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
         "mime_type, file_size_bytes, duration_ms, x, y, width, height, z_index, accent_color, is_minimal, text_alignment, " +
         "font_family, font_size, is_bold, is_italic, text_color, background_color, " +
         "is_collapsed, is_task, is_task_done, border_color, code_language, show_code_line_numbers, bullet_marker_style, " +
-        "created_at, updated_at";
+        "created_at, updated_at, metadata";
 
     private const string UpsertSql = """
         INSERT INTO canvas_items (
@@ -25,14 +26,14 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
             mime_type, file_size_bytes, duration_ms, x, y, width, height, z_index, accent_color, is_minimal, text_alignment,
             font_family, font_size, is_bold, is_italic, text_color, background_color,
             is_collapsed, is_task, is_task_done, border_color, code_language, show_code_line_numbers, bullet_marker_style,
-            created_at, updated_at
+            created_at, updated_at, metadata
         )
         VALUES (
             @id, @boardId, @itemType, @title, @textContent, @storageMode, @filePath, @originalFileName,
             @mimeType, @fileSizeBytes, @durationMs, @x, @y, @width, @height, @zIndex, @accentColor, @isMinimal, @textAlignment,
             @fontFamily, @fontSize, @isBold, @isItalic, @textColor, @backgroundColor,
             @isCollapsed, @isTask, @isTaskDone, @borderColor, @codeLanguage, @showCodeLineNumbers, @bulletMarkerStyle,
-            @createdAt, @updatedAt
+            @createdAt, @updatedAt, @metadata
         )
         ON CONFLICT(id) DO UPDATE SET
             item_type = excluded.item_type,
@@ -65,7 +66,8 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
             code_language = excluded.code_language,
             show_code_line_numbers = excluded.show_code_line_numbers,
             bullet_marker_style = excluded.bullet_marker_style,
-            updated_at = excluded.updated_at;
+            updated_at = excluded.updated_at,
+            metadata = excluded.metadata;
         """;
 
     private readonly SqliteConnectionFactory _connectionFactory;
@@ -283,7 +285,7 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
                 BoardId: Guid.Parse(reader.GetString(1)),
                 BoardTitle: reader.GetString(2),
                 ItemTitle: reader.GetString(3),
-                ItemType: (CanvasItemType)reader.GetInt32(4),
+                ItemType: LegacyElementMigration.TargetOf((CanvasItemType)reader.GetInt32(4)),
                 Snippet: SqlitePersistenceHelpers.ReadNullableString(reader, 5)));
         }
 
@@ -346,7 +348,8 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
             ShowCodeLineNumbers: cmd.Parameters.Add("@showCodeLineNumbers", SqliteType.Integer),
             BulletMarkerStyle: cmd.Parameters.Add("@bulletMarkerStyle", SqliteType.Text),
             CreatedAt: cmd.Parameters.Add("@createdAt", SqliteType.Text),
-            UpdatedAt: cmd.Parameters.Add("@updatedAt", SqliteType.Text));
+            UpdatedAt: cmd.Parameters.Add("@updatedAt", SqliteType.Text),
+            Metadata: cmd.Parameters.Add("@metadata", SqliteType.Text));
 
         return cmd;
     }
@@ -387,9 +390,15 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
         p.BulletMarkerStyle.Value = SqlitePersistenceHelpers.ToDbValue(item.BulletMarkerStyle);
         p.CreatedAt.Value = SqlitePersistenceHelpers.FormatTimestamp(item.CreatedAt);
         p.UpdatedAt.Value = SqlitePersistenceHelpers.FormatTimestamp(item.UpdatedAt);
+        p.Metadata.Value = SqlitePersistenceHelpers.ToDbValue(item.Metadata);
     }
 
+    // Legacy element types (Markdown, SectionHeader, Callout, EmbedBrowser) are migrated as they are read,
+    // so every consumer sees the replacement type and the next save persists it.
     private static CanvasItem ReadItem(SqliteDataReader reader) =>
+        LegacyElementMigration.Migrate(ReadStoredItem(reader));
+
+    private static CanvasItem ReadStoredItem(SqliteDataReader reader) =>
         CanvasItem.Rehydrate(
             id: Guid.Parse(reader.GetString(0)),
             boardId: Guid.Parse(reader.GetString(1)),
@@ -425,7 +434,8 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
             borderColor: SqlitePersistenceHelpers.ReadNullableString(reader, 28),
             codeLanguage: SqlitePersistenceHelpers.ReadNullableString(reader, 29),
             showCodeLineNumbers: reader.IsDBNull(30) ? null : reader.GetInt32(30) != 0,
-            bulletMarkerStyle: SqlitePersistenceHelpers.ReadNullableString(reader, 31));
+            bulletMarkerStyle: SqlitePersistenceHelpers.ReadNullableString(reader, 31),
+            metadata: SqlitePersistenceHelpers.ReadNullableString(reader, 34));
 
     private readonly record struct UpsertParameters(
         SqliteParameter Id,
@@ -461,5 +471,6 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
         SqliteParameter ShowCodeLineNumbers,
         SqliteParameter BulletMarkerStyle,
         SqliteParameter CreatedAt,
-        SqliteParameter UpdatedAt);
+        SqliteParameter UpdatedAt,
+        SqliteParameter Metadata);
 }

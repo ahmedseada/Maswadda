@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Windows;
+using Maswadda.App.Elements;
 using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Models;
@@ -37,9 +38,18 @@ public sealed class AppViewModelAndBusTests : IDisposable
 
     public void Dispose()
     {
-        if (Directory.Exists(_tempRoot))
+        // Media cards decode thumbnails and waveforms on background threads that may still hold a sample file open
+        // for a moment after the test ends; cleanup is best-effort so it can never fail the test.
+        for (int attempt = 0; attempt < 5 && Directory.Exists(_tempRoot); attempt++)
         {
-            Directory.Delete(_tempRoot, recursive: true);
+            try
+            {
+                Directory.Delete(_tempRoot, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(50);
+            }
         }
     }
 
@@ -226,11 +236,11 @@ public sealed class AppViewModelAndBusTests : IDisposable
         AssertCapabilities(audioMissingVm, editText: false, editCaption: true, preview: true, playAudio: false, embed: false);
         AssertCapabilities(videoVm, editText: false, editCaption: true, preview: true, playAudio: false, embed: true);
         AssertCapabilities(pdfVm, editText: false, editCaption: true, preview: true, playAudio: false, embed: true);
-        AssertCapabilities(fileVm, editText: false, editCaption: true, preview: false, playAudio: false, embed: true);
+        // Every element gets the popup by default now (the preview hosts its body template).
+        AssertCapabilities(fileVm, editText: false, editCaption: true, preview: true, playAudio: false, embed: true);
         AssertCapabilities(linkVm, editText: false, editCaption: false, preview: true, playAudio: false, embed: false);
 
-        CanvasItemViewModel CreateItemVm(CanvasItem model) =>
-            new(model, _vault, bus, notifications, NullLogger.Instance);
+        CanvasItemViewModel CreateItemVm(CanvasItem model) => TestElements.Create(model, _vault, bus, notifications);
 
         static void AssertCapabilities(
             CanvasItemViewModel vm,
@@ -243,7 +253,7 @@ public sealed class AppViewModelAndBusTests : IDisposable
             Assert.Equal(editText, vm.CanEditText);
             Assert.Equal(editCaption, vm.CanEditCaption);
             Assert.Equal(preview, vm.CanPreviewInApp);
-            Assert.Equal(playAudio, vm.CanPlayAudio);
+            Assert.Equal(playAudio, (vm as AudioElementViewModel)?.CanPlayAudio ?? false);
             Assert.Equal(embed, vm.CanEmbedToVault);
         }
     }
@@ -255,12 +265,12 @@ public sealed class AppViewModelAndBusTests : IDisposable
         FakeNotificationCenter notifications = new();
         Guid boardId = Guid.NewGuid();
 
-        using CanvasItemViewModel source = new(
+        using CanvasItemViewModel source = TestElements.Create(
             CanvasItem.Create(boardId, CanvasItemType.Text, "Source", CanvasRect.Create(0, 0, 200, 100), StorageMode.Inline, _clock.UtcNow),
-            _vault, bus, notifications, NullLogger.Instance);
-        using CanvasItemViewModel target = new(
+            _vault, bus, notifications);
+        using CanvasItemViewModel target = TestElements.Create(
             CanvasItem.Create(boardId, CanvasItemType.Text, "Target", CanvasRect.Create(400, 0, 200, 100), StorageMode.Inline, _clock.UtcNow),
-            _vault, bus, notifications, NullLogger.Instance);
+            _vault, bus, notifications);
 
         CanvasConnection connModel = CanvasConnection.Create(boardId, source.Id, target.Id, _clock.UtcNow, "relates");
         using ConnectionViewModel connVm = new(connModel, source, target);
@@ -390,7 +400,7 @@ public sealed class AppViewModelAndBusTests : IDisposable
         FakeNotificationCenter notifications = new();
         Guid boardId = Guid.NewGuid();
 
-        using CanvasItemViewModel codeVm = new(
+        using CodeElementViewModel codeVm = TestElements.Create<CodeElementViewModel>(
             CanvasItem.Create(
                 boardId,
                 CanvasItemType.Code,
@@ -400,7 +410,7 @@ public sealed class AppViewModelAndBusTests : IDisposable
                 _clock.UtcNow,
                 textContent: "function test() {\n  return (1 + 2);\n}",
                 codeLanguage: "javascript"),
-            _vault, bus, notifications, NullLogger.Instance);
+            _vault, bus, notifications);
 
         Assert.Equal(FlowDirection.LeftToRight, codeVm.Direction);
         Assert.Equal("1\n2\n3", codeVm.CodeLineNumbersText);
@@ -409,7 +419,7 @@ public sealed class AppViewModelAndBusTests : IDisposable
         codeVm.ShowCodeLineNumbersOverride = true;
         Assert.True(codeVm.EffectiveShowCodeLineNumbers);
 
-        using CanvasItemViewModel bulletVm = new(
+        using BulletListElementViewModel bulletVm = TestElements.Create<BulletListElementViewModel>(
             CanvasItem.Create(
                 boardId,
                 CanvasItemType.BulletList,
@@ -419,13 +429,13 @@ public sealed class AppViewModelAndBusTests : IDisposable
                 _clock.UtcNow,
                 textContent: "Alpha\nBeta",
                 bulletMarkerStyle: "Numbered"),
-            _vault, bus, notifications, NullLogger.Instance);
+            _vault, bus, notifications);
 
-        Assert.Equal(2, bulletVm.BulletRows.Count);
-        Assert.Equal("1.", bulletVm.BulletRows[0].DisplayMarker);
-        Assert.Equal("2.", bulletVm.BulletRows[1].DisplayMarker);
+        Assert.Equal(2, bulletVm.Rows.Count);
+        Assert.Equal("1.", bulletVm.Rows[0].DisplayMarker);
+        Assert.Equal("2.", bulletVm.Rows[1].DisplayMarker);
 
-        using CanvasItemViewModel treeVm = new(
+        using TreeViewElementViewModel treeVm = TestElements.Create<TreeViewElementViewModel>(
             CanvasItem.Create(
                 boardId,
                 CanvasItemType.TreeView,
@@ -434,16 +444,17 @@ public sealed class AppViewModelAndBusTests : IDisposable
                 StorageMode.Inline,
                 _clock.UtcNow,
                 textContent: "Parent\n  Child 1\n    Grandchild"),
-            _vault, bus, notifications, NullLogger.Instance);
+            _vault, bus, notifications);
 
-        Assert.Equal(3, treeVm.TreeRows.Count);
-        Assert.True(treeVm.TreeRows[0].HasChildren);
-        treeVm.ToggleTreeNodeExpand(treeVm.TreeRows[0]);
-        Assert.False(treeVm.TreeRows[1].IsVisible);
-        Assert.False(treeVm.TreeRows[2].IsVisible);
+        Assert.Equal(3, treeVm.Nodes.Count);
+        Assert.True(treeVm.Nodes[0].HasChildren);
+        treeVm.ToggleTreeNodeExpand(treeVm.Nodes[0]);
+        Assert.False(treeVm.Nodes[1].IsVisible);
+        Assert.False(treeVm.Nodes[2].IsVisible);
 
         codeVm.IsCollapsed = true;
-        Assert.Equal(38.0, codeVm.EffectiveHeight);
+        Assert.Equal(codeVm.FoldedHeight, codeVm.EffectiveHeight);
+        Assert.Equal(40.0, codeVm.EffectiveHeight);
     }
 
     [Fact]
@@ -487,21 +498,21 @@ public sealed class AppViewModelAndBusTests : IDisposable
             NullLogger<QuickPreviewViewModel>.Instance);
 
         Guid boardId = Guid.NewGuid();
-        using CanvasItemViewModel codeVm = new(
+        using CodeElementViewModel codeVm = TestElements.Create<CodeElementViewModel>(
             CanvasItem.Create(boardId, CanvasItemType.Code, "Snippet", CanvasRect.Create(100, 100, 300, 200), StorageMode.Inline, _clock.UtcNow, textContent: "a\nb\nc", codeLanguage: "csharp"),
-            _vault, bus, notifications, NullLogger.Instance);
+            _vault, bus, notifications);
 
         preview.Open(codeVm);
         Assert.True(preview.IsOpen);
-        Assert.True(preview.IsCodePreview);
-        Assert.False(preview.IsPlainTextPreview);
-        Assert.Equal("1\n2\n3", preview.CurrentItem?.CodeLineNumbersText);
+        Assert.True(preview.IsElementBodyPreview);
+        Assert.False(preview.IsFallbackPreview);
+        Assert.Equal("1\n2\n3", (preview.CurrentItem as CodeElementViewModel)?.CodeLineNumbersText);
 
-        using CanvasItemViewModel bulletVm = new(
+        using BulletListElementViewModel bulletVm = TestElements.Create<BulletListElementViewModel>(
             CanvasItem.Create(boardId, CanvasItemType.BulletList, "List", CanvasRect.Create(0, 0, 240, 160), StorageMode.Inline, _clock.UtcNow, textContent: "One\nTwo"),
-            _vault, bus, notifications, NullLogger.Instance);
+            _vault, bus, notifications);
         preview.Open(bulletVm);
-        Assert.True(preview.IsBulletPreview);
+        Assert.True(preview.IsElementBodyPreview);
 
         // North-West drag resize shrinks X/Y while growing Width/Height keeping rightEdge (400) & bottomEdge (300) anchored.
         codeVm.UpdateBoundsFromResize(50, 60, 350, 240, _clock.UtcNow);

@@ -1134,96 +1134,51 @@
                                                           VerticalScrollBarVisibility="Disabled"
                                                           PreviewMouseWheel="OnElementSliderMouseWheel">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <Button Command="{Binding NewNoteCommand}" Style="{StaticResource PrimaryAccentButtonStyle}" Padding="10,5" Margin="0,0,3,0" ToolTip="Text Note (Ctrl+N)">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="{StaticResource IconNote}" Width="13" Height="13" Stretch="Uniform" Stroke="White" StrokeThickness="1.5" Margin="0,0,5,0"/>
-                                                            <TextBlock Text="Note" FontWeight="SemiBold"/>
-                                                        </StackPanel>
-                                                    </Button>
-
-                                                    <Button Command="{Binding NewCodeSnippetCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="0,0,2,0" ToolTip="Code Block with Language &amp; Line Gutter">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="{StaticResource IconCode}" Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
-                                                            <TextBlock Text="Code"/>
-                                                        </StackPanel>
-                                                    </Button>
-
-                                                    <Button Command="{Binding NewBulletListCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="0,0,2,0" ToolTip="Bullet List with Custom Markers">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="{StaticResource IconBulletList}" Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
-                                                            <TextBlock Text="Bullets"/>
-                                                        </StackPanel>
-                                                    </Button>
-
-                                                    <Button Command="{Binding NewTaskListCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="0,0,2,0" ToolTip="Interactive Multi-Task Checklist">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="{StaticResource IconTasks}" Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
-                                                            <TextBlock Text="Task List"/>
-                                                        </StackPanel>
-                                                    </Button>
-
-                                                    <Button Command="{Binding NewTreeViewCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="0,0,2,0" ToolTip="Foldable Hierarchical Tree View">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="{StaticResource IconTree}" Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
-                                                            <TextBlock Text="Tree View"/>
-                                                        </StackPanel>
-                                                    </Button>
-
-                                                    <Button Command="{Binding NewLinkCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="0,0,2,0" ToolTip="Web Link Card (Browse in Popup Viewer)">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="{StaticResource IconGlobe}" Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
-                                                            <TextBlock Text="Web Link"/>
-                                                        </StackPanel>
-                                                    </Button>
-
-                                                    <Button Command="{Binding NewEmbedBrowserCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="0,0,2,0" ToolTip="Embedded Interactive Web Browser Card">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="{StaticResource IconPreview}" Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
-                                                            <TextBlock Text="Browser"/>
-                                                        </StackPanel>
-                                                    </Button>
-
-                                                    <Button Command="{Binding NewFolderShortcutCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="0,0,2,0" ToolTip="Pin Local Windows Folder Shortcut">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="{StaticResource IconFolder}" Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
-                                                            <TextBlock Text="Folder"/>
-                                                        </StackPanel>
-                                                    </Button>
-
-                                                    <Button Command="{Binding NewAppShortcutCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="0,0,2,0" ToolTip="Pin Executable / Application Launcher">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="{StaticResource IconApp}" Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
-                                                            <TextBlock Text="App"/>
-                                                        </StackPanel>
-                                                    </Button>
-
-                                                    <Button Command="{Binding NewBoardPortalCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="0,0,2,0" ToolTip="Nested Scratchpad Portal (Pad-in-Pad Navigation)">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="{StaticResource IconPortal}" Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
-                                                            <TextBlock Text="Pad Portal"/>
-                                                        </StackPanel>
-                                                    </Button>
-
-                                                    <Button Command="{Binding NewMarkdownCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="0,0,2,0" ToolTip="Markdown Note Card">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="{StaticResource IconMarkdown}" Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
-                                                            <TextBlock Text="Markdown"/>
-                                                        </StackPanel>
-                                                    </Button>
-
-                                                    <Button Command="{Binding NewSectionHeaderCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="0,0,2,0" ToolTip="Section Group Divider Banner">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="{StaticResource IconSection}" Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
-                                                            <TextBlock Text="Section"/>
-                                                        </StackPanel>
-                                                    </Button>
-
-                                                    <Button Command="{Binding NewCalloutCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="0,0,2,0" ToolTip="Highlight Callout Banner">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="{StaticResource IconCallout}" Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource WarningBrush}" StrokeThickness="1.5" Margin="0,0,5,0"/>
-                                                            <TextBlock Text="Callout"/>
-                                                        </StackPanel>
-                                                    </Button>
+                                                    <!-- Element buttons come from the element registry (src/Maswadda.App/Elements). -->
+                                                    <ItemsControl ItemsSource="{Binding ElementSliderEntries}" Focusable="False">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <StackPanel Orientation="Horizontal"/>
+                                                            </ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Button Command="{Binding DataContext.CreateElementCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                        CommandParameter="{Binding}"
+                                                                        Margin="0,0,2,0">
+                                                                    <Button.ToolTip>
+                                                                        <ToolTip>
+                                                                            <StackPanel>
+                                                                                <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold"/>
+                                                                                <TextBlock Text="{Binding Description}"/>
+                                                                                <TextBlock Text="{Binding Shortcut}" Opacity="0.7"
+                                                                                           Visibility="{Binding Shortcut, Converter={StaticResource NullToVisibility}}"/>
+                                                                            </StackPanel>
+                                                                        </ToolTip>
+                                                                    </Button.ToolTip>
+                                                                    <Button.Style>
+                                                                        <Style TargetType="Button" BasedOn="{StaticResource CustomToolButtonStyle}">
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding IsPrimaryInSlider}" Value="True">
+                                                                                    <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                                                                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                                                    <Setter Property="Foreground" Value="White"/>
+                                                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Button.Style>
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <Path Data="{Binding IconKey, Converter={StaticResource ResourceKeyToGeometry}}"
+                                                                              Width="13" Height="13" Stretch="Uniform"
+                                                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                                              StrokeThickness="1.5" Margin="0,0,5,0"/>
+                                                                        <TextBlock Text="{Binding DisplayName}"/>
+                                                                    </StackPanel>
+                                                                </Button>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
 
                                                     <Button Command="{Binding ToggleVoiceRecordingCommand}" ToolTip="Record Microphone Voice Note">
                                                         <Button.Style>

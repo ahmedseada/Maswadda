@@ -77,6 +77,16 @@ public sealed class SqliteSchemaMigrator
         {
             await ApplyMigrationV6Async(connection, ct);
         }
+
+        if (!appliedVersions.Contains(7))
+        {
+            await ApplyColumnMigrationAsync(
+                connection,
+                version: 7,
+                description: "Add common card metadata JSON (reactions and per-card element settings)",
+                columns: [("metadata", "TEXT NULL")],
+                ct);
+        }
     }
 
     /// <summary>

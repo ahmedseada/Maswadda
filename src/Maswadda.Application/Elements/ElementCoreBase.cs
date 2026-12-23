@@ -7,7 +7,7 @@ namespace Maswadda.Application.Elements;
 /// <see cref="ElementJson"/> and loads it tolerantly (empty, broken or legacy plain-text content never throws).
 /// </summary>
 /// <typeparam name="TData">The element's persisted data shape (stored as JSON in <c>CanvasItem.TextContent</c>).</typeparam>
-public abstract class ElementCoreBase<TData> : IElementCore
+public abstract class ElementCoreBase<TData> : IPersistedElementCore
     where TData : class
 {
     protected ElementCoreBase(TData data)

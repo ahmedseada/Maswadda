@@ -37,7 +37,8 @@ public sealed class CanvasItem
         bool? showCodeLineNumbers,
         string? bulletMarkerStyle,
         DateTimeOffset createdAt,
-        DateTimeOffset updatedAt)
+        DateTimeOffset updatedAt,
+        string? metadata)
     {
         Id = id;
         BoardId = boardId;
@@ -70,6 +71,7 @@ public sealed class CanvasItem
         BulletMarkerStyle = bulletMarkerStyle;
         CreatedAt = createdAt;
         UpdatedAt = updatedAt;
+        Metadata = NormalizeMetadata(metadata);
     }
 
     public Guid Id { get; }
@@ -101,6 +103,12 @@ public sealed class CanvasItem
     public string? CodeLanguage { get; private set; }
     public bool? ShowCodeLineNumbers { get; private set; }
     public string? BulletMarkerStyle { get; private set; }
+
+    /// <summary>
+    /// Common card metadata as JSON (reactions, reaction-strip visibility, future per-card settings), owned by the
+    /// application layer's <c>CardMetadata</c>. Null when the card has none.
+    /// </summary>
+    public string? Metadata { get; private set; }
     public DateTimeOffset CreatedAt { get; }
     public DateTimeOffset UpdatedAt { get; private set; }
 
@@ -134,7 +142,8 @@ public sealed class CanvasItem
         string? borderColor = null,
         string? codeLanguage = null,
         bool? showCodeLineNumbers = null,
-        string? bulletMarkerStyle = null)
+        string? bulletMarkerStyle = null,
+        string? metadata = null)
     {
         if (boardId == Guid.Empty)
         {
@@ -173,7 +182,8 @@ public sealed class CanvasItem
             showCodeLineNumbers,
             string.IsNullOrWhiteSpace(bulletMarkerStyle) ? null : bulletMarkerStyle.Trim(),
             now,
-            now);
+            now,
+            metadata);
     }
 
     /// <summary>Restores a persisted canvas item.</summary>
@@ -208,7 +218,8 @@ public sealed class CanvasItem
         string? borderColor = null,
         string? codeLanguage = null,
         bool? showCodeLineNumbers = null,
-        string? bulletMarkerStyle = null) =>
+        string? bulletMarkerStyle = null,
+        string? metadata = null) =>
         new(
             id,
             boardId,
@@ -240,7 +251,8 @@ public sealed class CanvasItem
             showCodeLineNumbers,
             string.IsNullOrWhiteSpace(bulletMarkerStyle) ? null : bulletMarkerStyle.Trim(),
             createdAt,
-            updatedAt);
+            updatedAt,
+            metadata);
 
     public void SetCollapsed(bool isCollapsed, DateTimeOffset now)
     {
@@ -291,6 +303,13 @@ public sealed class CanvasItem
     public void SetBulletMarkerStyle(string? markerStyle, DateTimeOffset now)
     {
         BulletMarkerStyle = string.IsNullOrWhiteSpace(markerStyle) ? null : markerStyle.Trim();
+        UpdatedAt = now;
+    }
+
+    /// <summary>Replaces the common card metadata JSON (null or blank clears it).</summary>
+    public void SetMetadata(string? metadata, DateTimeOffset now)
+    {
+        Metadata = NormalizeMetadata(metadata);
         UpdatedAt = now;
     }
 
@@ -402,6 +421,9 @@ public sealed class CanvasItem
         FileSizeBytes = fileSizeBytes ?? FileSizeBytes;
         UpdatedAt = now;
     }
+
+    private static string? NormalizeMetadata(string? metadata) =>
+        string.IsNullOrWhiteSpace(metadata) ? null : metadata.Trim();
 
     private static string? NormalizeHex(string? hex) =>
         string.IsNullOrWhiteSpace(hex) ? null : hex.Trim();

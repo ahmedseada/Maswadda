@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
 using Maswadda.Domain.ValueObjects;
 
@@ -215,7 +216,9 @@ public partial class SpatialCanvasControl : UserControl
             or nameof(CanvasItemViewModel.Width)
             or nameof(CanvasItemViewModel.Height)
             or nameof(CanvasItemViewModel.EffectiveHeight)
-            or nameof(CanvasItemViewModel.IsCollapsed))
+            or nameof(CanvasItemViewModel.IsCollapsed)
+            or nameof(CanvasItemViewModel.IsEditing)
+            or nameof(CanvasItemViewModel.IsRenamingTitle))
         {
             UpdateContextualBarPosition();
         }
@@ -254,7 +257,7 @@ public partial class SpatialCanvasControl : UserControl
     private void UpdateContextualBarPosition()
     {
         CanvasItemViewModel? item = _board?.PrimarySelectedItem;
-        if (item is null || _board is null || item.IsEditing || item.IsRenamingTitle)
+        if (item is null || _board is null)
         {
             ContextualBar.Visibility = Visibility.Collapsed;
             return;
@@ -262,6 +265,12 @@ public partial class SpatialCanvasControl : UserControl
 
         item.PropertyChanged -= OnPrimaryItemPropertyChanged;
         item.PropertyChanged += OnPrimaryItemPropertyChanged;
+
+        if (item.IsEditing || item.IsRenamingTitle)
+        {
+            ContextualBar.Visibility = Visibility.Collapsed;
+            return;
+        }
 
         ContextualBar.Visibility = Visibility.Visible;
 
@@ -274,7 +283,7 @@ public partial class SpatialCanvasControl : UserControl
 
         if (targetY < 8)
         {
-            Point bottomLeft = WorldToScreen(new Point(item.X, item.Y + item.Height));
+            Point bottomLeft = WorldToScreen(new Point(item.X, item.Y + item.EffectiveHeight));
             targetY = bottomLeft.Y + 10;
         }
 
@@ -331,7 +340,7 @@ public partial class SpatialCanvasControl : UserControl
             return;
         }
 
-        if (IsInteractiveChild(e.OriginalSource as DependencyObject, stopAt: this))
+        if (ElementChrome.IsInteractiveChild(e.OriginalSource as DependencyObject, this))
         {
             return;
         }
@@ -527,24 +536,6 @@ public partial class SpatialCanvasControl : UserControl
         }
     }
 
-    private async void OnCardEditorPreviewKeyDown(object sender, KeyEventArgs e)
-    {
-        if (_board is null || sender is not TextBox tb || tb.DataContext is not CanvasItemViewModel item)
-        {
-            return;
-        }
-
-        if (e.Key == Key.Space && (Keyboard.Modifiers & ModifierKeys.Control) != 0)
-        {
-            e.Handled = true;
-            string text = tb.Text ?? string.Empty;
-            int caret = Math.Clamp(tb.CaretIndex, 0, text.Length);
-            string prefix = text[..caret];
-            string suffix = text[caret..];
-            await _board.CompleteFimAtCursorAsync(item, prefix, suffix);
-        }
-    }
-
     private void OnCanvasKeyUp(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Space)
@@ -557,342 +548,6 @@ public partial class SpatialCanvasControl : UserControl
         }
     }
 
-    private void OnCardMouseRightButtonDown(object sender, MouseButtonEventArgs e)
-    {
-        if (_board is null || sender is not FrameworkElement cardElement || cardElement.DataContext is not CanvasItemViewModel item)
-        {
-            return;
-        }
-
-        if (!item.IsSelected)
-        {
-            _board.SelectItem(item, additive: false);
-        }
-    }
-
-    private void ExecuteBoardCommandForContext(object sender, Func<BoardViewModel, ICommand> commandSelector)
-    {
-        if (_board is null)
-        {
-            return;
-        }
-
-        if (sender is FrameworkElement fe && fe.DataContext is CanvasItemViewModel item && !item.IsSelected)
-        {
-            _board.SelectItem(item, additive: false);
-        }
-
-        ICommand cmd = commandSelector(_board);
-        if (cmd.CanExecute(null))
-        {
-            cmd.Execute(null);
-        }
-    }
-
-    private void OnContextPreviewClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.PreviewPrimaryCommand);
-
-    private void OnContextEditClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.EditPrimaryCommand);
-
-    private void OnContextRenameClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.RenamePrimaryCommand);
-
-    private void OnContextAlignLeftClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardParameterCommandForContext(sender, b => b.SetPrimaryAlignmentCommand, "Left");
-
-    private void OnContextAlignCenterClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardParameterCommandForContext(sender, b => b.SetPrimaryAlignmentCommand, "Center");
-
-    private void OnContextAlignRightClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardParameterCommandForContext(sender, b => b.SetPrimaryAlignmentCommand, "Right");
-
-    private void OnContextAlignJustifyClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardParameterCommandForContext(sender, b => b.SetPrimaryAlignmentCommand, "Justify");
-
-    private void OnContextToggleBoldClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.TogglePrimaryBoldCommand);
-
-    private void OnContextToggleItalicClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.TogglePrimaryItalicCommand);
-
-    private void OnContextFontFamilyClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardTagCommandForContext(sender, b => b.SetPrimaryFontFamilyCommand);
-
-    private void OnContextFontSizeClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardTagCommandForContext(sender, b => b.SetPrimaryFontSizeCommand);
-
-    private void OnContextTextColorClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardTagCommandForContext(sender, b => b.SetPrimaryTextColorCommand);
-
-    private void OnContextBgColorClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardTagCommandForContext(sender, b => b.SetPrimaryBackgroundColorCommand);
-
-    private void OnContextBorderColorClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardTagCommandForContext(sender, b => b.SetPrimaryBorderColorCommand);
-
-    private void OnContextToggleFoldClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.TogglePrimaryFoldCommand);
-
-    private void OnContextToggleTaskClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.TogglePrimaryTaskCommand);
-
-    private void OnContextBulletMarkerClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardTagCommandForContext(sender, b => b.SetPrimaryBulletMarkerCommand);
-
-    private void OnContextLineNumbersOverrideClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardTagCommandForContext(sender, b => b.SetPrimaryCodeLineNumbersOverrideCommand);
-
-    private void ExecuteBoardTagCommandForContext(object sender, Func<BoardViewModel, ICommand> commandSelector)
-    {
-        if (sender is FrameworkElement fe)
-        {
-            ExecuteBoardParameterCommandForContext(sender, commandSelector, fe.Tag as string ?? string.Empty);
-        }
-    }
-
-    private void OnCardFoldClick(object sender, RoutedEventArgs e)
-    {
-        if (_board is not null && sender is FrameworkElement fe && fe.DataContext is CanvasItemViewModel item)
-        {
-            _board.ToggleItemFoldCommand.Execute(item);
-            e.Handled = true;
-        }
-    }
-
-    private void OnCardTaskCheckClick(object sender, RoutedEventArgs e)
-    {
-        if (_board is not null && sender is FrameworkElement fe && fe.DataContext is CanvasItemViewModel item)
-        {
-            _board.ToggleItemTaskDoneCommand.Execute(item);
-            e.Handled = true;
-        }
-    }
-
-    private async void OnCodeLanguageLostFocus(object sender, RoutedEventArgs e)
-    {
-        if (_board is not null && sender is FrameworkElement fe && fe.DataContext is CanvasItemViewModel item)
-        {
-            _board.SelectItem(item, additive: false);
-            await ((AsyncRelayCommand<string>)_board.SetPrimaryCodeLanguageCommand).ExecuteAsync(item.CodeLanguage);
-        }
-    }
-
-    private async void OnAddStructuredRowClick(object sender, RoutedEventArgs e)
-    {
-        if (_board is not null && sender is FrameworkElement fe && fe.DataContext is CanvasItemViewModel item)
-        {
-            item.AddStructuredRow(item.IsTaskListCard ? "New task" : "New item");
-            await _board.SaveItemTextAsync(item);
-        }
-    }
-
-    private async void OnRemoveStructuredRowClick(object sender, RoutedEventArgs e)
-    {
-        if (_board is not null && sender is FrameworkElement fe && fe.DataContext is StructuredListRowViewModel row)
-        {
-            CanvasItemViewModel? owner = FindParentCardVm(fe);
-            if (owner is not null)
-            {
-                owner.RemoveStructuredRow(row);
-                await _board.SaveItemTextAsync(owner);
-            }
-        }
-    }
-
-    private async void OnStructuredRowTextLostFocus(object sender, RoutedEventArgs e)
-    {
-        if (_board is not null && sender is FrameworkElement fe)
-        {
-            CanvasItemViewModel? owner = FindParentCardVm(fe);
-            if (owner is not null)
-            {
-                owner.CommitBulletRows();
-                owner.CommitTaskListRows();
-                await _board.SaveItemTextAsync(owner);
-            }
-        }
-    }
-
-    private async void OnTaskListRowCheckClick(object sender, RoutedEventArgs e)
-    {
-        if (_board is not null && sender is FrameworkElement fe)
-        {
-            CanvasItemViewModel? owner = FindParentCardVm(fe);
-            if (owner is not null)
-            {
-                owner.CommitTaskListRows();
-                await _board.SaveItemTextAsync(owner);
-            }
-        }
-    }
-
-    private void OnTreeExpandClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement fe && fe.DataContext is TreeNodeRowViewModel node)
-        {
-            FindParentCardVm(fe)?.ToggleTreeNodeExpand(node);
-            e.Handled = true;
-        }
-    }
-
-    private async void OnAddTreeRootClick(object sender, RoutedEventArgs e)
-    {
-        if (_board is not null && sender is FrameworkElement fe && fe.DataContext is CanvasItemViewModel item)
-        {
-            item.AddTreeNode(null, "New Node");
-            await _board.SaveItemTextAsync(item);
-        }
-    }
-
-    private async void OnAddTreeChildClick(object sender, RoutedEventArgs e)
-    {
-        if (_board is not null && sender is FrameworkElement fe && fe.DataContext is TreeNodeRowViewModel node)
-        {
-            CanvasItemViewModel? owner = FindParentCardVm(fe);
-            if (owner is not null)
-            {
-                owner.AddTreeNode(node, "Sub-node");
-                await _board.SaveItemTextAsync(owner);
-            }
-        }
-    }
-
-    private async void OnRemoveTreeNodeClick(object sender, RoutedEventArgs e)
-    {
-        if (_board is not null && sender is FrameworkElement fe && fe.DataContext is TreeNodeRowViewModel node)
-        {
-            CanvasItemViewModel? owner = FindParentCardVm(fe);
-            if (owner is not null)
-            {
-                owner.RemoveTreeNode(node);
-                await _board.SaveItemTextAsync(owner);
-            }
-        }
-    }
-
-    private async void OnTreeNodeLostFocus(object sender, RoutedEventArgs e)
-    {
-        if (_board is not null && sender is FrameworkElement fe)
-        {
-            CanvasItemViewModel? owner = FindParentCardVm(fe);
-            if (owner is not null)
-            {
-                owner.CommitTreeRows();
-                await _board.SaveItemTextAsync(owner);
-            }
-        }
-    }
-
-    private void OnCardOpenExternalShortcutClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.OpenPrimaryExternalCommand);
-
-    private void OnCardRevealShortcutClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.RevealPrimaryCommand);
-
-    private void OnCardOpenPortalClick(object sender, RoutedEventArgs e)
-    {
-        if (_board is not null && sender is FrameworkElement fe && fe.DataContext is CanvasItemViewModel item)
-        {
-            _board.OpenPortalCommand.Execute(item);
-        }
-    }
-
-    private void OnCardPreviewWebClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.PreviewPrimaryCommand);
-
-    private static CanvasItemViewModel? FindParentCardVm(DependencyObject element)
-    {
-        DependencyObject? current = element;
-        while (current is not null)
-        {
-            if (current is FrameworkElement fe && fe.DataContext is CanvasItemViewModel cardVm)
-            {
-                return cardVm;
-            }
-
-            current = VisualTreeHelper.GetParent(current);
-        }
-
-        return null;
-    }
-
-    private void ExecuteBoardParameterCommandForContext(object sender, Func<BoardViewModel, ICommand> commandSelector, object parameter)
-    {
-        if (_board is null)
-        {
-            return;
-        }
-
-        if (sender is FrameworkElement fe && fe.DataContext is CanvasItemViewModel item && !item.IsSelected)
-        {
-            _board.SelectItem(item, additive: false);
-        }
-
-        ICommand cmd = commandSelector(_board);
-        if (cmd.CanExecute(parameter))
-        {
-            cmd.Execute(parameter);
-        }
-    }
-
-    private void OnContextOpenExternalClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.OpenPrimaryExternalCommand);
-
-    private void OnContextRevealClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.RevealPrimaryCommand);
-
-    private void OnContextEmbedClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.EmbedPrimaryCommand);
-
-    private void OnContextConnectClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.StartConnectFromPrimaryCommand);
-
-    private void OnContextToggleMinimalClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.TogglePrimaryMinimalCommand);
-
-    private void OnContextBringToFrontClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.BringPrimaryToFrontCommand);
-
-    private void OnContextSendToBackClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.SendPrimaryToBackCommand);
-
-    private void OnContextTranscribeClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.TranscribePrimaryAudioCommand);
-
-    private void OnContextCleanAudioClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.CleanPrimaryAudioCommand);
-
-    private void OnContextExportMp3Click(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.ExportPrimaryAudioAsMp3Command);
-
-    private void OnContextOcrClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.OcrPrimaryItemCommand);
-
-    private void OnContextOptimizeImageClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.CompactPrimaryImageCommand);
-
-    private void OnContextVerifyCodeClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.VerifyPrimaryCodeSyntaxCommand);
-
-    private void OnCardVerifyCodeSyntaxClick(object sender, RoutedEventArgs e)
-    {
-        ExecuteBoardCommandForContext(sender, b => b.VerifyPrimaryCodeSyntaxCommand);
-        e.Handled = true;
-    }
-
-    private void OnContextAutoClassifyClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.AutoClassifySelectedCommand);
-
-    private void OnContextTranslateClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardParameterCommandForContext(sender, b => b.TranslatePrimaryCardCommand, "AutoFlip");
-
-    private void OnContextAutoTitleClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.AutoTitlePrimaryCardCommand);
-
-    private void OnContextRewritePresetClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardTagCommandForContext(sender, b => b.RewritePrimaryAsCommand);
-
     private void OnRewriteMenuButtonClick(object sender, RoutedEventArgs e)
     {
         if (sender is Button { ContextMenu: { } menu } btn)
@@ -903,51 +558,6 @@ public partial class SpatialCanvasControl : UserControl
             e.Handled = true;
         }
     }
-
-    private void OnContextBulletsClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.SuggestBulletsForPrimaryCommand);
-
-    private void OnContextSummarizeClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.SummarizePrimaryTextCommand);
-
-    private void OnContextBranchConversationClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.BranchConversationFromPrimaryCommand);
-
-    private void OnContextSpeakCardClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.SynthesizeSpeechFromPrimaryCommand);
-
-    private void OnContextBatchEnrichClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.BatchEnrichSelectedCommand);
-
-    private void OnContextSplitSilenceClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.SplitPrimaryAudioBySilenceCommand);
-
-    private void OnContextRectifyImageClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.RectifyPrimaryImageCommand);
-
-    private void OnContextIsolateInkClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.IsolatePrimaryInkCommand);
-
-    private void OnContextSplitRegionsClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.SplitPrimaryImageRegionsCommand);
-
-    private void OnContextCutoutSubjectClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.CutoutPrimarySubjectCommand);
-
-    private void OnContextClassifyGridClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.ClassifyPrimaryImageGridCommand);
-
-    private void OnContextApplyPaletteClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.ApplyPrimaryImagePaletteCommand);
-
-    private void OnContextNormalizeScanClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.NormalizePrimaryScanCommand);
-
-    private void OnContextFimClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.FimCompletePrimaryCommand);
-
-    private void OnContextDeleteClick(object sender, RoutedEventArgs e) =>
-        ExecuteBoardCommandForContext(sender, b => b.DeleteSelectedCommand);
 
     private async void OnCardMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
@@ -961,7 +571,7 @@ public partial class SpatialCanvasControl : UserControl
             return;
         }
 
-        if (IsInteractiveChild(e.OriginalSource as DependencyObject, stopAt: cardElement))
+        if (ElementChrome.IsInteractiveChild(e.OriginalSource as DependencyObject, cardElement))
         {
             return;
         }
@@ -979,19 +589,10 @@ public partial class SpatialCanvasControl : UserControl
 
             if (e.ClickCount == 2)
             {
+                // Double-click runs the element's primary action (Edit, Preview, Open, Launch, …).
                 _board.SelectItem(item, additive: false);
-                if (item.IsTextCard || item.CanEditCaption)
-                {
-                    item.IsEditing = true;
-                    UpdateContextualBarPosition();
-                }
-
-                if (!item.IsTextCard && item.CanPreviewInApp && _board.OpenPreviewOnDoubleClick)
-                {
-                    item.IsEditing = false;
-                    _board.PreviewPrimaryCommand.Execute(null);
-                }
-
+                item.ActivatePrimary();
+                UpdateContextualBarPosition();
                 return;
             }
 
@@ -1106,7 +707,7 @@ public partial class SpatialCanvasControl : UserControl
 
     private void OnResizeThumbDragDelta(object sender, DragDeltaEventArgs e)
     {
-        if (_board is null || sender is not FrameworkElement thumb || thumb.DataContext is not CanvasItemViewModel item)
+        if (_board is null || e.OriginalSource is not Thumb thumb || thumb.DataContext is not CanvasItemViewModel item)
         {
             return;
         }
@@ -1160,7 +761,7 @@ public partial class SpatialCanvasControl : UserControl
 
     private async void OnResizeThumbDragCompleted(object sender, DragCompletedEventArgs e)
     {
-        if (_board is null || sender is not FrameworkElement thumb || thumb.DataContext is not CanvasItemViewModel item)
+        if (_board is null || e.OriginalSource is not Thumb thumb || thumb.DataContext is not CanvasItemViewModel item)
         {
             return;
         }
@@ -1176,118 +777,6 @@ public partial class SpatialCanvasControl : UserControl
         finally
         {
             e.Handled = true;
-        }
-    }
-
-    private void OnNoteBodyEditorVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
-    {
-        if (e.NewValue is true && sender is TextBox tb)
-        {
-            Dispatcher.BeginInvoke(() =>
-            {
-                tb.Focus();
-                tb.CaretIndex = tb.Text?.Length ?? 0;
-            });
-        }
-    }
-
-    private async void OnCardTextLostFocus(object sender, RoutedEventArgs e)
-    {
-        if (_board is null || sender is not FrameworkElement fe || fe.DataContext is not CanvasItemViewModel item)
-        {
-            return;
-        }
-
-        try
-        {
-            item.IsEditing = false;
-            if (item.IsMinimal && string.IsNullOrWhiteSpace(item.TextContent))
-            {
-                await _board.DiscardEmptyMinimalNoteAsync(item);
-            }
-            else
-            {
-                await _board.SaveItemTextAsync(item);
-            }
-
-            UpdateContextualBarPosition();
-        }
-        catch
-        {
-            // Handled inside BoardViewModel.
-        }
-    }
-
-    private void OnCardHeaderTitleMouseDown(object sender, MouseButtonEventArgs e)
-    {
-        if (e.ClickCount == 2 && sender is FrameworkElement fe && fe.DataContext is CanvasItemViewModel item)
-        {
-            _board?.SelectItem(item, additive: false);
-            item.IsRenamingTitle = true;
-            e.Handled = true;
-        }
-    }
-
-    private void OnCardTitleEditorVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
-    {
-        if (e.NewValue is true && sender is TextBox tb)
-        {
-            Dispatcher.BeginInvoke(() =>
-            {
-                tb.Focus();
-                tb.SelectAll();
-            });
-        }
-    }
-
-    private async void OnCardTitleLostFocus(object sender, RoutedEventArgs e)
-    {
-        if (_board is null || sender is not FrameworkElement fe || fe.DataContext is not CanvasItemViewModel item)
-        {
-            return;
-        }
-
-        try
-        {
-            item.IsRenamingTitle = false;
-            await _board.SaveItemTitleAsync(item);
-            UpdateContextualBarPosition();
-        }
-        catch
-        {
-            // Handled inside BoardViewModel.
-        }
-    }
-
-    private async void OnCardTitleKeyDown(object sender, KeyEventArgs e)
-    {
-        if (_board is null || sender is not FrameworkElement fe || fe.DataContext is not CanvasItemViewModel item)
-        {
-            return;
-        }
-
-        try
-        {
-            if (e.Key == Key.Enter)
-            {
-                item.IsRenamingTitle = false;
-                await _board.SaveItemTitleAsync(item);
-                UpdateContextualBarPosition();
-                Focus();
-                e.Handled = true;
-            }
-            else if (e.Key == Key.Escape)
-            {
-                item.Title = item.Model.Title;
-                item.IsRenamingTitle = false;
-                UpdateContextualBarPosition();
-                Focus();
-                e.Handled = true;
-            }
-        }
-        catch
-        {
-            // Handled inside BoardViewModel.
         }
     }
 
@@ -1365,21 +854,5 @@ public partial class SpatialCanvasControl : UserControl
         {
             e.Handled = true;
         }
-    }
-
-    private static bool IsInteractiveChild(DependencyObject? source, DependencyObject stopAt)
-    {
-        DependencyObject? current = source;
-        while (current is not null && !ReferenceEquals(current, stopAt))
-        {
-            if (current is ButtonBase or TextBoxBase or Thumb)
-            {
-                return true;
-            }
-
-            current = VisualTreeHelper.GetParent(current);
-        }
-
-        return false;
     }
 }
