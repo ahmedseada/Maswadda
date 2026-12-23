@@ -1,3 +1,6 @@
+using Maswadda.Application.Ai;
+using Maswadda.Application.Models;
+using Maswadda.Application.Ports;
 using Maswadda.Application.Services.Extras;
 
 namespace Maswadda.Application.Mcp.Import;
@@ -15,17 +18,45 @@ public interface IModelTierPolicy
 }
 
 /// <summary>
-/// The Tiny tier (the default), from the tiny-model rule of <see cref="ModelFitRules"/>.
-/// WAVE2-MERGE: E1 adds the model tier setting and policy (Tiny default / Standard / Large); register E1's policy as
-/// <see cref="IModelTierPolicy"/> (or adapt it) and delete this default so the importer's gate follows the chosen tier.
+/// The download limits of the model tier chosen in Settings › AI &amp; Models (Tiny by default; Standard and Large are
+/// opt-in), from <see cref="AiTierLimits"/>, the one size rule the AI layer's tier policy and readiness checks also use.
 /// </summary>
-public sealed class TinyModelTierPolicy : IModelTierPolicy
+public class AiTierModelPolicy : IModelTierPolicy
 {
-    public string TierName => "Tiny";
+    private readonly Func<AiModelTier> _tier;
 
-    public long? MaxParameters => ModelFitRules.TinyMaxParameters;
+    public AiTierModelPolicy(ISettingsService settings)
+        : this(TierOf(settings))
+    {
+    }
 
-    public long? MaxDownloadBytes => ModelFitRules.TinyMaxWeightBytes;
+    protected AiTierModelPolicy(Func<AiModelTier> tier)
+    {
+        _tier = tier ?? throw new ArgumentNullException(nameof(tier));
+    }
+
+    public string TierName => AiGuidance.TierLabel(_tier());
+
+    public long? MaxParameters => Limit(AiTierLimits.For(_tier()).MaxDecoderParameters);
+
+    public long? MaxDownloadBytes => Limit(AiTierLimits.For(_tier()).MaxDecoderDiskBytes);
+
+    private static long? Limit(long value) => value == long.MaxValue ? null : value;
+
+    private static Func<AiModelTier> TierOf(ISettingsService settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return () => settings.Current.ModelTier;
+    }
+}
+
+/// <summary>The Tiny tier whatever the setting (for callers without settings, and tests).</summary>
+public sealed class TinyModelTierPolicy : AiTierModelPolicy
+{
+    public TinyModelTierPolicy()
+        : base(() => AiModelTier.Tiny)
+    {
+    }
 }
 
 /// <summary>Whether a model may be downloaded under the tier, its size, and how well it fits this machine.</summary>

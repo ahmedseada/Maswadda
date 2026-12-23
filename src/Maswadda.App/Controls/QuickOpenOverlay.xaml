@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
              xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors"
+             xmlns:aictl="clr-namespace:Maswadda.App.Controls.Ai"
              Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}}"
              UseLayoutRounding="True"
              SnapsToDevicePixels="True">
@@ -74,8 +75,15 @@
                     </DockPanel>
                 </Border>
 
+                <!-- Ask Maswadda mode ("?" prefix): the command preview replaces the result list (S-D2) -->
+                <Border Grid.Row="1"
+                        Visibility="{Binding IsAskMode, Converter={StaticResource BoolToVisibility}}">
+                    <aictl:AskMaswaddaPanel DataContext="{Binding Ask}"/>
+                </Border>
+
                 <!-- Results List -->
-                <ScrollViewer Grid.Row="1" MaxHeight="380" VerticalScrollBarVisibility="Auto">
+                <ScrollViewer Grid.Row="1" MaxHeight="380" VerticalScrollBarVisibility="Auto"
+                              Visibility="{Binding IsAskMode, Converter={StaticResource InverseBoolToVisibility}}">
                     <ListBox x:Name="ResultsListBox"
                              ItemsSource="{Binding FilteredEntries}"
                              SelectedItem="{Binding SelectedEntry, Mode=TwoWay}"

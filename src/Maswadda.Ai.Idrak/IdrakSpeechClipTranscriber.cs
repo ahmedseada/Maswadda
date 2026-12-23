@@ -1,4 +1,5 @@
 using Idrak.Audio.Abstractions;
+using Maswadda.Application.Ai;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Microsoft.Extensions.Logging;
@@ -11,30 +12,17 @@ namespace Maswadda.Ai.Idrak;
 /// leaves the machine.
 /// </summary>
 /// <remarks>
-/// WAVE2-MERGE: E1 moves this onto IdrakAiServiceBase: CheckReadiness → Ai.Readiness.Check(AiFeatureId.LiveDictation)
-/// (tier, RAM/VRAM fit, missing model with its download size), the model → Ai.Readiness.ResolveModel(LiveDictation),
-/// and loading → Ai.Host.LeaseSpeechAsync, keeping it QUIET (no operation per phrase: live dictation calls it about once
-/// a second).
+/// Runs on the shared adapter base: the live-dictation readiness gate (tier, RAM/VRAM fit, missing model with its download
+/// size), the tier policy's model and a leased recognizer, but QUIETLY: no operation entry per phrase, because live
+/// dictation calls it about once a second.
 /// </remarks>
-public sealed class IdrakSpeechClipTranscriber : ISpeechClipTranscriptionPort
+public sealed class IdrakSpeechClipTranscriber : IdrakAiServiceBase, ISpeechClipTranscriptionPort
 {
     private const string ArabicPrompt = "تفريغ صوتي باللغة العربية.";
 
-    private readonly ISettingsService _settings;
-    private readonly IdrakModelLocator _locator;
-    private readonly IdrakModelHost _host;
-    private readonly ILogger<IdrakSpeechClipTranscriber> _logger;
-
-    public IdrakSpeechClipTranscriber(
-        ISettingsService settings,
-        IdrakModelLocator locator,
-        IdrakModelHost host,
-        ILogger<IdrakSpeechClipTranscriber> logger)
+    public IdrakSpeechClipTranscriber(IdrakAiContext ai)
+        : base(ai)
     {
-        _settings = settings ?? throw new ArgumentNullException(nameof(settings));
-        _locator = locator ?? throw new ArgumentNullException(nameof(locator));
-        _host = host ?? throw new ArgumentNullException(nameof(host));
-        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
     /// <inheritdoc />
@@ -57,8 +45,9 @@ public sealed class IdrakSpeechClipTranscriber : ISpeechClipTranscriptionPort
 
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(_logger);
-            ISpeechRecognizer recognizer = await _host.GetOrLoadSpeechAsync(model.Path, ct).ConfigureAwait(false);
+            IdrakPluginBootstrapper.EnsureRegistered(Logger);
+            using ModelLease<ISpeechRecognizer> lease = await Ai.Host.LeaseSpeechAsync(model.Path, ct).ConfigureAwait(false);
+            ISpeechRecognizer recognizer = lease.Model;
             string? code = language switch
             {
                 VoiceLanguage.Arabic => "ar",
@@ -94,32 +83,20 @@ public sealed class IdrakSpeechClipTranscriber : ISpeechClipTranscriptionPort
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Voice phrase transcription failed with {Model}.", model.Name);
+            Logger.LogWarning(ex, "Voice phrase transcription failed with {Model}.", model.Name);
             return AiResult<SpeechClipTranscript>.Fail($"Speech recognition failed: {ex.Message}");
         }
     }
 
     private VoiceReadiness Check(out DiscoveredIdrakModel? model)
     {
-        model = null;
-        AppSettings settings = _settings.Current;
-        if (!settings.EnableAiFeatures)
+        AiFeatureReadiness readiness = Ai.Readiness.Check(AiFeatureId.LiveDictation);
+        model = readiness.CanRun ? Ai.Readiness.ResolveModel(AiFeatureId.LiveDictation) : null;
+        if (!readiness.CanRun || model is null)
         {
-            return VoiceReadiness.Blocked(
-                "Voice input uses the local Whisper speech model, and the AI features are off.",
-                "Turn on AI in Settings → AI & Models.");
+            return VoiceReadiness.Blocked(readiness.Message, readiness.Fix is { } fix ? $"{fix.Label}." : null);
         }
 
-        if (!settings.EnableVoiceTranscription)
-        {
-            return VoiceReadiness.Blocked("Voice transcription is switched off.", "Turn on Voice Transcription in Settings → AI & Models.");
-        }
-
-        model = _locator.FindTinyWhisperModel();
-        return model is null
-            ? VoiceReadiness.Blocked(
-                "No Whisper speech model is installed (voice input uses whisper-tiny, about 150 MB, or whisper-base, about 290 MB; both run on the CPU).",
-                "Download whisper-tiny, or point Settings → AI & Models → Idrak Models Directory at a folder that has it.")
-            : VoiceReadiness.Ready($"Speech is transcribed on this machine with {model.Name}.");
+        return VoiceReadiness.Ready($"Speech is transcribed on this machine with {model.Name}.");
     }
 }

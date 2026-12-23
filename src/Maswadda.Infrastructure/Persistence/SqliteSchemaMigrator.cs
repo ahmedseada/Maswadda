@@ -87,6 +87,12 @@ public sealed class SqliteSchemaMigrator
                 columns: [("metadata", "TEXT NULL")],
                 ct);
         }
+
+        if (!appliedVersions.Contains(SqliteAiPersonaSchema.MigrationVersion))
+        {
+            await SqliteAiPersonaSchema.ApplyAsync(connection, ct);
+            _logger.LogInformation("Applied SQLite schema migration v{Version} at {DatabasePath}", SqliteAiPersonaSchema.MigrationVersion, _options.DatabasePath);
+        }
     }
 
     /// <summary>

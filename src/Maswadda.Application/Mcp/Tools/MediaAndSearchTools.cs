@@ -19,8 +19,7 @@ public sealed class SearchBoardsTool(McpToolServices services, McpBoardService b
 
     protected override async Task<object?> ExecuteAsync(Args args, McpCallContext context, CancellationToken ct)
     {
-        // WAVE2-MERGE: switch to E1's L3.08 hybrid search port (BM25 + embeddings, all boards) when it lands; this keeps
-        // the keyword repository search plus the per-board semantic port.
+        // Keyword repository search, plus the semantic port, which E1's L3.08 hybrid search (BM25 + embeddings) serves.
         IReadOnlyList<SearchMatch> keyword = await boards.SearchAsync(args.Query, args.BoardId, ct).ConfigureAwait(false);
         var hits = new List<Hit>();
         var seen = new HashSet<Guid>();

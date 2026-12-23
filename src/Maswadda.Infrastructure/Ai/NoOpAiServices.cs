@@ -1,11 +1,12 @@
+using Maswadda.Application.Ai;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 
 namespace Maswadda.Infrastructure.Ai;
 
 /// <summary>
-/// Phase 1 placeholder implementation for Idrak Phase 2 AI capabilities.
-/// Reports unconfigured status cleanly without throwing.
+/// The AI ports' defaults when the Idrak AI module is not registered: every call reports, without throwing, that the
+/// feature isn't available in this build (<see cref="AiGuidance.Unavailable"/>).
 /// </summary>
 public sealed class NoOpAiServices :
     IAiCapabilities,
@@ -28,12 +29,12 @@ public sealed class NoOpAiServices :
     ISpatialVisionWorkflowPort,
     IBoardRasterExportPort,
     ISpatialAudioWorkflowPort,
-    IBatchEnrichmentQueuePort
+    IBatchEnrichmentQueuePort,
+    IAiFeatureReadinessPort,
+    IAiModelSetupPort
 {
-    private const string DefaultProvider = "Idrak";
-
     public bool IsConfigured => false;
-    public string ProviderName => "Idrak (Phase 2)";
+    public string ProviderName => "Idrak (not installed)";
 
     public Task<AiResult<string>> SummarizeAsync(IReadOnlyList<string> texts, CancellationToken ct = default) =>
         NotConfiguredAsync<string>();
@@ -255,6 +256,62 @@ public sealed class NoOpAiServices :
 
     public Task FlushAsync(CancellationToken ct = default) => Task.CompletedTask;
 
+    // Readiness and the AI models setup control
+    public event Action? ReadinessChanged
+    {
+        add { }
+        remove { }
+    }
+
+    public event Action? ModelsChanged
+    {
+        add { }
+        remove { }
+    }
+
+    public AiFeatureReadiness Check(AiFeatureId feature) =>
+        new(feature, AiFeatureCatalog.Get(feature).DisplayName, AiReadinessState.Unavailable, AiGuidance.Unavailable);
+
+    public IReadOnlyList<AiFeatureReadiness> CheckAll() => [.. AiFeatureCatalog.All.Select(f => Check(f.Id))];
+
+    public AiModelTier CurrentTier => AiModelTier.Tiny;
+
+    public MachineProfileInfo GetMachineProfile() =>
+        new(Environment.ProcessorCount, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes, 0, null, null, "CPU", Environment.ProcessorCount);
+
+    public IReadOnlyList<string> GetSearchFolders() => [];
+
+    public IReadOnlyList<AiFeatureReadiness> GetFeatureReadiness() => CheckAll();
+
+    public IReadOnlyList<RecommendedModelInfo> GetRecommendedModels() => [];
+
+    public IReadOnlyList<InstalledModelInfo> GetInstalledModels() => [];
+
+    public Task<AiResult<string>> DownloadAsync(string key, IProgress<ModelDownloadProgress>? progress = null, CancellationToken ct = default) =>
+        NotConfiguredAsync<string>();
+
+    public Task<AiResult<string>> DownloadRecommendedAsync(IProgress<ModelDownloadProgress>? progress = null, CancellationToken ct = default) =>
+        NotConfiguredAsync<string>();
+
+    public Task<AiResult<string>> RemoveAsync(string path, CancellationToken ct = default) => NotConfiguredAsync<string>();
+
+    public Task<AiResult<string>> LinkFolderAsync(string folder, CancellationToken ct = default) => NotConfiguredAsync<string>();
+
+    public Task SetTierAsync(AiModelTier tier, CancellationToken ct = default) => Task.CompletedTask;
+
+    public IReadOnlyList<DetectedComputeDevice> GetDevices() =>
+        [new DetectedComputeDevice("cpu", "cpu", "CPU", $"CPU ({Environment.ProcessorCount} logical cores)", null, true)];
+
+    public string GetDeviceSetting(AiModelSlot? slot) => slot is null ? "auto" : "global";
+
+    public Task SetDeviceSettingAsync(AiModelSlot? slot, string setting, CancellationToken ct = default) => Task.CompletedTask;
+
+    public string DescribeDevice(AiModelSlot slot) => "CPU";
+
+    public void Refresh()
+    {
+    }
+
     private static Task<AiResult<T>> NotConfiguredAsync<T>() =>
-        Task.FromResult(AiResult<T>.NotConfigured(DefaultProvider));
+        Task.FromResult(AiResult<T>.NotConfigured());
 }

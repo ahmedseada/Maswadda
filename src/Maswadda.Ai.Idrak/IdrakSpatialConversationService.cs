@@ -5,10 +5,10 @@ using Idrak.Models;
 using Idrak.Text;
 using Idrak.Text.Abstractions;
 using Idrak.Text.Generation;
-using Maswadda.Application.Models;
+using Maswadda.Application.Ai;
+using Maswadda.Application.Ai.Prompts;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
-using Microsoft.Extensions.Logging;
 
 namespace Maswadda.Ai.Idrak;
 
@@ -18,126 +18,48 @@ namespace Maswadda.Ai.Idrak;
 /// Think-mode Reasoning Trace separation (L2.02), and Branching DAG Conversations via
 /// <see cref="Conversation"/> + <see cref="ChatGenerator"/> prefix KV cache reuse (L2.03).
 /// </summary>
-public sealed class IdrakSpatialConversationService : ISpatialConversationPort
+public sealed class IdrakSpatialConversationService : IdrakAiServiceBase, ISpatialConversationPort, IDisposable
 {
-    private readonly ISettingsService _settingsService;
-    private readonly IdrakModelLocator _modelLocator;
-    private readonly IdrakModelHost _modelHost;
-    private readonly IOperationTracker _operations;
-    private readonly ILogger<IdrakSpatialConversationService> _logger;
-    private readonly IHardwareTelemetryPort? _telemetry;
     private readonly SemaphoreSlim _branchGate = new(1, 1);
     private TextGenerator? _branchGenerator;
     private PretrainedModel? _branchModel;
-    private int _branchContext;
 
-    public IdrakSpatialConversationService(
-        ISettingsService settingsService,
-        IdrakModelLocator modelLocator,
-        IdrakModelHost modelHost,
-        IOperationTracker operations,
-        ILogger<IdrakSpatialConversationService> logger,
-        IHardwareTelemetryPort? telemetry = null)
+    public IdrakSpatialConversationService(IdrakAiContext ai)
+        : base(ai)
     {
-        _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
-        _modelLocator = modelLocator ?? throw new ArgumentNullException(nameof(modelLocator));
-        _modelHost = modelHost ?? throw new ArgumentNullException(nameof(modelHost));
-        _operations = operations ?? throw new ArgumentNullException(nameof(operations));
-        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        _telemetry = telemetry;
+        Ai.Host.ModelUnloaded += OnModelUnloaded;
     }
 
     /// <inheritdoc />
-    public async Task<AiResult<MindMapGraphResult>> GenerateMindMapGraphAsync(
-        string prompt,
-        int maxNodes = 8,
-        CancellationToken ct = default)
+    public Task<AiResult<MindMapGraphResult>> GenerateMindMapGraphAsync(string prompt, int maxNodes = 8, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(prompt))
         {
-            return AiResult<MindMapGraphResult>.Fail("Please enter a prompt to generate a mind map.");
-        }
-
-        AppSettings settings = _settingsService.Current;
-        if (!settings.EnableAiFeatures || !settings.EnableSmartSummariesAndRewrite)
-        {
-            return AiResult<MindMapGraphResult>.NotConfigured("Idrak");
-        }
-
-        DiscoveredIdrakModel? modelInfo = _modelLocator.FindTinyChatModel();
-        if (modelInfo is null)
-        {
-            return AiResult<MindMapGraphResult>.NotConfigured("Idrak (no tiny local chat model, about 1B parameters or less, found)");
+            return Task.FromResult(AiResult<MindMapGraphResult>.Fail("Enter a prompt to generate a mind map."));
         }
 
         int cappedNodes = Math.Clamp(maxNodes, 2, 16);
-        using IOperationHandle op = _operations.Begin("Idrak Mind-Map Generator", modelInfo.Name, 10);
-        try
+        return RunAsync(AiFeatureId.MindMap, null, async run =>
         {
-            op.Report(25, $"Loading {modelInfo.Name}");
-            PretrainedModel model = await _modelHost
-                .GetOrLoadPretrainedAsync(modelInfo.Path, IdrakWorkloadKind.Text, isTinyOrFim: false, ct)
-                .ConfigureAwait(false);
-
-            op.Report(55, "Generating spatial graph JSON");
-            int ctx = Math.Min(4096, model.MaxPositions);
-            TextGenerator generator = model.CreateGenerator(contextLength: ctx);
-            generator.KeepCache = false;
-
-            var chat = new ChatGenerator(generator, model.ChatTemplate ?? new ChatMLTemplate());
+            using ModelLease<PretrainedModel> lease = await run.LeaseTextAsync().ConfigureAwait(false);
+            run.Report(55, "Generating the graph");
             string system = """
                 You design spatial mind-map graphs. Respond with ONLY valid JSON matching:
                 {"nodes":[{"key":"root","title":"...","content":"...","accent":"#3B82F6","type":"Text"}],"edges":[{"from":"root","to":"n2","label":"..."}]}
                 Keep titles concise (<= 6 words) and match the user's language (Arabic or English).
                 """;
-            string user = $"Create a mind map with up to {cappedNodes} connected nodes for:\n{prompt.Trim()}";
-
-            ChatMessage[] messages = [new("system", system), new("user", user)];
-
-            Conversation conversation = Conversation.For(chat)
-                .Messages(messages)
-                .Think(false)
-                .Options(new GenerationOptions
-                {
-                    Temperature = 0.25f,
-                    TopK = 20,
-                    TopP = 0.9f,
-                    NumPredict = 1024,
-                    NumCtx = ctx
-                })
-                .Build();
-
-            ConversationReply reply = await conversation.ContinueAsync(ct).ConfigureAwait(false);
-            if (reply.Stats is not null)
-            {
-                _telemetry?.RecordGenerationMetrics(reply.Stats.TokensPerSecond, modelInfo.Name);
-            }
-
-            MindMapGraphResult? parsed = RepairAndParseMindMapJson(reply.Message.Content, cappedNodes);
-            if (parsed is null)
-            {
-                op.Fail("Could not parse mind-map JSON");
-                return AiResult<MindMapGraphResult>.Fail("Model did not produce a valid mind-map JSON graph.");
-            }
-
-            op.Complete($"Generated {parsed.Nodes.Count} nodes, {parsed.Edges.Count} edges");
-            return AiResult<MindMapGraphResult>.Ok(parsed);
-        }
-        catch (OperationCanceledException)
-        {
-            op.Fail("Mind-map generation cancelled");
-            return AiResult<MindMapGraphResult>.Fail("Mind-map generation was cancelled.");
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Idrak GenerateMindMapGraphAsync failed.");
-            op.Fail(ex.Message, ex);
-            return AiResult<MindMapGraphResult>.Fail($"Mind-map generation failed: {ex.Message}");
-        }
+            system = Ai.Prompts.ComposeSystem(system, AiPromptKind.Structured).SystemPrompt;
+            string raw = await GenerateAsync(lease.Model, lease.Name, system,
+                $"Create a mind map with up to {cappedNodes} connected nodes for:\n{prompt.Trim()}", 768, 0.25f, run.Token).ConfigureAwait(false);
+            MindMapGraphResult? parsed = RepairAndParseMindMapJson(raw, cappedNodes);
+            return parsed is null
+                ? AiResult<MindMapGraphResult>.Fail("The model did not produce a valid mind-map graph; try a shorter prompt.")
+                : AiResult<MindMapGraphResult>.Ok(parsed);
+        }, ct);
     }
 
     /// <inheritdoc />
-    public async Task<AiResult<BranchedReplyResult>> GenerateBranchedReplyAsync(
+    public Task<AiResult<BranchedReplyResult>> GenerateBranchedReplyAsync(
         IReadOnlyList<ConversationTurnInput> ancestorHistory,
         string prompt,
         bool enableThinking = true,
@@ -145,115 +67,95 @@ public sealed class IdrakSpatialConversationService : ISpatialConversationPort
     {
         if (string.IsNullOrWhiteSpace(prompt))
         {
-            return AiResult<BranchedReplyResult>.Fail("Branch prompt cannot be empty.");
+            return Task.FromResult(AiResult<BranchedReplyResult>.Fail("The branch prompt is empty."));
         }
 
-        AppSettings settings = _settingsService.Current;
-        if (!settings.EnableAiFeatures)
+        return RunAsync(AiFeatureId.BranchReply, null, async run =>
         {
-            return AiResult<BranchedReplyResult>.NotConfigured("Idrak");
-        }
-
-        DiscoveredIdrakModel? modelInfo = _modelLocator.FindTinyChatModel();
-        if (modelInfo is null)
-        {
-            return AiResult<BranchedReplyResult>.NotConfigured("Idrak (no tiny local chat model, about 1B parameters or less, found)");
-        }
-
-        using IOperationHandle op = _operations.Begin("Idrak Branch Conversation", modelInfo.Name, 10);
-        try
-        {
-            op.Report(25, $"Loading {modelInfo.Name}");
-            PretrainedModel model = await _modelHost
-                .GetOrLoadPretrainedAsync(modelInfo.Path, IdrakWorkloadKind.Text, isTinyOrFim: false, ct)
-                .ConfigureAwait(false);
-
-            int ctx = Math.Min(8192, model.MaxPositions);
-            await _branchGate.WaitAsync(ct).ConfigureAwait(false);
+            using ModelLease<PretrainedModel> lease = await run.LeaseTextAsync().ConfigureAwait(false);
+            PretrainedModel model = lease.Model;
+            int ctx = Math.Min(Ai.Host.ContextLength, model.MaxPositions);
+            await _branchGate.WaitAsync(run.Token).ConfigureAwait(false);
             try
             {
-                // One generator kept across branch requests (KeepCache): sibling branches share their ancestor turns, so the
-                // KV cache of that common prefix is reused and only each new branch's tokens are processed (L2.03).
-                if (_branchGenerator is null || !ReferenceEquals(_branchModel, model) || _branchContext != ctx)
+                // One kept generator per loaded model: sibling branches share their ancestor turns, so the KV cache of the
+                // common prefix is reused and only each new branch's tokens are processed (L2.03). Int8 KV, tier context.
+                if (_branchGenerator is null || !ReferenceEquals(_branchModel, model))
                 {
                     _branchGenerator?.ReleaseCache();
-                    _branchGenerator = model.CreateGenerator(contextLength: ctx);
+                    _branchGenerator = model.CreateGenerator(IdrakModelHost.CacheFormat, ctx);
                     _branchGenerator.KeepCache = true;
                     _branchModel = model;
-                    _branchContext = ctx;
                 }
 
                 var chat = new ChatGenerator(_branchGenerator, model.ChatTemplate ?? new ChatMLTemplate());
-                var history = new List<ChatMessage>();
-                if (ancestorHistory is { Count: > 0 })
-                {
-                    foreach (ConversationTurnInput turn in ancestorHistory)
-                    {
-                        if (!string.IsNullOrWhiteSpace(turn.Content))
-                        {
-                            string role = turn.Role.Equals("assistant", StringComparison.OrdinalIgnoreCase)
-                                ? "assistant"
-                                : turn.Role.Equals("system", StringComparison.OrdinalIgnoreCase)
-                                    ? "system"
-                                    : "user";
-                            history.Add(new ChatMessage(role, turn.Content, turn.Thinking));
-                        }
-                    }
-                }
+                List<ChatMessage> history =
+                [
+                    .. (ancestorHistory ?? [])
+                        .Where(t => !string.IsNullOrWhiteSpace(t.Content))
+                        .Select(t => new ChatMessage(
+                            t.Role.Equals("assistant", StringComparison.OrdinalIgnoreCase) ? "assistant"
+                                : t.Role.Equals("system", StringComparison.OrdinalIgnoreCase) ? "system" : "user",
+                            t.Content,
+                            t.Thinking))
+                ];
 
-                op.Report(55, "Reasoning across ancestor branch");
+                run.Report(55, "Continuing the thread");
                 Conversation conversation = Conversation.For(chat)
-                    .System("You are a helpful spatial notebook assistant. Continue the thought thread clearly in the user's language (Arabic or English).")
+                    .System(Ai.Prompts.ComposeSystem("You are a helpful spatial notebook assistant. Continue the thought thread clearly in the user's language (Arabic or English).").SystemPrompt)
                     .Messages(history)
                     .Think(enableThinking)
-                    .Options(new GenerationOptions
-                    {
-                        Temperature = 0.35f,
-                        TopK = 25,
-                        TopP = 0.92f,
-                        NumPredict = 1024,
-                        NumCtx = ctx
-                    })
+                    .Options(new GenerationOptions { Temperature = 0.35f, TopK = 25, TopP = 0.92f, NumPredict = 512, NumCtx = ctx })
                     .Build();
 
-                ConversationReply reply = await conversation.SendAsync(prompt.Trim(), ct).ConfigureAwait(false);
+                ConversationReply reply = await conversation.SendAsync(prompt.Trim(), run.Token).ConfigureAwait(false);
                 double tokPerSec = reply.Stats?.TokensPerSecond ?? 0.0;
                 if (reply.Stats is not null)
                 {
-                    _telemetry?.RecordGenerationMetrics(tokPerSec, modelInfo.Name);
+                    Ai.Telemetry?.RecordGenerationMetrics(tokPerSec, lease.Name);
                 }
 
-                (string? reasoning, string answer) = SpatialGraphService.SplitReasoningTrace(
-                    reply.Message.Content,
-                    reply.Message.Thinking);
-
+                (string? reasoning, string answer) = SpatialGraphService.SplitReasoningTrace(reply.Message.Content, reply.Message.Thinking);
                 if (string.IsNullOrWhiteSpace(answer) && !string.IsNullOrWhiteSpace(reasoning))
                 {
-                    answer = reasoning;
-                    reasoning = null;
+                    (answer, reasoning) = (reasoning, null);
                 }
 
-                op.Complete("Branch reply ready");
                 return string.IsNullOrWhiteSpace(answer)
-                    ? AiResult<BranchedReplyResult>.Fail("Model returned an empty branch response.")
+                    ? AiResult<BranchedReplyResult>.Fail("The model returned an empty reply.")
                     : AiResult<BranchedReplyResult>.Ok(new BranchedReplyResult(answer, reasoning, tokPerSec));
             }
             finally
             {
                 _branchGate.Release();
             }
-        }
-        catch (OperationCanceledException)
+        }, ct);
+    }
+
+    private void OnModelUnloaded(string path)
+    {
+        if (_branchModel is null || !_branchGate.Wait(TimeSpan.FromSeconds(1)))
         {
-            op.Fail("Branch generation cancelled");
-            return AiResult<BranchedReplyResult>.Fail("Branch generation was cancelled.");
+            return;
         }
-        catch (Exception ex)
+
+        try
         {
-            _logger.LogError(ex, "Idrak GenerateBranchedReplyAsync failed.");
-            op.Fail(ex.Message, ex);
-            return AiResult<BranchedReplyResult>.Fail($"Branch generation failed: {ex.Message}");
+            _branchGenerator?.ReleaseCache();
+            _branchGenerator = null;
+            _branchModel = null;
         }
+        finally
+        {
+            _branchGate.Release();
+        }
+    }
+
+    public void Dispose()
+    {
+        Ai.Host.ModelUnloaded -= OnModelUnloaded;
+        _branchGenerator?.ReleaseCache();
+        _branchGate.Dispose();
     }
 
     /// <summary>

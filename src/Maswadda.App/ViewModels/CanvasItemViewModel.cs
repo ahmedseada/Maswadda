@@ -1018,7 +1018,7 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
             provider.ContributeCardActions(this, list, context);
         }
 
-        return list.Build();
+        return context.Board.AiActions.Apply(list.Build(), ItemType);
     }
 
     /// <summary>The actions for one placement.</summary>

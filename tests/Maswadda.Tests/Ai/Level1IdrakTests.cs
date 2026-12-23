@@ -222,7 +222,10 @@ public sealed class Level1IdrakTests : IDisposable
         Assert.False((await languagePort.TranslateAsync("Hello")).IsSuccess);
         Assert.False((await languagePort.CondenseTitleAsync("Paragraph")).IsSuccess);
         Assert.False((await languagePort.RewriteWithPresetAsync("Paragraph", CardRewritePreset.FormalArabic)).IsSuccess);
-        Assert.False((await classifierPort.ClassifyCardAsync("Task", "Ship release")).IsSuccess);
+        // Auto-tag falls back to keyword matching when AI is on but no chat model is installed (audit #17).
+        AiResult<CardClassificationResult> tagged = await classifierPort.ClassifyCardAsync("Task", "Ship release");
+        Assert.True(tagged.IsSuccess);
+        Assert.Contains("keyword", tagged.Value!.Reason);
     }
 
     private async Task<ServiceProvider> BuildInitializedProviderAsync()
@@ -230,7 +233,7 @@ public sealed class Level1IdrakTests : IDisposable
         ServiceCollection services = new();
         services.AddMaswaddaInfrastructure(_storageOptions);
         services.TryAddSingleton<IOperationTracker, OperationTracker>();
-        services.AddMaswaddaIdrakAi();
+        services.AddMaswaddaIdrakAi(o => o.SearchIdrakCaches = false);
 
         ServiceProvider provider = services.BuildServiceProvider();
         await provider.InitializeMaswaddaStorageAsync();
