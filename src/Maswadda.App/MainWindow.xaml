@@ -6,6 +6,7 @@
         xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
         xmlns:terminal="clr-namespace:Maswadda.App.Terminal"
         xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors"
+        xmlns:voice="clr-namespace:Maswadda.App.Voice"
         Title="Maswadda • مسودة"
         Icon="pack://application:,,,/Assets/maswadda.ico"
         WindowStyle="None"
@@ -1653,6 +1654,10 @@
 
                     <!-- Full Settings page: takes the whole content area (the canvas toolbar hides); Back / Esc returns to the board -->
                     <controls:SettingsPage DataContext="{Binding Settings}"/>
+
+                    <!-- Narrated tour bar + flashcard quiz (agent M2); no background, so the canvas stays interactive -->
+                    <voice:VoiceExperiencesHost DataContext="{Binding Voice}"
+                                                Panel.ZIndex="25"/>
 
                     <controls:QuickPreviewDrawer DataContext="{Binding Preview}"
                                                  Panel.ZIndex="20"/>

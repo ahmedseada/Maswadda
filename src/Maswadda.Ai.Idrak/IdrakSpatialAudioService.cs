@@ -291,7 +291,8 @@ public sealed class IdrakSpatialAudioService : ISpatialAudioWorkflowPort
             return AiResult<SpeechSynthesisResult>.NotConfigured("Idrak");
         }
 
-        DiscoveredIdrakModel? vitsModel = _modelLocator.FindVitsModel();
+        // S-B7/L4.13: honour the language hint (mms-tts-ara for Arabic, mms-tts-eng for English).
+        DiscoveredIdrakModel? vitsModel = Voice.IdrakVoiceModels.FindVitsModel(_modelLocator, languageHint);
         if (vitsModel is null)
         {
             return AiResult<SpeechSynthesisResult>.NotConfigured("Idrak (no local VITS neural TTS model found)");

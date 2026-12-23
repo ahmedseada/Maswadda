@@ -184,8 +184,15 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         IUiStateStore? uiState = null,
         TasksDashboardViewModel? tasks = null,
         PadOptionsViewModel? padOptions = null,
-        IClipboardPort? clipboard = null)
+        IClipboardPort? clipboard = null,
+        Voice.VoiceExperiencesViewModel? voice = null)
     {
+        Voice = voice;
+        if (Voice is not null)
+        {
+            // Narrated tour and flashcard quiz commands (palette and Quick Open).
+            CommandEntryProviders.Add(Voice.QuickOpenEntries);
+        }
         _workspace = workspace;
         _vault = vault;
         _audioRecorder = audioRecorder;
@@ -279,6 +286,9 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
     public OperationsProgressViewModel Operations { get; }
     public SettingsViewModel Settings { get; }
     public AiWorkbenchViewModel AiWorkbench { get; }
+
+    /// <summary>Narrated tour (S-B7) and oral flashcard quiz (L4.13), hosted over the canvas (agent M2).</summary>
+    public Voice.VoiceExperiencesViewModel? Voice { get; }
     public DialogViewModel Dialog { get; }
     public QuickOpenViewModel QuickOpen { get; }
 
