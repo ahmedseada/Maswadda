@@ -10,6 +10,12 @@ public sealed record DeviceChoice(string DeviceId, string Name, bool IsGpu, long
 {
     public static DeviceChoice Cpu(string? notice = null) => new("cpu", "CPU", false, null, notice);
 
+    /// <summary>Auto: Idrak chooses the device (<see cref="global::Idrak.Abstraction.Device.Default"/>); Maswadda never ranks devices itself.</summary>
+    public static DeviceChoice IdrakDefault() => new(DeviceSelector.Auto, "Idrak's default device", false, null, null);
+
+    /// <summary>True when the device is left to Idrak.</summary>
+    public bool IsIdrakDefault => string.Equals(DeviceId, DeviceSelector.Auto, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>"CPU", "NVIDIA RTX 5050 (cuda:0)", with the fallback notice when there is one.</summary>
     public string Describe() => (IsGpu ? $"{Name} ({DeviceId})" : "CPU") + (Notice is null ? string.Empty : $" — {Notice}");
 }
@@ -70,18 +76,14 @@ public sealed class IdrakComputeDeviceSource : IComputeDeviceSource
 }
 
 /// <summary>
-/// Chooses the device a model runs on from a device setting: "auto", "cpu", or a device id. Auto never assumes CUDA:
-/// tiny models (the default tier) run on the CPU, which every machine has and which leaves the GPU free; larger models go
-/// to the available GPU (any backend Idrak exposes) with the most memory that fits them, else the CPU. A chosen device
-/// that is missing or unavailable falls back to the CPU with a notice saying why.
+/// Maps a device setting ("auto", "cpu", or a device id) to a device. Auto is Idrak's decision, not Maswadda's: it
+/// returns <see cref="DeviceChoice.IdrakDefault"/>, which resolves to <see cref="global::Idrak.Abstraction.Device.Default"/>.
+/// An explicitly chosen device is passed through; one that is missing or unavailable falls back to the CPU with a notice.
 /// </summary>
 public static class DeviceSelector
 {
     public const string Auto = "auto";
     public const string CpuId = "cpu";
-
-    /// <summary>Models whose runtime memory is at most this stay on the CPU under Auto at the Tiny tier.</summary>
-    public const long TinyCpuBytes = 1_800L << 20;
 
     public static DeviceChoice Choose(string? setting, IReadOnlyList<DetectedComputeDevice> devices, long modelBytes, AiModelTier tier)
     {
@@ -94,7 +96,7 @@ public static class DeviceSelector
 
         if (spec == Auto)
         {
-            return ChooseAuto(devices, modelBytes, tier);
+            return DeviceChoice.IdrakDefault();
         }
 
         DetectedComputeDevice? device = devices.FirstOrDefault(d => d.Id.Equals(spec, StringComparison.OrdinalIgnoreCase))
@@ -114,40 +116,18 @@ public static class DeviceSelector
             return DeviceChoice.Cpu();
         }
 
-        string? tight = device.MemoryBytes is { } memory && modelBytes > memory
-            ? $"the model needs about {AiGuidance.FormatBytes(modelBytes)} and {device.Id} has {AiGuidance.FormatBytes(memory)}: Idrak splits it between the GPU and the CPU"
+        return new DeviceChoice(device.Id, device.Name, true, device.MemoryBytes, SplitNotice(modelBytes, device.Id, device.MemoryBytes));
+    }
+
+    /// <summary>The notice that Idrak will split a model too big for the device between the GPU and the CPU, or null.</summary>
+    public static string? SplitNotice(long modelBytes, string deviceId, long? deviceMemory) =>
+        deviceMemory is { } memory && modelBytes > memory
+            ? $"the model needs about {AiGuidance.FormatBytes(modelBytes)} and {deviceId} has {AiGuidance.FormatBytes(memory)}: Idrak splits it between the GPU and the CPU"
             : null;
-        return new DeviceChoice(device.Id, device.Name, true, device.MemoryBytes, tight);
-    }
-
-    private static DeviceChoice ChooseAuto(IReadOnlyList<DetectedComputeDevice> devices, long modelBytes, AiModelTier tier)
-    {
-        if (tier == AiModelTier.Tiny && modelBytes <= TinyCpuBytes)
-        {
-            return DeviceChoice.Cpu();
-        }
-
-        DetectedComputeDevice? best = devices
-            .Where(d => d.IsAvailable && IsGpu(d) && d.MemoryBytes is { } m && m >= modelBytes * 1.15)
-            .OrderByDescending(d => d.MemoryBytes)
-            .ThenBy(d => BackendRank(d.Kind))
-            .FirstOrDefault();
-        return best is null ? DeviceChoice.Cpu() : new DeviceChoice(best.Id, best.Name, true, best.MemoryBytes, null);
-    }
 
     /// <summary>Whether the device is a GPU (any kind but the CPU).</summary>
     public static bool IsGpu(DetectedComputeDevice device) =>
         !device.Kind.Equals("cpu", StringComparison.OrdinalIgnoreCase) && device.Id.Contains(':', StringComparison.Ordinal);
-
-    // On ties prefer the native backends over Vulkan.
-    private static int BackendRank(string kind) => kind.ToLowerInvariant() switch
-    {
-        "cuda" => 0,
-        "hip" => 1,
-        "metal" => 2,
-        "vulkan" => 3,
-        _ => 4
-    };
 
     /// <summary>The device setting for <paramref name="slot"/>: its own choice, else the global one.</summary>
     public static string SettingFor(AppSettings settings, AiModelSlot slot)

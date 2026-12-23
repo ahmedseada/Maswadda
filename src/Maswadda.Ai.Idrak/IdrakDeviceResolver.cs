@@ -61,23 +61,53 @@ public sealed class IdrakDeviceResolver : IComputeDeviceCatalogPort, IDisposable
         AppSettings settings = _settingsService.Current;
         string setting = DeviceSelector.SettingFor(settings, slot);
 
-        // The CPU needs no device listing (which starts GPU drivers): only list devices when a GPU could be chosen.
-        if (setting.Equals(DeviceSelector.CpuId, StringComparison.OrdinalIgnoreCase)
-            || (setting.Equals(DeviceSelector.Auto, StringComparison.OrdinalIgnoreCase) && settings.ModelTier == AiModelTier.Tiny && modelBytes <= DeviceSelector.TinyCpuBytes))
+        if (setting.Equals(DeviceSelector.CpuId, StringComparison.OrdinalIgnoreCase))
         {
             return DeviceChoice.Cpu();
         }
 
-        DeviceChoice choice = DeviceSelector.Choose(setting, _devices.List(), modelBytes, settings.ModelTier);
+        // Auto is Idrak's choice (Device.Default: its best GPU, else the CPU); only an explicit device is Maswadda's to pass on.
+        DeviceChoice choice = setting.Equals(DeviceSelector.Auto, StringComparison.OrdinalIgnoreCase)
+            ? FromIdrakDefault(modelBytes)
+            : DeviceSelector.Choose(setting, _devices.List(), modelBytes, settings.ModelTier);
         return choice.IsGpu && _startFailures.TryGetValue(choice.DeviceId, out string? failure)
             ? DeviceChoice.Cpu($"{choice.Name} ({choice.DeviceId}) failed to start ({failure}); using the CPU")
             : choice;
+    }
+
+    // Idrak's own default device, described for the readiness text; the CPU if Idrak cannot list devices.
+    private DeviceChoice FromIdrakDefault(long modelBytes)
+    {
+        Device device;
+        try
+        {
+            device = Device.Default;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _logger.LogWarning(ex, "Idrak could not choose a default device; using the CPU.");
+            return DeviceChoice.Cpu("Idrak could not list the devices; using the CPU");
+        }
+
+        if (device.Kind.Equals("cpu", StringComparison.OrdinalIgnoreCase))
+        {
+            return DeviceChoice.Cpu();
+        }
+
+        string id = device.ToString();
+        long? memory = _devices.List().FirstOrDefault(d => d.Id.Equals(id, StringComparison.OrdinalIgnoreCase))?.MemoryBytes;
+        return new DeviceChoice(id, device.Name, true, memory, DeviceSelector.SplitNotice(modelBytes, id, memory));
     }
 
     /// <summary>The Idrak device of <paramref name="choice"/>; the CPU (and a remembered notice) when it fails to start.</summary>
     public Device ToDevice(DeviceChoice choice)
     {
         ArgumentNullException.ThrowIfNull(choice);
+        if (choice.IsIdrakDefault)
+        {
+            return Device.Default;
+        }
+
         if (!choice.IsGpu)
         {
             return Device.Cpu;

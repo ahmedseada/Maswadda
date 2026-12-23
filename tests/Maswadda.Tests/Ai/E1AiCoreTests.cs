@@ -355,19 +355,15 @@ public sealed class E1DeviceSelectionTests
         new("hip:0", "hip", "HIP", "Radeon", null, false, "no ROCm driver")
     ];
 
-    [Fact]
-    public void Auto_KeepsTinyModelsOnTheCpu_AndNeverAssumesCuda()
+    [Theory]
+    [InlineData(900L << 20, AiModelTier.Tiny)]
+    [InlineData(4L << 30, AiModelTier.Standard)]
+    [InlineData(20L << 30, AiModelTier.Large)]
+    public void Auto_IsLeftToIdrak_WhateverTheModelSizeOrTier(long modelBytes, AiModelTier tier)
     {
-        Assert.Equal("cpu", DeviceSelector.Choose("auto", Devices, 900L << 20, AiModelTier.Tiny).DeviceId);
-        Assert.Equal("cpu", DeviceSelector.Choose("auto", [Devices[0]], 6L << 30, AiModelTier.Standard).DeviceId);
-    }
-
-    [Fact]
-    public void Auto_SendsLargerModelsToTheBestGpuThatFits()
-    {
-        DeviceChoice choice = DeviceSelector.Choose("auto", Devices, 4L << 30, AiModelTier.Standard);
-        Assert.Equal("cuda:0", choice.DeviceId);
-        Assert.Equal("cpu", DeviceSelector.Choose("auto", Devices, 20L << 30, AiModelTier.Large).DeviceId);
+        DeviceChoice choice = DeviceSelector.Choose("auto", Devices, modelBytes, tier);
+        Assert.True(choice.IsIdrakDefault);
+        Assert.Equal(DeviceSelector.Auto, DeviceSelector.Choose(null, Devices, modelBytes, tier).DeviceId);
     }
 
     [Fact]
