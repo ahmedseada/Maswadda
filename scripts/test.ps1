@@ -13,6 +13,11 @@
       - MASWADDA_TEST_FAILURES_ONLY=1 -> -FailuresOnly
       - MASWADDA_TEST_FAILURES_FILE   -> -FailuresFile
 
+    As Idrak's runner: a run needs -Filter or -Category (never the full suite; only the owner runs everything), and
+    -RerunFailed runs every test the failures file lists as failed, together, by name, in one run.
+
+.EXAMPLE
+    .\scripts\test.ps1 -RerunFailed -FailuresOnly -FailuresFile .\test-output\fails.txt
 .EXAMPLE
     .\scripts\test.ps1 -Category Domain
 .EXAMPLE
@@ -32,7 +37,8 @@ param(
     [switch]$Detailed,
     [switch]$Progress,
     [switch]$FailuresOnly,
-    [string]$FailuresFile = $env:MASWADDA_TEST_FAILURES_FILE
+    [string]$FailuresFile = $env:MASWADDA_TEST_FAILURES_FILE,
+    [switch]$RerunFailed
 )
 
 Set-StrictMode -Version Latest
@@ -96,6 +102,24 @@ if ($filterClauses.Count -eq 1) {
     $combinedFilter = $filterClauses[0]
 } elseif ($filterClauses.Count -gt 1) {
     $combinedFilter = "($($filterClauses -join '&'))"
+}
+
+if ($RerunFailed.IsPresent) {
+    if (-not $hasFailuresFile -or -not (Test-Path $FailuresFile)) {
+        Write-Host '-RerunFailed needs the failures file of the earlier run: pass -FailuresFile (or set MASWADDA_TEST_FAILURES_FILE).' -ForegroundColor Red
+        exit 2
+    }
+    $failedNames = @(Get-Content -Path $FailuresFile | ForEach-Object { if ($_ -match '^\s*Failed\s+([^\s(\[]+)') { $Matches[1] } } | Select-Object -Unique)
+    if ($failedNames.Count -eq 0) {
+        Write-Host "No failed tests in '$FailuresFile'."
+        exit 0
+    }
+    $combinedFilter = ($failedNames | ForEach-Object { "FullyQualifiedName=$_" }) -join '|'
+}
+
+if (-not $combinedFilter -and -not $List.IsPresent) {
+    Write-Host 'No -Filter or -Category: pass a test name or group (never the full suite; only the owner runs everything).' -ForegroundColor Red
+    exit 2
 }
 
 $dotnetArgs = New-Object System.Collections.Generic.List[string]
