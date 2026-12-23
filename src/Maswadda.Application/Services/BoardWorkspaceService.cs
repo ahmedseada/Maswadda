@@ -87,58 +87,186 @@ public sealed class BoardWorkspaceService
         }
     }
 
+    public Task<Board?> GetBoardAsync(Guid boardId, CancellationToken ct = default) =>
+        _boards.GetByIdAsync(boardId, ct);
+
+    // ---- Pad edits: every one is column-scoped, so it can never write back a stale copy of other fields. ----
+
     public async Task RenameBoardAsync(Guid boardId, string newTitle, CancellationToken ct = default)
     {
-        Board board = await _boards.GetByIdAsync(boardId, ct)
+        if (string.IsNullOrWhiteSpace(newTitle))
+        {
+            throw new ArgumentException("Pad title cannot be empty.", nameof(newTitle));
+        }
+
+        _ = await _boards.GetByIdAsync(boardId, ct)
             ?? throw new KeyNotFoundException($"Board '{boardId}' was not found.");
-        board.Rename(newTitle, _clock.UtcNow);
-        await _boards.SaveAsync(board, ct);
-        _logger.LogInformation("Renamed board {BoardId} to {Title}", boardId, board.Title);
+        string title = newTitle.Trim();
+        await _boards.RenameAsync(boardId, title, _clock.UtcNow, ct);
+        _logger.LogInformation("Renamed board {BoardId} to {Title}", boardId, title);
     }
 
-    public async Task SaveViewportAsync(Guid boardId, ViewportState viewport, CancellationToken ct = default)
+    public Task SaveViewportAsync(Guid boardId, ViewportState viewport, CancellationToken ct = default) =>
+        _boards.SetViewportAsync(boardId, ViewportState.Create(viewport.PanX, viewport.PanY, viewport.Zoom), _clock.UtcNow, ct);
+
+    public Task SetGridSnapAsync(Guid boardId, bool enabled, CancellationToken ct = default) =>
+        _boards.SetGridSnapAsync(boardId, enabled, _clock.UtcNow, ct);
+
+    public Task SetShowCodeLineNumbersAsync(Guid boardId, bool enabled, CancellationToken ct = default) =>
+        _boards.SetShowCodeLineNumbersAsync(boardId, enabled, _clock.UtcNow, ct);
+
+    public Task SetCanvasBackgroundAsync(Guid boardId, string? style, CancellationToken ct = default) =>
+        _boards.SetCanvasBackgroundAsync(boardId, string.IsNullOrWhiteSpace(style) ? null : style.Trim(), _clock.UtcNow, ct);
+
+    public Task SetBoardPinnedAsync(Guid boardId, bool isPinned, CancellationToken ct = default) =>
+        _boards.SetPinnedAsync(boardId, isPinned, _clock.UtcNow, ct);
+
+    /// <summary>Puts a pad in a folder (or ungroups it with null). Its sidebar position is kept.</summary>
+    public Task MoveBoardToFolderAsync(Guid boardId, Guid? folderId, CancellationToken ct = default) =>
+        _boards.SetFolderAsync(boardId, folderId == Guid.Empty ? null : folderId, _clock.UtcNow, ct);
+
+    /// <summary>Creates a pad at the top of its section (Ungrouped, or <paramref name="folderId"/>).</summary>
+    public async Task<Board> CreatePadAsync(string title, Guid? folderId = null, CancellationToken ct = default)
     {
-        Board? board = await _boards.GetByIdAsync(boardId, ct);
-        if (board is null)
+        IReadOnlyList<Board> existing = await _boards.GetAllAsync(ct);
+        int top = existing.Count == 0 ? 0 : existing.Min(b => b.SortOrder) - 1;
+        Board board = Board.Create(title, null, _clock.UtcNow, folderId: folderId, sortOrder: top);
+        await _boards.SaveAsync(board, ct);
+        _logger.LogInformation("Created pad {BoardId} ({Title})", board.Id, board.Title);
+        return board;
+    }
+
+    /// <summary>
+    /// Drag-and-drop core: moves a pad into <paramref name="target"/> (pin it, put it in a folder, or ungroup it) and
+    /// places it before or after <paramref name="anchorBoardId"/>, or at the end of the section when there is no anchor.
+    /// Only the folder, pinned and sort-order columns change.
+    /// </summary>
+    public async Task<bool> MovePadAsync(Guid boardId, PadSectionRef target, Guid? anchorBoardId = null, bool placeAfter = false, CancellationToken ct = default)
+    {
+        List<Board> boards = (await _boards.GetAllAsync(ct)).ToList();
+        Board? pad = boards.Find(b => b.Id == boardId);
+        HashSet<Guid> folderIds = await GetFolderIdsAsync(ct);
+        if (pad is null || (target.Kind == PadSectionKind.Folder && (target.FolderId is not { } fid || !folderIds.Contains(fid))))
         {
-            return;
+            return false;
         }
 
-        board.UpdateViewport(viewport, _clock.UtcNow);
-        await _boards.SaveAsync(board, ct);
-    }
-
-    public async Task SetGridSnapAsync(Guid boardId, bool enabled, CancellationToken ct = default)
-    {
-        Board? board = await _boards.GetByIdAsync(boardId, ct);
-        if (board is null)
+        DateTimeOffset now = _clock.UtcNow;
+        switch (target.Kind)
         {
-            return;
+            case PadSectionKind.Pinned when !pad.IsPinned:
+                await _boards.SetPinnedAsync(pad.Id, true, now, ct);
+                pad.SetPinned(true, now);
+                break;
+            case PadSectionKind.Folder when pad.FolderId != target.FolderId:
+            case PadSectionKind.Ungrouped when pad.FolderId is not null:
+                await _boards.SetFolderAsync(pad.Id, target.FolderId, now, ct);
+                pad.MoveToFolder(target.FolderId, now);
+                break;
         }
 
-        board.SetGridSnap(enabled, _clock.UtcNow);
-        await _boards.SaveAsync(board, ct);
+        IReadOnlyList<Guid> section = PadIdsInSection(boards, target, folderIds);
+        await ApplySectionOrderAsync(boards, PadOrdering.PlaceNextTo(section, pad.Id, anchorBoardId, placeAfter), ct);
+        return true;
     }
+
+    /// <summary>↑/↓ reorder inside ONE visible section. Returns false when the pad is already at that edge.</summary>
+    public async Task<bool> MovePadWithinSectionAsync(Guid boardId, PadSectionRef section, int delta, CancellationToken ct = default)
+    {
+        List<Board> boards = (await _boards.GetAllAsync(ct)).ToList();
+        IReadOnlyList<Guid>? desired = PadOrdering.MoveBy(PadIdsInSection(boards, section, await GetFolderIdsAsync(ct)), boardId, delta);
+        if (desired is null)
+        {
+            return false;
+        }
+
+        await ApplySectionOrderAsync(boards, desired, ct);
+        return true;
+    }
+
+    // ---- Folders ----
 
     public Task<IReadOnlyList<BoardFolder>> GetFoldersAsync(CancellationToken ct = default) =>
         _boards.GetFoldersAsync(ct);
 
-    public async Task<BoardFolder> CreateFolderAsync(string name, int sortOrder = 0, CancellationToken ct = default)
+    /// <summary>Creates a folder; with no <paramref name="sortOrder"/> it goes after the existing folders.</summary>
+    public async Task<BoardFolder> CreateFolderAsync(string name, int? sortOrder = null, CancellationToken ct = default)
     {
-        BoardFolder folder = BoardFolder.Create(name, sortOrder, _clock.UtcNow);
+        int order = sortOrder ?? ((await _boards.GetFoldersAsync(ct)).Select(f => f.SortOrder).DefaultIfEmpty(-1).Max() + 1);
+        BoardFolder folder = BoardFolder.Create(name, order, _clock.UtcNow);
         await _boards.SaveFolderAsync(folder, ct);
         _logger.LogInformation("Created board folder {FolderId} ({Name})", folder.Id, folder.Name);
         return folder;
     }
 
-    public Task SaveFolderAsync(BoardFolder folder, CancellationToken ct = default) =>
-        _boards.SaveFolderAsync(folder, ct);
+    public Task RenameFolderAsync(Guid folderId, string name, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new ArgumentException("Folder name cannot be empty.", nameof(name));
+        }
 
+        return _boards.RenameFolderAsync(folderId, name.Trim(), _clock.UtcNow, ct);
+    }
+
+    public Task SetFolderCollapsedAsync(Guid folderId, bool isCollapsed, CancellationToken ct = default) =>
+        _boards.SetFolderCollapsedAsync(folderId, isCollapsed, _clock.UtcNow, ct);
+
+    /// <summary>Deletes a folder. Its pads are kept and become ungrouped.</summary>
     public Task DeleteFolderAsync(Guid folderId, CancellationToken ct = default) =>
         _boards.DeleteFolderAsync(folderId, ct);
 
+    /// <summary>Drag-and-drop core for folders: places a folder before or after another one.</summary>
+    public Task<bool> MoveFolderAsync(Guid folderId, Guid anchorFolderId, bool placeAfter, CancellationToken ct = default) =>
+        ReorderFoldersAsync(order => PadOrdering.PlaceNextTo(order, folderId, anchorFolderId, placeAfter), ct);
+
+    /// <summary>↑/↓ reorder of folders.</summary>
+    public Task<bool> MoveFolderByAsync(Guid folderId, int delta, CancellationToken ct = default) =>
+        ReorderFoldersAsync(order => PadOrdering.MoveBy(order, folderId, delta), ct);
+
+    /// <summary>Full-row upsert, meant for inserting new folders. Use the targeted methods above for edits.</summary>
+    public Task SaveFolderAsync(BoardFolder folder, CancellationToken ct = default) =>
+        _boards.SaveFolderAsync(folder, ct);
+
+    /// <summary>
+    /// Full-row upsert, meant for inserting new pads. Never use it to edit an existing pad: a cached copy would
+    /// overwrite fields changed elsewhere. Use the targeted Set*/Move*/Rename* methods instead.
+    /// </summary>
     public Task SaveBoardAsync(Board board, CancellationToken ct = default) =>
         _boards.SaveAsync(board, ct);
+
+    private async Task<HashSet<Guid>> GetFolderIdsAsync(CancellationToken ct) =>
+        (await _boards.GetFoldersAsync(ct)).Select(f => f.Id).ToHashSet();
+
+    private static IReadOnlyList<Guid> PadIdsInSection(IReadOnlyList<Board> boards, PadSectionRef section, IReadOnlySet<Guid> folderIds) =>
+        PadOrdering.PadsInSection(boards, b => b, section, folderIds).Select(b => b.Id).ToList();
+
+    private async Task ApplySectionOrderAsync(IReadOnlyList<Board> boards, IReadOnlyList<Guid> desiredSectionOrder, CancellationToken ct)
+    {
+        IReadOnlyList<SortOrderAssignment> changes = PadOrdering.ReorderSection(boards, desiredSectionOrder);
+        if (changes.Count > 0)
+        {
+            await _boards.SetSortOrdersAsync(changes, _clock.UtcNow, ct);
+        }
+    }
+
+    private async Task<bool> ReorderFoldersAsync(Func<IReadOnlyList<Guid>, IReadOnlyList<Guid>?> reorder, CancellationToken ct)
+    {
+        IReadOnlyList<BoardFolder> folders = PadOrdering.SortFolders(await _boards.GetFoldersAsync(ct), f => f);
+        IReadOnlyList<Guid>? desired = reorder(folders.Select(f => f.Id).ToList());
+        if (desired is null)
+        {
+            return false;
+        }
+
+        IReadOnlyList<SortOrderAssignment> changes = PadOrdering.Densify(desired, folders.ToDictionary(f => f.Id, f => f.SortOrder));
+        if (changes.Count > 0)
+        {
+            await _boards.SetFolderSortOrdersAsync(changes, _clock.UtcNow, ct);
+        }
+
+        return true;
+    }
 
     public async Task DeleteBoardAsync(Guid boardId, CancellationToken ct = default)
     {

@@ -1,3 +1,4 @@
+using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.ValueObjects;
@@ -10,6 +11,9 @@ public sealed class SqliteBoardRepository : IBoardRepository
 {
     private const string SelectColumns =
         "id, title, description, pan_x, pan_y, zoom, is_grid_snap_enabled, folder_id, is_pinned, sort_order, show_code_line_numbers, canvas_background, created_at, updated_at";
+
+    private const string BoardsTable = "boards";
+    private const string FoldersTable = "board_folders";
 
     private readonly SqliteConnectionFactory _connectionFactory;
 
@@ -194,6 +198,84 @@ public sealed class SqliteBoardRepository : IBoardRepository
             deleteBoard.CommandText = "DELETE FROM boards WHERE id = @id;";
             deleteBoard.Parameters.AddWithValue("@id", boardId.ToString("D"));
             await deleteBoard.ExecuteNonQueryAsync(ct);
+        }
+
+        await tx.CommitAsync(ct);
+    }
+
+    // ---- Column-scoped edits: each statement touches only its own column(s) and updated_at. ----
+
+    public Task RenameAsync(Guid boardId, string title, DateTimeOffset updatedAt, CancellationToken ct = default) =>
+        UpdateAsync(BoardsTable, boardId, "title = @v", updatedAt, ct, title.Trim());
+
+    public Task SetFolderAsync(Guid boardId, Guid? folderId, DateTimeOffset updatedAt, CancellationToken ct = default) =>
+        UpdateAsync(BoardsTable, boardId, "folder_id = @v", updatedAt, ct, SqlitePersistenceHelpers.ToDbValue(folderId == Guid.Empty ? null : folderId?.ToString("D")));
+
+    public Task SetPinnedAsync(Guid boardId, bool isPinned, DateTimeOffset updatedAt, CancellationToken ct = default) =>
+        UpdateAsync(BoardsTable, boardId, "is_pinned = @v", updatedAt, ct, isPinned ? 1 : 0);
+
+    public Task SetSortOrdersAsync(IReadOnlyList<SortOrderAssignment> orders, DateTimeOffset updatedAt, CancellationToken ct = default) =>
+        UpdateSortOrdersAsync(BoardsTable, orders, updatedAt, ct);
+
+    public Task SetViewportAsync(Guid boardId, ViewportState viewport, DateTimeOffset updatedAt, CancellationToken ct = default) =>
+        UpdateAsync(BoardsTable, boardId, "pan_x = @v, pan_y = @v1, zoom = @v2", updatedAt, ct, viewport.PanX, viewport.PanY, viewport.Zoom);
+
+    public Task SetGridSnapAsync(Guid boardId, bool enabled, DateTimeOffset updatedAt, CancellationToken ct = default) =>
+        UpdateAsync(BoardsTable, boardId, "is_grid_snap_enabled = @v", updatedAt, ct, enabled ? 1 : 0);
+
+    public Task SetShowCodeLineNumbersAsync(Guid boardId, bool enabled, DateTimeOffset updatedAt, CancellationToken ct = default) =>
+        UpdateAsync(BoardsTable, boardId, "show_code_line_numbers = @v", updatedAt, ct, enabled ? 1 : 0);
+
+    public Task SetCanvasBackgroundAsync(Guid boardId, string? style, DateTimeOffset updatedAt, CancellationToken ct = default) =>
+        UpdateAsync(BoardsTable, boardId, "canvas_background = @v", updatedAt, ct, SqlitePersistenceHelpers.ToDbValue(string.IsNullOrWhiteSpace(style) ? null : style.Trim()));
+
+    public Task RenameFolderAsync(Guid folderId, string name, DateTimeOffset updatedAt, CancellationToken ct = default) =>
+        UpdateAsync(FoldersTable, folderId, "name = @v", updatedAt, ct, name.Trim());
+
+    public Task SetFolderCollapsedAsync(Guid folderId, bool isCollapsed, DateTimeOffset updatedAt, CancellationToken ct = default) =>
+        UpdateAsync(FoldersTable, folderId, "is_collapsed = @v", updatedAt, ct, isCollapsed ? 1 : 0);
+
+    public Task SetFolderSortOrdersAsync(IReadOnlyList<SortOrderAssignment> orders, DateTimeOffset updatedAt, CancellationToken ct = default) =>
+        UpdateSortOrdersAsync(FoldersTable, orders, updatedAt, ct);
+
+    /// <summary>Runs <c>UPDATE {table} SET {assignments}, updated_at WHERE id</c>; values bind to @v, @v1, @v2, ...</summary>
+    private async Task UpdateAsync(string table, Guid id, string assignments, DateTimeOffset updatedAt, CancellationToken ct, params object[] values)
+    {
+        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteCommand cmd = connection.CreateCommand();
+        cmd.CommandText = $"UPDATE {table} SET {assignments}, updated_at = @updatedAt WHERE id = @id;";
+        for (int i = 0; i < values.Length; i++)
+        {
+            cmd.Parameters.AddWithValue(i == 0 ? "@v" : $"@v{i}", values[i]);
+        }
+
+        cmd.Parameters.AddWithValue("@updatedAt", SqlitePersistenceHelpers.FormatTimestamp(updatedAt));
+        cmd.Parameters.AddWithValue("@id", id.ToString("D"));
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    private async Task UpdateSortOrdersAsync(string table, IReadOnlyList<SortOrderAssignment> orders, DateTimeOffset updatedAt, CancellationToken ct)
+    {
+        if (orders.Count == 0)
+        {
+            return;
+        }
+
+        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteTransaction tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
+        await using (SqliteCommand cmd = connection.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = $"UPDATE {table} SET sort_order = @sortOrder, updated_at = @updatedAt WHERE id = @id;";
+            SqliteParameter sortParam = cmd.Parameters.Add("@sortOrder", SqliteType.Integer);
+            SqliteParameter idParam = cmd.Parameters.Add("@id", SqliteType.Text);
+            cmd.Parameters.AddWithValue("@updatedAt", SqlitePersistenceHelpers.FormatTimestamp(updatedAt));
+            foreach (SortOrderAssignment order in orders)
+            {
+                sortParam.Value = order.SortOrder;
+                idParam.Value = order.Id.ToString("D");
+                await cmd.ExecuteNonQueryAsync(ct);
+            }
         }
 
         await tx.CommitAsync(ct);

@@ -38,6 +38,7 @@ public partial class MainWindow : Window
         _viewModel.ThemeChanged += OnThemeChanged;
         _viewModel.ExportBoardImageRequested += OnExportBoardImageRequested;
         StateChanged += OnWindowStateChanged;
+        InitializePadSidebar();
         Closed += (_, _) =>
         {
             _viewModel.ThemeChanged -= OnThemeChanged;
@@ -286,6 +287,12 @@ public partial class MainWindow : Window
             bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
             bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
 
+            // Pads sidebar keys and Escape-cancels-rename (pads, folders, card titles) run first.
+            if (TryHandlePadKeys(e))
+            {
+                return;
+            }
+
             if (ctrl && e.Key == Key.P)
             {
                 if (shift)
@@ -397,116 +404,6 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             _viewModel.Notifications.ReportCrash("Keyboard Shortcut", ex);
-        }
-    }
-
-    private void OnBoardRenameKeyDown(object sender, KeyEventArgs e)
-    {
-        if (sender is not FrameworkElement fe || fe.DataContext is not BoardListItemViewModel board)
-        {
-            return;
-        }
-
-        if (e.Key == Key.Enter)
-        {
-            _viewModel.CommitRenameBoardCommand.Execute(board);
-            e.Handled = true;
-        }
-        else if (e.Key == Key.Escape)
-        {
-            _viewModel.CancelRenameBoardCommand.Execute(board);
-            e.Handled = true;
-        }
-    }
-
-    private void OnBoardRenameLostFocus(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement fe && fe.DataContext is BoardListItemViewModel board && board.IsRenaming)
-        {
-            _viewModel.CommitRenameBoardCommand.Execute(board);
-        }
-    }
-
-    private void OnFolderRenameKeyDown(object sender, KeyEventArgs e)
-    {
-        if (sender is not FrameworkElement fe || fe.DataContext is not BoardFolderViewModel folder)
-        {
-            return;
-        }
-
-        if (e.Key == Key.Enter)
-        {
-            _viewModel.CommitRenameFolderCommand.Execute(folder);
-            e.Handled = true;
-        }
-        else if (e.Key == Key.Escape)
-        {
-            folder.EditableName = folder.Name;
-            folder.IsRenaming = false;
-            e.Handled = true;
-        }
-    }
-
-    private void OnFolderRenameLostFocus(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement fe && fe.DataContext is BoardFolderViewModel folder && folder.IsRenaming)
-        {
-            _viewModel.CommitRenameFolderCommand.Execute(folder);
-        }
-    }
-
-    private void OnSidebarBoardCardMouseDown(object sender, MouseButtonEventArgs e)
-    {
-        if (e.OriginalSource is DependencyObject src && IsInsideButtonOrTextBox(src))
-        {
-            return;
-        }
-
-        if (sender is FrameworkElement fe && fe.DataContext is BoardListItemViewModel board)
-        {
-            _viewModel.SelectedBoard = board;
-        }
-    }
-
-    private static bool IsInsideButtonOrTextBox(DependencyObject? d)
-    {
-        while (d is not null)
-        {
-            if (d is ButtonBase or TextBoxBase)
-            {
-                return true;
-            }
-
-            d = System.Windows.Media.VisualTreeHelper.GetParent(d);
-        }
-
-        return false;
-    }
-
-    private void OnMoveBoardUpClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement fe && fe.DataContext is BoardListItemViewModel board)
-        {
-            _viewModel.MoveBoardUpCommand.Execute(board);
-            e.Handled = true;
-        }
-    }
-
-    private void OnMoveBoardDownClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement fe && fe.DataContext is BoardListItemViewModel board)
-        {
-            _viewModel.MoveBoardDownCommand.Execute(board);
-            e.Handled = true;
-        }
-    }
-
-    private void OnAssignSelectedBoardToFolderClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement fe && fe.DataContext is BoardFolderViewModel folder && _viewModel.SelectedBoard is { } board)
-        {
-            _viewModel.MoveBoardToFolderCommand.Execute((board, folder));
-            e.Handled = true;
         }
     }
 

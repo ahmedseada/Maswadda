@@ -1,0 +1,44 @@
+using System.Windows;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+
+namespace Maswadda.App.Behaviors;
+
+/// <summary>Small visual-tree lookups shared by the behaviours and the views that use them.</summary>
+public static class VisualTreeQueries
+{
+    /// <summary>The nearest ancestor (or self) of type <typeparamref name="T"/>, walking visual then logical parents.</summary>
+    public static T? FindAncestor<T>(DependencyObject? d) where T : DependencyObject
+    {
+        while (d is not null)
+        {
+            if (d is T match)
+            {
+                return match;
+            }
+
+            d = Parent(d);
+        }
+
+        return null;
+    }
+
+    /// <summary>True when <paramref name="d"/> sits inside a button or text box below <paramref name="stopAt"/>.</summary>
+    public static bool IsInsideInteractiveControl(DependencyObject? d, DependencyObject stopAt)
+    {
+        while (d is not null && !ReferenceEquals(d, stopAt))
+        {
+            if (d is ButtonBase or TextBoxBase)
+            {
+                return true;
+            }
+
+            d = Parent(d);
+        }
+
+        return false;
+    }
+
+    private static DependencyObject? Parent(DependencyObject d) =>
+        d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
+}
