@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using System.Text;
+using Maswadda.App.Validation;
 using Maswadda.Application.Ports;
 using Maswadda.Application.StagedWriting;
-using Maswadda.Infrastructure.StagedWriting;
+using Maswadda.Application.Validation;
+using Maswadda.Infrastructure.Workspaces;
 
 namespace Maswadda.Tests.StagedWriting;
 
@@ -29,7 +31,8 @@ internal sealed class TempRepo : IDisposable
 
     public string StagingRoot { get; }
 
-    public GitOrCopyIsolatedWorkspace CreateWorkspaces() => new(StagingRoot, new GitCommandRunner());
+    /// <summary>The shared isolated-workspace factory (agent L) rooted in this temp folder.</summary>
+    public IsolatedWorkspaceFactory CreateWorkspaces() => new(new ProcessSandboxedCommandRunner(CommandAllowlist.Default), StagingRoot);
 
     public string PathOf(string relative) => Path.Combine(RepoFolder, relative.Replace('/', Path.DirectorySeparatorChar));
 

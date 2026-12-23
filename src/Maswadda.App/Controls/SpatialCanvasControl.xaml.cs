@@ -800,6 +800,16 @@ public partial class SpatialCanvasControl : UserControl
         }
     }
 
+    /// <summary>Code / FolderShortcut card: build and test in a sandbox (handled by the main window's Validation panel).</summary>
+    private void OnContextRunTestsClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: CanvasItemViewModel item })
+        {
+            Validation.ValidationCommands.RunTests.Execute(item, this);
+            e.Handled = true;
+        }
+    }
+
     /// <summary>Opens the staged code writer for this card (task text, or target folder for a folder card); handled by the main window.</summary>
     // WAVE2-MERGE: B1/F - replace with the staged writer's ActionDescriptor once F's action model is on main.
     private void OnWriteCodeStagedClick(object sender, RoutedEventArgs e)

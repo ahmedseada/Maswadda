@@ -1,7 +1,10 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Maswadda.Application.Ports;
 using Maswadda.Application.StagedWriting.Diff;
+using Maswadda.Application.Validation;
+using Maswadda.Application.Workspaces;
 
 namespace Maswadda.Application.StagedWriting;
 
@@ -10,21 +13,22 @@ namespace Maswadda.Application.StagedWriting;
 /// bundle, re-diff, and apply to the real folder with conflict detection. Every method is one user action; nothing runs
 /// on its own, and the real folder is written only by <see cref="ApplyAsync"/>.
 /// </summary>
-public sealed class StagedWritingSession
+public sealed partial class StagedWritingSession
 {
     private static readonly HashSet<string> SkippedFolders = new(StringComparer.OrdinalIgnoreCase)
     {
         ".git", ".vs", ".idea", ".vscode", ".maswadda", "bin", "obj", "node_modules", "packages", "__pycache__", ".venv", "venv", "dist", "TestResults", "artifacts"
     };
 
-    private readonly IIsolatedWorkspace _workspaces;
+    private readonly IIsolatedWorkspaceFactory _workspaces;
     private readonly IStagedCodeModel _model;
     private readonly Func<DateTimeOffset> _clock;
     private readonly List<StagedFileEntry> _files = [];
     private readonly List<PlannedFileChange> _plan = [];
     private Dictionary<string, string?>? _reviewSnapshot;
+    private StagingBaseline? _baseline;
 
-    public StagedWritingSession(IIsolatedWorkspace workspaces, IStagedCodeModel model, Func<DateTimeOffset>? clock = null)
+    public StagedWritingSession(IIsolatedWorkspaceFactory workspaces, IStagedCodeModel model, Func<DateTimeOffset>? clock = null)
     {
         _workspaces = workspaces ?? throw new ArgumentNullException(nameof(workspaces));
         _model = model ?? throw new ArgumentNullException(nameof(model));
@@ -33,7 +37,17 @@ public sealed class StagedWritingSession
 
     public CodeTaskPacket Packet { get; set; } = CodeTaskPacket.Empty;
 
-    public IsolatedWorkspaceInfo? Workspace { get; private set; }
+    /// <summary>The staging copy (the shared isolated workspace, agent L's implementation).</summary>
+    public IIsolatedWorkspace? Workspace { get; private set; }
+
+    /// <summary>One line for the UI and the bundle, e.g. "git worktree on branch maswadda/staged-1a2b3c4d".</summary>
+    public string WorkspaceDescription => Workspace switch
+    {
+        null => string.Empty,
+        { Kind: IsolatedWorkspaceKind.GitWorktree, BranchName: { } branch } => $"git worktree on branch {branch}",
+        { Kind: IsolatedWorkspaceKind.GitWorktree } => "temporary git worktree",
+        _ => "temporary copy"
+    };
 
     public IReadOnlyList<PlannedFileChange> Plan => _plan;
 
@@ -48,19 +62,29 @@ public sealed class StagedWritingSession
     public string? WrittenWith { get; private set; }
 
     /// <summary>Repository name shown in the bundle.</summary>
-    public string RepositoryName => Workspace is null ? string.Empty : Path.GetFileName(Workspace.SourceRoot.TrimEnd('\\', '/'));
+    public string RepositoryName => Workspace is null ? string.Empty : Path.GetFileName(Workspace.SourceFolder.TrimEnd('\\', '/'));
 
     // ---------------------------------------------------------------- staging
 
-    public async Task<IsolatedWorkspaceInfo> StageAsync(string folder, IProgress<string>? progress = null, CancellationToken ct = default)
+    public async Task<IIsolatedWorkspace> StageAsync(string folder, IProgress<string>? progress = null, CancellationToken ct = default)
     {
         if (Workspace is not null)
         {
             throw new InvalidOperationException("A staging copy already exists for this session.");
         }
 
-        Workspace = await _workspaces.CreateAsync(folder, new IsolatedWorkspaceRequest("Staged code changes", Packet.Title), progress, ct).ConfigureAwait(false);
-        return Workspace;
+        string slug = Slug(Packet.Title);
+        var options = new IsolatedWorkspaceOptions
+        {
+            BranchName = CommandAllowlist.WorkspaceBranchPrefix + "staged-" + Guid.NewGuid().ToString("N")[..8] + (slug.Length > 0 ? "-" + slug : string.Empty),
+            DeleteBranchOnDispose = true,
+            IncludeUncommittedChanges = true,
+            Purpose = "staged-writer"
+        };
+        IIsolatedWorkspace workspace = await _workspaces.CreateFromFolderAsync(folder, options, progress, ct).ConfigureAwait(false);
+        Workspace = workspace;
+        _baseline = new StagingBaseline(workspace, DateTime.UtcNow);
+        return workspace;
     }
 
     /// <summary>Removes the staging copy (discard, or clean up after apply). The real folder is not touched.</summary>
@@ -71,17 +95,20 @@ public sealed class StagedWritingSession
             return;
         }
 
-        await _workspaces.RemoveAsync(Workspace, ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        IIsolatedWorkspace workspace = Workspace;
         Workspace = null;
+        _baseline = null;
+        await workspace.DisposeAsync().ConfigureAwait(false);
     }
 
     /// <summary>Repository paths for the plan prompt (build output and tool folders skipped), at most <paramref name="max"/>.</summary>
     public IReadOnlyList<string> ListRepositoryFiles(int max = 2000)
     {
-        IsolatedWorkspaceInfo workspace = RequireWorkspace();
+        IIsolatedWorkspace workspace = RequireWorkspace();
         var results = new List<string>();
         var queue = new Queue<string>();
-        queue.Enqueue(workspace.WorkFolder);
+        queue.Enqueue(workspace.RootPath);
         while (queue.Count > 0 && results.Count < max)
         {
             string directory = queue.Dequeue();
@@ -89,7 +116,7 @@ public sealed class StagedWritingSession
             {
                 foreach (string file in Directory.EnumerateFiles(directory).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
                 {
-                    results.Add(ToRelative(workspace.WorkFolder, file));
+                    results.Add(ToRelative(workspace.RootPath, file));
                     if (results.Count >= max)
                     {
                         break;
@@ -142,10 +169,10 @@ public sealed class StagedWritingSession
     /// <summary>Plan steps whose action does not match the staging copy are corrected (modify a missing file becomes create).</summary>
     public IReadOnlyList<PlannedFileChange> FixActions(IReadOnlyList<PlannedFileChange> plan)
     {
-        IsolatedWorkspaceInfo workspace = RequireWorkspace();
+        IIsolatedWorkspace workspace = RequireWorkspace();
         return plan.Select(step =>
         {
-            bool exists = File.Exists(ResolveInside(workspace.WorkFolder, step.RelativePath));
+            bool exists = File.Exists(ResolveInside(workspace.RootPath, step.RelativePath));
             return step.Action switch
             {
                 PlannedChangeAction.Modify when !exists => step with { Action = PlannedChangeAction.Create },
@@ -159,9 +186,9 @@ public sealed class StagedWritingSession
     /// Approves the (possibly edited) plan: the steps become the per-file list. Returns problems that kept steps out
     /// (unsafe paths, deleting a file that does not exist); an empty list means every step was accepted.
     /// </summary>
-    public IReadOnlyList<string> ApprovePlan(IReadOnlyList<PlannedFileChange> plan)
+    public async Task<IReadOnlyList<string>> ApprovePlanAsync(IReadOnlyList<PlannedFileChange> plan, CancellationToken ct = default)
     {
-        IsolatedWorkspaceInfo workspace = RequireWorkspace();
+        IIsolatedWorkspace workspace = RequireWorkspace();
         var problems = new List<string>();
         var accepted = new List<PlannedFileChange>();
         foreach (PlannedFileChange step in plan)
@@ -178,7 +205,7 @@ public sealed class StagedWritingSession
                 continue;
             }
 
-            bool exists = File.Exists(ResolveInside(workspace.WorkFolder, path));
+            bool exists = File.Exists(ResolveInside(workspace.RootPath, path));
             if (step.Action == PlannedChangeAction.Delete && !exists)
             {
                 problems.Add($"{path}: cannot delete a file that does not exist.");
@@ -205,6 +232,12 @@ public sealed class StagedWritingSession
             }
         }
 
+        // Remember each planned file's original now, before anyone changes it (the merge base for Apply).
+        foreach (PlannedFileChange step in accepted)
+        {
+            await Baseline.KeepAsync(step.RelativePath, ct).ConfigureAwait(false);
+        }
+
         // Steps removed from the plan before anything was written leave the list.
         _files.RemoveAll(f => f.Status == StagedFileStatus.Planned && !accepted.Any(a => a.RelativePath.Equals(f.RelativePath, StringComparison.OrdinalIgnoreCase)));
         IsPlanApproved = true;
@@ -224,9 +257,10 @@ public sealed class StagedWritingSession
         IProgress<string>? partialReply = null,
         CancellationToken ct = default)
     {
-        IsolatedWorkspaceInfo workspace = RequireWorkspace();
+        IIsolatedWorkspace workspace = RequireWorkspace();
         StagedFileEntry entry = Find(relativePath) ?? throw new InvalidOperationException($"{relativePath} is not in the plan.");
-        string fullPath = ResolveInside(workspace.WorkFolder, entry.RelativePath);
+        string fullPath = ResolveInside(workspace.RootPath, entry.RelativePath);
+        await Baseline.KeepAsync(entry.RelativePath, ct).ConfigureAwait(false);
 
         if (entry.Action == PlannedChangeAction.Delete)
         {
@@ -245,7 +279,7 @@ public sealed class StagedWritingSession
             return AiResult<string>.Fail("Pick a model first, or edit the file yourself.");
         }
 
-        byte[]? baseBytes = await _workspaces.ReadBaseFileAsync(workspace, entry.RelativePath, ct).ConfigureAwait(false);
+        byte[]? baseBytes = (await Baseline.ReadAsync(entry.RelativePath, null, ct).ConfigureAwait(false)).Bytes;
         if (FileBytes.LooksBinary(baseBytes))
         {
             entry.Status = StagedFileStatus.Failed;
@@ -312,10 +346,13 @@ public sealed class StagedWritingSession
     /// <summary>Puts the original back into the staging copy (or removes a new file) and marks the file rejected.</summary>
     public async Task RejectAsync(string relativePath, CancellationToken ct = default)
     {
-        IsolatedWorkspaceInfo workspace = RequireWorkspace();
+        IIsolatedWorkspace workspace = RequireWorkspace();
         StagedFileEntry entry = FindOrAdd(relativePath);
-        string fullPath = ResolveInside(workspace.WorkFolder, entry.RelativePath);
-        byte[]? baseBytes = await _workspaces.ReadBaseFileAsync(workspace, entry.RelativePath, ct).ConfigureAwait(false);
+        string fullPath = ResolveInside(workspace.RootPath, entry.RelativePath);
+        BaseContent original = await Baseline.ReadAsync(entry.RelativePath, null, ct).ConfigureAwait(false);
+        byte[]? baseBytes = original.IsKnown
+            ? original.Bytes
+            : await FileBytes.ReadOrNullAsync(ResolveInside(workspace.SourceFolder, entry.RelativePath), ct).ConfigureAwait(false);
         if (baseBytes is null)
         {
             if (File.Exists(fullPath))
@@ -329,17 +366,20 @@ public sealed class StagedWritingSession
         }
 
         entry.Status = StagedFileStatus.Rejected;
-        entry.Message = "Rejected: the staging copy holds the original again.";
+        entry.Message = original.IsKnown
+            ? "Rejected: the staging copy holds the original again."
+            : "Rejected: the original was not kept, so your folder's current version was put back.";
     }
 
     /// <summary>Saves the user's own edit of a file into the staging copy.</summary>
     public async Task SaveEditAsync(string relativePath, string content, CancellationToken ct = default)
     {
-        IsolatedWorkspaceInfo workspace = RequireWorkspace();
+        IIsolatedWorkspace workspace = RequireWorkspace();
         StagedFileEntry entry = FindOrAdd(relativePath);
-        string fullPath = ResolveInside(workspace.WorkFolder, entry.RelativePath);
+        string fullPath = ResolveInside(workspace.RootPath, entry.RelativePath);
+        await Baseline.KeepAsync(entry.RelativePath, ct).ConfigureAwait(false);
         byte[]? existing = await FileBytes.ReadOrNullAsync(fullPath, ct).ConfigureAwait(false)
-            ?? await _workspaces.ReadBaseFileAsync(workspace, entry.RelativePath, ct).ConfigureAwait(false);
+            ?? (await Baseline.ReadAsync(entry.RelativePath, null, ct).ConfigureAwait(false)).Bytes;
         await WriteStagedTextAsync(workspace, entry.RelativePath, content, existing, ct).ConfigureAwait(false);
         if (entry.Action == PlannedChangeAction.Delete)
         {
@@ -353,8 +393,8 @@ public sealed class StagedWritingSession
     /// <summary>The staged text of a file (null when it does not exist or is binary).</summary>
     public async Task<string?> ReadStagedTextAsync(string relativePath, CancellationToken ct = default)
     {
-        IsolatedWorkspaceInfo workspace = RequireWorkspace();
-        byte[]? bytes = await FileBytes.ReadOrNullAsync(ResolveInside(workspace.WorkFolder, relativePath), ct).ConfigureAwait(false);
+        IIsolatedWorkspace workspace = RequireWorkspace();
+        byte[]? bytes = await FileBytes.ReadOrNullAsync(ResolveInside(workspace.RootPath, relativePath), ct).ConfigureAwait(false);
         return bytes is null || FileBytes.LooksBinary(bytes) ? null : FileBytes.Decode(bytes);
     }
 
@@ -363,9 +403,9 @@ public sealed class StagedWritingSession
     /// <summary>Every file whose staged content differs from the original, with its full diff. Files that changed but are not in the plan are added to <see cref="Files"/>.</summary>
     public async Task<IReadOnlyList<StagedFileDiff>> ComputeDiffsAsync(CancellationToken ct = default)
     {
-        IsolatedWorkspaceInfo workspace = RequireWorkspace();
-        IReadOnlyList<string> changed = await _workspaces.ListChangedFilesAsync(workspace, ct).ConfigureAwait(false);
-        var candidates = new SortedSet<string>(changed, StringComparer.OrdinalIgnoreCase);
+        IIsolatedWorkspace workspace = RequireWorkspace();
+        Dictionary<string, WorkspaceChangeKind> changes = await GetChangesAsync(workspace, ct).ConfigureAwait(false);
+        var candidates = new SortedSet<string>(changes.Keys, StringComparer.OrdinalIgnoreCase);
         foreach (StagedFileEntry entry in _files)
         {
             candidates.Add(entry.RelativePath);
@@ -380,8 +420,11 @@ public sealed class StagedWritingSession
                 continue;
             }
 
-            byte[]? baseBytes = await _workspaces.ReadBaseFileAsync(workspace, path, ct).ConfigureAwait(false);
-            byte[]? stagedBytes = await FileBytes.ReadOrNullAsync(ResolveInside(workspace.WorkFolder, path), ct).ConfigureAwait(false);
+            BaseContent original = await Baseline.ReadAsync(path, changes.TryGetValue(path, out WorkspaceChangeKind kind) ? kind : null, ct).ConfigureAwait(false);
+            byte[]? stagedBytes = await FileBytes.ReadOrNullAsync(ResolveInside(workspace.RootPath, path), ct).ConfigureAwait(false);
+            byte[]? baseBytes = original.IsKnown
+                ? original.Bytes
+                : await FileBytes.ReadOrNullAsync(ResolveInside(workspace.SourceFolder, path), ct).ConfigureAwait(false);
             if (FileBytes.SameContent(baseBytes, stagedBytes))
             {
                 continue;
@@ -403,13 +446,13 @@ public sealed class StagedWritingSession
                 entry.Message = "Changed in the staging copy.";
             }
 
-            diffs.Add(BuildDiff(path, baseBytes, stagedBytes, entry.InPlan));
+            diffs.Add(BuildDiff(path, baseBytes, stagedBytes, entry.InPlan, original.IsKnown));
         }
 
         return diffs;
     }
 
-    private StagedFileDiff BuildDiff(string path, byte[]? baseBytes, byte[]? stagedBytes, bool inPlan)
+    private StagedFileDiff BuildDiff(string path, byte[]? baseBytes, byte[]? stagedBytes, bool inPlan, bool originalKept)
     {
         StagedChangeKind kind = baseBytes is null ? StagedChangeKind.Added : stagedBytes is null ? StagedChangeKind.Deleted : StagedChangeKind.Modified;
         bool binary = FileBytes.LooksBinary(baseBytes) || FileBytes.LooksBinary(stagedBytes)
@@ -433,7 +476,7 @@ public sealed class StagedWritingSession
             }
         }
 
-        return new StagedFileDiff(path, kind, baseText, stagedText, binary, unified, added, removed, credential, inPlan, changedSinceReview, reviewLines);
+        return new StagedFileDiff(path, kind, baseText, stagedText, binary, unified, added, removed, credential, inPlan, changedSinceReview, reviewLines, originalKept);
     }
 
     private static string? BaseSnapshotMarker(string? baseText, byte[]? baseBytes) =>
@@ -461,7 +504,7 @@ public sealed class StagedWritingSession
     /// <summary>Writes <c>.maswadda/review.md</c> into the staging copy and returns it with the prompt to type.</summary>
     public async Task<ReviewBundleResult> WriteReviewBundleAsync(string? testResults = null, CancellationToken ct = default)
     {
-        IsolatedWorkspaceInfo workspace = RequireWorkspace();
+        IIsolatedWorkspace workspace = RequireWorkspace();
         IReadOnlyList<StagedFileDiff> diffs = await ComputeDiffsAsync(ct).ConfigureAwait(false);
         var warnings = new List<string>();
         var files = new List<ReviewBundleFile>();
@@ -493,12 +536,12 @@ public sealed class StagedWritingSession
             _plan,
             files,
             RepositoryName,
-            workspace.Description,
+            WorkspaceDescription,
             _clock(),
             WrittenWith is null ? null : $"a small local model ({WrittenWith})",
             testResults));
 
-        string bundlePath = ResolveInside(workspace.WorkFolder, ReviewBundleBuilder.BundleRelativePath);
+        string bundlePath = ResolveInside(workspace.RootPath, ReviewBundleBuilder.BundleRelativePath);
         await FileBytes.WriteAtomicAsync(bundlePath, Encoding.UTF8.GetBytes(markdown), ct).ConfigureAwait(false);
         return new ReviewBundleResult(bundlePath, markdown, ClaudeReviewPrompt.Build(), warnings, files.Count);
     }
@@ -506,7 +549,7 @@ public sealed class StagedWritingSession
     /// <summary>Remembers the staged content now, so later changes (by Claude Code) can be marked.</summary>
     public async Task MarkReviewStartedAsync(CancellationToken ct = default)
     {
-        IsolatedWorkspaceInfo workspace = RequireWorkspace();
+        IIsolatedWorkspace workspace = RequireWorkspace();
         IReadOnlyList<StagedFileDiff> diffs = await ComputeDiffsAsync(ct).ConfigureAwait(false);
         var snapshot = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         foreach (StagedFileDiff diff in diffs)
@@ -517,7 +560,7 @@ public sealed class StagedWritingSession
             }
             else if (diff.IsBinary)
             {
-                byte[]? bytes = await FileBytes.ReadOrNullAsync(ResolveInside(workspace.WorkFolder, diff.RelativePath), ct).ConfigureAwait(false);
+                byte[]? bytes = await FileBytes.ReadOrNullAsync(ResolveInside(workspace.RootPath, diff.RelativePath), ct).ConfigureAwait(false);
                 snapshot[diff.RelativePath] = FileBytes.Fingerprint(bytes);
             }
             else
@@ -534,7 +577,8 @@ public sealed class StagedWritingSession
     /// <summary>Compares each file's original, staged and current real content and says what applying would do. Writes nothing.</summary>
     public async Task<IReadOnlyList<ApplyCheck>> CheckApplyAsync(IEnumerable<string> relativePaths, CancellationToken ct = default)
     {
-        IsolatedWorkspaceInfo workspace = RequireWorkspace();
+        IIsolatedWorkspace workspace = RequireWorkspace();
+        Dictionary<string, WorkspaceChangeKind> changes = await GetChangesAsync(workspace, ct).ConfigureAwait(false);
         var checks = new List<ApplyCheck>();
         foreach (string path in relativePaths.Distinct(StringComparer.OrdinalIgnoreCase))
         {
@@ -544,13 +588,33 @@ public sealed class StagedWritingSession
                 continue;
             }
 
-            byte[]? baseBytes = await _workspaces.ReadBaseFileAsync(workspace, path, ct).ConfigureAwait(false);
-            byte[]? staged = await FileBytes.ReadOrNullAsync(ResolveInside(workspace.WorkFolder, path), ct).ConfigureAwait(false);
-            byte[]? current = await FileBytes.ReadOrNullAsync(ResolveInside(workspace.SourceRoot, path), ct).ConfigureAwait(false);
-            checks.Add(Check(path, baseBytes, staged, current));
+            BaseContent original = await Baseline.ReadAsync(path, changes.TryGetValue(path, out WorkspaceChangeKind kind) ? kind : null, ct).ConfigureAwait(false);
+            byte[]? staged = await FileBytes.ReadOrNullAsync(ResolveInside(workspace.RootPath, path), ct).ConfigureAwait(false);
+            byte[]? current = await FileBytes.ReadOrNullAsync(ResolveInside(workspace.SourceFolder, path), ct).ConfigureAwait(false);
+            checks.Add(original.IsKnown ? Check(path, original.Bytes, staged, current) : CheckWithoutOriginal(path, staged, current));
         }
 
         return checks;
+    }
+
+    /// <summary>Both sides changed a file whose original was not kept: never merged silently.</summary>
+    private static ApplyCheck CheckWithoutOriginal(string path, byte[]? staged, byte[]? current)
+    {
+        StagedChangeKind kind = staged is null ? StagedChangeKind.Deleted : current is null ? StagedChangeKind.Added : StagedChangeKind.Modified;
+        string fingerprint = FileBytes.Fingerprint(current);
+        bool bom = FileBytes.HasUtf8Bom(current);
+        string? credential = CredentialFileDetector.Detect(path, staged is null || FileBytes.LooksBinary(staged) ? null : FileBytes.Decode(staged));
+        if (FileBytes.SameContent(current, staged))
+        {
+            return new ApplyCheck(path, kind, ApplyState.AlreadyApplied, "Your folder already has this change.", null, 0, fingerprint, credential, bom);
+        }
+
+        string? merged = staged is null || current is null || FileBytes.LooksBinary(staged) || FileBytes.LooksBinary(current)
+            ? null
+            : ThreeWayTextMerge.Merge(null, FileBytes.Decode(staged), FileBytes.Decode(current)).MergedText;
+        return new ApplyCheck(path, kind, ApplyState.Conflict,
+            "Changed in your folder and in staging, and the original was not kept, so it cannot be merged automatically.",
+            merged, 1, fingerprint, credential, bom);
     }
 
     private static ApplyCheck Check(string path, byte[]? baseBytes, byte[]? staged, byte[]? current)
@@ -636,7 +700,7 @@ public sealed class StagedWritingSession
     /// </summary>
     public async Task<IReadOnlyList<ApplyOutcome>> ApplyAsync(IEnumerable<ApplyDecision> decisions, CancellationToken ct = default)
     {
-        IsolatedWorkspaceInfo workspace = RequireWorkspace();
+        IIsolatedWorkspace workspace = RequireWorkspace();
         var outcomes = new List<ApplyOutcome>();
         foreach (ApplyDecision decision in decisions)
         {
@@ -649,7 +713,7 @@ public sealed class StagedWritingSession
                 continue;
             }
 
-            string target = ResolveInside(workspace.SourceRoot, path);
+            string target = ResolveInside(workspace.SourceFolder, path);
             byte[]? current = await FileBytes.ReadOrNullAsync(target, ct).ConfigureAwait(false);
             if (FileBytes.Fingerprint(current) != check.CurrentFingerprint)
             {
@@ -668,7 +732,7 @@ public sealed class StagedWritingSession
 
                     case (ApplyState.Clean, ApplyChoice.Apply):
                     case (ApplyState.Conflict, ApplyChoice.OverwriteWithStaged):
-                        byte[]? staged = await FileBytes.ReadOrNullAsync(ResolveInside(workspace.WorkFolder, path), ct).ConfigureAwait(false);
+                        byte[]? staged = await FileBytes.ReadOrNullAsync(ResolveInside(workspace.RootPath, path), ct).ConfigureAwait(false);
                         if (staged is null)
                         {
                             if (File.Exists(target))
@@ -828,8 +892,37 @@ public sealed class StagedWritingSession
     public static string ToRelative(string root, string fullPath) =>
         Path.GetRelativePath(root, fullPath).Replace('\\', '/');
 
-    private IsolatedWorkspaceInfo RequireWorkspace() =>
+    private IIsolatedWorkspace RequireWorkspace() =>
         Workspace ?? throw new InvalidOperationException("Create the staging copy first.");
+
+    private StagingBaseline Baseline =>
+        _baseline ?? throw new InvalidOperationException("Create the staging copy first.");
+
+    /// <summary>The workspace's changed files, keyed by '/'-separated relative path.</summary>
+    private static async Task<Dictionary<string, WorkspaceChangeKind>> GetChangesAsync(IIsolatedWorkspace workspace, CancellationToken ct)
+    {
+        var map = new Dictionary<string, WorkspaceChangeKind>(StringComparer.OrdinalIgnoreCase);
+        foreach (WorkspaceFileChange change in await workspace.GetChangesAsync(ct).ConfigureAwait(false))
+        {
+            map[change.RelativePath.Replace('\\', '/')] = change.Kind;
+        }
+
+        return map;
+    }
+
+    private static string Slug(string? label)
+    {
+        if (string.IsNullOrWhiteSpace(label))
+        {
+            return string.Empty;
+        }
+
+        string slug = NonSlug().Replace(label.Trim().ToLowerInvariant(), "-").Trim('-');
+        return slug.Length > 24 ? slug[..24].Trim('-') : slug;
+    }
+
+    [GeneratedRegex("[^a-z0-9]+")]
+    private static partial Regex NonSlug();
 
     private StagedFileEntry? Find(string relativePath) =>
         _files.FirstOrDefault(f => f.RelativePath.Equals(relativePath.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase));
@@ -848,9 +941,9 @@ public sealed class StagedWritingSession
     }
 
     /// <summary>Writes text into the staging copy, keeping the file's existing line-break style and BOM.</summary>
-    private static async Task WriteStagedTextAsync(IsolatedWorkspaceInfo workspace, string relativePath, string text, byte[]? existing, CancellationToken ct)
+    private static async Task WriteStagedTextAsync(IIsolatedWorkspace workspace, string relativePath, string text, byte[]? existing, CancellationToken ct)
     {
-        string fullPath = ResolveInside(workspace.WorkFolder, relativePath);
+        string fullPath = ResolveInside(workspace.RootPath, relativePath);
         string eol = existing is { Length: > 0 } && !FileBytes.LooksBinary(existing)
             ? TextLines.DetectEol(FileBytes.Decode(existing))
             : GuessEolForNewFile(fullPath);

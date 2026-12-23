@@ -4,6 +4,7 @@ using Maswadda.Ai.Idrak;
 using Maswadda.App.Services;
 using Maswadda.App.StagedWriting;
 using Maswadda.App.Terminal;
+using Maswadda.App.Validation;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
@@ -126,6 +127,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<IClipboardPort, WpfClipboardPort>();
         services.AddSingleton<IUiDeliveryBus, DispatcherUiDeliveryBus>();
         services.AddMaswaddaTerminal();
+        services.AddMaswaddaValidation();
         services.AddMaswaddaStagedWriter();
 
         services.AddSingleton<NotificationCenterViewModel>();

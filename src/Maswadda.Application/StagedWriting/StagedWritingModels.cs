@@ -64,6 +64,7 @@ public enum StagedChangeKind
 /// <param name="InPlan">True when the plan lists the file.</param>
 /// <param name="ChangedSinceReview">True when the file changed after the review was sent to Claude Code.</param>
 /// <param name="ReviewChangedLines">1-based line numbers of <paramref name="StagedText"/> that changed after the review was sent.</param>
+/// <param name="OriginalKept">False when the original was not kept and <paramref name="BaseText"/> is the user's file as it is now.</param>
 public sealed record StagedFileDiff(
     string RelativePath,
     StagedChangeKind Kind,
@@ -76,7 +77,8 @@ public sealed record StagedFileDiff(
     string? CredentialReason,
     bool InPlan,
     bool ChangedSinceReview,
-    IReadOnlySet<int> ReviewChangedLines)
+    IReadOnlySet<int> ReviewChangedLines,
+    bool OriginalKept = true)
 {
     public string KindLabel => Kind switch
     {

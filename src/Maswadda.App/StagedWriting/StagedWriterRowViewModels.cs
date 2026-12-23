@@ -231,6 +231,11 @@ public sealed class StagedFileViewModel : ObservableObject
             flags.Add("not in plan");
         }
 
+        if (diff is { OriginalKept: false })
+        {
+            flags.Add("original not kept: compared with your folder now");
+        }
+
         if (diff?.CredentialReason is { } credential)
         {
             flags.Add("looks like credentials: " + credential);

@@ -5,11 +5,10 @@ using Maswadda.App.Terminal;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Ports;
 using Maswadda.Application.StagedWriting;
+using Maswadda.Application.Validation;
+using Maswadda.Application.Workspaces;
 using Maswadda.Domain.Enums;
-using Maswadda.Infrastructure.Configuration;
-using Maswadda.Infrastructure.StagedWriting;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace Maswadda.App.StagedWriting;
 
@@ -53,7 +52,8 @@ public sealed class StagedWriterTaskExecutor(StagedWriterOpener opener) : ICodeT
 
 /// <summary>Builds hosts for a window (holds the singletons the staged writer needs).</summary>
 public sealed class StagedWriterHostFactory(
-    IIsolatedWorkspace workspaces,
+    IIsolatedWorkspaceFactory workspaces,
+    IValidationRunner validation,
     IStagedCodeModel model,
     ClaudeCodeReviewLauncher launcher,
     TerminalSessionService terminals,
@@ -69,7 +69,7 @@ public sealed class StagedWriterHostFactory(
     internal StagedChangesWindow CreateWindow(BoardViewModel board, Action<TerminalSession> revealTerminal)
     {
         var dialog = new DialogViewModel(deliveryBus);
-        var services = new StagedWriterServices(workspaces, model, launcher, terminals, dialog, notifications, clipboard, shell, new BoardStagedWriterBridge(board));
+        var services = new StagedWriterServices(workspaces, model, launcher, terminals, dialog, notifications, clipboard, shell, new BoardStagedWriterBridge(board), validation);
         var viewModel = new StagedChangesViewModel(services);
         viewModel.TerminalTabOpened += (_, session) => revealTerminal(session);
         return new StagedChangesWindow(viewModel, dialog);
@@ -230,12 +230,13 @@ public sealed class BoardStagedWriterBridge(BoardViewModel board) : IStagedWrite
 
 public static class StagedWriterServiceCollectionExtensions
 {
-    /// <summary>Registers the isolated workspace, the coder model adapter, the Claude Code launcher and the staged writer host factory.</summary>
+    /// <summary>
+    /// Registers the coder model adapter, the Claude Code launcher and the staged writer host factory. The staging copies
+    /// come from the shared IIsolatedWorkspaceFactory and tests run through IValidationRunner, both registered by
+    /// AddMaswaddaValidation (agent L), which must be called first.
+    /// </summary>
     public static IServiceCollection AddMaswaddaStagedWriter(this IServiceCollection services)
     {
-        services.AddSingleton<IIsolatedWorkspace>(sp => new GitOrCopyIsolatedWorkspace(
-            sp.GetRequiredService<MaswaddaStorageOptions>(),
-            sp.GetService<ILogger<GitOrCopyIsolatedWorkspace>>()));
         services.AddSingleton<IStagedCodeModel>(sp => sp.GetService<IdrakModelLocator>() is null
             ? new UnavailableStagedCodeModel()
             : ActivatorUtilities.CreateInstance<IdrakStagedCodeModel>(sp));

@@ -5,10 +5,11 @@ using Xunit;
 namespace Maswadda.Tests.StagedWriting;
 
 [Trait("Category", "Integration")]
-public sealed class StagedWritingSessionTests : IDisposable
+public sealed class StagedWritingSessionTests : IAsyncLifetime
 {
     private readonly TempRepo _repo = new();
     private readonly FakeStagedCodeModel _model = new();
+    private readonly List<StagedWritingSession> _sessions = [];
 
     public StagedWritingSessionTests()
     {
@@ -17,7 +18,17 @@ public sealed class StagedWritingSessionTests : IDisposable
         _repo.Commit("initial");
     }
 
-    public void Dispose() => _repo.Dispose();
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    public async Task DisposeAsync()
+    {
+        foreach (StagedWritingSession session in _sessions)
+        {
+            await session.DiscardAsync();
+        }
+
+        _repo.Dispose();
+    }
 
     private async Task<StagedWritingSession> StageAsync(CodeTaskPacket? packet = null)
     {
@@ -26,7 +37,69 @@ public sealed class StagedWritingSessionTests : IDisposable
             Packet = packet ?? new CodeTaskPacket("Add Sub", "Add a Sub method to Calc.", ["Sub(5,3) returns 2"], [])
         };
         await session.StageAsync(_repo.RepoFolder);
+        _sessions.Add(session);
         return session;
+    }
+
+    [Fact]
+    public async Task Staging_UsesTheSharedWorkspace_OnAStagedBranch_WithUncommittedChanges_AndDiscardRemovesIt()
+    {
+        _repo.Write("README.md", "# Demo\nlocal edit\n");   // uncommitted
+        string statusBefore = _repo.Git("status", "--porcelain");
+        var session = new StagedWritingSession(_repo.CreateWorkspaces(), _model) { Packet = new CodeTaskPacket("My Task!", "x", [], []) };
+
+        await session.StageAsync(_repo.RepoFolder);
+        string branch = session.Workspace!.BranchName!;
+        string root = session.Workspace.RootPath;
+
+        Assert.StartsWith("maswadda/staged-", branch);
+        Assert.EndsWith("-my-task", branch);
+        Assert.Contains(branch, _repo.Git("branch", "--list"));
+        Assert.Equal("# Demo\nlocal edit\n", File.ReadAllText(Path.Combine(root, "README.md")));
+        Assert.Contains("git worktree on branch " + branch, session.WorkspaceDescription);
+        Assert.Empty(await session.ComputeDiffsAsync());
+
+        await session.DiscardAsync();
+
+        Assert.Null(session.Workspace);
+        Assert.False(Directory.Exists(root));
+        Assert.DoesNotContain(branch, _repo.Git("branch", "--list"));
+        Assert.Equal(statusBefore, _repo.Git("status", "--porcelain"));
+        Assert.Equal("# Demo\nlocal edit\n", _repo.Read("README.md"));
+    }
+
+    [Fact]
+    public async Task FileChangedOnlyInStaging_UsesTheUntouchedUserFileAsOriginal_AndAppliesCleanly()
+    {
+        StagedWritingSession session = await StageAsync();
+        await Task.Delay(50);
+        File.WriteAllText(Path.Combine(session.Workspace!.RootPath, "README.md"), "# Demo\nby Claude Code\n");   // not in the plan
+
+        StagedFileDiff diff = Assert.Single(await session.ComputeDiffsAsync());
+        Assert.True(diff.OriginalKept);
+        Assert.False(Assert.Single(session.Files).InPlan);
+
+        ApplyCheck check = Assert.Single(await session.CheckApplyAsync(["README.md"]));
+        Assert.Equal(ApplyState.Clean, check.State);
+    }
+
+    [Fact]
+    public async Task FileChangedOnBothSidesWithoutAKeptOriginal_IsAConflict_NeverAMerge()
+    {
+        StagedWritingSession session = await StageAsync();
+        await Task.Delay(50);
+        File.WriteAllText(Path.Combine(session.Workspace!.RootPath, "README.md"), "# Demo\nstaged\n");   // not in the plan
+        _repo.Write("README.md", "# Demo\nmine\n");
+
+        StagedFileDiff diff = Assert.Single(await session.ComputeDiffsAsync());
+        Assert.False(diff.OriginalKept);
+        ApplyCheck check = Assert.Single(await session.CheckApplyAsync(["README.md"]));
+        Assert.Equal(ApplyState.Conflict, check.State);
+        Assert.Contains("original was not kept", check.Message);
+
+        ApplyOutcome outcome = Assert.Single(await session.ApplyAsync([new ApplyDecision(check, ApplyChoice.Apply)]));
+        Assert.False(outcome.Applied);
+        Assert.Equal("# Demo\nmine\n", _repo.Read("README.md"));
     }
 
     [Fact]
@@ -47,7 +120,7 @@ public sealed class StagedWritingSessionTests : IDisposable
     public async Task PerFileBookkeeping_WriteApproveRejectEdit()
     {
         StagedWritingSession session = await StageAsync();
-        IReadOnlyList<string> problems = session.ApprovePlan(
+        IReadOnlyList<string> problems = await session.ApprovePlanAsync(
         [
             new PlannedFileChange("src/Calc.cs", PlannedChangeAction.Modify, "add Sub"),
             new PlannedFileChange("docs/notes.md", PlannedChangeAction.Create, "notes"),
@@ -63,7 +136,7 @@ public sealed class StagedWritingSessionTests : IDisposable
         Assert.True(written.IsSuccess);
         StagedFileEntry calc = session.Files.Single(f => f.RelativePath == "src/Calc.cs");
         Assert.Equal(StagedFileStatus.Written, calc.Status);
-        string staged = File.ReadAllText(Path.Combine(session.Workspace!.WorkFolder, "src", "Calc.cs"));
+        string staged = File.ReadAllText(Path.Combine(session.Workspace!.RootPath, "src", "Calc.cs"));
         Assert.Contains("Sub(int a, int b) => a - b;", staged);
         Assert.DoesNotContain("Sub", _repo.Read("src/Calc.cs"));   // the real folder is untouched
 
@@ -72,7 +145,7 @@ public sealed class StagedWritingSessionTests : IDisposable
 
         await session.RejectAsync("src/Calc.cs");
         Assert.Equal(StagedFileStatus.Rejected, calc.Status);
-        Assert.Equal(_repo.Read("src/Calc.cs"), File.ReadAllText(Path.Combine(session.Workspace.WorkFolder, "src", "Calc.cs")));
+        Assert.Equal(_repo.Read("src/Calc.cs"), File.ReadAllText(Path.Combine(session.Workspace.RootPath, "src", "Calc.cs")));
 
         await session.SaveEditAsync("docs/notes.md", "hand written\n");
         StagedFileEntry notes = session.Files.Single(f => f.RelativePath == "docs/notes.md");
@@ -96,14 +169,14 @@ public sealed class StagedWritingSessionTests : IDisposable
                 new CodeTaskContextItem("Prod password", "Secret", "hunter2-very-secret", IsSecret: true)
             ]);
         StagedWritingSession session = await StageAsync(packet);
-        session.ApprovePlan([new PlannedFileChange("src/Calc.cs", PlannedChangeAction.Modify, "add Sub")]);
+        await session.ApprovePlanAsync([new PlannedFileChange("src/Calc.cs", PlannedChangeAction.Modify, "add Sub")]);
         string longBody = string.Join("\n", Enumerable.Range(1, 120).Select(i => $"    // line {i}"));
         await session.SaveEditAsync("src/Calc.cs", "class Calc\n{\n" + longBody + "\n}\n");
-        File.WriteAllText(Path.Combine(session.Workspace!.WorkFolder, ".env"), "API_KEY=abcdefghijklmnop\n");
+        File.WriteAllText(Path.Combine(session.Workspace!.RootPath, ".env"), "API_KEY=abcdefghijklmnop\n");
 
         ReviewBundleResult bundle = await session.WriteReviewBundleAsync();
 
-        Assert.Equal(Path.Combine(session.Workspace.WorkFolder, ".maswadda", "review.md"), bundle.BundlePath);
+        Assert.Equal(Path.Combine(session.Workspace.RootPath, ".maswadda", "review.md"), bundle.BundlePath);
         Assert.Equal(bundle.Markdown, File.ReadAllText(bundle.BundlePath));
         Assert.Contains("## Task", bundle.Markdown);
         Assert.Contains("- Sub(5,3) returns 2", bundle.Markdown);
@@ -124,17 +197,17 @@ public sealed class StagedWritingSessionTests : IDisposable
     public async Task Watcher_SeesChangesAndTheDiffMarksLinesChangedAfterTheReviewStarted()
     {
         StagedWritingSession session = await StageAsync();
-        session.ApprovePlan([new PlannedFileChange("src/Calc.cs", PlannedChangeAction.Modify, "add Sub")]);
+        await session.ApprovePlanAsync([new PlannedFileChange("src/Calc.cs", PlannedChangeAction.Modify, "add Sub")]);
         await session.SaveEditAsync("src/Calc.cs", "class Calc\n{\n    int Add(int a, int b) => a + b;\n    int Sub(int a, int b) => a + b;\n}\n");
         await session.MarkReviewStartedAsync();
 
-        using var watcher = new StagingFolderWatcher(session.Workspace!.WorkFolder, TimeSpan.FromMilliseconds(150));
+        using var watcher = new StagingFolderWatcher(session.Workspace!.RootPath, TimeSpan.FromMilliseconds(150));
         var seen = new TaskCompletionSource<IReadOnlyCollection<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
         watcher.Changed += (_, paths) => seen.TrySetResult(paths);
         watcher.Start();
 
         // "Claude Code" fixes the bug in place.
-        File.WriteAllText(Path.Combine(session.Workspace.WorkFolder, "src", "Calc.cs"), "class Calc\n{\n    int Add(int a, int b) => a + b;\n    int Sub(int a, int b) => a - b;\n}\n");
+        File.WriteAllText(Path.Combine(session.Workspace.RootPath, "src", "Calc.cs"), "class Calc\n{\n    int Add(int a, int b) => a + b;\n    int Sub(int a, int b) => a - b;\n}\n");
         Task finished = await Task.WhenAny(seen.Task, Task.Delay(TimeSpan.FromSeconds(10)));
         Assert.Same(seen.Task, finished);
         Assert.Contains("src/Calc.cs", await seen.Task);
@@ -158,7 +231,7 @@ public sealed class StagedWritingSessionTests : IDisposable
     public async Task Apply_WithoutUpstreamChanges_WritesTheStagedFiles()
     {
         StagedWritingSession session = await StageAsync();
-        session.ApprovePlan(
+        await session.ApprovePlanAsync(
         [
             new PlannedFileChange("src/Calc.cs", PlannedChangeAction.Modify, "add Sub"),
             new PlannedFileChange("docs/new.md", PlannedChangeAction.Create, "doc"),
@@ -183,7 +256,7 @@ public sealed class StagedWritingSessionTests : IDisposable
     public async Task Apply_WithNonOverlappingUpstreamChange_MergesAndKeepsBoth()
     {
         StagedWritingSession session = await StageAsync();
-        session.ApprovePlan([new PlannedFileChange("src/Calc.cs", PlannedChangeAction.Modify, "add Sub")]);
+        await session.ApprovePlanAsync([new PlannedFileChange("src/Calc.cs", PlannedChangeAction.Modify, "add Sub")]);
         await session.SaveEditAsync("src/Calc.cs", "class Calc\n{\n    int Add(int a, int b) => a + b;\n    int Sub(int a, int b) => a - b;\n}\n");
         _repo.Write("src/Calc.cs", "// header added by the user\nclass Calc\n{\n    int Add(int a, int b) => a + b;\n}\n");
 
@@ -202,7 +275,7 @@ public sealed class StagedWritingSessionTests : IDisposable
     public async Task Apply_WithClashingUpstreamChange_IsAConflict_NeverOverwrittenSilently()
     {
         StagedWritingSession session = await StageAsync();
-        session.ApprovePlan([new PlannedFileChange("src/Calc.cs", PlannedChangeAction.Modify, "change Add")]);
+        await session.ApprovePlanAsync([new PlannedFileChange("src/Calc.cs", PlannedChangeAction.Modify, "change Add")]);
         await session.SaveEditAsync("src/Calc.cs", "class Calc\n{\n    int Add(int a, int b) => checked(a + b);\n}\n");
         _repo.Write("src/Calc.cs", "class Calc\n{\n    long Add(long a, long b) => a + b;\n}\n");
         string userVersion = _repo.Read("src/Calc.cs");
@@ -229,7 +302,7 @@ public sealed class StagedWritingSessionTests : IDisposable
     public async Task Apply_WhenOnlyLineEndingsDiffer_IsCleanAndKeepsTheUsersLineEndings()
     {
         StagedWritingSession session = await StageAsync();
-        session.ApprovePlan([new PlannedFileChange("README.md", PlannedChangeAction.Modify, "docs")]);
+        await session.ApprovePlanAsync([new PlannedFileChange("README.md", PlannedChangeAction.Modify, "docs")]);
         await session.SaveEditAsync("README.md", "# Demo\nMore.\n");
         _repo.Write("README.md", "# Demo\r\n");   // e.g. git autocrlf: same text, Windows line breaks
 
@@ -244,7 +317,7 @@ public sealed class StagedWritingSessionTests : IDisposable
     public async Task Apply_RefusesAFileThatChangedAgainAfterTheCheck()
     {
         StagedWritingSession session = await StageAsync();
-        session.ApprovePlan([new PlannedFileChange("README.md", PlannedChangeAction.Modify, "docs")]);
+        await session.ApprovePlanAsync([new PlannedFileChange("README.md", PlannedChangeAction.Modify, "docs")]);
         await session.SaveEditAsync("README.md", "# Demo\nMore.\n");
         ApplyCheck check = Assert.Single(await session.CheckApplyAsync(["README.md"]));
         Assert.Equal(ApplyState.Clean, check.State);
@@ -260,7 +333,7 @@ public sealed class StagedWritingSessionTests : IDisposable
     public async Task RecordMarkdown_ListsTaskPlanAppliedFilesAndDiffs()
     {
         StagedWritingSession session = await StageAsync();
-        session.ApprovePlan([new PlannedFileChange("README.md", PlannedChangeAction.Modify, "docs")]);
+        await session.ApprovePlanAsync([new PlannedFileChange("README.md", PlannedChangeAction.Modify, "docs")]);
         await session.SaveEditAsync("README.md", "# Demo\nMore.\n");
         IReadOnlyList<StagedFileDiff> diffs = await session.ComputeDiffsAsync();
 

@@ -100,14 +100,6 @@
             <!-- Left: the five steps -->
             <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" Padding="14,12,10,12">
                 <StackPanel>
-                    <!-- Leftover staging copies -->
-                    <Border Style="{StaticResource StepCard}" Visibility="{Binding HasLeftovers, Converter={StaticResource BoolToVisibility}}">
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="Clean up…" Command="{Binding CleanUpLeftoversCommand}" Style="{StaticResource ActionButton}" Margin="8,0,0,0"
-                                    ToolTip="Remove staging copies left by earlier sessions (and their temporary git branches). Your folders are not touched."/>
-                            <TextBlock Text="{Binding LeftoverSummary}" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                        </DockPanel>
-                    </Border>
 
                     <!-- Step 1 -->
                     <Border Style="{StaticResource StepCard}">
@@ -273,7 +265,10 @@
                                         ToolTip="Type the prompt into the Claude Code tab again (no Enter)."/>
                                 <Button Content="Build review bundle" Command="{Binding BuildBundleCommand}" Style="{StaticResource ActionButton}"
                                         ToolTip="Write or refresh .maswadda/review.md without starting Claude Code."/>
+                                <Button Content="Run tests" Command="{Binding RunTestsCommand}" Style="{StaticResource ActionButton}"
+                                        ToolTip="Build and test the staging copy in the sandbox (live progress, Cancel stops it). The result is added to the review bundle."/>
                             </WrapPanel>
+                            <TextBlock Text="{Binding TestSummary}" Style="{StaticResource Note}"/>
                             <TextBlock Text="{Binding BundleSummary}" Style="{StaticResource Note}"/>
                             <TextBlock Text="{Binding BundleWarnings}" Style="{StaticResource WarningNote}"
                                        Visibility="{Binding HasBundleWarnings, Converter={StaticResource BoolToVisibility}}"/>

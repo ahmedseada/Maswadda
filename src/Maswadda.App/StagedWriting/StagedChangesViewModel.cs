@@ -6,12 +6,14 @@ using Maswadda.App.Terminal;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Ports;
 using Maswadda.Application.StagedWriting;
+using Maswadda.Application.Validation;
+using Maswadda.Application.Workspaces;
 
 namespace Maswadda.App.StagedWriting;
 
 /// <summary>Services the staged-changes window uses (one bundle so the view model stays testable).</summary>
 public sealed record StagedWriterServices(
-    IIsolatedWorkspace Workspaces,
+    IIsolatedWorkspaceFactory Workspaces,
     IStagedCodeModel Model,
     ClaudeCodeReviewLauncher Launcher,
     TerminalSessionService Terminals,
@@ -19,7 +21,8 @@ public sealed record StagedWriterServices(
     INotificationCenter Notifications,
     IClipboardPort Clipboard,
     IShellLauncherPort Shell,
-    IStagedWriterBoardBridge Board);
+    IStagedWriterBoardBridge Board,
+    IValidationRunner? Validation = null);
 
 /// <summary>
 /// The staged writer, step by step, every step started by the user: 1 task and target → staging copy; 2 plan (model
@@ -80,7 +83,8 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
     private bool _hasApplyChecks;
     private bool _hasApplied;
     private bool _recordSaved;
-    private int _leftoverCount;
+    private string _testSummary = string.Empty;
+    private string? _testResults;
 
     public StagedChangesViewModel(StagedWriterServices services, Action<Action>? post = null, Func<DateTimeOffset>? clock = null)
     {
@@ -89,7 +93,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
         _post = post ?? (action => System.Windows.Application.Current?.Dispatcher.BeginInvoke(action));
 
         CreateStagingCommand = Track(new AsyncRelayCommand(CreateStagingAsync, () => !IsBusy && !IsStaged && !string.IsNullOrWhiteSpace(TargetFolder), ReportError));
-        OpenStagingFolderCommand = Track(new RelayCommand(() => _services.Shell.OpenInDefaultApp(_session.Workspace!.WorkFolder), () => IsStaged, ReportError));
+        OpenStagingFolderCommand = Track(new RelayCommand(() => _services.Shell.OpenInDefaultApp(_session.Workspace!.RootPath), () => IsStaged, ReportError));
         OpenStagingTerminalCommand = Track(new RelayCommand(OpenStagingTerminal, () => IsStaged, ReportError));
         RefreshModelsCommand = Track(new AsyncRelayCommand(RefreshModelsAsync, () => !IsBusy, ReportError));
         ProposePlanCommand = Track(new AsyncRelayCommand(ProposePlanAsync, () => !IsBusy && IsStaged && !IsPlanApproved && SelectedModel is { CanRun: true }, ReportError));
@@ -116,14 +120,13 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
         ApplyCommand = Track(new AsyncRelayCommand(ApplyAsync, () => !IsBusy && IsStaged && HasApplyChecks, ReportError));
         DiscardCommand = Track(new AsyncRelayCommand(DiscardAsync, () => !IsBusy && IsStaged, ReportError));
         SaveRecordCommand = Track(new AsyncRelayCommand(SaveRecordAsync, () => !IsBusy && (HasApplied || _lastDiffs.Count > 0) && !RecordSaved, ReportError));
-        CleanUpLeftoversCommand = Track(new AsyncRelayCommand(CleanUpLeftoversAsync, () => !IsBusy && LeftoverCount > 0, ReportError));
+        RunTestsCommand = Track(new AsyncRelayCommand(RunTestsAsync, () => !IsBusy && IsStaged && _services.Validation is not null, ReportError));
 
         foreach (FolderChoice choice in services.Board.GetFolderShortcuts())
         {
             FolderChoices.Add(choice);
         }
 
-        UpdateLeftoverCount();
     }
 
     // ------------------------------------------------------------------ state
@@ -467,24 +470,12 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
         private set => SetProperty(ref _recordSaved, value);
     }
 
-    public int LeftoverCount
+    /// <summary>Headline of the last test run in the staging copy (L's validation runner).</summary>
+    public string TestSummary
     {
-        get => _leftoverCount;
-        private set
-        {
-            if (SetProperty(ref _leftoverCount, value))
-            {
-                OnPropertyChanged(nameof(LeftoverSummary));
-                OnPropertyChanged(nameof(HasLeftovers));
-            }
-        }
+        get => _testSummary;
+        private set => SetProperty(ref _testSummary, value);
     }
-
-    public bool HasLeftovers => LeftoverCount > 0;
-
-    public string LeftoverSummary => LeftoverCount == 1
-        ? "1 staging copy from an earlier session is still on disk."
-        : $"{LeftoverCount} staging copies from earlier sessions are still on disk.";
 
     public StagedWritingSession Session => _session;
 
@@ -524,7 +515,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
     public ICommand ApplyCommand { get; }
     public ICommand DiscardCommand { get; }
     public ICommand SaveRecordCommand { get; }
-    public ICommand CleanUpLeftoversCommand { get; }
+    public ICommand RunTestsCommand { get; }
 
     // ------------------------------------------------------------------ setup
 
@@ -577,9 +568,10 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
         _session.Packet = BuildPacket();
         await RunBusyAsync("Creating the staging copy…", async (ct, progress) =>
         {
-            IsolatedWorkspaceInfo info = await _session.StageAsync(folder, new Progress<string>(text => BusyText = text), ct);
+            IIsolatedWorkspace info = await _session.StageAsync(folder, new Progress<string>(text => BusyText = text), ct);
             IsStaged = true;
-            StagingSummary = $"Staging copy: {info.WorkFolder}\n({info.Description}; your folder {info.SourceFolder} is untouched until you apply)";
+            StagingSummary = $"Staging copy: {info.RootPath}\n({_session.WorkspaceDescription}; your folder {info.SourceFolder} is untouched until you apply)"
+                + (info.Notes.Count > 0 ? "\n" + string.Join("\n", info.Notes) : string.Empty);
             StatusMessage = "Staging copy ready. Next: propose a plan with the local model, or add the files yourself.";
         });
 
@@ -591,7 +583,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
 
     private void OpenStagingTerminal()
     {
-        TerminalSession? session = _services.Terminals.CreateSession(null, _session.Workspace!.WorkFolder);
+        TerminalSession? session = _services.Terminals.CreateSession(null, _session.Workspace!.RootPath);
         if (session is not null)
         {
             TerminalTabOpened?.Invoke(this, session);
@@ -657,7 +649,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
             .Where(s => s.RelativePath.Length > 0)
             .Select(s => StagedPlanParser.NormalizePath(s.RelativePath) is { } path ? s with { RelativePath = path } : s)
             .ToList());
-        IReadOnlyList<string> problems = _session.ApprovePlan(fixedSteps);
+        IReadOnlyList<string> problems = await _session.ApprovePlanAsync(fixedSteps);
         PlanProblems = string.Join(Environment.NewLine, problems);
         PlanRows.Clear();
         foreach (PlannedFileChange step in _session.Plan)
@@ -859,7 +851,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
             }
             while (_refreshQueued && !ct.IsCancellationRequested);
         }
-        catch (IsolatedWorkspaceException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             StatusMessage = ex.Message;
         }
@@ -943,12 +935,25 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
         await RunBusyAsync("Writing the review bundle…", async (ct, _) =>
         {
             _session.Packet = BuildPacket();
-            _bundle = await _session.WriteReviewBundleAsync(testResults: null, ct);
-            // WAVE2-MERGE: L's validation runner — pass its test summary as testResults when the user ran tests.
+            _bundle = await _session.WriteReviewBundleAsync(_testResults, ct);
             BundleSummary = $"{ReviewBundleBuilder.BundleRelativePath} written in the staging copy: task, criteria, plan and the full diff of {_bundle.FileCount} file(s).";
             BundleWarnings = string.Join(Environment.NewLine, _bundle.Warnings);
             OnPropertyChanged(nameof(ReviewPrompt));
             await RefreshDiffsAsync(ct);
+        });
+    }
+
+    /// <summary>Builds and tests the staging copy with the shared validation runner (visible output, cancellable); the result goes into the review bundle.</summary>
+    private async Task RunTestsAsync()
+    {
+        IValidationRunner runner = _services.Validation!;
+        await RunBusyAsync("Running the build and tests in the staging copy…", async (ct, _) =>
+        {
+            var progress = new Progress<ValidationProgress>(p => BusyText = p.Stage ?? p.Line ?? BusyText);
+            ValidationResult result = await runner.RunInWorkspaceAsync(_session.Workspace!, null, progress, ct);
+            TestSummary = ValidationReportFormatter.Headline(result);
+            _testResults = ValidationReportFormatter.ToMarkdown(result, "staging copy");
+            StatusMessage = "Build and tests in the staging copy: " + TestSummary + ". The result goes into the review bundle.";
         });
     }
 
@@ -977,7 +982,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
                 ClaudeStatus = text;
                 BusyText = text;
             });
-            Task<ClaudeLaunchResult> launch = _services.Launcher.LaunchAsync(_session.Workspace!.WorkFolder, _bundle.Prompt, status, ct);
+            Task<ClaudeLaunchResult> launch = _services.Launcher.LaunchAsync(_session.Workspace!.RootPath, _bundle.Prompt, status, ct);
             // Show the tab as soon as it exists (the launcher creates it first).
             TerminalSession? opened = _services.Terminals.ActiveSession;
             if (opened is not null)
@@ -1018,7 +1023,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
         }
 
         _services.Clipboard.SetText(_bundle.Prompt);
-        ClaudeStatus = $"Prompt copied. Open a terminal in {_session.Workspace!.WorkFolder}, run claude there and paste it (it reads {ReviewBundleBuilder.BundleRelativePath}).";
+        ClaudeStatus = $"Prompt copied. Open a terminal in {_session.Workspace!.RootPath}, run claude there and paste it (it reads {ReviewBundleBuilder.BundleRelativePath}).";
     }
 
     private void TypePromptAgain()
@@ -1042,7 +1047,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
 
         if (watch && _session.Workspace is not null)
         {
-            _watcher = new StagingFolderWatcher(_session.Workspace.WorkFolder);
+            _watcher = new StagingFolderWatcher(_session.Workspace.RootPath);
             _watcher.Changed += OnStagingChanged;
             _watcher.Start();
             IsWatching = true;
@@ -1136,7 +1141,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
         }
 
         var message = new StringBuilder();
-        message.Append("Write ").Append(writes.Count).Append(" file(s) to ").Append(_session.Workspace!.SourceRoot).AppendLine("?");
+        message.Append("Write ").Append(writes.Count).Append(" file(s) to ").Append(_session.Workspace!.SourceFolder).AppendLine("?");
         message.AppendLine();
         foreach (ApplyDecision decision in writes)
         {
@@ -1177,7 +1182,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
             HasApplyChecks = false;
             ApplySummary = string.Join(Environment.NewLine, _lastOutcomes.Select(o => $"{(o.Applied ? "✓" : "–")} {o.RelativePath}: {o.Message}"));
             StatusMessage = $"Applied {applied} file(s) to your folder. Save a record card, then clean up the staging copy.";
-            _services.Notifications.Publish("Staged changes applied", $"{applied} file(s) written to {_session.Workspace!.SourceRoot}.", ToastSeverity.Success);
+            _services.Notifications.Publish("Staged changes applied", $"{applied} file(s) written to {_session.Workspace!.SourceFolder}.", ToastSeverity.Success);
             foreach (StagedFileViewModel file in Files)
             {
                 file.SetApplyCheck(null);
@@ -1209,7 +1214,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
             confirmLabel: applied ? "Clean up" : "Discard",
             cancelLabel: "Keep",
             tone: applied ? DialogTone.Warning : DialogTone.Danger);
-        if (!confirmed || !await CloseStagingTabsAsync(_session.Workspace!.RootFolder))
+        if (!confirmed || !await CloseStagingTabsAsync(StagingRootFolder(_session.Workspace!)))
         {
             return;
         }
@@ -1224,7 +1229,6 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
             HasApplyChecks = false;
             _claudeSession = null;
         });
-        UpdateLeftoverCount();
         RefreshCommands();
     }
 
@@ -1260,55 +1264,9 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
         return true;
     }
 
-    private void UpdateLeftoverCount()
-    {
-        string? current = _session.Workspace?.Id;
-        LeftoverCount = _services.Workspaces.ListExisting().Count(w => w.Id != current);
-    }
-
-    private async Task CleanUpLeftoversAsync()
-    {
-        string? current = _session.Workspace?.Id;
-        List<IsolatedWorkspaceInfo> leftovers = _services.Workspaces.ListExisting().Where(w => w.Id != current).ToList();
-        bool confirmed = await _services.Dialogs.ConfirmAsync(
-            "Clean up old staging copies",
-            "Remove these staging copies (and their temporary branches)? Changes that were never applied are lost; your folders are not touched.\n\n"
-                + string.Join("\n", leftovers.Select(l => $"• {l.SourceFolder} ({l.CreatedAt.ToLocalTime():yyyy-MM-dd HH:mm}, {l.Description})")),
-            confirmLabel: "Remove",
-            cancelLabel: "Keep",
-            tone: DialogTone.Danger);
-        if (!confirmed)
-        {
-            return;
-        }
-
-        foreach (IsolatedWorkspaceInfo leftover in leftovers)
-        {
-            if (!await CloseStagingTabsAsync(leftover.RootFolder))
-            {
-                return;
-            }
-        }
-
-        await RunBusyAsync("Removing old staging copies…", async (ct, _) =>
-        {
-            var failures = new List<string>();
-            foreach (IsolatedWorkspaceInfo leftover in leftovers)
-            {
-                try
-                {
-                    await _services.Workspaces.RemoveAsync(leftover, ct);
-                }
-                catch (IsolatedWorkspaceException ex)
-                {
-                    failures.Add(ex.Message);
-                }
-            }
-
-            StatusMessage = failures.Count == 0 ? "Old staging copies removed." : string.Join(Environment.NewLine, failures);
-        });
-        UpdateLeftoverCount();
-    }
+    /// <summary>The workspace's own folder (holds the staging copy, its temp and artefacts folders).</summary>
+    private static string StagingRootFolder(IIsolatedWorkspace workspace) =>
+        Path.GetDirectoryName(workspace.TempDirectory.TrimEnd('\\', '/')) ?? workspace.RootPath;
 
     /// <summary>Asked when the window closes with a staging copy still on disk.</summary>
     public async Task<bool> ConfirmCloseAsync()
@@ -1332,23 +1290,25 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
         bool remove = await _services.Dialogs.ConfirmAsync(
             "Close the staged writer",
             HasApplied
-                ? "Remove the staging copy now? (Keep leaves it on disk; it is listed for clean-up next time.)"
-                : "Remove the staging copy and its unapplied changes now? (Keep leaves it on disk; it is listed for clean-up next time.)",
-            confirmLabel: "Remove",
-            cancelLabel: "Keep",
-            tone: DialogTone.Warning);
-        if (remove && await CloseStagingTabsAsync(_session.Workspace!.RootFolder))
+                ? "Closing removes the staging copy (and its temporary branch). The changes you applied stay in your folder."
+                : "Closing removes the staging copy and its UNAPPLIED changes (and its temporary branch). Your folder is not changed.",
+            confirmLabel: "Remove and close",
+            cancelLabel: "Stay",
+            tone: HasApplied ? DialogTone.Warning : DialogTone.Danger);
+        if (!remove || !await CloseStagingTabsAsync(StagingRootFolder(_session.Workspace!)))
         {
-            try
-            {
-                SetWatching(false);
-                await _session.DiscardAsync();
-                IsStaged = false;
-            }
-            catch (IsolatedWorkspaceException ex)
-            {
-                _services.Notifications.Publish("Staged writer", ex.Message, ToastSeverity.Warning);
-            }
+            return false;
+        }
+
+        try
+        {
+            SetWatching(false);
+            await _session.DiscardAsync();
+            IsStaged = false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            _services.Notifications.Publish("Staged writer", ex.Message, ToastSeverity.Warning);
         }
 
         return true;
@@ -1372,11 +1332,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable
         {
             StatusMessage = "Cancelled.";
         }
-        catch (IsolatedWorkspaceException ex)
-        {
-            StatusMessage = ex.Message;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
         {
             StatusMessage = ex.Message;
         }

@@ -122,7 +122,7 @@ public sealed class ClaudeReviewLauncherTests
 
         await ((AsyncRelayCommand)vm.CopyPromptCommand).ExecuteAsync();
         Assert.Equal(ClaudeReviewPrompt.Build(), clipboard.LastSetText);
-        Assert.True(File.Exists(Path.Combine(vm.Session.Workspace!.WorkFolder, ".maswadda", "review.md")));
+        Assert.True(File.Exists(Path.Combine(vm.Session.Workspace!.RootPath, ".maswadda", "review.md")));
 
         await vm.Session.DiscardAsync();
     }
