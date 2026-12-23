@@ -99,6 +99,14 @@ public sealed record AppSettings
     /// <summary>AI memory cap in eco mode, MB; 0 = automatic (a quarter of RAM, at most 2 GB).</summary>
     public int EcoMaxMemoryMegabytes { get; init; } = 0;
 
+    // Voice input: dictation and voice commands share one microphone → cleanup → pause detection → local Whisper pipeline.
+    // The cleanup stage follows LiveMicCleanup / LiveMicCleanupChain (one switch for voice notes and voice input).
+    public VoiceLanguage VoiceLanguage { get; init; } = VoiceLanguage.Auto;
+    public VoiceActivationMode VoiceActivationMode { get; init; } = VoiceActivationMode.PushToTalk;
+    public string VoiceHotkey { get; init; } = "Ctrl+Shift+Space";
+    public bool EnableVoiceCommands { get; init; } = true;
+    public bool VoiceSpokenConfirmations { get; init; } = true;
+
     // AI & Idrak (Phase 2 & Level 1 Controls)
     public bool EnableAiFeatures { get; init; } = false;
     public bool EnableVoiceTranscription { get; init; } = true;

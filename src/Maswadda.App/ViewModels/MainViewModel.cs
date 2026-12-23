@@ -508,7 +508,19 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         return new ElementBoardChoice(target.Id, target.Title);
     }
 
-    private async Task OpenQuickOpenAsync(bool commandMode)
+    /// <summary>Extra command entries (voice input adds "Voice: …" commands); asked each time the palette opens.</summary>
+    /// <remarks>WAVE2-MERGE: B1/F replace this and <see cref="BuildCommandEntries"/> with F's action descriptors.</remarks>
+    public List<Func<IEnumerable<QuickOpenEntry>>> CommandEntryProviders { get; } = [];
+
+    /// <summary>Opens Quick Open with <paramref name="query"/> typed in (voice commands that match no action land here).</summary>
+    public void OpenQuickOpenWithQuery(string query)
+    {
+        _ = OpenQuickOpenAsync(commandMode: false);
+        QuickOpen.Query = query ?? string.Empty;
+    }
+
+    /// <summary>The command palette's commands (also what voice commands match against).</summary>
+    public IReadOnlyList<QuickOpenEntry> BuildCommandEntries()
     {
         List<QuickOpenEntry> entries = [];
 
@@ -527,6 +539,17 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "New Folder Group (Sidebar)", "Group boards cleanly into a folder", null, () => CreateFolderCommand.Execute(null)));
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Open Idrak AI Workbench", "Run local AI assistant", null, () => AiWorkbench.ToggleDrawerCommand.Execute(null)));
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Open Settings & AI Preferences", "Configure app and Idrak device", "Ctrl+,", () => Settings.OpenSettingsCommand.Execute(null)));
+        foreach (Func<IEnumerable<QuickOpenEntry>> provider in CommandEntryProviders)
+        {
+            entries.AddRange(provider());
+        }
+
+        return entries;
+    }
+
+    private async Task OpenQuickOpenAsync(bool commandMode)
+    {
+        List<QuickOpenEntry> entries = [.. BuildCommandEntries()];
 
         if (!commandMode)
         {

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Input;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Services.Voice;
 using Maswadda.Domain.Enums;
 using Microsoft.Extensions.Logging;
 
@@ -30,7 +31,7 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
     private readonly IIdrakModelCatalogPort? _modelCatalog;
     private readonly IModelLeaseManagerPort? _leaseManager;
     private readonly ISpatialConversationPort? _spatialConversation;
-    private readonly ISpatialAudioWorkflowPort? _spatialAudio;
+    private readonly IVoiceInputService? _voiceInput;
 
     private bool _isOpen;
     private string _mindMapPromptInput = string.Empty;
@@ -41,6 +42,7 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
     private string _liveDictationPreviewText = string.Empty;
     private string _ttsInputText = string.Empty;
     private CancellationTokenSource? _liveDictationCts;
+    private IVoiceSession? _liveSession;
     private CodingIdeaOutputKind _selectedOutputKind = CodingIdeaOutputKind.CopyableCode;
     private string _targetStackHint = "C# / .NET 10";
     private string _pipelineOutput = string.Empty;
@@ -78,7 +80,7 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
         IIdrakModelCatalogPort? modelCatalog = null,
         IModelLeaseManagerPort? leaseManager = null,
         ISpatialConversationPort? spatialConversation = null,
-        ISpatialAudioWorkflowPort? spatialAudio = null)
+        IVoiceInputService? voiceInput = null)
     {
         _settingsService = settingsService;
         _aiCapabilities = aiCapabilities;
@@ -96,7 +98,7 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
         _modelCatalog = modelCatalog;
         _leaseManager = leaseManager;
         _spatialConversation = spatialConversation;
-        _spatialAudio = spatialAudio;
+        _voiceInput = voiceInput;
 
         ToggleDrawerCommand = new RelayCommand(ToggleDrawer, onError: ReportFault);
         CloseDrawerCommand = new RelayCommand(Close, onError: ReportFault);
@@ -805,6 +807,7 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
             return;
         }
 
+        _liveSession?.Cancel();
         _liveDictationCts?.Cancel();
         _liveDictationCts?.Dispose();
         _settingsService.SettingsChanged -= OnSettingsChanged;
@@ -858,9 +861,17 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
     {
         if (IsLiveDictating)
         {
-            _liveDictationCts?.Cancel();
-            IsLiveDictating = false;
-            LiveDictationStatusText = "Stopped";
+            // Finish gracefully: the phrase being spoken is still transcribed into its card.
+            LiveDictationStatusText = "Finishing the last phrase...";
+            if (_liveSession is { } running)
+            {
+                await running.StopAsync();
+            }
+            else
+            {
+                _liveDictationCts?.Cancel();
+            }
+
             return;
         }
 
@@ -869,16 +880,36 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (_spatialAudio is null)
+        if (_voiceInput is null)
         {
             PublishNotConfigured("Live Streaming Dictation");
             return;
         }
 
+        // L2.14 runs on the one shared voice pipeline (microphone → cleanup → pauses → Whisper), like dictation and voice commands.
+        AiResult<IVoiceSession> started = _voiceInput.Start(new VoiceSessionOptions(VoiceSessionPurpose.LiveCards, TargetName: "Cards on this pad"));
+        if (!started.IsSuccess)
+        {
+            LiveDictationStatusText = "Can't start";
+            _notifications.Publish("Live Dictation", started.Message ?? "Voice input is not available.", ToastSeverity.Warning, NotificationCategory.Feature);
+            return;
+        }
+
+        _liveSession = started.Value!;
         _liveDictationCts?.Cancel();
         _liveDictationCts?.Dispose();
         _liveDictationCts = new CancellationTokenSource();
-        await RunLiveDictationInternalAsync(_spatialAudio.StreamMicrophoneDictationAsync(_liveDictationCts.Token), _liveDictationCts.Token);
+        try
+        {
+            await RunLiveDictationInternalAsync(
+                VoiceSessionStreams.ToLiveDictationUpdates(_liveSession, _liveDictationCts.Token),
+                _liveDictationCts.Token,
+                _liveSession);
+        }
+        finally
+        {
+            _liveSession = null;
+        }
     }
 
     /// <summary>
@@ -890,7 +921,7 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
         await RunLiveDictationInternalAsync(stream, ct);
     }
 
-    private async Task RunLiveDictationInternalAsync(IAsyncEnumerable<LiveDictationUpdate> stream, CancellationToken ct)
+    private async Task RunLiveDictationInternalAsync(IAsyncEnumerable<LiveDictationUpdate> stream, CancellationToken ct, IVoiceSession? session = null)
     {
         if (_board.ActiveBoard is null)
         {
@@ -956,7 +987,7 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
                     }
                     else
                     {
-                        LiveDictationStatusText = $"Streaming ({update.EndSeconds:0.0}s)";
+                        LiveDictationStatusText = update.EndSeconds > 0 ? $"Streaming ({update.EndSeconds:0.0}s)" : "Hearing you...";
                     }
                 }, ct).ConfigureAwait(false);
             }
@@ -978,17 +1009,17 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
             await _deliveryBus.RunOnUiAsync(() =>
             {
                 IsLiveDictating = false;
-                if (LiveDictationStatusText == "Listening...")
-                {
-                    LiveDictationStatusText = segmentCount > 0 ? $"Completed {segmentCount} card(s)" : "No speech captured";
-                }
+                LiveDictationStatusText = segmentCount > 0 ? $"Completed {segmentCount} card(s)" : "No speech captured";
 
-                if (segmentCount == 0 && !ct.IsCancellationRequested)
+                VoiceSessionResult? ended = session?.Completion is { IsCompletedSuccessfully: true } done ? done.Result : null;
+                if (segmentCount == 0 && !ct.IsCancellationRequested && ended?.State != VoiceSessionState.Cancelled)
                 {
-                    // The stream ends at once when there is no tiny Whisper model, transcription is off, or no microphone.
+                    // Say why: the session reports "no speech heard", a missing model, or a microphone fault.
                     _notifications.Publish(
                         "Live Dictation",
-                        "Nothing was transcribed. Live dictation needs a tiny local Whisper model (tiny or base), Voice Transcription turned on in Settings, and a working microphone.",
+                        ended?.Message is { Length: > 0 } reason
+                            ? $"Nothing was transcribed: {reason}"
+                            : "Nothing was transcribed. Live dictation needs a tiny local Whisper model (tiny or base), Voice Transcription turned on in Settings, and a working microphone.",
                         ToastSeverity.Info,
                         NotificationCategory.Feature);
                 }

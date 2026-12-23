@@ -32,7 +32,7 @@ public partial class MainWindow : Window
     private IntPtr _largeIconHandle;
     private IntPtr _smallIconHandle;
 
-    public MainWindow(MainViewModel viewModel, TerminalSessionService terminal)
+    public MainWindow(MainViewModel viewModel, TerminalSessionService terminal, VoiceInputViewModel voice)
     {
         InitializeComponent();
         _viewModel = viewModel;
@@ -45,6 +45,7 @@ public partial class MainWindow : Window
         _viewModel.ExportStudySheetRequested += OnExportStudySheetRequested;
         StateChanged += OnWindowStateChanged;
         InitializePadSidebar();
+        InitializeVoiceInput(voice);
         Closed += (_, _) =>
         {
             _viewModel.ThemeChanged -= OnThemeChanged;

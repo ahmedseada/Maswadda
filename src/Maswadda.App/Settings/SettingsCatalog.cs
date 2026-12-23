@@ -24,6 +24,7 @@ public static class SettingsCatalog
     public const string ClearDefaultImageAction = "ClearDefaultPadImage";
     public const string EcoStatusInfo = "EcoStatus";
     public const string AiStatusInfo = "AiStatus";
+    public const string CheckVoiceReadinessAction = "CheckVoiceReadiness";
 
     /// <summary>Section of AI &amp; Models that lists installed models with their fit verdicts.</summary>
     public const string InstalledModelsSection = "Installed models";
@@ -144,9 +145,9 @@ public static class SettingsCatalog
         list.Add(new ToggleSettingDescriptor(
             nameof(AppSettings.LiveMicCleanup), SettingCategory.General,
             "Clean up the microphone while recording",
-            "Voice notes are cleaned as you record: hum cut, background noise reduced, level held steady. Needs no AI model.",
+            "Voice notes and voice input are cleaned as you speak: hum cut, background noise reduced, level held steady. Needs no AI model.",
             s => s.LiveMicCleanup, (s, v) => s with { LiveMicCleanup = v })
-        { Section = "Audio", Keywords = ["noise", "denoise", "microphone", "voice", "clean", "hum"] });
+        { Section = "Audio", Keywords = ["noise", "denoise", "microphone", "voice", "clean", "hum", "dictation", "speech"] });
         list.Add(new TextSettingDescriptor(
             nameof(AppSettings.LiveMicCleanupChain), SettingCategory.General,
             "Advanced cleanup chain",
@@ -382,6 +383,55 @@ public static class SettingsCatalog
             new NumberRange(0.15, 5, Unit: "s", Decimals: 2),
             s => s.SilenceSplitMinSilenceSeconds, (s, v) => s with { SilenceSplitMinSilenceSeconds = v })
         { Section = "Voice", EnabledWhen = AiOn, Keywords = ["split", "silence", "audio", "gap"] });
+
+        // Voice input (dictation into text fields and voice commands; one microphone pipeline, local Whisper).
+        string[] voiceKeywords = ["voice", "speech", "microphone", "dictation", "whisper"];
+        list.Add(new ActionSettingDescriptor(
+            CheckVoiceReadinessAction, SettingCategory.AiModels,
+            "Voice input status",
+            "Whether dictation and voice commands can run now (microphone, AI switch, Whisper model) and what to fix.",
+            "Check again")
+        { Section = "Voice", Keywords = [.. voiceKeywords, "ready", "status"] });
+        list.Add(new ChoiceSettingDescriptor(
+            nameof(AppSettings.VoiceLanguage), SettingCategory.AiModels,
+            "Speech language",
+            "Auto detects Arabic or English per phrase.",
+            ChoiceSettingDescriptor.EnumOptions<VoiceLanguage>(l => l switch
+            {
+                VoiceLanguage.Arabic => "العربية",
+                VoiceLanguage.English => "English",
+                _ => "Auto (Arabic or English)"
+            }),
+            s => s.VoiceLanguage,
+            ChoiceSettingDescriptor<AppSettings>.EnumSetter<VoiceLanguage>((s, v) => s with { VoiceLanguage = v }))
+        { Section = "Voice", EnabledWhen = AiOn, Keywords = [.. voiceKeywords, "language", "arabic", "english"] });
+        list.Add(new ChoiceSettingDescriptor(
+            nameof(AppSettings.VoiceActivationMode), SettingCategory.AiModels,
+            "Hotkey mode",
+            "Push-to-talk: hold the hotkey while speaking. Toggle: press to start and again to stop.",
+            ChoiceSettingDescriptor.EnumOptions<VoiceActivationMode>(m => m == VoiceActivationMode.Toggle ? "Toggle" : "Push-to-talk"),
+            s => s.VoiceActivationMode,
+            ChoiceSettingDescriptor<AppSettings>.EnumSetter<VoiceActivationMode>((s, v) => s with { VoiceActivationMode = v }))
+        { Section = "Voice", EnabledWhen = AiOn, Keywords = [.. voiceKeywords, "push", "talk", "toggle", "hotkey"] });
+        list.Add(new TextSettingDescriptor(
+            nameof(AppSettings.VoiceHotkey), SettingCategory.AiModels,
+            "Voice hotkey",
+            "Dictates into the focused field, or listens for a command when no field is focused. Use Ctrl or Alt with a key (Ctrl+Shift+Space, Alt+V) or a function key (F9); anything else keeps the current hotkey.",
+            s => s.VoiceHotkey,
+            (s, v) => s with { VoiceHotkey = Services.Voice.VoiceHotkey.TryParse(v)?.Display ?? s.VoiceHotkey })
+        { Section = "Voice", Placeholder = Services.Voice.VoiceHotkey.DefaultText, EnabledWhen = AiOn, Keywords = [.. voiceKeywords, "hotkey", "shortcut", "key"] });
+        list.Add(new ToggleSettingDescriptor(
+            nameof(AppSettings.EnableVoiceCommands), SettingCategory.AiModels,
+            "Voice commands",
+            "With no text field focused, the hotkey listens for a command (\"new note\", \"ملاحظة جديدة\").",
+            s => s.EnableVoiceCommands, (s, v) => s with { EnableVoiceCommands = v })
+        { Section = "Voice", EnabledWhen = AiOn, Keywords = [.. voiceKeywords, "command"] });
+        list.Add(new ToggleSettingDescriptor(
+            nameof(AppSettings.VoiceSpokenConfirmations), SettingCategory.AiModels,
+            "Spoken confirmations",
+            "Answer \"Run this?\" with yes / نعم or no / لا.",
+            s => s.VoiceSpokenConfirmations, (s, v) => s with { VoiceSpokenConfirmations = v })
+        { Section = "Voice", EnabledWhen = AiOn, Keywords = [.. voiceKeywords, "confirm", "yes", "no"] });
 
         // ---------------- Performance ----------------
         list.Add(new InfoSettingDescriptor(
