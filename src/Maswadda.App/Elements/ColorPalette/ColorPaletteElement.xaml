@@ -1,0 +1,178 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements"
+                    xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors">
+
+    <!-- A flat button that keeps the swatch colour (no theme hover fill). -->
+    <Style x:Key="PaletteSwatchButtonStyle" TargetType="Button">
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Focusable" Value="True"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <Border x:Name="Fill" Background="{TemplateBinding Background}" CornerRadius="7" BorderBrush="#33000000" BorderThickness="1"/>
+                        <Border x:Name="Hover" CornerRadius="7" Background="#18FFFFFF" Visibility="Collapsed"/>
+                        <ContentPresenter Margin="7,5" HorizontalAlignment="Left" VerticalAlignment="Bottom"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Hover" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Fill" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            <Setter TargetName="Fill" Property="BorderThickness" Value="2"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Swatch in the contrast pickers. -->
+    <DataTemplate x:Key="PaletteSwatchChoiceTemplate" DataType="{x:Type elements:PaletteSwatchViewModel}">
+        <StackPanel Orientation="Horizontal">
+            <Border Width="12" Height="12" CornerRadius="3" Background="{Binding Brush}" BorderBrush="#33000000" BorderThickness="1" Margin="0,0,5,0"/>
+            <TextBlock Text="{Binding DisplayName}" FontSize="11"/>
+        </StackPanel>
+    </DataTemplate>
+
+    <!--
+        Body of the Colour Palette: swatch tiles (click copies HEX, right-click for RGB / HSL / order / contrast, drag to
+        reorder, name box, ×); an add box; the WCAG contrast pair with its AA / AAA badge.
+    -->
+    <DataTemplate DataType="{x:Type elements:ColorPaletteElementViewModel}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Swatches -->
+            <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding Swatches}" Focusable="False" AutomationProperties.Name="Swatches">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type elements:PaletteSwatchViewModel}">
+                            <Border Width="104" Margin="0,0,6,6" Background="Transparent"
+                                    behaviors:DragReorder.IsDragSource="True"
+                                    behaviors:DragReorder.DropCommand="{Binding Owner.ReorderCommand}"
+                                    behaviors:DragReorder.Orientation="Horizontal">
+                                <StackPanel>
+                                    <Grid>
+                                        <Button Height="66"
+                                                Background="{Binding Brush}"
+                                                Command="{Binding Owner.CopyHexCommand}"
+                                                CommandParameter="{Binding}"
+                                                ToolTip="{Binding ToolTip}"
+                                                AutomationProperties.Name="{Binding Hex, StringFormat=Copy {0}}"
+                                                Style="{StaticResource PaletteSwatchButtonStyle}">
+                                            <Button.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="{Binding Hex}" HeaderStringFormat="Copy {0}" Command="{Binding Owner.CopyHexCommand}" CommandParameter="{Binding}"/>
+                                                    <MenuItem Header="{Binding Rgb}" HeaderStringFormat="Copy {0}" Command="{Binding Owner.CopyRgbCommand}" CommandParameter="{Binding}"/>
+                                                    <MenuItem Header="{Binding Hsl}" HeaderStringFormat="Copy {0}" Command="{Binding Owner.CopyHslCommand}" CommandParameter="{Binding}"/>
+                                                    <Separator/>
+                                                    <MenuItem Header="Use as Contrast Text Colour" Command="{Binding Owner.UseAsForegroundCommand}" CommandParameter="{Binding}" IsChecked="{Binding IsContrastForeground, Mode=OneWay}"/>
+                                                    <MenuItem Header="Use as Contrast Background" Command="{Binding Owner.UseAsBackgroundCommand}" CommandParameter="{Binding}" IsChecked="{Binding IsContrastBackground, Mode=OneWay}"/>
+                                                    <Separator/>
+                                                    <MenuItem Header="Move Left" Command="{Binding Owner.MoveLeftCommand}" CommandParameter="{Binding}"/>
+                                                    <MenuItem Header="Move Right" Command="{Binding Owner.MoveRightCommand}" CommandParameter="{Binding}"/>
+                                                    <Separator/>
+                                                    <MenuItem Header="Remove Colour" Command="{Binding Owner.RemoveCommand}" CommandParameter="{Binding}" Foreground="{DynamicResource DangerBrush}"/>
+                                                </ContextMenu>
+                                            </Button.ContextMenu>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Hex}" Foreground="{Binding LabelBrush}" FontFamily="Consolas" FontWeight="Bold" FontSize="12"/>
+                                                <TextBlock Text="{Binding Rgb}" Foreground="{Binding LabelBrush}" FontSize="9" Opacity="0.85"/>
+                                                <TextBlock Text="{Binding Hsl}" Foreground="{Binding LabelBrush}" FontSize="9" Opacity="0.85"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Content="×"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Top"
+                                                Margin="0,2,2,0"
+                                                Padding="4,0"
+                                                FontSize="11"
+                                                Foreground="{Binding LabelBrush}"
+                                                Style="{StaticResource ElementInlineButtonStyle}"
+                                                Command="{Binding Owner.RemoveCommand}"
+                                                CommandParameter="{Binding}"
+                                                ToolTip="Remove this colour"
+                                                AutomationProperties.Name="{Binding Hex, StringFormat=Remove {0}}"/>
+                                    </Grid>
+                                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
+                                             Margin="0,3,0,0"
+                                             Padding="4,0"
+                                             FontSize="10.5"
+                                             ToolTip="Colour name (optional)"
+                                             AutomationProperties.Name="Colour name"
+                                             elements:ElementBehaviors.LostFocusCommand="{Binding Owner.RenameCommand}">
+                                    </TextBox>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <!-- Add -->
+            <DockPanel Grid.Row="1" Margin="0,4,0,0">
+                <Button DockPanel.Dock="Right" Content="+ Add" Command="{Binding AddCommand}" Style="{StaticResource ElementInlineButtonStyle}"
+                        Margin="5,0,0,0" ToolTip="Add the colour(s) typed on the left" AutomationProperties.Name="Add colour"/>
+                <TextBlock DockPanel.Dock="Left" Text="Add:" Style="{StaticResource ElementMutedTextStyle}" Margin="0,0,5,0"/>
+                <TextBox Text="{Binding NewColorText, UpdateSourceTrigger=PropertyChanged}" Padding="5,1" FontSize="11"
+                         ToolTip="#RRGGBB, rgb(…), hsl(…) or a colour name. Several at once: separate them with ; (hex codes also with spaces). Enter adds."
+                         AutomationProperties.Name="New colour">
+                    <TextBox.InputBindings>
+                        <KeyBinding Key="Enter" Command="{Binding AddCommand}"/>
+                    </TextBox.InputBindings>
+                </TextBox>
+            </DockPanel>
+
+            <!-- WCAG contrast pair -->
+            <Border Grid.Row="2" Margin="0,6,0,0" Style="{StaticResource ElementInsetPanelStyle}" Padding="8,5"
+                    ToolTip="{Binding ContrastExplanation}"
+                    Visibility="{Binding HasContrast, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel LastChildFill="True">
+                    <!-- Badge -->
+                    <Border DockPanel.Dock="Right" CornerRadius="5" Padding="7,2" VerticalAlignment="Center" Margin="6,0,0,0">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{DynamicResource DangerBrush}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ContrastRating}" Value="AA Large">
+                                        <Setter Property="Background" Value="{DynamicResource WarningBrush}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding PassesAA}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource SuccessBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBlock Text="{Binding ContrastRating}" Foreground="White" FontWeight="Bold" FontSize="11" AutomationProperties.Name="Contrast rating"/>
+                    </Border>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding ContrastRatioText}" FontFamily="Consolas" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                    <!-- Preview -->
+                    <Border DockPanel.Dock="Right" CornerRadius="5" Padding="8,2" Margin="6,0,0,0" VerticalAlignment="Center"
+                            Background="{Binding ContrastBackground.Brush}">
+                        <TextBlock Text="Aa Sample" Foreground="{Binding ContrastForeground.Brush}" FontWeight="SemiBold"/>
+                    </Border>
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Text" Style="{StaticResource ElementMutedTextStyle}" Margin="0,0,4,0"/>
+                        <ComboBox ItemsSource="{Binding Swatches}" SelectedItem="{Binding ContrastForeground}" ItemTemplate="{StaticResource PaletteSwatchChoiceTemplate}"
+                                  MinWidth="92" FontSize="11" Margin="0,0,8,0" ToolTip="Text colour of the contrast check" AutomationProperties.Name="Contrast text colour"/>
+                        <TextBlock Text="on" Style="{StaticResource ElementMutedTextStyle}" Margin="0,0,4,0"/>
+                        <ComboBox ItemsSource="{Binding Swatches}" SelectedItem="{Binding ContrastBackground}" ItemTemplate="{StaticResource PaletteSwatchChoiceTemplate}"
+                                  MinWidth="92" FontSize="11" ToolTip="Background colour of the contrast check" AutomationProperties.Name="Contrast background colour"/>
+                    </WrapPanel>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </DataTemplate>
+</ResourceDictionary>

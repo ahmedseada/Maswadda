@@ -15,7 +15,8 @@ public sealed class TaskListElementDefinition : ElementDefinition
     public override string IconKey => "IconTasks";
     public override ElementCategory Category => ElementCategory.Lists;
     public override int SliderOrder => 10;
-    public override ElementCapabilities Capabilities => ElementCapabilities.TextFormatting;
+    // Direction: Arabic lists read right-to-left (markers, checkboxes and indents on the right) and the choice is saved (D06/D09).
+    public override ElementCapabilities Capabilities => ElementCapabilities.TextFormatting | ElementCapabilities.Direction;
     public override string? ResourceDictionaryPath => "Elements/Lists/TaskListElement.xaml";
 
     protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
@@ -53,30 +54,51 @@ public sealed class TaskListElementViewModel : StructuredListElementViewModel
         }
     }
 
+    public override bool HasChecks => true;
+
     protected override string NewRowText => "New task";
 
     protected override string RowMarkerStyle => "Check";
 
-    protected override (string Text, bool IsChecked)? ParseLine(string line, int lineCount)
+    /// <summary>Ctrl+Enter in a row ticks or unticks it.</summary>
+    public bool ToggleChecked(ListRowViewModel row)
     {
-        string trimmed = line.TrimStart();
+        if (!Rows.Contains(row))
+        {
+            return false;
+        }
+
+        row.IsChecked = !row.IsChecked;
+        OnRowsChanged();
+        return true;
+    }
+
+    protected override ParsedListRow? ParseLine(string content, int depth, int lineCount)
+    {
+        string trimmed = content.TrimStart();
         if (string.IsNullOrWhiteSpace(trimmed))
         {
             return null;
+        }
+
+        if ((trimmed.StartsWith("- ", StringComparison.Ordinal) || trimmed.StartsWith("* ", StringComparison.Ordinal)) &&
+            trimmed[2..].TrimStart().StartsWith('['))
+        {
+            trimmed = trimmed[2..].TrimStart();
         }
 
         bool done = trimmed.StartsWith("[x]", StringComparison.OrdinalIgnoreCase);
         string label = done || trimmed.StartsWith("[ ]", StringComparison.Ordinal)
             ? trimmed[3..].TrimStart()
             : StripLeadingBulletMarker(trimmed);
-        return (label, done);
+        return new ParsedListRow(label, depth, done);
     }
 
-    protected override string FormatLine(StructuredListRowViewModel row) => $"{(row.IsChecked ? "[x]" : "[ ]")} {row.Text}";
+    protected override string FormatLine(ListRowViewModel row) => $"{(row.IsChecked ? "[x]" : "[ ]")} {row.Text}";
 
-    protected override string ToMarkdownLine(StructuredListRowViewModel row) => MarkdownBlocks.TaskItem(row.Text, row.IsChecked);
+    protected override string ToMarkdownLine(ListRowViewModel row) => MarkdownBlocks.TaskItem(row.Text, row.IsChecked);
 
-    protected override string ToPlainLine(StructuredListRowViewModel row) => FormatLine(row);
+    protected override string ToPlainLine(ListRowViewModel row) => FormatLine(row);
 
     protected override void OnRowsChanged() => OnPropertyChanged(nameof(TaskListSummary));
 }

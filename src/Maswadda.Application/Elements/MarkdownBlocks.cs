@@ -2,6 +2,15 @@ using System.Text;
 
 namespace Maswadda.Application.Elements;
 
+/// <summary>Column alignment of a GitHub-flavoured Markdown table (<c>---</c>, <c>:---</c>, <c>:---:</c>, <c>---:</c>).</summary>
+public enum MarkdownAlignment
+{
+    Default = 0,
+    Left = 1,
+    Center = 2,
+    Right = 3
+}
+
 /// <summary>Markdown building blocks shared by every element's "Copy with format" rendering.</summary>
 public static class MarkdownBlocks
 {
@@ -70,8 +79,12 @@ public static class MarkdownBlocks
     /// <summary>
     /// A GitHub-flavoured Markdown table. Ragged rows are padded, pipes are escaped and line breaks inside a cell become
     /// <c>&lt;br&gt;</c>. When <paramref name="headers"/> is empty, spreadsheet-style column letters are used.
+    /// <paramref name="alignments"/> sets each column's alignment (missing entries use the default), e.g. right-aligned numbers.
     /// </summary>
-    public static string Table(IReadOnlyList<string>? headers, IEnumerable<IReadOnlyList<string>> rows)
+    public static string Table(
+        IReadOnlyList<string>? headers,
+        IEnumerable<IReadOnlyList<string>> rows,
+        IReadOnlyList<MarkdownAlignment>? alignments = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
         List<IReadOnlyList<string>> body = rows.ToList();
@@ -90,7 +103,14 @@ public static class MarkdownBlocks
         sb.Append('|');
         for (int c = 0; c < columns; c++)
         {
-            sb.Append(" --- |");
+            MarkdownAlignment alignment = alignments is not null && c < alignments.Count ? alignments[c] : MarkdownAlignment.Default;
+            sb.Append(alignment switch
+            {
+                MarkdownAlignment.Left => " :--- |",
+                MarkdownAlignment.Center => " :---: |",
+                MarkdownAlignment.Right => " ---: |",
+                _ => " --- |"
+            });
         }
 
         sb.Append('\n');
@@ -100,6 +120,61 @@ public static class MarkdownBlocks
         }
 
         return sb.ToString().TrimEnd('\n');
+    }
+
+    /// <summary>
+    /// Right alignment for every column whose non-empty body cells are all numbers (currency symbols, thousands separators,
+    /// percent signs and a leading sign are allowed, e.g. "1,250", "-3.5", "$12", "40%"); other columns keep the default.
+    /// Columns without any value keep the default too. Pass the result as <see cref="Table"/>'s alignments.
+    /// </summary>
+    public static IReadOnlyList<MarkdownAlignment> NumericRightAlignments(IEnumerable<IReadOnlyList<string>> rows, int columns)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        int count = Math.Max(0, columns);
+        bool[] sawNumber = new bool[count];
+        bool[] sawText = new bool[count];
+        foreach (IReadOnlyList<string> row in rows)
+        {
+            for (int c = 0; c < count && c < row.Count; c++)
+            {
+                string cell = row[c]?.Trim() ?? string.Empty;
+                if (cell.Length == 0)
+                {
+                    continue;
+                }
+
+                if (IsNumericCell(cell))
+                {
+                    sawNumber[c] = true;
+                }
+                else
+                {
+                    sawText[c] = true;
+                }
+            }
+        }
+
+        MarkdownAlignment[] result = new MarkdownAlignment[count];
+        for (int c = 0; c < count; c++)
+        {
+            result[c] = sawNumber[c] && !sawText[c] ? MarkdownAlignment.Right : MarkdownAlignment.Default;
+        }
+
+        return result;
+    }
+
+    /// <summary>True for a cell that reads as one number ("12", "-3.5", "1,250.00", "$12", "40%", "€ 9").</summary>
+    public static bool IsNumericCell(string? cell)
+    {
+        if (string.IsNullOrWhiteSpace(cell))
+        {
+            return false;
+        }
+
+        string value = cell.Trim().Trim('$', '€', '£', '¥', '%', ' ').Replace(",", string.Empty, StringComparison.Ordinal).Replace("_", string.Empty, StringComparison.Ordinal);
+        return value.Length > 0 &&
+               value.Any(char.IsAsciiDigit) &&
+               decimal.TryParse(value, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out _);
     }
 
     /// <summary>Spreadsheet-style column name: 0 → A, 25 → Z, 26 → AA.</summary>

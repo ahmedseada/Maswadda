@@ -3,6 +3,7 @@ using System.Windows.Input;
 using Maswadda.App.Actions;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements;
+using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 
@@ -43,10 +44,21 @@ public sealed class TextElementViewModel : CanvasItemViewModel
         : base(definition, model, services)
     {
         ApplyStylePresetCommand = new AsyncRelayCommand<string>(ApplyStylePresetAsync, onError: ex => Notifications.ReportCrash("Apply Style Preset", ex));
+        CleanTextCommand = new AsyncRelayCommand(CleanTextAsync, onError: ex => Notifications.ReportCrash("Clean Text", ex));
+        CopyAsImageCommand = new AsyncRelayCommand(CopyAsImageAsync, onError: ex => Notifications.ReportCrash("Copy as Image", ex));
     }
+
+    /// <summary>What "Clean Text" fixes: invisible and odd characters, decomposed letters and line ends (never words).</summary>
+    public const TextCleanOptions CleanOptions = TextCleanOptions.Default | TextCleanOptions.LineEnds;
 
     /// <summary>Applies one of <see cref="ElementStylePresets"/> (parameter: preset key) to this card.</summary>
     public ICommand ApplyStylePresetCommand { get; }
+
+    /// <summary>Shows what would be cleaned (invisible characters, odd spaces, …) and applies it when the user agrees.</summary>
+    public ICommand CleanTextCommand { get; }
+
+    /// <summary>Renders the note as a correctly shaped (Arabic-aware) text sticker PNG and copies it to the clipboard.</summary>
+    public ICommand CopyAsImageCommand { get; }
 
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
@@ -62,6 +74,27 @@ public sealed class TextElementViewModel : CanvasItemViewModel
             Children = ElementStylePresets.All
                 .Select(p => new ActionDescriptor($"text.stylePreset.{p.Key}", p.Label, ApplyStylePresetCommand, p.Key))
                 .ToList()
+        });
+
+        actions.Add(new ActionDescriptor("text.clean", "Clean Text", CleanTextCommand)
+        {
+            Group = ActionGroups.Element,
+            Order = 10,
+            Placement = Everywhere,
+            IsEnabled = Tools?.TextCleaner is not null && !string.IsNullOrEmpty(TextContent),
+            ToolTip = Tools?.TextCleaner is null
+                ? "Not available: the text cleaner is not installed in this build."
+                : "Remove invisible characters, odd spaces and stray control marks; shows what changes before applying"
+        });
+        actions.Add(new ActionDescriptor("text.copyAsImage", "Copy as Image", CopyAsImageCommand)
+        {
+            Group = ActionGroups.Element,
+            Order = 20,
+            Placement = Everywhere,
+            IsEnabled = Tools?.TextSticker is not null && Tools.Clipboard is not null,
+            ToolTip = Tools?.TextSticker is null
+                ? "Not available: the text sticker renderer is not installed in this build."
+                : "Copy the note as a picture with correctly joined Arabic, ready to paste into chats and documents"
         });
 
         actions.Add("ai.translate", "Translate Arabic ↔ English (Idrak)", b.TranslatePrimaryCardCommand, ActionGroups.Ai, 0, Everywhere,
@@ -97,6 +130,73 @@ public sealed class TextElementViewModel : CanvasItemViewModel
         {
             actions.Add(branch with { Placement = Everywhere });
         }
+    }
+
+    /// <summary>Clean Text: preview the fixes, apply only when the user agrees.</summary>
+    public async Task CleanTextAsync()
+    {
+        if (Tools?.TextCleaner is not { } cleaner || string.IsNullOrEmpty(TextContent))
+        {
+            return;
+        }
+
+        TextCleanResult result = cleaner.Clean(TextContent, CleanOptions);
+        if (!result.Changed)
+        {
+            Notifications.Publish("Clean Text", "The text was already clean.", ToastSeverity.Info, NotificationCategory.Feature);
+            return;
+        }
+
+        bool apply = await Tools.ConfirmAsync("Clean Text", $"{result.Describe()}.\n\nApply these fixes to \"{Title}\"?", "Apply", "Cancel");
+        if (!apply)
+        {
+            return;
+        }
+
+        TextContent = result.Text;
+        await CommitEditsAsync();
+        Notifications.Publish("Text Cleaned", result.Describe(), ToastSeverity.Success, NotificationCategory.Feature);
+    }
+
+    /// <summary>The sticker request for this note: its text, direction and colours (card ink on the card background, else dark on white).</summary>
+    public TextStickerRequest BuildStickerRequest()
+    {
+        string text = string.IsNullOrWhiteSpace(TextContent) ? Title : TextContent!;
+        string ink = ColorValue.TryParse(EffectiveTextColor, out ColorValue inkColour) ? inkColour.ToHex() : "#1E1E1E";
+        string background = ColorValue.TryParse(BackgroundColor, out ColorValue bg) ? bg.ToHex() : "#FFFFFF";
+        return new TextStickerRequest(text, TextColorHex: ink, BackgroundHex: background, RightToLeft: IsRtl);
+    }
+
+    /// <summary>Copy as Image: renders the sticker (progress + Cancel on the card) and copies the PNG.</summary>
+    public async Task CopyAsImageAsync()
+    {
+        if (Tools?.TextSticker is not { } sticker || Tools.Clipboard is not { } clipboard)
+        {
+            return;
+        }
+
+        TextStickerRequest request = BuildStickerRequest();
+        AiResult<TextStickerImage>? result = null;
+        bool finished = await Job.RunAsync("Rendering the note as an image…", async ct =>
+        {
+            result = await Task.Run(() => sticker.RenderAsync(request, ct), ct).ConfigureAwait(true);
+        });
+
+        if (!finished)
+        {
+            return;
+        }
+
+        if (result is not { IsSuccess: true })
+        {
+            Notifications.Publish("Copy as Image", result?.Message ?? "The note could not be rendered.", ToastSeverity.Warning, NotificationCategory.Feature);
+            return;
+        }
+
+        string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"maswadda-note-{Id:N}.png");
+        await System.IO.File.WriteAllBytesAsync(path, result.Value!.Png);
+        clipboard.SetImageFromFile(path);
+        Notifications.Publish("Copied as Image", $"{result.Value.Width}×{result.Value.Height} picture of \"{Title}\" is on the clipboard.", ToastSeverity.Success, NotificationCategory.Feature);
     }
 
     private async Task ApplyStylePresetAsync(string? key)

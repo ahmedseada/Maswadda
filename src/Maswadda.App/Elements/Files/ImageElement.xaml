@@ -2,7 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:elements="clr-namespace:Maswadda.App.Elements">
 
-    <!-- Body of the Image element: thumbnail (loading / error states) and caption. -->
+    <!-- Body of the Image element: thumbnail or its dark-theme inverted copy (badge), loading / error states, caption. -->
     <DataTemplate DataType="{x:Type elements:ImageElementViewModel}">
         <Grid>
             <Grid.RowDefinitions>
@@ -12,7 +12,17 @@
 
             <Border Grid.Row="0" Background="{StaticResource ElementInsetBrush}" CornerRadius="6" ClipToBounds="True">
                 <Grid>
-                    <Image Source="{Binding ThumbnailSource}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Image Source="{Binding DisplaySource}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border HorizontalAlignment="Right"
+                            VerticalAlignment="Top"
+                            Margin="6"
+                            Padding="6,1"
+                            CornerRadius="8"
+                            Background="#99000000"
+                            Visibility="{Binding IsShowingInverted, Converter={StaticResource BoolToVisibility}}"
+                            ToolTip="Shown light-on-dark for the dark theme (Settings ▸ Appearance ▸ Invert whiteboard images in dark themes). The file is not changed.">
+                        <TextBlock Text="◐ Inverted" Foreground="White" FontSize="10"/>
+                    </Border>
                     <TextBlock Text="Loading image..."
                                Visibility="{Binding IsThumbnailLoading, Converter={StaticResource BoolToVisibility}}"
                                Opacity="0.6"

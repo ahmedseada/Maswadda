@@ -84,7 +84,7 @@ public sealed class ElementBoardIntegrationTests : IDisposable
         Assert.Equal(15, md.FontSize);
         Assert.True(md.IsTask);
 
-        FramePlaceholderElementViewModel frame = Assert.IsType<FramePlaceholderElementViewModel>(board.Items.Single(i => i.Id == section.Id));
+        FrameElementViewModel frame = Assert.IsType<FrameElementViewModel>(board.Items.Single(i => i.Id == section.Id));
         Assert.Equal("Group related cards", frame.FrameDescription);
         Assert.Equal("#6366F1", frame.BorderColor);
 

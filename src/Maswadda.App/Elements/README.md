@@ -115,9 +115,10 @@ save and reload. Do not touch `SpatialCanvasControl`, `MainWindow`, `BoardViewMo
 | `ChromeMode` | `Standard` | `Frameless`: no background, border, accent or header until hovered/selected (stickers); still selectable and resizable |
 | `ResourceDictionaryPath` | null | The element's body-template dictionary |
 | `LoadCore(string?)` | null | Tolerant factory of the element's `IPersistedElementCore` |
-| `IsPlaceholder` | false | A real definition for the same type replaces a placeholder (see `FramePlaceholderElement.cs`) |
+| `IsPlaceholder` | false | A real definition for the same type replaces a placeholder (Frame used one until its real definition landed) |
 | `Create(model, services)` | abstract | Constructs the view model (registry calls `CreateViewModel`, which initializes it) |
 | `CreateNewAsync(context)` | element at the viewport centre | Creation from the slider / Quick Open; override for prompts and pickers (`context.Services`) |
+| implement `ICardActionProvider` | — | Actions this type offers on OTHER cards ("React with a GIF…" on every card, "QR Code from This Link" on links, "Compare Selected Cards", "Apply Palette Colour"); the board registers such definitions from the registry and runs them after the element's own actions |
 
 ## Base element view model: virtual members
 
@@ -143,6 +144,7 @@ save and reload. Do not touch `SpatialCanvasControl`, `MainWindow`, `BoardViewMo
 | `StopMedia()`, `ReloadMedia()` | nothing, reload thumbnail | inline playback, waveform |
 | `LoadsThumbnail`, `DecodeThumbnail(path)`, `ReportsThumbnailErrors` | false, null, false | off-UI-thread thumbnails |
 | `OnModelRefreshed()`, `OnThumbnailChanged()`, `OnDisposing()` | nothing | extra notifications, cleanup |
+| `GetConnectionAnchor(side)` | middle of that card edge | where connections attach (FlowShape: on the drawn outline); call `NotifyConnectionAnchorsChanged()` when it moves |
 
 Common (non-virtual) state on the base: `Id`, `Model`, `ItemType`, `Definition`, `Host`, `Title` + `IsRenamingTitle`,
 `X/Y/Width/Height`, `EffectiveHeight` (use it for all geometry: connections, fit, marquee, toolbar placement),
@@ -150,6 +152,35 @@ Common (non-virtual) state on the base: `Id`, `Model`, `ItemType`, `Definition`,
 `BorderColor`/`AccentColor`, `EffectiveTextColor` (custom ink, else black/white by WCAG contrast with the custom
 background via `ColorValue.ReadableForeground`), `Direction`, `Reactions`, `IsFrameless`, thumbnails, file metadata.
 `BoardCommand(b => b.SomeCommand)` gives body buttons a command that selects the card and runs a board command.
+
+## Shared services of the new elements
+
+* **Element alerts** (`Services/ElementNotificationService.cs`, `Services/ScheduledAlertService.cs`): ONE notification
+  service (in-app toast + Windows tray balloon while Maswadda is not the active window) and ONE scheduler with a single
+  UI timer that sleeps until the next due Timer/Reminder (from every pad) and drives live clocks
+  (`SubscribeLive(onTick, Second | Minute)`); cards call `RequestCheck()` after changing a schedule. Notifications only
+  inform; clicking one brings the card forward.
+* **Mermaid rendering** (`Services/MermaidRenderService.cs`): one hidden WebView2 with the bundled
+  `Assets/Mermaid/mermaid.min.js` (virtual host, no CDN) rasterizes diagrams to PNG, so cards zoom and export normally.
+* **Frame membership** (`Elements/Frame/FrameElement.cs`, `FrameMembership`): cards hidden by a folded frame; the canvas
+  binds card and connection visibility to it.
+
+## App services
+
+Elements reach optional app services without touching a shared file: `ElementServices.AppServices` (the app's
+`IServiceProvider`, null in tests) and, in a view model, `GetAppService<T>()` (e.g. `IClipboardPort`,
+`IJsonRepairPort`, `IShellLauncherPort`, `IElementFilePicker`, `GiphyPickerLauncher`). Definitions use
+`context.Board.AppServices`. Tests pass their own provider (`DictionaryServiceProvider` in the test doubles).
+
+## Core-backed elements: `CoreElementViewModel<TCore>`
+
+Elements whose data lives in an `IPersistedElementCore` derive from `CoreElementViewModel<TCore>` (DataViewer, TextDiff,
+ColorPalette, FlowShape, DecisionMatrix, Counter, QrCode, Contact): implement `OnCoreReloaded()` (rebuild rows, raise
+properties); change data with `ApplyAsync(core => …)` / `CoreCommand(…)` (change → refresh → persist); `PersistCommand`
+saves without leaving edit mode (bind it to editors' `LostFocusCommand` when a card has several fields), and
+`DoneEditingCommand` / `StartEditingCommand` toggle `IsEditing`. Outside text changes (undo, AI, refresh) reload the
+view; the element's own saves do not, so a focused editor keeps its caret. Helpers: `CopyText`, `CopyPng`, `SaveFile`
+(through `IElementFilePicker`), `OpenUri` (vetted http(s) / mailto: / tel: only), `RaiseCanExecute`.
 
 ## Actions: the one action/command model
 
@@ -168,11 +199,24 @@ Common card actions (base): `card.preview`, `card.edit`, `card.rename` (F2), `ca
 `card.embed`, `card.fold`, `card.task`, `card.react`, `card.reactions.hide`, `card.connect`, `card.minimal`,
 `card.direction`, `format.align`, `format.typography`, `format.border`, `format.textColor`, `format.background`,
 `card.front`, `card.back`, `ai.autoClassify`, `ai.branch`, `ai.batchEnrich`, `card.delete`.
-Element actions: Text `text.stylePreset`, `ai.translate`, `ai.autoTitle`, `ai.rewrite`, `ai.suggestBullets`,
-`ai.summarize`, `ai.speak`, `ai.fim`; Code `code.lineNumbers`, `code.lineNumbers.cycle`, `code.verifySyntax`, `ai.fim`;
-Bullets `bullets.marker`, `bullets.marker.quick`; Image `ai.ocr`, `image.optimize`, `image.vision` (7 workflows);
-PDF `ai.ocr`; Audio `audio.transcribe`, `audio.clean`, `audio.exportMp3`, `audio.splitSilence`; Portal `portal.open`;
+Element actions: Text `text.stylePreset`, `text.clean` (Clean Text, previewed), `text.copyAsImage` (Arabic-shaped
+sticker PNG), `ai.translate`, `ai.autoTitle`, `ai.rewrite`, `ai.suggestBullets`, `ai.summarize`, `ai.speak`, `ai.fim`;
+Code `code.lineNumbers`, `code.lineNumbers.cycle`, `code.verifySyntax`, `ai.fim`;
+Bullets `bullets.marker` ("Marker ▾", one child per style; the card's own marker button uses the same list);
+Image `ai.ocr`, `image.optimize`, `image.vision` (7 workflows); PDF `ai.ocr`;
+Audio `audio.transcribe`, `audio.enhance` ("Enhance ▸" presets; Clean voice replaces the old `audio.clean`),
+`audio.trimSilence`, `audio.exportMp3`, `audio.splitSilence`; Portal `portal.open`;
 Folder `folder.openTerminal` (integrated terminal, also the body's "Terminal" button).
+
+Long-running element actions (Enhance, Trim silence, Copy as image) run through the card's `Job` (`ElementJob`): the
+body shows what runs and a Cancel button (`Elements/ElementJob.xaml`, host it with `<ContentPresenter Content="{Binding Job}"/>`),
+and results that add or change content are shown for approval first (`ElementTools.ConfirmAsync`). Tools come from
+`ElementServices.Tools` (`ElementTools`: G's text/audio/image/font ports, settings, dialogs, clipboard), null in tests.
+
+Row elements (Bullets, Task List, Tree View) share `StructuredListElementViewModel` + `ListRowViewModel` (nesting,
+checks, fold) and `Elements/Lists/ListRows.xaml`: Enter adds / splits a row, Backspace on an empty row removes it,
+Tab / Shift+Tab indent, Alt+↑/↓ or the drag grip (`RowGrip` + `DragReorder`) move a row with its children; lines are
+stored with two spaces per level (a folded tree node starts with "▸ ").
 
 ## Shared styles and behaviours (use them; do not restyle per element)
 
@@ -183,7 +227,8 @@ Styles (in `ElementChrome.xaml`): `ElementInsetPanelStyle` (translucent inset wh
 Header extras: a `DataTemplate` keyed `"{ViewModelTypeName}.HeaderExtras"` in your dictionary (see `CodeElement.xaml`).
 
 Behaviours (`ElementBehaviors`): `CommitOnLostFocus`, `FocusWhenVisible`, `FimShortcut` (Ctrl+Space),
-`LostFocusCommand`, `ReactPickerOnClick`.
+`LostFocusCommand`, `ReactPickerOnClick`, `RowEditing` (the row keyboard of list elements), `ActionsMenuOnClick`
+(a button that opens a menu of `ActionDescriptor`s).
 
 Rule: **no code-behind event handlers in element templates** (the XAML compiler cannot wire template events on
 controls defined in this assembly); use commands and the behaviours above.
@@ -194,8 +239,12 @@ controls defined in this assembly); use commands and the behaviours above.
 * Element data lives in `text_content`, in the format each element already uses (lines for lists/tasks/trees, URL for
   links, caption for files) or as JSON through its core (`ElementCoreBase<T>`, `ElementJson`).
 * **Common card metadata** is JSON in the `canvas_items.metadata` column (schema v7, nullable), owned by
-  `CardMetadata`: `reactions` (`[{emoji, count}]`) and `reactionsHidden`; unknown properties are preserved, so
-  other per-card settings can be added there without another column.
+  `CardMetadata`: `reactions` (`[{emoji, count}]`), `reactionsHidden` and `direction` (`"rtl"`/`"ltr"` once the user
+  or an action they ran chose the card's direction; null = detected from the text on load); unknown properties are
+  preserved, so other per-card settings can be added there without another column.
+* **Direction:** setting `CanvasItemViewModel.Direction` stores the choice; `TextAlign` is the WPF value (Left/Right
+  mirrored on RTL cards) of the on-screen `VisualTextAlign`; code typed into an RTL card switches it to LTR once
+  (`TextDirectionRules`, Application layer), and list rows that read as code are laid out LTR on their own.
 
 ## Reactions
 

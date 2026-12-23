@@ -1,0 +1,265 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements"
+                    xmlns:core="clr-namespace:Maswadda.Application.Elements;assembly=Maswadda.Application">
+
+    <!-- Slider / menu icon: curly braces. -->
+    <Geometry x:Key="IconElementDataViewer">M 5,2 C 3,2 3.5,4 3.5,5.5 C 3.5,7 2.5,8 1.5,8 C 2.5,8 3.5,9 3.5,10.5 C 3.5,12 3,14 5,14 M 11,2 C 13,2 12.5,4 12.5,5.5 C 12.5,7 13.5,8 14.5,8 C 13.5,8 12.5,9 12.5,10.5 C 12.5,12 13,14 11,14 M 6.5,8 L 6.6,8 M 9.4,8 L 9.5,8</Geometry>
+
+    <!-- Header extras: which format the document is read as. -->
+    <DataTemplate x:Key="DataViewerElementViewModel.HeaderExtras" DataType="{x:Type elements:DataViewerElementViewModel}">
+        <Border Style="{StaticResource ElementInsetPanelStyle}" CornerRadius="4" Padding="5,1" ToolTip="{Binding StatusText}">
+            <TextBlock Text="{Binding FormatLabel}" FontFamily="Consolas" FontSize="9.5" FontWeight="SemiBold" Opacity="0.8"/>
+        </Border>
+    </DataTemplate>
+
+    <!-- Small toggle-like chip (JSON / YAML / Source). -->
+    <Style x:Key="DataViewerChipStyle" TargetType="Button" BasedOn="{StaticResource ElementInlineButtonStyle}">
+        <Setter Property="Padding" Value="6,1"/>
+        <Setter Property="FontSize" Value="10.5"/>
+        <Setter Property="Margin" Value="3,0,0,0"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+
+    <!-- Tree value colours by JSON type (translucent-friendly on any card background). -->
+    <Style x:Key="DataViewerValueStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="Consolas, Cascadia Mono"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        <Setter Property="Margin" Value="6,0,0,0"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Kind}" Value="{x:Static core:DataNodeKind.String}">
+                <Setter Property="Foreground" Value="#16A34A"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Kind}" Value="{x:Static core:DataNodeKind.Number}">
+                <Setter Property="Foreground" Value="#2563EB"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Kind}" Value="{x:Static core:DataNodeKind.Boolean}">
+                <Setter Property="Foreground" Value="#9333EA"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Kind}" Value="{x:Static core:DataNodeKind.Null}">
+                <Setter Property="Opacity" Value="0.55"/>
+                <Setter Property="FontStyle" Value="Italic"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsContainer}" Value="True">
+                <Setter Property="Opacity" Value="0.6"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!--
+        Body of the Data Viewer: filter + read-as chips + Tree/Source toggle; the collapsible tree (or the source editor);
+        a JSON repair preview (Apply / Discard); a status bar with the error (line and column) or the value count and the
+        rewrite buttons. Strictly LTR (data is code-like).
+    -->
+    <DataTemplate DataType="{x:Type elements:DataViewerElementViewModel}">
+        <Grid FlowDirection="LeftToRight">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Toolbar -->
+            <DockPanel Grid.Row="0" Margin="0,0,0,5" LastChildFill="True">
+                <Button DockPanel.Dock="Right"
+                        Content="{Binding ToggleSourceLabel}"
+                        Command="{Binding ToggleSourceCommand}"
+                        Style="{StaticResource DataViewerChipStyle}"
+                        ToolTip="Switch between the collapsible tree and the source text"
+                        AutomationProperties.Name="Toggle source and tree"/>
+                <Button DockPanel.Dock="Right"
+                        Content="YAML"
+                        Command="{Binding SetFormatCommand}"
+                        CommandParameter="yaml"
+                        ToolTip="Read the source as YAML (nothing is rewritten)"
+                        AutomationProperties.Name="Read as YAML">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource DataViewerChipStyle}">
+                            <Setter Property="Opacity" Value="0.6"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsYaml}" Value="True">
+                                    <Setter Property="Opacity" Value="1"/>
+                                    <Setter Property="FontWeight" Value="Bold"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <Button DockPanel.Dock="Right"
+                        Content="JSON"
+                        Command="{Binding SetFormatCommand}"
+                        CommandParameter="json"
+                        ToolTip="Read the source as JSON (nothing is rewritten)"
+                        AutomationProperties.Name="Read as JSON">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource DataViewerChipStyle}">
+                            <Setter Property="Opacity" Value="0.6"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsJson}" Value="True">
+                                    <Setter Property="Opacity" Value="1"/>
+                                    <Setter Property="FontWeight" Value="Bold"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <TextBlock DockPanel.Dock="Right"
+                           Text="{Binding FilterSummary}"
+                           Style="{StaticResource ElementMutedTextStyle}"
+                           Margin="5,0,2,0"/>
+                <TextBlock DockPanel.Dock="Left" Text="Filter:" Style="{StaticResource ElementMutedTextStyle}" Margin="0,0,5,0"/>
+                <TextBox Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}"
+                         Padding="5,1"
+                         FontSize="11"
+                         ToolTip="Filter keys, values and paths; matches stay visible with their parents"
+                         AutomationProperties.Name="Filter data"
+                         elements:ElementBehaviors.CommitOnLostFocus="True">
+                    <TextBox.InputBindings>
+                        <KeyBinding Key="Escape" Command="{Binding ClearFilterCommand}"/>
+                    </TextBox.InputBindings>
+                </TextBox>
+            </DockPanel>
+
+            <!-- Tree -->
+            <Border Grid.Row="1"
+                    Style="{StaticResource ElementInsetPanelStyle}"
+                    Padding="4,4"
+                    Visibility="{Binding ShowTree, Converter={StaticResource BoolToVisibility}}">
+                <Grid>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" AutomationProperties.Name="Data tree">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type elements:DataTreeRowViewModel}">
+                                    <Border Padding="2,1" CornerRadius="3" ToolTip="{Binding ToolTip}">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsMatch}" Value="True">
+                                                        <Setter Property="Background" Value="#33F59E0B"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <DockPanel Margin="{Binding Indent}" LastChildFill="True">
+                                            <Button DockPanel.Dock="Left"
+                                                    Content="{Binding Glyph}"
+                                                    Width="16"
+                                                    Padding="0"
+                                                    FontSize="10"
+                                                    Style="{StaticResource ElementInlineButtonStyle}"
+                                                    Command="{Binding (elements:ElementChrome.Owner).ToggleRowCommand, RelativeSource={RelativeSource Self}}"
+                                                    CommandParameter="{Binding}"
+                                                    IsEnabled="{Binding CanToggle}"
+                                                    ToolTip="Fold / unfold"
+                                                    AutomationProperties.Name="Fold or unfold"/>
+                                            <TextBlock DockPanel.Dock="Left"
+                                                       Text="{Binding Label}"
+                                                       FontFamily="Consolas, Cascadia Mono"
+                                                       FontSize="{Binding (elements:ElementChrome.Owner).RowFontSize, RelativeSource={RelativeSource Self}}"
+                                                       FontWeight="SemiBold"
+                                                       VerticalAlignment="Center"/>
+                                            <TextBlock DockPanel.Dock="Left" Text=":" Opacity="0.5" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding Value}"
+                                                       FontSize="{Binding (elements:ElementChrome.Owner).RowFontSize, RelativeSource={RelativeSource Self}}"
+                                                       VerticalAlignment="Center"
+                                                       Style="{StaticResource DataViewerValueStyle}"/>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <TextBlock Text="Nothing to show: fix the error below, or switch to Source to paste JSON / YAML."
+                               Style="{StaticResource ElementMutedTextStyle}"
+                               TextWrapping="Wrap"
+                               HorizontalAlignment="Center"
+                               TextAlignment="Center"
+                               Visibility="{Binding IsValid, Converter={StaticResource InverseBoolToVisibility}}"/>
+                </Grid>
+            </Border>
+
+            <!-- Source editor -->
+            <Border Grid.Row="1"
+                    Style="{StaticResource ElementInsetPanelStyle}"
+                    Padding="4"
+                    Visibility="{Binding ShowSource, Converter={StaticResource BoolToVisibility}}">
+                <TextBox Text="{Binding Source, UpdateSourceTrigger=PropertyChanged}"
+                         Style="{StaticResource ElementEditorStyle}"
+                         FontFamily="Consolas, Cascadia Mono"
+                         FlowDirection="LeftToRight"
+                         TextAlignment="Left"
+                         AcceptsTab="True"
+                         TextWrapping="NoWrap"
+                         HorizontalScrollBarVisibility="Auto"
+                         ToolTip="JSON or YAML source; errors show below with their line and column"
+                         AutomationProperties.Name="Data source"
+                         elements:ElementBehaviors.CommitOnLostFocus="True"/>
+            </Border>
+
+            <!-- JSON repair preview: nothing changes until Apply. -->
+            <Border Grid.Row="2"
+                    Margin="0,5,0,0"
+                    Padding="6,4"
+                    CornerRadius="6"
+                    Background="#1A16A34A"
+                    BorderBrush="#6616A34A"
+                    BorderThickness="1"
+                    Visibility="{Binding HasRepairPreview, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" LastChildFill="True">
+                        <Button DockPanel.Dock="Right" Content="Discard" Command="{Binding DiscardRepairCommand}"
+                                Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Keep the source as it is"/>
+                        <Button DockPanel.Dock="Right" Content="Apply" Command="{Binding ApplyRepairCommand}"
+                                Style="{StaticResource ElementInlineButtonStyle}" FontWeight="SemiBold"
+                                ToolTip="Replace the source with the repaired JSON"/>
+                        <TextBlock Text="{Binding RepairSummary}" Style="{StaticResource ElementMutedTextStyle}" FontSize="10.5" TextWrapping="Wrap"/>
+                    </DockPanel>
+                    <TextBox Text="{Binding RepairPreview, Mode=OneWay}"
+                             IsReadOnly="True"
+                             MaxHeight="110"
+                             Margin="0,4,0,0"
+                             Style="{StaticResource ElementEditorStyle}"
+                             FontFamily="Consolas, Cascadia Mono"
+                             FontSize="10.5"
+                             TextWrapping="NoWrap"
+                             HorizontalScrollBarVisibility="Auto"
+                             AutomationProperties.Name="Repaired JSON preview"/>
+                </DockPanel>
+            </Border>
+
+            <!-- Status: error (line, column) + Repair, or value count; rewrite buttons. -->
+            <DockPanel Grid.Row="3" Margin="0,5,0,0" LastChildFill="True">
+                <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="Repair…" Command="{Binding RepairCommand}" Style="{StaticResource DataViewerChipStyle}"
+                            Visibility="{Binding CanRepair, Converter={StaticResource BoolToVisibility}}"
+                            ToolTip="Fix trailing commas, quotes, comments, unquoted keys and truncation; you see the result first"/>
+                    <Button Content="Pretty" Command="{Binding PrettyPrintCommand}" Style="{StaticResource DataViewerChipStyle}"
+                            ToolTip="Re-indent the document"/>
+                    <Button Content="Minify" Command="{Binding MinifyCommand}" Style="{StaticResource DataViewerChipStyle}"
+                            ToolTip="One-line JSON / flow YAML"/>
+                    <Button Content="{Binding ConvertLabel}" Command="{Binding ConvertCommand}" Style="{StaticResource DataViewerChipStyle}"
+                            ToolTip="Rewrite the document in the other format"/>
+                    <Button Content="⊟" Command="{Binding CollapseAllCommand}" Style="{StaticResource DataViewerChipStyle}"
+                            ToolTip="Collapse all" AutomationProperties.Name="Collapse all"
+                            Visibility="{Binding ShowTree, Converter={StaticResource BoolToVisibility}}"/>
+                    <Button Content="⊞" Command="{Binding ExpandAllCommand}" Style="{StaticResource DataViewerChipStyle}"
+                            ToolTip="Expand all" AutomationProperties.Name="Expand all"
+                            Visibility="{Binding ShowTree, Converter={StaticResource BoolToVisibility}}"/>
+                </WrapPanel>
+                <Grid VerticalAlignment="Center">
+                    <TextBlock Text="{Binding ErrorText}"
+                               Foreground="{DynamicResource DangerBrush}"
+                               FontSize="10.5"
+                               TextWrapping="Wrap"
+                               Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}"
+                               AutomationProperties.Name="Data error"/>
+                    <TextBlock Text="{Binding StatusText}"
+                               Style="{StaticResource ElementMutedTextStyle}"
+                               TextTrimming="CharacterEllipsis"
+                               Visibility="{Binding HasError, Converter={StaticResource InverseBoolToVisibility}}"/>
+                </Grid>
+            </DockPanel>
+        </Grid>
+    </DataTemplate>
+</ResourceDictionary>

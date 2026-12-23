@@ -87,10 +87,11 @@ public sealed class ElementFrameworkTests : IDisposable
         Assert.Contains(CanvasItemType.BoardPortal, slider);
         Assert.DoesNotContain(slider, LegacyElementMigration.IsLegacy);
 
-        // Files arrive by drop/paste/recording (no "Add file" button) and the Frame placeholder stays hidden.
+        // Files arrive by drop/paste/recording (no "Add file" button); the real Frame replaced its hidden placeholder.
         Assert.DoesNotContain(CanvasItemType.Image, slider);
         Assert.DoesNotContain(CanvasItemType.File, slider);
-        Assert.DoesNotContain(CanvasItemType.Frame, slider);
+        Assert.Contains(CanvasItemType.Frame, slider);
+        Assert.IsType<FrameElementDefinition>(ElementRegistry.Default.Get(CanvasItemType.Frame));
     }
 
     [Fact]
@@ -106,10 +107,10 @@ public sealed class ElementFrameworkTests : IDisposable
     [Fact]
     public void Registry_RealDefinitionReplacesPlaceholder_AndDuplicatesThrow()
     {
-        var registry = new ElementRegistry([new FramePlaceholderElementDefinition(), new TestFrameDefinition()]);
+        var registry = new ElementRegistry([new PlaceholderFrameDefinition(), new TestFrameDefinition()]);
         Assert.IsType<TestFrameDefinition>(registry.Get(CanvasItemType.Frame));
 
-        var reversed = new ElementRegistry([new TestFrameDefinition(), new FramePlaceholderElementDefinition()]);
+        var reversed = new ElementRegistry([new TestFrameDefinition(), new PlaceholderFrameDefinition()]);
         Assert.IsType<TestFrameDefinition>(reversed.Get(CanvasItemType.Frame));
 
         Assert.Throws<InvalidOperationException>(() => new ElementRegistry([new TextElementDefinition(), new TextElementDefinition()]));
@@ -187,7 +188,7 @@ public sealed class ElementFrameworkTests : IDisposable
         Assert.Equal("Group related cards", migrated.TextContent);
         AssertSameCommonColumns(legacy, migrated);
 
-        using FramePlaceholderElementViewModel vm = Assert.IsType<FramePlaceholderElementViewModel>(Create(legacy));
+        using FrameElementViewModel vm = Assert.IsType<FrameElementViewModel>(Create(legacy));
         Assert.Equal("Group related cards", vm.FrameDescription);
         Assert.Contains("Group related cards", vm.ToPlainText());
     }
@@ -352,7 +353,7 @@ public sealed class ElementFrameworkTests : IDisposable
     [Fact]
     public void Base_DelegatesRenderingsToTheElementCore_AndSavesIt()
     {
-        using FramePlaceholderElementViewModel frame = Assert.IsType<FramePlaceholderElementViewModel>(
+        using FrameElementViewModel frame = Assert.IsType<FrameElementViewModel>(
             Create(Item(CanvasItemType.Frame, "Sprint", "Old banner text")));
 
         Assert.Equal(FrameElementCore.Load("Old banner text").ToMarkdown("Sprint"), frame.ToMarkdown());
@@ -481,6 +482,16 @@ public sealed class ElementFrameworkTests : IDisposable
         Assert.Equal(legacy.CreatedAt, migrated.CreatedAt);
         Assert.Equal(legacy.UpdatedAt, migrated.UpdatedAt);
         Assert.Equal(legacy.Metadata, migrated.Metadata);
+    }
+
+    private sealed class PlaceholderFrameDefinition : ElementDefinition
+    {
+        public override CanvasItemType Type => CanvasItemType.Frame;
+        public override string DisplayName => "Frame placeholder";
+        public override bool IsPlaceholder => true;
+
+        protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
+            new GenericElementViewModel(this, model, services);
     }
 
     private sealed class TestFrameDefinition : ElementDefinition

@@ -1,0 +1,77 @@
+{
+  "data": [
+    {
+      "type": "gif",
+      "id": "l0MYt5jPR6QX5pnqM",
+      "url": "https://giphy.com/gifs/happy-dance-l0MYt5jPR6QX5pnqM",
+      "slug": "happy-dance-l0MYt5jPR6QX5pnqM",
+      "bitly_gif_url": "https://gph.is/2bDq9mm",
+      "bitly_url": "https://gph.is/2bDq9mm",
+      "embed_url": "https://giphy.com/embed/l0MYt5jPR6QX5pnqM",
+      "username": "dancingcat",
+      "source": "",
+      "title": "Happy Dance GIF by Dancing Cat",
+      "rating": "g",
+      "content_url": "",
+      "source_tld": "",
+      "source_post_url": "",
+      "is_sticker": 0,
+      "import_datetime": "2016-08-12 17:41:03",
+      "trending_datetime": "0000-00-00 00:00:00",
+      "images": {
+        "original": { "height": "270", "width": "480", "size": "2405224", "url": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.gif?cid=ecf05e47&rid=giphy.gif&ct=g", "mp4_size": "412345", "mp4": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.mp4?cid=ecf05e47&rid=giphy.mp4&ct=g", "webp_size": "801234", "webp": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.webp?cid=ecf05e47&rid=giphy.webp&ct=g", "frames": "40", "hash": "6e6d6dd6f6d7a4c4" },
+        "downsized": { "height": "270", "width": "480", "size": "1500000", "url": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy-downsized.gif?cid=ecf05e47&rid=giphy-downsized.gif&ct=g" },
+        "downsized_large": { "height": "270", "width": "480", "size": "2405224", "url": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.gif?cid=ecf05e47&rid=giphy.gif&ct=g" },
+        "downsized_medium": { "height": "270", "width": "480", "size": "2405224", "url": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.gif?cid=ecf05e47&rid=giphy.gif&ct=g" },
+        "downsized_small": { "height": "144", "width": "256", "mp4_size": "98765", "mp4": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy-downsized-small.mp4?cid=ecf05e47&rid=giphy-downsized-small.mp4&ct=g" },
+        "downsized_still": { "height": "270", "width": "480", "size": "41234", "url": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy-downsized_s.gif?cid=ecf05e47&rid=giphy-downsized_s.gif&ct=g" },
+        "fixed_height": { "height": "200", "width": "356", "size": "1200000", "url": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/200.gif?cid=ecf05e47&rid=200.gif&ct=g", "mp4_size": "150000", "mp4": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/200.mp4?cid=ecf05e47&rid=200.mp4&ct=g", "webp_size": "400000", "webp": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/200.webp?cid=ecf05e47&rid=200.webp&ct=g" },
+        "fixed_height_downsampled": { "height": "200", "width": "356", "size": "180000", "url": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/200_d.gif?cid=ecf05e47&rid=200_d.gif&ct=g", "webp_size": "90000", "webp": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/200_d.webp?cid=ecf05e47&rid=200_d.webp&ct=g" },
+        "fixed_height_small": { "height": "100", "width": "178", "size": "320000", "url": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/100.gif?cid=ecf05e47&rid=100.gif&ct=g", "mp4_size": "40000", "mp4": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/100.mp4?cid=ecf05e47&rid=100.mp4&ct=g", "webp_size": "120000", "webp": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/100.webp?cid=ecf05e47&rid=100.webp&ct=g" },
+        "fixed_height_small_still": { "height": "100", "width": "178", "size": "9000", "url": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/100_s.gif?cid=ecf05e47&rid=100_s.gif&ct=g" },
+        "fixed_height_still": { "height": "200", "width": "356", "size": "21000", "url": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/200_s.gif?cid=ecf05e47&rid=200_s.gif&ct=g" },
+        "fixed_width": { "height": "113", "width": "200", "size": "420000", "url": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/200w.gif?cid=ecf05e47&rid=200w.gif&ct=g", "mp4_size": "60000", "mp4": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/200w.mp4?cid=ecf05e47&rid=200w.mp4&ct=g", "webp_size": "150000", "webp": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/200w.webp?cid=ecf05e47&rid=200w.webp&ct=g" },
+        "fixed_width_downsampled": { "height": "113", "width": "200", "size": "90000", "url": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/200w_d.gif?cid=ecf05e47&rid=200w_d.gif&ct=g", "webp_size": "40000", "webp": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/200w_d.webp?cid=ecf05e47&rid=200w_d.webp&ct=g" },
+        "fixed_width_small": { "height": "56", "width": "100", "size": "110000", "url": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/100w.gif?cid=ecf05e47&rid=100w.gif&ct=g", "mp4_size": "20000", "mp4": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/100w.mp4?cid=ecf05e47&rid=100w.mp4&ct=g", "webp_size": "50000", "webp": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/100w.webp?cid=ecf05e47&rid=100w.webp&ct=g" },
+        "fixed_width_small_still": { "height": "56", "width": "100", "size": "4000", "url": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/100w_s.gif?cid=ecf05e47&rid=100w_s.gif&ct=g" },
+        "fixed_width_still": { "height": "113", "width": "200", "size": "12000", "url": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/200w_s.gif?cid=ecf05e47&rid=200w_s.gif&ct=g" },
+        "looping": { "mp4_size": "2500000", "mp4": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy-loop.mp4?cid=ecf05e47&rid=giphy-loop.mp4&ct=g" },
+        "original_still": { "height": "270", "width": "480", "size": "61000", "url": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy_s.gif?cid=ecf05e47&rid=giphy_s.gif&ct=g" },
+        "original_mp4": { "height": "270", "width": "480", "mp4_size": "412345", "mp4": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.mp4?cid=ecf05e47&rid=giphy.mp4&ct=g" },
+        "preview": { "height": "132", "width": "236", "mp4_size": "36000", "mp4": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy-preview.mp4?cid=ecf05e47&rid=giphy-preview.mp4&ct=g" },
+        "preview_gif": { "height": "72", "width": "128", "size": "48000", "url": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy-preview.gif?cid=ecf05e47&rid=giphy-preview.gif&ct=g" },
+        "preview_webp": { "height": "110", "width": "196", "size": "44000", "url": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy-preview.webp?cid=ecf05e47&rid=giphy-preview.webp&ct=g" },
+        "480w_still": { "height": "270", "width": "480", "size": "60000", "url": "https://media2.giphy.com/media/l0MYt5jPR6QX5pnqM/480w_s.jpg?cid=ecf05e47&rid=480w_s.jpg&ct=g" }
+      },
+      "user": { "avatar_url": "https://media2.giphy.com/avatars/dancingcat/abc.gif", "banner_image": "", "banner_url": "", "profile_url": "https://giphy.com/dancingcat/", "username": "dancingcat", "display_name": "Dancing Cat", "description": "", "instagram_url": "", "website_url": "", "is_verified": false },
+      "analytics_response_payload": "e=ZXZlbnRfdHlwZT1HSUZfU0VBUkNI",
+      "analytics": { "onload": { "url": "https://giphy-analytics.giphy.com/v2/pingback_simple?analytics_response_payload=e%3DZXZl&action_type=SEEN" }, "onclick": { "url": "https://giphy-analytics.giphy.com/v2/pingback_simple?analytics_response_payload=e%3DZXZl&action_type=CLICK" }, "onsent": { "url": "https://giphy-analytics.giphy.com/v2/pingback_simple?analytics_response_payload=e%3DZXZl&action_type=SENT" } },
+      "alt_text": "A cat dancing happily"
+    },
+    {
+      "type": "gif",
+      "id": "3o7abKhOpu0NwenH3O",
+      "url": "https://giphy.com/gifs/celebration-party-3o7abKhOpu0NwenH3O",
+      "username": "",
+      "title": "",
+      "rating": "pg",
+      "is_sticker": 0,
+      "images": {
+        "original": { "height": "480", "width": "480", "size": "9800000", "url": "https://media1.giphy.com/media/3o7abKhOpu0NwenH3O/giphy.gif?cid=ecf05e47&rid=giphy.gif&ct=g", "mp4_size": "1200000", "mp4": "https://media1.giphy.com/media/3o7abKhOpu0NwenH3O/giphy.mp4?cid=ecf05e47&rid=giphy.mp4&ct=g" },
+        "downsized_large": { "height": "480", "width": "480", "size": "7900000", "url": "https://media1.giphy.com/media/3o7abKhOpu0NwenH3O/giphy-downsized-large.gif?cid=ecf05e47&rid=giphy-downsized-large.gif&ct=g" },
+        "downsized_medium": { "height": "400", "width": "400", "size": "4100000", "url": "https://media1.giphy.com/media/3o7abKhOpu0NwenH3O/giphy-downsized-medium.gif?cid=ecf05e47&rid=giphy-downsized-medium.gif&ct=g" },
+        "downsized": { "height": "300", "width": "300", "size": "1900000", "url": "https://media1.giphy.com/media/3o7abKhOpu0NwenH3O/giphy-downsized.gif?cid=ecf05e47&rid=giphy-downsized.gif&ct=g" },
+        "fixed_width_small": { "height": "100", "width": "100", "size": "160000", "url": "https://media1.giphy.com/media/3o7abKhOpu0NwenH3O/100w.gif?cid=ecf05e47&rid=100w.gif&ct=g" },
+        "original_mp4": { "height": "480", "width": "480", "mp4_size": "1200000", "mp4": "https://media1.giphy.com/media/3o7abKhOpu0NwenH3O/giphy.mp4?cid=ecf05e47&rid=giphy.mp4&ct=g" }
+      },
+      "alt_text": "Confetti celebration"
+    },
+    {
+      "type": "gif",
+      "title": "Broken entry without an id is skipped",
+      "images": {}
+    }
+  ],
+  "pagination": { "total_count": 3421, "count": 3, "offset": 0 },
+  "meta": { "status": 200, "msg": "OK", "response_id": "9f8e7d6c5b4a" }
+}

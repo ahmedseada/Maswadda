@@ -1,0 +1,163 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements">
+
+    <!-- Slider / menu icon: a tally. -->
+    <Geometry x:Key="IconElementCounter">M 3,3 L 3,13 M 6,3 L 6,13 M 9,3 L 9,13 M 12,3 L 12,13 M 1.5,11 L 14.5,5</Geometry>
+
+    <!-- Header extras: the value (readable when folded). -->
+    <DataTemplate x:Key="CounterElementViewModel.HeaderExtras" DataType="{x:Type elements:CounterElementViewModel}">
+        <Border Style="{StaticResource ElementInsetPanelStyle}" CornerRadius="4" Padding="5,1">
+            <TextBlock Text="{Binding DisplayText}" FontFamily="Consolas" FontSize="9.5" FontWeight="SemiBold" Opacity="0.85"/>
+        </Border>
+    </DataTemplate>
+
+    <Style x:Key="CounterStepButtonStyle" TargetType="Button" BasedOn="{StaticResource ElementInlineButtonStyle}">
+        <Setter Property="Width" Value="40"/>
+        <Setter Property="Height" Value="34"/>
+        <Setter Property="FontSize" Value="18"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+
+    <Style x:Key="CounterModeChipStyle" TargetType="Button" BasedOn="{StaticResource ElementInlineButtonStyle}">
+        <Setter Property="Padding" Value="6,1"/>
+        <Setter Property="FontSize" Value="10.5"/>
+        <Setter Property="Margin" Value="0,0,3,0"/>
+        <Setter Property="Opacity" Value="0.6"/>
+    </Style>
+
+    <!--
+        Body of the Counter: mode chips; − / value / + (clicking the value adds one; + − ↑ ↓ → ← and 0 work once the body has
+        focus); in progress mode a bar with the percentage and a "Complete" state; a settings row (step, target, unit, reset).
+    -->
+    <DataTemplate DataType="{x:Type elements:CounterElementViewModel}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Mode + settings toggle -->
+            <DockPanel Grid.Row="0" LastChildFill="False">
+                <Button DockPanel.Dock="Left" Content="Counter" Command="{Binding SetModeCommand}" CommandParameter="Counter"
+                        ToolTip="Count up and down freely" AutomationProperties.Name="Counter mode">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource CounterModeChipStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsCounter}" Value="True">
+                                    <Setter Property="Opacity" Value="1"/>
+                                    <Setter Property="FontWeight" Value="Bold"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <Button DockPanel.Dock="Left" Content="Progress" Command="{Binding SetModeCommand}" CommandParameter="Progress"
+                        ToolTip="Track progress toward a target (0 to target)" AutomationProperties.Name="Progress mode">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource CounterModeChipStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsProgress}" Value="True">
+                                    <Setter Property="Opacity" Value="1"/>
+                                    <Setter Property="FontWeight" Value="Bold"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <Button DockPanel.Dock="Right" Content="⚙" Command="{Binding ToggleSettingsCommand}" Style="{StaticResource ElementInlineButtonStyle}"
+                        Padding="5,0" ToolTip="Step, target, unit and reset value" AutomationProperties.Name="Counter settings"/>
+                <Button DockPanel.Dock="Right" Content="Reset" Command="{Binding ResetCommand}" Style="{StaticResource ElementInlineButtonStyle}"
+                        Padding="5,0" ToolTip="Back to the reset value (0 key)" AutomationProperties.Name="Reset counter"/>
+            </DockPanel>
+
+            <!-- − value + -->
+            <Grid Grid.Row="1" VerticalAlignment="Center" ToolTip="{Binding KeyboardHint}">
+                <Grid.InputBindings>
+                    <KeyBinding Key="Add" Command="{Binding IncrementCommand}"/>
+                    <KeyBinding Key="OemPlus" Command="{Binding IncrementCommand}"/>
+                    <KeyBinding Key="Up" Command="{Binding IncrementCommand}"/>
+                    <KeyBinding Key="Right" Command="{Binding IncrementCommand}"/>
+                    <KeyBinding Key="Subtract" Command="{Binding DecrementCommand}"/>
+                    <KeyBinding Key="OemMinus" Command="{Binding DecrementCommand}"/>
+                    <KeyBinding Key="Down" Command="{Binding DecrementCommand}"/>
+                    <KeyBinding Key="Left" Command="{Binding DecrementCommand}"/>
+                    <KeyBinding Key="D0" Command="{Binding ResetCommand}"/>
+                    <KeyBinding Key="NumPad0" Command="{Binding ResetCommand}"/>
+                </Grid.InputBindings>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Button Grid.Column="0" Content="−" Command="{Binding DecrementCommand}" Style="{StaticResource CounterStepButtonStyle}"
+                        ToolTip="{Binding DecrementToolTip}" AutomationProperties.Name="Decrement"/>
+                <Button Grid.Column="1" Command="{Binding IncrementCommand}" Style="{StaticResource ElementInlineButtonStyle}"
+                        HorizontalAlignment="Center" Padding="8,0" ToolTip="Click to add one step" AutomationProperties.Name="Counter value">
+                    <StackPanel>
+                        <TextBlock Text="{Binding ValueText}" FontSize="30" FontWeight="Bold" HorizontalAlignment="Center"
+                                   FontFamily="{Binding EffectiveFontFamily}"/>
+                        <TextBlock Text="{Binding TargetLabel}" Style="{StaticResource ElementMutedTextStyle}" HorizontalAlignment="Center"
+                                   Visibility="{Binding IsProgress, Converter={StaticResource BoolToVisibility}}"/>
+                        <TextBlock Text="{Binding Unit}" Style="{StaticResource ElementMutedTextStyle}" HorizontalAlignment="Center"
+                                   Visibility="{Binding ShowUnitBelowValue, Converter={StaticResource BoolToVisibility}}"/>
+                    </StackPanel>
+                </Button>
+                <Button Grid.Column="2" Content="+" Command="{Binding IncrementCommand}" Style="{StaticResource CounterStepButtonStyle}"
+                        ToolTip="{Binding IncrementToolTip}" AutomationProperties.Name="Increment"/>
+            </Grid>
+
+            <!-- Progress -->
+            <StackPanel Grid.Row="2" Margin="0,4,0,0" Visibility="{Binding IsProgress, Converter={StaticResource BoolToVisibility}}">
+                <ProgressBar Minimum="0" Maximum="100" Value="{Binding Percent, Mode=OneWay}" Height="8" AutomationProperties.Name="Progress">
+                    <ProgressBar.Style>
+                        <Style TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsComplete}" Value="True">
+                                    <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ProgressBar.Style>
+                </ProgressBar>
+                <DockPanel Margin="0,2,0,0">
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding PercentText}" Style="{StaticResource ElementMutedTextStyle}"/>
+                    <TextBlock Text="✓ Complete" FontWeight="Bold" FontSize="11" Foreground="{DynamicResource SuccessBrush}"
+                               Visibility="{Binding IsComplete, Converter={StaticResource BoolToVisibility}}"
+                               AutomationProperties.Name="Complete"/>
+                </DockPanel>
+            </StackPanel>
+
+            <!-- Settings -->
+            <WrapPanel Grid.Row="3" Margin="0,4,0,0" Orientation="Horizontal" Visibility="{Binding ShowSettings, Converter={StaticResource BoolToVisibility}}">
+                <WrapPanel.InputBindings>
+                    <KeyBinding Key="Enter" Command="{Binding CommitSettingsCommand}"/>
+                </WrapPanel.InputBindings>
+                <TextBlock Text="Step" Style="{StaticResource ElementMutedTextStyle}" Margin="0,0,3,0"/>
+                <TextBox Text="{Binding StepText, UpdateSourceTrigger=PropertyChanged}" Width="44" Padding="4,0" FontSize="11" Margin="0,0,6,2"
+                         ToolTip="Amount added or subtracted per click (more than 0)" AutomationProperties.Name="Step"
+                         elements:ElementBehaviors.LostFocusCommand="{Binding CommitSettingsCommand}"/>
+                <TextBlock Text="Target" Style="{StaticResource ElementMutedTextStyle}" Margin="0,0,3,0"
+                           Visibility="{Binding IsProgress, Converter={StaticResource BoolToVisibility}}"/>
+                <TextBox Text="{Binding TargetText, UpdateSourceTrigger=PropertyChanged}" Width="52" Padding="4,0" FontSize="11" Margin="0,0,6,2"
+                         Visibility="{Binding IsProgress, Converter={StaticResource BoolToVisibility}}"
+                         ToolTip="Value that completes the progress (more than 0)" AutomationProperties.Name="Target"
+                         elements:ElementBehaviors.LostFocusCommand="{Binding CommitSettingsCommand}"/>
+                <TextBlock Text="Unit" Style="{StaticResource ElementMutedTextStyle}" Margin="0,0,3,0"/>
+                <TextBox Text="{Binding UnitText, UpdateSourceTrigger=PropertyChanged}" Width="56" Padding="4,0" FontSize="11" Margin="0,0,6,2"
+                         ToolTip="Optional unit (cups, pages, km)" AutomationProperties.Name="Unit"
+                         elements:ElementBehaviors.LostFocusCommand="{Binding CommitSettingsCommand}"/>
+                <TextBlock Text="Reset to" Style="{StaticResource ElementMutedTextStyle}" Margin="0,0,3,0"
+                           Visibility="{Binding IsCounter, Converter={StaticResource BoolToVisibility}}"/>
+                <TextBox Text="{Binding ResetValueText, UpdateSourceTrigger=PropertyChanged}" Width="44" Padding="4,0" FontSize="11" Margin="0,0,0,2"
+                         Visibility="{Binding IsCounter, Converter={StaticResource BoolToVisibility}}"
+                         ToolTip="Value Reset goes back to" AutomationProperties.Name="Reset value"
+                         elements:ElementBehaviors.LostFocusCommand="{Binding CommitSettingsCommand}"/>
+            </WrapPanel>
+        </Grid>
+    </DataTemplate>
+</ResourceDictionary>

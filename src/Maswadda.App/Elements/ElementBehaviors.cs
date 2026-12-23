@@ -15,7 +15,7 @@ namespace Maswadda.App.Elements;
 /// <item><c>ReactPickerOnClick</c>: a button that opens the owner's reaction picker (the "React" action's choices).</item>
 /// </list>
 /// </summary>
-public static class ElementBehaviors
+public static partial class ElementBehaviors
 {
     public static readonly DependencyProperty CommitOnLostFocusProperty = DependencyProperty.RegisterAttached(
         "CommitOnLostFocus", typeof(bool), typeof(ElementBehaviors), new PropertyMetadata(false, OnCommitOnLostFocusChanged));

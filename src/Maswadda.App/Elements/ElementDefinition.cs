@@ -64,11 +64,21 @@ public enum ElementCategory
 }
 
 /// <summary>The constructor dependencies every element view model receives.</summary>
+/// <param name="AppServices">
+/// The application's service provider (null in unit tests that do not need it). Elements resolve optional
+/// app services from it (clipboard, JSON repair, the GIF picker…) through <c>CanvasItemViewModel.GetAppService</c>,
+/// so an element that needs a service touches no shared file.
+/// </param>
 public sealed record ElementServices(
     IVaultStorageService Vault,
     IUiDeliveryBus DeliveryBus,
     INotificationCenter Notifications,
-    ILogger Logger);
+    ILogger Logger,
+    IServiceProvider? AppServices = null)
+{
+    /// <summary>Optional model-free tools and dialogs for element actions (null in most unit tests).</summary>
+    public ElementTools? Tools { get; init; }
+}
 
 /// <summary>
 /// Describes one element type: how it looks in the slider, its default size and capabilities, which view model

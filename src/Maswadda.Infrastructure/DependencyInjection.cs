@@ -1,3 +1,4 @@
+using Maswadda.Application.Elements;
 using Maswadda.Application.Ai.Commands;
 using Maswadda.Application.Ai.Personas;
 using Maswadda.Application.Ai.Prompts;
@@ -7,9 +8,11 @@ using Maswadda.Infrastructure.Ai;
 using Maswadda.Infrastructure.Configuration;
 using Maswadda.Infrastructure.Media;
 using Maswadda.Infrastructure.Persistence;
+using Maswadda.Infrastructure.Security;
 using Maswadda.Infrastructure.Storage;
 using Maswadda.Infrastructure.SystemServices;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Serilog;
 using Serilog.Core;
@@ -65,6 +68,8 @@ public static class DependencyInjection
         services.AddSingleton<ICanvasItemRepository, SqliteCanvasItemRepository>();
         services.AddSingleton<IConnectionRepository, SqliteConnectionRepository>();
         services.AddSingleton<ISettingsService, SqliteSettingsService>();
+        // Timer/Reminder alerts read the scheduled cards of every pad (single registration).
+        services.TryAddSingleton<IScheduledElementQuery, SqliteScheduledElementQuery>();
 
         // Local vault & OS services (IClipboardPort is registered by the WPF App layer)
         services.AddSingleton<IVaultStorageService, LocalVaultStorageService>();
@@ -73,6 +78,9 @@ public static class DependencyInjection
         services.AddSingleton<IShellLauncherPort, ShellLauncherService>();
         services.AddSingleton<IAudioRecorderPort, Win32WaveAudioRecorder>();
         services.AddMaswaddaVoiceInput();
+
+        // The ONE DPAPI protector (current Windows user): Secret elements and the GIPHY API key both use it.
+        services.AddSingleton<ISecretProtector, DpapiSecretProtector>();
 
         // Application layer services
         services.AddSingleton<IOperationTracker, OperationTracker>();

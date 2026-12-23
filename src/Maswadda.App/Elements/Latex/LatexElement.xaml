@@ -1,0 +1,78 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:math="clr-namespace:WpfMath.Controls;assembly=WpfMath"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements">
+
+    <!-- Slider/menu icon: a square root. -->
+    <Geometry x:Key="IconElementLatex">M 1.5,9 L 3.5,8 L 6,13.5 L 9,2.5 L 14.5,2.5 M 9.5,6.5 L 13.5,11 M 13.5,6.5 L 9.5,11</Geometry>
+
+    <!-- Header extras: Display / Inline. -->
+    <DataTemplate x:Key="LatexElementViewModel.HeaderExtras" DataType="{x:Type elements:LatexElementViewModel}">
+        <Border Style="{StaticResource ElementInsetPanelStyle}" CornerRadius="4" Padding="5,1">
+            <TextBlock Text="{Binding ModeLabel}" FontSize="9.5" FontWeight="SemiBold" Opacity="0.8"/>
+        </Border>
+    </DataTemplate>
+
+    <!-- Body of the LaTeX element: rendered formula, problems (line/column), source editor and format buttons. -->
+    <DataTemplate DataType="{x:Type elements:LatexElementViewModel}">
+        <DockPanel>
+            <WrapPanel DockPanel.Dock="Bottom" Margin="0,4,0,0">
+                <Button Command="{Binding ToggleDisplayModeCommand}" Style="{StaticResource ElementInlineButtonStyle}"
+                        ToolTip="Switch between a centred display formula and an inline formula">
+                    <TextBlock Text="{Binding ModeLabel, StringFormat='Style: {0}'}"/>
+                </Button>
+                <Button Content="A−" Command="{Binding DecreaseFontSizeCommand}" Style="{StaticResource ElementInlineButtonStyle}"
+                        ToolTip="Smaller formula" AutomationProperties.Name="Smaller formula"/>
+                <TextBlock Text="{Binding FormulaFontSize, StringFormat='{}{0:0} px'}" Style="{StaticResource ElementMutedTextStyle}" Margin="2,0"/>
+                <Button Content="A+" Command="{Binding IncreaseFontSizeCommand}" Style="{StaticResource ElementInlineButtonStyle}"
+                        ToolTip="Larger formula" AutomationProperties.Name="Larger formula"/>
+                <Button Content="Copy as LaTeX" Command="{Binding CopyAsLatexCommand}" Style="{StaticResource ElementInlineButtonStyle}"
+                        ToolTip="Copy the formula with math delimiters"/>
+            </WrapPanel>
+
+            <TextBox DockPanel.Dock="Bottom"
+                     Text="{Binding Source, UpdateSourceTrigger=PropertyChanged}"
+                     Style="{StaticResource ElementEditorStyle}"
+                     FontFamily="Consolas, Cascadia Mono"
+                     FontSize="12"
+                     FlowDirection="LeftToRight"
+                     TextAlignment="Left"
+                     MinHeight="26"
+                     MaxHeight="72"
+                     Background="{StaticResource ElementInsetBrush}"
+                     Padding="6,3"
+                     Margin="0,4,0,0"
+                     ToolTip="LaTeX source, e.g. \frac{a}{b} or e^{i\pi}+1=0 (pasted $…$ delimiters are removed)"
+                     AutomationProperties.Name="LaTeX source"
+                     elements:ElementBehaviors.CommitOnLostFocus="True"/>
+
+            <TextBlock DockPanel.Dock="Bottom"
+                       Text="{Binding ProblemText}"
+                       Visibility="{Binding HasErrors, Converter={StaticResource BoolToVisibility}}"
+                       Foreground="{DynamicResource DangerBrush}"
+                       FontSize="10.5"
+                       TextWrapping="Wrap"
+                       Margin="0,4,0,0"
+                       AutomationProperties.AutomationId="LatexProblem"/>
+
+            <Border Style="{StaticResource ElementInsetPanelStyle}" Padding="8,6">
+                <Grid>
+                    <!-- Shrinks a wide formula to fit the card; never enlarges past the chosen size. -->
+                    <Viewbox StretchDirection="DownOnly"
+                             HorizontalAlignment="{Binding FormulaAlignment}"
+                             VerticalAlignment="Center"
+                             Visibility="{Binding HasFormula, Converter={StaticResource BoolToVisibility}}">
+                        <math:FormulaControl Formula="{Binding RenderedFormula}"
+                                             Scale="{Binding FormulaScale}"
+                                             AutomationProperties.Name="Rendered formula"
+                                             AutomationProperties.AutomationId="LatexFormula"/>
+                    </Viewbox>
+                    <TextBlock Text="Type a formula below"
+                               Style="{StaticResource ElementMutedTextStyle}"
+                               HorizontalAlignment="Center"
+                               Visibility="{Binding HasFormula, Converter={StaticResource InverseBoolToVisibility}}"/>
+                </Grid>
+            </Border>
+        </DockPanel>
+    </DataTemplate>
+</ResourceDictionary>

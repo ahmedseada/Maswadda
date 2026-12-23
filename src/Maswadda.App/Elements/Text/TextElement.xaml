@@ -2,10 +2,24 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:elements="clr-namespace:Maswadda.App.Elements">
 
-    <!-- Body of the Text element. On the card: read view, editor while editing. In the preview: always the editor. -->
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/ElementJob.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+
+    <!--
+        Body of the Text element. On the card: read view, editor while editing. In the preview: always the editor.
+        Alignment and direction come from the shared styles: on an RTL card "Align Right" really sits on the right (D10),
+        and code typed into an RTL note switches it to LTR so braces never come out reversed (D11).
+        A running "Copy as Image" shows its progress and Cancel above the text.
+    -->
     <DataTemplate DataType="{x:Type elements:TextElementViewModel}">
         <Grid>
-            <TextBlock Text="{Binding TextContent}" TextTrimming="CharacterEllipsis">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <ContentPresenter Grid.Row="0" Content="{Binding Job}"/>
+            <TextBlock Grid.Row="1" Text="{Binding TextContent}" TextTrimming="CharacterEllipsis">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock" BasedOn="{StaticResource ElementPrimaryTextStyle}">
                         <Style.Triggers>
@@ -19,7 +33,8 @@
                     </Style>
                 </TextBlock.Style>
             </TextBlock>
-            <TextBox Text="{Binding TextContent, UpdateSourceTrigger=PropertyChanged}"
+            <TextBox Grid.Row="1"
+                     Text="{Binding TextContent, UpdateSourceTrigger=PropertyChanged}"
                      elements:ElementBehaviors.FocusWhenVisible="True"
                      elements:ElementBehaviors.FimShortcut="True"
                      elements:ElementBehaviors.CommitOnLostFocus="True">

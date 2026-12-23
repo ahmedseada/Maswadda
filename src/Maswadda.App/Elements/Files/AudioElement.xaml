@@ -3,15 +3,25 @@
                     xmlns:elements="clr-namespace:Maswadda.App.Elements"
                     xmlns:vm="clr-namespace:Maswadda.App.ViewModels">
 
-    <!-- Body of the Audio element: play/stop, duration and size, live waveform, caption. -->
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/ElementJob.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+
+    <!--
+        Body of the Audio element: the running Enhance / Trim job (progress + Cancel), play/stop, duration and size,
+        live waveform, caption.
+    -->
     <DataTemplate DataType="{x:Type elements:AudioElementViewModel}">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <Border Grid.Row="0" Style="{StaticResource ElementInsetPanelStyle}" Padding="9,8">
+            <ContentPresenter Grid.Row="0" Content="{Binding Job}"/>
+
+            <Border Grid.Row="1" Style="{StaticResource ElementInsetPanelStyle}" Padding="9,8">
                 <StackPanel>
                     <DockPanel LastChildFill="True" Margin="0,0,0,6">
                         <Button DockPanel.Dock="Left"
@@ -68,7 +78,7 @@
                 </StackPanel>
             </Border>
 
-            <ContentPresenter Grid.Row="1" Content="{Binding}" ContentTemplate="{StaticResource ElementCaptionTemplate}"/>
+            <ContentPresenter Grid.Row="2" Content="{Binding}" ContentTemplate="{StaticResource ElementCaptionTemplate}"/>
         </Grid>
     </DataTemplate>
 </ResourceDictionary>

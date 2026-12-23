@@ -1,0 +1,103 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements">
+
+    <!-- Slider/menu icon: an alarm clock. -->
+    <Geometry x:Key="IconElementReminder">M 8,3.5 A 5,5 0 1 1 7.99,3.5 M 8,5.8 L 8,8.5 L 10,9.8 M 2,3.5 L 4,1.8 M 14,3.5 L 12,1.8 M 4.5,13.2 L 3.5,14.5 M 11.5,13.2 L 12.5,14.5</Geometry>
+
+    <!-- Header extras: when it is due. -->
+    <DataTemplate x:Key="ReminderElementViewModel.HeaderExtras" DataType="{x:Type elements:ReminderElementViewModel}">
+        <Border Style="{StaticResource ElementInsetPanelStyle}" CornerRadius="4" Padding="5,1">
+            <TextBlock Text="{Binding DueDescription}" FontSize="9.5" FontWeight="SemiBold" Opacity="0.8"/>
+        </Border>
+    </DataTemplate>
+
+    <!-- Body of the Reminder element: text, date, time, repeat, status, Snooze / Done. -->
+    <DataTemplate DataType="{x:Type elements:ReminderElementViewModel}">
+        <DockPanel>
+            <TextBox DockPanel.Dock="Top"
+                     Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
+                     Style="{StaticResource ElementRowEditorStyle}"
+                     FontWeight="SemiBold"
+                     ToolTip="What to be reminded of"
+                     AutomationProperties.Name="Reminder text"
+                     elements:ElementBehaviors.CommitOnLostFocus="True"/>
+
+            <WrapPanel DockPanel.Dock="Top" Margin="0,6,0,0">
+                <DatePicker SelectedDate="{Binding DueDate}"
+                            SelectedDateFormat="Short"
+                            Width="122"
+                            FontSize="11.5"
+                            ToolTip="Due date"
+                            AutomationProperties.Name="Due date"/>
+                <ComboBox ItemsSource="{x:Static elements:ReminderElementViewModel.TimeChoices}"
+                          IsEditable="True"
+                          IsTextSearchEnabled="False"
+                          Text="{Binding DueTimeText, UpdateSourceTrigger=LostFocus}"
+                          Width="74"
+                          Margin="4,0,0,0"
+                          FontSize="11.5"
+                          ToolTip="Due time (type any time, e.g. 14:45 or 9:30 pm)"
+                          AutomationProperties.Name="Due time"/>
+                <ComboBox ItemsSource="{x:Static elements:ReminderElementViewModel.RepeatOptions}"
+                          DisplayMemberPath="Label"
+                          SelectedValuePath="Value"
+                          SelectedValue="{Binding Repeat}"
+                          Width="122"
+                          Margin="4,0,0,0"
+                          FontSize="11.5"
+                          ToolTip="Repeat"
+                          AutomationProperties.Name="Repeat"/>
+            </WrapPanel>
+
+            <TextBlock DockPanel.Dock="Top" Text="{Binding TimeError}" Foreground="{DynamicResource DangerBrush}" FontSize="10.5"
+                       TextWrapping="Wrap" Margin="0,3,0,0"
+                       Visibility="{Binding HasTimeError, Converter={StaticResource BoolToVisibility}}"/>
+
+            <DockPanel DockPanel.Dock="Top" Margin="0,6,0,0" LastChildFill="False">
+                <TextBlock x:Name="DueText" DockPanel.Dock="Left" Text="{Binding DueDescription}" FontWeight="SemiBold" FontSize="12"
+                           VerticalAlignment="Center" AutomationProperties.AutomationId="ReminderDue"/>
+                <Button x:Name="DoneButton" DockPanel.Dock="Right" Content="Done" Command="{Binding DoneCommand}"
+                        Style="{StaticResource ElementActionButtonStyle}" Margin="4,0,0,0"
+                        ToolTip="Mark done (a repeating reminder moves to its next time)"/>
+                <Button x:Name="ReopenButton" DockPanel.Dock="Right" Content="Reopen" Command="{Binding ReopenCommand}"
+                        Style="{StaticResource ElementInlineButtonStyle}" Visibility="Collapsed"
+                        ToolTip="Make the reminder active again"/>
+            </DockPanel>
+
+            <WrapPanel DockPanel.Dock="Top" Margin="0,4,0,0"
+                       Visibility="{Binding CanSnooze, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="Snooze:" Style="{StaticResource ElementMutedTextStyle}" Margin="0,0,4,0"/>
+                <ItemsControl ItemsSource="{Binding SnoozeOptions}" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Content="{Binding Label}"
+                                    Command="{Binding DataContext.SnoozeCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    CommandParameter="{Binding Key}"
+                                    Style="{StaticResource ElementInlineButtonStyle}"
+                                    ToolTip="{Binding Label, StringFormat='Remind me again in {0}'}"/>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </WrapPanel>
+
+            <TextBlock DockPanel.Dock="Top" Text="{Binding DueLocalText, StringFormat='Due {0}'}" Style="{StaticResource ElementMutedTextStyle}"
+                       Margin="0,4,0,0"/>
+        </DockPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsOverdue}" Value="True">
+                <Setter TargetName="DueText" Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsDone}" Value="True">
+                <Setter TargetName="DueText" Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+                <Setter TargetName="DoneButton" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="ReopenButton" Property="Visibility" Value="Visible"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+</ResourceDictionary>

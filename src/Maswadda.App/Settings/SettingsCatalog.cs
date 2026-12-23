@@ -1,5 +1,6 @@
 using System.Reflection;
 using Maswadda.App.CanvasLayer;
+using Maswadda.Application.Giphy;
 using Maswadda.Application.Models;
 using Maswadda.Domain.Enums;
 using Maswadda.Infrastructure.Configuration;
@@ -23,6 +24,12 @@ public static class SettingsCatalog
     public const string ClearDefaultImageAction = "ClearDefaultPadImage";
     public const string EcoStatusInfo = "EcoStatus";
     public const string AiStatusInfo = "AiStatus";
+    public const string SetGiphyKeyAction = "SetGiphyApiKey";
+    public const string RemoveGiphyKeyAction = "RemoveGiphyApiKey";
+    public const string GetGiphyKeyAction = "GetGiphyApiKey";
+
+    /// <summary>Section of Integrations holding the GIPHY rows.</summary>
+    public const string GiphySection = "GIPHY (GIF / Sticker picker)";
     public const string CheckVoiceReadinessAction = "CheckVoiceReadiness";
     public const string CompareModelsAction = "CompareModels";
 
@@ -41,8 +48,25 @@ public static class SettingsCatalog
         new(SettingCategory.AiModels, "AI & Models", "Idrak AI features, models and compute devices", "IconSparkle"),
         new(SettingCategory.Performance, "Performance", "Eco mode: keep the canvas smooth and save battery", "IconFit"),
         new(SettingCategory.Diagnostics, "Diagnostics", "AI Doctor: what works on this PC and what to fix", "IconPreview"),
+        new(SettingCategory.Integrations, "Integrations", "Online services: the GIPHY key and content options of the GIF / Sticker picker", "IconSparkle"),
         new(SettingCategory.Shortcuts, "Shortcuts", "Keyboard and mouse shortcuts", "IconQuickText"),
         new(SettingCategory.LogsAbout, "Logs & About", "Version, data folders, logging and reset", "IconActivity")
+    ];
+
+    /// <summary>GIPHY content ratings (values are GIPHY's own ids).</summary>
+    public static IReadOnlyList<ChoiceOption> GiphyRatingOptions { get; } =
+    [
+        new("g", "G: everyone"),
+        new("pg", "PG: mild (default)"),
+        new("pg-13", "PG-13: teens and up"),
+        new("r", "R: adults")
+    ];
+
+    /// <summary>GIPHY search languages offered by the picker.</summary>
+    public static IReadOnlyList<ChoiceOption> GiphyLanguageOptions { get; } =
+    [
+        new("en", "English"),
+        new("ar", "Arabic (العربية)")
     ];
 
     public static SettingCategoryInfo CategoryInfo(SettingCategory category) =>
@@ -523,6 +547,42 @@ public static class SettingsCatalog
             "Checks devices, models for each role, model files and storage, and runs a short CPU/GPU self-test. Each problem comes with a fix.",
             "Run AI Doctor")
         { Section = DoctorSection, Keywords = ["doctor", "diagnose", "check", "gpu", "cpu", "models", "self-test", "problem"] });
+
+        // ---------------- Integrations ----------------
+        list.Add(new ActionSettingDescriptor(
+            SetGiphyKeyAction, SettingCategory.Integrations,
+            "GIPHY API key",
+            "Your own free GIPHY key for the GIF / Sticker picker. It is encrypted for your Windows account (DPAPI) and never shown again.",
+            "Set key…")
+        { Section = GiphySection, Keywords = ["giphy", "gif", "sticker", "api", "key", "token"] });
+        list.Add(new ActionSettingDescriptor(
+            RemoveGiphyKeyAction, SettingCategory.Integrations,
+            "Remove the GIPHY key",
+            "Delete the saved key from this PC. The picker asks for a key again the next time it opens.",
+            "Remove key")
+        { Section = GiphySection, EnabledWhen = s => !string.IsNullOrWhiteSpace(s.GiphyApiKeyProtected), Keywords = ["giphy", "key", "remove", "delete"] });
+        list.Add(new ActionSettingDescriptor(
+            GetGiphyKeyAction, SettingCategory.Integrations,
+            "Get a free key",
+            "Open the GIPHY developer dashboard in your browser, create an app and copy its API key.",
+            "Open developers.giphy.com")
+        { Section = GiphySection, Keywords = ["giphy", "key", "developer", "dashboard", "free"] });
+        list.Add(new ChoiceSettingDescriptor(
+            nameof(AppSettings.GiphyContentRating), SettingCategory.Integrations,
+            "Content rating",
+            "The most mature GIPHY rating the picker may show.",
+            GiphyRatingOptions,
+            s => GiphyContentOptions.NormalizeRating(s.GiphyContentRating),
+            (s, v) => s with { GiphyContentRating = GiphyContentOptions.NormalizeRating(v as string) })
+        { Section = GiphySection, Keywords = ["giphy", "rating", "safe", "pg", "g", "content", "filter"] });
+        list.Add(new ChoiceSettingDescriptor(
+            nameof(AppSettings.GiphyLanguage), SettingCategory.Integrations,
+            "Search language",
+            "Language GIPHY uses to match search phrases and regional results.",
+            GiphyLanguageOptions,
+            s => GiphyContentOptions.NormalizeLanguage(s.GiphyLanguage),
+            (s, v) => s with { GiphyLanguage = GiphyContentOptions.NormalizeLanguage(v as string) })
+        { Section = GiphySection, Keywords = ["giphy", "language", "arabic", "english", "search"] });
 
         // ---------------- Shortcuts ----------------
         foreach ((string action, string keys, string section) in Shortcuts)

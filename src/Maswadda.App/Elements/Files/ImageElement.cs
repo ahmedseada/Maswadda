@@ -1,10 +1,15 @@
+using System.Collections.Concurrent;
 using System.IO;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Maswadda.App.Actions;
+using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
+using Maswadda.Application.Models;
+using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
+using Microsoft.Extensions.Logging;
 
 namespace Maswadda.App.Elements;
 
@@ -22,15 +27,141 @@ public sealed class ImageElementDefinition : FileElementDefinition
         new ImageElementViewModel(this, model, services);
 }
 
-/// <summary>Image element: thumbnail decoded off the UI thread plus the Level 1/2 vision actions.</summary>
+/// <summary>
+/// Image element: thumbnail decoded off the UI thread plus the Level 1/2 vision actions. With Settings ▸ Appearance ▸
+/// "Invert whiteboard images in dark themes" on and a dark theme, light line art (whiteboards, scans, diagrams) is
+/// shown light-on-dark through G's smart invert (hues kept, the file never changed; cached per file and date).
+/// </summary>
 public sealed class ImageElementViewModel : FileElementViewModel
 {
     private const int ThumbnailDecodeWidth = 480;
+    private const int InvertRenderSize = 960;
+
+    private static readonly ConcurrentDictionary<string, InvertCacheEntry> InvertCache = new(StringComparer.OrdinalIgnoreCase);
+
+    private ImageSource? _invertedSource;
+    private CancellationTokenSource? _invertCts;
 
     public ImageElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
         : base(definition, model, services)
     {
+        if (Tools?.Settings is { } settings)
+        {
+            settings.SettingsChanged += OnSettingsChanged;
+        }
     }
+
+    /// <summary>What the card shows: the dark-theme inverted copy when it applies, else the thumbnail.</summary>
+    public ImageSource? DisplaySource => _invertedSource ?? ThumbnailSource;
+
+    /// <summary>True while the card shows the inverted copy (a small badge says so).</summary>
+    public bool IsShowingInverted => _invertedSource is not null;
+
+    /// <summary>
+    /// True when the smart invert applies: the setting is on, the theme is dark and the image was found to be light
+    /// line art (whiteboard, scan, diagram). Photos are never inverted.
+    /// </summary>
+    public static bool ShouldInvert(AppSettings? settings, ImageInvertAnalysis? analysis) =>
+        settings is { SmartInvertImagesInDarkThemes: true, IsDarkTheme: true } && analysis is { IsLightLineArt: true };
+
+    /// <summary>Re-checks the smart invert (setting, theme, the file) and shows or hides the inverted copy.</summary>
+    public async Task UpdateSmartInvertAsync()
+    {
+        AppSettings? settings = Tools?.Settings?.Current;
+        IImageSmartInvertPort? port = Tools?.ImageInvert;
+        string? path = ResolvedFilePath;
+        if (port is null || settings is not { SmartInvertImagesInDarkThemes: true, IsDarkTheme: true } ||
+            string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            SetInverted(null);
+            return;
+        }
+
+        string key = $"{path}|{File.GetLastWriteTimeUtc(path).Ticks}";
+        if (!InvertCache.TryGetValue(key, out InvertCacheEntry? entry))
+        {
+            _invertCts?.Cancel();
+            _invertCts?.Dispose();
+            _invertCts = new CancellationTokenSource();
+            CancellationToken ct = _invertCts.Token;
+            try
+            {
+                entry = await Task.Run(() => BuildInvertEntryAsync(port, settings, path, ct), ct);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            InvertCache[key] = entry;
+        }
+
+        if (!IsDisposed && Tools?.Settings?.Current is { SmartInvertImagesInDarkThemes: true, IsDarkTheme: true })
+        {
+            SetInverted(entry.Inverted);
+        }
+    }
+
+    protected override void OnThumbnailChanged()
+    {
+        OnPropertyChanged(nameof(DisplaySource));
+        _ = UpdateSmartInvertSafelyAsync();
+    }
+
+    protected override void OnDisposing()
+    {
+        if (Tools?.Settings is { } settings)
+        {
+            settings.SettingsChanged -= OnSettingsChanged;
+        }
+
+        _invertCts?.Cancel();
+        _invertCts?.Dispose();
+        _invertCts = null;
+        base.OnDisposing();
+    }
+
+    private static async Task<InvertCacheEntry> BuildInvertEntryAsync(IImageSmartInvertPort port, AppSettings settings, string path, CancellationToken ct)
+    {
+        AiResult<ImageInvertAnalysis> analysis = await port.AnalyzeAsync(path, ct).ConfigureAwait(false);
+        if (!ShouldInvert(settings, analysis.Value))
+        {
+            return new InvertCacheEntry(null);
+        }
+
+        AiResult<byte[]> png = await port.RenderInvertedAsync(path, InvertRenderSize, ct).ConfigureAwait(false);
+        return new InvertCacheEntry(png.IsSuccess ? PngImages.Decode(png.Value!) : null);
+    }
+
+    private void SetInverted(ImageSource? inverted)
+    {
+        if (ReferenceEquals(_invertedSource, inverted))
+        {
+            return;
+        }
+
+        _invertedSource = inverted;
+        OnPropertyChanged(nameof(DisplaySource));
+        OnPropertyChanged(nameof(IsShowingInverted));
+    }
+
+    private void OnSettingsChanged(AppSettings settings) =>
+        _ = DeliveryBus.RunOnUiAsync(() => _ = UpdateSmartInvertSafelyAsync());
+
+    private async Task UpdateSmartInvertSafelyAsync()
+    {
+        try
+        {
+            await UpdateSmartInvertAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogDebug(ex, "Smart invert skipped for {ItemId}.", Id);
+        }
+    }
+
+    /// <summary>A cached smart-invert result: the inverted copy, or null when the image is not light line art.</summary>
+    private sealed record InvertCacheEntry(ImageSource? Inverted);
 
     /// <summary>The preview offers zoom, enhancement filters and the OCR overlay.</summary>
     public override bool UsesSpecializedPreview => true;

@@ -1,0 +1,24 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+        Parts shared by the file element bodies (generic file, font file, PDF). Each file dictionary merges this file
+        itself: a StaticResource to a key in a sibling element dictionary fails when that dictionary is merged later.
+    -->
+    <!-- Shared file panel (name, size, missing flag) of the generic, font and PDF bodies. -->
+    <DataTemplate x:Key="FileInfoPanelTemplate">
+        <Border Style="{StaticResource ElementInsetPanelStyle}">
+            <StackPanel>
+                <TextBlock Text="{Binding DisplayFileName}" FontSize="12" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
+                <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                    <TextBlock Text="{Binding FormattedSize}" Opacity="0.62" FontSize="11"/>
+                    <TextBlock Text="  •  Missing on disk"
+                               Visibility="{Binding HasFileOnDisk, Converter={StaticResource InverseBoolToVisibility}}"
+                               Foreground="{DynamicResource WarningBrush}"
+                               FontSize="11"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </DataTemplate>
+
+</ResourceDictionary>
