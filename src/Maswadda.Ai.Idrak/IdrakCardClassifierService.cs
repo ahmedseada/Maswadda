@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Idrak.Models;
 using Idrak.Text.Abstractions;
+using Maswadda.Application.Ai.Prompts;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Microsoft.Extensions.Logging;
@@ -19,6 +20,7 @@ public sealed class IdrakCardClassifierService : ICardClassifierPort
     private readonly IOperationTracker _operations;
     private readonly ILogger<IdrakCardClassifierService> _logger;
     private readonly IHardwareTelemetryPort? _telemetry;
+    private readonly IAiPromptComposer _prompts;
 
     public IdrakCardClassifierService(
         ISettingsService settingsService,
@@ -26,7 +28,8 @@ public sealed class IdrakCardClassifierService : ICardClassifierPort
         IdrakModelHost modelHost,
         IOperationTracker operations,
         ILogger<IdrakCardClassifierService> logger,
-        IHardwareTelemetryPort? telemetry = null)
+        IHardwareTelemetryPort? telemetry = null,
+        IAiPromptComposer? prompts = null)
     {
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _modelLocator = modelLocator ?? throw new ArgumentNullException(nameof(modelLocator));
@@ -34,6 +37,7 @@ public sealed class IdrakCardClassifierService : ICardClassifierPort
         _operations = operations ?? throw new ArgumentNullException(nameof(operations));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _telemetry = telemetry;
+        _prompts = prompts ?? AiPromptComposer.WithoutPersona;
     }
 
     /// <inheritdoc />
@@ -79,7 +83,7 @@ public sealed class IdrakCardClassifierService : ICardClassifierPort
 
             string raw = await IdrakTextAssistant.GenerateChatTextAsync(
                 model,
-                systemPrompt,
+                _prompts.ComposeSystem(systemPrompt, AiPromptKind.Structured).SystemPrompt,
                 userPrompt,
                 maxTokens: 96,
                 temperature: 0.1f,

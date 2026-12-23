@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
+using Maswadda.App.ViewModels.Ai;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
@@ -145,7 +146,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         DialogViewModel? dialog = null,
         QuickOpenViewModel? quickOpen = null,
         IHardwareTelemetryPort? telemetry = null,
-        IBoardRasterExportPort? boardRasterizer = null)
+        IBoardRasterExportPort? boardRasterizer = null,
+        AiPersonaViewModel? persona = null)
     {
         _workspace = workspace;
         _vault = vault;
@@ -163,6 +165,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         AiWorkbench = aiWorkbench;
         Dialog = dialog ?? new DialogViewModel(deliveryBus);
         QuickOpen = quickOpen ?? new QuickOpenViewModel(notifications);
+        Persona = persona;
         _logger = logger;
         _telemetry = telemetry;
         _boardRasterizer = boardRasterizer;
@@ -237,6 +240,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public AiWorkbenchViewModel AiWorkbench { get; }
     public DialogViewModel Dialog { get; }
     public QuickOpenViewModel QuickOpen { get; }
+
+    /// <summary>Per-pad AI persona chip and editor (L3.26); null when not wired (tests).</summary>
+    public AiPersonaViewModel? Persona { get; }
     public ObservableCollection<BoardListItemViewModel> Boards { get; } = [];
     public ObservableCollection<BoardFolderViewModel> Folders { get; } = [];
     public ObservableCollection<BoardListItemViewModel> PinnedBoards { get; } = [];
@@ -1004,6 +1010,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "New Nested Pad Link", "Link another scratchpad for instant navigation", null, () => NewBoardPortalCommand.Execute(null)));
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "New Folder Group (Sidebar)", "Group boards cleanly into a folder", null, () => CreateFolderCommand.Execute(null)));
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Open Idrak AI Workbench", "Run local AI assistant", null, () => AiWorkbench.ToggleDrawerCommand.Execute(null)));
+        if (Persona is not null)
+        {
+            entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "AI", $"AI Persona for This Pad… ({Persona.ActivePersonaName})", "Choose or edit the prompt preset every AI action on this pad uses", null, () => Persona.OpenEditorCommand.Execute(null)));
+        }
+
         entries.Add(new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Open Settings & AI Preferences", "Configure app and Idrak device", "Ctrl+,", () => Settings.OpenSettingsCommand.Execute(null)));
 
         if (!commandMode)

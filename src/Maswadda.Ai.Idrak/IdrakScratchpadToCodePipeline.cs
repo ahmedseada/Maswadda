@@ -1,5 +1,6 @@
 using System.Text;
 using Idrak.Models;
+using Maswadda.Application.Ai.Prompts;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
@@ -27,6 +28,7 @@ public sealed class IdrakScratchpadToCodePipeline : IScratchpadToCodePipeline
     private readonly IdrakModelHost _modelHost;
     private readonly IOperationTracker _operations;
     private readonly ILogger<IdrakScratchpadToCodePipeline> _logger;
+    private readonly IAiPromptComposer _prompts;
 
     public IdrakScratchpadToCodePipeline(
         ISettingsService settingsService,
@@ -38,7 +40,8 @@ public sealed class IdrakScratchpadToCodePipeline : IScratchpadToCodePipeline
         IdrakModelLocator modelLocator,
         IdrakModelHost modelHost,
         IOperationTracker operations,
-        ILogger<IdrakScratchpadToCodePipeline> logger)
+        ILogger<IdrakScratchpadToCodePipeline> logger,
+        IAiPromptComposer? prompts = null)
     {
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _itemRepository = itemRepository ?? throw new ArgumentNullException(nameof(itemRepository));
@@ -50,6 +53,7 @@ public sealed class IdrakScratchpadToCodePipeline : IScratchpadToCodePipeline
         _modelHost = modelHost ?? throw new ArgumentNullException(nameof(modelHost));
         _operations = operations ?? throw new ArgumentNullException(nameof(operations));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _prompts = prompts ?? AiPromptComposer.WithoutPersona;
     }
 
     /// <inheritdoc />
@@ -202,7 +206,7 @@ public sealed class IdrakScratchpadToCodePipeline : IScratchpadToCodePipeline
 
             string generated = await IdrakTextAssistant.GenerateChatTextAsync(
                 loadedCoding,
-                systemPrompt,
+                _prompts.ComposeSystem(systemPrompt).SystemPrompt,
                 userPrompt,
                 maxTokens: 1024,
                 temperature: 0.25f,

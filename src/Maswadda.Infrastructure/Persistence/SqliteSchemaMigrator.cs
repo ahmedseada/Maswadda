@@ -77,6 +77,12 @@ public sealed class SqliteSchemaMigrator
         {
             await ApplyMigrationV6Async(connection, ct);
         }
+
+        if (!appliedVersions.Contains(SqliteAiPersonaSchema.MigrationVersion))
+        {
+            await SqliteAiPersonaSchema.ApplyAsync(connection, ct);
+            _logger.LogInformation("Applied SQLite schema migration v{Version} at {DatabasePath}", SqliteAiPersonaSchema.MigrationVersion, _options.DatabasePath);
+        }
     }
 
     /// <summary>

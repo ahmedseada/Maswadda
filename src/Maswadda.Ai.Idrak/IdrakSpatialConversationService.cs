@@ -5,6 +5,7 @@ using Idrak.Models;
 using Idrak.Text;
 using Idrak.Text.Abstractions;
 using Idrak.Text.Generation;
+using Maswadda.Application.Ai.Prompts;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
@@ -26,6 +27,7 @@ public sealed class IdrakSpatialConversationService : ISpatialConversationPort
     private readonly IOperationTracker _operations;
     private readonly ILogger<IdrakSpatialConversationService> _logger;
     private readonly IHardwareTelemetryPort? _telemetry;
+    private readonly IAiPromptComposer _prompts;
     private readonly SemaphoreSlim _branchGate = new(1, 1);
     private TextGenerator? _branchGenerator;
     private PretrainedModel? _branchModel;
@@ -37,7 +39,8 @@ public sealed class IdrakSpatialConversationService : ISpatialConversationPort
         IdrakModelHost modelHost,
         IOperationTracker operations,
         ILogger<IdrakSpatialConversationService> logger,
-        IHardwareTelemetryPort? telemetry = null)
+        IHardwareTelemetryPort? telemetry = null,
+        IAiPromptComposer? prompts = null)
     {
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _modelLocator = modelLocator ?? throw new ArgumentNullException(nameof(modelLocator));
@@ -45,6 +48,7 @@ public sealed class IdrakSpatialConversationService : ISpatialConversationPort
         _operations = operations ?? throw new ArgumentNullException(nameof(operations));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _telemetry = telemetry;
+        _prompts = prompts ?? AiPromptComposer.WithoutPersona;
     }
 
     /// <inheritdoc />
@@ -92,6 +96,8 @@ public sealed class IdrakSpatialConversationService : ISpatialConversationPort
                 """;
             string user = $"Create a mind map with up to {cappedNodes} connected nodes for:\n{prompt.Trim()}";
 
+            // Pad persona (L3.26): structured, so the JSON format above still wins over the persona's hints.
+            system = _prompts.ComposeSystem(system, AiPromptKind.Structured).SystemPrompt;
             ChatMessage[] messages = [new("system", system), new("user", user)];
 
             Conversation conversation = Conversation.For(chat)
@@ -203,7 +209,8 @@ public sealed class IdrakSpatialConversationService : ISpatialConversationPort
 
                 op.Report(55, "Reasoning across ancestor branch");
                 Conversation conversation = Conversation.For(chat)
-                    .System("You are a helpful spatial notebook assistant. Continue the thought thread clearly in the user's language (Arabic or English).")
+                    .System(_prompts.ComposeSystem(
+                        "You are a helpful spatial notebook assistant. Continue the thought thread clearly in the user's language (Arabic or English).").SystemPrompt)
                     .Messages(history)
                     .Think(enableThinking)
                     .Options(new GenerationOptions

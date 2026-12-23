@@ -3,7 +3,9 @@ using Idrak.Abstraction.Generation;
 using Idrak.Generation;
 using Idrak.Models;
 using Idrak.Text;
+using Idrak.Text.Abstractions;
 using Idrak.Text.Generation;
+using Maswadda.Application.Ai.Prompts;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
@@ -28,6 +30,7 @@ public sealed partial class IdrakTextAssistant :
     private readonly IOperationTracker _operations;
     private readonly ILogger<IdrakTextAssistant> _logger;
     private readonly IHardwareTelemetryPort? _telemetry;
+    private readonly IAiPromptComposer _prompts;
     private readonly SemaphoreSlim _fimCacheGate = new(1, 1);
 
     private string? _cachedFimModelKey;
@@ -39,7 +42,8 @@ public sealed partial class IdrakTextAssistant :
         IdrakModelHost modelHost,
         IOperationTracker operations,
         ILogger<IdrakTextAssistant> logger,
-        IHardwareTelemetryPort? telemetry = null)
+        IHardwareTelemetryPort? telemetry = null,
+        IAiPromptComposer? prompts = null)
     {
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _modelLocator = modelLocator ?? throw new ArgumentNullException(nameof(modelLocator));
@@ -47,6 +51,104 @@ public sealed partial class IdrakTextAssistant :
         _operations = operations ?? throw new ArgumentNullException(nameof(operations));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _telemetry = telemetry;
+        _prompts = prompts ?? AiPromptComposer.WithoutPersona;
+    }
+
+    /// <inheritdoc />
+    public AiTextModelStatus GetTextModelStatus()
+    {
+        if (!_settingsService.Current.EnableAiFeatures)
+        {
+            return AiTextModelStatus.Unavailable("AI features are turned off. Fix: Settings → AI → Enable AI features.");
+        }
+
+        DiscoveredIdrakModel? model = _modelLocator.FindTinyChatModel();
+        return model is null
+            ? AiTextModelStatus.Unavailable(
+                $"No tiny chat model (about 1B parameters or less) was found in {_modelLocator.GetModelsRootDirectory()}. "
+                + "Fix: download Qwen3-0.6B (about 1.5 GB, runs on CPU) into the models folder, or point Settings → AI → models folder at one.")
+            : new AiTextModelStatus(true, model.Name, $"{model.Name} (tiny tier, CPU-capable) is ready.");
+    }
+
+    /// <inheritdoc />
+    public async Task<AiResult<string>> GenerateAsync(AiTextRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (string.IsNullOrWhiteSpace(request.Prompt))
+        {
+            return AiResult<string>.Fail("The request is empty.");
+        }
+
+        if (!_settingsService.Current.EnableAiFeatures)
+        {
+            return AiResult<string>.NotConfigured("Idrak (AI features are turned off)");
+        }
+
+        // Tiny tier by default: every caller of GenerateAsync must work on a CPU-only machine.
+        DiscoveredIdrakModel? modelInfo = _modelLocator.FindTinyChatModel();
+        if (modelInfo is null)
+        {
+            return AiResult<string>.NotConfigured("Idrak (no tiny local chat model, about 1B parameters or less, found)");
+        }
+
+        AiComposedPrompt prompt = _prompts.Compose(request);
+        using IOperationHandle op = _operations.Begin(request.OperationName, $"Using {modelInfo.Name}", 10);
+        try
+        {
+            op.Report(30, $"Loading {modelInfo.Name}");
+            PretrainedModel model = await _modelHost.GetOrLoadPretrainedAsync(modelInfo.Path, IdrakWorkloadKind.Text, isTinyOrFim: false, ct).ConfigureAwait(false);
+
+            op.Report(60, "Generating");
+            int maxTokens = Math.Clamp(request.MaxTokens, 16, 2048);
+            float temperature = Math.Clamp(request.Temperature, 0f, 1.5f);
+            string reply = request.ExpectJson
+                ? await GenerateChatTextAsync(
+                    model,
+                    prompt.SystemPrompt,
+                    prompt.UserPrompt,
+                    maxTokens,
+                    temperature,
+                    draft: null,
+                    stats => _telemetry?.RecordGenerationMetrics(stats.TokensPerSecond, modelInfo.Name),
+                    ct).ConfigureAwait(false)
+                : await GenerateWithScriptGuardAsync(
+                    model,
+                    prompt.SystemPrompt,
+                    prompt.UserPrompt,
+                    referenceText: request.Prompt,
+                    expectedScript: prompt.ExpectedScript,
+                    maxTokens,
+                    temperature,
+                    draft: null,
+                    ct,
+                    alreadyComposed: true).ConfigureAwait(false);
+
+            if (request.ExpectJson)
+            {
+                IdrakPluginBootstrapper.EnsureRegistered(_logger);
+                JsonRepairResult? repaired = JsonRepairs.Parse(reply, JsonRepairs.Lenient);
+                if (repaired?.Json is not null)
+                {
+                    reply = repaired.Json.ToJsonString();
+                }
+            }
+
+            op.Complete("Done");
+            return string.IsNullOrWhiteSpace(reply)
+                ? AiResult<string>.Fail("The model returned an empty reply.")
+                : AiResult<string>.Ok(reply.Trim());
+        }
+        catch (OperationCanceledException)
+        {
+            op.Fail("Cancelled");
+            return AiResult<string>.Fail("Generation was cancelled.");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Idrak GenerateAsync failed.");
+            op.Fail(ex.Message, ex);
+            return AiResult<string>.Fail($"Generation failed: {ex.Message}");
+        }
     }
 
     /// <inheritdoc />
@@ -704,8 +806,20 @@ public sealed partial class IdrakTextAssistant :
         int maxTokens,
         float temperature,
         IDraftModel? draft,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool alreadyComposed = false)
     {
+        if (!alreadyComposed)
+        {
+            // Pad persona (L3.26). A task that fixes the output script (translation, formal-Arabic rewrite) keeps its
+            // language; otherwise the persona's language becomes the expected script for the drift guard.
+            AiComposedPrompt composed = _prompts.ComposeSystem(
+                systemPrompt,
+                expectedScript is null ? AiPromptKind.Prose : AiPromptKind.LanguageFixed);
+            systemPrompt = composed.SystemPrompt;
+            expectedScript ??= composed.ExpectedScript;
+        }
+
         string reply = await GenerateChatTextAsync(
             model,
             systemPrompt,

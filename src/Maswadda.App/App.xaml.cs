@@ -4,6 +4,8 @@ using Maswadda.Ai.Idrak;
 using Maswadda.App.Services;
 using Maswadda.App.Terminal;
 using Maswadda.App.ViewModels;
+using Maswadda.App.ViewModels.Ai;
+using Maswadda.Application.Ai.Commands;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Infrastructure;
@@ -137,6 +139,13 @@ public partial class App : System.Windows.Application
         services.AddSingleton<AiWorkbenchViewModel>();
         services.AddSingleton<QuickPreviewViewModel>();
         services.AddSingleton<BoardViewModel>();
+
+        // Per-pad AI persona (L3.26) and Ask Maswadda, the natural-language mode of Quick Open (S-D2)
+        services.AddSingleton<IBoardCommandSurface, BoardCommandSurface>();
+        services.AddSingleton<AskMaswaddaViewModel>();
+        services.AddSingleton<AiPersonaViewModel>();
+        services.AddSingleton<QuickOpenViewModel>();
+
         services.AddSingleton<MainViewModel>();
         services.AddTransient<MainWindow>();
     }
