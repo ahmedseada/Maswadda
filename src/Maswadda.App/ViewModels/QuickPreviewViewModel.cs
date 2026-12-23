@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Maswadda.App.Elements;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.App.Services;
@@ -36,6 +37,7 @@ public sealed class OcrLineOverlayItemViewModel : ObservableObject
 public sealed class TranscriptSegmentItemViewModel : ObservableObject
 {
     private bool _isActive;
+    private bool _isSearchMatch;
 
     public TranscriptSegmentItemViewModel(TimestampedTranscriptSegment segment)
     {
@@ -53,6 +55,13 @@ public sealed class TranscriptSegmentItemViewModel : ObservableObject
     {
         get => _isActive;
         set => SetProperty(ref _isActive, value);
+    }
+
+    /// <summary>True when the segment matches the transcript search (Ctrl+F in the popup).</summary>
+    public bool IsSearchMatch
+    {
+        get => _isSearchMatch;
+        set => SetProperty(ref _isSearchMatch, value);
     }
 }
 
@@ -85,7 +94,7 @@ public sealed record SpawnCardFromPreviewRequest(string Title, string Content, b
 /// ViewModel for the slide-over Quick Preview drawer supporting Text, Image, Audio, Video, and PDF
 /// with crash-safe fallbacks to the default OS application.
 /// </summary>
-public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
+public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposable
 {
     private const int ScrubberWaveformBarCount = 64;
 
@@ -137,7 +146,8 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
         IImageEnhancementPort? imageEnhancement = null,
         ISpatialVisionWorkflowPort? spatialVision = null,
         ISpatialAudioWorkflowPort? spatialAudio = null,
-        IOperationTracker? operations = null)
+        IOperationTracker? operations = null,
+        ElementTools? elementTools = null)
     {
         _resolver = resolver;
         _shellLauncher = shellLauncher;
@@ -149,6 +159,8 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
         _spatialVision = spatialVision;
         _spatialAudio = spatialAudio;
         _operations = operations;
+        _elementTools = elementTools;
+        InitializeAudioTools();
 
         CloseCommand = new RelayCommand(Close, onError: ex => _notifications.ReportCrash("Close Preview", ex));
         ToggleExpandCommand = new RelayCommand(() => IsExpandedFullSize = !IsExpandedFullSize, onError: ex => _notifications.ReportCrash("Toggle Full Preview", ex));
@@ -1058,6 +1070,7 @@ public sealed class QuickPreviewViewModel : ObservableObject, IDisposable
 
     private void ClearMediaOverlays()
     {
+        ResetAudioTools();
         TranscriptSegments.Clear();
         AlignedWords.Clear();
         ScrubberWaveformBars.Clear();

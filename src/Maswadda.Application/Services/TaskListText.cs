@@ -8,7 +8,8 @@ public sealed record TaskListRow(int RowIndex, string Text, bool IsDone);
 
 /// <summary>
 /// Reads and edits the checklist text a Task List element stores: one row per line, written as
-/// <c>[ ] open</c> or <c>[x] done</c>. Markdown-style <c>- [ ]</c> rows and plain lines are accepted when reading.
+/// <c>[ ] open</c> or <c>[x] done</c>, indented two spaces per nesting level. Markdown-style <c>- [ ]</c> rows and
+/// plain lines are accepted when reading.
 /// </summary>
 public static class TaskListText
 {
@@ -43,7 +44,9 @@ public static class TaskListText
             current++;
             if (current == rowIndex)
             {
-                lines[i] = $"{(done ? "[x]" : "[ ]")} {label}";
+                // Keep the row's indentation: nested checklist rows (two spaces per level) stay nested.
+                string indent = lines[i][..(lines[i].Length - lines[i].TrimStart(' ', '\t').Length)];
+                lines[i] = $"{indent}{(done ? "[x]" : "[ ]")} {label}";
                 return string.Join('\n', lines);
             }
         }

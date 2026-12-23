@@ -74,7 +74,11 @@ public sealed record ElementServices(
     IUiDeliveryBus DeliveryBus,
     INotificationCenter Notifications,
     ILogger Logger,
-    IServiceProvider? AppServices = null);
+    IServiceProvider? AppServices = null)
+{
+    /// <summary>Optional model-free tools and dialogs for element actions (null in most unit tests).</summary>
+    public ElementTools? Tools { get; init; }
+}
 
 /// <summary>
 /// Describes one element type: how it looks in the slider, its default size and capabilities, which view model

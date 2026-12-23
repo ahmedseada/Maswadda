@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using Maswadda.Application.Elements;
 using System.Windows.Input;
 using Maswadda.App.ViewModels;
 using Maswadda.Domain.Entities;
@@ -17,7 +16,8 @@ public sealed class TreeViewElementDefinition : ElementDefinition
     public override string IconKey => "IconTree";
     public override ElementCategory Category => ElementCategory.Lists;
     public override int SliderOrder => 20;
-    public override ElementCapabilities Capabilities => ElementCapabilities.TextFormatting;
+    // Direction: Arabic lists read right-to-left (markers, checkboxes and indents on the right) and the choice is saved (D06/D09).
+    public override ElementCapabilities Capabilities => ElementCapabilities.TextFormatting | ElementCapabilities.Direction;
     public override string? ResourceDictionaryPath => "Elements/Lists/TreeViewElement.xaml";
 
     protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
@@ -38,150 +38,96 @@ public sealed class TreeViewElementDefinition : ElementDefinition
     }
 }
 
-public sealed class TreeViewElementViewModel : CanvasItemViewModel
+/// <summary>
+/// Tree View on the shared row model. Stored as indented lines (two spaces per level); a folded node is written with
+/// a leading "▸ " so the fold survives reload, and a node with an empty title is kept (its line holds only the
+/// indentation), so its children no longer jump to another parent (D12).
+/// </summary>
+public sealed class TreeViewElementViewModel : StructuredListElementViewModel
 {
-    private bool _syncingNodes;
+    /// <summary>Prefix of a folded node's stored line.</summary>
+    public const string FoldedMarker = "▸ ";
 
     public TreeViewElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
         : base(definition, model, services)
     {
-        ToggleNodeCommand = new RelayCommand<TreeNodeRowViewModel>(n => { if (n is not null) { ToggleTreeNodeExpand(n); } }, onError: ex => Notifications.ReportCrash("Fold Node", ex));
-        AddRootCommand = new AsyncRelayCommand(async () => { AddTreeNode(null, "New Node"); await CommitEditsAsync(); }, onError: ex => Notifications.ReportCrash("Add Node", ex));
-        AddChildCommand = new AsyncRelayCommand<TreeNodeRowViewModel>(async n => { AddTreeNode(n, "Sub-node"); await CommitEditsAsync(); }, onError: ex => Notifications.ReportCrash("Add Node", ex));
-        RemoveNodeCommand = new AsyncRelayCommand<TreeNodeRowViewModel>(async n => { if (n is not null) { RemoveTreeNode(n); await CommitEditsAsync(); } }, onError: ex => Notifications.ReportCrash("Remove Node", ex));
+        AddRootCommand = new AsyncRelayCommand(() => EditAndSaveAsync(() => AddTreeNode(null, "New Node")), onError: ex => Notifications.ReportCrash("Add Node", ex));
+        AddChildCommand = new AsyncRelayCommand<ListRowViewModel>(n => EditAndSaveAsync(() => n is null ? null : AddTreeNode(n, "Sub-node")), onError: ex => Notifications.ReportCrash("Add Node", ex));
     }
 
-    public ObservableCollection<TreeNodeRowViewModel> Nodes { get; } = [];
+    /// <summary>The tree's nodes (the shared <see cref="StructuredListElementViewModel.Rows"/>).</summary>
+    public ObservableCollection<ListRowViewModel> Nodes => Rows;
 
-    public ICommand ToggleNodeCommand { get; }
     public ICommand AddRootCommand { get; }
-    public ICommand AddChildCommand { get; }
-    public ICommand RemoveNodeCommand { get; }
 
-    public void ToggleTreeNodeExpand(TreeNodeRowViewModel node)
+    /// <summary>"+" on a node: adds a child at the end of its children and unfolds it.</summary>
+    public ICommand AddChildCommand { get; }
+
+    /// <summary>"×" on a node removes it with its children (the shared remove command).</summary>
+    public ICommand RemoveNodeCommand => RemoveRowCommand;
+
+    /// <summary>The chevron (the shared fold command; the fold is saved).</summary>
+    public ICommand ToggleNodeCommand => ToggleRowFoldCommand;
+
+    public override bool SupportsFolding => true;
+
+    protected override string NewRowText => "New Node";
+
+    protected override string RowMarkerStyle => "Disc";
+
+    public void ToggleTreeNodeExpand(ListRowViewModel node)
     {
         ArgumentNullException.ThrowIfNull(node);
-        node.IsExpanded = !node.IsExpanded;
-        RefreshVisibility();
+        ToggleFold(node);
     }
 
-    public void AddTreeNode(TreeNodeRowViewModel? parent, string title)
+    /// <summary>Adds a node: under <paramref name="parent"/> (after its last child) or at the end as a root.</summary>
+    public ListRowViewModel AddTreeNode(ListRowViewModel? parent, string title)
     {
-        int insertIndex = parent is null ? Nodes.Count : Nodes.IndexOf(parent) + 1;
-        int depth = parent is null ? 0 : Math.Min(5, parent.Depth + 1);
-        if (parent is not null)
+        if (parent is null || !Rows.Contains(parent))
         {
-            parent.IsExpanded = true;
-            parent.HasChildren = true;
-            while (insertIndex < Nodes.Count && Nodes[insertIndex].Depth > parent.Depth)
-            {
-                insertIndex++;
-            }
+            return AppendRow(title);
         }
 
-        Nodes.Insert(insertIndex, new TreeNodeRowViewModel(title, depth));
-        RefreshHierarchy();
+        int index = Rows.IndexOf(parent);
+        int insertAt = index + 1;
+        while (insertAt < Rows.Count && Rows[insertAt].Depth > parent.Depth)
+        {
+            insertAt++;
+        }
+
+        parent.IsExpanded = true;
+        var node = new ListRowViewModel(title, Math.Min(MaxDepth, parent.Depth + 1), markerStyle: RowMarkerStyle);
+        Rows.Insert(insertAt, node);
+        Refresh();
+        return node;
+    }
+
+    public void RemoveTreeNode(ListRowViewModel node)
+    {
+        RemoveRowWithChildren(node);
         WriteElementData();
     }
 
-    public void RemoveTreeNode(TreeNodeRowViewModel node)
+    protected override string ToMarkdownLine(ListRowViewModel row) => $"- {row.Text}";
+
+    protected override string ToPlainLine(ListRowViewModel row) => row.Text;
+
+    protected override ParsedListRow? ParseLine(string content, int depth, int lineCount)
     {
-        int idx = Nodes.IndexOf(node);
-        if (idx < 0)
-        {
-            return;
-        }
-
-        int targetDepth = node.Depth;
-        Nodes.RemoveAt(idx);
-        while (idx < Nodes.Count && Nodes[idx].Depth > targetDepth)
-        {
-            Nodes.RemoveAt(idx);
-        }
-
-        RefreshHierarchy();
-        WriteElementData();
+        bool folded = content.StartsWith(FoldedMarker, StringComparison.Ordinal);
+        string title = (folded ? content[FoldedMarker.Length..] : content).Trim();
+        return new ParsedListRow(title, depth, IsExpanded: !folded);
     }
 
-    public override string ToPlainText() => string.Join('\n', Nodes.Select(n => $"{new string(' ', n.Depth * 2)}{n.Title}"));
+    protected override string FormatLine(ListRowViewModel row) => row.IsFolded ? FoldedMarker + row.Text : row.Text;
 
-    public override string ToMarkdown() =>
-        MarkdownBlocks.Heading(Title) + string.Join('\n', Nodes.Select(n => $"{new string(' ', n.Depth * 2)}- {n.Title}"));
-
-    protected override void LoadElementData() => RebuildNodes();
-
-    protected override void OnTextContentChanged()
+    /// <summary>Blank lines at the very end are a trailing newline, not nodes; blank lines inside are empty nodes.</summary>
+    protected override void OnRowsParsed()
     {
-        base.OnTextContentChanged();
-        if (!_syncingNodes)
+        while (Rows.Count > 0 && Rows[^1].Depth == 0 && Rows[^1].Text.Length == 0)
         {
-            RebuildNodes();
-        }
-    }
-
-    protected override void WriteElementData()
-    {
-        _syncingNodes = true;
-        try
-        {
-            TextContent = ToPlainText();
-        }
-        finally
-        {
-            _syncingNodes = false;
-        }
-    }
-
-    private void RebuildNodes()
-    {
-        Nodes.Clear();
-        foreach (string rawLine in (TextContent ?? string.Empty).Split('\n'))
-        {
-            string line = rawLine.TrimEnd('\r');
-            if (string.IsNullOrWhiteSpace(line))
-            {
-                continue;
-            }
-
-            int spaces = 0;
-            while (spaces < line.Length && (line[spaces] == ' ' || line[spaces] == '\t'))
-            {
-                spaces++;
-            }
-
-            Nodes.Add(new TreeNodeRowViewModel(line[spaces..].Trim(), Math.Clamp(spaces / 2, 0, 5)));
-        }
-
-        RefreshHierarchy();
-    }
-
-    private void RefreshHierarchy()
-    {
-        for (int i = 0; i < Nodes.Count; i++)
-        {
-            Nodes[i].HasChildren = i + 1 < Nodes.Count && Nodes[i + 1].Depth > Nodes[i].Depth;
-        }
-
-        RefreshVisibility();
-    }
-
-    private void RefreshVisibility()
-    {
-        int? collapsedParentDepth = null;
-        foreach (TreeNodeRowViewModel node in Nodes)
-        {
-            if (collapsedParentDepth.HasValue && node.Depth > collapsedParentDepth.Value)
-            {
-                node.IsVisible = false;
-                continue;
-            }
-
-            collapsedParentDepth = null;
-            node.IsVisible = true;
-            if (node.HasChildren && !node.IsExpanded)
-            {
-                collapsedParentDepth = node.Depth;
-            }
+            Rows.RemoveAt(Rows.Count - 1);
         }
     }
 }

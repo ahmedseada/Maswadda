@@ -19,7 +19,7 @@ namespace Maswadda.App.ViewModels;
 /// Manages the active scratchpad board's items, mind-map connections, pan/zoom viewport,
 /// marquee/multi selection, connect mode, and contextual toolset actions.
 /// </summary>
-public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
+public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDisposable
 {
     public const double GridSnapStep = 20.0;
 
@@ -101,7 +101,8 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
         ISpatialAudioWorkflowPort? spatialAudio = null,
         IBatchEnrichmentQueuePort? batchEnrichment = null,
         IServiceProvider? appServices = null,
-        IAiFeatureReadinessPort? aiReadiness = null)
+        IAiFeatureReadinessPort? aiReadiness = null,
+        ElementTools? elementTools = null)
     {
         AiActions = new AiActionReadiness(aiReadiness);
         _workspace = workspace;
@@ -133,6 +134,7 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
         _spatialAudio = spatialAudio;
         _batchEnrichment = batchEnrichment;
         AppServices = appServices;
+        _elementTools = elementTools;
 
         if (_batchEnrichment is not null)
         {
@@ -850,7 +852,12 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
             fontSize: DefaultNoteFontSize);
 
         CanvasItemViewModel vm = AddItemViewModel(item);
-        vm.Direction = _settings.Current.DefaultRtlText ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        if (_settings.Current.DefaultRtlText)
+        {
+            // The chosen direction is stored on the card, so an empty RTL note still reloads RTL (D09).
+            vm.Direction = FlowDirection.RightToLeft;
+        }
+
         SelectItem(vm, additive: false);
         vm.IsEditing = enterEditMode;
         return vm;
@@ -2273,47 +2280,14 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
         });
     }
 
-    private async Task CleanPrimaryAudioAsync()
-    {
-        CanvasItemViewModel? item = PrimarySelectedItem;
-        string? inputPath = item?.ResolvedFilePath;
-        if (item is null || ActiveBoard is null || string.IsNullOrWhiteSpace(inputPath))
-        {
-            return;
-        }
-
-        if (_audioProcessing is null)
-        {
-            ReportAiFailure("Clean Audio", AiResult<string>.NotConfigured());
-            return;
-        }
-
-        item.StopMedia();
-        string outputPath = _vault.AllocateVaultFilePath(ActiveBoard.Id, ".wav", out string relativePath);
-        using IOperationHandle op = _operations.Begin("Cleaning voice audio", item.Title);
-        AiResult<string> result = await Task.Run(() =>
-            _audioProcessing.CleanVoiceAsync(inputPath, outputPath, useRnNoiseIfAvailable: true)).ConfigureAwait(false);
-
-        await _deliveryBus.RunOnUiAsync(async () =>
-        {
-            if (result.IsSuccess && File.Exists(outputPath))
-            {
-                long newSize = new FileInfo(outputPath).Length;
-                item.Model.ConvertToVaultManaged(relativePath, newSize, _clock.UtcNow);
-                await _selectionService.SaveMovedItemsAsync([item.Model]);
-                item.RefreshFromModel();
-                item.ReloadMedia();
-                RefreshSelectionCommandStates();
-                op.Complete(result.Message ?? "Audio cleaned");
-                _notifications.Publish("Audio Cleaned", result.Message ?? "Denoised & normalized voice note.", ToastSeverity.Success, NotificationCategory.Feature);
-            }
-            else
-            {
-                op.Fail(result.Message ?? "Audio cleanup failed");
-                ReportAiFailure("Clean Audio", result);
-            }
-        });
-    }
+    /// <summary>
+    /// The old L1.11 "Clean Audio" entry now runs the one audio clean-up path: Enhance ▸ Clean voice on the Audio
+    /// element (progress + Cancel on the card, the result added as a new linked card after the user approves it).
+    /// </summary>
+    private Task CleanPrimaryAudioAsync() =>
+        PrimarySelectedItem is AudioElementViewModel audio
+            ? audio.EnhanceAsync(AudioEnhancePreset.CleanVoice)
+            : Task.CompletedTask;
 
     private async Task ExportPrimaryAudioAsMp3Async()
     {
@@ -2442,7 +2416,7 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
     {
         CanvasItemViewModel vm = ElementRegistry.Default.CreateViewModel(
             entity,
-            new ElementServices(_vault, _deliveryBus, _notifications, _logger, AppServices));
+            new ElementServices(_vault, _deliveryBus, _notifications, _logger, AppServices) { Tools = _elementTools });
         vm.Host = this;
         vm.ApplyBoardSettings(CurrentElementSettings);
         return vm;

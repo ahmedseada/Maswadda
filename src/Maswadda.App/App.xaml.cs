@@ -203,6 +203,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<AiModelsSetupViewModel>();
         // Stored-card plain text from the element cores (hybrid search index, model arena); Secret gives nothing.
         services.AddSingleton<Maswadda.Application.Elements.ICardPlainTextPort>(_ => new ElementPlainTextPort(ElementRegistry.Default));
+        services.AddSingleton<ElementTools>();
         services.AddSingleton<QuickPreviewViewModel>();
         services.AddSingleton<BoardViewModel>();
         services.AddSingleton<TasksDashboardViewModel>();

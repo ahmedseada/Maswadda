@@ -55,6 +55,8 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
     private CardMetadata _metadata = CardMetadata.Empty;
     private IPersistedElementCore? _persistedCore;
     private bool _writingCore;
+    private string? _previousTextContent;
+    private ElementJob? _job;
     private int _disposed;
 
     protected CanvasItemViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
@@ -67,6 +69,7 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
         Notifications = services.Notifications;
         Logger = services.Logger;
         AppServices = services.AppServices;
+        Tools = services.Tools;
 
         _x = model.Bounds.X;
         _y = model.Bounds.Y;
@@ -104,6 +107,14 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
 
     /// <summary>An optional app service (clipboard, JSON repair, pickers…), or null when it is not available.</summary>
     protected T? GetAppService<T>() where T : class => AppServices?.GetService(typeof(T)) as T;
+    /// <summary>Model-free tools and dialogs for element actions (null in most unit tests): see <see cref="ElementTools"/>.</summary>
+    protected ElementTools? Tools { get; }
+
+    /// <summary>
+    /// The card's visible, cancellable long-running action (Enhance, Copy as image, …): see <see cref="ElementJob"/>.
+    /// The Idrak ports report to the app's progress list themselves, so the job only drives the card's strip.
+    /// </summary>
+    public ElementJob Job => _job ??= new ElementJob(operations: null);
 
     protected bool IsDisposed => Volatile.Read(ref _disposed) != 0;
 
@@ -224,6 +235,11 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
     private void ApplyMetadata(CardMetadata metadata)
     {
         _metadata = metadata;
+        if (StoredDirection(metadata) is { } chosen)
+        {
+            SetDirection(chosen, persist: false);
+        }
+
         OnPropertyChanged(nameof(Reactions));
         OnPropertyChanged(nameof(HasReactions));
         OnPropertyChanged(nameof(ReactionsHidden));
@@ -344,8 +360,10 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
         get => _textContent;
         set
         {
+            string? before = _textContent;
             if (SetProperty(ref _textContent, value))
             {
+                _previousTextContent = before;
                 if (!_writingCore)
                 {
                     _persistedCore = Definition.LoadCore(_textContent);
@@ -376,13 +394,18 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
 
     // ---------------------------------------------------------------- typography
 
-    public System.Windows.TextAlignment TextAlign
+    /// <summary>
+    /// The alignment the user picked, on screen terms: Left is the left edge whatever the direction (stored in the
+    /// <c>text_alignment</c> column; the toolbar's Align Left / Right buttons and their checks use it).
+    /// </summary>
+    public System.Windows.TextAlignment VisualTextAlign
     {
         get => _textAlign;
         set
         {
             if (SetProperty(ref _textAlign, value))
             {
+                OnPropertyChanged(nameof(TextAlign));
                 OnPropertyChanged(nameof(IsAlignLeft));
                 OnPropertyChanged(nameof(IsAlignCenter));
                 OnPropertyChanged(nameof(IsAlignRight));
@@ -391,10 +414,27 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
         }
     }
 
-    public bool IsAlignLeft => TextAlign == System.Windows.TextAlignment.Left;
-    public bool IsAlignCenter => TextAlign == System.Windows.TextAlignment.Center;
-    public bool IsAlignRight => TextAlign == System.Windows.TextAlignment.Right;
-    public bool IsAlignJustify => TextAlign == System.Windows.TextAlignment.Justify;
+    /// <summary>
+    /// The alignment to give WPF (bound by the body styles). WPF reads Left/Right relative to FlowDirection, so on an
+    /// RTL card the visual choice is mirrored: an Arabic note aligned Right really sits on the right (D10).
+    /// </summary>
+    public System.Windows.TextAlignment TextAlign => RenderedAlignment(_textAlign, IsRtl);
+
+    /// <summary>Maps an on-screen alignment to the WPF value for a direction (Left/Right swap in RTL).</summary>
+    public static System.Windows.TextAlignment RenderedAlignment(System.Windows.TextAlignment visual, bool isRightToLeft) =>
+        !isRightToLeft
+            ? visual
+            : visual switch
+            {
+                System.Windows.TextAlignment.Left => System.Windows.TextAlignment.Right,
+                System.Windows.TextAlignment.Right => System.Windows.TextAlignment.Left,
+                _ => visual
+            };
+
+    public bool IsAlignLeft => _textAlign == System.Windows.TextAlignment.Left;
+    public bool IsAlignCenter => _textAlign == System.Windows.TextAlignment.Center;
+    public bool IsAlignRight => _textAlign == System.Windows.TextAlignment.Right;
+    public bool IsAlignJustify => _textAlign == System.Windows.TextAlignment.Justify;
 
     public string? FontFamilyName
     {
@@ -585,21 +625,22 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
 
     // ---------------------------------------------------------------- direction
 
+    /// <summary>
+    /// The card's reading direction. Setting it from outside (the RTL/LTR toggle, translate, rewrite, a new Arabic
+    /// note) is the card's chosen direction: it is stored in <see cref="CardMetadata.Direction"/> and survives reload
+    /// (D09). Automatic detection (load, the code guard) goes through <see cref="SetDirection"/>.
+    /// </summary>
     public FlowDirection Direction
     {
         get => _direction;
-        set
-        {
-            if (SetProperty(ref _direction, value))
-            {
-                OnPropertyChanged(nameof(IsRtl));
-                OnPropertyChanged(nameof(DirectionBadge));
-            }
-        }
+        set => SetDirection(value, persist: true);
     }
 
     public bool IsRtl => Direction == FlowDirection.RightToLeft;
     public string DirectionBadge => IsRtl ? "RTL" : "LTR";
+
+    /// <summary>True when the user (or an action they ran) chose this card's direction, so load does not re-guess it.</summary>
+    public bool HasChosenDirection => StoredDirection(_metadata) is not null;
 
     public void ToggleDirection()
     {
@@ -609,6 +650,60 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
         }
 
         Direction = Direction == FlowDirection.RightToLeft ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
+    }
+
+    /// <summary>
+    /// Sets the direction (always LTR without the Direction capability). <paramref name="persist"/> stores it as the
+    /// card's chosen direction in the metadata column and saves the card.
+    /// </summary>
+    protected void SetDirection(FlowDirection value, bool persist)
+    {
+        if (!SupportsDirection)
+        {
+            value = FlowDirection.LeftToRight;
+        }
+
+        if (SetProperty(ref _direction, value, nameof(Direction)))
+        {
+            OnPropertyChanged(nameof(IsRtl));
+            OnPropertyChanged(nameof(DirectionBadge));
+            OnPropertyChanged(nameof(TextAlign));
+        }
+
+        if (persist && SupportsDirection)
+        {
+            string stored = value == FlowDirection.RightToLeft ? CardMetadata.RightToLeft : CardMetadata.LeftToRight;
+            if (_metadata.Direction != stored)
+            {
+                _ = PersistMetadataSafelyAsync(m => m with { Direction = stored });
+            }
+        }
+    }
+
+    /// <summary>
+    /// True when typing code into an RTL card switches it to LTR (the D11 guard, so braces never come out reversed).
+    /// Lists turn it off: each code row is laid out LTR on its own.
+    /// </summary>
+    protected virtual bool SwitchesToLeftToRightWhenCodeTyped => true;
+
+    private static FlowDirection? StoredDirection(CardMetadata metadata) =>
+        metadata.Direction switch
+        {
+            CardMetadata.RightToLeft => FlowDirection.RightToLeft,
+            CardMetadata.LeftToRight => FlowDirection.LeftToRight,
+            _ => null
+        };
+
+    private async Task PersistMetadataSafelyAsync(Func<CardMetadata, CardMetadata> change)
+    {
+        try
+        {
+            await UpdateMetadataAsync(change);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not save card metadata for {ItemId}.", Id);
+        }
     }
 
     public void ApplyDirectionFromText(string? text)
@@ -826,7 +921,9 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
         _persistedCore = Definition.LoadCore(_textContent);
         SyncCommonColumnsFromModel(_model);
         LoadElementData();
-        _direction = DetectInitialDirection(_model.Title, _model.TextContent);
+        _direction = StoredDirection(_metadata) is { } chosen && SupportsDirection
+            ? chosen
+            : DetectInitialDirection(_model.Title, _model.TextContent);
         if (LoadsThumbnail)
         {
             StartThumbnailLoad();
@@ -868,39 +965,34 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
     {
         if (!SupportsDirection)
         {
-            Direction = FlowDirection.LeftToRight;
+            SetDirection(FlowDirection.LeftToRight, persist: false);
         }
-        else if (!IsRtl && ContainsCodeSyntax(_textContent))
+        else if (SwitchesToLeftToRightWhenCodeTyped &&
+                 TextDirectionRules.ShouldSwitchToLeftToRight(IsRtl, _previousTextContent, _textContent))
         {
-            Direction = FlowDirection.LeftToRight;
+            // D11 / the user's original bug: code typed into an RTL note came out reversed. Switch once, say so, and
+            // let the user switch back (the guard only fires on the change that brings the code in).
+            SetDirection(FlowDirection.LeftToRight, persist: true);
+            Notifications.Publish(
+                "Switched to left-to-right",
+                $"Code was typed into \"{Title}\", so the card now reads left-to-right and braces stay in order. Use RTL/LTR on the card to switch back.",
+                ToastSeverity.Info,
+                NotificationCategory.Feature);
+        }
+        else if (!IsRtl && !HasChosenDirection &&
+                 TextDirectionRules.DetectRightToLeft(Title, _textContent) &&
+                 !TextDirectionRules.DetectRightToLeft(Title, _previousTextContent))
+        {
+            // Arabic typed into a card whose direction was never chosen reads RTL right away, as it will after reload.
+            SetDirection(FlowDirection.RightToLeft, persist: false);
         }
     }
 
     /// <summary>Picks the initial direction; elements without the Direction capability are always LTR.</summary>
-    protected virtual FlowDirection DetectInitialDirection(string? title, string? content)
-    {
-        if (!SupportsDirection || ContainsCodeSyntax(content))
-        {
-            return FlowDirection.LeftToRight;
-        }
-
-        (int arabicContent, int latinContent) = CountScripts(content);
-        if (arabicContent > 0 && arabicContent >= latinContent)
-        {
-            return FlowDirection.RightToLeft;
-        }
-
-        if (string.IsNullOrWhiteSpace(content))
-        {
-            (int arabicTitle, int latinTitle) = CountScripts(title);
-            if (arabicTitle > 0 && arabicTitle > latinTitle)
-            {
-                return FlowDirection.RightToLeft;
-            }
-        }
-
-        return FlowDirection.LeftToRight;
-    }
+    protected virtual FlowDirection DetectInitialDirection(string? title, string? content) =>
+        SupportsDirection && TextDirectionRules.DetectRightToLeft(title, content)
+            ? FlowDirection.RightToLeft
+            : FlowDirection.LeftToRight;
 
     /// <summary>Ends editing, writes element data and asks the host to persist it.</summary>
     public virtual async Task CommitEditsAsync()
@@ -1292,7 +1384,7 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
 
     private void SyncCommonColumnsFromModel(CanvasItem source)
     {
-        TextAlign = MapTextAlignment(source.TextAlignment);
+        VisualTextAlign = MapTextAlignment(source.TextAlignment);
         FontFamilyName = source.FontFamily;
         FontSize = source.FontSize;
         IsBold = source.IsBold;
@@ -1321,45 +1413,8 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
             _ => System.Windows.TextAlignment.Left
         };
 
-    private static (int ArabicCount, int LatinCount) CountScripts(string? text)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            return (0, 0);
-        }
-
-        int arabic = 0;
-        int latin = 0;
-        foreach (char ch in text)
-        {
-            if (ch is >= '\u0600' and <= '\u06FF' or >= '\u0750' and <= '\u077F' or >= '\u08A0' and <= '\u08FF')
-            {
-                arabic++;
-            }
-            else if (ch is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z'))
-            {
-                latin++;
-            }
-        }
-
-        return (arabic, latin);
-    }
-
-    protected static bool ContainsCodeSyntax(string? text)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            return false;
-        }
-
-        return text.Contains("=>", StringComparison.Ordinal) ||
-               text.Contains("()", StringComparison.Ordinal) ||
-               (text.Contains('{') && text.Contains('}')) ||
-               text.Contains("function ", StringComparison.OrdinalIgnoreCase) ||
-               text.Contains("return ", StringComparison.OrdinalIgnoreCase) ||
-               text.Contains("def ", StringComparison.OrdinalIgnoreCase) ||
-               text.Contains("public ", StringComparison.OrdinalIgnoreCase);
-    }
+    /// <summary>True when any line of <paramref name="text"/> looks like code (<see cref="TextDirectionRules.ContainsCode"/>).</summary>
+    protected static bool ContainsCodeSyntax(string? text) => TextDirectionRules.ContainsCode(text);
 
     /// <summary>Releases element resources (players, timers); always call base.</summary>
     protected virtual void OnDisposing()

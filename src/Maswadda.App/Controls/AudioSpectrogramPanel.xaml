@@ -1,0 +1,68 @@
+<UserControl x:Class="Maswadda.App.Controls.AudioSpectrogramPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Visibility="{Binding IsSpectrogramVisible, Converter={StaticResource BoolToVisibility}}">
+
+    <!--
+        Audio popup spectrogram (G's ISpectrogramPort): click to jump there, drag to select a range, then
+        "Cut selection to new card" (the original recording is not changed). DataContext: QuickPreviewViewModel.
+    -->
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Border x:Name="Surface"
+                Grid.Row="0"
+                Background="#FF05070C"
+                CornerRadius="8"
+                ClipToBounds="True"
+                Cursor="IBeam"
+                MinHeight="110"
+                AutomationProperties.Name="Spectrogram: click to jump, drag to select"
+                ToolTip="Click to jump there · drag to select a range"
+                MouseLeftButtonDown="OnSurfaceMouseDown"
+                MouseMove="OnSurfaceMouseMove"
+                MouseLeftButtonUp="OnSurfaceMouseUp"
+                SizeChanged="OnSurfaceSizeChanged">
+            <Grid>
+                <Image Source="{Binding SpectrogramSource}" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                <Canvas x:Name="Overlay" IsHitTestVisible="False">
+                    <Rectangle x:Name="SelectionRect" Fill="#4460A5FA" Stroke="#AA93C5FD" StrokeThickness="1" Visibility="Collapsed"/>
+                    <Rectangle x:Name="Playhead" Width="2" Fill="#FFFFFFFF" Opacity="0.9"/>
+                </Canvas>
+                <TextBlock Text="{Binding SpectrogramStatus}"
+                           Visibility="{Binding SpectrogramStatus, Converter={StaticResource NullToVisibility}}"
+                           Foreground="#CCFFFFFF"
+                           FontSize="12"
+                           TextWrapping="Wrap"
+                           TextAlignment="Center"
+                           Margin="12"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
+
+        <DockPanel Grid.Row="1" Margin="0,6,0,0" LastChildFill="True">
+            <Button DockPanel.Dock="Right" Content="Cancel"
+                    Command="{Binding CancelAudioToolCommand}"
+                    Visibility="{Binding IsAudioToolBusy, Converter={StaticResource BoolToVisibility}}"
+                    ToolTip="Stop rendering or cutting; nothing is changed"
+                    Style="{StaticResource ToolbarButtonStyle}" Padding="8,3" FontSize="11.5" Margin="4,0,0,0"/>
+            <Button DockPanel.Dock="Right" Content="Clear"
+                    Command="{Binding ClearSelectionCommand}"
+                    ToolTip="Clear the selected range"
+                    Style="{StaticResource ToolbarButtonStyle}" Padding="8,3" FontSize="11.5" Margin="4,0,0,0"/>
+            <Button DockPanel.Dock="Right" Content="Cut selection to new card"
+                    Command="{Binding CutSelectionCommand}"
+                    ToolTip="Copy the selected range into a new Audio card linked to this one (you approve the result first; the original is not changed)"
+                    Style="{StaticResource ToolbarButtonStyle}" Padding="8,3" FontSize="11.5"/>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <ProgressBar IsIndeterminate="True" Width="60" Height="4" Margin="0,0,8,0"
+                             Visibility="{Binding IsAudioToolBusy, Converter={StaticResource BoolToVisibility}}"/>
+                <TextBlock Text="{Binding SpectrogramSelectionLabel}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5"/>
+            </StackPanel>
+        </DockPanel>
+    </Grid>
+</UserControl>

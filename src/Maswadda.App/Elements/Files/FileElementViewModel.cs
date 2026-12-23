@@ -33,6 +33,7 @@ public abstract class FileElementViewModel : CanvasItemViewModel
     }
 
     protected override void OnModelRefreshed() => OnPropertyChanged(nameof(DisplayFileName));
+
 }
 
 /// <summary>Shared definition defaults of file-backed elements: no slider button (they arrive by drop, paste or recording).</summary>

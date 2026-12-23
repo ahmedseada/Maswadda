@@ -351,6 +351,13 @@ public partial class MainWindow : Window
 
             if (ctrl && e.Key == Key.F)
             {
+                // WAVE2-MERGE: C2 — in an open audio/video popup Ctrl+F searches its transcript; elsewhere global search.
+                if (_viewModel.Preview.BeginTranscriptSearch())
+                {
+                    e.Handled = true;
+                    return;
+                }
+
                 GlobalSearchBox.Focus();
                 GlobalSearchBox.SelectAll();
                 _viewModel.ReopenSearchPopup();

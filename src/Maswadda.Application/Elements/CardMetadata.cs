@@ -21,6 +21,18 @@ public sealed record CardMetadata
     /// <summary>True hides the reaction strip on this card (reactions are kept).</summary>
     public bool ReactionsHidden { get; init; }
 
+    /// <summary>Stored value of <see cref="Direction"/> for a right-to-left card.</summary>
+    public const string RightToLeft = "rtl";
+
+    /// <summary>Stored value of <see cref="Direction"/> for a left-to-right card.</summary>
+    public const string LeftToRight = "ltr";
+
+    /// <summary>
+    /// The reading direction the user chose for this card (<see cref="RightToLeft"/> or <see cref="LeftToRight"/>),
+    /// or null when it was never chosen and is detected from the text on load.
+    /// </summary>
+    public string? Direction { get; init; }
+
     /// <summary>Properties this version does not know about, preserved verbatim.</summary>
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Extra { get; init; }
@@ -60,7 +72,7 @@ public sealed record CardMetadata
 
     /// <summary>JSON for storage, or null when there is nothing to store.</summary>
     public string? ToJson() =>
-        Reactions.Count == 0 && !ReactionsHidden && (Extra is null || Extra.Count == 0) ? null : ElementJson.Serialize(this);
+        Reactions.Count == 0 && !ReactionsHidden && Direction is null && (Extra is null || Extra.Count == 0) ? null : ElementJson.Serialize(this);
 
     /// <summary>Adds one <paramref name="emoji"/> (a new reaction, or +1 on an existing one).</summary>
     public CardMetadata AddReaction(string emoji)

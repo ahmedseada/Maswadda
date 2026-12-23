@@ -1,0 +1,32 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements">
+
+    <!--
+        The visible strip of a running ElementJob: what is running, an indeterminate bar and Cancel.
+        Element dictionaries merge this file and host it with <ContentPresenter Content="{Binding Job}"/>;
+        it collapses itself when nothing runs.
+    -->
+    <DataTemplate DataType="{x:Type elements:ElementJob}">
+        <Border Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}"
+                Background="{DynamicResource AccentSoftBrush}"
+                CornerRadius="6"
+                Padding="8,4"
+                Margin="0,0,0,6">
+            <DockPanel LastChildFill="True">
+                <Button DockPanel.Dock="Right"
+                        Content="Cancel"
+                        Command="{Binding CancelCommand}"
+                        ToolTip="Stop this action; nothing is changed"
+                        AutomationProperties.Name="Cancel running action"
+                        Style="{StaticResource ToolbarButtonStyle}"
+                        Padding="8,2"
+                        FontSize="11"/>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                    <TextBlock Text="{Binding Text}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                    <ProgressBar IsIndeterminate="{Binding IsRunning}" Height="3" Margin="0,3,0,0"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+    </DataTemplate>
+</ResourceDictionary>

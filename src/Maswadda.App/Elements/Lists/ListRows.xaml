@@ -1,0 +1,72 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements"
+                    xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors">
+
+    <!--
+        Shared row parts of Bullets, Task List and Tree View (one row-editing look and behaviour for all three).
+        Each list dictionary merges this file.
+    -->
+
+    <!-- Row container: indent, fold visibility and the drop target of the shared DragReorder behaviour. -->
+    <Style x:Key="ListRowContainerStyle" TargetType="DockPanel">
+        <Setter Property="LastChildFill" Value="True"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Margin" Value="{Binding IndentMargin}"/>
+        <Setter Property="Visibility" Value="{Binding IsVisible, Converter={StaticResource BoolToVisibility}}"/>
+        <Setter Property="behaviors:DragReorder.DropMode" Value="Insert"/>
+        <Setter Property="behaviors:DragReorder.DropCommand" Value="{Binding (elements:ElementChrome.Owner).MoveRowCommand, RelativeSource={RelativeSource Self}}"/>
+    </Style>
+
+    <!-- Drag handle: faint until the row is hovered. -->
+    <Style x:Key="ListRowGripStyle" TargetType="elements:RowGrip">
+        <Setter Property="DockPanel.Dock" Value="Left"/>
+        <Setter Property="Width" Value="14"/>
+        <Setter Property="Margin" Value="0,0,2,0"/>
+        <Setter Property="Cursor" Value="SizeNS"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="ToolTip" Value="Drag to reorder (or Alt+↑ / Alt+↓ in the row)"/>
+        <Setter Property="AutomationProperties.Name" Value="Drag to reorder row"/>
+        <Setter Property="behaviors:DragReorder.IsDragSource" Value="True"/>
+        <Setter Property="Opacity" Value="0.18"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="elements:RowGrip">
+                    <Border Background="Transparent">
+                        <TextBlock Text="⠿" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=DockPanel}}" Value="True">
+                <Setter Property="Opacity" Value="0.75"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!--
+        Row editor: the shared single-line row editor, the shared row keyboard (Enter, Backspace, Tab, arrows) and
+        save on focus loss. A row that reads as code is laid out left-to-right even on an RTL card, so its braces and
+        parentheses never come out reversed.
+    -->
+    <Style x:Key="ListRowEditorStyle" TargetType="TextBox" BasedOn="{StaticResource ElementRowEditorStyle}">
+        <Setter Property="elements:ElementBehaviors.RowEditing" Value="True"/>
+        <Setter Property="elements:ElementBehaviors.CommitOnLostFocus" Value="True"/>
+        <Setter Property="ToolTip" Value="Enter: new row · Backspace on empty: remove · Tab / Shift+Tab: indent / outdent · Alt+↑/↓: move"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsCodeLike}" Value="True">
+                <Setter Property="FlowDirection" Value="LeftToRight"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- The row's "×". -->
+    <Style x:Key="ListRowRemoveButtonStyle" TargetType="Button" BasedOn="{StaticResource ElementInlineButtonStyle}">
+        <Setter Property="DockPanel.Dock" Value="Right"/>
+        <Setter Property="Content" Value="×"/>
+        <Setter Property="Padding" Value="4,0"/>
+        <Setter Property="Command" Value="{Binding (elements:ElementChrome.Owner).RemoveRowCommand, RelativeSource={RelativeSource Self}}"/>
+        <Setter Property="CommandParameter" Value="{Binding}"/>
+    </Style>
+</ResourceDictionary>
