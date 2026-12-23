@@ -18,17 +18,20 @@ namespace Maswadda.App.ViewModels;
 public sealed class BoardListItemViewModel : ObservableObject
 {
     private string _title;
-    private string _editableTitle;
-    private bool _isRenaming;
     private Guid? _folderId;
     private bool _isPinned;
     private int _sortOrder;
+    private bool _isActive;
+    private int _openTaskCount;
+    private int _doneTaskCount;
+    private DateTimeOffset _lastEditedAt;
 
     public BoardListItemViewModel(Board model)
     {
         Model = model ?? throw new ArgumentNullException(nameof(model));
+        AccentColor = SidebarPalette.ColorFor(model.Id);
+        _lastEditedAt = model.UpdatedAt;
         _title = model.Title;
-        _editableTitle = model.Title;
         _folderId = model.FolderId;
         _isPinned = model.IsPinned;
         _sortOrder = model.SortOrder;
@@ -54,11 +57,21 @@ public sealed class BoardListItemViewModel : ObservableObject
         private set => SetProperty(ref _sortOrder, value);
     }
 
-    public string ShortBadge => string.IsNullOrWhiteSpace(Title)
-        ? "B"
-        : Title.Trim().Length <= 2
-            ? Title.Trim().ToUpperInvariant()
-            : Title.Trim()[..2].ToUpperInvariant();
+    /// <summary>Two-letter rail badge: initials of the first two words ("Board 4" = "B4"), else the first two letters.</summary>
+    public string ShortBadge
+    {
+        get
+        {
+            string[] words = Title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            string badge = words.Length switch
+            {
+                0 => "P",
+                1 => words[0].Length <= 2 ? words[0] : words[0][..2],
+                _ => $"{words[0][0]}{words[1][0]}"
+            };
+            return badge.ToUpperInvariant();
+        }
+    }
 
     public string Title
     {
@@ -66,23 +79,47 @@ public sealed class BoardListItemViewModel : ObservableObject
         set => SetProperty(ref _title, value, () => OnPropertyChanged(nameof(ShortBadge)));
     }
 
-    public string EditableTitle
+    /// <summary>True for the pad that is open on the canvas; every row of this pad is highlighted.</summary>
+    public bool IsActive
     {
-        get => _editableTitle;
-        set => SetProperty(ref _editableTitle, value);
+        get => _isActive;
+        set => SetProperty(ref _isActive, value);
     }
 
-    public bool IsRenaming
+    /// <summary>Stable icon colour for this pad.</summary>
+    public string AccentColor { get; }
+
+    /// <summary>Open card tasks on this pad (shown as a badge when above zero).</summary>
+    public int OpenTaskCount
     {
-        get => _isRenaming;
-        set => SetProperty(ref _isRenaming, value);
+        get => _openTaskCount;
+        set => SetProperty(ref _openTaskCount, value, () =>
+        {
+            OnPropertyChanged(nameof(HasOpenTasks));
+            OnPropertyChanged(nameof(TaskBadgeToolTip));
+        });
+    }
+
+    public int DoneTaskCount
+    {
+        get => _doneTaskCount;
+        set => SetProperty(ref _doneTaskCount, value, () => OnPropertyChanged(nameof(TaskBadgeToolTip)));
+    }
+
+    public bool HasOpenTasks => OpenTaskCount > 0;
+    public string TaskBadgeToolTip => $"{OpenTaskCount} open task(s), {DoneTaskCount} done";
+
+    /// <summary>Last time the pad or any of its cards changed (used by "Recently edited" sorting).</summary>
+    public DateTimeOffset LastEditedAt
+    {
+        get => _lastEditedAt;
+        set => SetProperty(ref _lastEditedAt, value);
     }
 
     public void UpdateModel(Board updated)
     {
         Model = updated;
         Title = updated.Title;
-        EditableTitle = updated.Title;
         FolderId = updated.FolderId;
         IsPinned = updated.IsPinned;
         SortOrder = updated.SortOrder;
@@ -93,7 +130,7 @@ public sealed class BoardListItemViewModel : ObservableObject
 /// Top-level workspace ViewModel orchestrating boards, FTS5 search, voice note recording,
 /// file/clipboard capture, theme switching, and Notification Center / delivery bus subscriptions.
 /// </summary>
-public sealed class MainViewModel : ObservableObject, IDisposable
+public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
     private readonly BoardWorkspaceService _workspace;
     private readonly IVaultStorageService _vault;
@@ -111,7 +148,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private HardwareTelemetrySnapshot? _telemetrySnapshot;
 
-    private BoardListItemViewModel? _selectedBoard;
     private string _searchQuery = string.Empty;
     private bool _isSearchPopupOpen;
     private bool _isSidebarOpen = true;
@@ -120,10 +156,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private string _recordingElapsedText = "00:00";
     private string? _activeRecordingRelativePath;
     private Point _activeRecordingTarget;
-    private readonly Stack<(Guid BoardId, string Title)> _boardHistory = new();
     private CancellationTokenSource? _recordingTimerCts;
     private CancellationTokenSource? _searchCts;
-    private int _suppressBoardSwitch;
     private int _disposed;
 
     public MainViewModel(
@@ -145,7 +179,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         DialogViewModel? dialog = null,
         QuickOpenViewModel? quickOpen = null,
         IHardwareTelemetryPort? telemetry = null,
-        IBoardRasterExportPort? boardRasterizer = null)
+        IBoardRasterExportPort? boardRasterizer = null,
+        IUiStateStore? uiState = null)
     {
         _workspace = workspace;
         _vault = vault;
@@ -166,24 +201,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _logger = logger;
         _telemetry = telemetry;
         _boardRasterizer = boardRasterizer;
+        _uiState = uiState;
 
-        CreateBoardCommand = new AsyncRelayCommand(CreateBoardAsync, onError: ex => ReportFault("Create Board", ex));
-        CreateFolderCommand = new AsyncRelayCommand(CreateFolderAsync, onError: ex => ReportFault("Create Folder", ex));
-        ToggleFolderCollapsedCommand = new AsyncRelayCommand<BoardFolderViewModel>(ToggleFolderCollapsedAsync, onError: ex => ReportFault("Toggle Folder", ex));
-        StartRenameFolderCommand = new RelayCommand<BoardFolderViewModel>(StartRenameFolder, onError: ex => ReportFault("Rename Folder", ex));
-        CommitRenameFolderCommand = new AsyncRelayCommand<BoardFolderViewModel>(CommitRenameFolderAsync, onError: ex => ReportFault("Rename Folder", ex));
-        DeleteFolderCommand = new AsyncRelayCommand<BoardFolderViewModel>(DeleteFolderAsync, onError: ex => ReportFault("Delete Folder", ex));
-
-        StartRenameBoardCommand = new RelayCommand<BoardListItemViewModel>(b => StartRenameBoard(b ?? SelectedBoard), onError: ex => ReportFault("Rename Board", ex));
-        CommitRenameBoardCommand = new AsyncRelayCommand<BoardListItemViewModel>(b => CommitRenameBoardAsync(b ?? SelectedBoard), onError: ex => ReportFault("Rename Board", ex));
-        CancelRenameBoardCommand = new RelayCommand<BoardListItemViewModel>(b => CancelRenameBoard(b ?? SelectedBoard), onError: ex => ReportFault("Cancel Rename", ex));
-        DeleteBoardCommand = new AsyncRelayCommand<BoardListItemViewModel>(b => DeleteBoardAsync(b ?? SelectedBoard), _ => Boards.Count > 0, ex => ReportFault("Delete Board", ex));
-        TogglePinBoardCommand = new AsyncRelayCommand<BoardListItemViewModel>(b => TogglePinBoardAsync(b ?? SelectedBoard), onError: ex => ReportFault("Pin Board", ex));
-        MoveBoardToFolderCommand = new AsyncRelayCommand<(BoardListItemViewModel Board, BoardFolderViewModel? Folder)>(MoveBoardToFolderAsync, onError: ex => ReportFault("Move Board", ex));
-        RemoveBoardFromFolderCommand = new AsyncRelayCommand<BoardListItemViewModel>(RemoveBoardFromFolderAsync, onError: ex => ReportFault("Remove from Folder", ex));
-        MoveBoardUpCommand = new AsyncRelayCommand<BoardListItemViewModel>(b => ReorderBoardAsync(b ?? SelectedBoard, -1), onError: ex => ReportFault("Reorder Board", ex));
-        MoveBoardDownCommand = new AsyncRelayCommand<BoardListItemViewModel>(b => ReorderBoardAsync(b ?? SelectedBoard, 1), onError: ex => ReportFault("Reorder Board", ex));
-        NavigateBackBoardCommand = new AsyncRelayCommand(NavigateBackBoardAsync, () => CanGoBackBoard, ex => ReportFault("Navigate Back", ex));
+        InitializePadCommands();
         ExportBoardPngCommand = new RelayCommand(() => ExportBoardImageRequested?.Invoke(this, EventArgs.Empty), onError: ex => ReportFault("Export Board Image", ex));
         ExportStudySheetCommand = new RelayCommand(() => ExportStudySheetRequested?.Invoke(this, EventArgs.Empty), onError: ex => ReportFault("Export Study Sheet", ex));
 
@@ -211,7 +231,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         JumpToSearchMatchCommand = new AsyncRelayCommand<SearchMatch>(m => m is not null ? JumpToSearchMatchAsync(m) : Task.CompletedTask, onError: ex => ReportFault("Jump to Search Match", ex));
         ClearSearchCommand = new RelayCommand(() => { SearchQuery = string.Empty; SearchResults.Clear(); IsSearchPopupOpen = false; }, onError: ex => ReportFault("Clear Search", ex));
 
-        Board.NavigateToBoardRequested += (_, targetBoardId) => _ = NavigateToBoardAsync(targetBoardId, pushHistory: true);
+        Board.NavigateToBoardRequested += (_, targetBoardId) => _ = NavigateSafeAsync(targetBoardId);
         Preview.SpawnTextCardRequested += OnPreviewSpawnTextCardRequested;
         _recordingSub = _deliveryBus.Subscribe<RecordingStateMessage>(OnRecordingStateReceived);
         _itemUpdatedSub = _deliveryBus.Subscribe<CanvasItemUpdatedMessage>(OnCanvasItemUpdatedReceived);
@@ -237,14 +257,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public AiWorkbenchViewModel AiWorkbench { get; }
     public DialogViewModel Dialog { get; }
     public QuickOpenViewModel QuickOpen { get; }
-    public ObservableCollection<BoardListItemViewModel> Boards { get; } = [];
-    public ObservableCollection<BoardFolderViewModel> Folders { get; } = [];
-    public ObservableCollection<BoardListItemViewModel> PinnedBoards { get; } = [];
-    public ObservableCollection<BoardListItemViewModel> UngroupedBoards { get; } = [];
     public ObservableCollection<SearchMatch> SearchResults { get; } = [];
-
-    public bool CanGoBackBoard => _boardHistory.Count > 0;
-    public string BackBreadcrumbText => _boardHistory.Count > 0 ? $"← {_boardHistory.Peek().Title}" : string.Empty;
 
     public string AiStatusBadge => !_settingsService.Current.EnableAiFeatures
         ? "Idrak AI (Off)"
@@ -292,22 +305,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    public ICommand CreateBoardCommand { get; }
-    public ICommand CreateFolderCommand { get; }
-    public ICommand ToggleFolderCollapsedCommand { get; }
-    public ICommand StartRenameFolderCommand { get; }
-    public ICommand CommitRenameFolderCommand { get; }
-    public ICommand DeleteFolderCommand { get; }
-    public ICommand StartRenameBoardCommand { get; }
-    public ICommand CommitRenameBoardCommand { get; }
-    public ICommand CancelRenameBoardCommand { get; }
-    public ICommand DeleteBoardCommand { get; }
-    public ICommand TogglePinBoardCommand { get; }
-    public ICommand MoveBoardToFolderCommand { get; }
-    public ICommand RemoveBoardFromFolderCommand { get; }
-    public ICommand MoveBoardUpCommand { get; }
-    public ICommand MoveBoardDownCommand { get; }
-    public ICommand NavigateBackBoardCommand { get; }
     public ICommand ExportBoardPngCommand { get; }
     public ICommand ExportStudySheetCommand { get; }
 
@@ -333,18 +330,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public ICommand OpenLogsFolderCommand { get; }
     public ICommand JumpToSearchMatchCommand { get; }
     public ICommand ClearSearchCommand { get; }
-
-    public BoardListItemViewModel? SelectedBoard
-    {
-        get => _selectedBoard;
-        set
-        {
-            if (SetProperty(ref _selectedBoard, value) && Volatile.Read(ref _suppressBoardSwitch) == 0 && value is not null)
-            {
-                _ = SwitchBoardSafeAsync(value.Id);
-            }
-        }
-    }
 
     public string SearchQuery
     {
@@ -431,410 +416,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     }
 
     public string VoiceButtonLabel => IsRecording ? $"Stop ({RecordingElapsedText})" : "Voice Note";
-
-    public async Task InitializeAsync()
-    {
-        using IOperationHandle op = _operationTracker.Begin("Initializing workspace", "Loading boards & preferences");
-        try
-        {
-            ApplySettings(_settingsService.Current);
-
-            Board defaultBoard = await _workspace.EnsureDefaultBoardAsync();
-            IReadOnlyList<Board> allBoards = await _workspace.GetBoardsAsync();
-            IReadOnlyList<BoardFolder> allFolders = await _workspace.GetFoldersAsync();
-
-            Boards.Clear();
-            foreach (Board b in allBoards)
-            {
-                Boards.Add(new BoardListItemViewModel(b));
-            }
-
-            Folders.Clear();
-            foreach (BoardFolder f in allFolders)
-            {
-                Folders.Add(new BoardFolderViewModel(f));
-            }
-
-            RebuildSidebarGroups();
-
-            BoardListItemViewModel target = Boards.FirstOrDefault(b => b.Id == defaultBoard.Id)
-                ?? Boards.First();
-
-            Interlocked.Exchange(ref _suppressBoardSwitch, 1);
-            SelectedBoard = target;
-            Interlocked.Exchange(ref _suppressBoardSwitch, 0);
-
-            await LoadBoardByIdAsync(target.Id);
-            ((AsyncRelayCommand)DeleteBoardCommand).NotifyCanExecuteChanged();
-            op.Complete("Workspace ready");
-        }
-        catch (Exception ex)
-        {
-            op.Fail("Failed to initialize workspace", ex);
-            ReportFault("Initialize Workspace", ex);
-        }
-    }
-
-    public void RebuildSidebarGroups()
-    {
-        PinnedBoards.Clear();
-        UngroupedBoards.Clear();
-        foreach (BoardFolderViewModel folder in Folders)
-        {
-            folder.Boards.Clear();
-        }
-
-        IOrderedEnumerable<BoardListItemViewModel> ordered = Boards
-            .OrderByDescending(b => b.IsPinned)
-            .ThenBy(b => b.SortOrder)
-            .ThenByDescending(b => b.Model.UpdatedAt);
-
-        foreach (BoardListItemViewModel board in ordered)
-        {
-            if (board.IsPinned)
-            {
-                PinnedBoards.Add(board);
-                continue;
-            }
-
-            BoardFolderViewModel? group = board.FolderId.HasValue
-                ? Folders.FirstOrDefault(f => f.Id == board.FolderId.Value)
-                : null;
-            if (group is not null)
-            {
-                group.Boards.Add(board);
-            }
-            else
-            {
-                UngroupedBoards.Add(board);
-            }
-        }
-    }
-
-    public async Task NavigateToBoardAsync(Guid boardId, bool pushHistory = true)
-    {
-        if (Board.ActiveBoard?.Id == boardId)
-        {
-            return;
-        }
-
-        BoardListItemViewModel? next = Boards.FirstOrDefault(b => b.Id == boardId);
-        if (next is null)
-        {
-            Notifications.Publish("Scratchpad Missing", "Target scratchpad was deleted or does not exist.", ToastSeverity.Warning);
-            return;
-        }
-
-        if (pushHistory && Board.ActiveBoard is { } current)
-        {
-            _boardHistory.Push((current.Id, current.Title));
-            NotifyHistoryChanged();
-        }
-
-        Interlocked.Exchange(ref _suppressBoardSwitch, 1);
-        SelectedBoard = next;
-        Interlocked.Exchange(ref _suppressBoardSwitch, 0);
-        await LoadBoardByIdAsync(next.Id);
-    }
-
-    private async Task NavigateBackBoardAsync()
-    {
-        if (_boardHistory.Count == 0)
-        {
-            return;
-        }
-
-        (Guid prevId, _) = _boardHistory.Pop();
-        NotifyHistoryChanged();
-        await NavigateToBoardAsync(prevId, pushHistory: false);
-    }
-
-    private void NotifyHistoryChanged()
-    {
-        OnPropertyChanged(nameof(CanGoBackBoard));
-        OnPropertyChanged(nameof(BackBreadcrumbText));
-        ((AsyncRelayCommand)NavigateBackBoardCommand).NotifyCanExecuteChanged();
-    }
-
-    public async Task SwitchBoardSafeAsync(Guid boardId)
-    {
-        try
-        {
-            await LoadBoardByIdAsync(boardId);
-        }
-        catch (Exception ex)
-        {
-            ReportFault("Switch Board", ex);
-        }
-    }
-
-    private async Task LoadBoardByIdAsync(Guid boardId)
-    {
-        Preview.Close();
-        Board.CancelConnectMode();
-
-        BoardSnapshot? snapshot = await _workspace.LoadBoardAsync(boardId);
-        if (snapshot is null)
-        {
-            Notifications.Publish("Board Not Found", "The selected board no longer exists.", ToastSeverity.Warning);
-            return;
-        }
-
-        Board.LoadSnapshot(snapshot);
-    }
-
-    private async Task CreateBoardAsync()
-    {
-        string title = $"Board {Boards.Count + 1}";
-        Board created = await _workspace.CreateBoardAsync(title);
-        var item = new BoardListItemViewModel(created);
-        Boards.Insert(0, item);
-        RebuildSidebarGroups();
-
-        Interlocked.Exchange(ref _suppressBoardSwitch, 1);
-        SelectedBoard = item;
-        Interlocked.Exchange(ref _suppressBoardSwitch, 0);
-
-        await LoadBoardByIdAsync(created.Id);
-        ((AsyncRelayCommand)DeleteBoardCommand).NotifyCanExecuteChanged();
-        Notifications.Publish("Board Created", $"Switched to \"{created.Title}\".", ToastSeverity.Success);
-    }
-
-    private async Task CreateFolderAsync()
-    {
-        string? name = await Dialog.PromptAsync(
-            "New Folder Group",
-            "Enter a name for the folder to group scratchpads:",
-            initialValue: $"Group {Folders.Count + 1}",
-            placeholder: "Project Ideas",
-            confirmLabel: "Create Folder",
-            cancelLabel: "Cancel");
-
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            return;
-        }
-
-        BoardFolder folder = await _workspace.CreateFolderAsync(name.Trim(), Folders.Count);
-        Folders.Add(new BoardFolderViewModel(folder));
-        RebuildSidebarGroups();
-    }
-
-    private async Task ToggleFolderCollapsedAsync(BoardFolderViewModel? folder)
-    {
-        if (folder is null)
-        {
-            return;
-        }
-
-        folder.Model.SetCollapsed(!folder.IsCollapsed, DateTimeOffset.UtcNow);
-        folder.IsCollapsed = folder.Model.IsCollapsed;
-        await _workspace.SaveFolderAsync(folder.Model);
-    }
-
-    private static void StartRenameFolder(BoardFolderViewModel? folder)
-    {
-        if (folder is null)
-        {
-            return;
-        }
-
-        folder.EditableName = folder.Name;
-        folder.IsRenaming = true;
-    }
-
-    private async Task CommitRenameFolderAsync(BoardFolderViewModel? folder)
-    {
-        if (folder is null || !folder.IsRenaming)
-        {
-            return;
-        }
-
-        folder.IsRenaming = false;
-        string trimmed = folder.EditableName.Trim();
-        if (string.IsNullOrWhiteSpace(trimmed) || trimmed == folder.Name)
-        {
-            folder.EditableName = folder.Name;
-            return;
-        }
-
-        folder.Model.Rename(trimmed, DateTimeOffset.UtcNow);
-        folder.Name = trimmed;
-        await _workspace.SaveFolderAsync(folder.Model);
-    }
-
-    private async Task DeleteFolderAsync(BoardFolderViewModel? folder)
-    {
-        if (folder is null)
-        {
-            return;
-        }
-
-        await _workspace.DeleteFolderAsync(folder.Id);
-        foreach (BoardListItemViewModel b in Boards.Where(b => b.FolderId == folder.Id))
-        {
-            b.Model.MoveToFolder(null, DateTimeOffset.UtcNow);
-            b.UpdateModel(b.Model);
-        }
-
-        Folders.Remove(folder);
-        RebuildSidebarGroups();
-    }
-
-    private async Task TogglePinBoardAsync(BoardListItemViewModel? board)
-    {
-        if (board is null)
-        {
-            return;
-        }
-
-        board.Model.SetPinned(!board.IsPinned, DateTimeOffset.UtcNow);
-        await _workspace.SaveBoardAsync(board.Model);
-        board.UpdateModel(board.Model);
-        RebuildSidebarGroups();
-    }
-
-    private async Task MoveBoardToFolderAsync((BoardListItemViewModel Board, BoardFolderViewModel? Folder) args)
-    {
-        if (args.Board is null)
-        {
-            return;
-        }
-
-        args.Board.Model.MoveToFolder(args.Folder?.Id, DateTimeOffset.UtcNow);
-        await _workspace.SaveBoardAsync(args.Board.Model);
-        args.Board.UpdateModel(args.Board.Model);
-        RebuildSidebarGroups();
-    }
-
-    private async Task RemoveBoardFromFolderAsync(BoardListItemViewModel? board)
-    {
-        if (board is null)
-        {
-            return;
-        }
-
-        board.Model.MoveToFolder(null, DateTimeOffset.UtcNow);
-        await _workspace.SaveBoardAsync(board.Model);
-        board.UpdateModel(board.Model);
-        RebuildSidebarGroups();
-    }
-
-    private async Task ReorderBoardAsync(BoardListItemViewModel? board, int delta)
-    {
-        if (board is null)
-        {
-            return;
-        }
-
-        List<BoardListItemViewModel> list = Boards
-            .OrderByDescending(b => b.IsPinned)
-            .ThenBy(b => b.SortOrder)
-            .ToList();
-        int idx = list.IndexOf(board);
-        int targetIdx = idx + delta;
-        if (idx < 0 || targetIdx < 0 || targetIdx >= list.Count)
-        {
-            return;
-        }
-
-        (list[idx], list[targetIdx]) = (list[targetIdx], list[idx]);
-        DateTimeOffset now = DateTimeOffset.UtcNow;
-        for (int i = 0; i < list.Count; i++)
-        {
-            list[i].Model.SetSortOrder(i, now);
-            await _workspace.SaveBoardAsync(list[i].Model);
-            list[i].UpdateModel(list[i].Model);
-        }
-
-        RebuildSidebarGroups();
-    }
-
-    private static void StartRenameBoard(BoardListItemViewModel? board)
-    {
-        if (board is null)
-        {
-            return;
-        }
-
-        board.EditableTitle = board.Title;
-        board.IsRenaming = true;
-    }
-
-    private async Task CommitRenameBoardAsync(BoardListItemViewModel? board)
-    {
-        if (board is null || !board.IsRenaming)
-        {
-            return;
-        }
-
-        board.IsRenaming = false;
-        string trimmed = board.EditableTitle.Trim();
-        if (string.IsNullOrWhiteSpace(trimmed) || trimmed == board.Title)
-        {
-            board.EditableTitle = board.Title;
-            return;
-        }
-
-        await _workspace.RenameBoardAsync(board.Id, trimmed);
-        board.Title = trimmed;
-        if (Board.ActiveBoard?.Id == board.Id)
-        {
-            Board.ActiveBoard.Rename(trimmed, DateTimeOffset.UtcNow);
-        }
-
-        Notifications.Publish("Board Renamed", $"Renamed board to \"{trimmed}\".", ToastSeverity.Success);
-    }
-
-    private static void CancelRenameBoard(BoardListItemViewModel? board)
-    {
-        if (board is null)
-        {
-            return;
-        }
-
-        board.EditableTitle = board.Title;
-        board.IsRenaming = false;
-    }
-
-    private async Task DeleteBoardAsync(BoardListItemViewModel? board)
-    {
-        if (board is null)
-        {
-            return;
-        }
-
-        bool confirmed = await Dialog.ConfirmAsync(
-            "Delete Board",
-            $"Delete board \"{board.Title}\" and all its cards?",
-            confirmLabel: "Delete Board",
-            cancelLabel: "Cancel",
-            tone: DialogTone.Danger);
-        if (!confirmed)
-        {
-            return;
-        }
-
-        await _workspace.DeleteBoardAsync(board.Id);
-        Boards.Remove(board);
-
-        if (Boards.Count == 0)
-        {
-            Board fallback = await _workspace.EnsureDefaultBoardAsync();
-            Boards.Add(new BoardListItemViewModel(fallback));
-        }
-
-        RebuildSidebarGroups();
-
-        BoardListItemViewModel next = Boards[0];
-        Interlocked.Exchange(ref _suppressBoardSwitch, 1);
-        SelectedBoard = next;
-        Interlocked.Exchange(ref _suppressBoardSwitch, 0);
-
-        await LoadBoardByIdAsync(next.Id);
-        ((AsyncRelayCommand)DeleteBoardCommand).NotifyCanExecuteChanged();
-        Notifications.Publish("Board Deleted", $"Deleted \"{board.Title}\".", ToastSeverity.Info);
-    }
 
     private async Task CreateNoteAtCenterAsync()
     {
@@ -1047,7 +628,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     QuickOpenKind.Folder,
                     "GRP",
                     capturedFolder.Name,
-                    $"{capturedFolder.Boards.Count} pad(s)",
+                    $"{capturedFolder.Rows.Count} pad(s)",
                     null,
                     () => { IsSidebarOpen = true; capturedFolder.IsCollapsed = false; }));
             }
@@ -1246,18 +827,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         IsSearchPopupOpen = false;
 
-        if (Board.ActiveBoard?.Id != match.BoardId)
-        {
-            BoardListItemViewModel? targetBoard = Boards.FirstOrDefault(b => b.Id == match.BoardId);
-            if (targetBoard is not null)
-            {
-                Interlocked.Exchange(ref _suppressBoardSwitch, 1);
-                SelectedBoard = targetBoard;
-                Interlocked.Exchange(ref _suppressBoardSwitch, 0);
-                await LoadBoardByIdAsync(targetBoard.Id);
-            }
-        }
-
+        await NavigateToBoardAsync(match.BoardId);
         Board.CenterOnItem(match.ItemId);
     }
 
@@ -1331,6 +901,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
 
         await Board.CommitAllEditsAsync();
+        await CommitPadEditsForCloseAsync();
     }
 
     public void HandleEscape()

@@ -65,6 +65,7 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
     private CanvasItemViewModel? _primarySelectedItem;
     private ConnectionViewModel? _selectedConnection;
     private CancellationTokenSource? _viewportSaveCts;
+    private PendingViewportSave? _pendingViewportSave;
     private double _viewportWidth = 1100;
     private double _viewportHeight = 720;
     private int _disposed;
@@ -150,6 +151,9 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         PreviewPrimaryCommand = new RelayCommand(PreviewPrimary, () => PrimarySelectedItem?.CanPreviewInApp ?? false, ex => ReportFault("Preview Item", ex));
         EditPrimaryCommand = new RelayCommand(StartEditingPrimary, () => PrimarySelectedItem is not null, ex => ReportFault("Edit Item", ex));
         RenamePrimaryCommand = new RelayCommand(StartRenamingPrimary, () => PrimarySelectedItem is not null, ex => ReportFault("Rename Item", ex));
+        BeginRenameItemCommand = new RelayCommand<CanvasItemViewModel>(BeginRenameItem, onError: ex => ReportFault("Rename Card", ex));
+        CommitRenameItemCommand = new AsyncRelayCommand<CanvasItemViewModel>(CommitRenameItemAsync, onError: ex => ReportFault("Rename Card", ex), allowReentrancy: true);
+        CancelRenameItemCommand = new RelayCommand<CanvasItemViewModel>(CancelRenameItem, onError: ex => ReportFault("Rename Card", ex));
         OpenPrimaryExternalCommand = new RelayCommand(OpenPrimaryExternal, () => PrimarySelectedItem is not null && (PrimarySelectedItem.HasFileOnDisk || PrimarySelectedItem.CanOpenLink), ex => ReportFault("Open External", ex));
         RevealPrimaryCommand = new RelayCommand(RevealPrimaryInExplorer, () => PrimarySelectedItem?.HasFileOnDisk ?? false, ex => ReportFault("Reveal in Explorer", ex));
         EmbedPrimaryCommand = new AsyncRelayCommand(EmbedPrimaryToVaultAsync, () => PrimarySelectedItem?.CanEmbedToVault ?? false, ex => ReportFault("Embed to Vault", ex));
@@ -230,6 +234,11 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
     public ICommand PreviewPrimaryCommand { get; }
     public ICommand EditPrimaryCommand { get; }
     public ICommand RenamePrimaryCommand { get; }
+
+    /// <summary>Card-title inline rename (double-click / Enter / Escape), driven by the shared InlineRename behaviour.</summary>
+    public ICommand BeginRenameItemCommand { get; }
+    public ICommand CommitRenameItemCommand { get; }
+    public ICommand CancelRenameItemCommand { get; }
     public ICommand OpenPrimaryExternalCommand { get; }
     public ICommand RevealPrimaryCommand { get; }
     public ICommand EmbedPrimaryCommand { get; }
@@ -523,7 +532,7 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
     {
         ArgumentNullException.ThrowIfNull(snapshot);
 
-        CancelPendingViewportSave();
+        FlushPendingViewportSave();
         ClearItemsAndConnections();
 
         ActiveBoard = snapshot.Board;
@@ -1234,6 +1243,42 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         PrimarySelectedItem.IsRenamingTitle = true;
     }
 
+    private void BeginRenameItem(CanvasItemViewModel? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        SelectItem(item, additive: false);
+        StartRenamingPrimary();
+    }
+
+    private async Task CommitRenameItemAsync(CanvasItemViewModel? item)
+    {
+        if (item is null || !item.IsRenamingTitle)
+        {
+            return;
+        }
+
+        item.IsRenamingTitle = false;
+        if (!string.Equals(item.Title, item.Model.Title, StringComparison.Ordinal))
+        {
+            await SaveItemTitleAsync(item);
+        }
+    }
+
+    private static void CancelRenameItem(CanvasItemViewModel? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        item.Title = item.Model.Title;
+        item.IsRenamingTitle = false;
+    }
+
     private async Task ApplyToSelectedItemsAsync(Action<CanvasItem, DateTimeOffset> mutate)
     {
         IReadOnlyList<CanvasItemViewModel> targets = GetSelectedItems();
@@ -1419,7 +1464,7 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         bool next = !BoardShowCodeLineNumbers;
         BoardShowCodeLineNumbers = next;
         ActiveBoard.SetShowCodeLineNumbers(next, _clock.UtcNow);
-        await _workspace.SaveBoardAsync(ActiveBoard);
+        await _workspace.SetShowCodeLineNumbersAsync(ActiveBoard.Id, next);
     }
 
     private async Task SetCanvasBackgroundStyleAsync(string? style)
@@ -1431,7 +1476,7 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
 
         CanvasBackgroundStyle = style;
         ActiveBoard.SetCanvasBackgroundStyle(style, _clock.UtcNow);
-        await _workspace.SaveBoardAsync(ActiveBoard);
+        await _workspace.SetCanvasBackgroundAsync(ActiveBoard.Id, style);
     }
 
     private void OpenPortal(CanvasItemViewModel? portalItem)
@@ -2368,6 +2413,8 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
         ViewportState viewport = ViewportState.Create(PanX, PanY, Zoom);
 
         CancelPendingViewportSave();
+        var pending = new PendingViewportSave(boardId, viewport);
+        _pendingViewportSave = pending;
         _viewportSaveCts = new CancellationTokenSource();
         CancellationToken ct = _viewportSaveCts.Token;
 
@@ -2376,25 +2423,52 @@ public sealed class BoardViewModel : ObservableObject, IDisposable
             try
             {
                 await Task.Delay(250, ct).ConfigureAwait(false);
-                await _workspace.SaveViewportAsync(boardId, viewport, ct).ConfigureAwait(false);
+                Interlocked.CompareExchange(ref _pendingViewportSave, null, pending);
+                await PersistViewportAsync(pending, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
-                // Superseded by newer pan/zoom.
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Failed to persist viewport state for board {BoardId}.", boardId);
+                // Superseded by newer pan/zoom, or flushed.
             }
         }, ct);
     }
 
+    /// <summary>Saves a debounced pan/zoom right away (pad switch, app close) instead of dropping it.</summary>
+    public void FlushPendingViewportSave()
+    {
+        PendingViewportSave? pending = Interlocked.Exchange(ref _pendingViewportSave, null);
+        CancelPendingViewportSave();
+        if (pending is not null)
+        {
+            _ = PersistViewportAsync(pending, CancellationToken.None);
+        }
+    }
+
+    private async Task PersistViewportAsync(PendingViewportSave pending, CancellationToken ct)
+    {
+        try
+        {
+            await _workspace.SaveViewportAsync(pending.BoardId, pending.Viewport, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded.
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to persist viewport state for board {BoardId}.", pending.BoardId);
+        }
+    }
+
     private void CancelPendingViewportSave()
     {
+        _pendingViewportSave = null;
         _viewportSaveCts?.Cancel();
         _viewportSaveCts?.Dispose();
         _viewportSaveCts = null;
     }
+
+    private sealed record PendingViewportSave(Guid BoardId, ViewportState Viewport);
 
     private void ClearItemsAndConnections()
     {

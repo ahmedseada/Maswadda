@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:Maswadda.App.Controls"
              xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
+             xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors"
              x:Name="RootControl"
              AllowDrop="True"
              Focusable="True"
@@ -554,8 +555,10 @@
                                                    Foreground="{DynamicResource TextMutedBrush}"/>
                                     </Button>
 
-                                    <!-- Title (read or inline rename) -->
-                                    <Grid VerticalAlignment="Center" MouseLeftButtonDown="OnCardHeaderTitleMouseDown">
+                                    <!-- Title (read or inline rename): the shared InlineRename behaviour, same as pads and folders.
+                                         WAVE2-MERGE: keep these InlineRename attachments when the header moves into ElementChrome. -->
+                                    <Grid VerticalAlignment="Center"
+                                          behaviors:InlineRename.BeginCommand="{Binding DataContext.BeginRenameItemCommand, ElementName=RootControl}">
                                         <TextBlock Text="{Binding Title}"
                                                    Visibility="{Binding IsRenamingTitle, Converter={StaticResource InverseBoolToVisibility}}"
                                                    Style="{StaticResource CardPrimaryTextStyle}"
@@ -575,9 +578,9 @@
                                                  FontSize="12.5"
                                                  FontWeight="SemiBold"
                                                  FlowDirection="{Binding Direction}"
-                                                 IsVisibleChanged="OnCardTitleEditorVisibleChanged"
-                                                 LostFocus="OnCardTitleLostFocus"
-                                                 KeyDown="OnCardTitleKeyDown"/>
+                                                 behaviors:InlineRename.IsEditing="{Binding IsRenamingTitle}"
+                                                 behaviors:InlineRename.CommitCommand="{Binding DataContext.CommitRenameItemCommand, ElementName=RootControl}"
+                                                 behaviors:InlineRename.CancelCommand="{Binding DataContext.CancelRenameItemCommand, ElementName=RootControl}"/>
                                     </Grid>
                                 </DockPanel>
 

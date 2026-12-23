@@ -1,0 +1,144 @@
+using Maswadda.App.ViewModels;
+using Maswadda.Application.Ports;
+using Maswadda.Application.Services;
+using Maswadda.Domain.Entities;
+using Maswadda.Infrastructure;
+using Maswadda.Infrastructure.Configuration;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Maswadda.Tests.TestDoubles;
+
+/// <summary>
+/// A real SQLite workspace in a temp folder plus the full MainViewModel graph, for pad / folder / sidebar tests.
+/// <paramref name="wrapBoards"/> lets a test decorate the board repository (e.g. to delay loads).
+/// </summary>
+public sealed class PadWorkspaceHarness : IAsyncDisposable
+{
+    private readonly string _root;
+    private readonly ServiceProvider _services;
+
+    private PadWorkspaceHarness(string root, ServiceProvider services, IBoardRepository boards)
+    {
+        _root = root;
+        _services = services;
+        Boards = boards;
+        Bus = new SynchronousUiDeliveryBus();
+        Workspace = new BoardWorkspaceService(
+            boards,
+            services.GetRequiredService<ICanvasItemRepository>(),
+            services.GetRequiredService<IConnectionRepository>(),
+            services.GetRequiredService<IVaultStorageService>(),
+            Clock,
+            NullLogger<BoardWorkspaceService>.Instance);
+    }
+
+    public FakeDateTimeProvider Clock { get; } = new();
+    public FakeShellLauncher Shell { get; } = new();
+    public FakeClipboardPort Clipboard { get; } = new();
+    public SynchronousUiDeliveryBus Bus { get; }
+    public IBoardRepository Boards { get; }
+    public ICanvasItemRepository Items => _services.GetRequiredService<ICanvasItemRepository>();
+    public BoardWorkspaceService Workspace { get; }
+    public MainViewModel Main { get; private set; } = null!;
+    public BoardViewModel Board => Main.Board;
+
+    public static async Task<PadWorkspaceHarness> CreateAsync(Func<IBoardRepository, IBoardRepository>? wrapBoards = null)
+    {
+        string root = Path.Combine(Path.GetTempPath(), $"MaswaddaPadTests_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        ServiceCollection services = new();
+        services.AddMaswaddaInfrastructure(new MaswaddaStorageOptions { DataDirectory = Path.Combine(root, "Data") });
+        var clipboard = new FakeClipboardPort();
+        services.AddSingleton<IClipboardPort>(clipboard);
+        ServiceProvider provider = services.BuildServiceProvider();
+        await provider.InitializeMaswaddaStorageAsync();
+
+        IBoardRepository boards = provider.GetRequiredService<IBoardRepository>();
+        var harness = new PadWorkspaceHarness(root, provider, wrapBoards?.Invoke(boards) ?? boards);
+        harness.Main = harness.BuildMainViewModel();
+        return harness;
+    }
+
+    /// <summary>Creates a pad with a distinct creation time so ordering is deterministic.</summary>
+    public async Task<Board> CreatePadAsync(string title)
+    {
+        Clock.Advance(TimeSpan.FromSeconds(1));
+        return await Workspace.CreateBoardAsync(title);
+    }
+
+    public async Task<Board> ReloadAsync(Guid boardId) =>
+        await Workspace.GetBoardAsync(boardId) ?? throw new InvalidOperationException("Pad vanished.");
+
+    public PadRowViewModel Row(PadSectionViewModel section, Guid boardId) =>
+        section.Rows.Single(r => r.Pad.Id == boardId);
+
+    public IReadOnlyList<string> Titles(PadSectionViewModel section) =>
+        section.Rows.Select(r => r.Pad.Title).ToList();
+
+    public BoardFolderViewModel Folder(string name) =>
+        Main.Folders.Single(f => f.Name == name);
+
+    public async ValueTask DisposeAsync()
+    {
+        Main.Dispose();
+        await _services.DisposeAsync();
+        SqliteConnection.ClearAllPools();
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            try
+            {
+                Directory.Delete(_root, recursive: true);
+                return;
+            }
+            catch (IOException) when (attempt < 2)
+            {
+                Thread.Sleep(50);
+            }
+            catch (UnauthorizedAccessException) when (attempt < 2)
+            {
+                Thread.Sleep(50);
+            }
+        }
+    }
+
+    /// <summary>A second MainViewModel over the same database and UI-state file (simulates restarting the app).</summary>
+    public MainViewModel CreateAnotherMainViewModel() => BuildMainViewModel();
+
+    private MainViewModel BuildMainViewModel()
+    {
+        ISettingsService settings = _services.GetRequiredService<ISettingsService>();
+        IVaultStorageService vault = _services.GetRequiredService<IVaultStorageService>();
+        ICanvasItemRepository items = _services.GetRequiredService<ICanvasItemRepository>();
+        IConnectionRepository connections = _services.GetRequiredService<IConnectionRepository>();
+        IOperationTracker ops = _services.GetRequiredService<IOperationTracker>();
+        IAiCapabilities ai = _services.GetRequiredService<IAiCapabilities>();
+
+        var notifications = new NotificationCenterViewModel(Bus, Clipboard, Clock, settings, NullLogger<NotificationCenterViewModel>.Instance);
+        var preview = new QuickPreviewViewModel(new QuickPreviewResolver(vault), Shell, settings, Bus, notifications, NullLogger<QuickPreviewViewModel>.Instance);
+        var capture = new ItemCaptureService(items, connections, vault, Clipboard, Clock, NullLogger<ItemCaptureService>.Instance, ops);
+        var selection = new SpatialSelectionService(items, connections, vault, Clock, ops);
+        var board = new BoardViewModel(Workspace, capture, selection, vault, Shell, Clock, settings, ops, Bus, notifications, preview, NullLogger<BoardViewModel>.Instance);
+        var settingsVm = new SettingsViewModel(settings, ai, Shell, Bus, notifications, NullLogger<SettingsViewModel>.Instance);
+        var operations = new OperationsProgressViewModel(Bus, ops, NullLogger<OperationsProgressViewModel>.Instance);
+        var workbench = new AiWorkbenchViewModel(settings, ai, ops, Clipboard, Bus, notifications, board, settingsVm, NullLogger<AiWorkbenchViewModel>.Instance);
+        return new MainViewModel(
+            Workspace,
+            vault,
+            _services.GetRequiredService<IAudioRecorderPort>(),
+            Shell,
+            settings,
+            ai,
+            ops,
+            Bus,
+            board,
+            preview,
+            notifications,
+            operations,
+            settingsVm,
+            workbench,
+            NullLogger<MainViewModel>.Instance,
+            uiState: _services.GetRequiredService<IUiStateStore>());
+    }
+}
