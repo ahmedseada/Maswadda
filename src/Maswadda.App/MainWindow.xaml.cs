@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media.Imaging;
 using Maswadda.App.Services;
+using Maswadda.App.Terminal;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
@@ -24,17 +25,21 @@ public partial class MainWindow : Window
     private static readonly IntPtr IconBig = new(1);
 
     private readonly MainViewModel _viewModel;
+    private readonly TerminalPanelHost _terminalHost;
     private HwndSource? _hwndSource;
     private bool _isCloseConfirmed;
     private bool _isClosingPromptOpen;
     private IntPtr _largeIconHandle;
     private IntPtr _smallIconHandle;
 
-    public MainWindow(MainViewModel viewModel)
+    public MainWindow(MainViewModel viewModel, TerminalSessionService terminal)
     {
         InitializeComponent();
         _viewModel = viewModel;
         DataContext = viewModel;
+        _terminalHost = new TerminalPanelHost(this, terminal, TerminalPanel, TerminalRow, TerminalSplitter, TerminalToggleButton);
+        _terminalHost.FolderNotFound += (_, path) =>
+            _viewModel.Notifications.Publish("Open in Terminal", $"Folder not found: {path}", ToastSeverity.Warning);
         _viewModel.ThemeChanged += OnThemeChanged;
         _viewModel.ExportBoardImageRequested += OnExportBoardImageRequested;
         StateChanged += OnWindowStateChanged;
@@ -282,6 +287,11 @@ public partial class MainWindow : Window
     {
         try
         {
+            if (_terminalHost.HandleWindowPreviewKeyDown(e))
+            {
+                return;
+            }
+
             bool isTypingInTextBox = Keyboard.FocusedElement is TextBoxBase;
             bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
             bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
