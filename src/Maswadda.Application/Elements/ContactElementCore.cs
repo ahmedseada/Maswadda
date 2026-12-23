@@ -25,7 +25,7 @@ public sealed class ContactElementData
 /// Contact element core: name, role, company, phone, email, website and notes; initials avatar with a stable colour;
 /// mailto:, tel: and http(s) links; vCard 3.0 text and a .vcf file name.
 /// </summary>
-public sealed class ContactElementCore : ElementCoreBase<ContactElementData>
+public sealed partial class ContactElementCore : ElementCoreBase<ContactElementData>
 {
     public const string DefaultName = "New Contact";
 

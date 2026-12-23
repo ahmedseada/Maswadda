@@ -30,7 +30,7 @@ public sealed class TextDiffElementData
 }
 
 /// <summary>TextDiff element core: two texts, a side-by-side or inline diff with highlights, swap and ignore options.</summary>
-public sealed class TextDiffElementCore : ElementCoreBase<TextDiffElementData>
+public sealed partial class TextDiffElementCore : ElementCoreBase<TextDiffElementData>
 {
     public const string DefaultLeftLabel = "Original";
     public const string DefaultRightLabel = "Changed";

@@ -19,7 +19,7 @@ public sealed record SecretElementData
 /// Secret element core: a label plus a value that is encrypted at rest, masked by default, revealed on demand and
 /// never included in search or AI text (<see cref="ToPlainText()"/> is always masked).
 /// </summary>
-public sealed class SecretElementCore : ElementCoreBase<SecretElementData>
+public sealed partial class SecretElementCore : ElementCoreBase<SecretElementData>
 {
     public const string DefaultLabel = "Secret";
     public const string Mask = "••••••••";
