@@ -1,12 +1,4 @@
 using Maswadda.Application.Elements;
-using Maswadda.Application.Elements.ColorPalette;
-using Maswadda.Application.Elements.Contact;
-using Maswadda.Application.Elements.Counter;
-using Maswadda.Application.Elements.DataViewer;
-using Maswadda.Application.Elements.DecisionMatrix;
-using Maswadda.Application.Elements.FlowShape;
-using Maswadda.Application.Elements.QrCode;
-using Maswadda.Application.Elements.TextDiff;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
@@ -47,22 +39,22 @@ public sealed class ElementCorePersistenceTests : IDisposable
     [Fact]
     public async Task EveryNewElementPayloadRoundTripsThroughSqlite()
     {
-        var colorPalette = new ColorPaletteCore();
+        var colorPalette = new ColorPaletteElementCore();
         colorPalette.Add("#123456", "Deep");
-        var decision = new DecisionMatrixCore();
+        var decision = new DecisionMatrixElementCore();
         decision.SetScore(decision.Options[2].Id, decision.Criteria[0].Id, 10);
-        var counter = new CounterCore(new CounterData { Mode = CounterMode.Progress, Value = 3, Target = 7 });
-        var contact = new ContactCore(new ContactData { Name = "أحمد سعادة", Email = "a@b.co" });
+        var counter = new CounterElementCore(new CounterElementData { Mode = CounterMode.Progress, Value = 3, Target = 7 });
+        var contact = new ContactElementCore(new ContactElementData { Name = "أحمد سعادة", Email = "a@b.co" });
 
         var cores = new Dictionary<CanvasItemType, IElementCore>
         {
-            [CanvasItemType.DataViewer] = new DataViewerCore(new DataViewerData { Source = "a: [1, 2]", Format = DataFormat.Yaml }),
-            [CanvasItemType.TextDiff] = TextDiffCore.FromTexts("L", "one\ntwo", "R", "one\nthree"),
+            [CanvasItemType.DataViewer] = new DataViewerElementCore(new DataViewerElementData { Source = "a: [1, 2]", Format = DataFormat.Yaml }),
+            [CanvasItemType.TextDiff] = TextDiffElementCore.FromTexts("L", "one\ntwo", "R", "one\nthree"),
             [CanvasItemType.ColorPalette] = colorPalette,
-            [CanvasItemType.FlowShape] = FlowShapeCore.Create(FlowShapeKind.Database),
+            [CanvasItemType.FlowShape] = FlowShapeElementCore.Create(FlowShapeKind.Database),
             [CanvasItemType.DecisionMatrix] = decision,
             [CanvasItemType.Counter] = counter,
-            [CanvasItemType.QrCode] = QrCodeCore.FromLink("https://example.com"),
+            [CanvasItemType.QrCode] = QrCodeElementCore.FromLink("https://example.com"),
             [CanvasItemType.Contact] = contact
         };
 
@@ -82,7 +74,7 @@ public sealed class ElementCorePersistenceTests : IDisposable
                     CanvasRect.Create(0, 0, 300, 200),
                     StorageMode.Inline,
                     DateTimeOffset.UtcNow,
-                    textContent: ToJson(core));
+                    textContent: SaveCore(core));
                 await repo.SaveAsync(item);
                 ids[type] = item.Id;
             }
@@ -98,36 +90,36 @@ public sealed class ElementCorePersistenceTests : IDisposable
             {
                 CanvasItem reloaded = Assert.Single(snapshot.Items, i => i.Id == ids[type]);
                 Assert.Equal(type, reloaded.ItemType);
-                IElementCore restored = FromJson(type, reloaded.TextContent);
+                IElementCore restored = LoadCore(type, reloaded.TextContent);
                 Assert.Equal(original.ToPlainText(), restored.ToPlainText());
                 Assert.Equal(original.ToMarkdown(type.ToString()), restored.ToMarkdown(type.ToString()));
             }
         }
     }
 
-    private static string ToJson(IElementCore core) => core switch
+    private static string SaveCore(IElementCore core) => core switch
     {
-        DataViewerCore c => c.ToJson(),
-        TextDiffCore c => c.ToJson(),
-        ColorPaletteCore c => c.ToJson(),
-        FlowShapeCore c => c.ToJson(),
-        DecisionMatrixCore c => c.ToJson(),
-        CounterCore c => c.ToJson(),
-        QrCodeCore c => c.ToJson(),
-        ContactCore c => c.ToJson(),
+        DataViewerElementCore c => c.Save(),
+        TextDiffElementCore c => c.Save(),
+        ColorPaletteElementCore c => c.Save(),
+        FlowShapeElementCore c => c.Save(),
+        DecisionMatrixElementCore c => c.Save(),
+        CounterElementCore c => c.Save(),
+        QrCodeElementCore c => c.Save(),
+        ContactElementCore c => c.Save(),
         _ => throw new ArgumentOutOfRangeException(nameof(core))
     };
 
-    private static IElementCore FromJson(CanvasItemType type, string? json) => type switch
+    private static IElementCore LoadCore(CanvasItemType type, string? json) => type switch
     {
-        CanvasItemType.DataViewer => DataViewerCore.FromJson(json),
-        CanvasItemType.TextDiff => TextDiffCore.FromJson(json),
-        CanvasItemType.ColorPalette => ColorPaletteCore.FromJson(json),
-        CanvasItemType.FlowShape => FlowShapeCore.FromJson(json),
-        CanvasItemType.DecisionMatrix => DecisionMatrixCore.FromJson(json),
-        CanvasItemType.Counter => CounterCore.FromJson(json),
-        CanvasItemType.QrCode => QrCodeCore.FromJson(json),
-        CanvasItemType.Contact => ContactCore.FromJson(json),
+        CanvasItemType.DataViewer => DataViewerElementCore.Load(json),
+        CanvasItemType.TextDiff => TextDiffElementCore.Load(json),
+        CanvasItemType.ColorPalette => ColorPaletteElementCore.Load(json),
+        CanvasItemType.FlowShape => FlowShapeElementCore.Load(json),
+        CanvasItemType.DecisionMatrix => DecisionMatrixElementCore.Load(json),
+        CanvasItemType.Counter => CounterElementCore.Load(json),
+        CanvasItemType.QrCode => QrCodeElementCore.Load(json),
+        CanvasItemType.Contact => ContactElementCore.Load(json),
         _ => throw new ArgumentOutOfRangeException(nameof(type))
     };
 

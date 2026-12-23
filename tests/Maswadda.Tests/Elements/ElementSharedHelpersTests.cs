@@ -1,5 +1,4 @@
 using Maswadda.Application.Elements;
-using Maswadda.Application.Elements.Shared;
 using Maswadda.Domain.Enums;
 using Xunit;
 
@@ -27,36 +26,6 @@ public sealed class ElementSharedHelpersTests
         Assert.Equal(44, (int)CanvasItemType.QrCode);
         Assert.Equal(45, (int)CanvasItemType.Contact);
         Assert.Equal(17, (int)CanvasItemType.EmbedBrowser);
-    }
-
-    [Fact]
-    public void ElementJson_UsesCamelCaseWebDefaults()
-    {
-        string json = ElementJson.Serialize(new Sample { Name = "x", Count = 2 });
-
-        Assert.Equal("{\"name\":\"x\",\"count\":2}", json);
-        Assert.Equal(2, ElementJson.Deserialize<Sample>("{\"COUNT\":2}")!.Count);
-        Assert.Null(ElementJson.Deserialize<Sample>("  "));
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("plain text")]
-    [InlineData("[1, 2]")]
-    [InlineData("{ broken")]
-    [InlineData("{\"count\": \"many\"}")]
-    public void ElementDataLoader_TryLoadRejectsMissingNonObjectAndCorruptText(string? text)
-    {
-        Assert.False(ElementDataLoader.TryLoad(text, out Sample? _));
-        Assert.Equal("fallback", ElementDataLoader.LoadOrDefault(text, () => new Sample { Name = "fallback" }).Name);
-    }
-
-    [Fact]
-    public void ElementDataLoader_TryLoadReadsObjects()
-    {
-        Assert.True(ElementDataLoader.TryLoad("  {\"name\":\"n\"}", out Sample? sample));
-        Assert.Equal("n", sample.Name);
     }
 
     [Fact]
@@ -106,39 +75,20 @@ public sealed class ElementSharedHelpersTests
     }
 
     [Fact]
-    public void MarkdownText_HeadingEscapingAndDocument()
+    public void MarkdownExtras_LinkBlockquoteAndEscapeBlock()
     {
-        Assert.Equal("## My title\n\n", MarkdownText.Heading(" My\ntitle "));
-        Assert.Equal(string.Empty, MarkdownText.Heading("  "));
-        Assert.Equal("\\*bold\\* \\_x\\_ \\[a\\](b) \\`c\\` \\<tag>", MarkdownText.Escape("*bold* _x_ [a](b) `c` <tag>"));
-        Assert.Equal("\\# not heading\n\\- not list\n  \\> not quote", MarkdownText.Escape("# not heading\n- not list\n  > not quote"));
-        Assert.Equal("-5 and #1", MarkdownText.EscapeInline("-5 and #1"));
-        Assert.Equal("## T\n\nbody", MarkdownText.Document("T", "body\n\n"));
+        Assert.Equal("[a \\[b\\]](https://x.y)", MarkdownExtras.Link("a [b]", "https://x.y"));
+        Assert.Equal("[https://x.y/a b](<https://x.y/a%20b>)", MarkdownExtras.Link(null, "https://x.y/a b"));
+        Assert.Equal("> one\n>\n> two", MarkdownExtras.Blockquote("one\r\n\r\ntwo"));
+        Assert.Equal("\\- not a list\n  \\+ nor this\n\\*bold\\* and -5", MarkdownExtras.EscapeBlock("- not a list\n  + nor this\n*bold* and -5"));
     }
 
     [Fact]
-    public void MarkdownText_CellEscapesPipesAndLineBreaks()
+    public void ElementText_OneLineCollapsesLineBreaks()
     {
-        Assert.Equal("a \\| b<br>c", MarkdownText.Cell("a | b\r\nc"));
-        Assert.Equal("-3", MarkdownText.Cell("-3"));
-    }
-
-    [Fact]
-    public void MarkdownText_FencedCodeUsesLongerFenceThanContent()
-    {
-        Assert.Equal("```json\n{}\n```", MarkdownText.FencedCode("{}\r\n", "json"));
-        Assert.Equal("````\nuse ``` here\n````", MarkdownText.FencedCode("use ``` here"));
-    }
-
-    [Fact]
-    public void MarkdownText_LinkAndTable()
-    {
-        Assert.Equal("[a \\[b\\]](https://x.y)", MarkdownText.Link("a [b]", "https://x.y"));
-        Assert.Equal("[https://x.y/a b](<https://x.y/a%20b>)", MarkdownText.Link(null, "https://x.y/a b"));
-        Assert.Equal(
-            "| A | B |\n| :--- | ---: |\n| 1 |  |",
-            MarkdownText.Table(["A", "B"], [["1"]], [MarkdownAlign.Left, MarkdownAlign.Right]));
-        Assert.Equal("> one\n>\n> two", MarkdownText.Blockquote("one\n\ntwo"));
+        Assert.Equal("My title", ElementText.OneLine(" My\r\n title "));
+        Assert.Equal(string.Empty, ElementText.OneLine(null));
+        Assert.Equal("fallback", ElementText.OneLineOr(" \n ", "fallback"));
     }
 
     [Fact]
