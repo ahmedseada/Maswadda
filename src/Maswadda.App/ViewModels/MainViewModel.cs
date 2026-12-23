@@ -235,6 +235,8 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         ClearSearchCommand = new RelayCommand(() => { SearchQuery = string.Empty; SearchResults.Clear(); IsSearchPopupOpen = false; }, onError: ex => ReportFault("Clear Search", ex));
 
         Board.NavigateToBoardRequested += (_, targetBoardId) => _ = NavigateSafeAsync(targetBoardId);
+        Board.CreationServices = this;
+        Board.BoardTitleResolver = id => Boards.FirstOrDefault(b => b.Id == id)?.Title;
         if (Tasks is not null)
         {
             Tasks.OpenCardRequested += OnTaskOpenCardRequested;
@@ -485,37 +487,36 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
 
     async Task<ElementBoardChoice?> IElementCreationServices.PickBoardAsync(string title)
     {
-        // WAVE2-MERGE: replace the free-text prompt with a list picker (elements-qa D22, owned by C).
-        List<BoardListItemViewModel> others = Boards.Where(b => b.Id != Board.ActiveBoard?.Id).ToList();
-        if (others.Count == 0)
+        // D22: a real list picker (filterable, pinned first) instead of the free-text prompt; cancel returns null.
+        List<PadPickerEntry> pads = Boards
+            .Select(b => new PadPickerEntry(b.Id, b.Title, b.IsPinned, Folders.FirstOrDefault(f => f.Id == b.FolderId)?.Name))
+            .ToList();
+        DialogChoice? picked = await Dialog.PickAsync(
+            title,
+            "Choose the pad this portal opens:",
+            PadPicker.BuildChoices(pads, Board.ActiveBoard?.Id),
+            confirmLabel: "Link Pad",
+            filterPlaceholder: "Type to filter pads");
+        if (picked is null)
         {
-            Board extra = await _workspace.CreateBoardAsync($"Sub-Pad {Boards.Count + 1}");
-            var newVm = new BoardListItemViewModel(extra);
-            Boards.Add(newVm);
-            RebuildSidebarGroups();
-            others.Add(newVm);
+            return null;
         }
 
-        BoardListItemViewModel target = others[0];
-        if (others.Count > 1)
+        if (picked.Key != PadPicker.NewPadKey)
         {
-            string? picked = await Dialog.PromptAsync(
-                title,
-                $"Target board name (available: {string.Join(", ", others.Select(o => o.Title))}):",
-                initialValue: target.Title,
-                confirmLabel: "Create Pad Link",
-                cancelLabel: "Cancel");
-            if (string.IsNullOrWhiteSpace(picked))
-            {
-                return null;
-            }
-
-            target = others.FirstOrDefault(o => string.Equals(o.Title, picked.Trim(), StringComparison.OrdinalIgnoreCase))
-                ?? others.FirstOrDefault(o => o.Title.Contains(picked.Trim(), StringComparison.OrdinalIgnoreCase))
-                ?? target;
+            return PadPicker.Resolve(picked, pads);
         }
 
-        return new ElementBoardChoice(target.Id, target.Title);
+        string? name = await Dialog.PromptAsync("New Pad", "Name of the new pad:", $"Sub-Pad {Boards.Count + 1}", confirmLabel: "Create Pad");
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return null;
+        }
+
+        Board created = await _workspace.CreateBoardAsync(name.Trim());
+        Boards.Add(new BoardListItemViewModel(created));
+        RebuildSidebarGroups();
+        return new ElementBoardChoice(created.Id, created.Title);
     }
 
     /// <summary>Extra command entries (voice input adds "Voice: …" commands); asked each time the palette opens.</summary>

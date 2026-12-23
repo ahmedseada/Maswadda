@@ -52,6 +52,15 @@ public sealed class AppShortcutElementViewModel : ShortcutElementViewModel
 
     public override string OpenLabel => "Launch Application";
 
+    public override string ChangeTargetLabel => "Change App…";
+
+    public override string RevealLabel => "Show in Folder";
+
+    protected override string? PickTarget(IElementCreationServices services) =>
+        services.PickFile(
+            "Choose the app or shortcut this card launches",
+            "Applications & Shortcuts (*.exe;*.lnk;*.bat;*.cmd)|*.exe;*.lnk;*.bat;*.cmd|All Files (*.*)|*.*");
+
     public override string FallbackIconKey => "IconApp";
 
     protected override bool IsFolder => false;

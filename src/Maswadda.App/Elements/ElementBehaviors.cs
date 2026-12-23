@@ -32,6 +32,78 @@ public static class ElementBehaviors
     public static readonly DependencyProperty ReactPickerOnClickProperty = DependencyProperty.RegisterAttached(
         "ReactPickerOnClick", typeof(bool), typeof(ElementBehaviors), new PropertyMetadata(false, OnReactPickerOnClickChanged));
 
+    /// <summary>
+    /// Focuses an always-visible editor (code) when its owner starts editing (the Edit action, D24), caret at the end.
+    /// </summary>
+    public static readonly DependencyProperty FocusWhenEditingProperty = DependencyProperty.RegisterAttached(
+        "FocusWhenEditing", typeof(bool), typeof(ElementBehaviors), new PropertyMetadata(false, OnFocusWhenEditingChanged));
+
+    private static readonly DependencyProperty EditingSubscriptionProperty = DependencyProperty.RegisterAttached(
+        "EditingSubscription", typeof(System.ComponentModel.PropertyChangedEventHandler), typeof(ElementBehaviors), new PropertyMetadata(null));
+
+    public static bool GetFocusWhenEditing(DependencyObject d) => (bool)d.GetValue(FocusWhenEditingProperty);
+
+    public static void SetFocusWhenEditing(DependencyObject d, bool value) => d.SetValue(FocusWhenEditingProperty, value);
+
+    private static void OnFocusWhenEditingChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement element)
+        {
+            return;
+        }
+
+        element.Loaded -= OnEditingTargetLoaded;
+        element.Unloaded -= OnEditingTargetUnloaded;
+        if (e.NewValue is true)
+        {
+            element.Loaded += OnEditingTargetLoaded;
+            element.Unloaded += OnEditingTargetUnloaded;
+            if (element.IsLoaded)
+            {
+                OnEditingTargetLoaded(element, new RoutedEventArgs());
+            }
+        }
+    }
+
+    private static void OnEditingTargetLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement element || ElementChrome.GetOwner(element) is not { } owner ||
+            element.GetValue(EditingSubscriptionProperty) is not null)
+        {
+            return;
+        }
+
+        System.ComponentModel.PropertyChangedEventHandler handler = (_, args) =>
+        {
+            if (args.PropertyName == nameof(CanvasItemViewModel.IsEditing) && owner.IsEditing && !element.IsKeyboardFocusWithin)
+            {
+                element.Dispatcher.BeginInvoke(() =>
+                {
+                    element.Focus();
+                    if (element is TextBox box)
+                    {
+                        box.CaretIndex = box.Text?.Length ?? 0;
+                    }
+                });
+            }
+        };
+        owner.PropertyChanged += handler;
+        element.SetValue(EditingSubscriptionProperty, handler);
+        element.Tag ??= owner;
+    }
+
+    private static void OnEditingTargetUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement element &&
+            element.GetValue(EditingSubscriptionProperty) is System.ComponentModel.PropertyChangedEventHandler handler &&
+            element.Tag is CanvasItemViewModel owner)
+        {
+            owner.PropertyChanged -= handler;
+            element.ClearValue(EditingSubscriptionProperty);
+            element.Tag = null;
+        }
+    }
+
     /// <summary>Enter (without Shift) saves the owning element, like leaving the editor; for single-line editors (URL, path).</summary>
     public static readonly DependencyProperty CommitOnEnterProperty = DependencyProperty.RegisterAttached(
         "CommitOnEnter", typeof(bool), typeof(ElementBehaviors), new PropertyMetadata(false, OnCommitOnEnterChanged));

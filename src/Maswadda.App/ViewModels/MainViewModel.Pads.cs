@@ -665,6 +665,8 @@ public sealed partial class MainViewModel
             Board.ActiveBoard.Rename(trimmed, DateTimeOffset.UtcNow);
         }
 
+        // Portal cards on the open pad show the new name at once (D22).
+        await Board.RefreshPortalTitlesAsync();
         NotifyHistoryChanged();
     }
 

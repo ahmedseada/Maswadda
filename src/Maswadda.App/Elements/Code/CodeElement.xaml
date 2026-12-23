@@ -111,6 +111,7 @@
                                  HorizontalScrollBarVisibility="Auto"
                                  VerticalScrollBarVisibility="Disabled"
                                  elements:CodeGutter.Gutter="{Binding ElementName=Gutter}"
+                                 elements:ElementBehaviors.FocusWhenEditing="True"
                                  elements:ElementBehaviors.FimShortcut="True"
                                  elements:ElementBehaviors.CommitOnLostFocus="True"/>
                     </Grid>

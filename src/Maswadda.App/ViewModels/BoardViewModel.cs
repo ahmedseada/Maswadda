@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
+using Maswadda.App.Actions;
 using Maswadda.App.Elements;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Models;
@@ -157,7 +158,7 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
 
         // Contextual toolset commands for PrimarySelectedItem
         PreviewPrimaryCommand = new RelayCommand(PreviewPrimary, () => PrimarySelectedItem?.CanPreviewInApp ?? false, ex => ReportFault("Preview Item", ex));
-        EditPrimaryCommand = new RelayCommand(StartEditingPrimary, () => PrimarySelectedItem is not null, ex => ReportFault("Edit Item", ex));
+        EditPrimaryCommand = new RelayCommand(StartEditingPrimary, () => PrimaryEditAction() is not null, ex => ReportFault("Edit Item", ex));
         RenamePrimaryCommand = new RelayCommand(StartRenamingPrimary, () => PrimarySelectedItem is not null, ex => ReportFault("Rename Item", ex));
         BeginRenameItemCommand = new RelayCommand<CanvasItemViewModel>(BeginRenameItem, onError: ex => ReportFault("Rename Card", ex));
         CommitRenameItemCommand = new AsyncRelayCommand<CanvasItemViewModel>(CommitRenameItemAsync, onError: ex => ReportFault("Rename Card", ex), allowReentrancy: true);
@@ -571,6 +572,12 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
         OnPropertyChanged(nameof(IsEmptyBoard));
         NotifyTaskStatsChanged();
         ClearSelection();
+
+        // Portal cards follow pads renamed while this pad was closed.
+        if (BoardTitleResolver is not null && Items.Any(i => i is BoardPortalElementViewModel))
+        {
+            _ = RunGuardedAsync("Portal Titles", RefreshPortalTitlesAsync);
+        }
     }
 
     /// <summary>Clears the canvas when no pad is open (every tab was closed); the pad itself is untouched.</summary>
@@ -1252,11 +1259,27 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
         }
     }
 
+    /// <summary>
+    /// D15: Edit does what the selected element's own "card.edit" action does (edit text, caption or URL, change a
+    /// folder/app/portal target); null (Edit disabled) for elements with nothing to edit, such as lists edited in place.
+    /// </summary>
+    private ActionDescriptor? PrimaryEditAction() =>
+        PrimarySelectedItem?.GetActions(CreateActionContext()).FirstOrDefault(a => a.Id == "card.edit" && a.IsEnabled);
+
     private void StartEditingPrimary()
     {
-        if (PrimarySelectedItem is not null)
+        if (PrimarySelectedItem is not { } item || PrimaryEditAction() is not { } action)
         {
-            PrimarySelectedItem.IsEditing = true;
+            return;
+        }
+
+        if (ReferenceEquals(action.Command, EditPrimaryCommand))
+        {
+            item.IsEditing = item.CanEditText || item.CanEditCaption;
+        }
+        else
+        {
+            action.TryExecute();
         }
     }
 
@@ -2576,6 +2599,24 @@ public sealed class BoardViewModel : ObservableObject, IElementHost, IDisposable
         _dialogService is null
             ? Task.FromResult(true)
             : _dialogService.ConfirmAsync(title, message, confirmLabel, "Cancel", DialogTone.Info);
+
+    /// <summary>Prompts and pickers elements use outside creation (e.g. a portal's "Change Target Pad…"); set by the main window's view model.</summary>
+    public IElementCreationServices? CreationServices { get; set; }
+
+    /// <summary>Current title of a pad by id (portal cards show it live); set by the main window's view model.</summary>
+    public Func<Guid, string?>? BoardTitleResolver { get; set; }
+
+    /// <summary>The live title of pad <paramref name="boardId"/>, or null when unknown or deleted.</summary>
+    public string? ResolveBoardTitle(Guid? boardId) => boardId is { } id ? BoardTitleResolver?.Invoke(id) : null;
+
+    /// <summary>Portal cards re-read their target pad's title (after a pad rename, and when a pad loads).</summary>
+    public async Task RefreshPortalTitlesAsync()
+    {
+        foreach (BoardPortalElementViewModel portal in Items.OfType<BoardPortalElementViewModel>().ToList())
+        {
+            await portal.SyncTargetTitleAsync();
+        }
+    }
 
     /// <summary>App features that add actions to every card (see <see cref="ICardActionProvider"/>).</summary>
     public IList<ICardActionProvider> CardActionProviders { get; } = new List<ICardActionProvider>();
