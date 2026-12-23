@@ -56,6 +56,9 @@ public static class DependencyInjection
         services.Replace(ServiceDescriptor.Singleton<ISpatialAudioWorkflowPort, IdrakSpatialAudioService>());
         services.Replace(ServiceDescriptor.Singleton<IBatchEnrichmentQueuePort, IdrakBatchEnrichmentQueueService>());
 
+        // Task checker (agent J): tier-aware local code model with a can-run report.
+        services.Replace(ServiceDescriptor.Singleton<Maswadda.Application.CodeCheck.ICodeCheckModelPort, IdrakCodeCheckModel>());
+
         return services;
     }
 }
