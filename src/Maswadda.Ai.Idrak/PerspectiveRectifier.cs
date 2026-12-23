@@ -6,7 +6,7 @@ namespace Maswadda.Ai.Idrak;
 
 /// <summary>
 /// Pure-.NET perspective rectification for photographed sticky notes, receipts and whiteboards (L2.05): finds the
-/// page's four corners with Idrak's <see cref="ConnectedComponents"/> over an Otsu-thresholded
+/// page's four corners with Idrak's <see cref="ConnectedComponents"/> over a <see cref="Foreground.Otsu"/>-thresholded
 /// <see cref="ForegroundImage"/>, then maps that quadrilateral onto an upright rectangle with a homography.
 /// Idrak's own warp (<c>ImageWarp</c>) is internal and affine-only, so the projective sampling lives here.
 /// </summary>
@@ -27,7 +27,7 @@ public static class PerspectiveRectifier
         }
 
         float[] luma = ToLuma(image);
-        float threshold = OtsuThreshold(luma);
+        float threshold = Foreground.Otsu(luma);
 
         // Try a bright page on a darker background first, then a darker page on a bright background.
         (double X, double Y)[]? quad = FindQuad(luma, w, h, threshold, minAreaShare);
@@ -174,54 +174,6 @@ public static class PerspectiveRectifier
         }
 
         return luma;
-    }
-
-    private static float OtsuThreshold(float[] values)
-    {
-        const int Bins = 256;
-        int[] histogram = new int[Bins];
-        foreach (float v in values)
-        {
-            histogram[Math.Clamp((int)(v * (Bins - 1) + 0.5f), 0, Bins - 1)]++;
-        }
-
-        double total = values.Length;
-        double sumAll = 0;
-        for (int i = 0; i < Bins; i++)
-        {
-            sumAll += i * (double)histogram[i];
-        }
-
-        double sumBelow = 0;
-        double weightBelow = 0;
-        double bestVariance = -1;
-        int bestBin = Bins / 2;
-        for (int i = 0; i < Bins; i++)
-        {
-            weightBelow += histogram[i];
-            if (weightBelow == 0)
-            {
-                continue;
-            }
-
-            double weightAbove = total - weightBelow;
-            if (weightAbove == 0)
-            {
-                break;
-            }
-
-            sumBelow += i * (double)histogram[i];
-            double meanBelow = sumBelow / weightBelow;
-            double meanAbove = (sumAll - sumBelow) / weightAbove;
-            double variance = weightBelow * weightAbove * (meanBelow - meanAbove) * (meanBelow - meanAbove);
-            if (variance > bestVariance)
-            {
-                bestVariance = variance;
-                bestBin = i;
-            }
-        }
-
-        return (bestBin + 0.5f) / (Bins - 1);
     }
 
     private static double Distance((double X, double Y) a, (double X, double Y) b) =>

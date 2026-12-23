@@ -216,8 +216,6 @@ public sealed class E1ModelPolicyTests : IDisposable
 [Trait("Category", "Ai")]
 public sealed class E1ReadinessAndMessageTests
 {
-    private static readonly MachineProfileInfo Laptop8Gb = new(8, 8L << 30, 5L << 30, null, null, "CPU", 7);
-
     private static DiscoveredIdrakModel Chat(string name, long parameters) =>
         new(name, $@"C:\models\{name}", IdrakModelRole.Chat, "Qwen3ForCausalLM", false) { Parameters = parameters, DiskBytes = parameters * 2 };
 
@@ -229,7 +227,7 @@ public sealed class E1ReadinessAndMessageTests
     [Fact]
     public void AiOff_SaysHowToTurnItOn()
     {
-        AiFeatureReadiness r = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.Summarize), AppSettings.Default, Resolution(AiModelSlot.Chat), Laptop8Gb);
+        AiFeatureReadiness r = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.Summarize), AppSettings.Default, Resolution(AiModelSlot.Chat));
         Assert.Equal(AiReadinessState.AiOff, r.State);
         Assert.False(r.CanRun);
         Assert.Contains("Enable AI features", r.Message);
@@ -241,7 +239,7 @@ public sealed class E1ReadinessAndMessageTests
     [Fact]
     public void FeatureSwitchOff_NamesTheSwitch()
     {
-        AiFeatureReadiness r = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.Transcribe), On with { EnableVoiceTranscription = false }, Resolution(AiModelSlot.Speech), Laptop8Gb);
+        AiFeatureReadiness r = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.Transcribe), On with { EnableVoiceTranscription = false }, Resolution(AiModelSlot.Speech));
         Assert.Equal(AiReadinessState.FeatureOff, r.State);
         Assert.Contains("Voice transcription", r.Message);
     }
@@ -249,7 +247,7 @@ public sealed class E1ReadinessAndMessageTests
     [Fact]
     public void MissingModel_NamesTheTinyModel_ItsSize_AndOffersTheDownload()
     {
-        AiFeatureReadiness r = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.Transcribe), On, Resolution(AiModelSlot.Speech), Laptop8Gb);
+        AiFeatureReadiness r = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.Transcribe), On, Resolution(AiModelSlot.Speech));
         Assert.Equal(AiReadinessState.ModelMissing, r.State);
         Assert.Contains("whisper-base", r.Message);
         Assert.Contains("MB", r.Message);
@@ -260,7 +258,7 @@ public sealed class E1ReadinessAndMessageTests
     [Fact]
     public void FimWithoutACoder_ExplainsTheChatModelCannotFillIn()
     {
-        AiFeatureReadiness r = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.CodeCompletion), On, Resolution(AiModelSlot.Coder), Laptop8Gb, Chat("Qwen/Qwen3-0.6B", 596_000_000));
+        AiFeatureReadiness r = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.CodeCompletion), On, Resolution(AiModelSlot.Coder), Chat("Qwen/Qwen3-0.6B", 596_000_000));
         Assert.False(r.CanRun);
         Assert.Contains("Qwen/Qwen3-0.6B is a chat model", r.Message);
         Assert.Contains("Qwen2.5-Coder-0.5B", r.Message);
@@ -270,7 +268,7 @@ public sealed class E1ReadinessAndMessageTests
     [Fact]
     public void OnlyTooBigModels_SaysTheTierLimit_AndTheTinyAlternative()
     {
-        AiFeatureReadiness r = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.Summarize), On, Resolution(AiModelSlot.Chat, tooBig: [Chat("Qwen/Qwen3-1.7B", 1_700_000_000)]), Laptop8Gb);
+        AiFeatureReadiness r = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.Summarize), On, Resolution(AiModelSlot.Chat, tooBig: [Chat("Qwen/Qwen3-1.7B", 1_700_000_000)]));
         Assert.Equal(AiReadinessState.ModelTooBigForTier, r.State);
         Assert.Contains("Qwen/Qwen3-1.7B (1.7B parameters)", r.Message);
         Assert.Contains("Tiny tier", r.Message);
@@ -281,11 +279,15 @@ public sealed class E1ReadinessAndMessageTests
     public void NotEnoughMemory_SaysWhatIsNeededAgainstWhatTheMachineHas()
     {
         var big = Chat("Qwen/Qwen3-4B", 4_000_000_000);
-        var tiny = new MachineProfileInfo(4, 4L << 30, 1L << 30, null, null, "CPU", 3);
-        AiFeatureReadiness r = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.Summarize), On with { ModelTier = AiModelTier.Standard }, Resolution(AiModelSlot.Chat, noFit: [big]), tiny);
+        // Idrak's refusal (its smallest format's figures): Maswadda only words it.
+        var refused = new IdrakLoadPlan(MachineFitVerdict.DoesNotFit, new Idrak.Models.WeightsChoice("int4", 2_600_000_000, 600_000_000, 1L << 30, 2048), null,
+            "The model does not fit the device");
+        AiFeatureReadiness r = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.Summarize), On with { ModelTier = AiModelTier.Standard },
+            Resolution(AiModelSlot.Chat, noFit: [big]), planFor: _ => refused);
         Assert.Equal(AiReadinessState.NotEnoughMemory, r.State);
-        Assert.NotNull(r.Needed);
-        Assert.Contains("free of", r.Available);
+        Assert.Equal(AiGuidance.FormatBytes(3_200_000_000), r.Needed);
+        Assert.Contains("free of RAM", r.Available);
+        Assert.Contains("does not fit the device", r.Available);
         Assert.Contains("Qwen3-0.6B", r.Message);
         Assert.Equal(AiFixKind.UseTinyAlternative, r.Fix?.Kind);
         Assert.Equal(AiModelTier.Tiny, r.Fix?.Tier);
@@ -294,7 +296,7 @@ public sealed class E1ReadinessAndMessageTests
     [Fact]
     public void Ready_NamesTheModelAndTheDevice()
     {
-        AiFeatureReadiness r = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.Summarize), On, Resolution(AiModelSlot.Chat, Chat("Qwen/Qwen3-0.6B", 596_000_000)), Laptop8Gb, deviceFor: _ => DeviceChoice.Cpu());
+        AiFeatureReadiness r = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.Summarize), On, Resolution(AiModelSlot.Chat, Chat("Qwen/Qwen3-0.6B", 596_000_000)), deviceFor: _ => DeviceChoice.Cpu());
         Assert.True(r.CanRun);
         Assert.Contains("Qwen/Qwen3-0.6B", r.Message);
         Assert.Contains("on CPU", r.Message);
@@ -303,11 +305,11 @@ public sealed class E1ReadinessAndMessageTests
     [Fact]
     public void FallbackFeatures_RunWithoutTheirModel_AndSaySo()
     {
-        AiFeatureReadiness search = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.HybridSearch), AppSettings.Default, Resolution(AiModelSlot.Embedding), Laptop8Gb);
+        AiFeatureReadiness search = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.HybridSearch), AppSettings.Default, Resolution(AiModelSlot.Embedding));
         Assert.Equal(AiReadinessState.ReadyWithFallback, search.State);
         Assert.Contains("keyword search only", search.Message);
 
-        AiFeatureReadiness tag = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.AutoTag), On, Resolution(AiModelSlot.Chat), Laptop8Gb);
+        AiFeatureReadiness tag = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.AutoTag), On, Resolution(AiModelSlot.Chat));
         Assert.Equal(AiReadinessState.ReadyWithFallback, tag.State);
         Assert.Contains("keyword matching", tag.Message);
     }
@@ -317,7 +319,7 @@ public sealed class E1ReadinessAndMessageTests
     {
         Assert.All(AiFeatureCatalog.All, f => Assert.Equal(AiModelTier.Tiny, f.MinimumTier));
         var needsStandard = AiFeatureCatalog.Get(AiFeatureId.Summarize) with { MinimumTier = AiModelTier.Standard };
-        AiFeatureReadiness r = AiReadinessEvaluator.Evaluate(needsStandard, On, Resolution(AiModelSlot.Chat), Laptop8Gb);
+        AiFeatureReadiness r = AiReadinessEvaluator.Evaluate(needsStandard, On, Resolution(AiModelSlot.Chat));
         Assert.Equal(AiReadinessState.NeedsHigherTier, r.State);
         Assert.Equal(AiFixKind.SwitchTier, r.Fix?.Kind);
     }
@@ -355,28 +357,25 @@ public sealed class E1DeviceSelectionTests
         new("hip:0", "hip", "HIP", "Radeon", null, false, "no ROCm driver")
     ];
 
-    [Theory]
-    [InlineData(900L << 20, AiModelTier.Tiny)]
-    [InlineData(4L << 30, AiModelTier.Standard)]
-    [InlineData(20L << 30, AiModelTier.Large)]
-    public void Auto_IsLeftToIdrak_WhateverTheModelSizeOrTier(long modelBytes, AiModelTier tier)
+    [Fact]
+    public void Auto_IsLeftToIdrak()
     {
-        DeviceChoice choice = DeviceSelector.Choose("auto", Devices, modelBytes, tier);
+        DeviceChoice choice = DeviceSelector.Choose("auto", Devices);
         Assert.True(choice.IsIdrakDefault);
-        Assert.Equal(DeviceSelector.Auto, DeviceSelector.Choose(null, Devices, modelBytes, tier).DeviceId);
+        Assert.Equal(DeviceSelector.Auto, DeviceSelector.Choose(null, Devices).DeviceId);
     }
 
     [Fact]
     public void ExplicitDevices_AreUsed_AndMissingOrBrokenOnesFallBackWithAReason()
     {
-        Assert.Equal("vulkan:1", DeviceSelector.Choose("vulkan:1", Devices, 100L << 20, AiModelTier.Tiny).DeviceId);
-        DeviceChoice missing = DeviceSelector.Choose("cuda:3", Devices, 0, AiModelTier.Tiny);
+        DeviceChoice chosen = DeviceSelector.Choose("vulkan:1", Devices);
+        Assert.Equal("vulkan:1", chosen.DeviceId);
+        Assert.Null(chosen.Notice);                                      // where the layers go is Idrak's plan, not a guess here
+        DeviceChoice missing = DeviceSelector.Choose("cuda:3", Devices);
         Assert.Equal("cpu", missing.DeviceId);
         Assert.Contains("cuda:3 is not on this machine", missing.Notice);
-        DeviceChoice broken = DeviceSelector.Choose("hip:0", Devices, 0, AiModelTier.Tiny);
+        DeviceChoice broken = DeviceSelector.Choose("hip:0", Devices);
         Assert.Contains("no ROCm driver", broken.Notice);
-        DeviceChoice split = DeviceSelector.Choose("vulkan:1", Devices, 4L << 30, AiModelTier.Standard);
-        Assert.Contains("splits it between the GPU and the CPU", split.Notice);
     }
 
     [Fact]
@@ -390,13 +389,29 @@ public sealed class E1DeviceSelectionTests
     }
 
     [Fact]
-    public void MachineFit_UsesTheChosenDevicesMemory()
+    public void LoadPlan_IsIdraksAutoWeightsChoice_ForADecoder_AndUnknownForOtherModels()
     {
-        var model = new DiscoveredIdrakModel("m", "p", IdrakModelRole.Chat, "Qwen3ForCausalLM", false) { Parameters = 4_000_000_000 };
-        var machine = new MachineProfileInfo(16, 24L << 30, 16L << 30, "RTX", 8L << 30, "CPU", 15);
-        Assert.Equal(MachineFitVerdict.Fits, ModelTierPolicy.MachineFit(model, machine, DeviceChoice.Cpu()));
-        Assert.Equal(MachineFitVerdict.Fits, ModelTierPolicy.MachineFit(model, machine, new DeviceChoice("cuda:0", "RTX", true, 12L << 30, null)));
-        Assert.Equal(MachineFitVerdict.Tight, ModelTierPolicy.MachineFit(model, machine, new DeviceChoice("vulkan:1", "UHD", true, 2L << 30, null)));
+        string folder = Path.Combine(Path.GetTempPath(), $"MaswaddaPlan_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "config.json"),
+                """{"architectures":["Qwen2ForCausalLM"],"num_hidden_layers":2,"num_attention_heads":4,"num_key_value_heads":2,"hidden_size":64,"intermediate_size":128,"vocab_size":256,"max_position_embeddings":1024}""");
+            var model = new DiscoveredIdrakModel("tiny", folder, IdrakModelRole.Chat, "Qwen2ForCausalLM", false);
+
+            IdrakLoadPlan plan = IdrakLoadPlanner.Plan(model, Idrak.Abstraction.Device.Cpu, 4096);
+
+            Assert.Equal(MachineFitVerdict.Fits, plan.Verdict);
+            Assert.NotNull(plan.Weights);
+            Assert.Equal(1024, plan.Weights!.Context);                   // Idrak caps the context at the model's own
+            Assert.True(plan.NeededBytes > 0);
+            Assert.Contains("(auto)", plan.Summary, StringComparison.Ordinal);
+            Assert.Equal(MachineFitVerdict.Unknown, IdrakLoadPlanner.Plan(model with { Role = IdrakModelRole.SpeechWhisper }, Idrak.Abstraction.Device.Cpu, 4096).Verdict);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 }
 

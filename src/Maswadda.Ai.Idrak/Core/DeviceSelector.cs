@@ -85,7 +85,7 @@ public static class DeviceSelector
     public const string Auto = "auto";
     public const string CpuId = "cpu";
 
-    public static DeviceChoice Choose(string? setting, IReadOnlyList<DetectedComputeDevice> devices, long modelBytes, AiModelTier tier)
+    public static DeviceChoice Choose(string? setting, IReadOnlyList<DetectedComputeDevice> devices)
     {
         ArgumentNullException.ThrowIfNull(devices);
         string spec = string.IsNullOrWhiteSpace(setting) ? Auto : setting.Trim().ToLowerInvariant();
@@ -116,14 +116,8 @@ public static class DeviceSelector
             return DeviceChoice.Cpu();
         }
 
-        return new DeviceChoice(device.Id, device.Name, true, device.MemoryBytes, SplitNotice(modelBytes, device.Id, device.MemoryBytes));
+        return new DeviceChoice(device.Id, device.Name, true, device.MemoryBytes, null);
     }
-
-    /// <summary>The notice that Idrak will split a model too big for the device between the GPU and the CPU, or null.</summary>
-    public static string? SplitNotice(long modelBytes, string deviceId, long? deviceMemory) =>
-        deviceMemory is { } memory && modelBytes > memory
-            ? $"the model needs about {AiGuidance.FormatBytes(modelBytes)} and {deviceId} has {AiGuidance.FormatBytes(memory)}: Idrak splits it between the GPU and the CPU"
-            : null;
 
     /// <summary>Whether the device is a GPU (any kind but the CPU).</summary>
     public static bool IsGpu(DetectedComputeDevice device) =>

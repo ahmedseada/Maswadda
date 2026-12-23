@@ -455,7 +455,7 @@ public sealed class IdrakExtrasTests : IDisposable
     // ---- S-F1, S-F2, S-F3 device fit ----
 
     [Fact]
-    public async Task ModelFit_ReadsHeadersOfAFolderModelWithoutLoadingIt()
+    public async Task ModelFit_IsIdraksLoadPlan_ReadWithoutLoadingTheModel()
     {
         await using ServiceProvider sp = await BuildProviderAsync();
         IModelFitAdvisorPort advisor = sp.GetRequiredService<IModelFitAdvisorPort>();
@@ -467,16 +467,17 @@ public sealed class IdrakExtrasTests : IDisposable
         string folder = Path.Combine(_modelsDir, "tiny-qwen");
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, "config.json"),
-            """{"architectures":["Qwen2ForCausalLM"],"num_hidden_layers":4,"num_attention_heads":8,"num_key_value_heads":2,"hidden_size":256,"max_position_embeddings":2048}""");
+            """{"architectures":["Qwen2ForCausalLM"],"num_hidden_layers":4,"num_attention_heads":8,"num_key_value_heads":2,"hidden_size":256,"intermediate_size":512,"vocab_size":1000,"max_position_embeddings":2048}""");
         WriteSafetensors(Path.Combine(folder, "model.safetensors"), ("embed", [1000, 256]), ("lm_head", [1000, 256]));
 
         AiResult<ModelFitAssessment> assessed = await advisor.AssessAsync(folder, contextTokens: 4096);
         Assert.True(assessed.IsSuccess, assessed.Message);
         ModelFitAssessment fit = assessed.Value!;
-        Assert.Equal(512_000, fit.ParameterCount);
+        Assert.Equal(IdrakLoadPlanner.SpecOf(folder)!.ParameterCount, fit.ParameterCount);   // Idrak's spec, not the file's bytes
         Assert.Equal(2048, fit.ContextTokens); // capped at the model's own limit
         Assert.True(fit.KeyValueCacheBytes > 0);
         Assert.Equal(ModelFitVerdict.Tiny, fit.Verdict);
+        Assert.Contains("(auto)", fit.Reason, StringComparison.Ordinal);
 
         Assert.False((await advisor.AssessAsync(Path.Combine(_modelsDir, "missing"))).IsSuccess);
     }

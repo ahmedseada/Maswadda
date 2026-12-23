@@ -6,7 +6,7 @@ namespace Maswadda.Ai.Idrak;
 
 /// <summary>
 /// Decides whether a feature can run on this machine and words the reason and the fix (pure: settings, the slot's
-/// resolution and the machine profile in, a <see cref="AiFeatureReadiness"/> out).
+/// resolution and Idrak's load plan of the chosen model in, a <see cref="AiFeatureReadiness"/> out).
 /// </summary>
 public static class AiReadinessEvaluator
 {
@@ -14,13 +14,12 @@ public static class AiReadinessEvaluator
         AiFeatureDescriptor feature,
         AppSettings settings,
         SlotResolution? resolution,
-        MachineProfileInfo machine,
         DiscoveredIdrakModel? installedChatModel = null,
-        Func<DiscoveredIdrakModel, DeviceChoice>? deviceFor = null)
+        Func<DiscoveredIdrakModel, DeviceChoice>? deviceFor = null,
+        Func<DiscoveredIdrakModel, IdrakLoadPlan>? planFor = null)
     {
         ArgumentNullException.ThrowIfNull(feature);
         ArgumentNullException.ThrowIfNull(settings);
-        ArgumentNullException.ThrowIfNull(machine);
         string name = feature.DisplayName;
         RecommendedModel? tinyModel = RecommendedModels.TinyFor(feature.Slot);
 
@@ -55,7 +54,7 @@ public static class AiReadinessEvaluator
 
         if (resolution.Chosen is { } chosen)
         {
-            return ReadyWith(feature, chosen, machine, settings, deviceFor?.Invoke(chosen) ?? DeviceChoice.Cpu());
+            return ReadyWith(feature, chosen, settings, deviceFor?.Invoke(chosen) ?? DeviceChoice.Cpu(), PlanOf(planFor, chosen));
         }
 
         string? downloadKey = tinyModel is { CanDownload: true } ? tinyModel.Key : null;
@@ -88,7 +87,7 @@ public static class AiReadinessEvaluator
         if (resolution.DoesNotFitMachine.Count > 0)
         {
             DiscoveredIdrakModel smallest = resolution.DoesNotFitMachine.OrderBy(m => m.Parameters ?? long.MaxValue).First();
-            return NotEnoughMemory(feature, smallest, machine, settings, tinyModel, deviceFor?.Invoke(smallest) ?? DeviceChoice.Cpu());
+            return NotEnoughMemory(feature, smallest, settings, tinyModel, deviceFor?.Invoke(smallest) ?? DeviceChoice.Cpu(), PlanOf(planFor, smallest));
         }
 
         if (feature.Slot == AiModelSlot.Coder && installedChatModel is not null && tinyModel is not null)
@@ -108,29 +107,28 @@ public static class AiReadinessEvaluator
             Fix: tinyModel is { CanDownload: false } ? new(AiFixKind.OpenSettings, "Link folder… in " + AiGuidance.SettingsPath, tinyModel.Key) : downloadFix);
     }
 
-    private static AiFeatureReadiness ReadyWith(AiFeatureDescriptor feature, DiscoveredIdrakModel chosen, MachineProfileInfo machine, AppSettings settings, DeviceChoice device)
+    private static IdrakLoadPlan PlanOf(Func<DiscoveredIdrakModel, IdrakLoadPlan>? planFor, DiscoveredIdrakModel model) =>
+        planFor?.Invoke(model) ?? IdrakLoadPlan.Unknown("no load plan");
+
+    private static AiFeatureReadiness ReadyWith(AiFeatureDescriptor feature, DiscoveredIdrakModel chosen, AppSettings settings, DeviceChoice device, IdrakLoadPlan plan)
     {
         string sizeText = chosen.Parameters is > 0 ? $", {AiGuidance.FormatParameters(chosen.Parameters.Value)} parameters" : string.Empty;
         string where = device.Describe();
-        MachineFitVerdict fit = ModelTierPolicy.MachineFit(chosen, machine, device);
-        if (fit == MachineFitVerdict.DoesNotFit)
+        if (plan.Verdict == MachineFitVerdict.DoesNotFit)
         {
-            return NotEnoughMemory(feature, chosen, machine, settings, RecommendedModels.TinyFor(feature.Slot), device);
+            return NotEnoughMemory(feature, chosen, settings, RecommendedModels.TinyFor(feature.Slot), device, plan);
         }
 
-        string tight = fit != MachineFitVerdict.Tight
-            ? string.Empty
-            : device.IsGpu
-                ? $" It does not fit {device.DeviceId}'s memory whole, so Idrak splits it between the GPU and the CPU (slower)."
-                : $" Memory is tight: it needs about {AiGuidance.FormatBytes(ModelTierPolicy.EstimateRuntimeBytes(chosen))} and {AiGuidance.FormatBytes(machine.AvailableRamBytes)} is free.";
+        // Idrak's own words for a model it splits or streams (its placement), never Maswadda's estimate.
+        string tight = plan.Verdict == MachineFitVerdict.Tight ? $" Idrak: {plan.Summary}." : string.Empty;
         string gpuNote = settings.ModelTier == AiModelTier.Large && !device.IsGpu ? " Large models run slowly without a GPU." : string.Empty;
         return new(feature.Id, feature.DisplayName, AiReadinessState.Ready,
             $"{feature.DisplayName} is ready: {chosen.Name}{sizeText} on {where}.{tight}{gpuNote}{LoadTimeNote(chosen, device.IsGpu)}", chosen.Name);
     }
 
     /// <summary>
-    /// The load-time note for a Large-tier GGUF model (bigger than the Standard tier allows): loading it takes minutes,
-    /// on a GPU because Idrak re-packs its weights to 4-bit on every load. Empty for every other model.
+    /// The load-time note for a Large-tier GGUF model (bigger than the Standard tier allows): loading it takes minutes.
+    /// Empty for every other model.
     /// </summary>
     public static string LoadTimeNote(DiscoveredIdrakModel model, bool onGpu)
     {
@@ -141,29 +139,28 @@ public static class AiReadinessEvaluator
         }
 
         return onGpu
-            ? " First load takes about 1–2 minutes (its weights are re-packed to 4-bit for the GPU); it then stays loaded while in use."
+            ? " First load takes about 1–2 minutes; it then stays loaded while in use."
             : " First load takes a minute or more; it then stays loaded while in use.";
     }
 
     private static AiFeatureReadiness NotEnoughMemory(
         AiFeatureDescriptor feature,
         DiscoveredIdrakModel model,
-        MachineProfileInfo machine,
         AppSettings settings,
         RecommendedModel? tinyModel,
-        DeviceChoice device)
+        DeviceChoice device,
+        IdrakLoadPlan plan)
     {
-        bool onGpu = device is { IsGpu: true, MemoryBytes: > 0 };
-        long needed = ModelTierPolicy.EstimateRuntimeBytes(model, onGpu);
-        long available = onGpu ? device.MemoryBytes!.Value + machine.AvailableRamBytes : machine.AvailableRamBytes;
+        // Idrak's figures: what its smallest weights' format needs and what the device reported free.
+        long needed = plan.NeededBytes;
+        long available = plan.AvailableBytes ?? 0;
+        string memoryKind = device.IsGpu ? $"{device.DeviceId} memory" : "RAM";
         string? alternative = settings.ModelTier > AiModelTier.Tiny ? tinyModel?.DisplayName : null;
         return new(feature.Id, feature.DisplayName, AiReadinessState.NotEnoughMemory,
-            AiGuidance.NotEnoughMemory(feature.DisplayName, model.Name, needed, available, onGpu ? $"memory ({device.DeviceId} + RAM)" : "RAM", alternative),
+            AiGuidance.NotEnoughMemory(feature.DisplayName, model.Name, needed, available, memoryKind, alternative),
             model.Name,
             Needed: AiGuidance.FormatBytes(needed),
-            Available: onGpu
-                ? $"{AiGuidance.FormatBytes(device.MemoryBytes!.Value)} on {device.DeviceId} + {AiGuidance.FormatBytes(machine.AvailableRamBytes)} free RAM"
-                : $"{AiGuidance.FormatBytes(available)} free of {AiGuidance.FormatBytes(machine.TotalRamBytes)}",
+            Available: $"{AiGuidance.FormatBytes(available)} free of {memoryKind} ({plan.Summary})",
             Fix: settings.ModelTier > AiModelTier.Tiny
                 ? new(AiFixKind.UseTinyAlternative, "Switch to the Tiny tier", tinyModel?.Key, AiModelTier.Tiny)
                 : new(AiFixKind.OpenSettings, $"Open {AiGuidance.SettingsPath}"));
@@ -178,15 +175,12 @@ public sealed class IdrakFeatureReadinessService : IAiFeatureReadinessPort, IDis
 {
     private readonly ISettingsService _settings;
     private readonly IdrakModelLocator _locator;
-    private readonly IMachineProfileProvider _machine;
-
     private readonly IdrakDeviceResolver _devices;
 
-    public IdrakFeatureReadinessService(ISettingsService settings, IdrakModelLocator locator, IMachineProfileProvider machine, IdrakDeviceResolver devices)
+    public IdrakFeatureReadinessService(ISettingsService settings, IdrakModelLocator locator, IdrakDeviceResolver devices)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _locator = locator ?? throw new ArgumentNullException(nameof(locator));
-        _machine = machine ?? throw new ArgumentNullException(nameof(machine));
         _devices = devices ?? throw new ArgumentNullException(nameof(devices));
         _locator.ModelsChanged += OnModelsChanged;
     }
@@ -196,28 +190,43 @@ public sealed class IdrakFeatureReadinessService : IAiFeatureReadinessPort, IDis
     {
         ArgumentNullException.ThrowIfNull(model);
         AiModelSlot slot = ModelTierPolicy.SlotFor(model.Role);
-        return _devices.ChooseFor(slot, ModelTierPolicy.EstimateRuntimeBytes(model, onGpu: true));
+        return _devices.ChooseFor(slot == AiModelSlot.None ? AiModelSlot.Chat : slot);
     }
+
+    /// <summary>How Idrak will load <paramref name="model"/> on its slot's device at the tier's context (<see cref="IdrakLoadPlanner"/>).</summary>
+    public IdrakLoadPlan PlanFor(DiscoveredIdrakModel model, int? contextTokens = null)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        if (model.Role is not (IdrakModelRole.Chat or IdrakModelRole.Coding))
+        {
+            return IdrakLoadPlan.Unknown("Idrak plans memory for language models only.");
+        }
+
+        int context = contextTokens ?? ModelTierPolicy.Limits(_settings.Current.ModelTier).ContextLength;
+        return IdrakLoadPlanner.Plan(model, _devices.ToDevice(DeviceFor(model)), context);
+    }
+
+    /// <summary>Idrak's verdict for <paramref name="model"/> (<see cref="PlanFor"/>).</summary>
+    public MachineFitVerdict Fit(DiscoveredIdrakModel model) => PlanFor(model).Verdict;
 
     public event Action? ReadinessChanged;
 
-    public AiFeatureReadiness Check(AiFeatureId feature) => Evaluate(AiFeatureCatalog.Get(feature), _machine.GetProfile(), []);
+    public AiFeatureReadiness Check(AiFeatureId feature) => Evaluate(AiFeatureCatalog.Get(feature), []);
 
     public IReadOnlyList<AiFeatureReadiness> CheckAll()
     {
-        MachineProfileInfo machine = _machine.GetProfile();
         var resolutions = new Dictionary<AiModelSlot, SlotResolution>();
-        return [.. AiFeatureCatalog.All.Select(f => Evaluate(f, machine, resolutions))];
+        return [.. AiFeatureCatalog.All.Select(f => Evaluate(f, resolutions))];
     }
 
     /// <summary>The model <paramref name="feature"/> uses now, or null (no slot, fallback, or cannot run).</summary>
     public DiscoveredIdrakModel? ResolveModel(AiFeatureId feature)
     {
         AiFeatureDescriptor descriptor = AiFeatureCatalog.Get(feature);
-        return descriptor.Slot == AiModelSlot.None ? null : _locator.Resolve(descriptor.Slot, _settings.Current.ModelTier, _machine.GetProfile(), DeviceFor).Chosen;
+        return descriptor.Slot == AiModelSlot.None ? null : _locator.Resolve(descriptor.Slot, _settings.Current.ModelTier, Fit).Chosen;
     }
 
-    private AiFeatureReadiness Evaluate(AiFeatureDescriptor feature, MachineProfileInfo machine, Dictionary<AiModelSlot, SlotResolution> resolutions)
+    private AiFeatureReadiness Evaluate(AiFeatureDescriptor feature, Dictionary<AiModelSlot, SlotResolution> resolutions)
     {
         AppSettings settings = _settings.Current;
         SlotResolution? resolution = null;
@@ -225,15 +234,15 @@ public sealed class IdrakFeatureReadinessService : IAiFeatureReadinessPort, IDis
         {
             if (!resolutions.TryGetValue(feature.Slot, out resolution))
             {
-                resolution = _locator.Resolve(feature.Slot, settings.ModelTier, machine, DeviceFor);
+                resolution = _locator.Resolve(feature.Slot, settings.ModelTier, Fit);
                 resolutions[feature.Slot] = resolution;
             }
         }
 
         DiscoveredIdrakModel? chat = feature.Slot == AiModelSlot.Coder && resolution?.Chosen is null
-            ? _locator.Resolve(AiModelSlot.Chat, settings.ModelTier, machine, DeviceFor).Chosen
+            ? _locator.Resolve(AiModelSlot.Chat, settings.ModelTier, Fit).Chosen
             : null;
-        return AiReadinessEvaluator.Evaluate(feature, settings, resolution, machine, chat, DeviceFor);
+        return AiReadinessEvaluator.Evaluate(feature, settings, resolution, chat, DeviceFor, m => PlanFor(m));
     }
 
     private void OnModelsChanged() => ReadinessChanged?.Invoke();

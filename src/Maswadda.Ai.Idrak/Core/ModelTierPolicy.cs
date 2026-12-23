@@ -62,14 +62,13 @@ public static class ModelTierPolicy
 
     /// <summary>
     /// The model to use among <paramref name="candidates"/> (all of one role, structurally usable): at Tiny the smallest;
-    /// at Standard and Large the largest that fits <paramref name="machine"/> (the smallest when none does). Ties prefer
-    /// safetensors (faster than GGUF) then the name.
+    /// at Standard and Large the largest Idrak can load here (<paramref name="fit"/>, Idrak's plan; the smallest when none
+    /// can). Ties prefer safetensors (faster than GGUF) then the name.
     /// </summary>
     public static DiscoveredIdrakModel? Pick(
         IEnumerable<DiscoveredIdrakModel> candidates,
         AiModelTier tier,
-        MachineProfileInfo? machine,
-        Func<DiscoveredIdrakModel, DeviceChoice>? deviceFor = null)
+        Func<DiscoveredIdrakModel, MachineFitVerdict>? fit = null)
     {
         ArgumentNullException.ThrowIfNull(candidates);
         List<DiscoveredIdrakModel> eligible = [.. candidates.Where(m => m.IsUsable && IsWithinTier(m, tier) && !IsToyChatModel(m))];
@@ -89,7 +88,7 @@ public static class ModelTierPolicy
         }
 
         DiscoveredIdrakModel? largestThatFits = eligible
-            .Where(m => machine is null || MachineFit(m, machine, deviceFor?.Invoke(m)) != MachineFitVerdict.DoesNotFit)
+            .Where(m => fit is null || fit(m) != MachineFitVerdict.DoesNotFit)
             .OrderByDescending(SizeKey)
             .ThenBy(m => m.IsGguf)
             .ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
@@ -102,60 +101,6 @@ public static class ModelTierPolicy
         model.Role is IdrakModelRole.Chat or IdrakModelRole.Coding && model.Parameters is { } p && p < MinChatParameters;
 
     private static long SizeKey(DiscoveredIdrakModel m) => m.Parameters ?? (m.DiskBytes > 0 ? m.DiskBytes / 2 : long.MaxValue);
-
-    /// <summary>The memory the model takes when loaded the way <see cref="IdrakModelHost"/> loads it (int8 decoders on the CPU).</summary>
-    public static long EstimateRuntimeBytes(DiscoveredIdrakModel model, bool onGpu = false)
-    {
-        ArgumentNullException.ThrowIfNull(model);
-        const long overhead = 300L << 20;
-        if (model.Role is IdrakModelRole.Chat or IdrakModelRole.Coding)
-        {
-            if (model.IsGguf)
-            {
-                return (long)(model.DiskBytes * 1.3) + overhead;
-            }
-
-            long parameters = model.Parameters ?? model.DiskBytes / 2;
-            double bytesPerParameter = onGpu ? 2.2 : 1.35;      // int8 projections + bf16 embedding/head on the CPU; bf16 on a GPU
-            return (long)(parameters * bytesPerParameter) + overhead;
-        }
-
-        return (long)(Math.Max(model.DiskBytes, 0) * 1.5) + (100L << 20);
-    }
-
-    /// <summary>
-    /// Whether the model fits this machine on <paramref name="device"/> (the CPU when null): in that GPU's memory, or, when
-    /// it does not fit there, split between the GPU and RAM (Tight); on the CPU, in RAM.
-    /// </summary>
-    public static MachineFitVerdict MachineFit(DiscoveredIdrakModel model, MachineProfileInfo machine, DeviceChoice? device = null)
-    {
-        ArgumentNullException.ThrowIfNull(model);
-        ArgumentNullException.ThrowIfNull(machine);
-        if (device is { IsGpu: true, MemoryBytes: > 0 } gpu)
-        {
-            long onGpu = EstimateRuntimeBytes(model, onGpu: true);
-            if (onGpu <= gpu.MemoryBytes.Value * 0.9)
-            {
-                return MachineFitVerdict.Fits;
-            }
-
-            // Idrak's "auto" weight placement splits a decoder that does not fit between the GPU and the CPU.
-            return onGpu - (long)(gpu.MemoryBytes.Value * 0.9) <= machine.AvailableRamBytes ? MachineFitVerdict.Tight : MachineFitVerdict.DoesNotFit;
-        }
-
-        long needed = EstimateRuntimeBytes(model, onGpu: false);
-        if (machine.TotalRamBytes <= 0)
-        {
-            return MachineFitVerdict.Unknown;
-        }
-
-        if (needed <= machine.AvailableRamBytes && needed <= machine.TotalRamBytes * 0.7)
-        {
-            return MachineFitVerdict.Fits;
-        }
-
-        return needed <= machine.TotalRamBytes * 0.9 ? MachineFitVerdict.Tight : MachineFitVerdict.DoesNotFit;
-    }
 
     /// <summary>The roles a slot is served by.</summary>
     public static IdrakModelRole? RoleFor(AiModelSlot slot) => slot switch
