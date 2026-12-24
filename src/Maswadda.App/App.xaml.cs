@@ -81,6 +81,7 @@ public partial class App : System.Windows.Application
 
             MainViewModel mainVm = _serviceProvider.GetRequiredService<MainViewModel>();
             await mainVm.InitializeAsync();
+            window.RefreshTaskbarIconWhenIdle();
             _serviceProvider.StartElementAlerts();
             _ = AttachAiDiagnosticsAsync(_serviceProvider, mainVm.Settings);
         }

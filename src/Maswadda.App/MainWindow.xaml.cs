@@ -132,6 +132,19 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Sets the icon again once the app is idle after starting. The taskbar asks for the icon when the window appears; while
+    /// the app is still busy it gets no answer and keeps Windows' generic icon until a new one is set.
+    /// </summary>
+    public void RefreshTaskbarIconWhenIdle() =>
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (_hwndSource is { IsDisposed: false } source)
+            {
+                ApplyTaskbarIcon(source.Handle);
+            }
+        }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+
     private void ApplyTaskbarIcon(IntPtr hwnd)
     {
         try
@@ -157,6 +170,7 @@ public partial class MainWindow : Window
             {
                 if (ExtractIconEx(exePath, 0, out IntPtr big, out IntPtr small, 1) > 0)
                 {
+                    (IntPtr oldLarge, IntPtr oldSmall) = (_largeIconHandle, _smallIconHandle);
                     _largeIconHandle = big;
                     _smallIconHandle = small;
                     if (big != IntPtr.Zero)
@@ -168,6 +182,8 @@ public partial class MainWindow : Window
                     {
                         SendMessage(hwnd, WmSetIcon, IconSmall, small);
                     }
+
+                    DestroyIcons(oldLarge, oldSmall);
                 }
             }
         }
@@ -215,16 +231,16 @@ public partial class MainWindow : Window
 
     private void ReleaseNativeIcons()
     {
-        if (_largeIconHandle != IntPtr.Zero)
-        {
-            DestroyIcon(_largeIconHandle);
-            _largeIconHandle = IntPtr.Zero;
-        }
+        DestroyIcons(_largeIconHandle, _smallIconHandle);
+        _largeIconHandle = IntPtr.Zero;
+        _smallIconHandle = IntPtr.Zero;
+    }
 
-        if (_smallIconHandle != IntPtr.Zero)
+    private static void DestroyIcons(params IntPtr[] icons)
+    {
+        foreach (IntPtr icon in icons.Where(i => i != IntPtr.Zero))
         {
-            DestroyIcon(_smallIconHandle);
-            _smallIconHandle = IntPtr.Zero;
+            DestroyIcon(icon);
         }
     }
 
