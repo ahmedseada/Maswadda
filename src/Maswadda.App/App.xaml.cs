@@ -198,6 +198,7 @@ public partial class App : System.Windows.Application
         services.AddMaswaddaValidation();
         services.AddMaswaddaStagedWriter();
         services.AddMaswaddaTestWriter();
+        services.AddSingleton<ClaudeCode.SendToClaudeCodeHost>();
 
         services.AddSingleton<NotificationCenterViewModel>();
         services.AddSingleton<INotificationCenter>(sp => sp.GetRequiredService<NotificationCenterViewModel>());

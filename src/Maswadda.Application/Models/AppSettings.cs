@@ -195,6 +195,9 @@ public sealed record AppSettings
     public string GiphyContentRating { get; init; } = "pg";
     public string GiphyLanguage { get; init; } = "en";
 
+    /// <summary>The project folder last used by a card's "Send to Claude Code…" (offered first next time; not a Settings row).</summary>
+    public string? ClaudeCodeFolder { get; init; }
+
     // Canvas intelligence (K1). WAVE2-MERGE: B2 — add a Settings row (AI › Auto-file); the Auto-file panel binds it too.
     /// <summary>Suggest a destination pad when a card lands in a pad named "Inbox" (off by default).</summary>
     public bool AutoFileSuggestOnInboxPaste { get; init; } = false;

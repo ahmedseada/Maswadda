@@ -185,7 +185,7 @@ public static class ReviewBundleBuilder
 }
 
 /// <summary>The short prompt typed into Claude Code (never with a line break, so nothing is sent until the user presses Enter).</summary>
-public static class ClaudeReviewPrompt
+public static partial class ClaudeReviewPrompt
 {
     public static string Build(string bundleRelativePath = ReviewBundleBuilder.BundleRelativePath) =>
         $"Audit the staged changes described in {bundleRelativePath} against its task and acceptance criteria. " +
@@ -212,4 +212,31 @@ public static class ClaudeReviewPrompt
 
         return builder.ToString().Trim();
     }
+
+    /// <summary>
+    /// The text with its line breaks (LF only) and nothing else a terminal could act on: escape sequences are removed, and
+    /// every other control character, tabs included, becomes a space.
+    /// </summary>
+    public static string ToPasteText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var builder = new StringBuilder(text.Length);
+        foreach (char ch in EscapeSequence().Replace(text, string.Empty).Replace("\r\n", "\n", StringComparison.Ordinal))
+        {
+            if (ch == '\t')
+            {
+                builder.Append("    ");
+            }
+            else
+            {
+                builder.Append(ch is '\r' or '\n' or '\u0085' or '\u2028' or '\u2029' ? '\n' : char.IsControl(ch) ? ' ' : ch);
+            }
+        }
+
+        return builder.ToString().Trim();
+    }
+
+    /// <summary>CSI sequences (<c>ESC [ … letter</c>, or the one-character CSI) and OSC strings up to their end mark.</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?:\x1B\[|\x9B)[0-?]*[ -/]*[@-~]|\x1B\][^\x07\x1B\r\n]*(?:\x07|\x1B\\)")]
+    private static partial System.Text.RegularExpressions.Regex EscapeSequence();
 }
