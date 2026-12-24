@@ -161,7 +161,7 @@ public sealed class PortalAndShortcutTests : IDisposable
     // ------------------------------------------------------------------ folder / app shortcuts (D01) and Edit (D15)
 
     [Fact]
-    public async Task Folder_OpensEverywhere_WithClearLabels_AndEditChangesTheFolder()
+    public async Task Folder_OpensFromThePopover_WithClearLabels_AndEditChangesTheFolder()
     {
         string first = Directory.CreateDirectory(Path.Combine(_root, "Projects")).FullName;
         string second = Directory.CreateDirectory(Path.Combine(_root, "Archive")).FullName;
@@ -174,9 +174,10 @@ public sealed class PortalAndShortcutTests : IDisposable
         IReadOnlyList<ActionDescriptor> menu = folder.GetActions(fixture.Board.CreateActionContext(), ActionPlacement.ContextMenu);
 
         Assert.True(folder.HasFileOnDisk);
-        Assert.Equal("Open Folder", menu.Single(a => a.Id == "card.openExternal").Label);
+        Assert.Equal("Open Folder", folder.GetActions(fixture.Board.CreateActionContext(), ActionPlacement.Popover).Single(a => a.Id == "card.openExternal").Label);
+        Assert.DoesNotContain(menu, a => a.Id == "card.openExternal");
         Assert.Equal("Show in Parent Folder", menu.Single(a => a.Id == "card.reveal").Label);
-        // B1's split: Edit is an in-place (popover) action; Open is in both.
+        // Each action is in one menu only: Edit and Open are popover actions.
         Assert.Equal("Change Folder…", folder.GetActions(fixture.Board.CreateActionContext(), ActionPlacement.Popover).Single(a => a.Id == "card.edit").Label);
         Assert.Equal("card.openExternal", folder.GetPrimaryAction(fixture.Board.CreateActionContext())?.Id);
 

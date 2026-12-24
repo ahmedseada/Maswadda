@@ -33,7 +33,7 @@ public sealed class SendToClaudeCodeActions(Action<IReadOnlyList<CanvasItemViewM
             ActionId,
             "Send to Claude Code…",
             new RelayCommand(() => open(cards)),
-            ActionGroups.Element,
+            ActionGroups.Code,
             95,
             ActionPlacement.ContextMenu | ActionPlacement.CommandPalette,
             toolTip: "Start Claude Code in a project folder with the text of this card, or of all selected cards, typed in. You press Enter yourself.");

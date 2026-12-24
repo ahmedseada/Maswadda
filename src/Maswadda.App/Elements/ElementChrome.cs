@@ -139,7 +139,7 @@ public class ElementChrome : Control
         }
 
         IReadOnlyList<ActionDescriptor> actions = element.GetActions(host.CreateActionContext(), ActionPlacement.ContextMenu);
-        ActionMenuBuilder.Populate(ContextMenu, actions);
+        ActionMenuBuilder.Populate(ContextMenu, CardActionLayout.GroupForContextMenu(actions));
         if (ContextMenu.Items.Count == 0)
         {
             e.Handled = true;

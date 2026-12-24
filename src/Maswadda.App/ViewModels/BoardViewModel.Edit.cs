@@ -333,7 +333,8 @@ public sealed partial class BoardViewModel
         }
 
         string? previousGroup = null;
-        foreach (ActionDescriptor action in card.GetActions(CreateActionContext(), ActionPlacement.Popover))
+        var context = CreateActionContext();
+        foreach (ActionDescriptor action in CardActionLayout.GroupForPopover(card.GetActions(context, ActionPlacement.Popover), card.GetPrimaryAction(context)?.Id))
         {
             if (previousGroup is not null && previousGroup != action.Group)
             {

@@ -271,7 +271,7 @@ public sealed class StagedWriterCardActions : ICardActionProvider
                 current.ActionId,
                 current.Label,
                 new RelayCommand(() => _open(element, current.ExecutorId)),
-                ActionGroups.Element,
+                ActionGroups.Code,
                 order++,
                 ActionPlacement.ContextMenu | ActionPlacement.CommandPalette,
                 toolTip: current.ToolTip);

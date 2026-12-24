@@ -226,7 +226,7 @@ public sealed class ValidationPanelViewModel : DrawerViewModelBase, ICardActionP
             "validation.runTests",
             "Run Tests in Sandbox",
             new AsyncRelayCommand(() => RunForCardAsync(element), onError: ex => Fault("Run tests", ex)),
-            ActionGroups.Element,
+            ActionGroups.Code,
             90,
             ActionPlacement.ContextMenu | ActionPlacement.CommandPalette,
             toolTip: "Build and test this card's project (or snippet) in an isolated copy and show a pass/fail badge");

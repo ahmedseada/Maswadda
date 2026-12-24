@@ -130,7 +130,7 @@ public sealed class FramelessCardTests : IDisposable
     }
 
     [Fact]
-    public async Task FramelessAction_IsCheckable_InThePopoverAndContextMenu_WithItsShortcut()
+    public async Task FramelessAction_IsCheckable_InTheContextMenuOnly_WithItsShortcut()
     {
         await using PadWorkspaceHarness harness = await PadWorkspaceHarness.CreateAsync();
         using CanvasItemViewModel vm = Create(Item(CanvasItemType.Text));
@@ -138,12 +138,12 @@ public sealed class FramelessCardTests : IDisposable
             vm.GetActions(new ElementActionContext(harness.Board, IsAiEnabled: false, OpenPreviewOnDoubleClick: true), placement)
                 .SingleOrDefault(a => a.Id == "card.frameless");
 
-        ActionDescriptor? popover = Find(ActionPlacement.Popover);
-        Assert.NotNull(popover);
-        Assert.NotNull(Find(ActionPlacement.ContextMenu));
-        Assert.Equal(false, popover!.IsChecked);
-        Assert.Equal("Ctrl+Shift+B", popover.Shortcut);
-        Assert.Equal("Frameless", popover.Label);
+        ActionDescriptor? entry = Find(ActionPlacement.ContextMenu);
+        Assert.NotNull(entry);
+        Assert.Null(Find(ActionPlacement.Popover));
+        Assert.Equal(false, entry!.IsChecked);
+        Assert.Equal("Ctrl+Shift+B", entry.Shortcut);
+        Assert.Equal("Frameless", entry.Label);
 
         vm.ApplyFrame(CardFrame.Frameless, _now);
         Assert.Equal(true, Find(ActionPlacement.ContextMenu)!.IsChecked);

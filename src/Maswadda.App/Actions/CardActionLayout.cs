@@ -1,35 +1,33 @@
 namespace Maswadda.App.Actions;
 
 /// <summary>
-/// The popover / context-menu split (shell QA §6e), applied to every element's actions so no action shows in both:
+/// The popover / context-menu split (shell QA §6e), applied to every element's actions: each action is in one of the two,
+/// never in both. <see cref="GroupForPopover"/> and <see cref="GroupForContextMenu"/> then keep both short: related actions
+/// go under one named entry.
 /// <list type="bullet">
 /// <item>The floating <b>popover</b> holds the frequent, in-place controls: the primary action (and Preview/Edit), fold,
-/// task, connect, B/I/size/font/alignment, colours, direction, the element's own options, React, Frameless and one
-/// "✦ Idrak" button (only while AI is on).</item>
+/// task, connect, React, "Tools ▾" (the element's own options), "Text ▾", "Colours ▾" and one "✦ Idrak" button (only while
+/// AI is on).</item>
 /// <item>The right-click <b>context menu</b> holds the structural and rare actions: rename, open/show in Explorer, Copy ▸,
-/// Duplicate, Move to pad ▸, Convert ▸ / Split / Combine, bring to front / send to back, organise, "Idrak AI ▸" (only
-/// while AI is on) and Delete.</item>
+/// Duplicate, Move to pad ▸, Card Options ▸ (Frameless …), Code Tools ▸, Convert ▸, Arrange ▸, Organize ▸, Study &amp; Tour ▸
+/// and Delete.</item>
 /// </list>
 /// An element that states BOTH places (<see cref="ActionPlacement.Menus"/>) lets this policy decide; an element that states
 /// one place gets exactly that. AI actions never appear on their own in either menu: they are gathered under the single
-/// Idrak entry (<see cref="IdrakMenuId"/>, the only descriptor deliberately placed in both) and stay in the command palette.
+/// Idrak entry of the popover (<see cref="IdrakMenuId"/>) and stay in the command palette.
 /// </summary>
 public static class CardActionLayout
 {
-    /// <summary>The "✦ Idrak" popover button and "Idrak AI ▸" context submenu (the same descriptor in both places).</summary>
+    /// <summary>The "✦ Idrak" popover button.</summary>
     public const string IdrakMenuId = "ai.menu";
 
-    /// <summary>
-    /// Ids that are deliberately shown in both the popover and the context menu: the Idrak entry, the per-card Frameless
-    /// toggle (a user requirement: popover and context menu) and Open (the primary action of file and folder cards, and
-    /// the context menu's "open / show in Explorer" group).
-    /// </summary>
-    public static IReadOnlySet<string> SharedIds { get; } = new HashSet<string>(StringComparer.Ordinal) { IdrakMenuId, "card.frameless", "card.openExternal" };
+    /// <summary>The group of the context menu's submenus, so they stand together between two separators.</summary>
+    private const string SubmenusGroup = "Submenus";
 
     /// <summary>Frequent in-place card actions that belong in the popover whatever their group.</summary>
     private static readonly HashSet<string> PopoverIds = new(StringComparer.Ordinal)
     {
-        "card.preview", "card.edit", "card.fold", "card.task", "card.connect", "card.react", "card.reactGif", "card.frameless", "card.direction"
+        "card.preview", "card.edit", "card.fold", "card.task", "card.connect", "card.react", "card.reactGif", "card.direction"
     };
 
     /// <summary>Resolves the placement of every action and adds the Idrak entry (sorted input, sorted output).</summary>
@@ -54,12 +52,6 @@ public static class CardActionLayout
 
             if ((action.Placement & ActionPlacement.Menus) == ActionPlacement.Menus)
             {
-                if (SharedIds.Contains(action.Id))
-                {
-                    arranged.Add(action);
-                    continue;
-                }
-
                 ActionPlacement place = IsPopoverAction(action, primaryActionId) ? ActionPlacement.Popover : ActionPlacement.ContextMenu;
                 arranged.Add(action with { Placement = (action.Placement & ~ActionPlacement.Menus) | place });
                 continue;
@@ -76,7 +68,7 @@ public static class CardActionLayout
                 IconKey = "IconSparkle",
                 Group = ActionGroups.Ai,
                 Order = -1,
-                Placement = ActionPlacement.Menus,
+                Placement = ActionPlacement.Popover,
                 ToolTip = "AI actions for this card (Idrak, on this device)",
                 Children = ai.Select(a => a with { Placement = ActionPlacement.None }).ToList()
             });
@@ -91,6 +83,101 @@ public static class CardActionLayout
             .Select(t => t.a)
             .ToList();
     }
+
+    /// <summary>
+    /// The popover's buttons: the quick ones as they are, the rest under "Tools ▾", "Text ▾" and "Colours ▾". A group of one
+    /// stays a button of its own.
+    /// </summary>
+    /// <param name="actions">The popover's actions, sorted.</param>
+    /// <param name="primaryActionId">The element's primary action: always a button.</param>
+    public static IReadOnlyList<ActionDescriptor> GroupForPopover(IReadOnlyList<ActionDescriptor> actions, string? primaryActionId)
+    {
+        ArgumentNullException.ThrowIfNull(actions);
+        List<ActionDescriptor> gifs = actions.Where(a => a.Id == "card.reactGif").ToList();
+        bool canNestGifs = actions.Any(a => a.Id == "card.react" && a.LazyChildren is null);
+        var top = new List<ActionDescriptor>();
+        var tools = new List<ActionDescriptor>();
+        var text = new List<ActionDescriptor>();
+        var colours = new List<ActionDescriptor>();
+        foreach (ActionDescriptor action in actions)
+        {
+            if (action.Id == primaryActionId || action.Id == IdrakMenuId)
+            {
+                top.Add(action);
+            }
+            else if (action.Id == "card.react" && canNestGifs)
+            {
+                top.Add(action with { Children = [.. action.Children, .. gifs.Select(g => g with { Group = "Gif" })] });
+            }
+            else if (action.Id == "card.reactGif" && canNestGifs)
+            {
+                // In React's own list.
+            }
+            else if (action.Presentation == ActionPresentation.ColorPicker)
+            {
+                colours.Add(action);
+            }
+            else if (action.Group == ActionGroups.Format && (action.Id == "card.direction" || action.Id.StartsWith("format.", StringComparison.Ordinal)))
+            {
+                text.Add(action);
+            }
+            else if (action.Group is ActionGroups.Element or ActionGroups.Format or ActionGroups.Ai)
+            {
+                tools.Add(action with { Group = ActionGroups.Element });
+            }
+            else
+            {
+                top.Add(action);
+            }
+        }
+
+        // The Idrak entry stays last.
+        List<ActionDescriptor> idrak = top.Where(a => a.Id == IdrakMenuId).ToList();
+        return
+        [
+            .. top.Where(a => a.Id != IdrakMenuId),
+            .. Collapse("popover.tools", "Tools", "This card's own tools", ActionGroups.Element, tools),
+            .. Collapse("popover.text", "Text", "Bold, italic, size, font, alignment and direction", ActionGroups.Format, text),
+            .. Collapse("popover.colours", "Colours", "Text, background, border and accent colours", ActionGroups.Format, colours),
+            .. idrak
+        ];
+    }
+
+    /// <summary>
+    /// The context menu: rename and open, copy / duplicate / move, one block of named submenus, Delete. A group of one stays
+    /// a plain entry.
+    /// </summary>
+    /// <param name="actions">The context menu's actions, sorted.</param>
+    public static IReadOnlyList<ActionDescriptor> GroupForContextMenu(IReadOnlyList<ActionDescriptor> actions)
+    {
+        ArgumentNullException.ThrowIfNull(actions);
+        List<ActionDescriptor> Of(params string[] groups) => actions.Where(a => groups.Contains(a.Group)).ToList();
+        string[] known =
+        [
+            ActionGroups.Open, ActionGroups.Edit, ActionGroups.Card, ActionGroups.Element, ActionGroups.Format, ActionGroups.Code,
+            ActionGroups.Convert, ActionGroups.Arrange, ActionGroups.Organize, ActionGroups.Ai, ActionGroups.Danger
+        ];
+        List<ActionDescriptor> open = Of(ActionGroups.Open);
+        return
+        [
+            .. open.Where(a => a.Id == "card.rename"),
+            .. Collapse("menu.open", "Open & File", null, ActionGroups.Open, open.Where(a => a.Id != "card.rename").ToList()),
+            .. Of(ActionGroups.Edit),
+            .. Collapse("menu.options", "Card Options", null, SubmenusGroup, Of(ActionGroups.Card, ActionGroups.Element, ActionGroups.Format)),
+            .. Collapse("menu.code", "Code Tools", null, SubmenusGroup, Of(ActionGroups.Code)),
+            .. Collapse("menu.convert", "Convert", null, SubmenusGroup, Of(ActionGroups.Convert)),
+            .. Collapse("menu.arrange", "Arrange", null, SubmenusGroup, Of(ActionGroups.Arrange)),
+            .. Collapse("menu.organize", "Organize", null, SubmenusGroup, Of(ActionGroups.Organize)),
+            .. Collapse("menu.study", "Study & Tour", null, SubmenusGroup, Of(ActionGroups.Ai)),
+            .. actions.Where(a => !known.Contains(a.Group)),
+            .. Of(ActionGroups.Danger)
+        ];
+    }
+
+    private static IEnumerable<ActionDescriptor> Collapse(string id, string label, string? toolTip, string group, List<ActionDescriptor> members) =>
+        members.Count < 2
+            ? members.Select(a => a with { Group = group })
+            : [new ActionDescriptor(id, label) { ToolTip = toolTip, Group = group, Children = members }];
 
     private static bool IsPopoverAction(ActionDescriptor action, string? primaryActionId) =>
         action.Id == primaryActionId

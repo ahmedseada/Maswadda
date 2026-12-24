@@ -185,13 +185,15 @@ view; the element's own saves do not, so a focused editor keeps its caret. Helpe
 ## Actions: the one action/command model
 
 `ActionDescriptor` (immutable): `Id` (stable, e.g. `card.fold`, `image.ocr`), `Label`, `Command`, `CommandParameter`,
-`ToolTip`, `IconKey`, `Shortcut`, `Group` (`ActionGroups`: Open, Card, Element, Format, Arrange, AI, Danger; hosts draw
+`ToolTip`, `IconKey`, `Shortcut`, `Group` (`ActionGroups`: Open, Card, Element, Code, Format, Arrange, AI, Danger; hosts draw
 separators between groups), `Order`, `Scope` (`Card`, `Canvas`, `App`), `Placement` flags (`Popover`, `ContextMenu`,
 `Toolbar`, `CommandPalette`, `QuickOpen`), `RequiresAi`, `IsChecked` (null = not checkable), `IsEnabled`,
 `IsDestructive`, `Children` (submenus / dropdowns). Build them when a menu opens so checks reflect current state.
 
 * Elements: `element.GetActions(board.CreateActionContext(), ActionPlacement.ContextMenu)`.
 * `ActionList` collects contributions (`Add` replaces by id, `Remove`, `Build(placement)` sorts by group then order).
+* `CardActionLayout` puts each card action in the popover or the context menu, never both. `GroupForPopover` (Tools, Text,
+  Colours) and `GroupForContextMenu` (Card Options, Code Tools, Convert, Arrange, Organize, Study & Tour) keep both short.
 * `ActionMenuBuilder.Populate(menu, actions)` renders any list into a WPF menu (the card context menu uses it).
 * Canvas/app commands (toolbar, palette, Quick Open) use the same record with `Scope = Canvas/App`.
 
@@ -258,7 +260,7 @@ controls defined in this assembly); use commands and the behaviours above.
 Each card has a "Frame" property in its metadata (`"frame": "standard" | "frameless"`, absent = the element's
 `ChromeMode`). Frameless hides the border, header, accent bar and resize handles until the card is hovered or selected,
 keeps the card's own background colour (transparent otherwise), keeps the header when folded, and never applies in the
-popup. `card.frameless` (popover, context menu, palette; Ctrl+Shift+B) toggles the whole selection through
+popup. `card.frameless` (context menu, palette; Ctrl+Shift+B) toggles the whole selection through
 `BoardViewModel.ToggleSelectedFramelessCommand`; `CanvasItemViewModel.ApplyFrame/IsFrameless/EffectiveFrame` are the API.
 
 ## Edit

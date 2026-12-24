@@ -173,6 +173,9 @@ public static class ActionGroups
     public const string Convert = "Convert";
     public const string Card = "Card";
     public const string Element = "Element";
+
+    /// <summary>Check…, run tests, write code, Send to Claude Code….</summary>
+    public const string Code = "Code";
     public const string Format = "Format";
     public const string Arrange = "Arrange";
 
@@ -187,12 +190,13 @@ public static class ActionGroups
         Open => 0,
         Card => 1,
         Element => 2,
-        Format => 3,
-        Edit => 4,
-        Convert => 5,
-        Arrange => 6,
-        Organize => 7,
-        Ai => 8,
+        Code => 3,
+        Format => 4,
+        Edit => 5,
+        Convert => 6,
+        Arrange => 7,
+        Organize => 8,
+        Ai => 9,
         Danger => 99,
         _ => 50
     };

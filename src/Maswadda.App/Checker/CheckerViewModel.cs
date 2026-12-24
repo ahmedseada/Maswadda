@@ -584,7 +584,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
             CheckActionId,
             "Check…",
             new AsyncRelayCommand(() => CheckCardAsync(element), onError: ReportFault),
-            ActionGroups.Element,
+            ActionGroups.Code,
             88,
             ActionPlacement.ContextMenu | ActionPlacement.CommandPalette,
             toolTip: "Open the Checker with this card, or all selected cards, to explain, diagnose or validate it");

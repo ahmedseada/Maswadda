@@ -282,7 +282,7 @@ public sealed class LinkPreviewTests : IDisposable
         ElementActionContext context = fixture.Board.CreateActionContext();
 
         IReadOnlyList<ActionDescriptor> menu = link.GetActions(context, ActionPlacement.ContextMenu);
-        // Edit is an in-place (popover) action; Open is in both.
+        // Edit is an in-place (popover) action; Open is in the context menu.
         Assert.Equal("Edit URL", link.GetActions(context, ActionPlacement.Popover).Single(a => a.Id == "card.edit").Label);
         Assert.DoesNotContain(menu, a => a.Id == "card.edit");
         Assert.Equal("Open in Browser", menu.Single(a => a.Id == "card.openExternal").Label);

@@ -309,8 +309,7 @@
                     CornerRadius="3"/>
 
             <!-- Floating card popover above the selection: the selected card's popover actions (CardActionLayout:
-                 primary action, fold, task, connect, B/I/size/font/alignment, colours, per-type options, ✦ Idrak, React,
-                 Frameless), drawn from action descriptors. Structural and rare actions are in the right-click menu. -->
+                 primary action, fold, task, connect, React, Tools ▾, Text ▾, Colours ▾, ✦ Idrak), drawn from action descriptors. Structural and rare actions are in the right-click menu. -->
             <Border x:Name="ContextualBar"
                     Visibility="Collapsed"
                     Background="{DynamicResource SurfaceElevatedBrush}"

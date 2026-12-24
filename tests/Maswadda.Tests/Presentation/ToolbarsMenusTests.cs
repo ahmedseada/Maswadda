@@ -45,8 +45,7 @@ public sealed class ToolbarsMenusTests
         string[] menu = Ids(on, ActionPlacement.ContextMenu);
 
         Assert.Equal(["card.openExternal", "card.fold", "thing.option", "format.bold", CardActionLayout.IdrakMenuId, "code.check"], popover);
-        // Open is shared (CardActionLayout.SharedIds): the primary action in the popover, and in the context menu's open group.
-        Assert.Equal(["card.rename", "card.openExternal", "menu.only", "card.front", CardActionLayout.IdrakMenuId, "card.delete"], menu);
+        Assert.Equal(["card.rename", "menu.only", "card.front", "card.delete"], menu);
         AssertNoActionInBoth(on);
         ActionDescriptor idrak = on.Single(a => a.Id == CardActionLayout.IdrakMenuId);
         Assert.Equal("ai.summarize", Assert.Single(idrak.Children).Id);
@@ -80,7 +79,14 @@ public sealed class ToolbarsMenusTests
 
             string[] popover = Ids(actions, ActionPlacement.Popover);
             string[] menu = Ids(actions, ActionPlacement.ContextMenu);
-            Assert.True(popover.Length <= 22, $"{card.ItemType}: {popover.Length} popover controls");
+            IReadOnlyList<ActionDescriptor> buttons = CardActionLayout.GroupForPopover(
+                card.GetActions(board.CreateActionContext(), ActionPlacement.Popover), card.GetPrimaryAction(board.CreateActionContext())?.Id);
+            IReadOnlyList<ActionDescriptor> entries = CardActionLayout.GroupForContextMenu(card.GetActions(board.CreateActionContext(), ActionPlacement.ContextMenu));
+            Assert.True(buttons.Count <= 11, $"{card.ItemType}: {buttons.Count} popover controls");
+            Assert.True(entries.Count <= 11, $"{card.ItemType}: {entries.Count} menu entries");
+            Assert.Equal(popover.Order(), Flat(buttons, popover).Order()); // grouping loses and repeats nothing
+            Assert.Equal(menu.Order(), Flat(entries, menu).Order());
+            Assert.Equal("card.delete", entries[^1].Id);
             Assert.Contains("card.fold", popover);
             Assert.Contains("card.task", popover);
             Assert.Contains("card.connect", popover);
@@ -473,12 +479,53 @@ public sealed class ToolbarsMenusTests
     private static string? Resolve(Key key, ModifierKeys modifiers, bool typing = false, bool cardEditor = false, bool selection = false) =>
         ShortcutCatalog.Resolve(key, modifiers, typing, cardEditor, selection)?.Id;
 
+    /// <summary>The ids of <paramref name="wanted"/> found at the top or one level down, as often as they are there.</summary>
+    private static IEnumerable<string> Flat(IReadOnlyList<ActionDescriptor> grouped, string[] wanted) =>
+        grouped.SelectMany(a => a.Children.Append(a)).Select(a => a.Id).Where(wanted.Contains);
+
+    [Fact]
+    public void Grouping_PutsCodeAndStudyActionsInSubmenus_AndLeavesAGroupOfOneAsAPlainEntry()
+    {
+        ActionDescriptor Of(string id, string group) => new(id, id) { Group = group };
+
+        IReadOnlyList<ActionDescriptor> menu = CardActionLayout.GroupForContextMenu(
+        [
+            Of("card.rename", ActionGroups.Open), Of("card.reveal", ActionGroups.Open), Of("checker.check", ActionGroups.Code),
+            Of("claudeCode.send", ActionGroups.Code), Of("edit.duplicate", ActionGroups.Edit), Of("card.front", ActionGroups.Arrange),
+            Of("other", "Unknown"), Of("card.delete", ActionGroups.Danger)
+        ]);
+
+        Assert.Equal(["card.rename", "card.reveal", "edit.duplicate", "menu.code", "card.front", "other", "card.delete"], menu.Select(a => a.Id));
+        Assert.Equal(["checker.check", "claudeCode.send"], menu.Single(a => a.Id == "menu.code").Children.Select(a => a.Id));
+    }
+
+    [Fact]
+    public void PopoverGrouping_KeepsThePrimaryActionAndIdrakAsButtons_AndGifsInReact()
+    {
+        ActionDescriptor Of(string id, string group) => new(id, id) { Group = group };
+
+        IReadOnlyList<ActionDescriptor> popover = CardActionLayout.GroupForPopover(
+        [
+            Of("card.react", ActionGroups.Card) with { Children = [Of("like", "Quick")] }, Of("card.reactGif", ActionGroups.Card),
+            Of("thing.run", ActionGroups.Element), Of("thing.a", ActionGroups.Element), Of("thing.b", ActionGroups.Ai),
+            Of("format.bold", ActionGroups.Format), Of("card.direction", ActionGroups.Format),
+            Of("format.border", ActionGroups.Format) with { Presentation = ActionPresentation.ColorPicker },
+            Of("format.accent", ActionGroups.Format) with { Presentation = ActionPresentation.ColorPicker },
+            Of(CardActionLayout.IdrakMenuId, ActionGroups.Ai)
+        ], primaryActionId: "thing.run");
+
+        Assert.Equal(["card.react", "thing.run", "popover.tools", "popover.text", "popover.colours", CardActionLayout.IdrakMenuId], popover.Select(a => a.Id));
+        Assert.Equal(["like", "card.reactGif"], popover[0].Children.Select(a => a.Id));
+        Assert.Equal(["thing.a", "thing.b"], popover[2].Children.Select(a => a.Id));
+        Assert.Equal(["format.border", "format.accent"], popover[4].Children.Select(a => a.Id));
+    }
+
     private static string[] Ids(IEnumerable<ActionDescriptor> actions, ActionPlacement placement) =>
         actions.Where(a => (a.Placement & placement) != 0).Select(a => a.Id).ToArray();
 
     private static void AssertNoActionInBoth(IEnumerable<ActionDescriptor> actions)
     {
-        foreach (ActionDescriptor action in actions.Where(a => !CardActionLayout.SharedIds.Contains(a.Id)))
+        foreach (ActionDescriptor action in actions)
         {
             Assert.False(
                 (action.Placement & ActionPlacement.Popover) != 0 && (action.Placement & ActionPlacement.ContextMenu) != 0,
