@@ -216,12 +216,31 @@ public sealed class ReadAloudTests : IDisposable
         Assert.Single(_family.Loaded);
         Assert.NotNull(Assert.Single(voices.Loaded).ExpiresAt); // the idle time of the settings
 
+        // The loaded-models list and "Unload idle models" cover the voices, but not one in use.
+        IModelLeaseManagerPort models = sp.GetRequiredService<IModelLeaseManagerPort>();
+        LoadedModelLeaseInfo listed = Assert.Single(models.GetLoadedModels());
+        Assert.Equal(("test-voice-eng", "Voice", false), (listed.Name, listed.Role, listed.IsPinnedWarm));
+        Assert.NotNull(listed.ExpiresAt);
+        using (voices.Acquire(listed.Key))
+        {
+            Assert.Equal(0, await models.UnloadIdleModelsAsync());
+        }
+
+        Assert.Equal(1, await models.UnloadIdleModelsAsync());
+        Assert.Empty(voices.Loaded);
+        Assert.True((await reader.SpeakAsync("Again.", "en")).IsSuccess);
+        Assert.Single(voices.Loaded);
+
         ISettingsService settings = sp.GetRequiredService<ISettingsService>();
         await settings.SaveAsync(settings.Current with { EnableAiFeatures = false });
         Assert.Empty(voices.Loaded);
         await settings.SaveAsync(settings.Current with { EnableAiFeatures = true, KeepTinyModelsWarm = true });
         Assert.True((await reader.SpeakAsync("Four.", "en")).IsSuccess);
         Assert.Null(Assert.Single(voices.Loaded).ExpiresAt); // kept until the setting changes
+        Assert.True(Assert.Single(models.GetLoadedModels()).IsPinnedWarm);
+        Assert.Equal(0, await models.UnloadIdleModelsAsync());
+        await models.UnloadAllModelsAsync();
+        Assert.Empty(voices.Loaded);
     }
 
     [Fact]

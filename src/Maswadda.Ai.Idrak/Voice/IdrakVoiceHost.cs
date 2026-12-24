@@ -29,14 +29,16 @@ public sealed class IdrakVoiceHost : IDisposable
     /// <summary>The voice at <paramref name="path"/>, loaded on the calling thread when it is not yet.</summary>
     public ModelHost<ISpeechSynthesizer>.Lease Acquire(string path) => _host.Acquire(path, KeepAlive(_settings.Current));
 
+    /// <summary>Unloads the voice at <paramref name="path"/> when nothing uses it; returns whether it did.</summary>
+    public bool Unload(string path) => _host.Unload(path);
+
     public void Dispose()
     {
         _settings.SettingsChanged -= OnSettingsChanged;
         _host.Dispose();
     }
 
-    private static TimeSpan? KeepAlive(AppSettings settings) =>
-        settings.KeepTinyModelsWarm || settings.HeavyModelIdleMinutes < 0 ? null : TimeSpan.FromMinutes(settings.HeavyModelIdleMinutes);
+    private static TimeSpan? KeepAlive(AppSettings settings) => IdrakModelHost.KeepAlive(settings, isTiny: true);
 
     private void OnSettingsChanged(AppSettings updated)
     {

@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using Idrak.Abstraction;
-using Idrak.Abstraction.Devices;
 using Maswadda.Application.Ai;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
@@ -115,15 +114,7 @@ public sealed class IdrakDeviceResolver : IComputeDeviceCatalogPort, IDisposable
 
         try
         {
-            string[] parts = choice.DeviceId.Split(':');
-            int ordinal = parts.Length > 1 && int.TryParse(parts[1], out int o) ? o : 0;
-            IDeviceProvider? provider = DeviceProviders.Find(parts[0]);
-            if (provider is null || provider.Count <= ordinal)
-            {
-                throw new InvalidOperationException(provider?.UnavailableReason ?? "no such device");
-            }
-
-            Device device = Device.Get(parts[0], ordinal);
+            Device device = Device.Parse(choice.DeviceId);
             _ = device.Backend.Name;                                            // starts the driver: faults surface here
             return device;
         }

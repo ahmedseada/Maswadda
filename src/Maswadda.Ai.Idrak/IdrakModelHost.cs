@@ -1,10 +1,13 @@
+using System.Collections.Concurrent;
 using System.Runtime;
 using Idrak.Abstraction;
 using Idrak.Abstraction.Generation;
+using Idrak.Abstraction.Serving;
 using Idrak.Audio;
 using Idrak.Audio.Abstractions;
 using Idrak.Models;
 using Idrak.Vision.Plugins.Crnn;
+using Maswadda.Ai.Idrak.Voice;
 using Maswadda.Application.Ai;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
@@ -32,52 +35,64 @@ public sealed class ModelLease<T> : IDisposable where T : class
 }
 
 /// <summary>
-/// The one loader and cache of every Idrak model Maswadda uses (L1.13, L1.15). Decoders load with positions capped to the
-/// tier's context (2048 at Tiny) and the weights' format and placement left to Idrak (<see cref="TextOptions"/>), Whisper
-/// with an int8 KV cache.
-/// Models held by a <see cref="ModelLease{T}"/> are never unloaded mid-call. Small models (Tiny-tier size) stay warm when
-/// <see cref="AppSettings.KeepTinyModelsWarm"/> is on; larger ones unload after <see cref="AppSettings.HeavyModelIdleMinutes"/>.
-/// Unloading disposes the model, returns Idrak's pooled CPU blocks (<see cref="ComputeResources.ReleaseCachedMemory"/>)
-/// and compacts the heap, which is all the memory Idrak lets go.
+/// Every Idrak model Maswadda loads but the voices (<see cref="IdrakVoiceHost"/>), held by Idrak's
+/// <see cref="ModelHost{TModel}"/>: one load per model, leases, keep-alive, idle unload. Maswadda maps its settings to it:
+/// the slot's device, the tier's context, and the keep-alive (<see cref="KeepAlive"/>). A model that cannot load on its GPU
+/// is loaded on the CPU. After an unload Idrak's pooled blocks are returned (<see cref="ReleaseMemory"/>).
 /// </summary>
 public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
 {
     /// <summary>Weights at or under this size count as tiny and may be pinned warm.</summary>
     public const long WarmPinMaxDiskBytes = 2_000L << 20;
 
-    private sealed class Entry(string key, string path, string name, string role, bool pinned, IDisposable model, DateTimeOffset loadedAt)
+    /// <summary>What a key of the host loads (Idrak's host knows a model by its name alone).</summary>
+    private sealed record ModelRequest(string Path, string Role, Device Device, bool IsTiny, Func<IDisposable> Load)
     {
-        public string Key { get; } = key;
-        public string Path { get; } = path;
-        public string Name { get; } = name;
-        public string Role { get; } = role;
-        public bool IsPinnedWarm { get; } = pinned;
+        public string Name { get; } = DisplayName(Path);
+    }
+
+    /// <summary>A loaded model that reports when Idrak's host unloads it (the host has no event for it).</summary>
+    private sealed class HostedModel(IDisposable model, Action<Exception?> unloaded) : IDisposable
+    {
         public IDisposable Model { get; } = model;
-        public DateTimeOffset LoadedAt { get; } = loadedAt;
-        public DateTimeOffset LastUsedAt { get; set; } = loadedAt;
-        public int ActiveLeases;
+
+        public void Dispose()
+        {
+            Exception? error = null;
+            try
+            {
+                Model.Dispose();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                error = ex;
+            }
+
+            unloaded(error);
+        }
     }
 
     private readonly ISettingsService _settingsService;
     private readonly IdrakDeviceResolver _deviceResolver;
+    private readonly IdrakVoiceHost _voices;
     private readonly ILogger<IdrakModelHost> _logger;
-    private readonly SemaphoreSlim _loadGate = new(1, 1);
-    private readonly Lock _mapLock = new();
-    private readonly Dictionary<string, Entry> _entries = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Timer _idleSweeper;
-    private string _deviceSignature;
-    private AiModelTier _tier;
-    private bool _disposed;
+    private readonly ModelHost<HostedModel> _host;
+    private readonly ConcurrentDictionary<string, ModelRequest> _requests = new(StringComparer.Ordinal);
+    private readonly Lock _announceLock = new();
+    private Task _announced = Task.CompletedTask;
+    private int _unloadsToAnnounce;
+    private AppSettings _applied;
+    private volatile bool _disposed;
 
-    public IdrakModelHost(ISettingsService settingsService, IdrakDeviceResolver deviceResolver, ILogger<IdrakModelHost> logger)
+    public IdrakModelHost(ISettingsService settingsService, IdrakDeviceResolver deviceResolver, IdrakVoiceHost voices, ILogger<IdrakModelHost> logger)
     {
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _deviceResolver = deviceResolver ?? throw new ArgumentNullException(nameof(deviceResolver));
+        _voices = voices ?? throw new ArgumentNullException(nameof(voices));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        _deviceSignature = DeviceSignature(_settingsService.Current);
-        _tier = _settingsService.Current.ModelTier;
+        _host = new ModelHost<HostedModel>(Load, TimeSpan.Zero);
+        _applied = _settingsService.Current;
         _settingsService.SettingsChanged += OnSettingsChanged;
-        _idleSweeper = new Timer(_ => SweepIdle(force: false), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
     }
 
     /// <summary>Raised whenever a model is loaded or unloaded.</summary>
@@ -86,17 +101,8 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
     /// <summary>Raised with a model's full path after it is unloaded (drop generators that reference it).</summary>
     public event Action<string>? ModelUnloaded;
 
-    /// <summary>The number of loaded models.</summary>
-    public int LoadedCount
-    {
-        get
-        {
-            lock (_mapLock)
-            {
-                return _entries.Count;
-            }
-        }
-    }
+    /// <summary>The number of loaded models (voices apart).</summary>
+    public int LoadedCount => _host.Loaded.Count;
 
     /// <summary>Tokens a generation may use at the current tier.</summary>
     public int ContextLength => ModelTierPolicy.Limits(_settingsService.Current.ModelTier).ContextLength;
@@ -132,66 +138,67 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
     public Task<ModelLease<CrnnRecognizer>> LeaseCrnnAsync(string modelPath, CancellationToken ct = default) =>
         LeaseAsync(modelPath, AiModelSlot.LineOcr, "LineOcr", (path, _) => CrnnRecognizer.Load(path, Device.Cpu), ct, cpuOnly: true);
 
-    /// <summary>Loads (or returns the cached) decoder without a lease (tools and tests).</summary>
-    public async Task<PretrainedModel> GetOrLoadPretrainedAsync(string modelPath, IdrakWorkloadKind workload = IdrakWorkloadKind.Text, bool isTinyOrFim = false, CancellationToken ct = default)
-    {
-        using ModelLease<PretrainedModel> lease = await LeaseTextAsync(modelPath, null, ct).ConfigureAwait(false);
-        return lease.Model;
-    }
-
-    /// <summary>Loads (or returns the cached) recognizer without a lease (tools and tests).</summary>
-    public async Task<ISpeechRecognizer> GetOrLoadSpeechAsync(string modelPath, CancellationToken ct = default)
-    {
-        using ModelLease<ISpeechRecognizer> lease = await LeaseSpeechAsync(modelPath, ct).ConfigureAwait(false);
-        return lease.Model;
-    }
-
-    /// <summary>Loads (or returns the cached) encoder without a lease (tools and tests).</summary>
-    public async Task<PretrainedEncoderModel> GetOrLoadEncoderAsync(string modelPath, CancellationToken ct = default)
-    {
-        using ModelLease<PretrainedEncoderModel> lease = await LeaseEncoderAsync(modelPath, ct).ConfigureAwait(false);
-        return lease.Model;
-    }
+    /// <summary>
+    /// How long a model stays loaded after its last use: <see cref="AppSettings.HeavyModelIdleMinutes"/>; null (no limit)
+    /// when that is negative, or for a tiny model with <see cref="AppSettings.KeepTinyModelsWarm"/>.
+    /// </summary>
+    internal static TimeSpan? KeepAlive(AppSettings settings, bool isTiny) =>
+        (isTiny && settings.KeepTinyModelsWarm) || settings.HeavyModelIdleMinutes < 0 ? null : TimeSpan.FromMinutes(settings.HeavyModelIdleMinutes);
 
     /// <inheritdoc />
     public IReadOnlyList<LoadedModelLeaseInfo> GetLoadedModels()
     {
-        AppSettings settings = _settingsService.Current;
-        int idleMinutes = settings.HeavyModelIdleMinutes;
-        lock (_mapLock)
-        {
-            return
-            [
-                .. _entries.Values.Select(e =>
-                {
-                    bool warm = e.IsPinnedWarm && settings.KeepTinyModelsWarm;
-                    return new LoadedModelLeaseInfo(
-                        e.Key,
-                        e.Name,
-                        e.Role,
-                        warm,
-                        e.LoadedAt,
-                        e.LastUsedAt,
-                        warm || idleMinutes < 0 ? null : e.LastUsedAt.AddMinutes(idleMinutes));
-                })
-            ];
-        }
+        bool keepTiny = _settingsService.Current.KeepTinyModelsWarm;
+        return
+        [
+            .. _host.Loaded.Select(m =>
+            {
+                ModelRequest request = _requests[m.Name];
+                return new LoadedModelLeaseInfo(m.Name, request.Name, request.Role, request.IsTiny && keepTiny, m.LoadedAt, m.ExpiresAt);
+            }),
+            .. _voices.Loaded.Select(v => new LoadedModelLeaseInfo(v.Name, DisplayName(v.Name), "Voice", keepTiny, v.LoadedAt, v.ExpiresAt))
+        ];
     }
 
     /// <inheritdoc />
-    public Task<int> UnloadIdleModelsAsync(CancellationToken ct = default) => Task.FromResult(SweepIdle(force: true));
+    public Task<int> UnloadIdleModelsAsync(CancellationToken ct = default) => UnloadAsync(m => !m.IsPinnedWarm, ct);
 
     /// <inheritdoc />
-    public Task UnloadAllModelsAsync(CancellationToken ct = default)
+    public Task UnloadAllModelsAsync(CancellationToken ct = default) => UnloadAsync(_ => true, ct);
+
+    // Models in use stay: Idrak's Unload refuses them. Waits until the unloads are announced and their memory returned.
+    private async Task<int> UnloadAsync(Func<LoadedModelLeaseInfo, bool> which, CancellationToken ct)
     {
-        UnloadWhere(_ => true);
-        return Task.CompletedTask;
+        int models = 0, voices = 0;
+        foreach (LoadedModelLeaseInfo model in GetLoadedModels().Where(which))
+        {
+            if (_host.Unload(model.Key))
+            {
+                models++;
+            }
+            else if (_voices.Unload(model.Key))
+            {
+                voices++;
+            }
+        }
+
+        if (voices > 0)
+        {
+            Announce(ReleaseMemory);
+        }
+
+        Task announced;
+        lock (_announceLock)
+        {
+            announced = _announced;
+        }
+
+        await announced.WaitAsync(ct).ConfigureAwait(false);
+        return models + voices;
     }
 
-    /// <summary>Unloads every model not in use.</summary>
-    public void InvalidateAll() => UnloadWhere(_ => true);
-
-    private async Task<ModelLease<T>> LeaseAsync<T>(
+    /// <summary>Leases a model on <paramref name="slot"/>'s device; one that cannot load on its GPU is leased on the CPU.</summary>
+    public async Task<ModelLease<T>> LeaseAsync<T>(
         string modelPath,
         AiModelSlot slot,
         string role,
@@ -204,78 +211,132 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(modelPath);
         IdrakPluginBootstrapper.EnsureRegistered(_logger);
         string fullPath = Path.GetFullPath(modelPath);
-        long weightBytes = WeightBytes(fullPath);
+        bool isTiny = WeightBytes(fullPath) <= WarmPinMaxDiskBytes;
         DeviceChoice choice = cpuOnly ? DeviceChoice.Cpu() : _deviceResolver.ChooseFor(slot);
         Device device = _deviceResolver.ToDevice(choice);
-        string key = $"{role}|{fullPath}|{device}|{ContextLength}";
-
-        if (TryLease(key, out ModelLease<T>? cached))
-        {
-            return cached!;
-        }
-
-        await _loadGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (TryLease(key, out cached))
-            {
-                return cached!;
-            }
-
-            T loaded;
-            try
-            {
-                loaded = await Task.Run(() => loader(fullPath, device), ct).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (device.IsGpu && ex is not OperationCanceledException and not OutOfMemoryException)
-            {
-                _deviceResolver.ReportFailure(choice.DeviceId, ex.Message);
-                _logger.LogWarning(ex, "Loading {Model} on {Device} failed; loading it on the CPU instead.", fullPath, device);
-                device = Device.Cpu;
-                key = $"{role}|{fullPath}|{device}|{ContextLength}";
-                loaded = await Task.Run(() => loader(fullPath, Device.Cpu), ct).ConfigureAwait(false);
-            }
-
-            bool pinned = weightBytes <= WarmPinMaxDiskBytes;
-            var entry = new Entry(key, fullPath, DisplayName(fullPath), role, pinned, loaded, DateTimeOffset.UtcNow);
-            lock (_mapLock)
-            {
-                _entries[key] = entry;
-            }
-
-            _logger.LogInformation("Loaded {Role} model {Name} on {Device}.", role, entry.Name, device);
-            LoadedModelsChanged?.Invoke();
-            TryLease(key, out cached);
-            return cached!;
+            return await LeaseOnAsync(device).ConfigureAwait(false);
         }
-        finally
+        catch (Exception ex) when (device.IsGpu && ex is not OperationCanceledException and not OutOfMemoryException and not ObjectDisposedException)
         {
-            _loadGate.Release();
+            _deviceResolver.ReportFailure(choice.DeviceId, ex.Message);
+            _logger.LogWarning(ex, "Loading {Model} on {Device} failed; loading it on the CPU instead.", fullPath, device);
+            return await LeaseOnAsync(Device.Cpu).ConfigureAwait(false);
+        }
+
+        Task<ModelLease<T>> LeaseOnAsync(Device on) =>
+            AcquireAsync<T>($"{role}|{fullPath}|{on}|{ContextLength}".ToUpperInvariant(), new ModelRequest(fullPath, role, on, isTiny, () => loader(fullPath, on)), ct);
+    }
+
+    private async Task<ModelLease<T>> AcquireAsync<T>(string key, ModelRequest request, CancellationToken ct) where T : class
+    {
+        _requests[key] = request;
+        Task<ModelHost<HostedModel>.Lease> acquiring = Task.Run(Acquire, ct);
+        ModelHost<HostedModel>.Lease lease;
+        try
+        {
+            lease = await acquiring.WaitAsync(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Idrak's load cannot be stopped: the caller leaves now, and its lease ends when the load does.
+            _ = acquiring.ContinueWith(EndUnused, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+            throw;
+        }
+
+        return new ModelLease<T>((T)lease.Model.Model, request.Name, () => End(lease));
+
+        ModelHost<HostedModel>.Lease Acquire()
+        {
+            ModelHost<HostedModel>.Lease acquired = _host.Acquire(key);
+            if (acquired.LoadDuration > TimeSpan.Zero)
+            {
+                Announce(() => LoadedModelsChanged?.Invoke());
+            }
+
+            return acquired;
+        }
+
+        void EndUnused(Task<ModelHost<HostedModel>.Lease> ended)
+        {
+            if (ended.IsCompletedSuccessfully)
+            {
+                End(ended.Result);
+            }
+            else if (ended.Exception is { } error)
+            {
+                _logger.LogDebug(error, "Loading {Model} failed after its caller cancelled.", request.Path);
+            }
+        }
+
+        // The settings may have changed since the model was leased.
+        void End(ModelHost<HostedModel>.Lease used)
+        {
+            used.KeepAlive = KeepAlive(_settingsService.Current, request.IsTiny);
+            used.Dispose();
         }
     }
 
-    private bool TryLease<T>(string key, out ModelLease<T>? lease) where T : class
+    // Idrak's host calls this once per key, on the thread of the first caller.
+    private HostedModel Load(string key)
     {
-        lock (_mapLock)
+        ModelRequest request = _requests[key];
+        IDisposable model = request.Load();
+        _logger.LogInformation("Loaded {Role} model {Name} on {Device}.", request.Role, request.Name, request.Device);
+        return new HostedModel(model, error => OnUnloaded(request, error));
+    }
+
+    // Runs under the lock of Idrak's host, so what follows an unload is only queued here.
+    private void OnUnloaded(ModelRequest request, Exception? error)
+    {
+        if (error is null)
         {
-            if (_entries.TryGetValue(key, out Entry? entry) && entry.Model is T model)
-            {
-                entry.ActiveLeases++;
-                entry.LastUsedAt = DateTimeOffset.UtcNow;
-                lease = new ModelLease<T>(model, entry.Name, () =>
-                {
-                    lock (_mapLock)
-                    {
-                        entry.ActiveLeases--;
-                        entry.LastUsedAt = DateTimeOffset.UtcNow;
-                    }
-                });
-                return true;
-            }
+            _logger.LogInformation("Unloaded {Role} model {Name}.", request.Role, request.Name);
+        }
+        else
+        {
+            _logger.LogDebug(error, "Error disposing model {Name}.", request.Name);
         }
 
-        lease = null;
-        return false;
+        Interlocked.Increment(ref _unloadsToAnnounce);
+        Announce(() =>
+        {
+            bool last = Interlocked.Decrement(ref _unloadsToAnnounce) == 0;
+            ModelUnloaded?.Invoke(request.Path);
+            if (last)
+            {
+                ReleaseMemory();                        // once for models unloaded together
+            }
+
+            LoadedModelsChanged?.Invoke();
+        });
+    }
+
+    // One after another on the thread pool, outside the lock of Idrak's host.
+    private void Announce(Action action)
+    {
+        lock (_announceLock)
+        {
+            _announced = _announced.ContinueWith(_ => Run(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        }
+
+        void Run()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            try
+            {
+                action();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                _logger.LogWarning(ex, "A listener failed on a change of the loaded models.");
+            }
+        }
     }
 
     private PretrainedModel LoadText(string path, Device device, IProgress<double>? progress)
@@ -305,63 +366,6 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
         return PretrainedEncoderModel.Load(path, new PretrainedEncoderOptions { Device = device });
     }
 
-    private int SweepIdle(bool force)
-    {
-        if (_disposed)
-        {
-            return 0;
-        }
-
-        AppSettings settings = _settingsService.Current;
-        if (!force && settings.HeavyModelIdleMinutes < 0)
-        {
-            return 0;
-        }
-
-        TimeSpan timeout = TimeSpan.FromMinutes(Math.Max(0, settings.HeavyModelIdleMinutes));
-        DateTimeOffset now = DateTimeOffset.UtcNow;
-        return UnloadWhere(e =>
-            !(settings.KeepTinyModelsWarm && e.IsPinnedWarm)
-            && (force || now - e.LastUsedAt >= timeout));
-    }
-
-    private int UnloadWhere(Func<Entry, bool> predicate)
-    {
-        List<Entry> removed;
-        lock (_mapLock)
-        {
-            removed = [.. _entries.Values.Where(e => e.ActiveLeases == 0 && predicate(e))];
-            foreach (Entry entry in removed)
-            {
-                _entries.Remove(entry.Key);
-            }
-        }
-
-        if (removed.Count == 0)
-        {
-            return 0;
-        }
-
-        foreach (Entry entry in removed)
-        {
-            try
-            {
-                entry.Model.Dispose();
-                _logger.LogInformation("Unloaded {Role} model {Name}.", entry.Role, entry.Name);
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                _logger.LogDebug(ex, "Error disposing model {Name}.", entry.Name);
-            }
-
-            ModelUnloaded?.Invoke(entry.Path);
-        }
-
-        ReleaseMemory();
-        LoadedModelsChanged?.Invoke();
-        return removed.Count;
-    }
-
     /// <summary>Returns Idrak's pooled blocks and compacts the heap (large-object heap included).</summary>
     public static void ReleaseMemory()
     {
@@ -380,15 +384,18 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
         GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
     }
 
+    // Idle models are unloaded when they no longer match the settings; their next use loads them as set.
     private void OnSettingsChanged(AppSettings updated)
     {
-        string signature = DeviceSignature(updated);
-        bool changed = signature != _deviceSignature || updated.ModelTier != _tier || !updated.EnableAiFeatures;
-        _deviceSignature = signature;
-        _tier = updated.ModelTier;
-        if (changed)
+        AppSettings before = Interlocked.Exchange(ref _applied, updated);
+        bool all = !updated.EnableAiFeatures || updated.ModelTier != before.ModelTier || DeviceSignature(updated) != DeviceSignature(before);
+        foreach (LoadedModel model in _host.Loaded)
         {
-            UnloadWhere(_ => true);
+            bool isTiny = _requests[model.Name].IsTiny;
+            if (all || KeepAlive(updated, isTiny) != KeepAlive(before, isTiny))
+            {
+                _host.Unload(model.Name);
+            }
         }
     }
 
@@ -430,27 +437,7 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
         }
 
         _disposed = true;
-        _idleSweeper.Dispose();
         _settingsService.SettingsChanged -= OnSettingsChanged;
-        List<Entry> all;
-        lock (_mapLock)
-        {
-            all = [.. _entries.Values];
-            _entries.Clear();
-        }
-
-        foreach (Entry entry in all)
-        {
-            try
-            {
-                entry.Model.Dispose();
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                _logger.LogDebug(ex, "Error disposing model {Name}.", entry.Name);
-            }
-        }
-
-        _loadGate.Dispose();
+        _host.Dispose();
     }
 }
