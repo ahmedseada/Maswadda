@@ -132,20 +132,20 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
         Main.Dispose();
         await _services.DisposeAsync();
         SqliteConnection.ClearAllPools();
-        for (int attempt = 0; attempt < 3; attempt++)
+        for (int attempt = 0; attempt < 40; attempt++)
         {
             try
             {
                 Directory.Delete(_root, recursive: true);
                 return;
             }
-            catch (IOException) when (attempt < 2)
+            catch (IOException) when (attempt < 39)
             {
-                Thread.Sleep(50);
+                await Task.Delay(50);
             }
-            catch (UnauthorizedAccessException) when (attempt < 2)
+            catch (UnauthorizedAccessException) when (attempt < 39)
             {
-                Thread.Sleep(50);
+                await Task.Delay(50);
             }
         }
     }
