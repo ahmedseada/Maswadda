@@ -170,7 +170,16 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         ZoomInCommand = new RelayCommand(ZoomIn, onError: ex => ReportFault("Zoom In", ex));
         ZoomOutCommand = new RelayCommand(ZoomOut, onError: ex => ReportFault("Zoom Out", ex));
         ResetZoomCommand = new RelayCommand(ResetZoom, onError: ex => ReportFault("Reset Zoom", ex));
-        FitToContentCommand = new RelayCommand(FitToContent, onError: ex => ReportFault("Fit To Content", ex));
+        FitToContentCommand = new RelayCommand(FitToContent, onError: ex => ReportFault("Fit Pad", ex));
+        var fitSelection = new RelayCommand(FitSelection, () => HasSelection, ex => ReportFault("Fit Selection", ex));
+        FitSelectionCommand = fitSelection;
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(HasSelection))
+            {
+                fitSelection.NotifyCanExecuteChanged();
+            }
+        };
         SelectAllCommand = new RelayCommand(SelectAll, onError: ex => ReportFault("Select All", ex));
         DeleteSelectedCommand = new AsyncRelayCommand(DeleteSelectedAsync, () => HasSelection || SelectedConnection is not null, ex => ReportFault("Delete Selection", ex));
         DeleteConnectionCommand = new AsyncRelayCommand(p => p is ConnectionViewModel c ? DeleteConnectionAsync(c) : Task.CompletedTask, onError: ex => ReportFault("Delete Connection", ex));
@@ -268,7 +277,11 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     public ICommand ZoomInCommand { get; }
     public ICommand ZoomOutCommand { get; }
     public ICommand ResetZoomCommand { get; }
+    /// <summary>Fit Pad: every card in view.</summary>
     public ICommand FitToContentCommand { get; }
+
+    /// <summary>Fit Selection: the selected cards in view.</summary>
+    public ICommand FitSelectionCommand { get; }
     public ICommand SelectAllCommand { get; }
     public ICommand DeleteSelectedCommand { get; }
     public ICommand DeleteConnectionCommand { get; }
@@ -1237,14 +1250,32 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             return;
         }
 
-        double minX = Items.Min(i => i.X);
-        double minY = Items.Min(i => i.Y);
-        double maxX = Items.Max(i => i.X + i.Width);
-        double maxY = Items.Max(i => i.Y + i.EffectiveHeight);
+        FitCards(Items);
+    }
+
+    /// <summary>
+    /// Zooms and pans so the selected cards fill the view (up to the same 125 % as Fit Pad, so a small card is not blown
+    /// up). An open frame brings the cards inside it. The selection stays.
+    /// </summary>
+    public void FitSelection()
+    {
+        IReadOnlyList<CanvasItemViewModel> selected = GetSelectedItems();
+        if (selected.Count > 0)
+        {
+            FitCards([.. selected, .. selected.OfType<FrameElementViewModel>().Where(f => !f.IsCollapsed).SelectMany(f => f.GetMembers())]);
+        }
+    }
+
+    private void FitCards(IReadOnlyCollection<CanvasItemViewModel> cards)
+    {
+        double minX = cards.Min(i => i.X);
+        double minY = cards.Min(i => i.Y);
+        double maxX = cards.Max(i => i.X + i.Width);
+        double maxY = cards.Max(i => i.Y + i.EffectiveHeight);
 
         double contentWidth = Math.Max(100.0, maxX - minX);
         double contentHeight = Math.Max(100.0, maxY - minY);
-        const double padding = 80.0;
+        const double padding = 80.0; // also leaves room for the card popover above the cards
 
         double scaleX = (_viewportWidth - (padding * 2)) / contentWidth;
         double scaleY = (_viewportHeight - (padding * 2)) / contentHeight;

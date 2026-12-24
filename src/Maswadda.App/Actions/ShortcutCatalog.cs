@@ -75,6 +75,7 @@ public static class ShortcutCatalog
     public const string Undo = "edit.undo";
     public const string Redo = "edit.redo";
     public const string Fit = "view.fit";
+    public const string FitSelection = "view.fitSelection";
     public const string ZoomIn = "view.zoomIn";
     public const string ZoomOut = "view.zoomOut";
     public const string Export = "view.export";
@@ -135,7 +136,9 @@ public static class ShortcutCatalog
         new("view.wheel", "Zoom at the cursor", "View", "Mouse wheel", When: ShortcutContext.Reference),
         new(ZoomIn, "Zoom in", "View", "Ctrl+=", Key.OemPlus, Ctrl) { Alternates = [(Key.Add, Ctrl)] },
         new(ZoomOut, "Zoom out", "View", "Ctrl+-", Key.OemMinus, Ctrl) { Alternates = [(Key.Subtract, Ctrl)] },
-        new(Fit, "Fit all cards in view", "View", "Ctrl+0", Key.D0, Ctrl) { Alternates = [(Key.NumPad0, Ctrl)] },
+        new(Fit, "Fit Pad: all cards in view", "View", "Ctrl+0", Key.D0, Ctrl) { Alternates = [(Key.NumPad0, Ctrl)] },
+        // Not Ctrl+Shift+0: Windows keeps that one for switching keyboard languages.
+        new(FitSelection, "Fit Selection: the selected cards in view", "View", "Alt+0", Key.D0, ModifierKeys.Alt, ShortcutContext.CardSelected),
         new(Export, "Export the pad as a PNG image", "View", "Ctrl+E", Key.E, Ctrl)
     ];
 

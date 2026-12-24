@@ -314,6 +314,13 @@ public sealed partial class BoardViewModel
             Children = pads.Select(p => new ActionDescriptor($"edit.moveToPad.{p.Id:N}", p.Title, MoveSelectedToPadCommand, p.Id)).ToList()
         });
 
+        actions.Add(new ActionDescriptor(ShortcutCatalog.FitSelection, "Fit Selection", FitSelectionCommand)
+        {
+            Group = ActionGroups.Edit, Order = 30, Placement = ActionPlacement.ContextMenu, IconKey = "IconFitSelection",
+            Shortcut = ShortcutCatalog.KeysOf(ShortcutCatalog.FitSelection),
+            ToolTip = "Zoom and move the view so the selected cards fill it"
+        });
+
         foreach (ActionDescriptor conversion in ConversionActions.ForCard(this, element))
         {
             actions.Add(conversion);

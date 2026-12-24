@@ -70,6 +70,7 @@ public sealed partial class MainViewModel
         [ShortcutCatalog.Undo] = (Board.UndoCommand, null),
         [ShortcutCatalog.Redo] = (Board.RedoCommand, null),
         [ShortcutCatalog.Fit] = (Board.FitToContentCommand, null),
+        [ShortcutCatalog.FitSelection] = (Board.FitSelectionCommand, null),
         [ShortcutCatalog.ZoomIn] = (Board.ZoomInCommand, null),
         [ShortcutCatalog.ZoomOut] = (Board.ZoomOutCommand, null),
         [ShortcutCatalog.Export] = (ExportBoardPngCommand, null),

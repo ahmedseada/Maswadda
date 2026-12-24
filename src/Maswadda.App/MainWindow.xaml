@@ -1058,14 +1058,28 @@
                                         </Button>
                                         <Button Command="{Binding Board.FitToContentCommand}"
                                                 Style="{StaticResource IconTextButton}"
-                                                AutomationProperties.Name="Fit all cards"
-                                                ToolTip="Fit all cards in view (Ctrl+0)">
+                                                ToolTipService.ShowOnDisabled="True"
+                                                AutomationProperties.Name="Fit Pad"
+                                                ToolTip="Fit Pad: all cards in view (Ctrl+0)">
                                             <StackPanel Orientation="Horizontal">
                                                 <Path Data="{StaticResource IconFit}"
                                                       Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center"
                                                       Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
                                                       Margin="0,0,5,0"/>
-                                                <TextBlock Text="Fit" VerticalAlignment="Center"/>
+                                                <TextBlock Text="Fit Pad" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Command="{Binding Board.FitSelectionCommand}"
+                                                Style="{StaticResource IconTextButton}"
+                                                ToolTipService.ShowOnDisabled="True"
+                                                AutomationProperties.Name="Fit Selection"
+                                                ToolTip="Fit Selection: the selected cards in view (Alt+0). Select a card first">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Path Data="{StaticResource IconFitSelection}"
+                                                      Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center"
+                                                      Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
+                                                      Margin="0,0,5,0"/>
+                                                <TextBlock Text="Fit Selection" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </Button>
                                     </StackPanel>
