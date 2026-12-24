@@ -33,8 +33,8 @@ This document lists every AI capability described in Idrak's `docs/applications.
 | Availability | Features | | Maswadda today | Features |
 |---|---|---|---|---|
 | available now | 101 | | used | 27 |
-| needs another package | 30 | | partly used | 22 |
-| newer branch | 12 | | not used | 103 |
+| needs another package | 30 | | partly used | 23 |
+| newer branch | 12 | | not used | 102 |
 | planned | 9 | |  |  |
 
 ## 2. Feature tree
@@ -154,7 +154,7 @@ Idrak AI features
 │   │   ├── Voice cleanup studio (AU7) [S, now, used]
 │   │   └── Live microphone cleanup (XS4) [S, now, used]
 │   ├── Sound tools
-│   │   ├── Microphone and speaker access (XS5) [S, now, not used]
+│   │   ├── Microphone and speaker access (XS5) [S, now, partly used]
 │   │   ├── Codecs, resampling, MP3 writing (XS6) [S, now, used]
 │   │   ├── Spectrogram features (XS7) [S, now, used]
 │   │   └── Split and align recordings (AU8) [S, now, partly used]
@@ -384,7 +384,7 @@ Idrak AI features
 | XS3 | espeak-ng phonemes | Phonemes for voices that need them | `EspeakNgPlugin` / `idrak speak` | None (outside program) | S | now | partly used (`Ai.Idrak/Extras/IdrakDeviceFitServices.cs:448`) | AI Doctor only checks for it. More English voices would work with it. |
 | AU7 | Voice cleanup studio | 30 processors in a chain, loudness targets, RNNoise | `AudioPipeline`, `AudioProcessors`, `RnNoisePlugin` / `idrak audio process`, `idrak audio processors` | None to Tiny | S | now | used (`Ai.Idrak/Extras/IdrakAudioToolsService.cs:58`) | In use for mastering presets and noise removal. |
 | XS4 | Live microphone cleanup | Runs live processors on the microphone | `AudioPipeline`, `ILiveAudioProcessor` / `idrak transcribe --live --audio-clean` | None to Tiny | S | now | used (`Ai.Idrak/Extras/IdrakAudioToolsService.cs:94`) | In use for the recorder. |
-| XS5 | Microphone and speaker access | Records and plays through the system's devices | `AudioCaptures`, `AudioPlaybacks` / `idrak transcribe --live` | None | S | now | not used (`Infrastructure/Media/Win32WaveInCapture.cs:145`) | Would remove Maswadda's own Windows recording code. |
+| XS5 | Microphone and speaker access | Records and plays through the system's devices | `AudioCaptures`, `AudioPlaybacks` / `idrak transcribe --live` | None | S | now | partly used: the microphone (`Ai.Idrak/Voice/IdrakMicrophoneCapture.cs`), not playback | Playback through Idrak would let read-aloud start before the whole clip is made. |
 | XS6 | Codecs, resampling, MP3 writing | Reads WAV, FLAC, MP3; writes WAV and MP3 | `AudioCodecs`, `AudioEncoders`, `Resampler` / `idrak data audio` | None | S | now | used (`Ai.Idrak/IdrakAudioProcessingService.cs:70`) | In use. |
 | XS7 | Spectrogram features | Mel and power spectra of a recording | `Stft`, `MelFilterbank` / `idrak data mel` | None | S | now | used (`Ai.Idrak/Extras/IdrakSpectrogramService.cs:81`) | In use for the spectrogram view. |
 | AU8 | Split and align recordings | Splits by silence; aligns words to sound with a CTC model | `AudioSplitters`, `SpeechAlignments`, `CtcAlignment` / `idrak data audio`, `idrak data mel` | None to Tiny | S | now | partly used (`Ai.Idrak/IdrakSpatialAudioService.cs:74`) | Splitting is used. Exact word alignment needs a CTC model, and none is offered, so timing is usually estimated. |
@@ -535,7 +535,6 @@ Things Idrak has that Maswadda writes itself, works around, or leaves unused.
 | `Conversation.Tools` | Builds a tool registry, but never passes it to the local model | `Ai.Idrak/IdrakMcpToolHubService.cs:97`; `Ai.Idrak/IdrakSpatialConversationService.cs:104` | Yes |
 | Streaming generation | Waits for the full reply | `Ai.Idrak/Core/IdrakChat.cs:53`; `Ai.Idrak/IdrakSpatialConversationService.cs:111` | Yes |
 | `LiveTranscriber` | Has its own pause detector and sends whole phrases | `Application/Services/Voice/VoiceActivitySegmenter.cs:34` | Yes |
-| `AudioCaptures` and `AudioPlaybacks` | Has its own Windows recording code | `Infrastructure/Media/Win32WaveInCapture.cs:145` | Yes, but the current code works |
 | `ISpeechSynthesizer.SpeakStream` | Makes the whole clip first, and loads the voice model for each read | `Ai.Idrak/IdrakSpatialAudioService.cs:291` | Yes |
 | MMS voices for read-aloud | Tells the user to download a voice in Settings, but the curated list has no voice | `Ai.Idrak/Voice/IdrakVoiceStudyReadiness.cs:49`; `Ai.Idrak/Core/RecommendedModels.cs:35` | Yes |
 | Whisper beam search and speech translation | Always uses one beam, and only the "transcribe" task | `Ai.Idrak/IdrakAudioTranscriptionService.cs:45`; `Ai.Idrak/IdrakSpatialAudioService.cs:168` | Yes |
