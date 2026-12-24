@@ -66,67 +66,135 @@ After newer Idrak packages arrive, I11 (text from PDF cards) belongs at the top.
 
 ## Feature tree
 
-```
+Each line shows its box, then in brackets the model size and:
+
+- for features Maswadda has: done or partly, and ✅ (run with a real model) or ☑ (tests only);
+- for possible features: the work (S small, M medium, L large) and how much it would help.
+
+Boxes: `[x]` done, `[~]` partly done, `[ ]` not built. Change a box here together with the checklist below.
+
+```text
 Maswadda AI
-├─ Writing
-│  ├─ has:   W1 Summarize a card, W2 Rewrite a card, W3 Translate Arabic and English,
-│  │         W4 Give a card a title, W5 Suggest bullets for a topic, W6 Watch the answer being written,
-│  │         W7 An AI persona for each pad
-│  └─ could: W8 Turn a note into the right card, W9 Action items with person and date,
-│            W10 Correct my writing, W11 Write a message from my notes, W12 Translate a whole pad,
-│            W13 Write a report from a pad, W14 Reminder from a date in a note
-├─ Search
-│  ├─ has:   S1 Search by meaning
-│  └─ could: S2 Ask my pads, S3 Related cards, S4 Ask a PDF card, S5 Find a picture by what it shows,
-│            S6 Find a spoken sentence, S7 Notes that disagree
-├─ Voice and audio
-│  ├─ has:   V1 Turn a voice note into text, V2 Subtitles and a clickable transcript,
-│  │         V3 Dictate into any field, V4 Voice commands, V5 Dictate straight into cards,
-│  │         V6 Speak a card, V7 Narrated tour of a pad, V8 Follow the words of a script (partly)
-│  └─ could: V9 Meeting page from a recording, V10 Read the selection aloud now,
-│            V11 Chapters for long recordings, V12 Mark doubtful sentences, V13 Skip the silences,
-│            V14 Talk with Maswadda, V15 My own voice for tours, V16 Who said what
-├─ Images and documents
-│  ├─ has:   I1 Read the text in a picture, I2 Click the text lines in a picture,
-│  │         I3 Read tick boxes and symbols in a photo (partly),
-│  │         I4 Cut out the subject of a photo (partly), I5 Split a screenshot into parts (partly),
-│  │         I6 Suggest a GIF for a card
-│  └─ could: I7 Ask about a picture, I8 Photo of a table to a Table card, I9 Whiteboard photo to cards,
-│            I10 Error screenshot to an answer, I11 Text from PDF cards, scans too,
-│            I12 Draw a picture from words
-├─ Code
-│  ├─ has:   C1 Complete code at the cursor, C2 Checker: explain, diagnose, validate,
-│  │         C3 Checker: draft a goal, write a snippet, C4 Write code for a task,
-│  │         C5 Write and run tests for a task, C6 Turn mixed cards into code or a prompt
-│  └─ could: C7 A better prompt for Claude Code, C8 Ask the project folder,
-│            C9 What did Claude Code change?, C10 Translate code to another language,
-│            C11 Diagram from code, C12 Local coding helper
-├─ Organizing
-│  ├─ has:   O1 Sort and tag cards, O2 Organize a pad by topic, O3 Table of contents for a pad,
-│  │         O4 Find near-duplicate cards, O5 Suggest the right pad for a card,
-│  │         O6 Mind map from a prompt, O7 Read many files in the background,
-│  │         O8 Ask Maswadda to change the pad (partly)
-│  └─ could: O9 Suggest links between cards, O10 My week in one card, O11 Break a task into steps,
-│            O12 Plan my day, O13 Empty the Inbox in one go, O14 My own labels,
-│            O15 Title and tag a whole pad at once
-├─ Learning
-│  ├─ has:   L1 Flashcards with spaced repetition, L2 Questions written by AI, L3 Spoken quiz,
-│  │         L4 AI judge for answers
-│  └─ could: L5 Explain it more simply, L6 Lecture to flashcards, L7 Practice exam,
-│            L8 Word list with sound, L9 Pronunciation practice, L10 A tutor that asks back
-├─ Chat and research
-│  ├─ has:   R1 Continue a thread from a card, R2 Web research with sources
-│  └─ could: R3 Chat beside the pad, R4 Ask a web page, R5 Let the local model use tools,
-│            R6 Research into a comparison, R7 Deep research, R8 Challenge my decision
-├─ Models and settings
-│  ├─ has:   M1 Get and manage models, M2 Choose the device for each model,
-│  │         M3 AI Doctor and "can it run here", M4 Model Arena, M5 Keep AI light,
-│  │         M6 See if the selection fits the model
-│  └─ could: M7 Best setup for this PC, M8 Faster answers from big models,
-│            M9 Run a model bigger than the GPU, M10 Learn my writing style
-└─ Connections
-   ├─ has:   N1 Maswadda as tools for Claude Code, N2 Use other MCP servers, N3 Send to Claude Code
-   └─ could: N4 Watch a folder, N5 Share the model with other apps, N6 Phone companion
+├── Writing
+│   ├── [x] W1 Summarize a card  [Small | done | ☑]
+│   ├── [x] W2 Rewrite a card  [Small | done | ☑]
+│   ├── [x] W3 Translate Arabic and English  [Small | done | ☑]
+│   ├── [x] W4 Give a card a title  [Small | done | ☑]
+│   ├── [x] W5 Suggest bullets for a topic  [Small | done | ☑]
+│   ├── [x] W6 Watch the answer being written  [Same as the action | done | ☑]
+│   ├── [x] W7 An AI persona for each pad  [Small | done | ✅]
+│   ├── [ ] W8 Turn a note into the right card  [Medium | work M | Must have]
+│   ├── [ ] W9 Action items with person and date  [Medium | work M | Must have]
+│   ├── [ ] W10 Correct my writing  [Medium | work S | Useful]
+│   ├── [ ] W11 Write a message from my notes  [Medium | work S | Useful]
+│   ├── [ ] W12 Translate a whole pad  [Medium | work M | Useful]
+│   ├── [ ] W13 Write a report from a pad  [Huge | work L | Useful]
+│   └── [ ] W14 Reminder from a date in a note  [No model | work S | Useful | not in Idrak, needs the owner's decision]
+├── Search
+│   ├── [x] S1 Search by meaning  [Small | done | ☑]
+│   ├── [ ] S2 Ask my pads  [Medium | work M | Must have]
+│   ├── [ ] S3 Related cards  [Small | work S | Must have]
+│   ├── [ ] S4 Ask a PDF card  [Medium | work L | Must have | needs newer Idrak]
+│   ├── [ ] S5 Find a picture by what it shows  [Medium | work M | Useful]
+│   ├── [ ] S6 Find a spoken sentence  [Tiny | work M | Useful]
+│   └── [ ] S7 Notes that disagree  [Medium | work M | Good to have]
+├── Voice and audio
+│   ├── [x] V1 Turn a voice note into text  [Tiny | done | ✅]
+│   ├── [x] V2 Subtitles and a clickable transcript  [Tiny | done | ☑]
+│   ├── [x] V3 Dictate into any field  [Tiny | done | ☑]
+│   ├── [x] V4 Voice commands  [Tiny | done | ☑]
+│   ├── [x] V5 Dictate straight into cards  [Tiny | done | ☑]
+│   ├── [x] V6 Speak a card  [Tiny | done | ☑]
+│   ├── [x] V7 Narrated tour of a pad  [Tiny | done | ☑]
+│   ├── [~] V8 Follow the words of a script  [Tiny | partly | ☑]
+│   ├── [ ] V9 Meeting page from a recording  [Medium | work M | Must have]
+│   ├── [ ] V10 Read the selection aloud now  [Tiny | work S | Useful]
+│   ├── [ ] V11 Chapters for long recordings  [Medium | work M | Useful]
+│   ├── [ ] V12 Mark doubtful sentences  [Tiny | work S | Useful]
+│   ├── [ ] V13 Skip the silences  [No model | work S | Good to have]
+│   ├── [ ] V14 Talk with Maswadda  [Medium | work M | Good to have]
+│   ├── [ ] V15 My own voice for tours  [Tiny | work L | Good to have]
+│   └── [ ] V16 Who said what  [Tiny | work L | Useful | not in Idrak, needs the owner's decision]
+├── Images and documents
+│   ├── [x] I1 Read the text in a picture  [Tiny | done | ☑]
+│   ├── [x] I2 Click the text lines in a picture  [Tiny | done | ☑]
+│   ├── [~] I3 Read tick boxes and symbols in a photo  [No model | partly | ☑]
+│   ├── [~] I4 Cut out the subject of a photo  [No model | partly | ☑]
+│   ├── [~] I5 Split a screenshot into parts  [No model | partly | ☑]
+│   ├── [x] I6 Suggest a GIF for a card  [Small | done | ☑]
+│   ├── [ ] I7 Ask about a picture  [Medium | work M | Must have]
+│   ├── [ ] I8 Photo of a table to a Table card  [Medium | work M | Must have]
+│   ├── [ ] I9 Whiteboard photo to cards  [Medium | work L | Useful]
+│   ├── [ ] I10 Error screenshot to an answer  [Small | work S | Useful]
+│   ├── [ ] I11 Text from PDF cards, scans too  [Tiny | work M | Must have | needs newer Idrak]
+│   └── [ ] I12 Draw a picture from words  [Medium | work L | Good to have | not in Idrak, needs the owner's decision]
+├── Code
+│   ├── [x] C1 Complete code at the cursor  [Small | done | ☑]
+│   ├── [x] C2 Checker: explain, diagnose, validate  [Small | done | ✅]
+│   ├── [x] C3 Checker: draft a goal, write a snippet  [Small | done | ✅]
+│   ├── [x] C4 Write code for a task  [Medium | done | ☑]
+│   ├── [x] C5 Write and run tests for a task  [Medium | done | ✅]
+│   ├── [x] C6 Turn mixed cards into code or a prompt  [Small | done | ☑]
+│   ├── [ ] C7 A better prompt for Claude Code  [Small | work S | Must have]
+│   ├── [ ] C8 Ask the project folder  [Medium | work M | Must have]
+│   ├── [ ] C9 What did Claude Code change?  [Medium | work S | Useful]
+│   ├── [ ] C10 Translate code to another language  [Medium | work S | Useful]
+│   ├── [ ] C11 Diagram from code  [Medium | work S | Good to have]
+│   └── [ ] C12 Local coding helper  [Huge | work L | Useful]
+├── Organizing
+│   ├── [x] O1 Sort and tag cards  [Small | done | ✅]
+│   ├── [x] O2 Organize a pad by topic  [Small | done | ☑]
+│   ├── [x] O3 Table of contents for a pad  [Small | done | ☑]
+│   ├── [x] O4 Find near-duplicate cards  [Small | done | ☑]
+│   ├── [x] O5 Suggest the right pad for a card  [Small | done | ☑]
+│   ├── [x] O6 Mind map from a prompt  [Small | done | ☑]
+│   ├── [x] O7 Read many files in the background  [Tiny | done | ☑]
+│   ├── [~] O8 Ask Maswadda to change the pad  [No model for known phrases, else Small | partly | ✅]
+│   ├── [ ] O9 Suggest links between cards  [Small | work S | Must have]
+│   ├── [ ] O10 My week in one card  [Medium | work M | Must have]
+│   ├── [ ] O11 Break a task into steps  [Medium | work S | Must have]
+│   ├── [ ] O12 Plan my day  [Medium | work M | Useful]
+│   ├── [ ] O13 Empty the Inbox in one go  [Small | work S | Useful]
+│   ├── [ ] O14 My own labels  [Small | work M | Useful]
+│   └── [ ] O15 Title and tag a whole pad at once  [Medium | work M | Useful]
+├── Learning
+│   ├── [x] L1 Flashcards with spaced repetition  [Small | done | ☑]
+│   ├── [x] L2 Questions written by AI  [Small | done | ☑]
+│   ├── [x] L3 Spoken quiz  [Tiny | done | ☑]
+│   ├── [x] L4 AI judge for answers  [Medium | done | ☑]
+│   ├── [ ] L5 Explain it more simply  [Medium | work S | Useful]
+│   ├── [ ] L6 Lecture to flashcards  [Medium | work S | Useful]
+│   ├── [ ] L7 Practice exam  [Medium | work M | Useful]
+│   ├── [ ] L8 Word list with sound  [Medium | work M | Useful]
+│   ├── [ ] L9 Pronunciation practice  [Tiny | work M | Good to have]
+│   └── [ ] L10 A tutor that asks back  [Huge | work M | Good to have]
+├── Chat and research
+│   ├── [x] R1 Continue a thread from a card  [Small | done | ☑]
+│   ├── [x] R2 Web research with sources  [Small | done | ☑]
+│   ├── [ ] R3 Chat beside the pad  [Medium | work M | Must have]
+│   ├── [ ] R4 Ask a web page  [Medium | work S | Must have]
+│   ├── [ ] R5 Let the local model use tools  [Medium | work M | Useful]
+│   ├── [ ] R6 Research into a comparison  [Medium | work M | Useful]
+│   ├── [ ] R7 Deep research  [Huge | work L | Good to have]
+│   └── [ ] R8 Challenge my decision  [Medium | work S | Good to have]
+├── Models and settings
+│   ├── [x] M1 Get and manage models  [No model | done | ☑]
+│   ├── [x] M2 Choose the device for each model  [No model | done | ✅]
+│   ├── [x] M3 AI Doctor and "can it run here"  [No model | done | ☑]
+│   ├── [x] M4 Model Arena  [Any two models | done | ☑]
+│   ├── [x] M5 Keep AI light  [No model | done | ☑]
+│   ├── [x] M6 See if the selection fits the model  [No model | done | ☑]
+│   ├── [ ] M7 Best setup for this PC  [No model | work S | Must have]
+│   ├── [ ] M8 Faster answers from big models  [Medium | work S | Useful]
+│   ├── [ ] M9 Run a model bigger than the GPU  [Huge | work M | Good to have]
+│   └── [ ] M10 Learn my writing style  [Small | work L | Good to have]
+└── Connections
+    ├── [x] N1 Maswadda as tools for Claude Code  [No model | done | ☑]
+    ├── [x] N2 Use other MCP servers  [No model | done | ☑]
+    ├── [x] N3 Send to Claude Code  [No model | done | ☑]
+    ├── [ ] N4 Watch a folder  [Tiny | work M | Useful]
+    ├── [ ] N5 Share the model with other apps  [Medium | work M | Good to have | needs Idrak.AspNetCore]
+    └── [ ] N6 Phone companion  [Tiny | work L | Good to have | needs Idrak.Maui]
 ```
 
 ## Checklist
