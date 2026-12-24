@@ -41,7 +41,7 @@ A few rows are not commands. They are library features or gaps that `cli.md` or 
 
 ## Totals
 
-170 features: 125 available now, 36 need another package, 5 on the newer branch only, 4 planned or unverified. Maswadda uses 29, partly uses 29 and does not use 112. Work: 109 S, 32 M, 29 L.
+170 features: 125 available now, 36 need another package, 5 on the newer branch only, 4 planned or unverified. Maswadda uses 30, partly uses 29 and does not use 111. Work: 109 S, 32 M, 29 L.
 
 | Category | Features | Used | Partly used | Not used |
 |---|---|---|---|---|
@@ -51,7 +51,7 @@ A few rows are not commands. They are library features or gaps that `cli.md` or 
 | Vision | 8 | 0 | 4 | 4 |
 | OCR and documents | 7 | 1 | 0 | 6 |
 | Image generation | 2 | 1 | 0 | 1 |
-| Audio and speech | 25 | 7 | 8 | 10 |
+| Audio and speech | 25 | 8 | 8 | 9 |
 | Video | 1 | 0 | 0 | 1 |
 | Training and fine-tuning | 27 | 0 | 0 | 27 |
 | Data preparation and synthetic data | 12 | 2 | 0 | 10 |
@@ -75,7 +75,7 @@ Ranked by benefit for the work. All ten are available now.
 | 7 | Clean the sound before transcribing files | S | The pipeline is already used for dictation and for enhancing audio. Files go to Whisper without it. |
 | 8 | Start read-aloud sooner | S | `SpeakStream` gives the sound piece by piece. Long cards now wait for the whole recording. |
 | 9 | Let the model use tools | M | Ask Maswadda could create and link cards, and call MCP servers, by real tool calls in place of repaired JSON. Small models may call tools badly, so test first. |
-| 10 | Live transcription | M | Idrak keeps the stable text and changes only the end. It could replace Maswadda's own phrase splitting. |
+| 10 | Live transcription | M | Done: dictation, voice commands and live cards run on Idrak's `LiveTranscriber`. |
 
 Next in line: a shared prompt cache (M), batched tagging of many cards (M), and tagging by scoring a fixed list of tags (M).
 
@@ -95,7 +95,6 @@ Things that Idrak already does, and that Maswadda rebuilds, works around or leav
 | `ChatGenerator.StreamAsync` | Always waits for the full answer | `Maswadda.Ai.Idrak/Core/IdrakChat.cs:53` |
 | `Rag.For(...)` with citations | Has its own web-research summary with numbered sources, and no question-answering over cards | `Maswadda.Application/Mcp/Research/WebResearchService.cs:156` |
 | `Chunker` with overlap | Cuts a card at 4,000 characters; the embedder reads at most 256 tokens of it | `Maswadda.Ai.Idrak/Search/HybridSearchIndex.cs:27`, `Maswadda.Ai.Idrak/Core/LeasingEmbedder.cs:21` |
-| `LiveTranscriber` with silence, window and agreement settings | Has its own pause detector and partial text | `Maswadda.Application/Services/Voice/VoiceActivitySegmenter.cs:38`, `Maswadda.Application/Services/Voice/VoiceSession.cs:326` |
 | `AudioPlaybacks` (Windows playback) and `SpeakStream` | Writes a WAV file, then plays it with `MediaPlayer` | `Maswadda.App/Voice/SpeechPlaybackService.cs:27` |
 | `VectorIndex.Search` | Has its own top-k search over vectors | `Maswadda.Application/CanvasIntelligence/SimilarityMath.cs:110` |
 | `SpeechAlignments.Align` | Rebuilds the steps around `CtcAlignment.Viterbi` by hand. It needs times for each word, so check the output shape before switching | `Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:496` |
@@ -194,7 +193,7 @@ Idrak (docs/cli.md)
 │   │   ├── Fallback for hard recordings  [S | available now | not used]
 │   │   ├── Names and spelling hint  [S | available now | partly used]
 │   │   ├── Beam search and long recordings  [S | available now | partly used]
-│   │   ├── Live transcription  [M | available now | not used]
+│   │   ├── Live transcription  [M | available now | used]
 │   │   ├── Microphone capture  [S | available now | partly used]
 │   │   └── Clean before transcribing  [S | available now | not used]
 │   ├── Text to speech
@@ -482,7 +481,7 @@ The "Command" column gives the `idrak` command. The "Library" column gives the C
 | Fallback for hard recordings | Tries again at higher temperatures when the text looks wrong; best-of; thresholds | `transcribe` | `TranscriptionOptions.TemperatureFallback`, `TranscriptionOptions.BestOf`, `TranscriptionOptions.NoSpeechThreshold` | None | S | available now | not used | Fewer repeated or invented sentences in noisy notes. Maswadda uses the defaults: in this version the fallback list is empty and the no-speech check is off |
 | Names and spelling hint | A prompt that teaches names and terms | `transcribe --prompt` | `TranscriptionOptions.Prompt` | None | S | available now | partly used (`Maswadda.Ai.Idrak/IdrakAudioTranscriptionService.cs:47`) | Only a fixed Arabic sentence is sent. Pad titles and names would improve spelling |
 | Beam search and long recordings | Beams, chunk length, overlap, batch of chunks | `transcribe` | `TranscriptionOptions.Beams`, `TranscriptionOptions.ChunkSeconds`, `TranscriptionOptions.MaxBatch` | More memory | S | available now | partly used (`Maswadda.Ai.Idrak/IdrakAudioTranscriptionService.cs:45`) | Beams is fixed at 1. A "more accurate" switch is easy |
-| Live transcription | Microphone text that settles as you speak, with a stable and a changing part | `transcribe --live` | `LiveTranscriber.TranscribeAsync`, `LiveTranscriptionOptions` | As transcribe | M | available now | not used | Smoother dictation. Maswadda has its own version that splits at pauses and transcribes each phrase again |
+| Live transcription | Microphone text that settles as you speak, with a stable and a changing part | `transcribe --live` | `LiveTranscriber.TranscribeAsync`, `LiveTranscriptionOptions` | As transcribe | M | available now | used (`Maswadda.Ai.Idrak/Voice/IdrakLiveTranscriber.cs`) | Already used, with Idrak's default options. The settled and the changing words are shown as one text |
 | Microphone capture | Lists input devices and records | `transcribe --live --list-inputs` | `AudioCaptures.ForThisMachine`, `IAudioCapture` | None | S | available now | partly used (`Maswadda.Ai.Idrak/Voice/IdrakMicrophoneCapture.cs`) | A microphone picker. Maswadda records through Idrak but opens only the default device |
 | Clean before transcribing | Runs an audio pipeline first | `transcribe --audio-clean`, env variables | `AudioPipeline.Parse` | None | S | available now | not used | Better text from noisy voice notes. Dictation has cleanup; file transcription does not |
 
