@@ -129,7 +129,7 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
             AiModelSlot slot = model.Role == IdrakModelRole.Coding ? AiModelSlot.Coder : AiModelSlot.Chat;
             using ModelLease<PretrainedModel> lease = await Ai.Host.LeaseTextAsync(model.Path, progress, ct, slot).ConfigureAwait(false);
             op.Report(40, $"Generating with {name}");
-            (string text, GenerationStats? stats) = await IdrakChat.GenerateAsync(
+            (string text, GenerationStats? stats, _) = await IdrakChat.GenerateAsync(
                 lease.Model,
                 request.SystemPrompt,
                 request.UserPrompt,
