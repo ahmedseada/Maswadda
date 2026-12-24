@@ -237,7 +237,6 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         BranchConversationFromPrimaryCommand = new AsyncRelayCommand(() => PrimarySelectedItem is not null ? BranchConversationAsync(PrimarySelectedItem) : Task.CompletedTask, () => PrimarySelectedItem is not null, ex => ReportFault("Branch Conversation", ex));
         RectifyPrimaryImageCommand = new AsyncRelayCommand(RectifyPrimaryImageAsync, () => PrimarySelectedItem?.IsImageCard ?? false, ex => ReportFault("Deskew Image", ex));
         IsolatePrimaryInkCommand = new AsyncRelayCommand(IsolatePrimaryInkAsync, () => PrimarySelectedItem?.IsImageCard ?? false, ex => ReportFault("Isolate Ink", ex));
-        ClassifyPrimaryImageGridCommand = new AsyncRelayCommand(ClassifyPrimaryImageGridAsync, () => PrimarySelectedItem?.IsImageCard ?? false, ex => ReportFault("Classify Grid", ex));
         ApplyPrimaryImagePaletteCommand = new AsyncRelayCommand(ApplyPrimaryImagePaletteAsync, () => PrimarySelectedItem?.IsImageCard ?? false, ex => ReportFault("Apply Palette Harmony", ex));
         NormalizePrimaryScanCommand = new AsyncRelayCommand(NormalizePrimaryScanAsync, () => PrimarySelectedItem?.IsImageCard ?? false, ex => ReportFault("Normalize Scan", ex));
         SplitPrimaryAudioBySilenceCommand = new AsyncRelayCommand(SplitPrimaryAudioBySilenceAsync, () => PrimarySelectedItem?.CanProcessAudio ?? false, ex => ReportFault("Split Audio by Silence", ex));
@@ -350,7 +349,6 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     public ICommand BranchConversationFromPrimaryCommand { get; }
     public ICommand RectifyPrimaryImageCommand { get; }
     public ICommand IsolatePrimaryInkCommand { get; }
-    public ICommand ClassifyPrimaryImageGridCommand { get; }
     public ICommand ApplyPrimaryImagePaletteCommand { get; }
     public ICommand NormalizePrimaryScanCommand { get; }
     public ICommand SplitPrimaryAudioBySilenceCommand { get; }
@@ -2712,7 +2710,6 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         ((AsyncRelayCommand)BranchConversationFromPrimaryCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)RectifyPrimaryImageCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)IsolatePrimaryInkCommand).NotifyCanExecuteChanged();
-        ((AsyncRelayCommand)ClassifyPrimaryImageGridCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)ApplyPrimaryImagePaletteCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)NormalizePrimaryScanCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)SplitPrimaryAudioBySilenceCommand).NotifyCanExecuteChanged();
@@ -3144,59 +3141,6 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         using IOperationHandle op = _operations.Begin("Isolating foreground ink", item.Title);
         AiResult<byte[]> result = await Task.Run(() => _spatialVision.IsolateForegroundInkAsync(item.ResolvedFilePath)).ConfigureAwait(false);
         await SpawnVaultImageChildAsync(item, result, $"Ink: {item.Title}", "Ink Cutout", op, "Isolate Ink");
-    }
-
-    private async Task ClassifyPrimaryImageGridAsync()
-    {
-        if (PrimarySelectedItem is not { IsImageCard: true } item || ActiveBoard is null || string.IsNullOrWhiteSpace(item.ResolvedFilePath))
-        {
-            return;
-        }
-
-        if (_spatialVision is null)
-        {
-            ReportAiFailure("Classify Grid", AiResult<IReadOnlyList<ClassifiedGridSymbol>>.NotConfigured());
-            return;
-        }
-
-        using IOperationHandle op = _operations.Begin("Classifying handwritten grid", item.Title);
-        AiResult<IReadOnlyList<ClassifiedGridSymbol>> result = await Task.Run(() => _spatialVision.ClassifyGridAndSymbolsAsync(item.ResolvedFilePath)).ConfigureAwait(false);
-
-        await _deliveryBus.RunOnUiAsync(async () =>
-        {
-            if (!result.IsSuccess || result.Value!.Count == 0)
-            {
-                op.Fail(result.Message ?? "No grid symbols detected");
-                ReportAiFailure("Classify Grid", result);
-                return;
-            }
-
-            bool hasCheckboxes = result.Value.Any(s => s.IsCheckbox);
-            CanvasItemType targetType = hasCheckboxes ? CanvasItemType.TaskList : CanvasItemType.Text;
-            string body = string.Join(Environment.NewLine, result.Value.Select(s =>
-                hasCheckboxes
-                    ? $"- [{(s.IsChecked ? 'x' : ' ')}] {s.Label} ({s.Confidence:P0})"
-                    : $"• #{s.Index}: {s.Label} ({s.Confidence:P0}) [{s.X},{s.Y}]"));
-
-            (double w, double h) = FileTypeClassifier.GetDefaultSize(targetType);
-            CanvasItem created = CanvasItem.Create(
-                ActiveBoard.Id,
-                targetType,
-                $"Grid: {item.Title}",
-                CanvasRect.Create(SnapCoordinate(item.X + item.Width + 44), SnapCoordinate(item.Y), w, h),
-                StorageMode.Inline,
-                _clock.UtcNow,
-                textContent: body,
-                zIndex: GetNextZIndex());
-
-            await _selectionService.SaveMovedItemsAsync([created]);
-            CanvasItemViewModel vm = AddItemViewModel(created);
-            await AddConnectionAsync(item, vm, "Classified", ConnectionStyle.Curved);
-            SelectItem(vm, additive: false);
-
-            op.Complete($"Classified {result.Value.Count} item(s)");
-            _notifications.Publish("Grid Classified", $"Created {targetType} card with {result.Value.Count} symbol(s).", ToastSeverity.Success, NotificationCategory.Feature);
-        });
     }
 
     private async Task ApplyPrimaryImagePaletteAsync()

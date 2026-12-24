@@ -8,23 +8,23 @@ Name a feature by its ID, for example "build S2". An ID is never used again for 
 
 ## Totals
 
-Maswadda has **49 AI features**: 46 done and 3 partly done. **52 more** are worth building, and 13 were tried or removed.
+Maswadda has **48 AI features**: 46 done and 2 partly done. **52 more** are worth building, and 14 were tried or removed.
 
 | Group | Done | Partly | Possible | Checked with a real model |
 |---|---|---|---|---|
 | Writing | 7 | 0 | 6 | 1 |
 | Search | 2 | 0 | 5 | 1 |
 | Voice and audio | 7 | 1 | 7 | 1 |
-| Images and documents | 3 | 1 | 5 | 0 |
+| Images and documents | 3 | 0 | 5 | 0 |
 | Code | 7 | 0 | 5 | 4 |
 | Organizing | 6 | 1 | 6 | 5 |
 | Learning | 4 | 0 | 6 | 1 |
 | Chat and research | 2 | 0 | 6 | 0 |
 | Models and settings | 6 | 0 | 3 | 1 |
 | Connections | 2 | 0 | 3 | 0 |
-| **All** | 46 | 3 | 52 | 14 |
+| **All** | 46 | 2 | 52 | 14 |
 
-Of the 49 features, only 14 have a recorded run with a real model. For the other 35 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 13 left out are counted apart, in their own list.
+Of the 48 features, only 14 have a recorded run with a real model. For the other 34 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 14 left out are counted apart, in their own list.
 
 ## Marks
 
@@ -62,7 +62,7 @@ The app's own setting uses other names: its "Tiny" tier goes up to about 1 billi
 | 6 | **O11** Break a task into steps | Medium | S | One click in the task list |
 | 7 | **I7** Ask about a picture | Medium | M | Opens I8, S5 and I9. Needs your yes for picture-reading models |
 
-**On hold, for later:** reading text from pictures (OCR) and PDFs: S4, I3, I8, I9, I10, I11 and N4. The owner must agree before any of them starts. What already works stays in the app.
+**On hold, for later:** reading text from pictures (OCR) and PDFs: S4, I8, I9, I10, I11 and N4. The owner must agree before any of them starts. What already works stays in the app.
 
 ## Feature tree
 
@@ -116,7 +116,6 @@ Maswadda AI
 ├── Images and documents
 │   ├── [x] I1 Read the text in a picture  [Tiny | done | ☑]
 │   ├── [x] I2 Click the text lines in a picture  [Tiny | done | ☑]
-│   ├── [~] I3 Read tick boxes and symbols in a photo  [No model | partly | ☑ | ⏸ on hold]
 │   ├── [x] I6 Suggest a GIF for a card  [Small | done | ☑]
 │   ├── [ ] I7 Ask about a picture  [Medium | work M | Must have]
 │   ├── [ ] I8 Photo of a table to a Table card  [Medium | work M | Must have | ⏸ on hold]
@@ -238,7 +237,6 @@ Maswadda AI
 
 - [x] **I1 Read the text in a picture** ☑ Puts the printed Arabic or Latin text of a photo or screenshot on the card.
 - [x] **I2 Click the text lines in a picture** ☑ Draws a box on each line of text, so you can copy just that line.
-- [ ] **I3 Read tick boxes and symbols in a photo** ⏸ **On hold.** ☑ Partly. Finds hand-drawn boxes and says which are ticked. Missing: a trained reader. It names shapes by rules of its own, and makes a task list from them.
 - [x] **I6 Suggest a GIF for a card** ☑ Reads the card and proposes search words for GIPHY.
 - [ ] **I7 Ask about a picture** (**Must have** · Medium model · work M) "What is the total on this receipt?" or "Explain this chart".
 - [ ] **I8 Photo of a table to a Table card** ⏸ **On hold.** (**Must have** · Medium model · work M) Photograph a printed or handwritten table and get rows and columns you can edit.
@@ -334,6 +332,7 @@ Maswadda AI
 | X7 | Real tool calls for board commands | Left out | 9 of 68 right against 16 for the present way | Qwen3-8B; see R5 |
 | X8 | Reuse the start of a prompt between actions | Left out | Our prompts are too short: nothing was reused | Long shared instructions |
 | X9 | Text from PDF cards | Removed | Maswadda had its own PDF reader, which repeated what Idrak does | Newer Idrak packages; see I11 and S4 |
+| I3 | Read tick boxes and symbols in a photo | Removed | No model: shape rules of Maswadda's own named the symbols, with made-up scores. Idrak has the classifier but no ready model for it. Cards made with it stay | A model for tick boxes that Idrak can download and load (`RegionClassifier`) |
 | I4 | Cut out the subject of a photo, and "Make a Sticker from This Image" | Removed | No model: a contrast rule of Maswadda's own chose the subject. Idrak has no ready cut-out model. Cards made with it stay | A segmentation model that Idrak can download and load (`ModelSegmenter`) |
 | I5 | Split a screenshot into parts | Removed | No model: rules of Maswadda's own merged and named the panels, with made-up scores. Idrak has no ready detection model. Cards made with it stay | A detection model that Idrak can download and load (`ModelDetector`) |
 | O2 | Organize a pad by topic | Removed | Maswadda's own code sorted the cards into groups. Idrak has none for that. Pads arranged with it stay as they are | Grouping (clustering) in Idrak |
@@ -383,7 +382,6 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 |---|---|---|---|---|---|
 | I1 | Image card › ✦ Idrak › "OCR / Extract Caption (Idrak)" | `TextLineSegmenters.Segment`, `CrnnRecognizer` | Tiny: Qari CRNN (0.8M) | ☑ | The model must be linked by hand in Settings; it has no download |
 | I2 | Open an image card › "Detect OCR Lines" | `TextLineSegmenters.Segment`, `CrnnRecognizer` | Tiny: Qari CRNN | ☑ | Same model as I1 |
-| I3 | Image card › ✦ Idrak › "Photo Tools (no AI model)" ▸ "Classify Handwritten Grid / Checkboxes" | `ConnectedComponents`, `RegionClassifier` | None today | ☑ partly | Missing: a trained reader. It names shapes by rules of its own, not with a model, and makes a task list from them. A label with "unchecked" counts as ticked |
 | I6 | Any card › "React with a GIF…"; toolbar "GIF / Sticker" › "Suggest" | `ChatGenerator.StreamAsync` | Small: Qwen3-0.6B | ☑ | Needs your GIPHY key and a chat model: the word rules that suggested without one were removed on 24 December 2026. The search itself goes online |
 
 ### Code
@@ -581,11 +579,9 @@ Checked in the code on 24 December 2026, feature by feature. `IdrakOnlyTests` ke
 | O8 | Idrak | Idrak, plus a fixed list of known phrases that needs no model |
 | M1 to M6 | Idrak | Idrak, plus the size tiers. M6 estimates the count when no tokenizer is installed, and says so |
 | N1, N2 | Idrak's MCP | No model |
-| **I3** | Maswadda's shape rules | **Breaks the rule, on hold:** Idrak has `RegionClassifier`, but no ready model for it |
 
 ## Built, but out of reach
 
-- The model path behind **I3**: the code can load such a model, but Idrak has no ready one, so it always takes the way without a model.
 - **V8**: its model is not offered for download, only linked by hand.
 - The tool list made for the local model: it is built, but never given to it (see R5).
 

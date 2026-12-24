@@ -18,7 +18,6 @@ public sealed class VectorSearchTests
         IReadOnlyList<ScoredIndex> top = new IdrakVectorSearch().Index(candidates)([1f, 0f], 2);
         Assert.Equal(new[] { 1, 2 }, top.Select(t => t.Index));
     }
-
 }
 
 public sealed class CardPlainTextTests

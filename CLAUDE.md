@@ -24,9 +24,13 @@ API, the feature does not start. Wait for the owner's yes. Listing the APIs whil
 If one check fails, do not merge: send the branch back or drop it, and tell the owner. Tell the owner the result of the
 check with every merge.
 
-**Hooks enforce this** with `tools/idrak-rules/check.py`: when an agent starts, when it finishes, and before a git merge.
-Every agent's brief needs a line `AI features: S2, W9` with IDs from the list, or `AI features: none`. The check finds
-only what a script can see, so reading the diff is still needed. Never weaken or go around it without the owner's yes.
+**Hooks enforce this** with `tools/idrak-rules/check.py`: when an agent starts, when code is written, when an
+agent finishes, and before a git merge. Work must not be built first and removed later, so the plan is checked first.
+Every agent's brief needs a line `AI features: S2, W9` with IDs from the list, or `AI features: none`. With IDs it also
+needs a part `Idrak steps:`, one `- step: ` line per step with the Idrak API in backticks; the check looks each one up in
+Idrak's source. Lines that start with `- Maswadda:` are only for screens, saving and plain rules, never for AI. Write
+`AI features: none` only when the work touches no AI. The check finds only what a script can see, so the plan and the
+diff must still be read. Never weaken or go around it without the owner's yes.
 
 **Before writing any AI code** (text, search, speech, vision, OCR, documents, model loading, devices, tools, MCP):
 
@@ -35,6 +39,11 @@ only what a script can see, so reading the diff is still needed. Never weaken or
    (`src/Maswadda.Ai.Idrak/Maswadda.Ai.Idrak.csproj`):
    `git -C D:/Projects/Idrak grep <term> <commit> -- src docs`. Read only: do not edit Idrak or switch its branch.
 3. Tell the owner which Idrak API you will use, before you write the code.
+
+**Do not write a single character of what Idrak already does.** The only exception is an override: a setting or a part
+passed to Idrak through its own API, or something measured to do better than Idrak's default. Idrak still runs the feature.
+An override never replaces Idrak or goes around it. Put it in the plan, with the Idrak default it changes and the
+measurement, before writing it. Check these rules before doing anything, not after.
 
 **When Idrak has it,** call it. Maswadda's side is a thin adapter: map the inputs, the result and the errors. Do not
 copy, wrap in new logic, or second-guess Idrak's decisions and defaults.

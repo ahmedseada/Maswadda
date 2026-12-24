@@ -89,10 +89,7 @@ public sealed partial class IdrakOnlyTests
     /// <summary>
     /// Maswadda's own work where the rule wants Idrak: known cases that wait for the owner. This list may only get shorter.
     /// </summary>
-    private static readonly string[] WaitingForTheOwner =
-    [
-        "Maswadda.Ai.Idrak/IdrakSpatialVisionService.cs ClassifyFramedGlyph",        // I3, on hold: shape rules name the symbols
-    ];
+    private static readonly string[] WaitingForTheOwner = [];
 
     [Fact]
     public void OnlyIdrak_IsReferencedForAi_AndOnlyByItsAdapter()
