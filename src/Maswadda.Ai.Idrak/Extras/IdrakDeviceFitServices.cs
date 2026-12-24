@@ -477,7 +477,7 @@ public sealed class IdrakAiDoctorService : IAiDoctorPort
             checks.Add(gpu.Wait(TimeSpan.FromSeconds(5), token)
                 ? gpu.Result
                 : new DoctorCheck("Self-test", preferred.ToString(), DoctorCheckStatus.Warning, "Did not finish within 5 seconds.",
-                    "The GPU driver may be busy or outdated; AI falls back to the CPU."));
+                    "The GPU driver may be busy or outdated."));
         }
     }
 

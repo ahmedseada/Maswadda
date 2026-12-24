@@ -5,7 +5,7 @@ using Maswadda.Application.Ports;
 
 namespace Maswadda.Ai.Idrak;
 
-/// <summary>Where a model runs: the device's id ("cpu", "cuda:0", "vulkan:1"), its memory, and why when it is a fallback.</summary>
+/// <summary>Where a model runs: the device's id ("cpu", "cuda:0", "vulkan:1"), its memory, and what is wrong with it when Idrak cannot use it.</summary>
 public sealed record DeviceChoice(string DeviceId, string Name, bool IsGpu, long? MemoryBytes, string? Notice)
 {
     public static DeviceChoice Cpu(string? notice = null) => new("cpu", "CPU", false, null, notice);
@@ -16,7 +16,7 @@ public sealed record DeviceChoice(string DeviceId, string Name, bool IsGpu, long
     /// <summary>True when the device is left to Idrak.</summary>
     public bool IsIdrakDefault => string.Equals(DeviceId, DeviceSelector.Auto, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>"CPU", "NVIDIA RTX 5050 (cuda:0)", with the fallback notice when there is one.</summary>
+    /// <summary>"CPU", "NVIDIA RTX 5050 (cuda:0)", with the notice when there is one.</summary>
     public string Describe() => (IsGpu ? $"{Name} ({DeviceId})" : "CPU") + (Notice is null ? string.Empty : $" — {Notice}");
 }
 
@@ -78,7 +78,7 @@ public sealed class IdrakComputeDeviceSource : IComputeDeviceSource
 /// <summary>
 /// Maps a device setting ("auto", "cpu", or a device id) to a device. Auto is Idrak's decision, not Maswadda's: it
 /// returns <see cref="DeviceChoice.IdrakDefault"/>, which resolves to <see cref="global::Idrak.Abstraction.Device.Default"/>.
-/// An explicitly chosen device is passed through; one that is missing or unavailable falls back to the CPU with a notice.
+/// An explicitly chosen device is passed through; one that is missing or unavailable keeps its id and says so.
 /// </summary>
 public static class DeviceSelector
 {
@@ -103,20 +103,11 @@ public static class DeviceSelector
             ?? devices.FirstOrDefault(d => d.IsAvailable && d.Kind.Equals(spec, StringComparison.OrdinalIgnoreCase) && IsGpu(d));
         if (device is null)
         {
-            return DeviceChoice.Cpu($"{spec} is not on this machine; using the CPU");
+            return new DeviceChoice(spec, spec, true, null, "not on this machine; choose another device");
         }
 
-        if (!device.IsAvailable)
-        {
-            return DeviceChoice.Cpu($"{device.Name} ({device.Id}) is unavailable ({device.UnavailableReason ?? "no driver"}); using the CPU");
-        }
-
-        if (!IsGpu(device))
-        {
-            return DeviceChoice.Cpu();
-        }
-
-        return new DeviceChoice(device.Id, device.Name, true, device.MemoryBytes, null);
+        return new DeviceChoice(device.Id, device.Name, IsGpu(device), device.MemoryBytes,
+            device.IsAvailable ? null : $"unavailable ({device.UnavailableReason ?? "no driver"}); choose another device");
     }
 
     /// <summary>Whether the device is a GPU (any kind but the CPU).</summary>

@@ -308,7 +308,7 @@ Maswadda AI
 ### Models and settings
 
 - [x] **M1 Get and manage models** ☑ Recommended models by size, download, link a folder, remove.
-- [x] **M2 Choose the device for each model** ✅ Runs a model on the CPU, the GPU or both, and goes back to the CPU if the GPU fails.
+- [x] **M2 Choose the device for each model** ✅ Runs a model on the CPU, the GPU or both. If the chosen device fails, the feature stops and gives Idrak's reason.
 - [x] **M3 AI Doctor and "can it run here"** ☑ Says why a feature cannot run and how to fix it.
 - [x] **M4 Model Arena** ☑ Compares models on your own cards: side by side, blind vote, scores.
 - [x] **M5 Keep AI light** ☑ Unloads idle models; Eco mode limits threads and memory and waits on battery.
@@ -435,7 +435,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | ID | Where to find it | Idrak API | Model | Status | Good to know |
 |---|---|---|---|---|---|
 | M1 | Settings › AI & Models; AI workbench › "Fetch Model" | `PretrainedModel`, `SpeechModels` | None | ☑ | – |
-| M2 | Settings › AI & Models › Compute devices | `PretrainedModel.Load`, `WeightPlacements` | None | ✅ | Qwen2.5-Coder-7B (a 4-bit file) fits whole on your 8 GB GPU: 23 tokens a second, 58 s to load |
+| M2 | Settings › AI & Models › Compute devices | `Device.Parse`, `PretrainedModel.Load`, `WeightPlacements` | None | ✅ | Qwen2.5-Coder-7B (a 4-bit file) fits whole on your 8 GB GPU: 23 tokens a second, 58 s to load |
 | M3 | Settings › "Run AI Doctor"; the feature list in AI & Models | `ComputeResources`, `AutoWeights` | None | ☑ | – |
 | M4 | Settings › "Compare models…"; palette "Model Arena: Compare Local Models"; AI workbench › "Open Arena" | `ChatGenerator`, `ISpeechRecognizer`, `TuningMetrics` | Any two models | ☑ | – |
 | M5 | Settings › AI & Models (Models) and Settings › Eco mode | `ModelHost`, `ComputeResources` | None | ☑ | – |
@@ -573,7 +573,7 @@ These use Idrak, but they are plain calculation, so they are not counted above.
 Checked in the code on 24 December 2026, feature by feature. `IdrakOnlyTests` keeps the parts that code can check.
 
 - **Downloaded:** every model comes through Idrak (`HuggingFace.DownloadFileAsync`, `HuggingFaceModels.DownloadFolderAsync`). Only the models of I1, I2 and the voice cleaner are linked by hand.
-- **Controlled:** Idrak loads, unloads and places every model (`ModelHost`, `AutoWeights`, `WeightPlacements`, `DeviceListing`). On top of that Maswadda has its own size tiers, a retry on the processor, processor thread limits, and its own search for model folders.
+- **Controlled:** Idrak loads, unloads and places every model (`ModelHost`, `AutoWeights`, `WeightPlacements`, `DeviceListing`). On top of that Maswadda has its own size tiers, processor thread limits, and its own search for model folders.
 
 | Features | Run by | Verdict |
 |---|---|---|

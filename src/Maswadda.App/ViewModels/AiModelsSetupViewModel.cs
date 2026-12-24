@@ -293,7 +293,7 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
     private void RefreshDevices()
     {
         DeviceOptions.Clear();
-        DeviceOptions.Add(new DeviceOptionRow("auto", "Auto (tiny models on the CPU; bigger ones on the best GPU that fits)"));
+        DeviceOptions.Add(new DeviceOptionRow("auto", "Auto (Idrak chooses)"));
         DeviceOptions.Add(new DeviceOptionRow("cpu", "CPU"));
         foreach (DetectedComputeDevice d in _setup.GetDevices().Where(d => !d.Kind.Equals("cpu", StringComparison.OrdinalIgnoreCase) && d.Id.Contains(':', StringComparison.Ordinal)))
         {

@@ -203,7 +203,14 @@ public sealed class IdrakFeatureReadinessService : IAiFeatureReadinessPort, IDis
         }
 
         int context = contextTokens ?? ModelTierPolicy.Limits(_settings.Current.ModelTier).ContextLength;
-        return IdrakLoadPlanner.Plan(model, _devices.ToDevice(DeviceFor(model)), context);
+        try
+        {
+            return IdrakLoadPlanner.Plan(model, IdrakDeviceResolver.ToDevice(DeviceFor(model)), context);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return IdrakLoadPlan.Unknown(ex.Message);                   // the chosen device does not exist or does not start
+        }
     }
 
     /// <summary>Idrak's verdict for <paramref name="model"/> (<see cref="PlanFor"/>).</summary>

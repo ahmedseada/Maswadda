@@ -381,16 +381,18 @@ public sealed class E1DeviceSelectionTests
     }
 
     [Fact]
-    public void ExplicitDevices_AreUsed_AndMissingOrBrokenOnesFallBackWithAReason()
+    public void ExplicitDevices_AreUsed_AndMissingOrBrokenOnesAreNotReplaced()
     {
         DeviceChoice chosen = DeviceSelector.Choose("vulkan:1", Devices);
         Assert.Equal("vulkan:1", chosen.DeviceId);
         Assert.Null(chosen.Notice);                                      // where the layers go is Idrak's plan, not a guess here
         DeviceChoice missing = DeviceSelector.Choose("cuda:3", Devices);
-        Assert.Equal("cpu", missing.DeviceId);
-        Assert.Contains("cuda:3 is not on this machine", missing.Notice);
+        Assert.Equal("cuda:3", missing.DeviceId);
+        Assert.Contains("not on this machine", missing.Notice);
         DeviceChoice broken = DeviceSelector.Choose("hip:0", Devices);
+        Assert.Equal("hip:0", broken.DeviceId);
         Assert.Contains("no ROCm driver", broken.Notice);
+        Assert.ThrowsAny<Exception>(() => IdrakDeviceResolver.ToDevice(new DeviceChoice("cuda:99", "cuda:99", true, null, null)));
     }
 
     [Fact]

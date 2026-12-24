@@ -37,8 +37,8 @@ public sealed class ModelLease<T> : IDisposable where T : class
 /// <summary>
 /// Every Idrak model Maswadda loads but the voices (<see cref="IdrakVoiceHost"/>), held by Idrak's
 /// <see cref="ModelHost{TModel}"/>: one load per model, leases, keep-alive, idle unload. Maswadda maps its settings to it:
-/// the slot's device, the tier's context, and the keep-alive (<see cref="KeepAlive"/>). A model that cannot load on its GPU
-/// is loaded on the CPU. After an unload Idrak's pooled blocks are returned (<see cref="ReleaseMemory"/>).
+/// the slot's device, the tier's context, and the keep-alive (<see cref="KeepAlive"/>). A load
+/// Idrak refuses fails with Idrak's reason: Maswadda never tries another device. After an unload Idrak's pooled blocks are returned (<see cref="ReleaseMemory"/>).
 /// </summary>
 public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
 {
@@ -197,7 +197,7 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
         return models + voices;
     }
 
-    /// <summary>Leases a model on <paramref name="slot"/>'s device; one that cannot load on its GPU is leased on the CPU.</summary>
+    /// <summary>Leases a model on <paramref name="slot"/>'s device.</summary>
     public async Task<ModelLease<T>> LeaseAsync<T>(
         string modelPath,
         AiModelSlot slot,
@@ -212,21 +212,8 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
         IdrakPluginBootstrapper.EnsureRegistered(_logger);
         string fullPath = Path.GetFullPath(modelPath);
         bool isTiny = WeightBytes(fullPath) <= WarmPinMaxDiskBytes;
-        DeviceChoice choice = cpuOnly ? DeviceChoice.Cpu() : _deviceResolver.ChooseFor(slot);
-        Device device = _deviceResolver.ToDevice(choice);
-        try
-        {
-            return await LeaseOnAsync(device).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (device.IsGpu && ex is not OperationCanceledException and not OutOfMemoryException and not ObjectDisposedException)
-        {
-            _deviceResolver.ReportFailure(choice.DeviceId, ex.Message);
-            _logger.LogWarning(ex, "Loading {Model} on {Device} failed; loading it on the CPU instead.", fullPath, device);
-            return await LeaseOnAsync(Device.Cpu).ConfigureAwait(false);
-        }
-
-        Task<ModelLease<T>> LeaseOnAsync(Device on) =>
-            AcquireAsync<T>($"{role}|{fullPath}|{on}|{ContextLength}".ToUpperInvariant(), new ModelRequest(fullPath, role, on, isTiny, () => loader(fullPath, on)), ct);
+        Device on = cpuOnly ? Device.Cpu : IdrakDeviceResolver.ToDevice(_deviceResolver.ChooseFor(slot));
+        return await AcquireAsync<T>($"{role}|{fullPath}|{on}|{ContextLength}".ToUpperInvariant(), new ModelRequest(fullPath, role, on, isTiny, () => loader(fullPath, on)), ct).ConfigureAwait(false);
     }
 
     private async Task<ModelLease<T>> AcquireAsync<T>(string key, ModelRequest request, CancellationToken ct) where T : class

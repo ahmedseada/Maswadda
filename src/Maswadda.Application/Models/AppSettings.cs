@@ -154,8 +154,7 @@ public sealed record AppSettings
     public AiModelTier ModelTier { get; init; } = AiModelTier.Tiny;
 
     /// <summary>
-    /// The device AI models run on: "auto" (tiny models on the CPU, larger ones on the best available GPU that fits, else
-    /// the CPU), "cpu", or a device id from the device list ("cuda:0", "vulkan:1", "hip:0").
+    /// The device AI models run on: "auto" (Idrak chooses), "cpu", or a device id from the device list ("cuda:0", "vulkan:1", "hip:0").
     /// </summary>
     public string AiDevice { get; init; } = "auto";
 

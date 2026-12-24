@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Idrak.Abstraction;
 using Maswadda.Application.Ai;
 using Maswadda.Application.Models;
@@ -10,8 +9,8 @@ namespace Maswadda.Ai.Idrak;
 /// <summary>
 /// Turns the device settings (<see cref="AppSettings.AiDevice"/>, per-slot <see cref="AppSettings.AiSlotDevices"/>) into
 /// Idrak devices (L1.13). Every device Idrak exposes can be chosen (the CPU, each CUDA, Vulkan or HIP device), each model
-/// slot on its own device; Auto never assumes CUDA (<see cref="DeviceSelector"/>). A device that is missing or fails to
-/// start falls back to the CPU with a notice. Also applies the AI CPU-thread cap (<see cref="AppSettings.AiMaxCpuThreads"/>;
+/// slot on its own device; Auto is Idrak's own default. The device goes to Idrak as chosen: one that is missing or fails to
+/// start is reported in Idrak's words, never replaced. Also applies the AI CPU-thread cap (<see cref="AppSettings.AiMaxCpuThreads"/>;
 /// automatic: every logical core but one) to <see cref="ComputeResources.MaxCpuThreads"/>.
 /// </summary>
 public sealed class IdrakDeviceResolver : IComputeDeviceCatalogPort, IDisposable
@@ -19,8 +18,6 @@ public sealed class IdrakDeviceResolver : IComputeDeviceCatalogPort, IDisposable
     private readonly ISettingsService _settingsService;
     private readonly IComputeDeviceSource _devices;
     private readonly ILogger<IdrakDeviceResolver> _logger;
-    private readonly ConcurrentDictionary<string, string> _startFailures = new(StringComparer.OrdinalIgnoreCase);
-
     private readonly IEcoModePort? _ecoMode;
 
     public IdrakDeviceResolver(
@@ -60,34 +57,16 @@ public sealed class IdrakDeviceResolver : IComputeDeviceCatalogPort, IDisposable
         AppSettings settings = _settingsService.Current;
         string setting = DeviceSelector.SettingFor(settings, slot);
 
-        if (setting.Equals(DeviceSelector.CpuId, StringComparison.OrdinalIgnoreCase))
-        {
-            return DeviceChoice.Cpu();
-        }
-
-        // Auto is Idrak's choice (Device.Default: its best GPU, else the CPU); only an explicit device is Maswadda's to pass on.
-        DeviceChoice choice = setting.Equals(DeviceSelector.Auto, StringComparison.OrdinalIgnoreCase)
+        // Auto is Idrak's choice (Device.Default: its best GPU, else the CPU); an explicit device is passed on as it is.
+        return setting.Equals(DeviceSelector.Auto, StringComparison.OrdinalIgnoreCase)
             ? FromIdrakDefault()
             : DeviceSelector.Choose(setting, _devices.List());
-        return choice.IsGpu && _startFailures.TryGetValue(choice.DeviceId, out string? failure)
-            ? DeviceChoice.Cpu($"{choice.Name} ({choice.DeviceId}) failed to start ({failure}); using the CPU")
-            : choice;
     }
 
-    // Idrak's own default device, described for the readiness text; the CPU if Idrak cannot list devices.
+    // Idrak's own default device, described for the readiness text.
     private DeviceChoice FromIdrakDefault()
     {
-        Device device;
-        try
-        {
-            device = Device.Default;
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            _logger.LogWarning(ex, "Idrak could not choose a default device; using the CPU.");
-            return DeviceChoice.Cpu("Idrak could not list the devices; using the CPU");
-        }
-
+        Device device = Device.Default;
         if (device.Kind.Equals("cpu", StringComparison.OrdinalIgnoreCase))
         {
             return DeviceChoice.Cpu();
@@ -98,51 +77,18 @@ public sealed class IdrakDeviceResolver : IComputeDeviceCatalogPort, IDisposable
         return new DeviceChoice(id, device.Name, true, memory, null);
     }
 
-    /// <summary>The Idrak device of <paramref name="choice"/>; the CPU (and a remembered notice) when it fails to start.</summary>
-    public Device ToDevice(DeviceChoice choice)
+    /// <summary>The Idrak device of <paramref name="choice"/>; Idrak's own error when that device does not exist or does not start.</summary>
+    public static Device ToDevice(DeviceChoice choice)
     {
         ArgumentNullException.ThrowIfNull(choice);
-        if (choice.IsIdrakDefault)
-        {
-            return Device.Default;
-        }
-
-        if (!choice.IsGpu)
-        {
-            return Device.Cpu;
-        }
-
-        try
-        {
-            Device device = Device.Parse(choice.DeviceId);
-            _ = device.Backend.Name;                                            // starts the driver: faults surface here
-            return device;
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            _startFailures[choice.DeviceId] = ex.Message;
-            _logger.LogWarning(ex, "Device {Device} failed to start; using the CPU.", choice.DeviceId);
-            return Device.Cpu;
-        }
+        return choice.IsIdrakDefault ? Device.Default : Device.Parse(choice.DeviceId);
     }
-
-    /// <summary>Records that loading on <paramref name="deviceId"/> failed, so later choices fall back to the CPU and say why.</summary>
-    public void ReportFailure(string deviceId, string reason) => _startFailures[deviceId] = reason;
 
     /// <summary>The device of a workload (for code that has no model size yet).</summary>
     public Device ResolveForWorkload(IdrakWorkloadKind workload) => ToDevice(ChooseFor(SlotOf(workload)));
 
     /// <summary>The device of the global choice.</summary>
     public Device ResolveCurrent() => ResolveForWorkload(IdrakWorkloadKind.General);
-
-    /// <summary>A legacy backend choice as a device (CPU when unavailable).</summary>
-    public Device Resolve(IdrakComputeDevice preferred) => preferred switch
-    {
-        IdrakComputeDevice.Cuda => ToDevice(DeviceSelector.Choose("cuda", _devices.List())),
-        IdrakComputeDevice.Vulkan => ToDevice(DeviceSelector.Choose("vulkan", _devices.List())),
-        IdrakComputeDevice.Hip => ToDevice(DeviceSelector.Choose("hip", _devices.List())),
-        _ => Device.Cpu
-    };
 
     /// <inheritdoc />
     public string DescribeWorkloadDevice(IdrakWorkloadKind workload) => ChooseFor(SlotOf(workload)).Describe();

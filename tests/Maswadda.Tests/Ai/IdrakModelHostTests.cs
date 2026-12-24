@@ -169,26 +169,20 @@ public sealed class IdrakModelHostTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task AModelThatFailsOnTheGpu_IsLoadedOnTheCpu_AndTheGpuIsNotTriedAgain()
+    public async Task AModelThatFailsToLoad_IsNotTriedOnAnotherDevice()
     {
-        if (!Device.Default.IsGpu)
-        {
-            return;                                                             // needs a GPU Idrak can start
-        }
-
-        var tried = new List<bool>();
+        var tried = new List<Device>();
         FakeModel Load(Device device)
         {
-            tried.Add(device.IsGpu);
-            return device.IsGpu ? throw new InvalidOperationException("no kernels") : new FakeModel();
+            tried.Add(device);
+            throw new InvalidOperationException("no kernels");
         }
 
-        using ModelLease<FakeModel> first = await LeaseAsync("a", Load);
-        using ModelLease<FakeModel> second = await LeaseAsync("a", Load);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => LeaseAsync("a", Load));
 
-        Assert.Equal([true, false], tried);
-        Assert.Same(first.Model, second.Model);
-        Assert.Contains("no kernels", _services.GetRequiredService<IdrakDeviceResolver>().ChooseFor(AiModelSlot.Chat).Notice, StringComparison.Ordinal);
+        Assert.Equal("no kernels", error.Message);
+        Assert.Equal([Device.Default], tried);
+        Assert.Null(_services.GetRequiredService<IdrakDeviceResolver>().ChooseFor(AiModelSlot.Chat).Notice);
     }
 
     [Fact]

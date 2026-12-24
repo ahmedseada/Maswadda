@@ -171,7 +171,7 @@
             </Grid.ColumnDefinitions>
             <TextBlock Text="All AI models" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
             <ComboBox Grid.Column="1" ItemsSource="{Binding DeviceOptions}" SelectedItem="{Binding GlobalDevice}" DisplayMemberPath="Label"
-                      ToolTip="Every device Idrak found. A device that is missing or fails to start falls back to the CPU, and the feature says so."/>
+                      ToolTip="Every device Idrak found. Idrak uses the one you choose; if it is missing or fails to start, the feature stops and says why."/>
         </Grid>
         <ItemsControl ItemsSource="{Binding SlotDevices}">
             <ItemsControl.ItemTemplate>

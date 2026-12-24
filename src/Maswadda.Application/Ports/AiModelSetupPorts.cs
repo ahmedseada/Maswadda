@@ -168,7 +168,7 @@ public interface IAiModelSetupPort
     /// <summary>Sets the global device ("auto", "cpu", a device id) or a slot's ("global" to follow the global choice).</summary>
     Task SetDeviceSettingAsync(AiModelSlot? slot, string setting, CancellationToken ct = default);
 
-    /// <summary>Where <paramref name="slot"/>'s model runs now, with a fallback notice when the chosen device is unavailable.</summary>
+    /// <summary>Where <paramref name="slot"/>'s model runs now, with a notice when the chosen device is unavailable.</summary>
     string DescribeDevice(AiModelSlot slot);
 
     /// <summary>Rescans the model folders.</summary>

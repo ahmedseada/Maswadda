@@ -156,9 +156,7 @@ public sealed class IdrakIntegrationTests : IDisposable
         await using ServiceProvider sp = await BuildInitializedProviderAsync();
         IdrakDeviceResolver resolver = sp.GetRequiredService<IdrakDeviceResolver>();
 
-        Device cpu = resolver.Resolve(IdrakComputeDevice.Cpu);
-        Assert.Equal(Device.Cpu, cpu);
-        Assert.Equal(DeviceType.Cpu, cpu.Type);
+        Assert.Equal(Device.Cpu, IdrakDeviceResolver.ToDevice(DeviceChoice.Cpu()));
 
         Device current = resolver.ResolveCurrent();
         Assert.False(string.IsNullOrWhiteSpace(current.ToString()));
