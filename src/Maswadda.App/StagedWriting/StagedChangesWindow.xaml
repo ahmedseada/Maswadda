@@ -130,9 +130,7 @@
                                       Visibility="{Binding HasFolderChoices, Converter={StaticResource BoolToVisibility}}" ToolTip="This pad's folder, its Folder cards, or a draft folder with only this code"/>
                             <TextBlock Text="{Binding AvailabilityText}" Style="{StaticResource Note}"/>
                             <TextBlock Text="{Binding ContextSummary}" Style="{StaticResource Note}"/>
-                            <TextBlock Text="Model tier" Style="{StaticResource FieldLabel}"/>
-                            <ComboBox ItemsSource="{Binding TierOptions}" SelectedItem="{Binding SelectedTier}"
-                                      ToolTip="Tiny is the default and runs on any PC; Standard is opt-in and needs more memory."/>
+                            <TextBlock Text="Model (choose it in Settings → AI &amp; Models)" Style="{StaticResource FieldLabel}"/>
                             <TextBlock Text="{Binding ReadinessText}" Style="{StaticResource Note}"/>
                         </StackPanel>
                     </Border>

@@ -322,7 +322,7 @@ public static class SettingsCatalog
         list.Add(new ToggleSettingDescriptor(
             nameof(AppSettings.EnableAiFeatures), SettingCategory.AiModels,
             "Turn on AI features",
-            "Master switch for every Idrak AI action. Everything runs locally on tiny models.",
+            "Master switch for every Idrak AI action. Everything runs on this computer.",
             s => s.EnableAiFeatures, (s, v) => s with { EnableAiFeatures = v })
         { Section = "Idrak AI", Keywords = ["ai", "idrak", "enable", "llm"] });
         AddAiToggle(list, nameof(AppSettings.EnableVoiceTranscription), "Voice transcription", "Turn voice notes into text.",

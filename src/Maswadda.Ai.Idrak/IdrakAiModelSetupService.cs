@@ -6,9 +6,9 @@ using Microsoft.Extensions.Logging;
 namespace Maswadda.Ai.Idrak;
 
 /// <summary>
-/// Everything the "AI models" setup control shows and does: the tier, this machine (RAM, devices), each feature's
-/// readiness, the recommended models with their size, source and fit, the models found on disk with the policy's verdict,
-/// downloads (only on the user's click, size-checked), removal, linking existing folders, and device choices.
+/// Everything the "AI models" setup control shows and does: this machine (RAM, devices), each feature's
+/// readiness, the recommended models with their size, source and fit, the models found on disk,
+/// downloads (only on the user's click), the user's choice per slot, removal, linking existing folders, and device choices.
 /// </summary>
 public sealed class IdrakAiModelSetupService : IAiModelSetupPort, IDisposable
 {
@@ -44,8 +44,6 @@ public sealed class IdrakAiModelSetupService : IAiModelSetupPort, IDisposable
 
     public event Action? ModelsChanged;
 
-    public AiModelTier CurrentTier => _settings.Current.ModelTier;
-
     public MachineProfileInfo GetMachineProfile() => _machine.GetProfile(includeDevices: true);
 
     public IReadOnlyList<string> GetSearchFolders() => [.. _locator.GetSearchRoots(), .. _locator.GetLinkedFolders().Select(f => f + " (linked)")];
@@ -55,7 +53,6 @@ public sealed class IdrakAiModelSetupService : IAiModelSetupPort, IDisposable
     public IReadOnlyList<RecommendedModelInfo> GetRecommendedModels()
     {
         IReadOnlyList<DiscoveredIdrakModel> installed = _locator.DiscoverInstalledModels();
-        AiModelTier tier = CurrentTier;
         return
         [
             .. RecommendedModels.All.Select(r =>
@@ -64,23 +61,18 @@ public sealed class IdrakAiModelSetupService : IAiModelSetupPort, IDisposable
 
                 // Idrak plans memory from a model's own files: a model not downloaded yet has no verdict.
                 MachineFitVerdict fit = match is null ? MachineFitVerdict.Unknown : _readiness.Fit(match);
-                bool offered = r.Tier <= tier;
-                string? note = !offered
-                    ? $"Needs the {AiGuidance.TierLabel(r.Tier)} tier."
-                    : r.ManualInstallNote;
-                return new RecommendedModelInfo(r.Key, r.Slot, r.Tier, r.DisplayName, r.Source, r.SourceUrl, r.ApproxDownloadBytes, r.Parameters,
-                    r.License, r.Purpose, match is not null, match?.Path, fit, offered && r.CanDownload && match is null, note);
+                return new RecommendedModelInfo(r.Key, r.Slot, r.DisplayName, r.Source, r.SourceUrl, r.ApproxDownloadBytes, r.Parameters,
+                    r.License, r.Purpose, match is not null, match?.Path, fit, r.CanDownload && match is null, r.ManualInstallNote);
             })
         ];
     }
 
     public IReadOnlyList<InstalledModelInfo> GetInstalledModels()
     {
-        AiModelTier tier = CurrentTier;
         HashSet<string> inUse = new(
             Enum.GetValues<AiModelSlot>()
                 .Where(s => s != AiModelSlot.None)
-                .Select(s => _locator.Resolve(s, tier, _readiness.Fit).Chosen?.Path)
+                .Select(s => _locator.Resolve(s).Chosen?.Path)
                 .Where(p => p is not null)
                 .Select(p => p!),
             StringComparer.OrdinalIgnoreCase);
@@ -88,23 +80,17 @@ public sealed class IdrakAiModelSetupService : IAiModelSetupPort, IDisposable
         [
             .. _locator.DiscoverInstalledModels().Select(m =>
             {
-                ModelSizeVerdict size = ModelTierPolicy.SizeVerdict(m, tier);
                 MachineFitVerdict fit = m.IsUsable ? _readiness.Fit(m) : MachineFitVerdict.Unknown;
-                string? reason = m.Rejection
-                    ?? (ModelTierPolicy.IsToyChatModel(m) ? "too small to be a real chat model (a test checkpoint)" : null)
-                    ?? (size == ModelSizeVerdict.TooBig ? $"over the {AiGuidance.TierLabel(tier)} tier ({AiGuidance.TierLimitText(tier)})" : null)
-                    ?? (fit == MachineFitVerdict.DoesNotFit ? "does not fit this machine's memory" : null);
                 return new InstalledModelInfo(
                     m.Name,
                     m.Path,
-                    ModelTierPolicy.SlotFor(m.Role),
+                    ModelRoles.SlotFor(m.Role),
                     m.Architecture,
                     m.Parameters,
                     m.DiskBytes,
-                    size,
                     fit,
-                    m.IsUsable && reason is null,
-                    reason,
+                    m.IsUsable,
+                    m.Rejection,
                     m.IsLinked,
                     CanRemove(m),
                     inUse.Contains(m.Path));
@@ -123,11 +109,6 @@ public sealed class IdrakAiModelSetupService : IAiModelSetupPort, IDisposable
         if (!model.CanDownload)
         {
             return AiResult<string>.Fail(model.ManualInstallNote ?? $"{model.DisplayName} can't be downloaded from here.");
-        }
-
-        if (model.Tier > CurrentTier)
-        {
-            return AiResult<string>.Fail($"{model.DisplayName} is a {AiGuidance.TierLabel(model.Tier)}-tier model; switch tier first in {AiGuidance.SettingsPath}.");
         }
 
         using IOperationHandle op = _operations.Begin($"Downloading {model.DisplayName}", model.Source, 0);
@@ -160,10 +141,10 @@ public sealed class IdrakAiModelSetupService : IAiModelSetupPort, IDisposable
 
     public async Task<AiResult<string>> DownloadRecommendedAsync(IProgress<ModelDownloadProgress>? progress = null, CancellationToken ct = default)
     {
-        List<RecommendedModelInfo> missing = [.. GetRecommendedModels().Where(r => r.CanDownload && r.Tier == CurrentTier && RecommendedModels.Find(r.Key)!.InRecommendedSet)];
+        List<RecommendedModelInfo> missing = [.. GetRecommendedModels().Where(r => r.CanDownload && RecommendedModels.Find(r.Key)!.InRecommendedSet)];
         if (missing.Count == 0)
         {
-            return new AiResult<string>(AiCapabilityStatus.Ready, string.Empty, "Every recommended model for this tier is already installed.");
+            return new AiResult<string>(AiCapabilityStatus.Ready, string.Empty, "Every starter model is already installed.");
         }
 
         var done = new List<string>();
@@ -250,17 +231,24 @@ public sealed class IdrakAiModelSetupService : IAiModelSetupPort, IDisposable
             return AiResult<string>.Fail($"Linked {full}, but no model was found in it (a model folder holds config.json and .safetensors weights).");
         }
 
-        string names = string.Join(", ", found.Select(m => m.IsUsable ? $"{m.Name} ({ModelTierPolicy.SlotFor(m.Role)})" : $"{m.Name} (not used: {m.Rejection})"));
+        string names = string.Join(", ", found.Select(m => m.IsUsable ? $"{m.Name} ({ModelRoles.SlotFor(m.Role)})" : $"{m.Name} (not used: {m.Rejection})"));
         return new AiResult<string>(AiCapabilityStatus.Ready, full, $"Linked {full}: {names}.");
     }
 
-    public async Task SetTierAsync(AiModelTier tier, CancellationToken ct = default)
+    public async Task<AiResult<string>> UseModelAsync(string path, CancellationToken ct = default)
     {
-        if (_settings.Current.ModelTier != tier)
+        if (_locator.DiscoverInstalledModels().FirstOrDefault(m => m.IsUsable && ModelSlotBindings.SamePath(m.Path, path)) is not { } model
+            || ModelRoles.SlotFor(model.Role) == AiModelSlot.None)
         {
-            await _settings.SaveAsync(_settings.Current with { ModelTier = tier }, ct).ConfigureAwait(false);
+            return AiResult<string>.Fail("No feature can use that model.");
         }
+
+        AiModelSlot slot = ModelRoles.SlotFor(model.Role);
+        await _settings.SaveAsync(ModelSlotBindings.With(_settings.Current, slot.ToString(), model.Path), ct).ConfigureAwait(false);
+        return new AiResult<string>(AiCapabilityStatus.Ready, model.Path, $"{model.Name} is now the {AiFeatureCatalog.SlotPurpose(slot)} model.");
     }
+
+    public Task KeepFormerTierModelsAsync(CancellationToken ct = default) => FormerTierModels.KeepAsync(_settings, _locator, _readiness, ct);
 
     public IReadOnlyList<DetectedComputeDevice> GetDevices() => _devices.GetDetectedDevices();
 
@@ -300,7 +288,7 @@ public sealed class IdrakAiModelSetupService : IAiModelSetupPort, IDisposable
 
     public string DescribeDevice(AiModelSlot slot)
     {
-        DiscoveredIdrakModel? model = _locator.Resolve(slot, CurrentTier, _readiness.Fit).Chosen;
+        DiscoveredIdrakModel? model = _locator.Resolve(slot).Chosen;
         return (model is null ? _devices.ChooseFor(slot) : _readiness.DeviceFor(model)).Describe();
     }
 

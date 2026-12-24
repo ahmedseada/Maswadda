@@ -81,7 +81,7 @@ public sealed class ModelArenaIdrakTests : IDisposable
 
         await new ArenaModelBinding(settings).UseAsync(ArenaTaskKind.Transcription, other, Path.GetFileName(other));
         Assert.True(ModelSlotBindings.SamePath(other, locator.FindWhisperModel()!.Path));
-        Assert.True(ModelSlotBindings.SamePath(other, locator.FindTinyWhisperModel()!.Path));
+        Assert.True(ModelSlotBindings.SamePath(other, locator.FindWhisperModel()!.Path));
         Assert.Null(locator.FindChatModel()); // other slots are untouched
 
         // A bound model that is gone falls back to the automatic choice.
@@ -91,7 +91,7 @@ public sealed class ModelArenaIdrakTests : IDisposable
     }
 
     [Fact]
-    public async Task Resolve_IgnoresABoundModelAboveTheTier()
+    public async Task Resolve_UsesABoundModel_WhateverItsSize()
     {
         string models = Path.Combine(_tempRoot, "models-tier");
         string tiny = FakeWhisper(models, "whisper-tiny");
@@ -104,8 +104,9 @@ public sealed class ModelArenaIdrakTests : IDisposable
             AppSettings.Default with { EnableAiFeatures = true, IdrakModelsDirectory = models }, ModelSlotBindings.Speech, medium));
         var locator = new IdrakModelLocator(settings, NullLogger<IdrakModelLocator>.Instance, new IdrakAiOptions { SearchIdrakCaches = false }, new FakeArchitectureCatalog());
 
+        Assert.True(ModelSlotBindings.SamePath(medium, locator.Resolve(Maswadda.Application.Ai.AiModelSlot.Speech).Chosen!.Path));
+        await settings.SaveAsync(ModelSlotBindings.With(settings.Current, ModelSlotBindings.Speech, null));
         Assert.True(ModelSlotBindings.SamePath(tiny, locator.Resolve(Maswadda.Application.Ai.AiModelSlot.Speech).Chosen!.Path));
-        Assert.True(ModelSlotBindings.SamePath(medium, locator.Resolve(Maswadda.Application.Ai.AiModelSlot.Speech, AiModelTier.Large).Chosen!.Path));
     }
 
     /// <summary>

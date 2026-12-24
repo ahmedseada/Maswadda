@@ -54,9 +54,6 @@ public sealed class TestWriterPanelViewModel : ObservableObject, IStagedExecutor
     {
         _host = host ?? throw new ArgumentNullException(nameof(host));
         _executor = executor ?? throw new ArgumentNullException(nameof(executor));
-        TierOptions = TestWriterTiers.Offered
-            .Select(t => new TierChoice(t, TestWriterTiers.Label(t), TestWriterTiers.Hardware(t) + (TestWriterTiers.QualityWarning(t) is { } w ? " " + w : string.Empty)))
-            .ToList();
         UseEditedPlanCommand = Track(new AsyncRelayCommand(UseEditedPlanAsync, () => IsPlanStage && !IsBusy && PlanText.Trim().Length > 0));
         FixTestsCommand = Track(new AsyncRelayCommand(
             () => _host.RunPanelActionAsync(s => s.RedoStepAsync(TestWriterExecutor.FixTestsCommand)),
@@ -73,9 +70,10 @@ public sealed class TestWriterPanelViewModel : ObservableObject, IStagedExecutor
     public string Intro =>
         "Read the code (read-only) → a test plan per acceptance criterion (edit it) → tests written file by file in an isolated staging copy (approve each diff) → Run in the sandbox when you click → fix the TESTS on request → a verdict per criterion → optional Claude Code review → Apply writes only test files.";
 
-    public IReadOnlyList<TierChoice>? TierOptions { get; }
-
-    public string? DescribeReadiness(AiModelTier tier, AiModelReadiness? readiness) => TestWriterTiers.Describe(tier, readiness);
+    /// <summary>The model that writes the tests, and where Idrak would put it.</summary>
+    public string? DescribeReadiness(AiModelReadiness? readiness) => StagedChangesViewModel.ReadinessLine(readiness) is not { } line
+        ? "No local AI is set up: the plan comes from the task's criteria, and you or Claude Code write the tests."
+        : readiness!.Placement is { } placement ? $"{line}{Environment.NewLine}{placement.Summary}" : line;
 
     public string RecordTitlePrefix => "Tests";
 

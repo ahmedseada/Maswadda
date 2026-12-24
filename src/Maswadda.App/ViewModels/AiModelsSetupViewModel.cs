@@ -7,13 +7,13 @@ using Maswadda.Application.Ports;
 namespace Maswadda.App.ViewModels;
 
 /// <summary>One feature row: whether it can run here, on which model, and the fix when it cannot.</summary>
-public sealed record AiFeatureRow(string Name, string ModelText, string StatusText, string Message, bool CanRun, string? FixLabel, string? FixModelKey, AiFixKind FixKind, AiModelTier? FixTier, string MinimumTierText);
+public sealed record AiFeatureRow(string Name, string ModelText, string StatusText, string Message, bool CanRun, string? FixLabel, string? FixModelKey, AiFixKind FixKind);
 
 /// <summary>One recommended model row.</summary>
-public sealed record RecommendedModelRow(string Key, string Name, string Purpose, string TierText, string SizeText, string SourceText, string SourceUrl, string StatusText, string FitText, bool CanDownload, string? Note);
+public sealed record RecommendedModelRow(string Key, string Name, string Purpose, string SizeText, string SourceText, string SourceUrl, string StatusText, string FitText, bool CanDownload, string? Note);
 
 /// <summary>One model found on disk.</summary>
-public sealed record InstalledModelRow(string Name, string Path, string SlotText, string SizeText, string VerdictText, string FitText, string StatusText, string? Reason, bool CanRemove, bool IsLinked);
+public sealed record InstalledModelRow(string Name, string Path, string SlotText, string SizeText, string FitText, string StatusText, string? Reason, bool CanRemove, bool IsLinked, bool CanUse);
 
 /// <summary>A device choice in a combo box.</summary>
 public sealed record DeviceOptionRow(string Value, string Label);
@@ -52,13 +52,10 @@ public sealed class SlotDeviceRow : ObservableObject
     }
 }
 
-/// <summary>A tier choice.</summary>
-public sealed record TierOptionRow(AiModelTier Tier, string Label);
-
 /// <summary>
-/// The self-contained "AI models" setup control's view model (Settings → AI & Models): the tier, this machine, each
+/// The self-contained "AI models" setup control's view model (Settings → AI & Models): this machine, each
 /// feature's can-run status with its fix, the recommended models (download only on click, size shown first), the models
-/// on disk with their verdict, linking existing folders, device choices (global and per model slot), loaded models, and the
+/// on disk and which one each feature uses, linking existing folders, device choices (global and per model slot), loaded models, and the
 /// search index's status.
 /// </summary>
 public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
@@ -71,13 +68,11 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
     private readonly IHybridSearchPort? _search;
     private readonly IDialogService? _dialogs;
     private CancellationTokenSource? _downloadCts;
-    private TierOptionRow? _selectedTier;
     private DeviceOptionRow? _globalDevice;
     private string _machineSummary = string.Empty;
     private string _searchFoldersText = string.Empty;
-    private string _higherTierText = string.Empty;
     private string _downloadStatus = string.Empty;
-    private string _recommendedButtonText = "Download recommended tiny models";
+    private string _recommendedButtonText = "Download the starter models";
     private string _loadedModelsText = string.Empty;
     private string _searchIndexText = string.Empty;
     private string _aiStateText = string.Empty;
@@ -102,18 +97,12 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
         _search = search;
         _dialogs = dialogs;
 
-        TierOptions =
-        [
-            new(AiModelTier.Tiny, "Tiny (default): about 1.1B parameters or less, runs on any CPU"),
-            new(AiModelTier.Standard, "Standard: up to about 4B parameters, 16 GB RAM or a GPU recommended"),
-            new(AiModelTier.Large, "Large: 7B+ models, GPU recommended")
-        ];
-
         RefreshCommand = new RelayCommand(() => { _setup.Refresh(); Refresh(); }, onError: Report);
         DownloadCommand = new AsyncRelayCommand<string>(DownloadAsync, k => !IsDownloading && !string.IsNullOrWhiteSpace(k), Report);
         DownloadRecommendedCommand = new AsyncRelayCommand(DownloadRecommendedAsync, () => !IsDownloading, Report);
         CancelDownloadCommand = new RelayCommand(() => _downloadCts?.Cancel(), () => IsDownloading, Report);
         RemoveCommand = new AsyncRelayCommand<string>(RemoveAsync, p => !string.IsNullOrWhiteSpace(p), Report);
+        UseCommand = new AsyncRelayCommand<string>(UseAsync, p => !string.IsNullOrWhiteSpace(p), Report);
         LinkFolderCommand = new AsyncRelayCommand(LinkFolderAsync, onError: Report);
         FixCommand = new AsyncRelayCommand<AiFeatureRow>(FixAsync, r => r is { FixLabel: not null }, Report);
         UnloadModelsCommand = new AsyncRelayCommand(UnloadModelsAsync, onError: Report);
@@ -128,7 +117,6 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
         }
     }
 
-    public IReadOnlyList<TierOptionRow> TierOptions { get; }
     public ObservableCollection<AiFeatureRow> Features { get; } = [];
     public ObservableCollection<RecommendedModelRow> RecommendedModels { get; } = [];
     public ObservableCollection<InstalledModelRow> InstalledModels { get; } = [];
@@ -140,23 +128,12 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
     public ICommand DownloadRecommendedCommand { get; }
     public ICommand CancelDownloadCommand { get; }
     public ICommand RemoveCommand { get; }
+    public ICommand UseCommand { get; }
     public ICommand LinkFolderCommand { get; }
     public ICommand FixCommand { get; }
     public ICommand UnloadModelsCommand { get; }
     public ICommand ToggleSearchIndexingCommand { get; }
     public ICommand OpenSourceCommand { get; }
-
-    public TierOptionRow? SelectedTier
-    {
-        get => _selectedTier;
-        set
-        {
-            if (SetProperty(ref _selectedTier, value) && value is not null && !_refreshing && value.Tier != _setup.CurrentTier)
-            {
-                _ = _setup.SetTierAsync(value.Tier);
-            }
-        }
-    }
 
     public DeviceOptionRow? GlobalDevice
     {
@@ -173,7 +150,6 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
     public string AiStateText { get => _aiStateText; private set => SetProperty(ref _aiStateText, value); }
     public string MachineSummary { get => _machineSummary; private set => SetProperty(ref _machineSummary, value); }
     public string SearchFoldersText { get => _searchFoldersText; private set => SetProperty(ref _searchFoldersText, value); }
-    public string HigherTierText { get => _higherTierText; private set => SetProperty(ref _higherTierText, value); }
     public string DownloadStatus { get => _downloadStatus; private set => SetProperty(ref _downloadStatus, value); }
     public string RecommendedButtonText { get => _recommendedButtonText; private set => SetProperty(ref _recommendedButtonText, value); }
     public string LoadedModelsText { get => _loadedModelsText; private set => SetProperty(ref _loadedModelsText, value); }
@@ -202,10 +178,8 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
         try
         {
             AppSettings settings = _settings.Current;
-            AiModelTier tier = _setup.CurrentTier;
-            SelectedTier = TierOptions.First(t => t.Tier == tier);
             AiStateText = settings.EnableAiFeatures
-                ? $"AI is on. Tier: {AiGuidance.TierLabel(tier)} ({AiGuidance.TierLimitText(tier)})."
+                ? "AI is on. Each feature uses the model you choose below; Idrak decides how it runs on this machine."
                 : $"AI is off: turn on \"{AiGuidance.EnableAiLabel}\" above. Model status is shown anyway.";
 
             MachineProfileInfo machine = _setup.GetMachineProfile();
@@ -226,42 +200,37 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
                     AiReadinessState.AiOff => "AI off",
                     AiReadinessState.FeatureOff => "Turned off",
                     AiReadinessState.ModelMissing => "Model missing",
-                    AiReadinessState.ModelTooBigForTier => "Too big for tier",
-                    AiReadinessState.NotEnoughMemory => "Not enough memory",
-                    AiReadinessState.NeedsHigherTier => "Needs higher tier",
-                    AiReadinessState.TierNeedsHardware => "Needs other hardware",
                     _ => "Unavailable"
                 };
                 Features.Add(new AiFeatureRow(r.FeatureName, r.ModelName ?? (d.Slot == AiModelSlot.None ? "no model needed" : "—"), status, r.Message, r.CanRun,
-                    r.Fix?.Label, r.Fix?.ModelKey, r.Fix?.Kind ?? AiFixKind.None, r.Fix?.Tier, AiGuidance.TierLabel(d.MinimumTier)));
+                    r.Fix?.Label, r.Fix?.ModelKey, r.Fix?.Kind ?? AiFixKind.None));
             }
 
             RecommendedModels.Clear();
-            long missingTinyBytes = 0;
+            long missingBytes = 0;
             foreach (RecommendedModelInfo m in _setup.GetRecommendedModels())
             {
-                if (m.CanDownload && m.Tier == tier && IsInRecommendedSet(m.Key))
+                if (m.CanDownload && IsInRecommendedSet(m.Key))
                 {
-                    missingTinyBytes += m.DownloadBytes;
+                    missingBytes += m.DownloadBytes;
                 }
 
                 RecommendedModels.Add(new RecommendedModelRow(
                     m.Key,
                     m.DisplayName,
                     m.Purpose,
-                    AiGuidance.TierLabel(m.Tier),
                     $"{AiGuidance.FormatBytes(m.DownloadBytes)} • {AiGuidance.FormatParameters(m.Parameters)} parameters",
                     $"{m.Source} • {m.License}",
                     m.SourceUrl,
-                    m.IsInstalled ? "Installed" : m.Tier > tier ? $"{AiGuidance.TierLabel(m.Tier)} tier" : "Not installed",
+                    m.IsInstalled ? "Installed" : "Not installed",
                     FitText(m.Fit),
                     m.CanDownload,
                     m.DownloadNote));
             }
 
-            RecommendedButtonText = missingTinyBytes > 0
-                ? $"Download recommended {AiGuidance.TierLabel(tier)} models ({AiGuidance.FormatBytes(missingTinyBytes)} from Hugging Face)"
-                : $"All recommended {AiGuidance.TierLabel(tier)} models are installed";
+            RecommendedButtonText = missingBytes > 0
+                ? $"Download the starter models ({AiGuidance.FormatBytes(missingBytes)} from Hugging Face)"
+                : "The starter models are installed";
 
             InstalledModels.Clear();
             foreach (InstalledModelInfo m in _setup.GetInstalledModels())
@@ -271,15 +240,14 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
                     m.Path,
                     m.Slot == AiModelSlot.None ? (m.Architecture ?? "unknown") : AiFeatureCatalog.SlotPurpose(m.Slot),
                     (m.Parameters is > 0 ? AiGuidance.FormatParameters(m.Parameters.Value) + " • " : string.Empty) + AiGuidance.FormatBytes(m.DiskBytes),
-                    m.SizeVerdict switch { ModelSizeVerdict.Tiny => "Tiny", ModelSizeVerdict.Ok => "OK", ModelSizeVerdict.TooBig => "Too big", _ => "?" },
                     FitText(m.Fit),
                     m.IsInUse ? "In use" : m.IsUsable ? "Usable" : "Not used",
                     m.RejectionReason,
                     m.CanRemove,
-                    m.IsLinked));
+                    m.IsLinked,
+                    m.IsUsable && !m.IsInUse && m.Slot != AiModelSlot.None));
             }
 
-            HigherTierText = BuildHigherTierText(tier);
             RefreshDevices();
             RefreshLoadedModels();
             RefreshSearchStatus(_search?.Status);
@@ -345,27 +313,13 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(SearchIndexingButtonText));
     }
 
-    private static string BuildHigherTierText(AiModelTier tier)
-    {
-        var lines = new List<string>();
-        IEnumerable<AiFeatureDescriptor> locked = AiFeatureCatalog.All.Where(f => f.MinimumTier > tier);
-        lines.AddRange(locked.Select(f => $"{f.DisplayName} needs the {AiGuidance.TierLabel(f.MinimumTier)} tier."));
-        if (tier < AiModelTier.Large)
-        {
-            lines.Add("Every feature runs at Tiny. Higher tiers use bigger models for better quality: Standard (Qwen3-1.7B, Qwen2.5-Coder-1.5B, whisper-small), "
-                + "Large (Qwen3-8B, Qwen2.5-Coder-7B; GPU recommended).");
-        }
-
-        return string.Join(" ", lines);
-    }
-
-    private static bool IsInRecommendedSet(string key) => key is not ("whisper-tiny" or "rnnoise" or "mms-tts-ara" or "mms-tts-eng");
+    private static bool IsInRecommendedSet(string key) => key is "qwen3-0.6b" or "qwen2.5-coder-0.5b" or "minilm-l12-multilingual" or "whisper-base";
 
     private static string FitText(MachineFitVerdict fit) => fit switch
     {
-        MachineFitVerdict.Fits => "Fits this machine",
-        MachineFitVerdict.Tight => "Tight fit",
-        MachineFitVerdict.DoesNotFit => "Too big for this machine",
+        MachineFitVerdict.Fits => "Fits this machine now",
+        MachineFitVerdict.Tight => "Idrak splits or streams it",
+        MachineFitVerdict.DoesNotFit => "Idrak finds no room for it now",
         _ => string.Empty
     };
 
@@ -387,12 +341,12 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
 
     private async Task DownloadRecommendedAsync()
     {
-        if (_dialogs is not null && !await _dialogs.ConfirmAsync("Download recommended models", $"{RecommendedButtonText}?", "Download", "Cancel", DialogTone.Info))
+        if (_dialogs is not null && !await _dialogs.ConfirmAsync("Download the starter models", $"{RecommendedButtonText}?", "Download", "Cancel", DialogTone.Info))
         {
             return;
         }
 
-        await RunDownloadAsync(ct => _setup.DownloadRecommendedAsync(Progress(), ct), "the recommended models");
+        await RunDownloadAsync(ct => _setup.DownloadRecommendedAsync(Progress(), ct), "the starter models");
     }
 
     private async Task RunDownloadAsync(Func<CancellationToken, Task<AiResult<string>>> download, string what)
@@ -418,6 +372,12 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
     private Progress<ModelDownloadProgress> Progress() => new(p =>
         DownloadStatus = $"{p.Key}: {AiGuidance.FormatBytes(p.Received)}" + (p.Total > 0 ? $" of {AiGuidance.FormatBytes(p.Total)} ({p.Percent:0}%)" : string.Empty)
             + (string.IsNullOrWhiteSpace(p.File) ? string.Empty : $" • {p.File}"));
+
+    private async Task UseAsync(string? path)
+    {
+        AiResult<string> result = await _setup.UseModelAsync(path!);
+        _notifications.Publish("AI models", result.Message ?? string.Empty, result.IsSuccess ? ToastSeverity.Success : ToastSeverity.Warning, NotificationCategory.Update);
+    }
 
     private async Task RemoveAsync(string? path)
     {
@@ -462,9 +422,6 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
         {
             case AiFixKind.DownloadModel when row.FixModelKey is not null:
                 await DownloadAsync(row.FixModelKey);
-                break;
-            case AiFixKind.SwitchTier or AiFixKind.UseTinyAlternative when row.FixTier is { } tier:
-                await _setup.SetTierAsync(tier);
                 break;
             case AiFixKind.TurnOnAi:
                 await _settings.SaveAsync(_settings.Current with { EnableAiFeatures = true });

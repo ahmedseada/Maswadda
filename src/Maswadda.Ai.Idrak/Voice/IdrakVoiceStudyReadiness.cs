@@ -62,10 +62,7 @@ public sealed class IdrakVoiceStudyReadiness : IVoiceStudyReadinessPort
             return new CapabilityReadiness(capability, true, label, $"{label} can run: {voice.Name}.");
         }
 
-        string tier = capability == VoiceStudyCapability.AnswerJudge
-            ? " Offered at the Standard tier: each judgement takes a few seconds on CPU."
-            : string.Empty;
-        return new CapabilityReadiness(capability, true, label, $"{label} can run: {shared.Message}{tier}");
+        return new CapabilityReadiness(capability, true, label, $"{label} can run: {shared.Message}");
     }
 
     private IReadOnlyList<DiscoveredIdrakModel> Installed()

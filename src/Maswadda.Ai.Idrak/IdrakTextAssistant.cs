@@ -150,7 +150,7 @@ public sealed partial class IdrakTextAssistant :
             PretrainedModel model = lease.Model;
             if (model.Tokenizer is not IPretrainedTokenizer tokenizer || FillInMiddleFormats.Detect(tokenizer) is not { } format)
             {
-                RecommendedModel coder = RecommendedModels.TinyFor(AiModelSlot.Coder)!;
+                RecommendedModel coder = RecommendedModels.StarterFor(AiModelSlot.Coder)!;
                 return AiResult<string>.NotConfigured(
                     $"Code completion (FIM) is off: {lease.Name} has no fill-in-the-middle tokens. "
                     + $"Download {coder.DisplayName} ({AiGuidance.FormatBytes(coder.ApproxDownloadBytes)}) in {AiGuidance.SettingsPath}.")

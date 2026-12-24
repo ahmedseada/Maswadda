@@ -367,7 +367,7 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
     private void OnSettingsChanged(AppSettings updated)
     {
         AppSettings before = Interlocked.Exchange(ref _applied, updated);
-        bool all = !updated.EnableAiFeatures || updated.ModelTier != before.ModelTier || DeviceSignature(updated) != DeviceSignature(before)
+        bool all = !updated.EnableAiFeatures || DeviceSignature(updated) != DeviceSignature(before)
             || KeepAlive(updated) != KeepAlive(before);
         foreach (LoadedModel model in all ? _host.Loaded : [])
         {

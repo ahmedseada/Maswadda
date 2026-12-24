@@ -10,15 +10,13 @@ namespace Maswadda.Ai.Idrak;
 
 /// <summary>
 /// Idrak implementation of <see cref="ICodeCheckModelPort"/> for the Checker and the staged writer, on E1's adapter base:
-/// the requested tier is checked against the Settings tier (the opt-in ceiling) and <see cref="AiTierLimits"/> through
-/// <see cref="ModelTierPolicy"/>, memory by Idrak's load plan on the model's device (<see cref="IdrakLoadPlanner"/>), and every message is worded by
-/// <see cref="AiGuidance"/>. The model is leased from the shared <see cref="IdrakModelHost"/> (keep-alive, device choice)
+/// it runs the model the user chose (or the first installed) of the roles that suit the purpose, whatever the request's
+/// tier, and shows Idrak's load plan (<see cref="IdrakLoadPlanner"/>); Idrak decides at the load whether it runs here. The model is leased from the shared <see cref="IdrakModelHost"/> (keep-alive, device choice)
 /// and the run is visible in the activity tracker under "Code checker".
 /// </summary>
 public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPort
 {
     private const string FeatureName = "The code checker";
-    private const string FallbackNote = "Rule-based checks still work.";
 
     public IdrakCodeCheckModel(IdrakAiContext ai)
         : base(ai)
@@ -34,13 +32,7 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
         AppSettings settings = Settings;
         if (!settings.EnableAiFeatures)
         {
-            return (AiModelReadiness.Unavailable(tier, AiGuidance.AiOff(FeatureName), FallbackNote), null, null);
-        }
-
-        if (tier > settings.ModelTier)
-        {
-            return (AiModelReadiness.Unavailable(tier, AiGuidance.NeedsHigherTier(FeatureName, tier, settings.ModelTier),
-                $"Switch tier in {AiGuidance.SettingsPath}, or pick the {AiGuidance.TierLabel(settings.ModelTier)} tier here."), null, null);
+            return (AiModelReadiness.Unavailable(tier, AiGuidance.AiOff(FeatureName), null), null, null);
         }
 
         IReadOnlyList<DiscoveredIdrakModel> installed;
@@ -54,44 +46,18 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
             return (AiModelReadiness.Unavailable(tier, $"Could not scan the models folder ({ex.Message}).", $"Check the models folder in {AiGuidance.SettingsPath}."), null, null);
         }
 
-        List<DiscoveredIdrakModel> tooBig = [];
-        List<DiscoveredIdrakModel> noFit = [];
         foreach (Func<DiscoveredIdrakModel, bool> group in RoleGroups(purpose))
         {
-            List<DiscoveredIdrakModel> candidates = [.. installed.Where(m => m.IsUsable && !ModelTierPolicy.IsToyChatModel(m) && group(m))];
-            tooBig.AddRange(candidates.Where(m => !ModelTierPolicy.IsWithinTier(m, tier)));
-            List<DiscoveredIdrakModel> withinTier = [.. candidates.Where(m => ModelTierPolicy.IsWithinTier(m, tier))];
-            List<DiscoveredIdrakModel> fitting = [.. withinTier.Where(m => Ai.Readiness.Fit(m) != MachineFitVerdict.DoesNotFit)];
-            noFit.AddRange(withinTier.Except(fitting));
-            if (ModelTierPolicy.Pick(fitting, tier, Ai.Readiness.Fit) is { } chosen)
+            List<DiscoveredIdrakModel> candidates = [.. installed.Where(m => m.IsUsable && group(m))];
+            if (candidates.Count > 0 && Ai.Locator.ChosenOf(ModelRoles.SlotFor(candidates[0].Role), candidates) is { } chosen)
             {
                 DeviceChoice device = Ai.Readiness.DeviceFor(chosen);
                 return (Ready(tier, chosen, device, Ai.Readiness.PlanFor(chosen)), chosen, device);
             }
         }
 
-        if (noFit.Count > 0)
-        {
-            DiscoveredIdrakModel smallest = noFit.OrderBy(m => m.Parameters ?? long.MaxValue).First();
-            DeviceChoice device = Ai.Readiness.DeviceFor(smallest);
-            IdrakLoadPlan plan = Ai.Readiness.PlanFor(smallest);
-            string name = ShortName(smallest.Name);
-            long free = plan.AvailableBytes ?? 0;
-            return (new AiModelReadiness(tier, false, name, IdrakModelLocator.EstimateWeightBytes(smallest), plan.NeededBytes, free,
-                0, device.Describe(), AiGuidance.NotEnoughMemory(FeatureName, name, plan.NeededBytes, free, device.IsGpu ? "GPU memory" : "RAM", null),
-                tier == AiModelTier.Tiny ? "Close other apps to free memory. " + FallbackNote : $"Close other apps, or switch to the Tiny tier in {AiGuidance.SettingsPath}."), null, null);
-        }
-
-        if (tooBig.Count > 0)
-        {
-            DiscoveredIdrakModel smallest = tooBig.OrderBy(m => m.Parameters ?? long.MaxValue).First();
-            return (AiModelReadiness.Unavailable(tier,
-                AiGuidance.ModelTooBigForTier(FeatureName, ShortName(smallest.Name), smallest.Parameters, tier, tier == AiModelTier.Tiny ? "Qwen2.5-Coder-0.5B" : null, 1L << 30),
-                MissingFix(tier)), null, null);
-        }
-
-        return (AiModelReadiness.Unavailable(tier,
-            $"no {AiGuidance.TierLabel(tier)}-tier chat or coder model ({AiGuidance.TierLimitText(tier)}) is installed.", MissingFix(tier)), null, null);
+        return (AiModelReadiness.Unavailable(tier, "no chat or coder model is installed.",
+            $"Download Qwen3-0.6B (~1.4 GB) or a larger chat model in {AiGuidance.SettingsPath}."), null, null);
     }
 
     private AiModelReadiness Ready(AiModelTier tier, DiscoveredIdrakModel model, DeviceChoice device, IdrakLoadPlan plan)
@@ -105,7 +71,7 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
         ModelPlacement placement = ModelPlacement.From(device.IsGpu ? device.Name : "CPU", plan.NeededBytes, plan.AvailableBytes,
             plan.Placement is { } split ? (split.Layers, split.DeviceLayers, split.Split || split.Stream) : null, plan.Summary);
         return new AiModelReadiness(tier, true, name, weights, plan.NeededBytes, plan.AvailableBytes, context, device.Describe(),
-            $"{name} ({AiModelReadiness.FormatBytes(weights)}) on {device.Describe()} · {plan.Summary}.{AiReadinessEvaluator.LoadTimeNote(model, device.IsGpu)}", null)
+            $"{name} ({AiModelReadiness.FormatBytes(weights)}) on {device.Describe()} · {plan.Summary}.", null)
         {
             Placement = placement
         };
@@ -166,7 +132,7 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
     /// <summary>
     /// Model preference by purpose. Analyze prefers chat models; writing prefers instruction-tuned coders, then chat
     /// models, and only then base coders (a base model given a chat prompt tends to echo the prompt). Within a group the
-    /// tier policy picks (the smallest at Tiny; the largest that fits this machine at Standard and Large).
+    /// user's choice for its slot wins, else the first installed.
     /// </summary>
     private static Func<DiscoveredIdrakModel, bool>[] RoleGroups(CodeModelPurpose purpose) => purpose == CodeModelPurpose.WriteCode
         ?
@@ -194,13 +160,6 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
         return n.Contains("instruct", StringComparison.Ordinal) || n.Contains("chat", StringComparison.Ordinal)
                || n.Contains("-it", StringComparison.Ordinal) || n.Contains("qwen3", StringComparison.Ordinal);
     }
-
-    private static string MissingFix(AiModelTier tier) => tier switch
-    {
-        AiModelTier.Tiny => $"Download Qwen2.5-Coder-0.5B (~1 GB) or Qwen3-0.6B (~1.4 GB) in {AiGuidance.SettingsPath}. {FallbackNote}",
-        AiModelTier.Standard => "Use the Tiny tier, or download e.g. Qwen3-1.7B (~3.9 GB, needs ~8 GB free RAM).",
-        _ => $"Download a 7B instruct coder such as Qwen2.5-Coder-7B-Instruct (~4.4 GB as Q4 GGUF) in {AiGuidance.SettingsPath}, or use the Standard or Tiny tier (lower quality)."
-    };
 
     /// <summary>"Qwen/Qwen3-0.6B/c1899de289a0" → "Qwen3-0.6B": the last path segment that is not a snapshot hash.</summary>
     public static string ShortName(string name)

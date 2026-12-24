@@ -76,7 +76,7 @@ public enum VoiceStudyCapability
     /// <summary>Questions for cards without Q/A structure, and one-line summaries of long cards (tiny chat model).</summary>
     QuestionWriter = 4,
 
-    /// <summary>The optional AI judge of answers (chat model; offered at the Standard tier).</summary>
+    /// <summary>The optional AI judge of answers (chat model).</summary>
     AnswerJudge = 5
 }
 

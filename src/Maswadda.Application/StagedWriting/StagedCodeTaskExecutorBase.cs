@@ -13,9 +13,6 @@ namespace Maswadda.Application.StagedWriting;
 /// </summary>
 public interface IStagedCodeTaskExecutor : ICodeTaskExecutor
 {
-    /// <summary>The model tier the window selects first for this executor.</summary>
-    AiModelTier DefaultTier { get; }
-
     /// <summary>The staging session behind <paramref name="request"/> (null until its first step ran).</summary>
     StagedWritingSession? SessionFor(CodeTaskExecutionRequest request);
 
@@ -68,8 +65,6 @@ public abstract class StagedCodeTaskExecutorBase : IStagedCodeTaskExecutor
     public abstract string Description { get; }
 
     public abstract CodeTaskExecutorKind Kind { get; }
-
-    public virtual AiModelTier DefaultTier => AiModelTier.Tiny;
 
     /// <summary>Workspace purpose and branch label of the staging copy, e.g. "staged" → maswadda/staged-1a2b3c4d-….</summary>
     protected virtual string StagingLabel => "staged";

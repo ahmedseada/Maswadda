@@ -37,9 +37,9 @@ Port: `IAiFeatureReadinessPort` (`AiModelSetupPorts.cs`), features in `Maswadda.
 AiFeatureReadiness r = _readiness.Check(AiFeatureId.Translate);
 button.IsEnabled = r.CanRun;        // Ready, or ReadyWithFallback
 button.ToolTip   = r.Message;       // the plain reason when it cannot run, and the fix
-// r.Fix: AiFixAction(Kind: TurnOnAi | TurnOnFeature | DownloadModel | SwitchTier | UseTinyAlternative | OpenSettings,
-//                    Label, ModelKey, Tier) – offer it as a link ("Download whisper-base (281 MB)")
-_readiness.ReadinessChanged += Requery;   // settings, models or tier changed
+// r.Fix: AiFixAction(Kind: TurnOnAi | TurnOnFeature | DownloadModel | OpenSettings,
+//                    Label, ModelKey) – offer it as a link ("Download whisper-base (281 MB)")
+_readiness.ReadinessChanged += Requery;   // settings or models changed
 ```
 
 Map each action descriptor to its `AiFeatureId` (Summarize, Rewrite, SuggestBullets, Translate, AutoTitle,
@@ -52,7 +52,7 @@ The same check runs inside every AI port before it does anything, so a call that
 
 `src/Maswadda.App/Controls/AiModelsSetupControl.xaml`: drop `<controls:AiModelsSetupControl/>` into Settings → AI &
 Models. It brings its own view model (`AiModelsSetupViewModel`, registered in `App.xaml.cs`) and reads models and
-devices only when it becomes visible. It owns: the model tier, device choices (global and per model slot), linked model
+devices only when it becomes visible. It owns: the model of each slot, device choices (global and per model slot), linked model
 folders, downloads/removal, loaded models and the search index status. The Settings page should therefore not show
 rows for `PreferredIdrakDevice`, `TextModelDevice`, `VisionModelDevice`, `SpeechModelDevice`, `EmbeddingModelDevice`
 (legacy; superseded by `AiDevice`/`AiSlotDevices`), `ModelTier`, `LinkedModelFolders` or `AiSlotDevices`.

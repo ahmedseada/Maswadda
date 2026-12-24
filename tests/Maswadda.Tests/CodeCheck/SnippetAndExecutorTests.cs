@@ -392,9 +392,8 @@ public sealed class SnippetAndExecutorTests
     [Fact]
     public void CodeChecker_IsAnE1CatalogFeatureWithTheRuleBasedFallback()
     {
-        // The Checker's tier requests go through E1's tier policy; its row in Settings → AI & Models comes from the catalog.
+        // The Checker's row in Settings → AI & Models comes from the catalog.
         Maswadda.Application.Ai.AiFeatureDescriptor feature = Maswadda.Application.Ai.AiFeatureCatalog.Get(Maswadda.Application.Ai.AiFeatureId.CodeChecker);
-        Assert.Equal(AiModelTier.Tiny, feature.MinimumTier);
         Assert.False(feature.RequiresAi);
         Assert.Equal("rule-based checks", feature.FallbackDescription);
     }

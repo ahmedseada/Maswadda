@@ -21,7 +21,7 @@ public static class AiReadinessEvaluator
         ArgumentNullException.ThrowIfNull(feature);
         ArgumentNullException.ThrowIfNull(settings);
         string name = feature.DisplayName;
-        RecommendedModel? tinyModel = RecommendedModels.TinyFor(feature.Slot);
+        RecommendedModel? starter = RecommendedModels.StarterFor(feature.Slot);
 
         if (!settings.EnableAiFeatures)
         {
@@ -40,13 +40,6 @@ public static class AiReadinessEvaluator
                 : new(feature.Id, name, AiReadinessState.FeatureOff, AiGuidance.FeatureOff(name, label), Fix: new(AiFixKind.TurnOnFeature, $"Turn on \"{label}\""));
         }
 
-        if (feature.MinimumTier > settings.ModelTier)
-        {
-            return new(feature.Id, name, AiReadinessState.NeedsHigherTier, AiGuidance.NeedsHigherTier(name, feature.MinimumTier, settings.ModelTier),
-                Needed: AiGuidance.TierLabel(feature.MinimumTier) + " tier", Available: AiGuidance.TierLabel(settings.ModelTier) + " tier",
-                Fix: new(AiFixKind.SwitchTier, $"Switch to {AiGuidance.TierLabel(feature.MinimumTier)}", Tier: feature.MinimumTier));
-        }
-
         if (feature.Slot == AiModelSlot.None || resolution is null)
         {
             return new(feature.Id, name, AiReadinessState.Ready, $"{name} is ready (no model needed).");
@@ -54,116 +47,51 @@ public static class AiReadinessEvaluator
 
         if (resolution.Chosen is { } chosen)
         {
-            return ReadyWith(feature, chosen, settings, deviceFor?.Invoke(chosen) ?? DeviceChoice.Cpu(), PlanOf(planFor, chosen));
+            return ReadyWith(feature, chosen, deviceFor?.Invoke(chosen) ?? DeviceChoice.Cpu(), PlanOf(planFor, chosen));
         }
 
-        string? downloadKey = tinyModel is { CanDownload: true } ? tinyModel.Key : null;
-        AiFixAction downloadFix = tinyModel is { CanDownload: true }
-            ? new(AiFixKind.DownloadModel, $"Download {tinyModel.DisplayName} ({AiGuidance.FormatBytes(tinyModel.ApproxDownloadBytes)})", tinyModel.Key)
+        AiFixAction downloadFix = starter is { CanDownload: true }
+            ? new(AiFixKind.DownloadModel, $"Download {starter.DisplayName} ({AiGuidance.FormatBytes(starter.ApproxDownloadBytes)})", starter.Key)
             : new(AiFixKind.OpenSettings, $"Open {AiGuidance.SettingsPath}");
 
         if (feature.FallbackDescription is not null)
         {
-            string message = tinyModel is null
+            string message = starter is null
                 ? $"{name} is using {feature.FallbackDescription}."
-                : tinyModel.CanDownload
-                    ? AiGuidance.UsingFallback(name, feature.FallbackDescription, tinyModel.DisplayName, tinyModel.ApproxDownloadBytes)
-                    : $"{name} is using {feature.FallbackDescription}. {tinyModel.ManualInstallNote}";
+                : starter.CanDownload
+                    ? AiGuidance.UsingFallback(name, feature.FallbackDescription, starter.DisplayName, starter.ApproxDownloadBytes)
+                    : $"{name} is using {feature.FallbackDescription}. {starter.ManualInstallNote}";
             return new(feature.Id, name, AiReadinessState.ReadyWithFallback, message, Fix: downloadFix);
         }
 
-        if (resolution.TooBigForTier.Count > 0)
-        {
-            DiscoveredIdrakModel smallest = resolution.TooBigForTier.OrderBy(m => m.Parameters ?? long.MaxValue).First();
-            AiModelTier next = settings.ModelTier == AiModelTier.Tiny ? AiModelTier.Standard : AiModelTier.Large;
-            string message = AiGuidance.ModelTooBigForTier(name, smallest.Name, smallest.Parameters, settings.ModelTier,
-                tinyModel?.DisplayName, tinyModel?.ApproxDownloadBytes ?? 0);
-            return new(feature.Id, name, AiReadinessState.ModelTooBigForTier, message, smallest.Name,
-                Needed: AiGuidance.TierLimitText(settings.ModelTier),
-                Available: smallest.Parameters is > 0 ? AiGuidance.FormatParameters(smallest.Parameters.Value) + " parameters" : null,
-                Fix: downloadKey is not null ? downloadFix : new(AiFixKind.SwitchTier, $"Switch to {AiGuidance.TierLabel(next)}", Tier: next));
-        }
-
-        if (resolution.DoesNotFitMachine.Count > 0)
-        {
-            DiscoveredIdrakModel smallest = resolution.DoesNotFitMachine.OrderBy(m => m.Parameters ?? long.MaxValue).First();
-            return NotEnoughMemory(feature, smallest, settings, tinyModel, deviceFor?.Invoke(smallest) ?? DeviceChoice.Cpu(), PlanOf(planFor, smallest));
-        }
-
-        if (feature.Slot == AiModelSlot.Coder && installedChatModel is not null && tinyModel is not null)
+        if (feature.Slot == AiModelSlot.Coder && installedChatModel is not null && starter is not null)
         {
             return new(feature.Id, name, AiReadinessState.ModelMissing,
-                AiGuidance.FimNeedsCoder(installedChatModel.Name, tinyModel.DisplayName, tinyModel.ApproxDownloadBytes),
+                AiGuidance.FimNeedsCoder(installedChatModel.Name, starter.DisplayName, starter.ApproxDownloadBytes),
                 Needed: "a fill-in-the-middle coder model", Available: installedChatModel.Name + " (chat model)", Fix: downloadFix);
         }
 
-        string missing = tinyModel is null
+        string missing = starter is null
             ? $"{name} needs a {AiFeatureCatalog.SlotPurpose(feature.Slot)} model, and none is installed. Open {AiGuidance.SettingsPath}."
-            : tinyModel.CanDownload
-                ? AiGuidance.ModelMissing(name, AiFeatureCatalog.SlotPurpose(feature.Slot), tinyModel.DisplayName, tinyModel.ApproxDownloadBytes)
-                : $"{name} needs a {AiFeatureCatalog.SlotPurpose(feature.Slot)} model, and none is installed. {tinyModel.ManualInstallNote} ({AiGuidance.SettingsPath})";
+            : starter.CanDownload
+                ? AiGuidance.ModelMissing(name, AiFeatureCatalog.SlotPurpose(feature.Slot), starter.DisplayName, starter.ApproxDownloadBytes)
+                : $"{name} needs a {AiFeatureCatalog.SlotPurpose(feature.Slot)} model, and none is installed. {starter.ManualInstallNote} ({AiGuidance.SettingsPath})";
         return new(feature.Id, name, AiReadinessState.ModelMissing, missing,
             Needed: $"a {AiFeatureCatalog.SlotPurpose(feature.Slot)} model", Available: "none installed",
-            Fix: tinyModel is { CanDownload: false } ? new(AiFixKind.OpenSettings, "Link folder… in " + AiGuidance.SettingsPath, tinyModel.Key) : downloadFix);
+            Fix: starter is { CanDownload: false } ? new(AiFixKind.OpenSettings, "Link folder… in " + AiGuidance.SettingsPath, starter.Key) : downloadFix);
     }
 
     private static IdrakLoadPlan PlanOf(Func<DiscoveredIdrakModel, IdrakLoadPlan>? planFor, DiscoveredIdrakModel model) =>
         planFor?.Invoke(model) ?? IdrakLoadPlan.Unknown("no load plan");
 
-    private static AiFeatureReadiness ReadyWith(AiFeatureDescriptor feature, DiscoveredIdrakModel chosen, AppSettings settings, DeviceChoice device, IdrakLoadPlan plan)
+    private static AiFeatureReadiness ReadyWith(AiFeatureDescriptor feature, DiscoveredIdrakModel chosen, DeviceChoice device, IdrakLoadPlan plan)
     {
         string sizeText = chosen.Parameters is > 0 ? $", {AiGuidance.FormatParameters(chosen.Parameters.Value)} parameters" : string.Empty;
-        string where = device.Describe();
-        if (plan.Verdict == MachineFitVerdict.DoesNotFit)
-        {
-            return NotEnoughMemory(feature, chosen, settings, RecommendedModels.TinyFor(feature.Slot), device, plan);
-        }
 
-        // Idrak's own words for a model it splits or streams (its placement), never Maswadda's estimate.
-        string tight = plan.Verdict == MachineFitVerdict.Tight ? $" Idrak: {plan.Summary}." : string.Empty;
-        string gpuNote = settings.ModelTier == AiModelTier.Large && !device.IsGpu ? " Large models run slowly without a GPU." : string.Empty;
+        // Idrak's own words for a model it splits, streams or has no room for now. The load decides, never this check.
+        string plannedText = plan.Verdict is MachineFitVerdict.Tight or MachineFitVerdict.DoesNotFit ? $" Idrak: {plan.Summary}" : string.Empty;
         return new(feature.Id, feature.DisplayName, AiReadinessState.Ready,
-            $"{feature.DisplayName} is ready: {chosen.Name}{sizeText} on {where}.{tight}{gpuNote}{LoadTimeNote(chosen, device.IsGpu)}", chosen.Name);
-    }
-
-    /// <summary>
-    /// The load-time note for a Large-tier GGUF model (bigger than the Standard tier allows): loading it takes minutes.
-    /// Empty for every other model.
-    /// </summary>
-    public static string LoadTimeNote(DiscoveredIdrakModel model, bool onGpu)
-    {
-        ArgumentNullException.ThrowIfNull(model);
-        if (!model.IsGguf || ModelTierPolicy.IsWithinTier(model, AiModelTier.Standard))
-        {
-            return string.Empty;
-        }
-
-        return onGpu
-            ? " First load takes about 1–2 minutes; it then stays loaded while in use."
-            : " First load takes a minute or more; it then stays loaded while in use.";
-    }
-
-    private static AiFeatureReadiness NotEnoughMemory(
-        AiFeatureDescriptor feature,
-        DiscoveredIdrakModel model,
-        AppSettings settings,
-        RecommendedModel? tinyModel,
-        DeviceChoice device,
-        IdrakLoadPlan plan)
-    {
-        // Idrak's figures: what its smallest weights' format needs and what the device reported free.
-        long needed = plan.NeededBytes;
-        long available = plan.AvailableBytes ?? 0;
-        string memoryKind = device.IsGpu ? $"{device.DeviceId} memory" : "RAM";
-        string? alternative = settings.ModelTier > AiModelTier.Tiny ? tinyModel?.DisplayName : null;
-        return new(feature.Id, feature.DisplayName, AiReadinessState.NotEnoughMemory,
-            AiGuidance.NotEnoughMemory(feature.DisplayName, model.Name, needed, available, memoryKind, alternative),
-            model.Name,
-            Needed: AiGuidance.FormatBytes(needed),
-            Available: $"{AiGuidance.FormatBytes(available)} free of {memoryKind} ({plan.Summary})",
-            Fix: settings.ModelTier > AiModelTier.Tiny
-                ? new(AiFixKind.UseTinyAlternative, "Switch to the Tiny tier", tinyModel?.Key, AiModelTier.Tiny)
-                : new(AiFixKind.OpenSettings, $"Open {AiGuidance.SettingsPath}"));
+            $"{feature.DisplayName} uses {chosen.Name}{sizeText} on {device.Describe()}.{plannedText}", chosen.Name);
     }
 }
 
@@ -189,11 +117,11 @@ public sealed class IdrakFeatureReadinessService : IAiFeatureReadinessPort, IDis
     public DeviceChoice DeviceFor(DiscoveredIdrakModel model)
     {
         ArgumentNullException.ThrowIfNull(model);
-        AiModelSlot slot = ModelTierPolicy.SlotFor(model.Role);
+        AiModelSlot slot = ModelRoles.SlotFor(model.Role);
         return _devices.ChooseFor(slot == AiModelSlot.None ? AiModelSlot.Chat : slot);
     }
 
-    /// <summary>How Idrak will load <paramref name="model"/> on its slot's device at the tier's context (<see cref="IdrakLoadPlanner"/>).</summary>
+    /// <summary>How Idrak will load <paramref name="model"/> on its slot's device (<see cref="IdrakLoadPlanner"/>).</summary>
     public IdrakLoadPlan PlanFor(DiscoveredIdrakModel model, int? contextTokens = null)
     {
         ArgumentNullException.ThrowIfNull(model);
@@ -230,7 +158,7 @@ public sealed class IdrakFeatureReadinessService : IAiFeatureReadinessPort, IDis
     public DiscoveredIdrakModel? ResolveModel(AiFeatureId feature)
     {
         AiFeatureDescriptor descriptor = AiFeatureCatalog.Get(feature);
-        return descriptor.Slot == AiModelSlot.None ? null : _locator.Resolve(descriptor.Slot, _settings.Current.ModelTier, Fit).Chosen;
+        return descriptor.Slot == AiModelSlot.None ? null : _locator.Resolve(descriptor.Slot).Chosen;
     }
 
     private AiFeatureReadiness Evaluate(AiFeatureDescriptor feature, Dictionary<AiModelSlot, SlotResolution> resolutions)
@@ -241,13 +169,13 @@ public sealed class IdrakFeatureReadinessService : IAiFeatureReadinessPort, IDis
         {
             if (!resolutions.TryGetValue(feature.Slot, out resolution))
             {
-                resolution = _locator.Resolve(feature.Slot, settings.ModelTier, Fit);
+                resolution = _locator.Resolve(feature.Slot);
                 resolutions[feature.Slot] = resolution;
             }
         }
 
         DiscoveredIdrakModel? chat = feature.Slot == AiModelSlot.Coder && resolution?.Chosen is null
-            ? _locator.Resolve(AiModelSlot.Chat, settings.ModelTier, Fit).Chosen
+            ? _locator.Resolve(AiModelSlot.Chat).Chosen
             : null;
         AiFeatureReadiness readiness = AiReadinessEvaluator.Evaluate(feature, settings, resolution, chat, DeviceFor, m => PlanFor(m));
         if (feature.Id != AiFeatureId.WordAlignment || !readiness.CanRun)

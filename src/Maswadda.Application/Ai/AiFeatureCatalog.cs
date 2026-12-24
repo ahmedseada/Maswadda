@@ -30,7 +30,7 @@ public enum AiFeatureId
     RelatedCards = 23
 }
 
-/// <summary>The kind of model a feature needs (one model per slot is resolved by the tier policy).</summary>
+/// <summary>The kind of model a feature needs (one model per slot).</summary>
 public enum AiModelSlot
 {
     None = 0,
@@ -55,47 +55,46 @@ public enum AiFeatureToggle
 }
 
 /// <summary>
-/// One AI feature: its model slot, the lowest tier it runs at, its settings switch, and whether it still runs (with a
+/// One AI feature: its model slot, its settings switch, and whether it still runs (with a
 /// fallback) when its model is missing.
 /// </summary>
 public sealed record AiFeatureDescriptor(
     AiFeatureId Id,
     string DisplayName,
     AiModelSlot Slot,
-    AiModelTier MinimumTier,
     AiFeatureToggle Toggle,
     bool RequiresAi,
     string? FallbackDescription,
     string Summary);
 
-/// <summary>The declared AI features. Each declares its minimum tier; every current feature runs at Tiny.</summary>
+/// <summary>The declared AI features.</summary>
 public static class AiFeatureCatalog
 {
     private static readonly AiFeatureDescriptor[] Descriptors =
     [
-        new(AiFeatureId.Summarize, "Summarize", AiModelSlot.Chat, AiModelTier.Tiny, AiFeatureToggle.SmartText, true, null, "Summarizes cards into bullet points."),
-        new(AiFeatureId.Rewrite, "Rewrite", AiModelSlot.Chat, AiModelTier.Tiny, AiFeatureToggle.SmartText, true, null, "Rewrites a card (presets: formal Arabic, executive bullets, table, checklist)."),
-        new(AiFeatureId.SuggestBullets, "Suggest bullets", AiModelSlot.Chat, AiModelTier.Tiny, AiFeatureToggle.SmartText, true, null, "Suggests bullet points for a card title."),
-        new(AiFeatureId.Translate, "Translate AR↔EN", AiModelSlot.Chat, AiModelTier.Tiny, AiFeatureToggle.SmartText, true, null, "Translates a card between Arabic and English."),
-        new(AiFeatureId.AutoTitle, "Auto-title", AiModelSlot.Chat, AiModelTier.Tiny, AiFeatureToggle.SmartText, true, null, "Writes a short title for a card."),
-        new(AiFeatureId.CodeCompletion, "Code completion (FIM)", AiModelSlot.Coder, AiModelTier.Tiny, AiFeatureToggle.None, true, null, "Fills code in at the caret with a fill-in-the-middle coder model."),
-        new(AiFeatureId.AutoTag, "Auto-tag", AiModelSlot.Chat, AiModelTier.Tiny, AiFeatureToggle.SmartText, true, null, "Tags a card as Task, Decision, Risk, Idea or Reference."),
-        new(AiFeatureId.MindMap, "Prompt to mind map", AiModelSlot.Chat, AiModelTier.Tiny, AiFeatureToggle.SmartText, true, null, "Turns a prompt into connected cards."),
-        new(AiFeatureId.BranchReply, "Branch conversation", AiModelSlot.Chat, AiModelTier.Tiny, AiFeatureToggle.None, true, null, "Continues a thread of connected cards."),
-        new(AiFeatureId.ScratchpadToCode, "Scratchpad to code", AiModelSlot.Chat, AiModelTier.Tiny, AiFeatureToggle.None, true, null, "Turns selected cards into code or a coding-agent prompt."),
-        new(AiFeatureId.WebSummary, "Web search summary", AiModelSlot.Chat, AiModelTier.Tiny, AiFeatureToggle.None, true, "a list of the top results", "Summarizes web search results."),
-        new(AiFeatureId.Transcribe, "Transcribe audio", AiModelSlot.Speech, AiModelTier.Tiny, AiFeatureToggle.VoiceTranscription, true, null, "Turns a voice note into text."),
-        new(AiFeatureId.LiveDictation, "Live dictation", AiModelSlot.Speech, AiModelTier.Tiny, AiFeatureToggle.VoiceTranscription, true, null, "Types what you say as you speak."),
-        new(AiFeatureId.TimestampedTranscript, "Timestamped transcript and subtitles", AiModelSlot.Speech, AiModelTier.Tiny, AiFeatureToggle.VoiceTranscription, true, null, "Transcript synced to the audio, with SRT/VTT export."),
-        new(AiFeatureId.TextToSpeech, "Read aloud (TTS)", AiModelSlot.SpeechSynthesis, AiModelTier.Tiny, AiFeatureToggle.None, true, null, "Speaks a card's text into an audio card."),
-        new(AiFeatureId.WordAlignment, "Word highlighting", AiModelSlot.None, AiModelTier.Tiny, AiFeatureToggle.None, true, null, "Highlights each word of a script as the audio plays. Needs a CTC speech model."),
-        new(AiFeatureId.ImageOcr, "Read text in images (OCR)", AiModelSlot.LineOcr, AiModelTier.Tiny, AiFeatureToggle.ImageOcr, true, null, "Reads Arabic and English text lines in an image."),
-        new(AiFeatureId.HybridSearch, "Search by meaning", AiModelSlot.Embedding, AiModelTier.Tiny, AiFeatureToggle.LocalSearch, false, "keyword search only", "Finds cards by meaning as well as by words, across all pads."),
-        new(AiFeatureId.RelatedCards, "Related cards", AiModelSlot.Embedding, AiModelTier.Tiny, AiFeatureToggle.LocalSearch, true, null, "Finds the cards closest in meaning to a card or a text."),
-        new(AiFeatureId.CleanAudio, "Clean audio", AiModelSlot.Denoise, AiModelTier.Tiny, AiFeatureToggle.None, false, "the built-in spectral denoiser", "Removes background noise from a voice note."),
-        new(AiFeatureId.BatchEnrichment, "Background text extraction", AiModelSlot.None, AiModelTier.Tiny, AiFeatureToggle.BatchEnrichment, true, null, "Extracts text from dropped images and audio in the background."),
-        new(AiFeatureId.AskMaswadda, "Ask Maswadda", AiModelSlot.Chat, AiModelTier.Tiny, AiFeatureToggle.None, true, null, "Answers questions and plans board commands in plain language."),
-        new(AiFeatureId.CodeChecker, "Code checker", AiModelSlot.Chat, AiModelTier.Tiny, AiFeatureToggle.None, false, "rule-based checks", "Explains, diagnoses and validates a coding task, and drafts snippets (Checker panel)."),
+        new(AiFeatureId.Summarize, "Summarize", AiModelSlot.Chat, AiFeatureToggle.SmartText, true, null, "Summarizes cards into bullet points."),
+        new(AiFeatureId.Rewrite, "Rewrite", AiModelSlot.Chat, AiFeatureToggle.SmartText, true, null, "Rewrites a card (presets: formal Arabic, executive bullets, table, checklist)."),
+        new(AiFeatureId.SuggestBullets, "Suggest bullets", AiModelSlot.Chat, AiFeatureToggle.SmartText, true, null, "Suggests bullet points for a card title."),
+        new(AiFeatureId.Translate, "Translate AR↔EN", AiModelSlot.Chat, AiFeatureToggle.SmartText, true, null, "Translates a card between Arabic and English."),
+        new(AiFeatureId.AutoTitle, "Auto-title", AiModelSlot.Chat, AiFeatureToggle.SmartText, true, null, "Writes a short title for a card."),
+        new(AiFeatureId.CodeCompletion, "Code completion (FIM)", AiModelSlot.Coder, AiFeatureToggle.None, true, null, "Fills code in at the caret with a fill-in-the-middle coder model."),
+        new(AiFeatureId.AutoTag, "Auto-tag", AiModelSlot.Chat, AiFeatureToggle.SmartText, true, null, "Tags a card as Task, Decision, Risk, Idea or Reference."),
+        new(AiFeatureId.MindMap, "Prompt to mind map", AiModelSlot.Chat, AiFeatureToggle.SmartText, true, null, "Turns a prompt into connected cards."),
+        new(AiFeatureId.BranchReply, "Branch conversation", AiModelSlot.Chat, AiFeatureToggle.None, true, null, "Continues a thread of connected cards."),
+        new(AiFeatureId.ScratchpadToCode, "Scratchpad to code", AiModelSlot.Chat, AiFeatureToggle.None, true, null, "Turns selected cards into code or a coding-agent prompt."),
+        new(AiFeatureId.WebSummary, "Web search summary", AiModelSlot.Chat, AiFeatureToggle.None, true, "a list of the top results", "Summarizes web search results."),
+        new(AiFeatureId.Transcribe, "Transcribe audio", AiModelSlot.Speech, AiFeatureToggle.VoiceTranscription, true, null, "Turns a voice note into text."),
+        new(AiFeatureId.LiveDictation, "Live dictation", AiModelSlot.Speech, AiFeatureToggle.VoiceTranscription, true, null, "Types what you say as you speak."),
+        new(AiFeatureId.TimestampedTranscript, "Timestamped transcript and subtitles", AiModelSlot.Speech, AiFeatureToggle.VoiceTranscription, true, null, "Transcript synced to the audio, with SRT/VTT export."),
+        new(AiFeatureId.TextToSpeech, "Read aloud (TTS)", AiModelSlot.SpeechSynthesis, AiFeatureToggle.None, true, null, "Speaks a card's text into an audio card."),
+        new(AiFeatureId.WordAlignment, "Word highlighting", AiModelSlot.None, AiFeatureToggle.None, true, null, "Highlights each word of a script as the audio plays. Needs a CTC speech model."),
+        new(AiFeatureId.ImageOcr, "Read text in images (OCR)", AiModelSlot.LineOcr, AiFeatureToggle.ImageOcr, true, null, "Reads Arabic and English text lines in an image."),
+        new(AiFeatureId.HybridSearch, "Search by meaning", AiModelSlot.Embedding, AiFeatureToggle.LocalSearch, false, "keyword search only", "Finds cards by meaning as well as by words, across all pads."),
+        new(AiFeatureId.RelatedCards, "Related cards", AiModelSlot.Embedding, AiFeatureToggle.LocalSearch, true, null, "Finds the cards closest in meaning to a card or a text."),
+        new(AiFeatureId.CleanAudio, "Clean audio", AiModelSlot.Denoise, AiFeatureToggle.None, false, "the built-in spectral denoiser", "Removes background noise from a voice note."),
+        new(AiFeatureId.BatchEnrichment, "Background text extraction", AiModelSlot.None, AiFeatureToggle.BatchEnrichment, true, null, "Extracts text from dropped images and audio in the background."),
+        new(AiFeatureId.AskMaswadda, "Ask Maswadda", AiModelSlot.Chat, AiFeatureToggle.None, true, null, "Answers questions and plans board commands in plain language."),
+        new(AiFeatureId.CodeChecker, "Code checker", AiModelSlot.Chat, AiFeatureToggle.None, false, "rule-based checks", "Explains, diagnoses and validates a coding task, and drafts snippets (Checker panel)."),
     ];
 
     private static readonly Dictionary<AiFeatureId, AiFeatureDescriptor> ById = Descriptors.ToDictionary(d => d.Id);

@@ -162,11 +162,6 @@ public sealed partial class StagedWriterExecutor : StagedCodeTaskExecutorBase
                 "Runs the build and tests again on the reviewed staging copy.", CodeTaskStepKind.Validate, []));
         }
 
-        if (request.Tier == AiModelTier.Tiny)
-        {
-            risks.Add("A Tiny model drafts small, single-file edits well but often gets larger changes wrong: review every diff, and let Claude Code audit it before applying.");
-        }
-
         risks.Add($"Files over {StagedWriterPrompts.MaxFileCharsForModel:N0} characters are not rewritten by the local model; skip their step and let Claude Code change them.");
         string summary = plan.Count == 0
             ? "No file steps: Claude Code writes the change in the review step, in a staging copy."

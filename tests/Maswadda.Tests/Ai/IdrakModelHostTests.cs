@@ -56,7 +56,7 @@ public sealed class IdrakModelHostTests : IAsyncLifetime
 
         Assert.Equal(0, await _host.UnloadIdleModelsAsync());
         await _host.UnloadAllModelsAsync();
-        await _settings.SaveAsync(_settings.Current with { ModelTier = AiModelTier.Standard });
+        await _settings.SaveAsync(_settings.Current with { HeavyModelIdleMinutes = _settings.Current.HeavyModelIdleMinutes + 1 });
         Assert.False(lease.Model.Disposed);
         LoadedModelLeaseInfo inUse = Assert.Single(_host.GetLoadedModels());
         Assert.Equal(("a", "Test", (DateTimeOffset?)null), (inUse.Name, inUse.Role, inUse.ExpiresAt));

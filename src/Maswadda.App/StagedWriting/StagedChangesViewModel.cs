@@ -35,11 +35,8 @@ public interface IStagedExecutorPanel : System.ComponentModel.INotifyPropertyCha
     /// <summary>One line under the window title, replacing the code writer's.</summary>
     string Intro { get; }
 
-    /// <summary>The tiers to offer (best first, default first); null for the window's Tiny/Standard choice.</summary>
-    IReadOnlyList<TierChoice>? TierOptions { get; }
-
-    /// <summary>The readiness text for a tier (VRAM/RAM, placement, quality note); null for the model's status line.</summary>
-    string? DescribeReadiness(AiModelTier tier, AiModelReadiness? readiness);
+    /// <summary>The readiness text (model, placement); null for the window's own line.</summary>
+    string? DescribeReadiness(AiModelReadiness? readiness);
 
     /// <summary>Called on the UI thread after every session change (and when a new session starts).</summary>
     void OnExecutionChanged(CodeTaskExecutionSession? session);
@@ -57,12 +54,6 @@ public interface IStagedExecutorPanelFactory
     string ExecutorId { get; }
 
     IStagedExecutorPanel Create(StagedChangesViewModel host);
-}
-
-/// <summary>A model tier choice with its hardware note (agent J's tiers).</summary>
-public sealed record TierChoice(AiModelTier Tier, string Label, string Tooltip)
-{
-    public override string ToString() => Label;
 }
 
 /// <summary>One plan step as shown in the window.</summary>
@@ -105,7 +96,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
     private string _criteriaText = string.Empty;
     private string _targetFolder = string.Empty;
     private FolderChoice? _selectedFolderChoice;
-    private TierChoice _selectedTier;
+    private AiModelTier _tier;
     private string _readinessText = string.Empty;
     private string _planSummary = string.Empty;
     private string _planRisks = string.Empty;
@@ -136,13 +127,6 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
         Panel = services.PanelFactory is { } panelFactory && string.Equals(panelFactory.ExecutorId, services.Executor.Id, StringComparison.OrdinalIgnoreCase)
             ? panelFactory.Create(this)
             : null;
-        TierOptions = Panel?.TierOptions ??
-        [
-            new TierChoice(AiModelTier.Tiny, "Tiny (default)", "About 1B parameters or less: runs on any CPU (about 2–3 GB of free RAM). Drafts small edits; Claude Code's review matters most here."),
-            new TierChoice(AiModelTier.Standard, "Standard (opt-in)", "About 1.5B–4B parameters: better plans and code; needs about 6–12 GB of free RAM or a GPU.")
-        ];
-        _selectedTier = TierOptions.FirstOrDefault(t => t.Tier == services.Executor.DefaultTier) ?? TierOptions[0];
-
         ProposePlanCommand = Track(new AsyncRelayCommand(ProposePlanAsync, () => !IsBusy && CanStartPlanning, ReportError));
         RevisePlanCommand = Track(new AsyncRelayCommand(RevisePlanAsync, () => !IsBusy && State == CodeTaskSessionState.AwaitingPlanApproval, ReportError));
         ApprovePlanCommand = Track(new RelayCommand(() => Do(s => s.ApprovePlan()), () => !IsBusy && State == CodeTaskSessionState.AwaitingPlanApproval, ReportError));
@@ -184,8 +168,6 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
         ?? "Plan → approve → one step at a time in an isolated staging copy (approve, redo or skip each) → Claude Code reviews it in a terminal tab → build and test → Apply writes only what you approved.";
 
     public ObservableCollection<FolderChoice> FolderChoices { get; } = [];
-
-    public IReadOnlyList<TierChoice> TierOptions { get; }
 
     public ObservableCollection<StepRow> Steps { get; } = [];
 
@@ -297,19 +279,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
         }
     }
 
-    public TierChoice SelectedTier
-    {
-        get => _selectedTier;
-        set
-        {
-            if (value is not null && SetProperty(ref _selectedTier, value))
-            {
-                RefreshReadiness();
-            }
-        }
-    }
-
-    /// <summary>"✔ Can run · Tiny tier: …" or "✖ Can't run … Fix: …" for writing code (agent J's readiness report).</summary>
+    /// <summary>Which model writes the code and how Idrak would load it, or why none can.</summary>
     public string ReadinessText
     {
         get => _readinessText;
@@ -540,8 +510,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
         _findings = request.Findings;
         Goal = request.Packet.Goal;
         CriteriaText = string.Join(Environment.NewLine, request.Packet.AcceptanceCriteria);
-        AiModelTier tier = request.Tier ?? _services.Executor.DefaultTier;
-        SelectedTier = TierOptions.FirstOrDefault(t => t.Tier == tier) ?? TierOptions[0];
+        _tier = request.Tier ?? AiModelTier.Tiny;
         ReleaseDraft(); // the window is reused for another task: its earlier draft has other code
         _draftProblem = null;
         LoadFolderChoices(); // the reused window may now serve another pad
@@ -649,11 +618,14 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
 
     private void RefreshReadiness()
     {
-        AiModelReadiness? readiness = _services.Model?.CheckReadiness(SelectedTier.Tier, CodeModelPurpose.WriteCode);
-        ReadinessText = Panel?.DescribeReadiness(SelectedTier.Tier, readiness)
-            ?? readiness?.StatusLine
+        AiModelReadiness? readiness = _services.Model?.CheckReadiness(_tier, CodeModelPurpose.WriteCode);
+        ReadinessText = Panel?.DescribeReadiness(readiness)
+            ?? ReadinessLine(readiness)
             ?? "No local AI is set up: plan from the task's files and let Claude Code write the change in the review step.";
     }
+
+    public static string? ReadinessLine(AiModelReadiness? readiness) =>
+        readiness is null ? null : $"{(readiness.CanRun ? "✔" : "✖")} {readiness.Message}{(readiness.Fix is null ? string.Empty : " " + readiness.Fix)}";
 
     /// <summary>Runs a panel action on the session (e.g. the test writer's "Fix failing tests"), reporting errors like the window's own commands.</summary>
     public async Task RunPanelActionAsync(Func<CodeTaskExecutionSession, Task> action)
@@ -699,7 +671,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
             ReleaseDraft(); // the user chose another folder
         }
 
-        var request = new CodeTaskExecutionRequest(packet, _findings, ClaudeCodePromptRenderer.Render(packet, _findings), SelectedTier.Tier);
+        var request = new CodeTaskExecutionRequest(packet, _findings, ClaudeCodePromptRenderer.Render(packet, _findings), _tier);
         _execution = new CodeTaskExecutionSession(_services.Executor, request, this);
         _execution.Changed += OnExecutionChanged;
         _execution.ProgressReported += OnExecutionProgress;

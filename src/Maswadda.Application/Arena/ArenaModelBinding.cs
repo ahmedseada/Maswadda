@@ -9,7 +9,7 @@ namespace Maswadda.Application.Arena;
 /// </summary>
 /// <remarks>
 /// The binding sits beside E1's per-slot device choice (<see cref="AppSettings.AiSlotDevices"/>), keyed by the same slot
-/// names; the tier policy's Resolve(slot) uses it while the model is installed, within the tier and fits.
+/// names; the locator uses it while the model is installed.
 /// </remarks>
 public sealed class ArenaModelBinding
 {

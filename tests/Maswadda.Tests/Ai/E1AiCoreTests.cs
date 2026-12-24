@@ -87,7 +87,7 @@ public sealed class E1ModelPolicyTests : IDisposable
     }
 
     [Fact]
-    public void ChatModel_IsTheSmallestWithinTheTinyGate_AndNeverTheBigOne()
+    public void ChatModel_IsTheUsersChoice_WhateverItsSize_ElseTheFirstInTheList()
     {
         Model("Qwen/Qwen3-1.7B/70d244cc86cc", "Qwen3ForCausalLM", 1_700_000_000);
         Model("Qwen/Qwen3-0.6B/c1899de289a0", "Qwen3ForCausalLM", 596_000_000);
@@ -97,25 +97,37 @@ public sealed class E1ModelPolicyTests : IDisposable
         SlotResolution chat = locator.Resolve(AiModelSlot.Chat);
 
         Assert.Equal("Qwen/Qwen3-0.6B", chat.Chosen?.Name);
-        Assert.Equal(2, chat.TooBigForTier.Count);
-        Assert.Contains(chat.TooBigForTier, m => m.Name == "Qwen/Qwen3-1.7B");
+        Assert.Equal(3, chat.Candidates.Count);
+
+        DiscoveredIdrakModel big = chat.Candidates.Single(m => m.Name == "Qwen/Qwen3-4B");
+        AppSettings chosen = ModelSlotBindings.With(AppSettings.Default, ModelSlotBindings.Chat, big.Path);
+        Assert.Equal("Qwen/Qwen3-4B", Locator(chosen).FindChatModel()?.Name);
     }
 
-    [Fact]
-    public void StandardTier_PicksTheLargestModelThatFits()
+    [Theory]
+    [InlineData(AiModelTier.Tiny, null)]
+    [InlineData(AiModelTier.Standard, "mid")]
+    [InlineData(AiModelTier.Large, "huge")]
+    public async Task ModelsAFormerTierChose_AreKeptOnce_AsTheUsersChoice(AiModelTier tier, string? kept)
     {
         Model("small", "Qwen3ForCausalLM", 596_000_000);
         Model("mid", "Qwen3ForCausalLM", 1_700_000_000);
         Model("huge", "Qwen3ForCausalLM", 8_000_000_000);
+        var settings = new FakeSettingsService(AppSettings.Default with { ModelTier = tier });
+        var options = new IdrakAiOptions { SearchIdrakCaches = false };
+        options.ExtraRoots.Add(_root);
+        using var locator = new IdrakModelLocator(settings, NullLogger<IdrakModelLocator>.Instance, options, new FakeArchitectureCatalog());
+        using var readiness = new IdrakFeatureReadinessService(settings, locator, new IdrakDeviceResolver(settings, NullLogger<IdrakDeviceResolver>.Instance));
 
-        SlotResolution chat = Locator().Resolve(AiModelSlot.Chat, AiModelTier.Standard);
+        await FormerTierModels.KeepAsync(settings, locator, readiness);
 
-        Assert.Equal("mid", chat.Chosen?.Name);
-        Assert.Single(chat.TooBigForTier);
+        Assert.Equal(AiModelTier.Tiny, settings.Current.ModelTier);
+        Assert.Equal(kept is null ? null : Path.Combine(_root, kept), ModelSlotBindings.TryGetPath(settings.Current, ModelSlotBindings.Chat));
+        Assert.Equal(kept ?? "small", locator.FindChatModel()?.Name);
     }
 
     [Fact]
-    public void VisionLanguageModels_AreNeverUsedForText_AtAnyTier()
+    public void VisionLanguageModels_AreNeverUsedForText()
     {
         Model("Qwen2-VL-2B", "Qwen2VLForConditionalGeneration", 400_000_000, extraJson: ", \"vision_config\": {\"depth\": 2}");
 
@@ -125,10 +137,7 @@ public sealed class E1ModelPolicyTests : IDisposable
         Assert.Equal(IdrakModelRole.VisionLanguage, vlm.Role);
         Assert.False(vlm.IsUsable);
         Assert.Contains("vision-language", vlm.Rejection);
-        foreach (AiModelTier tier in Enum.GetValues<AiModelTier>())
-        {
-            Assert.Null(locator.Resolve(AiModelSlot.Chat, tier).Chosen);
-        }
+        Assert.Null(locator.Resolve(AiModelSlot.Chat).Chosen);
     }
 
     [Fact]
@@ -164,7 +173,6 @@ public sealed class E1ModelPolicyTests : IDisposable
         Assert.Equal("Qwen/Qwen2.5-Coder-0.5B", locator.FindFimModel()?.Name);
         Assert.Equal("facebook/mms-tts-ara", locator.FindVitsModel()?.Name);
         Assert.Equal("openai/whisper-base", locator.FindWhisperModel()?.Name);
-        Assert.Equal("openai/whisper-small", locator.Resolve(AiModelSlot.Speech, AiModelTier.Standard).Chosen?.Name);
         DiscoveredIdrakModel t5 = locator.DiscoverInstalledModels().Single(m => m.Name == "t5-small");
         Assert.Equal(IdrakModelRole.Seq2Seq, t5.Role);
         Assert.False(t5.IsUsable);
@@ -207,8 +215,8 @@ public sealed class E1ReadinessAndMessageTests
     private static DiscoveredIdrakModel Chat(string name, long parameters) =>
         new(name, $@"C:\models\{name}", IdrakModelRole.Chat, "Qwen3ForCausalLM", false) { Parameters = parameters, DiskBytes = parameters * 2 };
 
-    private static SlotResolution Resolution(AiModelSlot slot, DiscoveredIdrakModel? chosen = null, IReadOnlyList<DiscoveredIdrakModel>? tooBig = null, IReadOnlyList<DiscoveredIdrakModel>? noFit = null) =>
-        new(slot, chosen, [], tooBig ?? [], noFit ?? []);
+    private static SlotResolution Resolution(AiModelSlot slot, DiscoveredIdrakModel? chosen = null) =>
+        new(slot, chosen, chosen is null ? [] : [chosen]);
 
     private static AppSettings On => AppSettings.Default with { EnableAiFeatures = true };
 
@@ -271,31 +279,15 @@ public sealed class E1ReadinessAndMessageTests
     }
 
     [Fact]
-    public void OnlyTooBigModels_SaysTheTierLimit_AndTheTinyAlternative()
+    public void AModelIdrakHasNoRoomForNow_IsNotBlocked_AndIdrakSaysWhy()
     {
-        AiFeatureReadiness r = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.Summarize), On, Resolution(AiModelSlot.Chat, tooBig: [Chat("Qwen/Qwen3-1.7B", 1_700_000_000)]));
-        Assert.Equal(AiReadinessState.ModelTooBigForTier, r.State);
-        Assert.Contains("Qwen/Qwen3-1.7B (1.7B parameters)", r.Message);
-        Assert.Contains("Tiny tier", r.Message);
-        Assert.Contains("Qwen3-0.6B", r.Message);
-    }
-
-    [Fact]
-    public void NotEnoughMemory_SaysWhatIsNeededAgainstWhatTheMachineHas()
-    {
-        var big = Chat("Qwen/Qwen3-4B", 4_000_000_000);
-        // Idrak's refusal (its smallest format's figures): Maswadda only words it.
         var refused = new IdrakLoadPlan(MachineFitVerdict.DoesNotFit, new Idrak.Models.WeightsChoice("int4", 2_600_000_000, 600_000_000, 1L << 30, 2048), null,
             "The model does not fit the device");
-        AiFeatureReadiness r = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.Summarize), On with { ModelTier = AiModelTier.Standard },
-            Resolution(AiModelSlot.Chat, noFit: [big]), planFor: _ => refused);
-        Assert.Equal(AiReadinessState.NotEnoughMemory, r.State);
-        Assert.Equal(AiGuidance.FormatBytes(3_200_000_000), r.Needed);
-        Assert.Contains("free of RAM", r.Available);
-        Assert.Contains("does not fit the device", r.Available);
-        Assert.Contains("Qwen3-0.6B", r.Message);
-        Assert.Equal(AiFixKind.UseTinyAlternative, r.Fix?.Kind);
-        Assert.Equal(AiModelTier.Tiny, r.Fix?.Tier);
+        AiFeatureReadiness r = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.Summarize), On,
+            Resolution(AiModelSlot.Chat, Chat("Qwen/Qwen3-4B", 4_000_000_000)), planFor: _ => refused);
+        Assert.True(r.CanRun);
+        Assert.Contains("Idrak: The model does not fit the device", r.Message);
+        Assert.Contains("needs 3 GB", AiGuidance.Failed("Summarize", new InsufficientMemoryException("needs 3 GB")));
     }
 
     [Fact]
@@ -316,16 +308,6 @@ public sealed class E1ReadinessAndMessageTests
 
         AiFeatureReadiness tag = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.AutoTag), On, Resolution(AiModelSlot.Chat));
         Assert.False(tag.CanRun); // only a model tags cards
-    }
-
-    [Fact]
-    public void FeaturesDeclareAMinimumTier_AndEveryCurrentFeatureRunsAtTiny()
-    {
-        Assert.All(AiFeatureCatalog.All, f => Assert.Equal(AiModelTier.Tiny, f.MinimumTier));
-        var needsStandard = AiFeatureCatalog.Get(AiFeatureId.Summarize) with { MinimumTier = AiModelTier.Standard };
-        AiFeatureReadiness r = AiReadinessEvaluator.Evaluate(needsStandard, On, Resolution(AiModelSlot.Chat));
-        Assert.Equal(AiReadinessState.NeedsHigherTier, r.State);
-        Assert.Equal(AiFixKind.SwitchTier, r.Fix?.Kind);
     }
 
     [Fact]

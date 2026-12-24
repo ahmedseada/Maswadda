@@ -76,7 +76,7 @@
                                       Foreground="{DynamicResource TextSecondaryBrush}" ToolTip="{Binding ReadAloudTooltip}"/>
                             <CheckBox Content="Write questions with AI" IsChecked="{Binding WriteQuestionsWithAi}" IsEnabled="{Binding CanWriteQuestionsWithAi}" Margin="0,0,14,0"
                                       Foreground="{DynamicResource TextSecondaryBrush}" ToolTip="{Binding WriteQuestionsTooltip}" ToolTipService.ShowOnDisabled="True"/>
-                            <CheckBox Content="AI judge (Standard tier)" IsChecked="{Binding UseAiJudge}" IsEnabled="{Binding CanUseAiJudge}"
+                            <CheckBox Content="AI judge" IsChecked="{Binding UseAiJudge}" IsEnabled="{Binding CanUseAiJudge}"
                                       Foreground="{DynamicResource TextSecondaryBrush}" ToolTip="{Binding JudgeTooltip}" ToolTipService.ShowOnDisabled="True"/>
                         </WrapPanel>
                     </StackPanel>

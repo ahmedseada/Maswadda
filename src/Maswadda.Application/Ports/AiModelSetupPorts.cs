@@ -6,7 +6,7 @@ namespace Maswadda.Application.Ports;
 /// <summary>Why a feature can or cannot run on this machine right now.</summary>
 public enum AiReadinessState
 {
-    /// <summary>The feature's model is installed, fits the tier and this machine.</summary>
+    /// <summary>The feature's model is installed.</summary>
     Ready = 0,
 
     /// <summary>The feature runs, but with its fallback (no model for it).</summary>
@@ -15,10 +15,6 @@ public enum AiReadinessState
     AiOff = 2,
     FeatureOff = 3,
     ModelMissing = 4,
-    ModelTooBigForTier = 5,
-    NotEnoughMemory = 6,
-    NeedsHigherTier = 7,
-    TierNeedsHardware = 8,
     Unavailable = 9
 }
 
@@ -29,13 +25,11 @@ public enum AiFixKind
     TurnOnAi = 1,
     TurnOnFeature = 2,
     DownloadModel = 3,
-    SwitchTier = 4,
-    UseTinyAlternative = 5,
     OpenSettings = 6
 }
 
-/// <summary>A fix: its label, and the model to download or tier to switch to.</summary>
-public sealed record AiFixAction(AiFixKind Kind, string Label, string? ModelKey = null, AiModelTier? Tier = null);
+/// <summary>A fix: its label, and the model to download.</summary>
+public sealed record AiFixAction(AiFixKind Kind, string Label, string? ModelKey = null);
 
 /// <summary>
 /// Whether <see cref="Feature"/> can run here, the plain reason when it cannot (what is needed against what this machine
@@ -55,26 +49,17 @@ public sealed record AiFeatureReadiness(
     public bool CanRun => State is AiReadinessState.Ready or AiReadinessState.ReadyWithFallback;
 }
 
-/// <summary>Checks every AI feature against the tier, the installed models and this machine's RAM, VRAM and CPU.</summary>
+/// <summary>Checks every AI feature against the settings and the installed models.</summary>
 public interface IAiFeatureReadinessPort
 {
     AiFeatureReadiness Check(AiFeatureId feature);
     IReadOnlyList<AiFeatureReadiness> CheckAll();
 
-    /// <summary>Raised when settings, installed models or the tier change (re-query buttons and tooltips then).</summary>
+    /// <summary>Raised when settings, or the installed models change (re-query buttons and tooltips then).</summary>
     event Action? ReadinessChanged;
 }
 
-/// <summary>Whether a model is small enough for the tier.</summary>
-public enum ModelSizeVerdict
-{
-    Tiny = 0,
-    Ok = 1,
-    TooBig = 2,
-    Unknown = 3
-}
-
-/// <summary>Whether a model fits this machine's memory.</summary>
+/// <summary>How Idrak would load a model on this machine now.</summary>
 public enum MachineFitVerdict
 {
     Fits = 0,
@@ -94,11 +79,10 @@ public sealed record MachineProfileInfo(
     int AiCpuThreads,
     IReadOnlyList<DetectedComputeDevice>? Devices = null);
 
-/// <summary>A curated model Maswadda recommends for one slot at one tier.</summary>
+/// <summary>A curated model Maswadda recommends for one slot.</summary>
 public sealed record RecommendedModelInfo(
     string Key,
     AiModelSlot Slot,
-    AiModelTier Tier,
     string DisplayName,
     string Source,
     string SourceUrl,
@@ -112,7 +96,7 @@ public sealed record RecommendedModelInfo(
     bool CanDownload,
     string? DownloadNote);
 
-/// <summary>A model found on disk, with the policy's verdict.</summary>
+/// <summary>A model found on disk.</summary>
 public sealed record InstalledModelInfo(
     string Name,
     string Path,
@@ -120,7 +104,6 @@ public sealed record InstalledModelInfo(
     string? Architecture,
     long? Parameters,
     long DiskBytes,
-    ModelSizeVerdict SizeVerdict,
     MachineFitVerdict Fit,
     bool IsUsable,
     string? RejectionReason,
@@ -137,17 +120,16 @@ public sealed record ModelDownloadProgress(string Key, long Received, long Total
 /// <summary>Everything the "AI models" setup control shows and does.</summary>
 public interface IAiModelSetupPort
 {
-    AiModelTier CurrentTier { get; }
     MachineProfileInfo GetMachineProfile();
     IReadOnlyList<string> GetSearchFolders();
     IReadOnlyList<AiFeatureReadiness> GetFeatureReadiness();
     IReadOnlyList<RecommendedModelInfo> GetRecommendedModels();
     IReadOnlyList<InstalledModelInfo> GetInstalledModels();
 
-    /// <summary>Downloads one recommended model (only on the user's click); refuses models over the tier's gate.</summary>
+    /// <summary>Downloads one recommended model (only on the user's click).</summary>
     Task<AiResult<string>> DownloadAsync(string key, IProgress<ModelDownloadProgress>? progress = null, CancellationToken ct = default);
 
-    /// <summary>Downloads every recommended model of the current tier that is not installed yet.</summary>
+    /// <summary>Downloads every starter model that is not installed yet.</summary>
     Task<AiResult<string>> DownloadRecommendedAsync(IProgress<ModelDownloadProgress>? progress = null, CancellationToken ct = default);
 
     /// <summary>Removes a downloaded model, or unlinks a linked folder (linked folders are never deleted).</summary>
@@ -156,8 +138,11 @@ public interface IAiModelSetupPort
     /// <summary>Links an existing model folder (e.g. a CRNN OCR model) so Maswadda uses it without copying it.</summary>
     Task<AiResult<string>> LinkFolderAsync(string folder, CancellationToken ct = default);
 
-    /// <summary>Switches the tier (persisted in settings).</summary>
-    Task SetTierAsync(AiModelTier tier, CancellationToken ct = default);
+    /// <summary>Uses the installed model at <paramref name="path"/> for its slot, whatever its size (persisted in settings).</summary>
+    Task<AiResult<string>> UseModelAsync(string path, CancellationToken ct = default);
+
+    /// <summary>Once, for settings from before the size tiers were removed: keeps the models the former tier chose.</summary>
+    Task KeepFormerTierModelsAsync(CancellationToken ct = default);
 
     /// <summary>Every compute device Idrak exposes (CPU, each CUDA, Vulkan and HIP device), with memory and availability.</summary>
     IReadOnlyList<DetectedComputeDevice> GetDevices();

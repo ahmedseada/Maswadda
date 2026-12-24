@@ -47,7 +47,7 @@ public sealed record DiscoveredIdrakModel(
     /// <summary>Whisper's d_model (tiny 384, base 512, small 768 …), or null.</summary>
     public int? AudioWidth { get; init; }
 
-    /// <summary>Why the model can never be used (whatever the tier), or null when it can.</summary>
+    /// <summary>Why the model can never be used, or null when it can.</summary>
     public string? Rejection { get; init; }
 
     /// <summary>Whether the model came from a folder the user linked (never deleted by Maswadda).</summary>
@@ -60,9 +60,7 @@ public sealed record DiscoveredIdrakModel(
 public sealed record SlotResolution(
     AiModelSlot Slot,
     DiscoveredIdrakModel? Chosen,
-    IReadOnlyList<DiscoveredIdrakModel> Candidates,
-    IReadOnlyList<DiscoveredIdrakModel> TooBigForTier,
-    IReadOnlyList<DiscoveredIdrakModel> DoesNotFitMachine);
+    IReadOnlyList<DiscoveredIdrakModel> Candidates);
 
 /// <summary>Options of the AI layer's model discovery.</summary>
 public sealed class IdrakAiOptions
@@ -78,7 +76,7 @@ public sealed class IdrakAiOptions
 }
 
 /// <summary>
-/// Finds the models on this machine and picks one per slot under the tier policy (<see cref="ModelTierPolicy"/>). Searched
+/// Finds the models on this machine and the one each slot uses: the user's choice, else the first in the list. Searched
 /// by default: Idrak's caches (the CLI cache and the Idrak desktop app's data cache); optionally the folder in
 /// <see cref="AppSettings.IdrakModelsDirectory"/> and the folders in <see cref="AppSettings.LinkedModelFolders"/>. A model is
 /// classified only through Idrak's registries (<see cref="ModelClassifier"/>); folders without safetensors weights, partial
@@ -121,9 +119,6 @@ public sealed class IdrakModelLocator : IDisposable
     /// <summary>Maswadda's own (legacy) models folder; searched when it exists.</summary>
     public static string DefaultModelsDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Maswadda", "Models", "Idrak");
-
-    /// <summary>The tier from settings.</summary>
-    public AiModelTier CurrentTier => _settingsService.Current.ModelTier;
 
     /// <summary>The folder in settings, or Maswadda's default folder (used for mcp-servers.json and as a search root).</summary>
     public string GetModelsRootDirectory()
@@ -234,7 +229,7 @@ public sealed class IdrakModelLocator : IDisposable
 
         IReadOnlyList<DiscoveredIdrakModel> result =
         [
-            .. found.OrderBy(m => m.Role).ThenBy(m => m.Parameters ?? long.MaxValue).ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
+            .. found.OrderBy(m => m.Role).ThenBy(m => m.Parameters ?? long.MaxValue).ThenBy(m => m.IsGguf).ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
         ];
         lock (_gate)
         {
@@ -247,60 +242,46 @@ public sealed class IdrakModelLocator : IDisposable
     }
 
     /// <summary>
-    /// The model for <paramref name="slot"/> at <paramref name="tier"/> (the settings' tier when null); models Idrak would
-    /// refuse to load here (<paramref name="fit"/>, Idrak's plan) are passed over.
+    /// The model for <paramref name="slot"/>: the one the user chose while it is installed, whatever its size, else the first
+    /// in the list (smallest first). Whether and how it runs here is Idrak's decision when it loads.
     /// </summary>
-    public SlotResolution Resolve(
-        AiModelSlot slot,
-        AiModelTier? tier = null,
-        Func<DiscoveredIdrakModel, MachineFitVerdict>? fit = null)
+    public SlotResolution Resolve(AiModelSlot slot)
     {
-        AiModelTier effectiveTier = tier ?? CurrentTier;
-        IdrakModelRole? role = ModelTierPolicy.RoleFor(slot);
-        if (role is null)
+        if (ModelRoles.RoleFor(slot) is not { } role)
         {
-            return new SlotResolution(slot, null, [], [], []);
+            return new SlotResolution(slot, null, []);
         }
 
-        List<DiscoveredIdrakModel> candidates = [.. DiscoverInstalledModels().Where(m => m.Role == role && m.IsUsable && !ModelTierPolicy.IsToyChatModel(m))];
-        List<DiscoveredIdrakModel> tooBig = [.. candidates.Where(m => !ModelTierPolicy.IsWithinTier(m, effectiveTier))];
-        List<DiscoveredIdrakModel> withinTier = [.. candidates.Where(m => ModelTierPolicy.IsWithinTier(m, effectiveTier))];
-        List<DiscoveredIdrakModel> noFit = fit is null ? [] : [.. withinTier.Where(m => fit(m) == MachineFitVerdict.DoesNotFit)];
-        List<DiscoveredIdrakModel> fitting = [.. withinTier.Except(noFit)];
-
-        // The model the user bound to this slot (the model arena's "Use this model") wins while it is installed, within
-        // the tier and fits this machine; otherwise the tier policy picks as usual.
-        DiscoveredIdrakModel? chosen = BoundModel(slot, fitting) ?? ModelTierPolicy.Pick(fitting, effectiveTier, fit);
-        return new SlotResolution(slot, chosen, candidates, tooBig, noFit);
+        List<DiscoveredIdrakModel> candidates = [.. DiscoverInstalledModels().Where(m => m.Role == role && m.IsUsable)];
+        return new SlotResolution(slot, ChosenOf(slot, candidates), candidates);
     }
 
-    /// <summary>The model bound to <paramref name="slot"/> in <see cref="AppSettings.AiSlotModels"/> among <paramref name="eligible"/>, or null.</summary>
-    private DiscoveredIdrakModel? BoundModel(AiModelSlot slot, IReadOnlyList<DiscoveredIdrakModel> eligible)
+    /// <summary>The user's choice for <paramref name="slot"/> among <paramref name="candidates"/>, else the first that is not a test checkpoint.</summary>
+    public DiscoveredIdrakModel? ChosenOf(AiModelSlot slot, IReadOnlyList<DiscoveredIdrakModel> candidates)
     {
         string? bound = ModelSlotBindings.TryGetPath(_settingsService.Current, slot.ToString());
-        return bound is null ? null : eligible.FirstOrDefault(m => ModelSlotBindings.SamePath(m.Path, bound));
+        return (bound is null ? null : candidates.FirstOrDefault(m => ModelSlotBindings.SamePath(m.Path, bound)))
+            ?? candidates.FirstOrDefault(m => !IsTestCheckpoint(m)) ?? candidates.FirstOrDefault();
     }
 
-    /// <summary>The chat model at the current tier (never a VLM, never a coder base model).</summary>
+    // Random-weight test models (a few million weights) are used only when chosen or alone.
+    private static bool IsTestCheckpoint(DiscoveredIdrakModel model) =>
+        model.Role is IdrakModelRole.Chat or IdrakModelRole.Coding && model.Parameters is < 30_000_000;
+
+    /// <summary>The chat model (never a VLM, never a coder base model).</summary>
     public DiscoveredIdrakModel? FindChatModel() => Resolve(AiModelSlot.Chat).Chosen;
 
-    /// <summary>The fill-in-the-middle coder at the current tier, or null (FIM is then disabled).</summary>
+    /// <summary>The fill-in-the-middle coder, or null (FIM is then disabled).</summary>
     public DiscoveredIdrakModel? FindFimModel() => Resolve(AiModelSlot.Coder).Chosen;
 
     /// <summary>Alias of <see cref="FindFimModel"/>.</summary>
     public DiscoveredIdrakModel? FindCodingModel() => FindFimModel();
 
-    /// <summary>The sentence embedder at the current tier.</summary>
+    /// <summary>The sentence embedder.</summary>
     public DiscoveredIdrakModel? FindEmbeddingModel() => Resolve(AiModelSlot.Embedding).Chosen;
 
-    /// <summary>The Whisper model at the current tier (tiny/base at Tiny).</summary>
+    /// <summary>The Whisper model.</summary>
     public DiscoveredIdrakModel? FindWhisperModel() => Resolve(AiModelSlot.Speech).Chosen;
-
-    /// <summary>Alias of <see cref="FindWhisperModel"/> (the tier policy already caps Whisper's size).</summary>
-    public DiscoveredIdrakModel? FindTinyWhisperModel() => FindWhisperModel();
-
-    /// <summary>Alias of <see cref="FindChatModel"/>.</summary>
-    public DiscoveredIdrakModel? FindTinyChatModel() => FindChatModel();
 
     /// <summary>The CRNN line reader.</summary>
     public DiscoveredIdrakModel? FindCrnnModel() => Resolve(AiModelSlot.LineOcr).Chosen;
@@ -311,10 +292,8 @@ public sealed class IdrakModelLocator : IDisposable
     /// <summary>The RNNoise model file (.rnnn), or null.</summary>
     public DiscoveredIdrakModel? FindDenoiserModel() => Resolve(AiModelSlot.Denoise).Chosen;
 
-    /// <summary>The smallest usable model of <paramref name="role"/> within the current tier (roles no slot serves: CTC, detectors …).</summary>
-    public DiscoveredIdrakModel? FindByRole(IdrakModelRole role) =>
-        ModelTierPolicy.Pick(DiscoverInstalledModels().Where(m => m.Role == role), AiModelTier.Tiny)
-        ?? ModelTierPolicy.Pick(DiscoverInstalledModels().Where(m => m.Role == role), CurrentTier);
+    /// <summary>The first usable model of <paramref name="role"/> (roles no slot serves: CTC, detectors …).</summary>
+    public DiscoveredIdrakModel? FindByRole(IdrakModelRole role) => DiscoverInstalledModels().FirstOrDefault(m => m.Role == role && m.IsUsable);
 
     public DiscoveredIdrakModel? FindCtcSpeechModel() => FindByRole(IdrakModelRole.SpeechCtc);
 

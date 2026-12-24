@@ -26,18 +26,9 @@
     </UserControl.Resources>
 
     <StackPanel>
-        <!-- State, tier and this machine -->
+        <!-- State and this machine -->
         <TextBlock Text="AI MODELS" Style="{StaticResource AiSectionTitle}" Margin="0,0,0,6"/>
         <TextBlock Text="{Binding AiStateText}" Style="{StaticResource AiNote}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,6"/>
-        <Grid Margin="0,0,0,6">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock Text="Model size tier" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
-            <ComboBox Grid.Column="1" ItemsSource="{Binding TierOptions}" SelectedItem="{Binding SelectedTier}" DisplayMemberPath="Label"
-                      ToolTip="Tiny is the default and works on any machine. Standard and Large use bigger models; every feature still works at Tiny."/>
-        </Grid>
         <TextBlock Text="{Binding MachineSummary}" Style="{StaticResource AiNote}"/>
 
         <!-- Can each feature run here? -->
@@ -82,7 +73,6 @@
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <TextBlock Text="{Binding HigherTierText}" Style="{StaticResource AiNote}" Margin="0,4,0,0"/>
 
         <!-- Recommended models -->
         <TextBlock Text="RECOMMENDED MODELS" Style="{StaticResource AiSectionTitle}"/>
@@ -90,7 +80,7 @@
             <Button DockPanel.Dock="Right" Content="Cancel" Command="{Binding CancelDownloadCommand}" Style="{StaticResource ToolbarButtonStyle}" Padding="8,4" Margin="6,0,0,0"
                     Visibility="{Binding IsDownloading, Converter={StaticResource AiBoolToVisibility}}" ToolTip="Stop the download"/>
             <Button Content="{Binding RecommendedButtonText}" Command="{Binding DownloadRecommendedCommand}" Style="{StaticResource PrimaryAccentButtonStyle}" Padding="10,6"
-                    ToolTip="Downloads only the missing recommended models of the current tier, after you confirm. Nothing downloads on its own."/>
+                    ToolTip="Downloads only the missing starter models, after you confirm. Nothing downloads on its own."/>
         </DockPanel>
         <TextBlock Text="{Binding DownloadStatus}" Style="{StaticResource AiNote}" Margin="0,0,0,6"/>
         <ItemsControl ItemsSource="{Binding RecommendedModels}">
@@ -103,9 +93,7 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel>
-                                <TextBlock Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold">
-                                    <Run Text="{Binding Name, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding TierText, Mode=OneWay}" Foreground="{DynamicResource AccentBrush}"/>
-                                </TextBlock>
+                                <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold"/>
                                 <TextBlock Text="{Binding Purpose}" Style="{StaticResource AiNote}"/>
                                 <TextBlock Style="{StaticResource AiNote}">
                                     <Run Text="{Binding SizeText, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding FitText, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding StatusText, Mode=OneWay}" FontWeight="SemiBold"/>
@@ -147,15 +135,22 @@
                             <StackPanel>
                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                 <TextBlock Style="{StaticResource AiNote}">
-                                    <Run Text="{Binding SlotText, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding SizeText, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding VerdictText, Mode=OneWay}" FontWeight="SemiBold"/><Run Text="  ·  "/><Run Text="{Binding FitText, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding StatusText, Mode=OneWay}" FontWeight="SemiBold"/>
+                                    <Run Text="{Binding SlotText, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding SizeText, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding FitText, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding StatusText, Mode=OneWay}" FontWeight="SemiBold"/>
                                 </TextBlock>
                                 <TextBlock Text="{Binding Reason}" Style="{StaticResource AiNote}" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}"/>
                             </StackPanel>
-                            <Button Grid.Column="1" Content="Remove" VerticalAlignment="Center"
-                                    Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                    CommandParameter="{Binding Path}" Style="{StaticResource ToolbarButtonStyle}" Padding="6,3"
-                                    Visibility="{Binding CanRemove, Converter={StaticResource AiBoolToVisibility}}"
-                                    ToolTip="Delete this downloaded model, or unlink a linked folder (its files are kept). You confirm first."/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="Use" Margin="0,0,4,0"
+                                        Command="{Binding DataContext.UseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding Path}" Style="{StaticResource ToolbarButtonStyle}" Padding="6,3"
+                                        Visibility="{Binding CanUse, Converter={StaticResource AiBoolToVisibility}}"
+                                        ToolTip="Use this model for its features"/>
+                                <Button Content="Remove"
+                                        Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding Path}" Style="{StaticResource ToolbarButtonStyle}" Padding="6,3"
+                                        Visibility="{Binding CanRemove, Converter={StaticResource AiBoolToVisibility}}"
+                                        ToolTip="Delete this downloaded model, or unlink a linked folder (its files are kept). You confirm first."/>
+                            </StackPanel>
                         </Grid>
                     </Border>
                 </DataTemplate>

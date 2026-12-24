@@ -22,8 +22,8 @@ public enum IdrakComputeDevice
 }
 
 /// <summary>
-/// The model size tier: Tiny is the default and the baseline every feature runs at on any device (about 1.1B parameters
-/// or less, CPU); Standard (about 1.5B-4B) and Large (7B+, GPU recommended) are opt-in.
+/// The former model size tiers. They no longer choose, limit or block a model; the names stay for the Checker's requests
+/// and for older settings files.
 /// </summary>
 public enum AiModelTier
 {
@@ -149,7 +149,7 @@ public sealed record AppSettings
     /// </summary>
     public string? LinkedModelFolders { get; init; }
 
-    /// <summary>The model size tier (Tiny by default); larger tiers are opt-in.</summary>
+    /// <summary>Read once from older settings files, to keep the models a Standard or Large tier chose; then Tiny for good.</summary>
     public AiModelTier ModelTier { get; init; } = AiModelTier.Tiny;
 
     /// <summary>
@@ -169,7 +169,7 @@ public sealed record AppSettings
     /// <summary>
     /// The model the user chose per model slot, as "Slot=path;Slot=path" (slots are <see cref="Ai.AiModelSlot"/> names: Chat,
     /// Coder, Speech, LineOcr, ...; paths are model folders or .gguf files), set by the model arena's "Use this model". The
-    /// tier policy's Resolve(slot) uses a bound model while it is installed, within the tier and fits; a slot that is not
+    /// locator uses a bound model while it is installed; a slot that is not
     /// listed keeps the automatic choice. Read and write it with <see cref="ModelSlotBindings"/>.
     /// </summary>
     public string? AiSlotModels { get; init; }

@@ -180,23 +180,4 @@ public sealed class ModelPlacementTests
 
         Assert.Equal(ModelPlacementKind.Cpu, ModelPlacement.From("CPU", 2 * Gb, 12 * Gb, null, "bfloat16 (auto)").Kind);
     }
-
-    [Fact]
-    public void TierGuidance_DefaultsToLarge_WithHonestWarningsBelowIt()
-    {
-        Assert.Equal(AiModelTier.Large, TestWriterTiers.Default);
-        Assert.Null(TestWriterTiers.QualityWarning(AiModelTier.Large));
-        Assert.Contains("Quality warning", TestWriterTiers.QualityWarning(AiModelTier.Standard), StringComparison.Ordinal);
-        Assert.Contains("Quality warning", TestWriterTiers.QualityWarning(AiModelTier.Tiny), StringComparison.Ordinal);
-        var readiness = new AiModelReadiness(AiModelTier.Large, true, "Qwen2.5-Coder-7B-Instruct-GGUF", 4_680_000_000, 400_000_000, 12_000_000_000, 4096, "RTX", "ok", null)
-        {
-            Placement = ModelPlacement.From("RTX 5050", 5 * Gb, 7 * Gb, null, "All 28 layers on the GPU: int4 (auto)")
-        };
-
-        string text = TestWriterTiers.Describe(AiModelTier.Large, readiness);
-
-        Assert.Contains("All 28 layers on the GPU", text, StringComparison.Ordinal);
-        Assert.Contains("1–2 minutes", text, StringComparison.Ordinal);
-        Assert.Contains("Quality warning", TestWriterTiers.Describe(AiModelTier.Tiny, null), StringComparison.Ordinal);
-    }
 }

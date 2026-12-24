@@ -1,11 +1,10 @@
 using System.Globalization;
-using Maswadda.Application.Models;
 
 namespace Maswadda.Application.Ai;
 
 /// <summary>
 /// The user-facing wording of every AI availability message: what is wrong, what this machine has against what is
-/// needed, and the fix (turn AI on, download a named model, switch tier, or use the tiny alternative). Every AI port and
+/// needed, and the fix (turn AI on, download a named model, or choose another). Every AI port and
 /// view model builds its messages here so they stay accurate and consistent.
 /// </summary>
 public static class AiGuidance
@@ -37,36 +36,6 @@ public static class AiGuidance
         $"{feature} needs a {modelPurpose} model, and none is installed. Download {recommendedName} ({FormatBytes(downloadBytes)}) "
         + $"with the Download button in {SettingsPath}.";
 
-    /// <summary>Models exist but all are over the current tier's size limit.</summary>
-    public static string ModelTooBigForTier(
-        string feature,
-        string foundName,
-        long? foundParameters,
-        AiModelTier tier,
-        string? recommendedName,
-        long recommendedBytes) =>
-        $"{feature}: the installed model {foundName}{(foundParameters is > 0 ? $" ({FormatParameters(foundParameters.Value)} parameters)" : string.Empty)} "
-        + $"is over the {TierLabel(tier)} tier limit of {TierLimitText(tier)}. "
-        + (recommendedName is null
-            ? $"Switch to a higher tier in {SettingsPath}."
-            : $"Download {recommendedName} ({FormatBytes(recommendedBytes)}) in {SettingsPath}, or switch to a higher tier there.");
-
-    /// <summary>The model does not fit this machine's memory.</summary>
-    public static string NotEnoughMemory(string feature, string modelName, long neededBytes, long availableBytes, string memoryKind, string? tinyAlternative) =>
-        $"{feature} can't run here: {modelName} needs about {FormatBytes(neededBytes)} of {memoryKind}, and this machine has {FormatBytes(availableBytes)} free. "
-        + (tinyAlternative is null
-            ? $"Close other apps or switch to the Tiny tier in {SettingsPath}."
-            : $"Use the tiny model {tinyAlternative} instead: switch to the Tiny tier in {SettingsPath}.");
-
-    /// <summary>The feature needs a higher tier than the one chosen.</summary>
-    public static string NeedsHigherTier(string feature, AiModelTier required, AiModelTier current) =>
-        $"{feature} needs the {TierLabel(required)} tier ({TierLimitText(required)}); the current tier is {TierLabel(current)}. "
-        + $"Switch tier in {SettingsPath}.";
-
-    /// <summary>The tier needs hardware this machine lacks (e.g. Large without a GPU).</summary>
-    public static string TierNeedsHardware(AiModelTier tier, string needed, string has) =>
-        $"The {TierLabel(tier)} tier needs {needed}; this machine has {has}. Switch to a lower tier in {SettingsPath}.";
-
     /// <summary>The fill-in-the-middle case: a chat model is installed but cannot complete code in the middle.</summary>
     public static string FimNeedsCoder(string chatModelName, string coderName, long coderBytes) =>
         $"Code completion (FIM) needs a fill-in-the-middle coder model; {chatModelName} is a chat model and can't fill code in. "
@@ -85,8 +54,10 @@ public static class AiGuidance
         ArgumentNullException.ThrowIfNull(exception);
         return exception switch
         {
-            OutOfMemoryException or InsufficientMemoryException =>
-                $"{feature} ran out of memory. Close other apps, or use a smaller model (Tiny tier) in {SettingsPath}.",
+            InsufficientMemoryException =>                                  // Idrak's refusal: what the model needs and what is free
+                $"{feature} can't run now: {exception.Message}",
+            OutOfMemoryException =>
+                $"{feature} ran out of memory. Close other apps, or choose a smaller model in {SettingsPath}.",
             FileNotFoundException or DirectoryNotFoundException =>
                 $"{feature} failed: a model or input file is missing ({exception.Message}). Check the model in {SettingsPath}.",
             UnauthorizedAccessException =>
@@ -94,22 +65,6 @@ public static class AiGuidance
             _ => $"{feature} failed: {exception.Message}"
         };
     }
-
-    /// <summary>The tier's display label.</summary>
-    public static string TierLabel(AiModelTier tier) => tier switch
-    {
-        AiModelTier.Standard => "Standard",
-        AiModelTier.Large => "Large",
-        _ => "Tiny"
-    };
-
-    /// <summary>The tier's size limit in words.</summary>
-    public static string TierLimitText(AiModelTier tier) => tier switch
-    {
-        AiModelTier.Standard => "models up to about 4B parameters",
-        AiModelTier.Large => "7B+ models, GPU recommended",
-        _ => "models up to about 1.1B parameters, CPU only"
-    };
 
     /// <summary>"1.4 GB", "470 MB", "3 MB".</summary>
     public static string FormatBytes(long bytes)

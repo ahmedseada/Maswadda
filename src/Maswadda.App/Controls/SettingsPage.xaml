@@ -168,7 +168,7 @@
                 <!-- AI & Models: the self-contained AI models panel (E1); it brings its own view model and scans only when shown -->
                 <StackPanel Margin="0,0,0,6"
                             Visibility="{Binding ShowsAiModelsPanel, Converter={StaticResource BoolToVisibility}}">
-                    <TextBlock Text="Models, tier and devices" Style="{StaticResource SectionHeaderStyle}"/>
+                    <TextBlock Text="Models and devices" Style="{StaticResource SectionHeaderStyle}"/>
                     <Border Style="{StaticResource SectionCardStyle}" Padding="14,10">
                         <controls:AiModelsSetupControl AutomationProperties.Name="AI models"/>
                     </Border>

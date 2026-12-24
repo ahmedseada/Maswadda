@@ -271,7 +271,7 @@ public sealed class FlashcardQuizViewModel : ObservableObject
 
     public bool CanUseAiJudge => _readiness.Check(VoiceStudyCapability.AnswerJudge).CanRun;
 
-    public string JudgeTooltip => $"Let the chat model mark each answer (slower; Standard tier). {_readiness.Check(VoiceStudyCapability.AnswerJudge).Tooltip}";
+    public string JudgeTooltip => $"Let the chat model mark each answer (slower; a larger model judges better). {_readiness.Check(VoiceStudyCapability.AnswerJudge).Tooltip}";
 
     public bool WriteQuestionsWithAi
     {

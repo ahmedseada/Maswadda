@@ -312,7 +312,7 @@ public sealed class IdrakEcoModeService : IEcoModePort, IDisposable
 }
 
 /// <summary>
-/// AI Doctor (S-F3): devices, models per role (tiny rule applied), optional files (RNNoise model, espeak-ng), storage,
+/// AI Doctor (S-F3): devices, models per role, optional files (RNNoise model, espeak-ng), storage,
 /// memory, and a short compute self-test per available device.
 /// </summary>
 public sealed class IdrakAiDoctorService : IAiDoctorPort
@@ -401,7 +401,7 @@ public sealed class IdrakAiDoctorService : IAiDoctorPort
         IReadOnlyList<DiscoveredIdrakModel> installed = _locator.DiscoverInstalledModels();
         checks.Add(new DoctorCheck("Models", "Model folders", roots.Count > 0 ? DoctorCheckStatus.Info : DoctorCheckStatus.Warning,
             roots.Count > 0 ? $"{string.Join("; ", roots)} ({installed.Count(m => m.IsUsable)} usable model(s))" : "No model folder exists yet",
-            roots.Count > 0 ? null : $"Download the recommended tiny models in {AiGuidance.SettingsPath}."));
+            roots.Count > 0 ? null : $"Download the starter models in {AiGuidance.SettingsPath}."));
 
         foreach ((AiModelSlot slot, string label, string features) in Roles)
         {
@@ -413,13 +413,9 @@ public sealed class IdrakAiDoctorService : IAiDoctorPort
                 continue;
             }
 
-            DiscoveredIdrakModel? large = resolution.TooBigForTier.FirstOrDefault();
-            RecommendedModel? tiny = RecommendedModels.TinyFor(slot);
-            string fix = tiny is null ? $"See {AiGuidance.SettingsPath}." : $"Get {tiny.DisplayName} ({AiGuidance.FormatBytes(tiny.ApproxDownloadBytes)}) in {AiGuidance.SettingsPath}.";
-            checks.Add(large is not null
-                ? new DoctorCheck("Models", label, DoctorCheckStatus.Warning,
-                    $"Only {large.Name} is installed, which is above the {AiGuidance.TierLabel(_locator.CurrentTier)} tier; {features} stay off.", fix)
-                : new DoctorCheck("Models", label, DoctorCheckStatus.Info, $"None installed; {features} stay off.", fix));
+            RecommendedModel? starter = RecommendedModels.StarterFor(slot);
+            checks.Add(new DoctorCheck("Models", label, DoctorCheckStatus.Info, $"None installed; {features} stay off.",
+                starter is null ? $"See {AiGuidance.SettingsPath}." : $"Get {starter.DisplayName} ({AiGuidance.FormatBytes(starter.ApproxDownloadBytes)}) in {AiGuidance.SettingsPath}."));
         }
     }
 

@@ -5,7 +5,7 @@ namespace Maswadda.Application.Models;
 /// <summary>
 /// The model a user bound to a model slot (<see cref="AppSettings.AiSlotModels"/>), e.g. with the model arena's "Use this
 /// model". Keys are <see cref="AiModelSlot"/> names, in the same "Slot=value;…" format as <see cref="AppSettings.AiSlotDevices"/>
-/// (<see cref="AiSettingLists"/>); the tier policy's Resolve(slot) honours a bound model.
+/// (<see cref="AiSettingLists"/>); the locator uses a bound model while it is installed.
 /// </summary>
 public static class ModelSlotBindings
 {

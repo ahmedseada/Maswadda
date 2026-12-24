@@ -48,7 +48,7 @@ Of the 48 features, only 14 have a recorded run with a real model. For the other
 | Medium | 1 to about 8 billion | 34 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
 | Huge | Over 8 billion | 5 | No. It would run partly in main memory, slowly |
 
-The app's own setting uses other names: its "Tiny" tier goes up to about 1 billion, so it includes Qwen3-0.6B, which is "Small" here.
+The app has no size setting: the user chooses any installed model, and Idrak decides how it runs.
 
 ## Best next
 
@@ -415,7 +415,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | L1 | Right-click › Study & Tour › "Make flashcards", "Quiz me on the selected cards"; palette "Quiz this pad", "Quiz due cards across pads" | `VectorIndex`, `TextEncoder` | Any embedding model; measured with multilingual MiniLM (118M) | ✅ | Without the model, or L4's judge, it shows the right answer and you mark yourself. Made-up questions in Arabic and English: 18 right answers were marked 14 correct, 4 partly; 18 wrong ones 11 wrong, 4 partly, 3 correct (another year, name or number is "close"). "I was wrong" corrects it (laptop, Core i7-13620H, RTX 5050, 24 GB). The review calendar is Maswadda's code |
 | L2 | Quiz panel › "Write questions with AI" | `ChatGenerator.StreamAsync` | Small: Qwen3-0.6B | ☑ | – |
 | L3 | Quiz panel › "Read questions aloud", then the microphone; "🎓 Quiz" in an open card | `ISpeechSynthesizer.SpeakStream`, `AudioPlaybacks`, `LiveTranscriber` | Tiny: MMS voices and Whisper | ☑ | – |
-| L4 | Quiz panel › "AI judge (Standard tier)" | `ChatGenerator.StreamAsync` | Medium: Qwen3-1.7B or larger | ☑ | – |
+| L4 | Quiz panel › "AI judge" | `ChatGenerator.StreamAsync` | Medium: Qwen3-1.7B or larger | ☑ | – |
 
 ### Chat and research
 
@@ -567,7 +567,7 @@ These use Idrak, but they are plain calculation, so they are not counted above.
 Checked in the code on 24 December 2026, feature by feature. `IdrakOnlyTests` keeps the parts that code can check.
 
 - **Downloaded:** every model comes through Idrak (`HuggingFace.DownloadFileAsync`, `HuggingFaceModels.DownloadFolderAsync`). Only the models of I1, I2 and the voice cleaner are linked by hand.
-- **Controlled:** Idrak loads, unloads and places every model (`ModelHost`, `AutoWeights`, `WeightPlacements`, `DeviceListing`). On top of that Maswadda has its own size tiers and its own search for model folders. It counts tokens only with a model's tokenizer.
+- **Controlled:** Idrak loads, unloads and places every model (`ModelHost`, `AutoWeights`, `WeightPlacements`, `DeviceListing`). Maswadda only searches for model folders and remembers which model the user chose. It counts tokens only with a model's tokenizer.
 
 | Features | Run by | Verdict |
 |---|---|---|
@@ -577,7 +577,7 @@ Checked in the code on 24 December 2026, feature by feature. `IdrakOnlyTests` ke
 | C2, C3 | Idrak | Idrak, plus rules for known errors and drafts, shown as made without a model |
 | C4, C5 | Idrak writes the text | Idrak. The plan, the safe copy and the sandbox are file handling, not AI |
 | O8 | Idrak | Idrak, plus a fixed list of known phrases that needs no model |
-| M1 to M6 | Idrak | Idrak, plus the size tiers |
+| M1 to M6 | Idrak | Idrak |
 | N1, N2 | Idrak's MCP | No model |
 
 ## Built, but out of reach

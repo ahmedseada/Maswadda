@@ -24,23 +24,6 @@ public sealed class TextLoadOptionsTests(ITestOutputHelper output)
         Assert.Null(options.KeepPacked);
     }
 
-    [Fact]
-    public void LargeGgufModels_SayTheFirstLoadTakesMinutes()
-    {
-        var coder7B = new DiscoveredIdrakModel("qwen2.5-coder-7b-instruct-q4_k_m.gguf", @"C:\m\coder7b.gguf", IdrakModelRole.Coding, "qwen2", true)
-        {
-            Parameters = 7_615_616_512,
-            DiskBytes = 4_683_073_952
-        };
-        var coder05B = coder7B with { Name = "qwen2.5-coder-0.5b.gguf", Parameters = 494_032_768, DiskBytes = 400_000_000 };
-        var safetensors7B = coder7B with { IsGguf = false };
-
-        Assert.Contains("1–2 minutes", AiReadinessEvaluator.LoadTimeNote(coder7B, onGpu: true), StringComparison.Ordinal);
-        Assert.Contains("a minute or more", AiReadinessEvaluator.LoadTimeNote(coder7B, onGpu: false), StringComparison.Ordinal);
-        Assert.Equal(string.Empty, AiReadinessEvaluator.LoadTimeNote(coder05B, onGpu: true));
-        Assert.Equal(string.Empty, AiReadinessEvaluator.LoadTimeNote(safetensors7B, onGpu: true));
-    }
-
     /// <summary>
     /// Real load, opt-in: set MASWADDA_GPU_GGUF to a GGUF decoder (e.g. qwen2.5-coder-7b-instruct-q4_k_m.gguf). Loads it on
     /// the first GPU with the app's options, checks the layers are placed on the device, and reports tokens per second.

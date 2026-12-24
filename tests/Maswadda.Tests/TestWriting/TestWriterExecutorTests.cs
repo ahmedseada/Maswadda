@@ -135,7 +135,6 @@ public sealed class TestWriterExecutorTests : IDisposable
         Assert.Equal(2, registry.AvailableFor(Packet()).Count);
         Assert.Same(executor, registry.Find(TestWriterExecutor.ExecutorId));
         Assert.Equal(CodeTaskExecutorKind.TestWriter, executor.Kind);
-        Assert.Equal(AiModelTier.Large, executor.DefaultTier);
         Assert.Equal("Write & run tests for this task…", executor.DisplayName);
         Assert.False(executor.GetAvailability(Packet() with { TargetRepoFolder = null }).IsAvailable);
         Assert.False(executor.GetAvailability(Packet() with { Goal = "", AcceptanceCriteria = [] }).IsAvailable);
@@ -400,10 +399,7 @@ public sealed class TestWriterExecutorTests : IDisposable
         var panel = Assert.IsType<TestWriterPanelViewModel>(vm.Panel);
 
         Assert.Equal("Write & run tests for this task", vm.WindowTitle);
-        Assert.Equal(AiModelTier.Large, vm.SelectedTier.Tier);
-        Assert.Equal([AiModelTier.Large, AiModelTier.Standard, AiModelTier.Tiny], vm.TierOptions.Select(t => t.Tier));
-        vm.SelectedTier = vm.TierOptions.Single(t => t.Tier == AiModelTier.Tiny);
-        Assert.Contains("Quality warning", vm.ReadinessText, StringComparison.Ordinal);
+        Assert.StartsWith("✔", vm.ReadinessText, StringComparison.Ordinal);
 
         _model.Replies.Enqueue(PlanReply);
         _model.Replies.Enqueue(TestsV1);

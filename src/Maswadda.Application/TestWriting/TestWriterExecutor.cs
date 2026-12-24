@@ -115,8 +115,6 @@ public sealed class TestWriterExecutor : StagedCodeTaskExecutorBase
 
     public override CodeTaskExecutorKind Kind => CodeTaskExecutorKind.TestWriter;
 
-    public override AiModelTier DefaultTier => TestWriterTiers.Default;
-
     protected override string StagingLabel => "tests";
 
     public override CodeTaskExecutorAvailability GetAvailability(CodeTaskPacket packet)
@@ -230,10 +228,10 @@ public sealed class TestWriterExecutor : StagedCodeTaskExecutorBase
         run.PlanNotes = notes;
         run.ResetRunSteps();
         progress?.Report(new CodeTaskProgress("Test plan ready.", 100));
-        return BuildCodePlan(plan, analysis, root, request.Tier, notes);
+        return BuildCodePlan(plan, analysis, root, notes);
     }
 
-    private CodeTaskPlan BuildCodePlan(TestPlan plan, TestWriterAnalysis analysis, string root, AiModelTier tier, IReadOnlyList<string> notes)
+    private CodeTaskPlan BuildCodePlan(TestPlan plan, TestWriterAnalysis analysis, string root, IReadOnlyList<string> notes)
     {
         var steps = new List<CodeTaskPlanStep>();
         int index = 1;
@@ -265,11 +263,6 @@ public sealed class TestWriterExecutor : StagedCodeTaskExecutorBase
             CodeTaskStepKind.Validate, []));
 
         var risks = new List<string>();
-        if (TestWriterTiers.QualityWarning(tier) is { } warning)
-        {
-            risks.Add(warning);
-        }
-
         if (!framework.IsKnown)
         {
             risks.Add("No test framework was detected: the tests may not run until the project has one.");
@@ -337,9 +330,9 @@ public sealed class TestWriterExecutor : StagedCodeTaskExecutorBase
             if (Model is null || readiness is not { CanRun: true })
             {
                 return new CodeTaskStepResult(step.Id, false,
-                    (readiness?.StatusLine ?? "No local model is set up.") + " The tests were not written.",
+                    (readiness?.Message ?? "No local model is set up.") + " The tests were not written.",
                     [],
-                    "Switch to a tier that can run, or Skip this step and write the file yourself (or let Claude Code write it in the review step).");
+                    "Choose a model in Settings → AI & Models, or Skip this step and write the file yourself (or let Claude Code write it in the review step).");
             }
 
             progress?.Report(new CodeTaskProgress($"Writing {path} with {readiness.ModelName ?? "the local model"}…"));
@@ -482,8 +475,8 @@ public sealed class TestWriterExecutor : StagedCodeTaskExecutorBase
         AiModelReadiness? readiness = Model?.CheckReadiness(context.Request.Tier, CodeModelPurpose.WriteCode);
         if (Model is null || readiness is not { CanRun: true })
         {
-            return new CodeTaskStepResult(stepId, false, (readiness?.StatusLine ?? "No local model is set up.") + " No fix was written.",
-                await CumulativeChangesAsync(run, stepId, ct).ConfigureAwait(false), "Fix the tests yourself in the staging copy (Open staging folder), then Run again; or switch tier.");
+            return new CodeTaskStepResult(stepId, false, (readiness?.Message ?? "No local model is set up.") + " No fix was written.",
+                await CumulativeChangesAsync(run, stepId, ct).ConfigureAwait(false), "Fix the tests yourself in the staging copy (Open staging folder), then Run again; or choose another model in Settings → AI & Models.");
         }
 
         var before = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);

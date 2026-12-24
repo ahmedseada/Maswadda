@@ -265,8 +265,6 @@ public sealed class NoOpAiServices :
 
     public IReadOnlyList<AiFeatureReadiness> CheckAll() => [.. AiFeatureCatalog.All.Select(f => Check(f.Id))];
 
-    public AiModelTier CurrentTier => AiModelTier.Tiny;
-
     public MachineProfileInfo GetMachineProfile() =>
         new(Environment.ProcessorCount, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes, 0, null, null, "CPU", Environment.ProcessorCount);
 
@@ -288,7 +286,9 @@ public sealed class NoOpAiServices :
 
     public Task<AiResult<string>> LinkFolderAsync(string folder, CancellationToken ct = default) => NotConfiguredAsync<string>();
 
-    public Task SetTierAsync(AiModelTier tier, CancellationToken ct = default) => Task.CompletedTask;
+    public Task<AiResult<string>> UseModelAsync(string path, CancellationToken ct = default) => NotConfiguredAsync<string>();
+
+    public Task KeepFormerTierModelsAsync(CancellationToken ct = default) => Task.CompletedTask;
 
     public IReadOnlyList<DetectedComputeDevice> GetDevices() =>
         [new DetectedComputeDevice("cpu", "cpu", "CPU", $"CPU ({Environment.ProcessorCount} logical cores)", null, true)];
