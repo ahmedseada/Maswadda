@@ -164,16 +164,7 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
             using ModelLease<ISpeechRecognizer> lease = await Ai.Host.LeaseSpeechAsync(whisperModel.Path, ct).ConfigureAwait(false);
             ISpeechRecognizer recognizer = lease.Model;
 
-            bool preferArabic = settings.DefaultRtlText && recognizer.Languages.Contains("ar");
-            var options = new TranscriptionOptions
-            {
-                Language = preferArabic ? "ar" : null,
-                Task = "transcribe",
-                Timestamps = true,
-                TimestampRules = true,
-                Beams = 1,
-                BFloat16 = recognizer.Device.IsGpu
-            };
+            TranscriptionOptions options = IdrakAudioTranscriptionService.FileOptions(recognizer, settings, timestamps: true);
 
             var progress = new Progress<TranscriptionProgress>(p =>
             {
@@ -195,6 +186,13 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
             if (segments.Count == 0 && !string.IsNullOrWhiteSpace(result.Text))
             {
                 segments.Add(new TimestampedTranscriptSegment(1, 0, Math.Max(0.5, audio.Duration.TotalSeconds), result.Text.Trim()));
+            }
+
+            if (segments.Count == 0)
+            {
+                string silent = $"{lease.Name} heard no speech in '{fileName}'.";
+                op.Fail(silent);
+                return AiResult<IReadOnlyList<TimestampedTranscriptSegment>>.Fail(silent);
             }
 
             op.Complete($"Transcribed {segments.Count} timed segment(s)");
