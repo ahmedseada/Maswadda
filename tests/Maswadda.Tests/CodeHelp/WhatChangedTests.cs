@@ -125,7 +125,7 @@ public sealed class WhatChangedTests : IDisposable
 
         Assert.Equal(2, chat.Questions.Count);
         Assert.Contains("-1\n+2", chat.Questions[0].User, StringComparison.Ordinal);
-        Assert.Equal("- a.cs (changed): The number is now 2. Nothing else.\n- gone.txt (deleted): \n", chat.Questions[1].User);
+        Assert.StartsWith("File a.cs, changed. The number is now 2. Nothing else.\nFile gone.txt, deleted. \n", chat.Questions[1].User, StringComparison.Ordinal);
         string text = ChangeCardText.Write(summary);
         Assert.Equal(
             "- a.cs (changed): The number is now 2. Nothing else.\n- gone.txt (deleted)\n\nNot covered:\n- .env: environment file (.env) usually holds secrets\n\nCommit message:\nFix the number\n\n- Use 2",

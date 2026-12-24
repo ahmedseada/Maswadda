@@ -18,7 +18,11 @@ public partial class IdrakCodeHelpService
 
     private const string AboutOneFile =
         "You tell the owner of a project what changed in one file. In the change, a line that starts with + was added and a line that starts with - was removed; other lines are there to find the place. "
-        + "Say in one or two short sentences of plain English what is different now. Use only what the change shows, and do not guess why it was made. Return only the sentences.";
+        + "Say in one or two short sentences of plain English what is different now, for a reader who does not see the lines: name the function, the value or the text that changed, and do not mention the signs + and -. "
+        + "Use only what the change shows, and do not guess why it was made. Return only the sentences.";
+
+    private const string AboutNewFile =
+        "You tell the owner of a project what a new file is. Say in one or two short sentences of plain English what is in it and what it is for. Use only what the file shows. Return only the sentences.";
 
     private const string AboutCommit =
         "You write a git commit message in English for the changes in the list. The first line says what was done, starts with a verb like \"Add\" or \"Fix\", and has at most 70 characters. "
@@ -61,8 +65,10 @@ public partial class IdrakCodeHelpService
             return file.Kind == FileChangeKind.Modified ? "only line ends or file rights changed" : string.Empty;
         }
 
-        string about = file.Kind == FileChangeKind.Added ? $"The new file {file.Path}" : $"The change in {file.Path}";
-        int room = Math.Max(32, chat.Context - SentenceTokens - chat.CountTokens(AboutOneFile) - chat.CountTokens(about) - (2 * Reserve));
+        (string system, string about, string task) = file.Kind == FileChangeKind.Added
+            ? (AboutNewFile, $"The new file {file.Path}", "What is this file?")
+            : (AboutOneFile, $"The change in {file.Path}", "What is different now?");
+        int room = Math.Max(32, chat.Context - SentenceTokens - chat.CountTokens(system) - chat.CountTokens(about) - (2 * Reserve));
         IReadOnlyList<string> parts = TextParts.OfLines(file.Text, room, chat.CountTokens);
         if (parts.Count > MaxParts)
         {
@@ -73,8 +79,8 @@ public partial class IdrakCodeHelpService
         for (int i = 0; i < Math.Min(parts.Count, MaxParts); i++)
         {
             string fence = StagedWriterPrompts.Fence(parts[i]);
-            string user = $"{about}{(parts.Count == 1 ? string.Empty : $", part {i + 1} of {parts.Count}")}:\n{fence}\n{parts[i]}\n{fence}";
-            (string text, string? reason) = await chat.AskAsync(AboutOneFile, user, SentenceTokens, Shown(preview, said.ToString())).ConfigureAwait(false);
+            string user = $"{about}{(parts.Count == 1 ? string.Empty : " (one part of a long change)")}:\n{fence}\n{parts[i]}\n{fence}\n\n{task}";
+            (string text, string? reason) = await chat.AskAsync(system, user, SentenceTokens, Shown(preview, said.ToString())).ConfigureAwait(false);
             said.Append(OneLine(text)).Append(reason == "length" ? "… " : " ");
         }
 
@@ -89,7 +95,7 @@ public partial class IdrakCodeHelpService
         int used = 0;
         foreach ((FileChange file, string what) in files)
         {
-            string line = $"- {file.Path} ({ChangeCardText.Word(file)}): {what}\n";
+            string line = $"File {file.Path}, {ChangeCardText.Word(file)}. {what}\n";
             if (used > 0 && chat.CountTokens(list + line) > room)
             {
                 leftOut.Add($"The commit message was written from the first {used} of {files.Count} files");
@@ -100,7 +106,7 @@ public partial class IdrakCodeHelpService
             used++;
         }
 
-        (string text, string? reason) = await chat.AskAsync(AboutCommit, list.ToString(), CommitTokens, preview).ConfigureAwait(false);
+        (string text, string? reason) = await chat.AskAsync(AboutCommit, $"{list}\nWrite one commit message for all of this. Do not repeat the list.", CommitTokens, preview).ConfigureAwait(false);
         string message = StagedWriterPrompts.ExtractCode(text).Trim();
         return reason == "length" ? $"{message}…" : message;
     }

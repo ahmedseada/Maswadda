@@ -71,7 +71,7 @@ public sealed class IdrakAiModelSetupService : IAiModelSetupPort, IDisposable
     {
         HashSet<string> inUse = new(
             Enum.GetValues<AiModelSlot>()
-                .Where(s => s != AiModelSlot.None)
+                .Where(s => s is not (AiModelSlot.None or AiModelSlot.CodeHelp)) // "in use" hides Use, which chooses the chat or the coder model
                 .Select(s => _locator.Resolve(s).Chosen?.Path)
                 .Where(p => p is not null)
                 .Select(p => p!),

@@ -21,7 +21,7 @@
             <DockPanel DockPanel.Dock="Top" Margin="0,8,0,0" Visibility="{Binding Choice, Converter={StaticResource NullToVisibility}}">
                 <TextBlock Text="{Binding Choice.Label}" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <ComboBox ItemsSource="{Binding Choice.Options}" SelectedItem="{Binding Choice.Selected}" DisplayMemberPath="Label"
-                          Width="200" HorizontalAlignment="Left" AutomationProperties.Name="{Binding Choice.Label}"/>
+                          Width="200" Padding="8,4" HorizontalAlignment="Left" AutomationProperties.Name="{Binding Choice.Label}"/>
             </DockPanel>
             <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Options}" Focusable="False" Margin="0,6,0,0">
                 <ItemsControl.ItemTemplate>

@@ -4,6 +4,7 @@ using Maswadda.Application.Ai;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Tests.Ai;
+using Maswadda.Tests.Proposals;
 using Maswadda.Tests.TestDoubles;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -43,6 +44,20 @@ public sealed class CodeHelpModelTests : IDisposable
 
         Assert.Equal(coder, Locator(AppSettings.Default).Resolve(AiModelSlot.CodeHelp).Chosen!.Path);
         Assert.Null(Locator(AppSettings.Default).FindChatModel());
+    }
+
+    [Fact]
+    public async Task ACoderModelChosenHere_CanStillBeChosenForCodeCompletion()
+    {
+        await using ProposalAi ai = await ProposalAi.CreateAsync();
+        ISettingsService settings = ai.Get<ISettingsService>();
+        Model("A-Coder-0.5B");
+        string big = Model("B-Coder-7B");
+        await settings.SaveAsync(ModelSlotBindings.With(settings.Current with { IdrakModelsDirectory = _root }, ModelSlotBindings.CodeHelp, big));
+
+        IReadOnlyList<InstalledModelInfo> installed = ai.Get<IAiModelSetupPort>().GetInstalledModels();
+
+        Assert.Equal([("A-Coder-0.5B", true), ("B-Coder-7B", false)], installed.Select(m => (m.Name, m.IsInUse)).Order());
     }
 
     [Fact]
