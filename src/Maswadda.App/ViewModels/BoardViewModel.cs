@@ -137,6 +137,11 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         _fimPort = fimPort;
         _cardLanguage = cardLanguage;
         _tokenCounter = tokenCounter;
+        if (_tokenCounter is not null)
+        {
+            _tokenCounter.EstimatesChanged += OnTokenEstimatesChanged;
+        }
+
         _cardClassifier = cardClassifier;
         _imageCompactor = imageCompactor;
         _audioProcessing = audioProcessing;
@@ -2565,6 +2570,14 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         OnPropertyChanged(nameof(SelectionTokenTooltip));
     }
 
+    private void OnTokenEstimatesChanged() => _ = _deliveryBus.RunOnUiAsync(() =>
+    {
+        if (_disposed == 0)
+        {
+            RefreshSelectionTokenBudget();
+        }
+    });
+
     private void SelectCreatedItems(IReadOnlyList<CanvasItem> created)
     {
         ClearSelection();
@@ -2846,6 +2859,11 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         if (_batchEnrichment is not null)
         {
             _batchEnrichment.ItemEnriched -= OnBatchItemEnriched;
+        }
+
+        if (_tokenCounter is not null)
+        {
+            _tokenCounter.EstimatesChanged -= OnTokenEstimatesChanged;
         }
 
         AnswerPreviews.CancelAll();

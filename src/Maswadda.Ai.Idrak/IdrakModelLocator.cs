@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using Idrak.Abstraction;
 using Idrak.Audio.Plugins.RnNoise;
@@ -93,6 +94,9 @@ public sealed class IdrakModelLocator : IDisposable
     private readonly IModelArchitectureCatalog _catalog;
     private readonly ILogger<IdrakModelLocator> _logger;
     private readonly Lock _gate = new();
+
+    // Idrak reads a GGUF's whole metadata (its vocabulary too) to open it, over a second a file: read again only when the file changed.
+    private readonly ConcurrentDictionary<(string Path, long Bytes, DateTime Written), Lazy<DiscoveredIdrakModel>> _ggufModels = new();
     private IReadOnlyList<DiscoveredIdrakModel>? _cache;
     private DateTimeOffset _cachedAt;
     private string _cacheKey = string.Empty;
@@ -464,6 +468,20 @@ public sealed class IdrakModelLocator : IDisposable
 
     private DiscoveredIdrakModel InspectGguf(string file)
     {
+        (string, long, DateTime) key = (file, SafeLength(file), File.GetLastWriteTimeUtc(file));
+        DiscoveredIdrakModel model = _ggufModels.GetOrAdd(key, _ => new Lazy<DiscoveredIdrakModel>(() => ReadGguf(file))).Value;
+        if (model.Rejection?.StartsWith(UnreadableGguf, StringComparison.Ordinal) == true)
+        {
+            _ggufModels.TryRemove(key, out _); // it may only have been locked: look again next time
+        }
+
+        return model;
+    }
+
+    private const string UnreadableGguf = "the GGUF file could not be read";
+
+    private DiscoveredIdrakModel ReadGguf(string file)
+    {
         string name = Path.GetFileNameWithoutExtension(file);
         long bytes = SafeLength(file);
         var model = new DiscoveredIdrakModel(name, file, IdrakModelRole.Unknown, "gguf", true) { DiskBytes = bytes };
@@ -489,7 +507,7 @@ public sealed class IdrakModelLocator : IDisposable
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            return model with { Rejection = $"the GGUF file could not be read ({ex.Message})" };
+            return model with { Rejection = $"{UnreadableGguf} ({ex.Message})" };
         }
     }
 

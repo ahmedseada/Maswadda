@@ -69,7 +69,15 @@ public sealed record TokenBudgetEstimate(
 /// <summary>Counts tokens across card texts using the active model tokenizer or a pure-.NET fallback (L1.06).</summary>
 public interface ITokenCounterPort
 {
+    /// <summary>Quick enough for the UI thread: runs on every selection.</summary>
     TokenBudgetEstimate EstimateTokens(IReadOnlyList<string> texts);
+
+    /// <summary>Raised (on any thread) when the same texts would now give another estimate, e.g. the model's tokenizer was found.</summary>
+    event Action? EstimatesChanged
+    {
+        add { }
+        remove { }
+    }
 }
 
 /// <summary>Semantic card category assigned by auto-tagging (L1.07).</summary>
