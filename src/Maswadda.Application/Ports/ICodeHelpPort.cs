@@ -11,6 +11,9 @@ public interface ICodeHelpPort
 
     /// <summary>A Mermaid diagram of the code (C11). It is the model's text: whether Mermaid can draw it is not checked here.</summary>
     Task<AiResult<CodeHelpAnswer>> DrawDiagramAsync(string code, string language, IProgress<string>? preview = null, CancellationToken ct = default);
+
+    /// <summary>A cleaner version of the code that should do the same (C14), with doc comments when <paramref name="docComments"/>.</summary>
+    Task<AiResult<CodeHelpAnswer>> ImproveAsync(string code, string language, bool docComments, IProgress<string>? preview = null, CancellationToken ct = default);
 }
 
 /// <summary>What the model wrote.</summary>

@@ -42,7 +42,8 @@ public enum AiFeatureId
     SuggestCards = 47,
     MeetingPage = 48,
     TranslateCode = 60,
-    DiagramFromCode = 61
+    DiagramFromCode = 61,
+    ImproveCode = 62
 }
 
 /// <summary>The kind of model a feature needs (one model per slot).</summary>
@@ -128,6 +129,7 @@ public static class AiFeatureCatalog
         new(AiFeatureId.MeetingPage, "Meeting page", AiModelSlot.Chat, AiFeatureToggle.SmartText, true, null, "Summary, decisions and tasks of a recording. Needs a speech model too."),
         new(AiFeatureId.TranslateCode, "Translate code", AiModelSlot.CodeHelp, AiFeatureToggle.None, true, null, "Writes a code card again in another programming language, as a linked card."),
         new(AiFeatureId.DiagramFromCode, "Diagram from code", AiModelSlot.CodeHelp, AiFeatureToggle.None, true, null, "Draws the classes or the steps of a code card as a Mermaid diagram."),
+        new(AiFeatureId.ImproveCode, "Improve code", AiModelSlot.CodeHelp, AiFeatureToggle.None, true, null, "Proposes a cleaner version of a code card, as a difference to accept or not."),
     ];
 
     private static readonly Dictionary<AiFeatureId, AiFeatureDescriptor> ById = Descriptors.ToDictionary(d => d.Id);

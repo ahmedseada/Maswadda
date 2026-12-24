@@ -215,6 +215,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<Proposals.ProposalHost>();
         services.AddSingleton<CodeHelp.TranslateCode>();
         services.AddSingleton<CodeHelp.DiagramFromCode>();
+        services.AddSingleton<CodeHelp.ImproveCode>();
         services.AddSingleton<CodeHelp.CodeHelpHost>();
 
         services.AddSingleton<NotificationCenterViewModel>();

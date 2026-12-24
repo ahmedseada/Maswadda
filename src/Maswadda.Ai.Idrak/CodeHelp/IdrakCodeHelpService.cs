@@ -39,6 +39,22 @@ public class IdrakCodeHelpService(IdrakAiContext ai) : IdrakAiServiceBase(ai), I
             preview,
             ct);
 
+    /// <inheritdoc />
+    public Task<AiResult<CodeHelpAnswer>> ImproveAsync(string code, string language, bool docComments, IProgress<string>? preview = null, CancellationToken ct = default) =>
+        AskAboutCodeAsync(
+            AiFeatureId.ImproveCode,
+            $"You improve {language} code so that it is easier to read: clearer local names, no repetition, simpler conditions, the language's own idioms. "
+            + "It must do exactly the same and print exactly the same: keep every public name and signature, every text in quotes, the order of the output, and how errors are handled. "
+            + "Add no features. Keep the comments in the language they are written in. "
+            + (docComments
+                ? $"Add a short doc comment in the usual {language} style to every public type and function, or to every function when none is marked public. "
+                : "Add no new comments. ")
+            + $"Stay in {language}. {OnlyCode}",
+            code,
+            replyShare: docComments ? 1.5 : 1.1,
+            preview,
+            ct);
+
     /// <summary>Loads the model for the run; tests answer from a script instead.</summary>
     protected virtual async Task<CodeHelpChat> OpenAsync(AiRun run)
     {

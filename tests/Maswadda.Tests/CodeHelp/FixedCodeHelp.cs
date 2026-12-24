@@ -11,5 +11,8 @@ internal sealed class FixedCodeHelp : ICodeHelpPort
     public Task<AiResult<CodeHelpAnswer>> DrawDiagramAsync(string code, string language, IProgress<string>? preview = null, CancellationToken ct = default) =>
         Answer("flowchart TD\n  A --> B");
 
+    public Task<AiResult<CodeHelpAnswer>> ImproveAsync(string code, string language, bool docComments, IProgress<string>? preview = null, CancellationToken ct = default) =>
+        Answer(docComments ? "/// <summary>Adds.</summary>\nint Add(int a, int b) => a + b;" : "int Add(int a, int b) => a + b;");
+
     private static Task<AiResult<CodeHelpAnswer>> Answer(string text) => Task.FromResult(AiResult<CodeHelpAnswer>.Ok(new CodeHelpAnswer(text, "Test-Model")));
 }
