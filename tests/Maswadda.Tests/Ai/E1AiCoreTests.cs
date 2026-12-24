@@ -435,10 +435,8 @@ public sealed class E1OutputCleaningAndOcrTests
     }
 
     [Fact]
-    public void DegenerateReplies_AreDetected()
+    public void StopWords_AreRemoved_UnlessNothingIsLeft()
     {
-        Assert.True(ModelOutputCleaner.IsDegenerate("الإجابة:\nالإجابة:\nالإجابة:\nالإجابة:"));
-        Assert.False(ModelOutputCleaner.IsDegenerate("- one\n- two\n- three"));
         Assert.Equal("software defect checkout", HybridSearchIndex.WithoutStopWords("software defect in the checkout"));
         Assert.Equal("in", HybridSearchIndex.WithoutStopWords("in"));
     }

@@ -41,11 +41,11 @@ A few rows are not commands. They are library features or gaps that `cli.md` or 
 
 ## Totals
 
-170 features: 125 available now, 36 need another package, 5 on the newer branch only, 4 planned or unverified. Maswadda uses 29, partly uses 29 and does not use 112. Work: 109 S, 32 M, 29 L.
+170 features: 125 available now, 36 need another package, 5 on the newer branch only, 4 planned or unverified. Maswadda uses 30, partly uses 29 and does not use 111. Work: 109 S, 32 M, 29 L.
 
 | Category | Features | Used | Partly used | Not used |
 |---|---|---|---|---|
-| Text and LLM chat, generation | 20 | 4 | 5 | 11 |
+| Text and LLM chat, generation | 20 | 5 | 5 | 10 |
 | Embeddings, search and retrieval | 10 | 3 | 1 | 6 |
 | Code | 8 | 2 | 2 | 4 |
 | Vision | 8 | 0 | 4 | 4 |
@@ -70,14 +70,14 @@ Ranked by benefit for the work. All ten are available now.
 | 2 | Show answers as they are written | S | Every chat feature waits for the full reply today. Streaming makes small and slow models feel much faster. |
 | 3 | Ask your notes, with citations | M | The search index and the chat model are already there. `Rag.For` joins them and gives links back to the cards. |
 | 4 | Transcribe Arabic speech to English | S | One option on the existing call: `Task = "translate"`. |
-| 5 | Stop repeated text early | S | `RepeatStop` ends a stuck reply at once. Today Maswadda waits for all of it, then starts again. |
+| 5 | Stop repeated text early (done) | S | `RepeatStop` ends a stuck reply at once, in every shared chat action. |
 | 6 | Find the right passage in long cards | S | Idrak's chunker replaces the cut at 4,000 characters, so text at the end of a long card becomes searchable. |
 | 7 | Clean the sound before transcribing files | S | The pipeline is already used for dictation and for enhancing audio. Files go to Whisper without it. |
 | 8 | Start read-aloud sooner | S | `SpeakStream` gives the sound piece by piece. Long cards now wait for the whole recording. |
 | 9 | Let the model use tools | M | Ask Maswadda could create and link cards, and call MCP servers, by real tool calls in place of repaired JSON. Small models may call tools badly, so test first. |
 | 10 | Live transcription | M | Idrak keeps the stable text and changes only the end. It could replace Maswadda's own phrase splitting. |
 
-Next in line: a shared prompt cache (M), batched tagging of many cards (M), and tagging by scoring a fixed list of tags (M).
+Next in line: batched tagging of many cards (M). A shared prompt cache and tagging by scoring a fixed list were tried on 24 December 2026 and left out: see their rows below.
 
 After an Idrak package update: read and draw PDFs. It would let Maswadda read scanned PDFs, which it cannot do today.
 
@@ -90,9 +90,8 @@ Things that Idrak already does, and that Maswadda rebuilds, works around or leav
 | What Idrak has | What Maswadda does | Evidence |
 |---|---|---|
 | `TranscriptionOptions.NoSpeechThreshold` and `TemperatureFallback`, both off by default | Never sets them, so silence can become invented text | `Maswadda.Ai.Idrak/IdrakAudioTranscriptionService.cs:40` |
-| `GenerationOptions.RepeatStop` stops a loop while it is being written | Checks for repeated lines after the reply, then generates again | `Maswadda.Ai.Idrak/Core/IdrakAiServiceBase.cs:143`, `Maswadda.Ai.Idrak/Core/ModelOutputCleaner.cs:86` |
-| `TextGenerator.KeepCache` and `SharePrefix` reuse the start of a prompt | Turns the cache off in the common chat path and builds a new generator for each call | `Maswadda.Ai.Idrak/Core/IdrakChat.cs:34`, `:35` |
-| `ChatGenerator.StreamAsync` | Always waits for the full answer | `Maswadda.Ai.Idrak/Core/IdrakChat.cs:53` |
+| `TextGenerator.KeepCache` and `SharePrefix` reuse the start of a prompt | Off on purpose for one-off calls: a kept cache would hold about 121 MB while idle (Qwen3-0.6B, 2,048 tokens). Maswadda's system prompts are short (19 to 53 tokens measured), so `SharePrefix`, which shares whole pages of 64 tokens, reused nothing | `Maswadda.Ai.Idrak/Core/IdrakChat.cs:41`, `Maswadda.Ai.Idrak/Core/IdrakFim.cs:46` |
+| `ChatGenerator.StreamAsync` | Always waits for the full answer | `Maswadda.Ai.Idrak/Core/IdrakChat.cs:60` |
 | `Rag.For(...)` with citations | Has its own web-research summary with numbered sources, and no question-answering over cards | `Maswadda.Application/Mcp/Research/WebResearchService.cs:156` |
 | `Chunker` with overlap | Cuts a card at 4,000 characters; the embedder reads at most 256 tokens of it | `Maswadda.Ai.Idrak/Search/HybridSearchIndex.cs:27`, `Maswadda.Ai.Idrak/Core/LeasingEmbedder.cs:21` |
 | `LiveTranscriber` with silence, window and agreement settings | Has its own pause detector and partial text | `Maswadda.Application/Services/Voice/VoiceActivitySegmenter.cs:38`, `Maswadda.Application/Services/Voice/VoiceSession.cs:326` |
@@ -123,7 +122,7 @@ Idrak (docs/cli.md)
 │   ├── Answer control
 │   │   ├── Sampling settings  [S | available now | partly used]
 │   │   ├── Model's recommended sampling  [S | available now | not used]
-│   │   ├── Loop stop  [S | available now | not used]
+│   │   ├── Loop stop  [S | available now | used]
 │   │   ├── Thinking on or off  [S | available now | used]
 │   │   ├── JSON answers against a schema  [S | available now | partly used]
 │   │   ├── Forced JSON schema while generating  [L | planned or unverified | not used]
@@ -344,25 +343,25 @@ The "Command" column gives the `idrak` command. The "Library" column gives the C
 
 | Feature | What it does | Command | Library | Model and memory | Work | Availability | Maswadda | Benefit to Maswadda |
 |---|---|---|---|---|---|---|---|---|
-| Interactive chat | Streams a chat with a model; saves and loads the history; adds files with /file | `chat` | `ChatGenerator.StreamAsync`, `Conversation.StreamAsync` | Not documented. Example models: Qwen3-0.6B, 1.7B, 8B | S | available now | partly used (`Maswadda.Ai.Idrak/Core/IdrakChat.cs:51`) | Maswadda waits for the whole answer. Streaming would show words at once in Ask Maswadda, rewrite and branch replies |
-| One-shot answer | One answer to a prompt, then exit; can print JSON | `run` | `ChatGenerator.ChatAsync` | As chat | S | available now | used (`Maswadda.Ai.Idrak/Core/IdrakChat.cs:53`) | Already the base of summarize, rewrite, translate, titles and tags |
+| Interactive chat | Streams a chat with a model; saves and loads the history; adds files with /file | `chat` | `ChatGenerator.StreamAsync`, `Conversation.StreamAsync` | Not documented. Example models: Qwen3-0.6B, 1.7B, 8B | S | available now | partly used (`Maswadda.Ai.Idrak/Core/IdrakChat.cs:58`) | Maswadda waits for the whole answer. Streaming would show words at once in Ask Maswadda, rewrite and branch replies |
+| One-shot answer | One answer to a prompt, then exit; can print JSON | `run` | `ChatGenerator.ChatAsync` | As chat | S | available now | used (`Maswadda.Ai.Idrak/Core/IdrakChat.cs:60`) | Already the base of summarize, rewrite, translate, titles and tags |
 | Batched prompts | Answers many prompts together, resumable (batch of 8) | `batch` | `ChatGenerator.ChatBatch`, `ChatGenerator.StreamBatchAsync` | As chat; the cache grows with the batch | M | available now | not used | Tag, title or summarize many cards in one go. Faster than one card after another |
 | Compare two models | Same prompt on two models or settings, side by side, with speed | `compare` | none in the library | Two models | S | needs Idrak.Cli | not used | None new: the model arena already compares models with its own code (Maswadda.Application/Arena/ModelArenaService.cs) |
-| Raw completion | Continues a text without a chat template; stop strings | `complete` | `TextGenerator.GenerateAsync` | As chat | S | available now | used (`Maswadda.Ai.Idrak/Core/IdrakChat.cs:57`) | Already used for models without a chat template. Could also power "continue writing" |
+| Raw completion | Continues a text without a chat template; stop strings | `complete` | `TextGenerator.GenerateAsync` | As chat | S | available now | used (`Maswadda.Ai.Idrak/Core/IdrakChat.cs:64`) | Already used for models without a chat template. Could also power "continue writing" |
 | Encoder-decoder models with beam search | T5-style models; --beams and --length-penalty | `run` | `PretrainedSeq2SeqModel.Load`, `Seq2SeqGenerator.GenerateBeams` | Example: t5-small. Size not documented | M | available now | not used | A small dedicated translator or summarizer, if a good Arabic model is found. Maswadda recognises these models but marks them unusable |
 
 #### Answer control
 
 | Feature | What it does | Command | Library | Model and memory | Work | Availability | Maswadda | Benefit to Maswadda |
 |---|---|---|---|---|---|---|---|---|
-| Sampling settings | Temperature, top-k, top-p, min-p, seed, repeat, presence and frequency penalties | `chat`, `run`, `batch`, `compare`, `complete`, `agent` | `GenerationOptions.MinP`, `GenerationOptions.Seed`, `GenerationOptions.PresencePenalty` | None | S | available now | partly used (`Maswadda.Ai.Idrak/Core/IdrakChat.cs:38`) | Maswadda sets temperature, top-k, top-p and repeat penalty. A seed would give repeatable arena runs |
+| Sampling settings | Temperature, top-k, top-p, min-p, seed, repeat, presence and frequency penalties | `chat`, `run`, `batch`, `compare`, `complete`, `agent` | `GenerationOptions.MinP`, `GenerationOptions.Seed`, `GenerationOptions.PresencePenalty` | None | S | available now | partly used (`Maswadda.Ai.Idrak/Core/IdrakChat.cs:42`) | Maswadda sets temperature, top-k, top-p and repeat penalty. A seed would give repeatable arena runs |
 | Model's recommended sampling | The sampling settings that the checkpoint itself recommends | `chat`, `run` | `TextGenerator.RecommendedSampling`, `PretrainedModel.RecommendedSampling` | None | S | available now | not used | Better defaults per model instead of fixed numbers. The command line's own defaults are separate |
-| Loop stop | Stops when the model repeats the same tokens (--repeat-stop) | `chat`, `run`, `batch`, `agent`, `eval` | `GenerationOptions.RepeatStop` | None | S | available now | not used | Ends a stuck reply early. Maswadda waits for the full reply, detects the loop, then generates again |
+| Loop stop | Stops when the model repeats the same tokens (--repeat-stop) | `chat`, `run`, `batch`, `agent`, `eval` | `GenerationOptions.RepeatStop` | None | S | available now | used (`Maswadda.Ai.Idrak/Core/IdrakAiServiceBase.cs:195`) | Ends a stuck reply after 4 repeats. Idrak keeps the repeated text, so text actions then generate once more. Not set for the Model Arena, the code checker or code completion |
 | Thinking on or off | Shows, hides or disables reasoning text | `chat`, `run`, `agent` | `ChatRequest.Think`, `ConversationBuilder.Think` | None | S | available now | used (`Maswadda.Ai.Idrak/IdrakSpatialConversationService.cs:107`) | Already used in branch replies |
 | JSON answers against a schema | Adds the schema to the prompt and checks the answer. It does not force the format | `run --schema` | `JsonRepairs.Parse` | None | S | available now | partly used (`Maswadda.Ai.Idrak/IdrakTextAssistant.cs:69`) | Maswadda already repairs JSON. The schema check itself is command-line code |
 | Forced JSON schema while generating | Sampling limited to valid JSON | a stated gap | none in the library | None | L | planned or unverified | not used | Would make mind maps, tags and board commands reliable. cli.md says Idrak does not have it |
-| Prompt cache for one conversation | Reuses the unchanged start of the previous prompt | `chat` | `TextGenerator.KeepCache` | Cache memory stays held | S | available now | partly used (`Maswadda.Ai.Idrak/IdrakSpatialConversationService.cs:87`) | Used by branch replies and code completion. The common chat path turns it off (Core/IdrakChat.cs:35) |
-| Prompt cache shared between generations | Several prompts share the pages of the same start (IDRAK_KV_SHARE_PREFIX) | env variables, `chat`, `run`, `serve` | `TextGenerator.SharePrefix`, `KeyValuePages.Publish` | Pages of 64 tokens | M | available now | not used | Every Maswadda action starts with the same system text. Sharing it cuts the wait before the first word |
+| Prompt cache for one conversation | Reuses the unchanged start of the previous prompt | `chat` | `TextGenerator.KeepCache` | Cache memory stays held | S | available now | partly used (`Maswadda.Ai.Idrak/IdrakSpatialConversationService.cs:87`) | Used by branch replies and code completion. One-off calls turn it off on purpose (Core/IdrakChat.cs:41, Core/IdrakFim.cs:46) |
+| Prompt cache shared between generations | Several prompts share the pages of the same start (IDRAK_KV_SHARE_PREFIX) | env variables, `chat`, `run`, `serve` | `TextGenerator.SharePrefix`, `KeyValuePages.Publish` | Pages of 64 tokens | M | available now | not used | Tried with a real summary prompt: 0 tokens reused, because each action's system text is shorter than one page. It could help if prompts get a long common start |
 | Speculative decoding | A small draft model proposes tokens, the big one checks them | `bench --draft` | `GenerationOptions.Draft`, `SpeculativeDecoding.Refusal` | Two models, same vocabulary | M | available now | not used | Faster Qwen3-8B with Qwen3-0.6B as the draft, at the Large tier. Not measured here |
 
 #### Prompts, tokens and templates
@@ -370,7 +369,7 @@ The "Command" column gives the `idrak` command. The "Library" column gives the C
 | Feature | What it does | Command | Library | Model and memory | Work | Availability | Maswadda | Benefit to Maswadda |
 |---|---|---|---|---|---|---|---|---|
 | Token count and offsets | Tokens, ids, positions, truncation, chat-aware count | `tokenize` | `PretrainedTokenizers.TryLoad`, `ITokenizer` | Tokenizer only | S | available now | used (`Maswadda.Ai.Idrak/IdrakTokenCounterService.cs:84`) | Already used for the token budget. It does not count GGUF models exactly |
-| Chat template view | Shows a model's template, tool format and a sample | `template` | `JinjaChatTemplate.Load`, `ChatTemplate` | None | S | available now | partly used (`Maswadda.Ai.Idrak/Core/IdrakChat.cs:49`) | Templates are used when chatting. Showing them would only help diagnostics |
+| Chat template view | Shows a model's template, tool format and a sample | `template` | `JinjaChatTemplate.Load`, `ChatTemplate` | None | S | available now | partly used (`Maswadda.Ai.Idrak/Core/IdrakChat.cs:56`) | Templates are used when chatting. Showing them would only help diagnostics |
 | Tokenizer options | Settings that change how text is split | env variables | `PretrainedOptions.Tokenizer` | None | S | available now | not used | None expected for normal notes |
 | Adapter at chat time | Loads a LoRA or DoRA adapter on top of a model | `chat --adapter` | `PretrainedModel.LoadAdapter`, `PretrainedOptions.MergeAdapter` | Adapter only, small | M | available now | not used | Needed before any tuned "my writing style" model can be used |
 | Sound in chat | Asks a model about a recording | `chat --audio` | `ChatAudio.FromFile` | Needs an IdrakAudio audio-language model; no ready one is named | L | available now | not used | Ask questions about a voice note. No ready model was confirmed |
@@ -540,7 +539,7 @@ The "Command" column gives the `idrak` command. The "Library" column gives the C
 | Learn from preferences | DPO, ORPO and SimPO losses | `tune --loss`, `reinforce` | `PreferenceLosses`, `PreferencePairs` | As tune | L | available now | not used | Arena blind votes are preference pairs, so they could train a model later |
 | Tune on images | Vision-language tuning, projector included | `tune --images` | `TuningVision`, `TuningImages` | A vision-language model and a GPU | L | available now | not used | OCR of the user's own handwriting. Heavy |
 | Tune on sound | Audio-language and transcript tuning | `tune --audio` | `IAudioTuningPart` | An audio-language model and a GPU | L | available now | not used | None soon |
-| Classify by scoring choices | Picks the most likely answer from a fixed list; class balance | `tune --choices --balance` | `AnswerScorer`, `AnswerChoice` | A chat model | M | available now | not used | Card tagging that can only return a valid tag, with no JSON to repair |
+| Classify by scoring choices | Picks the most likely answer from a fixed list; class balance | `tune --choices --balance` | `AnswerScorer`, `AnswerChoice` | A chat model | M | available now | not used | Tried for card tagging, and it was worse: 8 of 20 cards right against 12 with JSON (Qwen3-0.6B), 15 against 18 (Qwen3-1.7B). Test again with a larger or tuned model |
 | Tuning settings file | Writes a commented tune.json | `tune init` | none in the library | None | S | needs Idrak.Cli | not used | None for the app |
 
 #### Other ways to train
