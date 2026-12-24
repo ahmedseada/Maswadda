@@ -194,7 +194,8 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         RelatedCards.LinkSuggestionsViewModel? linkSuggestions = null,
         WritingHelp.WritingHelpViewModel? writingHelp = null,
         MyWeek.MyWeekViewModel? myWeek = null,
-        AskPads.AskPadsViewModel? askPads = null)
+        AskPads.AskPadsViewModel? askPads = null,
+        PadChat.PadChatViewModel? padChat = null)
     {
         WritingHelp = writingHelp;
         MyWeek = myWeek;
@@ -283,6 +284,7 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         InitializeTabCommands(clipboard);
         InitializeAppCommands(placeholderText);
         InitializeAskPads(askPads);
+        InitializePadChat(padChat);
         ExportBoardPngCommand = new RelayCommand(() => ExportBoardImageRequested?.Invoke(this, EventArgs.Empty), onError: ex => ReportFault("Export Board Image", ex));
         ExportStudySheetCommand = new RelayCommand<object>(p => ExportStudySheetRequested?.Invoke(this, ParsePaperStyle(p)), onError: ex => ReportFault("Export Study Sheet", ex));
 

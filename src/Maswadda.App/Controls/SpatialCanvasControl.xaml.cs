@@ -910,7 +910,7 @@ public partial class SpatialCanvasControl : UserControl
     {
         try
         {
-            if (e.Data.GetDataPresent(DataFormats.FileDrop))
+            if (e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent(AskPads.AnswerCards.DragFormat))
             {
                 e.Effects = DragDropEffects.Copy;
             }
@@ -942,6 +942,10 @@ public partial class SpatialCanvasControl : UserControl
             {
                 Point world = ScreenToWorld(e.GetPosition(this));
                 await _board.ImportFilesAtAsync(files, world.X, world.Y, copyToVault: null);
+            }
+            else if (e.Data.GetData(AskPads.AnswerCards.DragFormat) is AskPads.DraggedAnswer answer)
+            {
+                await AskPads.AnswerCards.AddAsync(_board, null, answer.Title, answer.Text, ScreenToWorld(e.GetPosition(this)));
             }
         }
         catch (Exception)

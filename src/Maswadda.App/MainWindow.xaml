@@ -11,6 +11,7 @@
         xmlns:voice="clr-namespace:Maswadda.App.Voice"
         xmlns:checker="clr-namespace:Maswadda.App.Checker"
         xmlns:validation="clr-namespace:Maswadda.App.Validation"
+        xmlns:padchat="clr-namespace:Maswadda.App.PadChat"
         xmlns:askpads="clr-namespace:Maswadda.App.AskPads"
         xmlns:folders="clr-namespace:Maswadda.App.ProjectFolders"
         Title="Maswadda • مسودة"
@@ -834,6 +835,21 @@
                                                 </StackPanel>
                                             </Button>
 
+                                            <!-- Chat beside the pad -->
+                                            <Button Command="{Binding PadChat.ToggleDrawerCommand}"
+                                                    Style="{StaticResource CustomToolButtonStyle}"
+                                                    ToolTip="Chat about this pad and its selected cards">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Data="M 2,3 H 14 V 11 H 7 L 4,14 V 11 H 2 Z"
+                                                          Width="13" Height="13" Stretch="Uniform"
+                                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
+                                                          Margin="0,0,6,0"/>
+                                                    <TextBlock Text="Chat"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               FontSize="12"/>
+                                                </StackPanel>
+                                            </Button>
+
                                             <!-- Notification Center Bell -->
                                             <Button Command="{Binding Notifications.ToggleDrawerCommand}"
                                                     Style="{StaticResource CustomToolButtonStyle}"
@@ -1475,6 +1491,10 @@
                                                 HorizontalAlignment="Right"/>
 
                     <controls:TasksDashboardDrawer DataContext="{Binding Tasks}"/>
+
+                    <padchat:PadChatDrawer DataContext="{Binding PadChat}"
+                                           HorizontalAlignment="Right"
+                                           Panel.ZIndex="16"/>
 
                     <askpads:AskPadsDrawer DataContext="{Binding AskPads}"
                                            HorizontalAlignment="Right"

@@ -242,6 +242,7 @@ public partial class App : System.Windows.Application
             new Maswadda.Application.Search.KeywordCardSearchProvider(sp.GetRequiredService<ITextSearchMatcherPort>())));
         services.AddSingleton<QuickOpenViewModel>();
         services.AddSingleton<AskPads.AskPadsViewModel>();
+        services.AddSingleton<PadChat.PadChatViewModel>();
 
         services.AddSingleton<MainViewModel>();
         services.AddTransient<MainWindow>();

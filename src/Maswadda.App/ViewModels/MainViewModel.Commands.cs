@@ -244,6 +244,7 @@ public sealed partial class MainViewModel
         }
 
         Add("app.aiWorkbench", "Open the Idrak AI workbench", AiWorkbench.ToggleDrawerCommand, ActionGroups.Ai);
+        Add("app.padChat", "Chat about this pad", PadChat?.ToggleDrawerCommand, ActionGroups.Ai, "Select cards, ask, and keep talking beside the pad");
         Add("app.askPads", "Ask my pads: a question over all your cards", AskPads?.OpenDrawerCommand, ActionGroups.Ai, "The answer names the cards it came from");
         Add("app.notifications", "Open notifications", Notifications.ToggleDrawerCommand, "App");
         Add("app.activity", "Show running and recent operations", Operations.TogglePopoverCommand, "App");

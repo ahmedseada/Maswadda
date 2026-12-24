@@ -1,0 +1,168 @@
+<UserControl x:Class="Maswadda.App.PadChat.PadChatDrawer"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Maswadda.App.Controls"
+             x:Name="Root"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True">
+
+    <controls:DrawerFrame Title="Chat"
+                          Subtitle="On this device, kept until the app closes"
+                          DrawerWidth="440"
+                          IsDrawerOpen="{Binding IsOpen}"
+                          CloseCommand="{Binding CloseDrawerCommand}">
+
+        <controls:DrawerFrame.HeaderActions>
+            <Button Command="{Binding NewChatCommand}"
+                    Style="{StaticResource CustomToolButtonStyle}"
+                    Padding="8,4"
+                    ToolTip="Forget this pad's conversation and start again">
+                <TextBlock Text="New chat" FontSize="11.5"/>
+            </Button>
+        </controls:DrawerFrame.HeaderActions>
+
+        <controls:DrawerFrame.BannerContent>
+            <Border Padding="16,8" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right"
+                            Content="×"
+                            Command="{Binding ForgetCardsCommand}"
+                            Visibility="{Binding Current.HasCards, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Padding="7,1"
+                            Margin="6,0,0,0"
+                            VerticalAlignment="Top"
+                            ToolTip="Talk without these cards"
+                            AutomationProperties.Name="Talk without these cards"/>
+                    <StackPanel>
+                        <TextBlock Text="{Binding Current.CardsLabel, FallbackValue='Open a pad to chat about it.'}"
+                                   ToolTip="{Binding Current.CardsLabel}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   FontSize="12"
+                                   MaxHeight="34"
+                                   TextWrapping="Wrap"
+                                   TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Current.CardsNote}"
+                                   Visibility="{Binding Current.CardsNote, Converter={StaticResource NullToVisibility}, FallbackValue=Collapsed}"
+                                   Foreground="{DynamicResource DangerBrush}"
+                                   FontSize="11.5"
+                                   TextWrapping="Wrap"
+                                   Margin="0,3,0,0"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+        </controls:DrawerFrame.BannerContent>
+
+        <controls:DrawerFrame.BodyContent>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="16,12" ScrollChanged="OnScrollChanged">
+                <ItemsControl ItemsSource="{Binding Current.Turns}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="0,0,0,16">
+                                <Border Background="{DynamicResource AccentSoftBrush}"
+                                        CornerRadius="10"
+                                        Padding="10,7"
+                                        Margin="40,0,0,8"
+                                        HorizontalAlignment="Right">
+                                    <TextBlock Text="{Binding Question}"
+                                               FlowDirection="{Binding QuestionDirection}"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                               FontSize="13"
+                                               TextWrapping="Wrap"/>
+                                </Border>
+                                <Expander Header="Reasoning"
+                                          Visibility="{Binding Reasoning, Converter={StaticResource NullToVisibility}}"
+                                          Foreground="{DynamicResource TextMutedBrush}"
+                                          FontSize="11.5"
+                                          Margin="0,0,0,6">
+                                    <TextBlock Text="{Binding Reasoning}"
+                                               FlowDirection="{Binding QuestionDirection}"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               FontSize="12"
+                                               TextWrapping="Wrap"
+                                               Margin="4,6,0,0"/>
+                                </Expander>
+                                <Border Background="{DynamicResource SurfaceSubtleBrush}"
+                                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="10"
+                                        Padding="10,8"
+                                        Cursor="Hand"
+                                        ToolTip="Drag the answer onto the pad"
+                                        MouseLeftButtonDown="OnAnswerMouseDown"
+                                        MouseMove="OnAnswerMouseMove"
+                                        Visibility="{Binding Answer.HasText, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock Text="{Binding Answer.Text}"
+                                               FlowDirection="{Binding Answer.Direction}"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                               FontSize="13"
+                                               LineHeight="19"
+                                               TextWrapping="Wrap"/>
+                                </Border>
+                                <TextBlock Text="{Binding Status}"
+                                           Visibility="{Binding Status, Converter={StaticResource NullToVisibility}}"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           FontSize="11.5"
+                                           TextWrapping="Wrap"
+                                           Margin="2,6,0,0"/>
+                                <Button Content="Add to the pad as a card"
+                                        Command="{Binding DataContext.AddCardCommand, ElementName=Root}"
+                                        CommandParameter="{Binding}"
+                                        Visibility="{Binding HasText, Converter={StaticResource BoolToVisibility}}"
+                                        Style="{StaticResource ToolbarButtonStyle}"
+                                        HorizontalAlignment="Left"
+                                        FontSize="11.5"
+                                        Padding="8,3"
+                                        Margin="0,6,0,0"
+                                        ToolTip="Or drag the answer onto the pad (Ctrl+Z removes the card)"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </controls:DrawerFrame.BodyContent>
+
+        <controls:DrawerFrame.FooterContent>
+            <Border Padding="14,10" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Margin="6,0,0,0" VerticalAlignment="Bottom">
+                        <Button Content="Try again"
+                                Command="{Binding RetryCommand}"
+                                Visibility="{Binding Current.IsAnswering, Converter={StaticResource InverseBoolToVisibility}, FallbackValue=Collapsed}"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                FontSize="11.5"
+                                Padding="8,3"
+                                Margin="0,0,0,6"
+                                ToolTip="Ask the last question again"/>
+                        <Button Content="Send"
+                                Command="{Binding SendCommand}"
+                                Visibility="{Binding Current.IsAnswering, Converter={StaticResource InverseBoolToVisibility}, FallbackValue=Collapsed}"
+                                Style="{StaticResource PrimaryAccentButtonStyle}"
+                                Padding="12,5"/>
+                        <Button Content="Stop"
+                                Command="{Binding StopCommand}"
+                                Visibility="{Binding Current.IsAnswering, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Padding="12,5"
+                                ToolTip="Stop writing; what is there stays"/>
+                    </StackPanel>
+                    <TextBox Text="{Binding Current.Draft, UpdateSourceTrigger=PropertyChanged}"
+                             Style="{StaticResource ModernSearchBoxStyle}"
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             MinHeight="60"
+                             MaxHeight="140"
+                             VerticalContentAlignment="Top"
+                             VerticalScrollBarVisibility="Auto"
+                             Padding="8,6"
+                             AutomationProperties.Name="Message"
+                             ToolTip="Enter sends, Shift+Enter starts a new line">
+                        <TextBox.InputBindings>
+                            <KeyBinding Key="Enter" Command="{Binding SendCommand}"/>
+                        </TextBox.InputBindings>
+                    </TextBox>
+                </DockPanel>
+            </Border>
+        </controls:DrawerFrame.FooterContent>
+    </controls:DrawerFrame>
+</UserControl>

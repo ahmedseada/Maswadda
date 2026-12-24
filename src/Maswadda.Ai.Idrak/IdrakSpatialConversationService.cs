@@ -85,19 +85,9 @@ public sealed class IdrakSpatialConversationService : IdrakAiServiceBase, ISpati
             using ModelLease<PretrainedModel> lease = await run.LeaseTextAsync().ConfigureAwait(false);
             PretrainedModel model = lease.Model;
             int ctx = Math.Min(IdrakModelHost.ContextLength, model.MaxPositions);
-            await _branchGate.WaitAsync(run.Token).ConfigureAwait(false);
-            try
+            return await WithGeneratorAsync(model, async generator =>
             {
-                // One kept generator per loaded model: sibling branches share their ancestor turns, so the KV cache of the
-                // common prefix is reused and only each new branch's tokens are processed (L2.03).
-                if (_branchGenerator is null || !ReferenceEquals(_branchModel, model))
-                {
-                    _branchGenerator?.ReleaseCache();
-                    _branchGenerator = model.CreateGenerator();
-                    _branchModel = model;
-                }
-
-                var chat = new ChatGenerator(_branchGenerator, model.ChatTemplate ?? new ChatMLTemplate());
+                var chat = new ChatGenerator(generator, model.ChatTemplate ?? new ChatMLTemplate());
                 List<ChatMessage> history =
                 [
                     .. (ancestorHistory ?? [])
@@ -114,7 +104,7 @@ public sealed class IdrakSpatialConversationService : IdrakAiServiceBase, ISpati
                     .System(Ai.Prompts.ComposeSystem("You are a helpful spatial notebook assistant. Continue the thought thread clearly in the user's language (Arabic or English).").SystemPrompt)
                     .Messages(history)
                     .Think(enableThinking)
-                    .Options(new GenerationOptions { Temperature = 0.35f, TopK = 25, TopP = 0.92f, NumPredict = 512, NumCtx = ctx })
+                    .Options(ReplyOptions(ctx, 512))
                     .Build();
 
                 IAsyncEnumerable<ChatDelta> pieces = conversation.StreamAsync(prompt.Trim(), run.Token);
@@ -145,12 +135,37 @@ public sealed class IdrakSpatialConversationService : IdrakAiServiceBase, ISpati
                 return string.IsNullOrWhiteSpace(answer)
                     ? AiResult<BranchedReplyResult>.Fail("The model returned an empty reply.")
                     : AiResult<BranchedReplyResult>.Ok(new BranchedReplyResult(answer, reasoning, tokPerSec));
-            }
-            finally
-            {
-                _branchGate.Release();
-            }
+            }, run.Token).ConfigureAwait(false);
         }, ct);
+    }
+
+    /// <summary>The sampling of a reply in a conversation.</summary>
+    internal static GenerationOptions ReplyOptions(int context, int maxTokens) =>
+        new() { Temperature = 0.35f, TopK = 25, TopP = 0.92f, NumPredict = maxTokens, NumCtx = context };
+
+    /// <summary>
+    /// Runs <paramref name="use"/> with the one generator kept per loaded model, one conversation at a time. Replies that share
+    /// their first turns (sibling branches, the next message of a chat) reuse the KV cache of the common prefix, so only the new
+    /// tokens are processed (L2.03).
+    /// </summary>
+    internal async Task<T> WithGeneratorAsync<T>(PretrainedModel model, Func<TextGenerator, Task<T>> use, CancellationToken ct)
+    {
+        await _branchGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (_branchGenerator is null || !ReferenceEquals(_branchModel, model))
+            {
+                _branchGenerator?.ReleaseCache();
+                _branchGenerator = model.CreateGenerator();
+                _branchModel = model;
+            }
+
+            return await use(_branchGenerator).ConfigureAwait(false);
+        }
+        finally
+        {
+            _branchGate.Release();
+        }
     }
 
     private void OnModelUnloaded(string path)
@@ -176,6 +191,7 @@ public sealed class IdrakSpatialConversationService : IdrakAiServiceBase, ISpati
     {
         Ai.Host.ModelUnloaded -= OnModelUnloaded;
         _branchGenerator?.ReleaseCache();
+        _branchGenerator = null; // the container disposes this once per port it is registered under
         _branchGate.Dispose();
     }
 

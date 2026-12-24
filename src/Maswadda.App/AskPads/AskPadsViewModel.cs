@@ -225,10 +225,7 @@ public sealed class AskPadsViewModel : DrawerViewModelBase, IDisposable
         }
 
         string sources = string.Join('\n', Sources.Select(s => $"{s.Number} {s.Title} ({s.PadName})"));
-        if (await AnswerCards.AddAsync(_board, _notifications, _asked, $"{text}\n\n{SourcesHeading?.TrimEnd(':')}:\n{sources}"))
-        {
-            _notifications.Publish("Answer added", "The answer is a card on the open pad now.", ToastSeverity.Success);
-        }
+        await AnswerCards.AddAsync(_board, _notifications, _asked, $"{text}\n\n{SourcesHeading?.TrimEnd(':')}:\n{sources}");
     }
 
     private void SetState(CancellationTokenSource? running, string? finished)

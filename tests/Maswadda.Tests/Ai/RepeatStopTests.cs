@@ -171,7 +171,7 @@ public sealed class RepeatStopTests(ITestOutputHelper output) : IDisposable
             Vocabulary = 100, Dim = 32, Layers = 2, Heads = 4, KvHeads = 2, HeadDim = 8, FfDim = 64, MaxPositions = Context,
             Rope = new RopeSettings(10000f), NormEpsilon = 1e-6f, QkNorm = true
         };
-        var files = new ModelFiles { Tokenizer = WriteTokenizer() };
+        var files = new ModelFiles { Tokenizer = WriteTokenizer(_root) };
         for (int seed = 15; seed < 100; seed++)
         {
             PretrainedModel model = PretrainedModel.Create(Path.Combine(_root, $"m{seed}"), spec, "Qwen3ForCausalLM", files,
@@ -188,7 +188,7 @@ public sealed class RepeatStopTests(ITestOutputHelper output) : IDisposable
     }
 
     // One token per printable ASCII character, a new line, and the two chat markers.
-    private IPretrainedTokenizer WriteTokenizer()
+    internal static IPretrainedTokenizer WriteTokenizer(string root)
     {
         var vocabulary = new JsonObject { ["Ġ"] = 0, ["Ċ"] = 95 };
         for (char c = '!'; c <= '~'; c++)
@@ -196,17 +196,17 @@ public sealed class RepeatStopTests(ITestOutputHelper output) : IDisposable
             vocabulary[c.ToString()] = c - ' ';
         }
 
-        Directory.CreateDirectory(_root);
-        File.WriteAllText(Path.Combine(_root, "tokenizer.json"), new JsonObject
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, "tokenizer.json"), new JsonObject
         {
             ["added_tokens"] = new JsonArray(
                 new JsonObject { ["id"] = 96, ["content"] = "<|im_start|>", ["special"] = true },
                 new JsonObject { ["id"] = 97, ["content"] = "<|im_end|>", ["special"] = true }),
-            ["model"] = new JsonObject { ["type"] = "BPE", ["vocab"] = vocabulary, ["merges"] = new JsonArray() },
+            ["model"] = new JsonObject { ["type"] = "BPE", ["unk_token"] = "!", ["vocab"] = vocabulary, ["merges"] = new JsonArray() },
             ["pre_tokenizer"] = new JsonObject { ["type"] = "ByteLevel", ["add_prefix_space"] = false, ["use_regex"] = true },
             ["decoder"] = new JsonObject { ["type"] = "ByteLevel" }
         }.ToJsonString());
-        return PretrainedTokenizers.Load(_root);
+        return PretrainedTokenizers.Load(root);
     }
 
     private sealed class GuardedChat(IdrakAiContext ai) : IdrakAiServiceBase(ai)

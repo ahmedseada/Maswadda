@@ -63,6 +63,8 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
     private ISpatialVisionWorkflowPort? _spatialVision;
     private IAiTextAssistant? _textAssistant;
     private IAskPadsPort? _askPads;
+    private IPadChatPort? _padChat;
+    private ITokenCounterPort? _tokens;
 
     public static async Task<PadWorkspaceHarness> CreateAsync(
         Func<IBoardRepository, IBoardRepository>? wrapBoards = null,
@@ -74,7 +76,9 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
         ICardClassifierPort? cardClassifier = null,
         ISpatialVisionWorkflowPort? spatialVision = null,
         IAiTextAssistant? textAssistant = null,
-        IAskPadsPort? askPads = null)
+        IAskPadsPort? askPads = null,
+        IPadChatPort? padChat = null,
+        ITokenCounterPort? tokens = null)
     {
         string root = Path.Combine(Path.GetTempPath(), $"MaswaddaPadTests_{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
@@ -96,7 +100,9 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
             _cardClassifier = cardClassifier,
             _spatialVision = spatialVision,
             _textAssistant = textAssistant,
-            _askPads = askPads
+            _askPads = askPads,
+            _padChat = padChat,
+            _tokens = tokens
         };
         harness.Main = harness.BuildMainViewModel();
         return harness;
@@ -206,6 +212,7 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
             clipboard: Clipboard,
             placeholderText: _services.GetService<IPlaceholderTextPort>(),
             linkSuggestions: new App.RelatedCards.LinkSuggestionsViewModel(board, _relatedCards ?? _services.GetRequiredService<IRelatedCardsPort>(), notifications),
-            askPads: _askPads is null ? null : new App.AskPads.AskPadsViewModel(_askPads, board, Bus, notifications));
+            askPads: _askPads is null ? null : new App.AskPads.AskPadsViewModel(_askPads, board, Bus, notifications),
+            padChat: _padChat is null ? null : new App.PadChat.PadChatViewModel(_padChat, board, settings, Bus, notifications, _tokens));
     }
 }
