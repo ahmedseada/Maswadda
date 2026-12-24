@@ -40,6 +40,15 @@ public static class ValidationPlanner
                     return new ValidationPlan(detection, [new ValidationStep("Compile", python, ["-m", "compileall", "-q", "."], work, ValidationResultFormat.Output, IsBuild: true)]);
                 }
 
+                if (detection.TestRunnerHint == PythonTestRunner.UnittestHint)
+                {
+                    return new ValidationPlan(detection,
+                    [
+                        new ValidationStep("Test", python, ["-m", "unittest", "discover", "-v", "-b", "-s", detection.ProjectRelativePath.Length == 0 ? "." : detection.ProjectRelativePath],
+                            work, ValidationResultFormat.Output, IsBuild: false)
+                    ]);
+                }
+
                 string report = Path.Combine(reportsDirectory, "pytest.xml");
                 return new ValidationPlan(detection,
                 [

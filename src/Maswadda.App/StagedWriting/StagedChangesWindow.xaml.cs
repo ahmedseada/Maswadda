@@ -24,18 +24,22 @@ public partial class StagedChangesWindow : Window
 
     public StagedChangesViewModel ViewModel => _viewModel;
 
-    /// <summary>Closes without asking (the app is exiting); a staging copy stays on disk and is offered for clean-up next time.</summary>
+    /// <summary>
+    /// Closes without asking (the app is exiting). The draft folder is deleted now; a staging copy, or a draft that could
+    /// not be deleted in time, is removed at the next start.
+    /// </summary>
     public void CloseWithoutPrompt()
     {
         _closeConfirmed = true;
         Close();
+        Task.WaitAny([_viewModel.DraftCleanup], TimeSpan.FromSeconds(3));
     }
 
     private void OnBrowseFolderClick(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFolderDialog
         {
-            Title = "Folder (repository) to change",
+            Title = "Choose the project folder",
             Multiselect = false
         };
         if (Directory.Exists(_viewModel.TargetFolder))

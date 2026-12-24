@@ -16,7 +16,7 @@ public sealed record ProjectDetection(
     /// <summary>npm, pnpm or yarn (Node only).</summary>
     public string? PackageManager { get; init; }
 
-    /// <summary>vitest, jest, jest-junit, node-test, build (Node); pytest (Python).</summary>
+    /// <summary>vitest, jest, jest-junit, node-test, build (Node); pytest, unittest (Python).</summary>
     public string? TestRunnerHint { get; init; }
 
     /// <summary>Absolute path of the project's own virtual-env python, when it has one.</summary>

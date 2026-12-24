@@ -116,6 +116,21 @@ public sealed class ValidationRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task PackagesThatCannotBeDownloaded_AreExplained_NotReportedAsABuildError()
+    {
+        CreateDotNetProject();
+        var offline = new ScriptedRunner(cmd => cmd.Executable == "git"
+            ? Exit(128)
+            : Exit(1, "C:\\x\\Calc.Tests.csproj : error NU1301: Unable to load the service index for source https://api.nuget.org/v3/index.json."));
+
+        ValidationResult result = await CreateRunner(offline).RunAsync(ValidationRequest.ForFolder(_project.Path));
+
+        Assert.Equal(ValidationStatus.CouldNotRun, result.Status);
+        Assert.False(result.BuildFailed);
+        Assert.Contains("Connect to the internet once", result.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task TimeoutAndRefusal_AreReportedWithReasons()
     {
         CreateDotNetProject();

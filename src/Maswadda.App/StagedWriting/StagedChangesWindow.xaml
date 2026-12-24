@@ -119,15 +119,15 @@
                             <TextBlock Text="Acceptance criteria (one per line)" Style="{StaticResource FieldLabel}"/>
                             <TextBox Text="{Binding CriteriaText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource MultiField}" MinHeight="44" MaxHeight="140"
                                      ToolTip="How to tell the task is done; Claude Code audits against these."/>
-                            <TextBlock Text="Target repository folder" Style="{StaticResource FieldLabel}"/>
+                            <TextBlock Text="Project folder" Style="{StaticResource FieldLabel}"/>
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Content="Browse…" Click="OnBrowseFolderClick" Style="{StaticResource ActionButton}" Margin="6,0,0,0"
-                                        ToolTip="Pick the folder (usually a git repository) the change is for."/>
+                                        ToolTip="Choose the project folder the change is for. It need not be a git repository."/>
                                 <TextBox Text="{Binding TargetFolder, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}"
-                                         ToolTip="Your real folder. It is only read until you apply."/>
+                                         ToolTip="{Binding TargetFolderToolTip}"/>
                             </DockPanel>
                             <ComboBox Margin="0,6,0,0" ItemsSource="{Binding FolderChoices}" SelectedItem="{Binding SelectedFolderChoice}"
-                                      Visibility="{Binding HasFolderChoices, Converter={StaticResource BoolToVisibility}}" ToolTip="Folder cards on this pad"/>
+                                      Visibility="{Binding HasFolderChoices, Converter={StaticResource BoolToVisibility}}" ToolTip="Folder cards on this pad, or a draft folder with only this code"/>
                             <TextBlock Text="{Binding AvailabilityText}" Style="{StaticResource Note}"/>
                             <TextBlock Text="{Binding ContextSummary}" Style="{StaticResource Note}"/>
                             <TextBlock Text="Model tier" Style="{StaticResource FieldLabel}"/>
@@ -260,10 +260,14 @@
                     <!-- 4 Apply -->
                     <Border Style="{StaticResource StepCard}">
                         <StackPanel>
-                            <TextBlock Text="4 · Apply to your folder" Style="{StaticResource StepTitle}"/>
+                            <TextBlock Text="{Binding ResultStepTitle}" Style="{StaticResource StepTitle}"/>
                             <WrapPanel>
-                                <Button Content="Apply…" Command="{Binding ApplyCommand}" Style="{StaticResource PrimaryButton}"
+                                <Button Content="Apply…" Command="{Binding ApplyCommand}" Style="{StaticResource PrimaryButton}" Visibility="{Binding CanApplyToFolder, Converter={StaticResource BoolToVisibility}}"
                                         ToolTip="After a confirmation, writes exactly the approved changes; files you edited since staging are merged, clashes and credential-like files are asked about."/>
+                                <Button Content="Save as Code cards" Command="{Binding SaveResultCardsCommand}" Style="{StaticResource PrimaryButton}" Visibility="{Binding IsDraftTask, Converter={StaticResource BoolToVisibility}}"
+                                        ToolTip="Add each written file to the pad as a new Code card linked to the original card. The original card is not changed."/>
+                                <Button Content="Copy results" Command="{Binding CopyResultsCommand}" Style="{StaticResource ActionButton}" Visibility="{Binding IsDraftTask, Converter={StaticResource BoolToVisibility}}"
+                                        ToolTip="Copy the written files to the clipboard. The draft folder is kept until you close this window."/>
                                 <Button Content="Save record card" Command="{Binding SaveRecordCommand}" Style="{StaticResource ActionButton}"
                                         ToolTip="Add a card to the pad with the task, plan, diffs and applied files."/>
                                 <Button Content="Discard / clean up…" Command="{Binding DiscardCommand}" Style="{StaticResource ActionButton}"

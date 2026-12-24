@@ -23,6 +23,8 @@ public static partial class CodeLanguageDetector
         ("typescript", new Regex(@"\binterface\s+\w+\s*\{|\btype\s+\w+\s*=|:\s*(?:string|number|boolean|void|any|unknown)\b|\bas\s+(?:string|number|const)\b|<\w+>\(|\bimplements\s+\w+", RegexOptions.Compiled), 3),
         ("rust", new Regex(@"\bfn\s+\w+\s*(?:<[^>]*>)?\s*\(|\blet\s+mut\b|\bimpl\b|\bpub\s+(?:fn|struct|enum)\b|\bprintln!|\bOption<|\bResult<|\bmatch\s+\w+\s*\{|\buse\s+(?:std|crate)::", RegexOptions.Compiled), 4),
         ("rust", new Regex(@"&mut\s|\.unwrap\(\)|::new\(|->\s*\w", RegexOptions.Compiled), 1),
+        ("go", new Regex(@"^package\s+\w+\s*$|\bfunc\s+(?:\([^)\n]*\)\s*)?\w+\s*\(|\bfmt\.(?:Print|Sprint|Errorf)", RegexOptions.Compiled | RegexOptions.Multiline), 4),
+        ("go", new Regex(@"\w\s*:=\s|\bchan\s+\w|\bdefer\s+\w|\berr\s*!=\s*nil\b", RegexOptions.Compiled), 2),
         ("sql", new Regex(@"^\s*(?:SELECT\s.+\sFROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|CREATE\s+TABLE)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Multiline), 5),
         ("yaml", new Regex(@"^[\w\-]+:\s*$|^\s+[\w\-]+:\s+\S|^\s*-\s+[\w\-]+:\s", RegexOptions.Compiled | RegexOptions.Multiline), 1)
     ];
@@ -102,6 +104,45 @@ public static partial class CodeLanguageDetector
             }
         }
 
+        Dictionary<string, int> scores = Score(code);
+
+        // YAML features are weak; only accept YAML when nothing looks like a programming language.
+        if (scores.Count > 1)
+        {
+            scores.Remove("yaml");
+        }
+
+        if (scores.Count == 0)
+        {
+            return PlainText;
+        }
+
+        KeyValuePair<string, int> best = scores.OrderByDescending(kv => kv.Value).First();
+        return best.Value >= 2 ? best.Key : PlainText;
+    }
+
+    /// <summary>
+    /// The language of a card's code. A card is made with the default language (C#), so a declared programming language is
+    /// kept unless the code clearly is another one; then that one is returned.
+    /// </summary>
+    public static string Resolve(string? declared, string? code)
+    {
+        string language = Normalize(declared);
+        if (language is not ("csharp" or "java" or "python" or "javascript" or "rust" or "go") || string.IsNullOrWhiteSpace(code))
+        {
+            return language;
+        }
+
+        Dictionary<string, int> scores = Score(code);
+        string detected = Detect(code);
+        bool sameFamily = language == "javascript" && detected == "typescript";
+        return !sameFamily && detected != language && scores.GetValueOrDefault(detected) >= 3 && scores[detected] > scores.GetValueOrDefault(language)
+            ? detected
+            : language;
+    }
+
+    private static Dictionary<string, int> Score(string code)
+    {
         var scores = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach ((string language, Regex pattern, int weight) in Features)
         {
@@ -118,19 +159,7 @@ public static partial class CodeLanguageDetector
             scores["typescript"] = ts + scores.GetValueOrDefault("javascript");
         }
 
-        // YAML features are weak; only accept YAML when nothing looks like a programming language.
-        if (scores.Count > 1)
-        {
-            scores.Remove("yaml");
-        }
-
-        if (scores.Count == 0)
-        {
-            return PlainText;
-        }
-
-        KeyValuePair<string, int> best = scores.OrderByDescending(kv => kv.Value).First();
-        return best.Value >= 2 ? best.Key : PlainText;
+        return scores;
     }
 
     /// <summary>True when a single line looks like source code rather than prose.</summary>

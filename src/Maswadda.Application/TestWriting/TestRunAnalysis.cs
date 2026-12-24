@@ -122,6 +122,12 @@ public static partial class TestOutcomeReader
             return outcomes;
         }
 
+        if (ecosystem == ValidationEcosystem.Python)
+        {
+            outcomes.AddRange(PythonTestRunner.PassedOrSkipped(output).Select(t => new TestOutcome(t.Name, t.Skipped ? TestOutcomeKind.Skipped : TestOutcomeKind.Passed)));
+            return outcomes;
+        }
+
         foreach (string line in output.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
         {
             Match cargo = CargoLine().Match(line);

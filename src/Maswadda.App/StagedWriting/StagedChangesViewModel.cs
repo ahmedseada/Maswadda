@@ -14,6 +14,7 @@ namespace Maswadda.App.StagedWriting;
 
 /// <summary>Services the staged-changes window uses (one bundle so the view model stays testable).</summary>
 /// <param name="Executor">Any staged executor: agent P's code writer, agent Q's test writer.</param>
+/// <param name="DraftWorkspaces">Makes the draft folder for a task without a project folder (null: the user must choose one).</param>
 /// <param name="PanelFactory">Adds the executor's own section to the window (e.g. the test writer's plan editor and verdict).</param>
 public sealed record StagedWriterServices(
     IStagedCodeTaskExecutor Executor,
@@ -25,7 +26,8 @@ public sealed record StagedWriterServices(
     IClipboardPort Clipboard,
     IShellLauncherPort Shell,
     IStagedWriterBoardBridge Board,
-    IStagedExecutorPanelFactory? PanelFactory = null);
+    IStagedExecutorPanelFactory? PanelFactory = null,
+    IIsolatedWorkspaceFactory? DraftWorkspaces = null);
 
 /// <summary>An executor's own section in the staged-changes window (its view model; the view is a DataTemplate for its type).</summary>
 public interface IStagedExecutorPanel : System.ComponentModel.INotifyPropertyChanged
@@ -92,6 +94,10 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
     private StagingFolderWatcher? _watcher;
     private TerminalSession? _claudeSession;
     private IReadOnlyList<StagedFileDiff> _lastDiffs = [];
+    private readonly Dictionary<string, string> _keptResults = new(StringComparer.OrdinalIgnoreCase);
+    private SnippetDraftFolder? _draft;
+    private string? _draftProblem;
+    private bool _isDraftTask;
     private bool _refreshQueued;
     private bool _disposed;
 
@@ -148,13 +154,15 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
         SkipReviewCommand = Track(new RelayCommand(() => FinishReview(false), () => IsAwaitingReview, ReportError));
         TypePromptAgainCommand = Track(new RelayCommand(TypePromptAgain, () => _claudeSession is not null && _services.Terminals.Sessions.Contains(_claudeSession) && ReviewPrompt is not null, ReportError));
         CopyPromptCommand = Track(new RelayCommand(CopyPrompt, () => ReviewPrompt is not null, ReportError));
-        ApplyCommand = Track(new AsyncRelayCommand(ApplyAsync, () => !IsBusy && State == CodeTaskSessionState.ReadyToApply, ReportError));
+        ApplyCommand = Track(new AsyncRelayCommand(ApplyAsync, () => !IsBusy && !IsDraftTask && State == CodeTaskSessionState.ReadyToApply, ReportError));
         CancelCommand = Track(new RelayCommand(CancelRunning, () => IsBusy, ReportError));
         RefreshDiffCommand = Track(new AsyncRelayCommand(RefreshDiffsAsync, () => Staging is not null && (!IsBusy || IsAwaitingReview), ReportError));
         OpenStagingFolderCommand = Track(new RelayCommand(() => _services.Shell.OpenInDefaultApp(Staging!.Workspace!.RootPath), () => Staging?.Workspace is not null, ReportError));
         OpenStagingTerminalCommand = Track(new RelayCommand(() => OpenTerminalTab(Staging!.Workspace!.RootPath, null), () => Staging?.Workspace is not null, ReportError));
         PreviewTaskCommand = Track(new RelayCommand(TogglePreview, onError: ReportError));
         SaveRecordCommand = Track(new AsyncRelayCommand(SaveRecordAsync, () => !IsBusy && Staging is not null && !RecordSaved, ReportError));
+        CopyResultsCommand = Track(new RelayCommand(CopyResults, () => CanKeepResults, ReportError));
+        SaveResultCardsCommand = Track(new AsyncRelayCommand(SaveResultCardsAsync, () => CanKeepResults, ReportError));
         DiscardCommand = Track(new AsyncRelayCommand(DiscardAsync, () => !IsBusy && (Staging?.Workspace is not null || _execution is not null), ReportError));
 
         foreach (FolderChoice choice in services.Board.GetFolderShortcuts())
@@ -207,11 +215,44 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
         {
             if (SetProperty(ref _targetFolder, value ?? string.Empty))
             {
+                if (_selectedFolderChoice is { } choice && !(ReferenceEquals(choice, FolderChoice.Draft) ? IsUsingDraft : string.Equals(choice.Path, _targetFolder, StringComparison.OrdinalIgnoreCase)))
+                {
+                    _selectedFolderChoice = null; // so the same entry can be chosen again
+                    OnPropertyChanged(nameof(SelectedFolderChoice));
+                }
+
                 OnPropertyChanged(nameof(AvailabilityText));
+                OnPropertyChanged(nameof(IsUsingDraft));
+                OnPropertyChanged(nameof(TargetFolderToolTip));
                 RefreshCommands();
             }
         }
     }
+
+    /// <summary>The folder in the box is the draft folder the app made.</summary>
+    public bool IsUsingDraft => _draft?.IsAt(TargetFolder) == true;
+
+    public string TargetFolderToolTip => IsUsingDraft
+        ? "A temporary folder made by Maswadda. Type or choose another folder to use that one instead."
+        : "Your own folder. It is only read until you apply.";
+
+    /// <summary>The running (or finished) task works on the draft folder, so its results are copied or saved as cards.</summary>
+    public bool IsDraftTask
+    {
+        get => _isDraftTask;
+        private set
+        {
+            if (SetProperty(ref _isDraftTask, value))
+            {
+                OnPropertyChanged(nameof(CanApplyToFolder));
+                OnPropertyChanged(nameof(ResultStepTitle));
+            }
+        }
+    }
+
+    public bool CanApplyToFolder => !IsDraftTask;
+
+    public string ResultStepTitle => IsDraftTask ? "4 · Keep the results" : "4 · Apply to your folder";
 
     public FolderChoice? SelectedFolderChoice
     {
@@ -220,7 +261,14 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
         {
             if (SetProperty(ref _selectedFolderChoice, value) && value is not null && CanEditTask)
             {
-                TargetFolder = value.Path;
+                if (ReferenceEquals(value, FolderChoice.Draft))
+                {
+                    EnsureDraft();
+                }
+                else
+                {
+                    TargetFolder = value.Path;
+                }
             }
         }
     }
@@ -238,6 +286,17 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
         get
         {
             CodeTaskExecutorAvailability availability = _services.Executor.GetAvailability(BuildPacket());
+            if (IsUsingDraft && availability.IsAvailable)
+            {
+                return $"Draft folder: Maswadda made this temporary project with only this {_draft!.LanguageName} code. It is deleted when you close this window or exit; copy the results or save them as Code cards before that."
+                    + (_draft.Note is null ? string.Empty : " " + _draft.Note);
+            }
+
+            if (_draftProblem is not null && TargetFolder.Trim().Length == 0)
+            {
+                return _draftProblem;
+            }
+
             return availability.IsAvailable ? availability.Reason : availability.Reason + (availability.Fix is null ? string.Empty : " " + availability.Fix);
         }
     }
@@ -274,7 +333,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
         CodeTaskSessionState.ReadyForStep => "Ready for the next step",
         CodeTaskSessionState.RunningStep => IsAwaitingReview ? "Claude Code review in progress" : "Running a step…",
         CodeTaskSessionState.AwaitingStepApproval => "Step done: approve, redo or skip it",
-        CodeTaskSessionState.ReadyToApply => "All steps done: apply when ready",
+        CodeTaskSessionState.ReadyToApply => IsDraftTask ? "All steps done: copy or save the results" : "All steps done: apply when ready",
         CodeTaskSessionState.Applying => "Applying…",
         CodeTaskSessionState.Completed => "Applied",
         CodeTaskSessionState.Cancelled => "Cancelled",
@@ -367,7 +426,9 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
     }
 
     public string StagingSummary => Staging?.Workspace is { } ws
-        ? $"Staging copy: {ws.RootPath}\n({Staging.WorkspaceDescription}; your folder {ws.SourceFolder} is untouched until you apply)"
+        ? IsDraftTask
+            ? $"Staging copy: {ws.RootPath}\n(a temporary copy of the draft folder)"
+            : $"Staging copy: {ws.RootPath}\n({Staging.WorkspaceDescription}; your folder {ws.SourceFolder} is untouched until you apply)"
         : "The staging copy is made when the first step runs.";
 
     public StagedFileViewModel? SelectedFile
@@ -470,6 +531,8 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
     public ICommand PreviewTaskCommand { get; }
     public ICommand SaveRecordCommand { get; }
     public ICommand DiscardCommand { get; }
+    public ICommand CopyResultsCommand { get; }
+    public ICommand SaveResultCardsCommand { get; }
 
     // ------------------------------------------------------------------ task
 
@@ -483,15 +546,69 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
         CriteriaText = string.Join(Environment.NewLine, request.Packet.AcceptanceCriteria);
         AiModelTier tier = request.Tier ?? _services.Executor.DefaultTier;
         SelectedTier = TierOptions.FirstOrDefault(t => t.Tier == tier) ?? TierOptions[0];
-        string? target = request.Packet.TargetRepoFolder ?? request.Packet.LinkedFolders.FirstOrDefault() ?? FolderChoices.FirstOrDefault()?.Path;
+        ReleaseDraft(); // the window is reused for another task: its earlier draft has other code
+        _draftProblem = null;
+        FolderChoices.Remove(FolderChoice.Draft);
+        if (_services.DraftWorkspaces is not null && request.Packet.Snippets.Count > 0)
+        {
+            FolderChoices.Add(FolderChoice.Draft);
+        }
+
+        string? target = request.Packet.TargetRepoFolder ?? request.Packet.LinkedFolders.FirstOrDefault() ?? FolderChoices.FirstOrDefault(f => !ReferenceEquals(f, FolderChoice.Draft))?.Path;
         TargetFolder = target ?? string.Empty;
-        SelectedFolderChoice = FolderChoices.FirstOrDefault(f => string.Equals(f.Path, target, StringComparison.OrdinalIgnoreCase));
+        SelectedFolderChoice = string.IsNullOrWhiteSpace(target) ? null : FolderChoices.FirstOrDefault(f => string.Equals(f.Path, target, StringComparison.OrdinalIgnoreCase));
+        if (string.IsNullOrWhiteSpace(target))
+        {
+            EnsureDraft();
+        }
+
         OnPropertyChanged(nameof(ContextSummary));
         if (IsShowingPreview)
         {
             PreviewText = CodeTaskMarkdown.RenderPacketPreview(BuildPacket());
         }
     }
+
+    /// <summary>Puts the draft folder in the folder box, making it first when there is none.</summary>
+    private void EnsureDraft()
+    {
+        if (_draft is null && _services.DraftWorkspaces is { } workspaces)
+        {
+            bool forTests = _services.Executor.Kind == CodeTaskExecutorKind.TestWriter;
+            try
+            {
+                // A few small files; off the UI thread's context so waiting here cannot block their continuations.
+                (_draft, _draftProblem) = Task.Run(() => SnippetDraftFolder.CreateAsync(workspaces, _packet.Snippets, forTests)).GetAwaiter().GetResult();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _draftProblem = $"The draft folder could not be made ({ex.Message}). Choose a project folder.";
+            }
+        }
+
+        TargetFolder = _draft?.Path ?? string.Empty;
+        _selectedFolderChoice = _draft is null ? null : FolderChoices.FirstOrDefault(f => ReferenceEquals(f, FolderChoice.Draft));
+        OnPropertyChanged(nameof(SelectedFolderChoice));
+        OnPropertyChanged(nameof(IsUsingDraft));
+        OnPropertyChanged(nameof(AvailabilityText));
+        OnPropertyChanged(nameof(TargetFolderToolTip));
+        RefreshCommands();
+    }
+
+    /// <summary>Deletes the draft folder in the background. Only the app's own workspace is deleted, never the folder in the box.</summary>
+    private void ReleaseDraft()
+    {
+        if (_draft is not { } draft)
+        {
+            return;
+        }
+
+        _draft = null;
+        DraftCleanup = Task.WhenAll(DraftCleanup, Task.Run(async () => await draft.DisposeAsync()));
+    }
+
+    /// <summary>Completes when every released draft folder is deleted (or left for the next start's cleanup).</summary>
+    public Task DraftCleanup { get; private set; } = Task.CompletedTask;
 
     /// <summary>The packet with the window's edits (goal, criteria, target folder) applied.</summary>
     public CodeTaskPacket BuildPacket()
@@ -569,6 +686,14 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
         }
 
         CodeTaskPacket packet = BuildPacket();
+        IsDraftTask = IsUsingDraft;
+        _lastDiffs = [];
+        _keptResults.Clear();
+        if (!IsDraftTask)
+        {
+            ReleaseDraft(); // the user chose another folder
+        }
+
         var request = new CodeTaskExecutionRequest(packet, _findings, ClaudeCodePromptRenderer.Render(packet, _findings), SelectedTier.Tier);
         _execution = new CodeTaskExecutionSession(_services.Executor, request, this);
         _execution.Changed += OnExecutionChanged;
@@ -710,6 +835,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
                 CodeTaskSessionState.AwaitingPlanApproval => "Check the plan. Approve it, or revise it (add/drop files, or tell the model what to change).",
                 CodeTaskSessionState.ReadyForStep => $"Next: {s.CurrentStep?.Title}. Run it, or skip it.",
                 CodeTaskSessionState.AwaitingStepApproval => "Check the result and the diffs. Approve it, redo it with an instruction, or skip it (its changes are rolled back).",
+                CodeTaskSessionState.ReadyToApply when IsDraftTask => "All steps are done. Copy the results or save them as Code cards; the draft folder is deleted when you close this window.",
                 CodeTaskSessionState.ReadyToApply => "All steps are done. Apply writes only the approved changes to your folder.",
                 CodeTaskSessionState.Failed => "Failed: " + s.LastError,
                 _ => StatusMessage
@@ -956,6 +1082,58 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
 
     // ------------------------------------------------------------------ record, discard, close
 
+    /// <summary>The written text files, without the generated test project file.</summary>
+    private IReadOnlyList<(string Path, string Text)> Results =>
+        _lastDiffs.Where(d => d is { IsBinary: false, StagedText: not null, Kind: not StagedChangeKind.Deleted } && !d.RelativePath.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+            .Select(d => (d.RelativePath, d.StagedText!))
+            .ToList();
+
+    private IReadOnlyList<string> UnsavedResults =>
+        Results.Where(r => !_keptResults.TryGetValue(r.Path, out string? kept) || !string.Equals(kept, r.Text, StringComparison.Ordinal)).Select(r => r.Path).ToList();
+
+    private bool CanKeepResults => IsDraftTask && !IsWorking && Results.Count > 0;
+
+    private void CopyResults()
+    {
+        IReadOnlyList<(string Path, string Text)> results = Results;
+        _services.Clipboard.SetText(results.Count == 1
+            ? results[0].Text
+            : string.Join("\n\n", results.Select(r => $"{r.Path}\n\n{CodeTaskMarkdown.Fence(r.Text, CodeLanguageDetector.FromExtension(r.Path))}")));
+        MarkKept(results);
+        StatusMessage = $"Copied {string.Join(", ", results.Select(r => r.Path))}. The draft folder is kept until you close this window.";
+    }
+
+    private async Task SaveResultCardsAsync()
+    {
+        string label = _services.Executor.Kind == CodeTaskExecutorKind.TestWriter ? "Tests" : "Code";
+        var saved = new List<(string Path, string Text)>();
+        bool linked = true;
+        foreach ((string path, string text) in Results)
+        {
+            ResultCardOutcome outcome = await _services.Board.AddCodeCardAsync(_draft?.SourceCardId, Path.GetFileName(path), text, CodeLanguageDetector.FromExtension(path), label, saved.Count);
+            if (outcome == ResultCardOutcome.NotAdded)
+            {
+                break;
+            }
+
+            linked &= outcome == ResultCardOutcome.AddedAndLinked;
+            saved.Add((path, text));
+        }
+
+        MarkKept(saved);
+        StatusMessage = saved.Count == 0
+            ? "Open a pad to save the results as Code cards."
+            : $"Added {saved.Count} Code card(s) to the pad{(linked ? ", linked to the original card" : "; the original card is not on this pad, so they are not linked")}.";
+    }
+
+    private void MarkKept(IEnumerable<(string Path, string Text)> results)
+    {
+        foreach ((string path, string text) in results)
+        {
+            _keptResults[path] = text;
+        }
+    }
+
     private async Task SaveRecordAsync()
     {
         StagedWritingSession staging = Staging!;
@@ -1019,6 +1197,9 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
 
         Detach(execution);
         _execution = null;
+        IsDraftTask = false;
+        _lastDiffs = [];
+        _keptResults.Clear();
         Files.Clear();
         _fileIndex.Clear();
         SelectedFile = null;
@@ -1068,6 +1249,11 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
             return true;
         }
 
+        if (IsDraftTask)
+        {
+            return await ConfirmCloseDraftAsync();
+        }
+
         bool applied = State == CodeTaskSessionState.Completed;
         bool remove = await _services.Dialogs.ConfirmAsync(
             "Close the staged writer",
@@ -1078,6 +1264,26 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
             cancelLabel: "Stay",
             tone: applied ? DialogTone.Warning : DialogTone.Danger);
         return remove && await RemoveStagingAsync();
+    }
+
+    /// <summary>Closing deletes the draft: asks when a step is running or a result was not copied or saved, else just closes.</summary>
+    private async Task<bool> ConfirmCloseDraftAsync()
+    {
+        await RefreshDiffsAsync();
+        IReadOnlyList<string> unsaved = UnsavedResults;
+        if (IsBusy || unsaved.Count > 0)
+        {
+            string message = "Closing deletes the draft folder and everything written in it."
+                + (IsBusy ? " It also stops the running step." : string.Empty)
+                + (unsaved.Count == 0 ? string.Empty : $"\n\nNOT copied or saved as a card yet:\n" + string.Join("\n", unsaved.Select(p => "• " + p)));
+            bool remove = await _services.Dialogs.ConfirmAsync("Close the staged writer", message, confirmLabel: "Delete and close", cancelLabel: "Stay", tone: DialogTone.Danger);
+            if (!remove)
+            {
+                return false;
+            }
+        }
+
+        return await RemoveStagingAsync();
     }
 
     // ------------------------------------------------------------------ plumbing
@@ -1114,6 +1320,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
         _reviewWait?.TrySetCanceled();
         _execution?.Cancel();
         SetWatching(false);
+        ReleaseDraft();
         _refreshGate.Dispose();
     }
 }

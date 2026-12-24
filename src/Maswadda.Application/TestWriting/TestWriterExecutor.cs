@@ -124,8 +124,8 @@ public sealed class TestWriterExecutor : StagedCodeTaskExecutorBase
         ArgumentNullException.ThrowIfNull(packet);
         if (string.IsNullOrWhiteSpace(packet.TargetRepoFolder))
         {
-            return new CodeTaskExecutorAvailability(false, "No repository folder is linked to this task.",
-                "Add a Folder card for the repository to the pad (or link a folder in the Checker) and pick it as the target.");
+            return new CodeTaskExecutorAvailability(false, "No folder is chosen for this task.",
+                "Choose a project folder (it need not be a git repository), or add a Folder card to the pad.");
         }
 
         if (!Directory.Exists(packet.TargetRepoFolder))
@@ -427,8 +427,13 @@ public sealed class TestWriterExecutor : StagedCodeTaskExecutorBase
         ValidationResult result = await RunValidationAsync(run, options, progress, ct).ConfigureAwait(false);
         IIsolatedWorkspace workspace = run.Session.Workspace!;
         progress?.Report(new CodeTaskProgress("Reading the results and computing the verdict…"));
-        IReadOnlyList<TestOutcome> outcomes = TestOutcomeReader.Read(ReportsDirectory(workspace), result);
-        TestVerdict verdict = TestVerdictCalculator.Compute(run.Plan, result, outcomes, run.PolicyOrDefault, workspace.RootPath);
+        // The runner reports places in the user's folder; the verdict tells test files from product files by relative path.
+        ValidationResult relative = result with
+        {
+            Failures = result.Failures.Select(f => FailureClassifier.Relative(f.FilePath, workspace.SourceFolder) is { } path ? f with { FilePath = path } : f).ToList()
+        };
+        IReadOnlyList<TestOutcome> outcomes = TestOutcomeReader.Read(ReportsDirectory(workspace), relative);
+        TestVerdict verdict = TestVerdictCalculator.Compute(run.Plan, relative, outcomes, run.PolicyOrDefault, workspace.RootPath);
         run.LastResult = result;
         run.Verdict = verdict;
         run.TestResultsMarkdown = verdict.ToMarkdown() + Environment.NewLine + ValidationReportFormatter.ToMarkdown(result, "staging copy");
