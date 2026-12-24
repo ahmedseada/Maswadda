@@ -128,6 +128,13 @@ public interface IActiveBoardContext
 /// <summary>Outcome of a sandboxed repository command.</summary>
 public sealed record RepoCommandResult(int? ExitCode, bool TimedOut, string Output, TimeSpan Duration, bool Refused);
 
+/// <summary>Lists a repository's files (read-only) for a model's prompt.</summary>
+public interface IRepoFileList
+{
+    /// <summary>Paths relative to <paramref name="root"/> ('/'-separated), at most <paramref name="max"/>, without <paramref name="skippedFolders"/>.</summary>
+    IReadOnlyList<string> List(string root, IReadOnlyList<string> skippedFolders, int max);
+}
+
 /// <summary>Runs one allowlisted command without a shell in a folder, with a timeout and truncated output.</summary>
 public interface IRepoCommandRunner
 {

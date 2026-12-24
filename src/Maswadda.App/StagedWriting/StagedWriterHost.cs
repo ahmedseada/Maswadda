@@ -322,7 +322,8 @@ public static class StagedWriterServiceCollectionExtensions
         services.AddSingleton(sp => new StagedWriterExecutor(
             sp.GetRequiredService<IIsolatedWorkspaceFactory>(),
             sp.GetService<ICodeCheckModelPort>(),
-            sp.GetService<IValidationRunner>()));
+            sp.GetService<IValidationRunner>(),
+            repoFiles: sp.GetService<IRepoFileList>()));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICodeTaskExecutor, StagedWriterExecutor>(sp => sp.GetRequiredService<StagedWriterExecutor>()));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStagedCodeTaskExecutor, StagedWriterExecutor>(sp => sp.GetRequiredService<StagedWriterExecutor>()));
         services.AddSingleton(sp => new ClaudeCodeReviewLauncher(sp.GetRequiredService<TerminalSessionService>()));

@@ -17,11 +17,6 @@ namespace Maswadda.Application.StagedWriting;
 /// </summary>
 public sealed partial class StagedWritingSession
 {
-    private static readonly HashSet<string> SkippedFolders = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".git", ".vs", ".idea", ".vscode", ".maswadda", "bin", "obj", "node_modules", "packages", "__pycache__", ".venv", "venv", "dist", "TestResults", "artifacts"
-    };
-
     private readonly IIsolatedWorkspaceFactory _workspaces;
     private readonly ICodeCheckModelPort? _model;
     private readonly Func<DateTimeOffset> _clock;
@@ -115,43 +110,6 @@ public sealed partial class StagedWritingSession
         Workspace = null;
         _baseline = null;
         await workspace.DisposeAsync().ConfigureAwait(false);
-    }
-
-    /// <summary>Repository paths for the plan prompt (build output and tool folders skipped), at most <paramref name="max"/>.</summary>
-    public static IReadOnlyList<string> ListRepositoryFiles(string root, int max = 2000)
-    {
-        var results = new List<string>();
-        var queue = new Queue<string>();
-        queue.Enqueue(root);
-        while (queue.Count > 0 && results.Count < max)
-        {
-            string directory = queue.Dequeue();
-            try
-            {
-                foreach (string file in Directory.EnumerateFiles(directory).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
-                {
-                    results.Add(ToRelative(root, file));
-                    if (results.Count >= max)
-                    {
-                        break;
-                    }
-                }
-
-                foreach (string sub in Directory.EnumerateDirectories(directory).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
-                {
-                    if (!SkippedFolders.Contains(Path.GetFileName(sub)))
-                    {
-                        queue.Enqueue(sub);
-                    }
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // Skip unreadable folders.
-            }
-        }
-
-        return results;
     }
 
     // ---------------------------------------------------------------- plan
@@ -941,9 +899,6 @@ public sealed partial class StagedWritingSession
 
         return full;
     }
-
-    public static string ToRelative(string root, string fullPath) =>
-        Path.GetRelativePath(root, fullPath).Replace('\\', '/');
 
     private IIsolatedWorkspace RequireWorkspace() =>
         Workspace ?? throw new InvalidOperationException("Create the staging copy first.");

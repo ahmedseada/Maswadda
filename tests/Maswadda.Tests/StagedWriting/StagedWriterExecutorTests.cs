@@ -1,3 +1,4 @@
+using Maswadda.Ai.Idrak;
 using Maswadda.Application.CodeCheck;
 using Maswadda.Application.StagedWriting;
 using Maswadda.Tests.CodeCheck;
@@ -54,7 +55,7 @@ public sealed class StagedWriterExecutorTests : IDisposable
     [Fact]
     public async Task Plan_HasNoSideEffects_FixesActions_AndEndsWithReviewAndBuildSteps()
     {
-        var executor = new StagedWriterExecutor(_repo.CreateWorkspaces(), _model, new FakeValidationRunner());
+        var executor = new StagedWriterExecutor(_repo.CreateWorkspaces(), _model, new FakeValidationRunner(), repoFiles: new IdrakRepoFileList());
         _model.Replies.Enqueue("[{\"path\":\"src/Calc.cs\",\"action\":\"create\",\"reason\":\"add Sub\"},{\"path\":\"tests/CalcTests.cs\",\"action\":\"modify\",\"reason\":\"test it\"}]");
         string statusBefore = _repo.Git("status", "--porcelain");
 
@@ -69,6 +70,38 @@ public sealed class StagedWriterExecutorTests : IDisposable
         Assert.Equal(new[] { "src/Calc.cs" }, plan.Steps[0].TargetFiles);                  // exists, so "create" became an edit
         Assert.Equal(new[] { "tests/CalcTests.cs" }, plan.Steps[1].TargetFiles);           // missing, so "modify" became a write
         Assert.Contains(plan.Risks, r => r.Contains("Tiny", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void RepoFileList_SkipsTheGivenFolders_AndStopsAtTheLimit()
+    {
+        _repo.Write("src/bin/Calc.dll", "x");
+        var files = new IdrakRepoFileList();
+
+        Assert.Equal(new[] { "README.md", "src/Calc.cs" }, files.List(_repo.RepoFolder, [".git", "bin"], 10).Where(f => !f.StartsWith(".git", StringComparison.Ordinal)));
+        Assert.Single(files.List(_repo.RepoFolder, [".git", "bin"], 1));
+        Assert.Empty(files.List(Directory.CreateDirectory(Path.Combine(_repo.RepoFolder, "empty")).FullName, [], 10));
+    }
+
+    [Fact]
+    public void RepoFileList_NeverFollowsALinkOutOfTheRepository()
+    {
+        string outside = Directory.CreateTempSubdirectory("maswadda-outside").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(outside, "secret.txt"), "x");
+            using var link = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                "cmd.exe", $"/c mklink /J \"{Path.Combine(_repo.RepoFolder, "linked")}\" \"{outside}\"") { CreateNoWindow = true })!;
+            link.WaitForExit();
+            Assert.True(Directory.Exists(Path.Combine(_repo.RepoFolder, "linked")));
+
+            Assert.DoesNotContain(new IdrakRepoFileList().List(_repo.RepoFolder, [".git"], 100), f => f.Contains("secret", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(Path.Combine(_repo.RepoFolder, "linked"));
+            Directory.Delete(outside, recursive: true);
+        }
     }
 
     [Fact]

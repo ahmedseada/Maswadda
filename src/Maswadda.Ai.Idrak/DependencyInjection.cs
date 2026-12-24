@@ -107,6 +107,9 @@ public static class DependencyInjection
         // Task checker (agent J): tier-aware local code model with a can-run report.
         services.Replace(ServiceDescriptor.Singleton<Maswadda.Application.CodeCheck.ICodeCheckModelPort, IdrakCodeCheckModel>());
 
+        // Staged writer: the repository's file list for its plan prompt, through Idrak's coding tools.
+        services.TryAddSingleton<IRepoFileList, IdrakRepoFileList>();
+
         return services;
     }
 
