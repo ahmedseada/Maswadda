@@ -53,6 +53,7 @@ public partial class App : System.Windows.Application
             // Card chrome, shared element styles and every element's body template (registry-driven).
             ElementRegistry.Default.MergeResources(Resources);
             SelectionToCardMenu.Register(); // note/code editors: "Selected text to new card ▸"
+            CardEditorSelection.Register(); // "Read aloud" speaks the text selected in a card
 
 
             var services = new ServiceCollection();

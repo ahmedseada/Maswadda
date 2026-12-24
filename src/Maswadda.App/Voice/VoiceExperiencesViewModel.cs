@@ -16,12 +16,13 @@ public sealed class VoiceExperiencesViewModel : ObservableObject, ICardActionPro
     private readonly BoardViewModel _board;
     private readonly QuickPreviewViewModel? _preview;
 
-    public VoiceExperiencesViewModel(BoardViewModel board, NarratedTourViewModel tour, FlashcardQuizViewModel quiz, QuickPreviewViewModel? preview = null)
+    public VoiceExperiencesViewModel(BoardViewModel board, NarratedTourViewModel tour, FlashcardQuizViewModel quiz, QuickPreviewViewModel? preview = null, ReadAloudNowViewModel? readAloud = null)
     {
         _board = board ?? throw new ArgumentNullException(nameof(board));
         _preview = preview;
         Tour = tour ?? throw new ArgumentNullException(nameof(tour));
         Quiz = quiz ?? throw new ArgumentNullException(nameof(quiz));
+        ReadAloud = readAloud;
         Actions = VoiceExperienceActions.Create(this);
         _board.CardActionProviders.Add(this);
     }
@@ -61,6 +62,9 @@ public sealed class VoiceExperiencesViewModel : ObservableObject, ICardActionPro
     public NarratedTourViewModel Tour { get; }
 
     public FlashcardQuizViewModel Quiz { get; }
+
+    /// <summary>"Read aloud" for the selected text or card (V10); null in tests that do not need it.</summary>
+    public ReadAloudNowViewModel? ReadAloud { get; }
 
     /// <summary>Every voice-experience action (the single source for menus, Quick Open and voice commands).</summary>
     public IReadOnlyList<VoiceActionDescriptor> Actions { get; }

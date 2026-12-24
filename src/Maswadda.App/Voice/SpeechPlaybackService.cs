@@ -11,7 +11,7 @@ namespace Maswadda.App.Voice;
 public sealed record SpeechClip(string FilePath, TimeSpan Duration, string Language, string Text);
 
 /// <summary>
-/// The one playback path of the voice experiences, one sound at a time. Text only read aloud (the quiz) is spoken and played
+/// The one playback path of the voice experiences, one sound at a time. Text only read aloud (the quiz, "Read aloud") is spoken and played
 /// by Idrak (<see cref="IReadAloudPort"/>). The narrated tour needs pause and resume, which Idrak's playback does not have,
 /// and keeps each clip for its export: it synthesizes through L2.18's TTS port
 /// (<see cref="ISpatialAudioWorkflowPort.SynthesizeSpeechAsync"/>, no second TTS path), moves the clip out of the pad's
@@ -43,6 +43,9 @@ public sealed class SpeechPlaybackService : IDisposable
     public bool IsPaused => _isPaused;
 
     public bool IsPlaying => _playback is { Task.IsCompleted: false };
+
+    /// <summary>A <see cref="ReadAloudAsync"/> is running (loading the voice, or heard).</summary>
+    public bool IsReading => _reading is not null;
 
     /// <summary>Reads <paramref name="text"/> aloud (call on the UI thread); completes at the end, or when cancelled or stopped.</summary>
     public async Task<AiResult<string>> ReadAloudAsync(string text, string language, CancellationToken ct = default)

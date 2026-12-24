@@ -11,6 +11,7 @@ public static class VoiceServiceCollectionExtensions
         services.AddSingleton<SpeechPlaybackService>();
         services.AddSingleton<NarratedTourViewModel>();
         services.AddSingleton<FlashcardQuizViewModel>();
+        services.AddSingleton<ReadAloudNowViewModel>();
         services.AddSingleton<VoiceExperiencesViewModel>();
         return services;
     }

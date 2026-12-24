@@ -67,6 +67,7 @@ public sealed partial class MainViewModel
         [ShortcutCatalog.Frameless] = (Board.ToggleSelectedFramelessCommand, null),
         [ShortcutCatalog.Bold] = (Board.TogglePrimaryBoldCommand, null),
         [ShortcutCatalog.Italic] = (Board.TogglePrimaryItalicCommand, null),
+        [ShortcutCatalog.ReadAloud] = (Voice?.ReadAloud?.ToggleCommand ?? new RelayCommand(() => { }, () => false), null),
         [ShortcutCatalog.Undo] = (Board.UndoCommand, null),
         [ShortcutCatalog.Redo] = (Board.RedoCommand, null),
         [ShortcutCatalog.Fit] = (Board.FitToContentCommand, null),

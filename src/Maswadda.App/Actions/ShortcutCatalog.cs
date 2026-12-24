@@ -72,6 +72,7 @@ public static class ShortcutCatalog
     public const string Frameless = "card.frameless";
     public const string Bold = "card.bold";
     public const string Italic = "card.italic";
+    public const string ReadAloud = "card.readAloud";
     public const string Undo = "edit.undo";
     public const string Redo = "edit.redo";
     public const string Fit = "view.fit";
@@ -129,6 +130,8 @@ public static class ShortcutCatalog
 
         new(Bold, "Bold", "Editing", "Ctrl+B", Key.B, Ctrl, ShortcutContext.CardEditorOrSelection),
         new(Italic, "Italic", "Editing", "Ctrl+I", Key.I, Ctrl, ShortcutContext.CardEditorOrSelection),
+        // Always, so the same keys stop the voice wherever the keyboard is.
+        new(ReadAloud, "Read the selected text or card aloud, or stop reading (Idrak)", "Editing", "Ctrl+Shift+U", Key.U, CtrlShift, ShortcutContext.Global),
         new("card.fim", "AI completion at the cursor (Idrak)", "Editing", "Ctrl+Space", When: ShortcutContext.Reference),
         new("card.textUndo", "Undo typing inside a card", "Editing", "Ctrl+Z while editing", When: ShortcutContext.Reference),
 

@@ -23,6 +23,7 @@ public sealed class AiActionReadiness : IDisposable
         ["ai.suggestBullets"] = AiFeatureId.SuggestBullets,
         ["ai.summarize"] = AiFeatureId.Summarize,
         ["ai.speak"] = AiFeatureId.TextToSpeech,
+        [ShortcutCatalog.ReadAloud] = AiFeatureId.TextToSpeech,
         ["ai.fim"] = AiFeatureId.CodeCompletion,
         ["ai.branch"] = AiFeatureId.BranchReply,
         ["ai.ocr"] = AiFeatureId.ImageOcr,

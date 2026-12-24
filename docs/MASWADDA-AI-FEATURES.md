@@ -107,7 +107,7 @@ Maswadda AI
 │   ├── [x] V7 Narrated tour of a pad  [Tiny | done | ☑]
 │   ├── [~] V8 Follow the words of a script  [Tiny | partly | ☑]
 │   ├── [ ] V9 Meeting page from a recording  [Medium | work M | Must have]
-│   ├── [ ] V10 Read the selection aloud now  [Tiny | work S | Useful]
+│   ├── [x] V10 Read the selection aloud now  [Tiny | done | ✅]
 │   ├── [ ] V11 Chapters for long recordings  [Medium | work M | Useful]
 │   ├── [ ] V12 Mark doubtful sentences  [Tiny | work S | Useful]
 │   ├── [ ] V13 Skip the silences  [No model | work S | Good to have]
@@ -226,7 +226,7 @@ Maswadda AI
 - [x] **V7 Narrated tour of a pad** ☑ Reads the pad card by card while the view moves; can shorten long cards and export one MP3 or WAV with chapters.
 - [ ] **V8 Follow the words of a script** ☑ Partly. Lights up each word of a pasted script while the recording plays. Missing: no such model is in the download list, so you must link one yourself. Without it the app says so; the guessed word times were removed on 24 December 2026.
 - [ ] **V9 Meeting page from a recording** (**Must have** · Medium model · work M) A one-hour recording becomes a pad: summary, decisions, tasks, and each item plays its moment.
-- [ ] **V10 Read the selection aloud now** (Useful · Tiny model · work S) Select a paragraph and hear it at once, without making an audio card.
+- [x] **V10 Read the selection aloud now** ✅ Select a paragraph and hear it at once, without making an audio card.
 - [ ] **V11 Chapters for long recordings** (Useful · Medium model · work M) A lecture gets named chapters: "Introduction", "Second law", "Exercises".
 - [ ] **V12 Mark doubtful sentences** (Useful · Tiny model · work S) Sentences that the transcriber was unsure about are underlined; click to hear and fix them.
 - [ ] **V13 Skip the silences** (Good to have · No model · work S) Plays a slow lecture without its long pauses.
@@ -375,6 +375,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | V6 | Text card › ✦ Idrak › "Speak Card via Neural TTS"; AI workbench › "Speak Card (VITS)" | `ISpeechSynthesizer.Speak`, `ITextPhonemizer` | Tiny: MMS voices (36M) | ☑ | The voices are for non-commercial use only. They have no letters for most digits, so a part given to Idrak writes numbers as words first (Windows' own speller) |
 | V7 | Palette "Play narrated tour"; right-click › Study & Tour › "Start narrated tour here"; voice "start tour" | `ISpeechSynthesizer.Speak`, `Subtitles.Vtt` | Tiny: MMS voices; the one-line summaries use Qwen3-0.6B | ☑ | Waits for each card's whole recording, because Idrak's playback has no pause |
 | V8 | Open an audio card › "Align Words" | `SpeechAlignments.Align` | Tiny: a CTC speech model | ☑ partly | Missing: no such model is in the download list, so link its folder in Settings. Without one the app says so and shows no times |
+| V10 | Text card › ✦ Idrak › "Read Aloud"; Ctrl+Shift+U (also in the palette) for every card that can be read; the same command stops it | `ISpeechSynthesizer.SpeakStream`, `AudioPlaybacks` | Tiny: MMS voices (36M) | ✅ | Reads the selected text, or the whole card when nothing is selected, in the voice of the text's language. A long list or table is read only up to its first rows, as in the tour. Secret cards are never read. Run with the real Arabic and English voices without a speaker, not heard by a person |
 
 ### Images and documents
 
@@ -472,7 +473,6 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 | ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
 |---|---|---|---|---|---|---|---|
 | V9 | Audio card › ✦ Idrak | `ISpeechRecognizer.Transcribe`, `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | M | Now | Use whisper-small and an 8B chat model; both must take turns on 8 GB |
-| V10 | Text card, and a shortcut | `ISpeechSynthesizer.SpeakStream`, `AudioPlaybacks` | Tiny | Yes | S | Now | The quiz already does this |
 | V11 | Open audio card | `TextEncoder`, `ChatGenerator` | Medium | Should fit, not measured | M | Now | Finding the breaks needs only MiniLM; the names need a chat model |
 | V12 | Transcript | `TranscriptSegment` | Tiny | Yes | S | Now | Idrak gives one score per sentence, not per word |
 | V13 | Audio player | `AudioSplitters` | No model | Yes | S | Now | – |
