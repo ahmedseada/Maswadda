@@ -42,11 +42,8 @@ public sealed class ModelLease<T> : IDisposable where T : class
 /// </summary>
 public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
 {
-    /// <summary>Weights at or under this size count as tiny and may be pinned warm.</summary>
-    public const long WarmPinMaxDiskBytes = 2_000L << 20;
-
     /// <summary>What a key of the host loads (Idrak's host knows a model by its name alone).</summary>
-    private sealed record ModelRequest(string Path, string Role, Device Device, bool IsTiny, Func<IDisposable> Load)
+    private sealed record ModelRequest(string Path, string Role, Device Device, Func<IDisposable> Load)
     {
         public string Name { get; } = DisplayName(Path);
     }
@@ -135,24 +132,24 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
         LeaseAsync(modelPath, AiModelSlot.LineOcr, "LineOcr", (path, _) => CrnnRecognizer.Load(path, Device.Cpu), ct, cpuOnly: true);
 
     /// <summary>
-    /// How long a model stays loaded after its last use: <see cref="AppSettings.HeavyModelIdleMinutes"/>; null (no limit)
-    /// when that is negative, or for a tiny model with <see cref="AppSettings.KeepTinyModelsWarm"/>.
+    /// How long a model stays loaded after its last use, whatever its size: <see cref="AppSettings.HeavyModelIdleMinutes"/>;
+    /// null (no limit) when that is negative.
     /// </summary>
-    internal static TimeSpan? KeepAlive(AppSettings settings, bool isTiny) =>
-        (isTiny && settings.KeepTinyModelsWarm) || settings.HeavyModelIdleMinutes < 0 ? null : TimeSpan.FromMinutes(settings.HeavyModelIdleMinutes);
+    internal static TimeSpan? KeepAlive(AppSettings settings) =>
+        settings.HeavyModelIdleMinutes < 0 ? null : TimeSpan.FromMinutes(settings.HeavyModelIdleMinutes);
 
     /// <inheritdoc />
     public IReadOnlyList<LoadedModelLeaseInfo> GetLoadedModels()
     {
-        bool keepTiny = _settingsService.Current.KeepTinyModelsWarm;
+        bool kept = KeepAlive(_settingsService.Current) is null;
         return
         [
             .. _host.Loaded.Select(m =>
             {
                 ModelRequest request = _requests[m.Name];
-                return new LoadedModelLeaseInfo(m.Name, request.Name, request.Role, request.IsTiny && keepTiny, m.LoadedAt, m.ExpiresAt);
+                return new LoadedModelLeaseInfo(m.Name, request.Name, request.Role, kept, m.LoadedAt, m.ExpiresAt);
             }),
-            .. _voices.Loaded.Select(v => new LoadedModelLeaseInfo(v.Name, DisplayName(v.Name), "Voice", keepTiny, v.LoadedAt, v.ExpiresAt))
+            .. _voices.Loaded.Select(v => new LoadedModelLeaseInfo(v.Name, DisplayName(v.Name), "Voice", kept, v.LoadedAt, v.ExpiresAt))
         ];
     }
 
@@ -207,9 +204,8 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(modelPath);
         IdrakPluginBootstrapper.EnsureRegistered(_logger);
         string fullPath = Path.GetFullPath(modelPath);
-        bool isTiny = WeightBytes(fullPath) <= WarmPinMaxDiskBytes;
         Device on = cpuOnly ? Device.Cpu : IdrakDeviceResolver.ToDevice(_deviceResolver.ChooseFor(slot));
-        return await AcquireAsync<T>($"{role}|{fullPath}|{on}".ToUpperInvariant(), new ModelRequest(fullPath, role, on, isTiny, () => loader(fullPath, on)), ct).ConfigureAwait(false);
+        return await AcquireAsync<T>($"{role}|{fullPath}|{on}".ToUpperInvariant(), new ModelRequest(fullPath, role, on, () => loader(fullPath, on)), ct).ConfigureAwait(false);
     }
 
     private async Task<ModelLease<T>> AcquireAsync<T>(string key, ModelRequest request, CancellationToken ct) where T : class
@@ -256,7 +252,7 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
         // The settings may have changed since the model was leased.
         void End(ModelHost<HostedModel>.Lease used)
         {
-            used.KeepAlive = KeepAlive(_settingsService.Current, request.IsTiny);
+            used.KeepAlive = KeepAlive(_settingsService.Current);
             used.Dispose();
         }
     }
@@ -371,14 +367,11 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
     private void OnSettingsChanged(AppSettings updated)
     {
         AppSettings before = Interlocked.Exchange(ref _applied, updated);
-        bool all = !updated.EnableAiFeatures || updated.ModelTier != before.ModelTier || DeviceSignature(updated) != DeviceSignature(before);
-        foreach (LoadedModel model in _host.Loaded)
+        bool all = !updated.EnableAiFeatures || updated.ModelTier != before.ModelTier || DeviceSignature(updated) != DeviceSignature(before)
+            || KeepAlive(updated) != KeepAlive(before);
+        foreach (LoadedModel model in all ? _host.Loaded : [])
         {
-            bool isTiny = _requests[model.Name].IsTiny;
-            if (all || KeepAlive(updated, isTiny) != KeepAlive(before, isTiny))
-            {
-                _host.Unload(model.Name);
-            }
+            _host.Unload(model.Name);
         }
     }
 
@@ -391,25 +384,6 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
         string leaf = Path.GetFileName(trimmed);
         bool revision = leaf.Length is >= 7 and <= 40 && leaf.All(Uri.IsHexDigit);
         return revision && Directory.GetParent(trimmed) is { } parent ? parent.Name : leaf;
-    }
-
-    private static long WeightBytes(string path)
-    {
-        try
-        {
-            if (File.Exists(path))
-            {
-                return new FileInfo(path).Length;
-            }
-
-            return Directory.Exists(path)
-                ? Directory.EnumerateFiles(path, "*.safetensors", SearchOption.TopDirectoryOnly).Sum(f => new FileInfo(f).Length)
-                : 0;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return 0;
-        }
     }
 
     public void Dispose()

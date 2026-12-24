@@ -234,7 +234,7 @@ public sealed class ReadAloudTests : IDisposable
         ISettingsService settings = sp.GetRequiredService<ISettingsService>();
         await settings.SaveAsync(settings.Current with { EnableAiFeatures = false });
         Assert.Empty(voices.Loaded);
-        await settings.SaveAsync(settings.Current with { EnableAiFeatures = true, KeepTinyModelsWarm = true });
+        await settings.SaveAsync(settings.Current with { EnableAiFeatures = true, HeavyModelIdleMinutes = -1 });
         Assert.True((await reader.SpeakAsync("Four.", "en")).IsSuccess);
         Assert.Null(Assert.Single(voices.Loaded).ExpiresAt); // kept until the setting changes
         Assert.True(Assert.Single(models.GetLoadedModels()).IsPinnedWarm);

@@ -348,12 +348,10 @@ public static class SettingsCatalog
             "An optional extra folder to look for models in. Idrak's own model caches are always searched; link more folders in the AI models panel above.",
             s => s.IdrakModelsDirectory, (s, v) => s with { IdrakModelsDirectory = TextSettingDescriptor.Normalize(v) })
         { Section = "Models", IsPath = true, Placeholder = "None (Idrak caches only)", EnabledWhen = AiOn, Keywords = ["models", "folder", "directory", "path", "gguf", "onnx"] });
-        AddAiToggle(list, nameof(AppSettings.KeepTinyModelsWarm), "Keep tiny models loaded", "Off by default: models unload after the idle time below. On: small models stay in memory for instant answers.",
-            s => s.KeepTinyModelsWarm, (s, v) => s with { KeepTinyModelsWarm = v }, "Models", "warm", "memory", "cache");
         list.Add(new NumberSettingDescriptor(
             nameof(AppSettings.HeavyModelIdleMinutes), SettingCategory.AiModels,
-            "Unload big models after",
-            "Minutes of inactivity before larger models are freed from memory. -1 keeps them loaded.",
+            "Unload models after",
+            "Minutes of inactivity before a model is freed from memory. -1 keeps models loaded.",
             new NumberRange(-1, 240, WholeNumber: true, Unit: "min"),
             s => s.HeavyModelIdleMinutes, (s, v) => s with { HeavyModelIdleMinutes = (int)v })
         { Section = "Models", EnabledWhen = AiOn, Keywords = ["idle", "unload", "memory", "timeout"] });

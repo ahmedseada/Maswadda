@@ -131,8 +131,7 @@ public sealed record AppSettings
     public bool EnableSmartSummariesAndRewrite { get; init; } = true;
     public bool EnableLocalRagSearch { get; init; } = true;
     public bool AutoCompactLargeVaultImages { get; init; } = false;
-    /// <summary>Keep small models loaded between uses (opt-in: off, a model unloads after <see cref="HeavyModelIdleMinutes"/>).</summary>
-    public bool KeepTinyModelsWarm { get; init; } = false;
+    /// <summary>Minutes a model of any size stays loaded after its last use; negative keeps it loaded.</summary>
     public int HeavyModelIdleMinutes { get; init; } = 5;
     // Legacy per-workload backend choices (read only when AiDevice/AiSlotDevices say nothing).
     public IdrakComputeDevice PreferredIdrakDevice { get; init; } = IdrakComputeDevice.Auto;

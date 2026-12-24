@@ -141,7 +141,7 @@ public sealed class IdrakModelHostTests : IAsyncLifetime
     [Fact]
     public async Task KeepAlive_FollowsTheSettings()
     {
-        await _settings.SaveAsync(_settings.Current with { KeepTinyModelsWarm = true });
+        await _settings.SaveAsync(_settings.Current with { HeavyModelIdleMinutes = -1 });
         ModelLease<FakeModel> lease = await LeaseAsync("a", _ => new FakeModel());
         lease.Dispose();
         LoadedModelLeaseInfo warm = Assert.Single(_host.GetLoadedModels());
@@ -149,7 +149,7 @@ public sealed class IdrakModelHostTests : IAsyncLifetime
         Assert.Null(warm.ExpiresAt);
         Assert.Equal(0, await _host.UnloadIdleModelsAsync());                   // kept warm: only "unload all" frees it
 
-        await _settings.SaveAsync(_settings.Current with { KeepTinyModelsWarm = false });
+        await _settings.SaveAsync(_settings.Current with { HeavyModelIdleMinutes = 5 });
         Assert.True(lease.Model.Disposed);
 
         // A setting changed while the model is in use counts when its use ends.

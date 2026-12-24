@@ -92,7 +92,6 @@ public sealed class Level1InfrastructureFallbackTests : IDisposable
             VisionModelDevice = IdrakComputeDevice.Cuda,
             SpeechModelDevice = IdrakComputeDevice.Cpu,
             EmbeddingModelDevice = IdrakComputeDevice.Hip,
-            KeepTinyModelsWarm = false,
             HeavyModelIdleMinutes = 12
         };
 
@@ -109,7 +108,6 @@ public sealed class Level1InfrastructureFallbackTests : IDisposable
         Assert.Equal(IdrakComputeDevice.Cuda, reloaded.VisionModelDevice);
         Assert.Equal(IdrakComputeDevice.Cpu, reloaded.SpeechModelDevice);
         Assert.Equal(IdrakComputeDevice.Hip, reloaded.EmbeddingModelDevice);
-        Assert.False(reloaded.KeepTinyModelsWarm);
         Assert.Equal(12, reloaded.HeavyModelIdleMinutes);
     }
 }

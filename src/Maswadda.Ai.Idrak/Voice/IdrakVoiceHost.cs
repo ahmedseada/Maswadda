@@ -7,8 +7,7 @@ namespace Maswadda.Ai.Idrak.Voice;
 
 /// <summary>
 /// The loaded voices, kept between reads by Idrak's <see cref="ModelHost{TModel}"/>. Its keep-alive comes from the user's
-/// settings: <see cref="AppSettings.HeavyModelIdleMinutes"/> (negative: never unload), or no limit with
-/// <see cref="AppSettings.KeepTinyModelsWarm"/>. A changed keep-alive, or AI turned off, unloads the idle voices.
+/// settings: <see cref="AppSettings.HeavyModelIdleMinutes"/> (negative: never unload). A changed keep-alive, or AI turned off, unloads the idle voices.
 /// </summary>
 public sealed class IdrakVoiceHost : IDisposable
 {
@@ -38,7 +37,7 @@ public sealed class IdrakVoiceHost : IDisposable
         _host.Dispose();
     }
 
-    private static TimeSpan? KeepAlive(AppSettings settings) => IdrakModelHost.KeepAlive(settings, isTiny: true);
+    private static TimeSpan? KeepAlive(AppSettings settings) => IdrakModelHost.KeepAlive(settings);
 
     private void OnSettingsChanged(AppSettings updated)
     {

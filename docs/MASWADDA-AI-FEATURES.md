@@ -305,7 +305,7 @@ Maswadda AI
 - [x] **M2 Choose the device for each model** ✅ Runs a model on the CPU, the GPU or both. If the chosen device fails, the feature stops and gives Idrak's reason.
 - [x] **M3 AI Doctor and "can it run here"** ☑ Says why a feature cannot run and how to fix it.
 - [x] **M4 Model Arena** ☑ Compares models on your own cards: side by side, blind vote, scores.
-- [x] **M5 Keep AI light** ☑ Unloads idle models; Eco mode limits threads and memory and waits on battery.
+- [x] **M5 Keep AI light** ☑ Unloads every idle model after the minutes you set; Eco mode limits threads and memory and waits on battery.
 - [x] **M6 See if the selection fits the model** ☑ Shows how many tokens the selected cards take.
 - [ ] **M8 Faster answers from big models** (Useful · Medium model · work S) The small Qwen drafts and the 8B checks: the same answer, sooner.
 - [ ] **M9 Run a model bigger than the GPU** (Good to have · Huge model · work M) Loads a 30B model partly in main memory for a task you leave running.

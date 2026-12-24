@@ -97,8 +97,6 @@ public sealed class E1IntegrationMergeTests
 
         Assert.NotNull(SettingsCatalog.Find(nameof(AppSettings.AiMaxCpuThreads)));
         Assert.NotNull(SettingsCatalog.Find(nameof(AppSettings.EnableSearchIndexUpdates)));
-        Assert.NotNull(SettingsCatalog.Find(nameof(AppSettings.KeepTinyModelsWarm)));
-        Assert.False(AppSettings.Default.KeepTinyModelsWarm);
         Assert.False(AppSettings.Default.EnableBatchDropEnrichment);
     }
 
