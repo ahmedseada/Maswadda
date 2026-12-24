@@ -122,6 +122,7 @@ public abstract class IdrakAiServiceBase
     /// (<paramref name="expectedScript"/>: translation, formal Arabic) keeps it; otherwise the persona's language becomes the
     /// expected script. When an unexpected script slips in it regenerates once with a stronger instruction, then strips
     /// what is left; a reply Idrak stopped as a loop (<see cref="GenerationOptions.RepeatStop"/>) is regenerated greedily.
+    /// <paramref name="preview"/> gets each attempt's text as it is written, and an empty text when an attempt is dropped.
     /// </summary>
     protected internal async Task<string> GenerateGuardedAsync(
         PretrainedModel model,
@@ -133,7 +134,8 @@ public abstract class IdrakAiServiceBase
         int maxTokens,
         float temperature,
         CancellationToken ct,
-        AiPromptKind? personaKind = AiPromptKind.Prose)
+        AiPromptKind? personaKind = AiPromptKind.Prose,
+        IProgress<string>? preview = null)
     {
         if (personaKind is { } kind)
         {
@@ -142,12 +144,13 @@ public abstract class IdrakAiServiceBase
             expectedScript ??= composed.ExpectedScript;
         }
 
-        (string reply, string? doneReason) = await GenerateReplyAsync(model, modelName, system, user, maxTokens, temperature, ct).ConfigureAwait(false);
+        (string reply, string? doneReason) = await GenerateReplyAsync(model, modelName, system, user, maxTokens, temperature, ct, preview: preview).ConfigureAwait(false);
         if (doneReason == "repetition")
         {
             // Idrak stopped a loop and keeps the repeated text: once more, greedy, with a stronger repeat penalty.
             Logger.LogInformation("Repeating reply from {Model} stopped; regenerating greedily.", modelName);
-            (reply, _) = await GenerateReplyAsync(model, modelName, system, user, maxTokens, 0f, ct, repeatPenalty: 1.2f).ConfigureAwait(false);
+            preview?.Report(string.Empty);
+            (reply, _) = await GenerateReplyAsync(model, modelName, system, user, maxTokens, 0f, ct, repeatPenalty: 1.2f, preview: preview).ConfigureAwait(false);
         }
 
         ScriptDriftReport drift = ScriptDriftGuard.CheckDrift(reply, referenceText, expectedScript);
@@ -157,6 +160,7 @@ public abstract class IdrakAiServiceBase
         }
 
         Logger.LogInformation("Script drift ({Warning}); regenerating once.", drift.WarningMessage);
+        preview?.Report(string.Empty);
         string target = expectedScript ?? (ScriptDriftGuard.IsPrimarilyArabic(referenceText) ? "Arabic" : "English");
         string nudged = await GenerateAsync(
             model,
@@ -165,7 +169,8 @@ public abstract class IdrakAiServiceBase
             user,
             maxTokens,
             Math.Min(temperature, 0.2f),
-            ct).ConfigureAwait(false);
+            ct,
+            preview).ConfigureAwait(false);
         ScriptDriftReport second = ScriptDriftGuard.CheckDrift(nudged, referenceText, expectedScript);
         return second.HasUnexpectedDrift ? ScriptDriftGuard.StripUnexpectedScriptRuns(nudged, second) : nudged;
     }
@@ -178,8 +183,9 @@ public abstract class IdrakAiServiceBase
         string user,
         int maxTokens,
         float temperature,
-        CancellationToken ct) =>
-        (await GenerateReplyAsync(model, modelName, system, user, maxTokens, temperature, ct).ConfigureAwait(false)).Text;
+        CancellationToken ct,
+        IProgress<string>? preview = null) =>
+        (await GenerateReplyAsync(model, modelName, system, user, maxTokens, temperature, ct, preview: preview).ConfigureAwait(false)).Text;
 
     private async Task<(string Text, string? DoneReason)> GenerateReplyAsync(
         PretrainedModel model,
@@ -189,10 +195,11 @@ public abstract class IdrakAiServiceBase
         int maxTokens,
         float temperature,
         CancellationToken ct,
-        float repeatPenalty = 1.05f)
+        float repeatPenalty = 1.05f,
+        IProgress<string>? preview = null)
     {
         (string text, GenerationStats? stats, string? doneReason) = await IdrakChat
-            .GenerateAsync(model, system, user, maxTokens, temperature, Ai.Host.ContextLength, ct, repeatPenalty: repeatPenalty, repeatStop: RepeatStop)
+            .GenerateAsync(model, system, user, maxTokens, temperature, Ai.Host.ContextLength, ct, repeatPenalty: repeatPenalty, repeatStop: RepeatStop, preview: preview)
             .ConfigureAwait(false);
         if (stats is not null)
         {
@@ -279,10 +286,11 @@ public sealed class AiRun
         float temperature,
         string? referenceText = null,
         string? expectedScript = null,
-        AiPromptKind? personaKind = AiPromptKind.Prose)
+        AiPromptKind? personaKind = AiPromptKind.Prose,
+        IProgress<string>? preview = null)
     {
         using ModelLease<PretrainedModel> lease = await LeaseTextAsync().ConfigureAwait(false);
         Report(50, "Generating");
-        return await _owner.GenerateGuardedAsync(lease.Model, lease.Name, system, user, referenceText, expectedScript, maxTokens, temperature, Token, personaKind).ConfigureAwait(false);
+        return await _owner.GenerateGuardedAsync(lease.Model, lease.Name, system, user, referenceText, expectedScript, maxTokens, temperature, Token, personaKind, preview).ConfigureAwait(false);
     }
 }

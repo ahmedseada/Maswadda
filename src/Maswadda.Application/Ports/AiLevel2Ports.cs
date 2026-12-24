@@ -48,6 +48,15 @@ public interface ISpatialConversationPort
         string prompt,
         bool enableThinking = true,
         CancellationToken ct = default);
+
+    /// <summary>The same reply; <paramref name="preview"/> gets the answer so far (never the reasoning) while it is written.</summary>
+    Task<AiResult<BranchedReplyResult>> GenerateBranchedReplyAsync(
+        IReadOnlyList<ConversationTurnInput> ancestorHistory,
+        string prompt,
+        bool enableThinking,
+        IProgress<string>? preview,
+        CancellationToken ct = default) =>
+        GenerateBranchedReplyAsync(ancestorHistory, prompt, enableThinking, ct);
 }
 
 /// <summary>Single clickable OCR text line detected in an image (L2.04).</summary>

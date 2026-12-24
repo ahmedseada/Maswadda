@@ -125,6 +125,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         _settings = settings;
         _operations = operations;
         _deliveryBus = deliveryBus;
+        AnswerPreviews = new AnswerPreviewsViewModel(deliveryBus);
         _notifications = notifications;
         _preview = preview;
         _logger = logger;
@@ -307,6 +308,9 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     public ICommand ToggleSelectedFramelessCommand { get; }
     public ICommand TranscribePrimaryAudioCommand { get; }
     public ICommand OcrPrimaryItemCommand { get; }
+    /// <summary>The AI answers being written now (summary, translation, rewrite, thread reply).</summary>
+    public AnswerPreviewsViewModel AnswerPreviews { get; }
+
     public ICommand SummarizePrimaryTextCommand { get; }
     public ICommand SuggestBulletsForPrimaryCommand { get; }
     public ICommand FimCompletePrimaryCommand { get; }
@@ -2001,7 +2005,8 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         }
 
         using IOperationHandle op = _operations.Begin("Summarizing card (Idrak)", source.Title);
-        AiResult<string> result = await Task.Run(() => _textAssistant.SummarizeAsync([content])).ConfigureAwait(false);
+        AiResult<string> result = await AnswerPreviews.RunAsync(
+            "Summarize", (preview, ct) => _textAssistant.SummarizeAsync([content], preview, ct)).ConfigureAwait(false);
 
         await _deliveryBus.RunOnUiAsync(async () =>
         {
@@ -2184,7 +2189,8 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             : TranslationTargetLanguage.AutoFlip;
 
         using IOperationHandle op = _operations.Begin("Translating card (Idrak)", item.Title);
-        AiResult<string> result = await Task.Run(() => _cardLanguage.TranslateAsync(content, target)).ConfigureAwait(false);
+        AiResult<string> result = await AnswerPreviews.RunAsync(
+            "Translate", (preview, ct) => _cardLanguage.TranslateAsync(content, target, preview, ct)).ConfigureAwait(false);
 
         await _deliveryBus.RunOnUiAsync(async () =>
         {
@@ -2279,7 +2285,8 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         }
 
         using IOperationHandle op = _operations.Begin($"Rewriting as {preset} (Idrak)", item.Title);
-        AiResult<string> result = await Task.Run(() => _cardLanguage.RewriteWithPresetAsync(content, preset)).ConfigureAwait(false);
+        AiResult<string> result = await AnswerPreviews.RunAsync(
+            "Rewrite", (preview, ct) => _cardLanguage.RewriteWithPresetAsync(content, preset, preview, ct)).ConfigureAwait(false);
 
         await _deliveryBus.RunOnUiAsync(async () =>
         {
@@ -2841,6 +2848,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             _batchEnrichment.ItemEnriched -= OnBatchItemEnriched;
         }
 
+        AnswerPreviews.CancelAll();
         AiActions.Dispose();
         _settings.SettingsChanged -= OnSettingsChanged;
         CancelPendingViewportSave();
@@ -2953,8 +2961,9 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
 
         bool enableThink = _settings.Current.EnableThinkingReasoningCards;
         using IOperationHandle op = _operations.Begin("Branching AI Thread (Idrak)", source.Title);
-        AiResult<BranchedReplyResult> result = await Task.Run(() =>
-            _spatialConversation.GenerateBranchedReplyAsync(ancestorHistory, branchPrompt, enableThink))
+        AiResult<BranchedReplyResult> result = await AnswerPreviews.RunAsync(
+            "Branch conversation",
+            (preview, ct) => _spatialConversation.GenerateBranchedReplyAsync(ancestorHistory, branchPrompt, enableThink, preview, ct))
             .ConfigureAwait(false);
 
         await _deliveryBus.RunOnUiAsync(async () =>

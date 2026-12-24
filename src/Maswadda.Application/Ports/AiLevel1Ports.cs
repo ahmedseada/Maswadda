@@ -36,6 +36,22 @@ public interface ICardLanguagePort
         string text,
         CardRewritePreset preset,
         CancellationToken ct = default);
+
+    /// <summary>The same translation; <paramref name="preview"/> gets the text so far while it is written (empty: starting again).</summary>
+    Task<AiResult<string>> TranslateAsync(
+        string text,
+        TranslationTargetLanguage targetLanguage,
+        IProgress<string>? preview,
+        CancellationToken ct = default) =>
+        TranslateAsync(text, targetLanguage, ct);
+
+    /// <summary>The same rewrite; <paramref name="preview"/> gets the text so far while it is written (empty: starting again).</summary>
+    Task<AiResult<string>> RewriteWithPresetAsync(
+        string text,
+        CardRewritePreset preset,
+        IProgress<string>? preview,
+        CancellationToken ct = default) =>
+        RewriteWithPresetAsync(text, preset, ct);
 }
 
 /// <summary>Token budget estimation result across selected cards (L1.06).</summary>

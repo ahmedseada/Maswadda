@@ -1,7 +1,10 @@
+using System.Text;
 using System.Text.Json.Nodes;
 using Idrak.Abstraction;
 using Idrak.Abstraction.Generation;
 using Idrak.Models;
+using Idrak.Text;
+using Idrak.Text.Generation;
 using Maswadda.Ai.Idrak;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
@@ -62,17 +65,66 @@ public sealed class RepeatStopTests(ITestOutputHelper output) : IDisposable
     public async Task TheGuardedPath_GeneratesAgain_OnlyWhenIdrakReportsALoop(bool loops, int generations)
     {
         using PretrainedModel model = await FindModelAsync(loops);
-        ServiceCollection services = new();
-        services.AddMaswaddaInfrastructure(new MaswaddaStorageOptions { DataDirectory = Path.Combine(_root, "Data") });
-        services.TryAddSingleton<IOperationTracker, OperationTracker>();
-        services.AddMaswaddaIdrakAi(o => o.SearchIdrakCaches = false);
-        await using ServiceProvider sp = services.BuildServiceProvider();
+        await using ServiceProvider sp = BuildServices();
         int recorded = 0;
         sp.GetRequiredService<IHardwareTelemetryPort>().SnapshotChanged += _ => recorded++;
 
         await new GuardedChat(sp.GetRequiredService<IdrakAiContext>()).ReplyAsync(model);
 
         Assert.Equal(generations, recorded);
+    }
+
+    [Fact]
+    public async Task APreview_GrowsToTheSameFinalText()
+    {
+        using PretrainedModel model = await FindModelAsync(loops: false);
+        var seen = new Seen();
+
+        (string plain, _, string? plainReason) = await ChatAsync(model, repeatStop: 4);
+        (string streamed, _, string? streamedReason) = await ChatAsync(model, repeatStop: 4, seen);
+
+        Assert.Equal((plain, plainReason), (streamed, streamedReason));
+        Assert.True(seen.Texts.Count > 1, "The text came in one piece.");
+        Assert.Equal(streamed, seen.Texts[^1]);
+    }
+
+    [Fact]
+    public async Task ARetry_ClearsThePreview_AndEndsOnTheFinalText()
+    {
+        using PretrainedModel model = await FindModelAsync(loops: true);
+        await using ServiceProvider sp = BuildServices();
+        var seen = new Seen();
+
+        string final = await new GuardedChat(sp.GetRequiredService<IdrakAiContext>()).ReplyAsync(model, seen);
+
+        int cleared = seen.Texts.IndexOf(string.Empty);
+        Assert.InRange(cleared, 1, seen.Texts.Count - 2);
+        Assert.Equal(final, seen.Texts[^1]);
+    }
+
+    [Fact]
+    public async Task Cancel_StopsTheGeneration_AfterThePieceBeingWritten()
+    {
+        using PretrainedModel model = await FindModelAsync(loops: false);
+        var whole = new Seen();
+        await ChatAsync(model, repeatStop: 4, whole);
+        using var cancel = new CancellationTokenSource();
+        var seen = new Seen(onReport: cancel.Cancel);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ChatAsync(model, repeatStop: 4, seen, cancel.Token));
+
+        Assert.True(seen.Texts.Count < whole.Texts.Count, $"{seen.Texts.Count} of {whole.Texts.Count} pieces");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ATemplateThatOpensTheReasoningItself_IsNotPreviewed(bool opens)
+    {
+        using PretrainedModel model = await FindModelAsync(loops: false);
+        var chat = new ChatGenerator(model.CreateGenerator(IdrakModelHost.CacheFormat, Context), opens ? new OpenReasoning() : new ChatMLTemplate());
+
+        Assert.Equal(opens, IdrakChat.StartsInReasoning(chat, new ChatRequest([new ChatMessage("user", User)], Think: false)));
     }
 
     /// <summary>Opt-in with a real model (MASWADDA_LIVE_MODEL_DIR = a chat model's folder): the repeated line the prompt asks for is stopped.</summary>
@@ -99,8 +151,18 @@ public sealed class RepeatStopTests(ITestOutputHelper output) : IDisposable
         }
     }
 
-    private static Task<(string Text, GenerationStats? Stats, string? DoneReason)> ChatAsync(PretrainedModel model, int repeatStop) =>
-        IdrakChat.GenerateAsync(model, System, User, MaxTokens, 0f, Context, default, repeatStop: repeatStop);
+    private static Task<(string Text, GenerationStats? Stats, string? DoneReason)> ChatAsync(
+        PretrainedModel model, int repeatStop, IProgress<string>? preview = null, CancellationToken ct = default) =>
+        IdrakChat.GenerateAsync(model, System, User, MaxTokens, 0f, Context, ct, repeatStop: repeatStop, preview: preview);
+
+    private ServiceProvider BuildServices()
+    {
+        ServiceCollection services = new();
+        services.AddMaswaddaInfrastructure(new MaswaddaStorageOptions { DataDirectory = Path.Combine(_root, "Data") });
+        services.TryAddSingleton<IOperationTracker, OperationTracker>();
+        services.AddMaswaddaIdrakAi(o => o.SearchIdrakCaches = false);
+        return services.BuildServiceProvider();
+    }
 
     // The first tiny model (by seed) whose greedy reply loops, or does not.
     private async Task<PretrainedModel> FindModelAsync(bool loops)
@@ -151,7 +213,27 @@ public sealed class RepeatStopTests(ITestOutputHelper output) : IDisposable
 
     private sealed class GuardedChat(IdrakAiContext ai) : IdrakAiServiceBase(ai)
     {
-        public Task<string> ReplyAsync(PretrainedModel model) =>
-            GenerateGuardedAsync(model, "tiny", System, User, null, null, MaxTokens, 0f, CancellationToken.None, personaKind: null);
+        public Task<string> ReplyAsync(PretrainedModel model, IProgress<string>? preview = null) =>
+            GenerateGuardedAsync(model, "tiny", System, User, null, null, MaxTokens, 0f, CancellationToken.None, personaKind: null, preview);
+    }
+
+    private sealed class Seen(Action? onReport = null) : IProgress<string>
+    {
+        public List<string> Texts { get; } = [];
+
+        public void Report(string value)
+        {
+            Texts.Add(value);
+            onReport?.Invoke();
+        }
+    }
+
+    // A template that ends its prompt inside the reasoning block, as some reasoning models' templates do.
+    private sealed class OpenReasoning : ChatTemplate
+    {
+        public override IReadOnlyList<string> StopSequences { get; } = ["<|im_end|>"];
+
+        public override void Render(IReadOnlyList<ChatMessage> messages, IReadOnlyList<ToolDefinition> tools, bool? think, StringBuilder prompt) =>
+            prompt.Append(messages[^1].Content).Append("\n<think>\n");
     }
 }

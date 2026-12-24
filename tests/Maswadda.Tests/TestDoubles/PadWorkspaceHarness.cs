@@ -49,9 +49,19 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
     /// <summary>The per-pad undo history of the last built main view model (as in the app).</summary>
     public CanvasChangeHistory History { get; private set; } = null!;
 
+    public ISettingsService Settings => _services.GetRequiredService<ISettingsService>();
+
     public IVaultStorageService Vault => _services.GetRequiredService<IVaultStorageService>();
 
-    public static async Task<PadWorkspaceHarness> CreateAsync(Func<IBoardRepository, IBoardRepository>? wrapBoards = null)
+    private IDialogService? _dialogs;
+    private ICardLanguagePort? _cardLanguage;
+    private ISpatialConversationPort? _conversation;
+
+    public static async Task<PadWorkspaceHarness> CreateAsync(
+        Func<IBoardRepository, IBoardRepository>? wrapBoards = null,
+        IDialogService? dialogs = null,
+        ICardLanguagePort? cardLanguage = null,
+        ISpatialConversationPort? conversation = null)
     {
         string root = Path.Combine(Path.GetTempPath(), $"MaswaddaPadTests_{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
@@ -63,7 +73,12 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
         await provider.InitializeMaswaddaStorageAsync();
 
         IBoardRepository boards = provider.GetRequiredService<IBoardRepository>();
-        var harness = new PadWorkspaceHarness(root, provider, wrapBoards?.Invoke(boards) ?? boards);
+        var harness = new PadWorkspaceHarness(root, provider, wrapBoards?.Invoke(boards) ?? boards)
+        {
+            _dialogs = dialogs,
+            _cardLanguage = cardLanguage,
+            _conversation = conversation
+        };
         harness.Main = harness.BuildMainViewModel();
         return harness;
     }
@@ -141,7 +156,7 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
         History = new CanvasChangeHistory(items, connections, vault);
         var rewriter = new CardGraphRewriter(items, connections, vault, Clock, History, DefaultCardPlainTextProvider.Instance);
         var board = new BoardViewModel(Workspace, capture, selection, vault, Shell, Clock, settings, ops, Bus, notifications, preview, NullLogger<BoardViewModel>.Instance,
-            cardGraph: rewriter, history: History, clipboard: Clipboard, bidi: _services.GetService<IBidiTextPort>(), cleaner: _services.GetService<ITextCleanerPort>());
+            dialogService: _dialogs, cardLanguage: _cardLanguage, spatialConversation: _conversation, cardGraph: rewriter, history: History, clipboard: Clipboard, bidi: _services.GetService<IBidiTextPort>(), cleaner: _services.GetService<ITextCleanerPort>());
         board.AttachConversion(new Maswadda.Application.Elements.Conversion.ElementConversionService(
             Maswadda.Application.Elements.Conversion.ElementConversionRegistry.CreateDefault(), Clock));
         var settingsVm = new SettingsViewModel(settings, ai, Shell, Bus, notifications, NullLogger<SettingsViewModel>.Instance);
