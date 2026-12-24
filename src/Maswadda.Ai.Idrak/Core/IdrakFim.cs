@@ -7,7 +7,7 @@ namespace Maswadda.Ai.Idrak;
 
 /// <summary>
 /// The shared fill-in-the-middle path: prompt in the coder's own FIM format (<see cref="FillInMiddleFormats"/>), one
-/// transient generator, and the output cleaned of FIM end tokens (<see cref="ModelOutputCleaner.CleanFim"/>). Used by
+/// transient generator, ended at the format's stop tokens, and the output cleaned (<see cref="ModelOutputCleaner.CleanFim"/>). Used by
 /// code completion (IdrakTextAssistant) and the model arena's FIM runs, so both measure the same thing.
 /// </summary>
 public static class IdrakFim

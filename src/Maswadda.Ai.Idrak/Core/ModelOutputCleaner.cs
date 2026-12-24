@@ -3,17 +3,11 @@ using System.Text.RegularExpressions;
 namespace Maswadda.Ai.Idrak;
 
 /// <summary>
-/// Cleans model output before it touches a card: reasoning blocks, chat-template tokens, Markdown fences and, for
-/// fill-in-the-middle, everything after the model's end-of-middle tokens.
+/// Cleans model output before it touches a card: reasoning blocks and, for fill-in-the-middle, Markdown fences. End tokens
+/// never reach it: Idrak stops at them (<see cref="IdrakFim.Options"/>).
 /// </summary>
 public static partial class ModelOutputCleaner
 {
-    private static readonly string[] FimEndTokens =
-    [
-        "<|endoftext|>", "<|fim_pad|>", "<|file_sep|>", "<|fim_prefix|>", "<|fim_suffix|>", "<|fim_middle|>", "<|repo_name|>",
-        "<|im_end|>", "<|im_start|>", "<fim_prefix>", "<fim_suffix>", "<fim_middle>", "<|EOT|>", "</s>", "<EOT>", "<|end_of_text|>"
-    ];
-
     /// <summary>Removes &lt;think&gt;…&lt;/think&gt; blocks, an unclosed &lt;think&gt; to the end, and text before a stray &lt;/think&gt;.</summary>
     public static string StripThinking(string? text)
     {
@@ -39,7 +33,7 @@ public static partial class ModelOutputCleaner
     }
 
     /// <summary>
-    /// The code a fill-in-the-middle reply inserts: cut at the first end token, reasoning removed, and when the reply is a
+    /// The code a fill-in-the-middle reply inserts: reasoning removed, and when the reply is a
     /// chat-style answer with a fenced block, only the first block's code (never the prose around it). Leading and
     /// trailing blank lines are removed; indentation inside is kept.
     /// </summary>
@@ -50,19 +44,7 @@ public static partial class ModelOutputCleaner
             return string.Empty;
         }
 
-        string text = raw;
-        int cut = text.Length;
-        foreach (string token in FimEndTokens)
-        {
-            int at = text.IndexOf(token, StringComparison.Ordinal);
-            if (at >= 0 && at < cut)
-            {
-                cut = at;
-            }
-        }
-
-        text = text[..cut];
-        text = StripThinkingKeepIndent(text);
+        string text = StripThinkingKeepIndent(raw);
 
         Match fence = FenceRegex().Match(text);
         if (fence.Success)
@@ -77,18 +59,6 @@ public static partial class ModelOutputCleaner
         }
 
         return TrimBlankLines(text);
-    }
-
-    /// <summary>Removes a Markdown fence around a whole reply, keeping its content.</summary>
-    public static string StripFences(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return string.Empty;
-        }
-
-        Match fence = FenceRegex().Match(text);
-        return fence.Success && text.Trim().StartsWith("```", StringComparison.Ordinal) ? TrimBlankLines(fence.Groups["code"].Value) : text.Trim();
     }
 
     private static string StripThinkingKeepIndent(string text)
