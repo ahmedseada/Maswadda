@@ -6,6 +6,7 @@ using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Infrastructure;
 using Maswadda.Infrastructure.Configuration;
+using Maswadda.Tests.TestDoubles;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -71,6 +72,25 @@ public sealed class RealModelAskTextTests(ITestOutputHelper output) : IDisposabl
             new("Who built the harbour?", "Mansour", "city.example"),
             new("كم دقيقة يستغرق القطار من المطار؟", "47", "city.example"),
             new("How high is the lighthouse?", "62", "city.example")
+        ]);
+    }
+
+    /// <summary>Maswadda's own code.</summary>
+    [Theory]
+    [InlineData("Qwen3-0.6B")]
+    [InlineData("Qwen3-1.7B")]
+    public async Task AskAFolder(string modelName)
+    {
+        var watch = Stopwatch.StartNew();
+        FolderFiles files = (await AskFolderTests.Reader.ReadAsync(RepoPaths.File("src"))).Value!;
+        output.WriteLine($"{files.Files.Count} files, {files.Files.Sum(f => f.Text.Length):N0} characters read in {watch.Elapsed.TotalSeconds:0.0} s. {files.Notice}");
+        await RunAsync(modelName, AiFeatureId.AskFolder, files.Files,
+        [
+            new("Which web addresses may Maswadda fetch?", "public", "Maswadda.Application/Mcp/Research/WebSearchParsing.cs"),
+            new("Where do we check whether a file holds credentials?", "CredentialFileDetector", "Maswadda.Application/StagedWriting/CredentialFileDetector.cs"),
+            new("Where is a failure's file opened in VS Code at its line?", "Validation", "Maswadda.App/Validation/"),
+            new("Which folders does project detection ignore?", "node_modules", "Maswadda.Application/Validation/ProjectDetector.cs"),
+            new("أين نفحص إن كان الملف يحتوي على كلمات سر؟", "CredentialFileDetector", "Maswadda.Application/StagedWriting/CredentialFileDetector.cs")
         ]);
     }
 

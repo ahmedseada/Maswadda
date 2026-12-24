@@ -222,6 +222,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<ElementTools>();
         services.AddSingleton<RelatedCards.RelatedCardsViewModel>();
         services.AddSingleton<Maswadda.Application.Documents.WebPageText>();
+        services.AddSingleton<Maswadda.Application.Documents.FolderText>();
         services.AddSingleton<AskText.AskTextViewModel>();
         services.AddSingleton<QuickPreviewViewModel>();
         services.AddSingleton<BoardViewModel>();

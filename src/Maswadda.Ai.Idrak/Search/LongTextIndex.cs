@@ -1,3 +1,4 @@
+using System.Globalization;
 using Idrak.Abstraction.Retrieval;
 using Idrak.Text.Retrieval;
 using Idrak.Text.Retrieval.Abstractions;
@@ -22,14 +23,15 @@ public sealed class LongTextIndex
 
     /// <param name="parts">The text.</param>
     /// <param name="embedder">The embedding model, or null for words only.</param>
+    /// <param name="progress">Gets how many passages the embedding model has read, and of how many.</param>
     /// <param name="ct">Stops between two batches.</param>
-    public static async Task<LongTextIndex> BuildAsync(IReadOnlyList<LongTextPart> parts, IEmbedder? embedder, CancellationToken ct)
+    public static async Task<LongTextIndex> BuildAsync(IReadOnlyList<LongTextPart> parts, IEmbedder? embedder, CancellationToken ct, Action<int, int>? progress = null)
     {
         IReadOnlyList<Chunk> passages = Chunker.Split(parts.Select((p, i) => new Document($"{i}", p.Text)), ChunkUnit.Words, PassageWords, PassageOverlap);
         RetrievalIndexBuilder builder = RetrievalIndex.Create().Add(passages).Bm25();
         if (embedder is not null)
         {
-            builder = builder.Embeddings(embedder, batchSize: 32).Fusion(HybridSearchIndex.FusionK, 50);
+            builder = builder.Embeddings(progress is null ? embedder : new ReportingEmbedder(embedder, n => progress(n, passages.Count)), batchSize: 32).Fusion(HybridSearchIndex.FusionK, 50);
         }
 
         return new LongTextIndex(parts, await builder.BuildAsync(ct).ConfigureAwait(false));
@@ -44,7 +46,7 @@ public sealed class LongTextIndex
 
     private LongTextSource Source(int number, Chunk passage)
     {
-        int index = int.Parse(passage.DocumentId, System.Globalization.CultureInfo.InvariantCulture);
+        int index = int.Parse(passage.DocumentId, CultureInfo.InvariantCulture);
         LongTextPart part = _parts[index];
         int? line = part.Place == LongTextPlace.Line ? LineOfWord(part.Text, passage.Position * (PassageWords - PassageOverlap)) : null;
         string label = part.Place switch
@@ -79,5 +81,18 @@ public sealed class LongTextIndex
         }
 
         return line;
+    }
+
+    private sealed class ReportingEmbedder(IEmbedder inner, Action<int> report) : IEmbedder
+    {
+        private int _done;
+
+        public async ValueTask<float[][]> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            float[][] vectors = await inner.EmbedAsync(texts, cancellationToken).ConfigureAwait(false);
+            report(_done += texts.Count);
+            return vectors;
+        }
     }
 }

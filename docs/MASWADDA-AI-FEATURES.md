@@ -130,7 +130,7 @@ Maswadda AI
 │   ├── [x] C5 Write and run tests for a task  [Medium | done | ✅]
 │   ├── [x] C6 Turn mixed cards into code or a prompt  [Small | done | ☑]
 │   ├── [x] C7 A better prompt for Claude Code  [Small | done | ✅]
-│   ├── [ ] C8 Ask the project folder  [Medium | work M | Must have]
+│   ├── [x] C8 Ask the project folder  [Medium | done | ✅]
 │   ├── [ ] C9 What did Claude Code change?  [Medium | work S | Useful]
 │   ├── [ ] C10 Translate code to another language  [Medium | work S | Useful]
 │   ├── [ ] C11 Diagram from code  [Medium | work S | Good to have]
@@ -255,7 +255,7 @@ Maswadda AI
 - [x] **C5 Write and run tests for a task** ✅ Plans tests per criterion, writes them, runs them in a sandbox and gives a verdict. Works without a repository, in a draft folder.
 - [x] **C6 Turn mixed cards into code or a prompt** ☑ Reads your notes, pictures and recordings together and writes code or a prompt for a coding agent.
 - [x] **C7 A better prompt for Claude Code** ✅ Before sending, offers the related cards and the files that matter to tick, shows how long the prompt is, and says what did not fit.
-- [ ] **C8 Ask the project folder** (**Must have** · Medium model · work M) "Where do we check the licence?" answers with file names and line numbers.
+- [x] **C8 Ask the project folder** ✅ "Where do we check the licence?" answers with file names and line numbers; click one to open the file there. With small models it is often wrong: use it to find the place.
 - [ ] **C9 What did Claude Code change?** (Useful · Medium model · work S) After a session, the folder's changes become a plain summary card, and a commit message you can copy.
 - [ ] **C10 Translate code to another language** (Useful · Medium model · work S) A C# helper becomes TypeScript in a linked card.
 - [ ] **C11 Diagram from code** (Good to have · Medium model · work S) A class or a flow becomes a Mermaid card.
@@ -404,6 +404,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | C5 | Right-click › Code Tools › "Write & Run Tests for This Task…" | `ChatGenerator.StreamAsync` | Medium advised: Qwen2.5-Coder-7B | ✅ | Run once with a real 7B model on the GPU. Draft folders (Python, Node, .NET) were only tested with scripted answers. Without a model no test is planned: you can type the plan. Maswadda no longer guesses whether the test or the code is wrong: it shows the runner's messages |
 | C6 | AI workbench › "Convert Selected (or All) Cards" | `ChatGenerator.StreamAsync` | Small: Qwen2.5-Coder-0.5B, with I1 and V1 | ☑ | – |
 | C7 | Right-click a card or a task › "Send to Claude Code…" | `VectorIndex`, `TextEncoder`, `Bm25Index`, `CodingTools.ListFiles`, `PretrainedTokenizers` | Any embedding model, for the cards; none for the files | ✅ | Nothing is added until you tick it: a file as its path, a card as its text. Made-up cards with multilingual MiniLM: the right card was offered for 9 of 12 tasks (English 5 of 7, Arabic 4 of 5), first search 7.5 s with the model load, then 10 ms. Made-up project: the right file was offered for 13 of 14 English tasks and 4 of 4 Arabic ones with a code word; searching Maswadda's own code took 3.8 s. **An Arabic task without any English word gets no files.** The limit stays 2 KB, because Claude Code on Windows is reported to lose part of longer typed text; tokens are an estimate. Measured on a Core i7-13620H laptop with an RTX 5050 |
+| C8 | Folder card › ✦ Idrak › "Ask This Folder…" | `CodingTools.ListFiles`, `Chunker`, `RetrievalIndex`, `Rag.For` | Any chat model, better a medium one; an embedding model finds passages by meaning too, and without one it finds them by words and says so | ✅ | **Weak with small models.** On the code of Maswadda (759 files, 6.6 million characters), of 5 questions Qwen3-0.6B had 0 answers with the expected words and Qwen3-1.7B had 1; both cited the expected file for 2. The first question took 43 s and 109 s, because every passage is read for its meaning, then 0.4 to 4.4 s (laptop, Core i7-13620H, RTX 5050, 24 GB); a processor alone will take much longer, and you can cancel. No medium model was tried. Build output, packages, tool folders, files with keys, pictures and files over 400 KB are skipped; `.gitignore` is not read. At most 5,000 files |
 
 ### Organizing
 
@@ -502,7 +503,6 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 
 | ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
 |---|---|---|---|---|---|---|---|
-| C8 | A pad with a Folder card | `Rag.For`, `Chunker`, `RetrievalIndex` | Medium | Should fit, not measured | M | Now | Finding the place works with MiniLM; explaining it needs a coder model |
 | C9 | Folder card | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | S | Now | The changes come from git; the 7B coder would write the text |
 | C10 | Code card › Code Tools | `ChatGenerator.StreamAsync` | Medium | Yes, model measured | S | Now | Run C5 on the result; it may look right and be wrong |
 | C11 | Code card › Convert | `ChatGenerator.StreamAsync` | Medium | Yes, model measured | S | Now | Broken diagrams will happen, so preview first |

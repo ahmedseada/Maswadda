@@ -18,7 +18,7 @@ public sealed record AskTextSource(LongTextSource Source, ICommand OpenCommand)
 }
 
 /// <summary>
-/// Reads and asks what a card holds: a PDF or a web page. The panel (question, answer, sources) is over the canvas, or in the
+/// Reads and asks what a card holds: a PDF, a web page or a folder. The panel (question, answer, sources) is over the canvas, or in the
 /// card's preview while that is open. Nothing reaches the pad before the user asks for it.
 /// </summary>
 public sealed partial class AskTextViewModel : ObservableObject, ICardActionProvider
@@ -27,6 +27,9 @@ public sealed partial class AskTextViewModel : ObservableObject, ICardActionProv
     private readonly ILongTextAnswerPort _answers;
     private readonly WebPageText _webPages;
     private readonly IAiTextAssistant _assistant;
+    private readonly FolderText _folders;
+    private readonly IShellLauncherPort _shell;
+    private readonly INotificationCenter _notifications;
     private readonly IUiDeliveryBus _bus;
     private BoardViewModel? _board;
     private QuickPreviewViewModel? _preview;
@@ -40,9 +43,18 @@ public sealed partial class AskTextViewModel : ObservableObject, ICardActionProv
     private string? _answer;
     private string? _message;
 
-    public AskTextViewModel(IPdfTextPort pdfText, ILongTextAnswerPort answers, WebPageText webPages, IAiTextAssistant assistant, IUiDeliveryBus bus)
+    public AskTextViewModel(
+        IPdfTextPort pdfText,
+        ILongTextAnswerPort answers,
+        WebPageText webPages,
+        IAiTextAssistant assistant,
+        FolderText folders,
+        IShellLauncherPort shell,
+        INotificationCenter notifications,
+        IUiDeliveryBus bus)
     {
-        (_pdfText, _answers, _webPages, _assistant, _bus) = (pdfText, answers, webPages, assistant, bus);
+        (_pdfText, _answers, _webPages, _assistant) = (pdfText, answers, webPages, assistant);
+        (_folders, _shell, _notifications, _bus) = (folders, shell, notifications, bus);
         AskCommand = new AsyncRelayCommand(
             () => CanAsk ? RunAsync(Question.Trim(), (text, live, ct) => _answers.AskAsync(_subject!.Feature, text.Parts, _asked, live, ct)) : Task.CompletedTask,
             () => CanAsk);
@@ -77,7 +89,12 @@ public sealed partial class AskTextViewModel : ObservableObject, ICardActionProv
     /// <summary>Whether the card in the preview can be asked.</summary>
     public bool CanAskPreviewed => _previewed is not null && !ShowInPreview && SubjectFor(_previewed) is not null;
 
-    public string AskPreviewedLabel => _previewed is LinkElementViewModel ? "✦ Ask This Page…" : "✦ Ask This PDF…";
+    public string AskPreviewedLabel => _previewed switch
+    {
+        LinkElementViewModel => "✦ Ask This Page…",
+        FolderShortcutElementViewModel => "✦ Ask This Folder…",
+        _ => "✦ Ask This PDF…"
+    };
 
     public string Title => _subject is null ? string.Empty : $"Ask “\u2068{_subject.Name}\u2069”";
 
@@ -177,6 +194,9 @@ public sealed partial class AskTextViewModel : ObservableObject, ICardActionProv
             case LinkElementViewModel link:
                 AddPageActions(link, actions);
                 break;
+            case FolderShortcutElementViewModel folder:
+                AddFolderActions(folder, actions);
+                break;
         }
     }
 
@@ -192,6 +212,7 @@ public sealed partial class AskTextViewModel : ObservableObject, ICardActionProv
     {
         PdfElementViewModel pdf => new Subject(pdf, AiFeatureId.AskPdf, pdf.Title, (progress, ct) => LoadPdfAsync(pdf, progress, ct)),
         LinkElementViewModel link => new Subject(link, AiFeatureId.AskPage, link.Title, (progress, ct) => LoadPageAsync(link, progress, ct)),
+        FolderShortcutElementViewModel folder => new Subject(folder, AiFeatureId.AskFolder, folder.Title, (progress, ct) => LoadFolderAsync(folder, progress, ct)),
         _ => null
     };
 

@@ -69,8 +69,8 @@ public sealed class IdrakLongTextAnswerService(IdrakAiContext ai) : IdrakAiServi
         Prepared text;
         try
         {
-            IEmbedder? reporting = embedder is null ? null : new ReportingEmbedder(embedder, n => preview?.Report($"Reading the text for its meaning: {n} passages so far…"));
-            text = new Prepared(parts, embedderId, await LongTextIndex.BuildAsync(parts, reporting, run.Token).ConfigureAwait(false),
+            text = new Prepared(parts, embedderId, await LongTextIndex.BuildAsync(parts, embedder, run.Token,
+                    (read, all) => preview?.Report($"Reading the text for its meaning: {read:N0} of {all:N0} passages…")).ConfigureAwait(false),
                 embedder is null ? $"Found by words only. {notice}" : null);
         }
         catch (Exception ex) when (embedder is not null && ex is InsufficientMemoryException or (not OperationCanceledException and not OutOfMemoryException))
@@ -85,17 +85,4 @@ public sealed class IdrakLongTextAnswerService(IdrakAiContext ai) : IdrakAiServi
     }
 
     private sealed record Prepared(IReadOnlyList<LongTextPart> Parts, string? EmbedderId, LongTextIndex Index, string? Notice);
-
-    private sealed class ReportingEmbedder(IEmbedder inner, Action<int> report) : IEmbedder
-    {
-        private int _done;
-
-        public async ValueTask<float[][]> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            float[][] vectors = await inner.EmbedAsync(texts, cancellationToken).ConfigureAwait(false);
-            report(_done += texts.Count);
-            return vectors;
-        }
-    }
 }

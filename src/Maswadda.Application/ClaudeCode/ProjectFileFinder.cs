@@ -37,12 +37,20 @@ public sealed class ProjectFileFinder(IRepoFileList files, IKeywordSearchPort ke
             ? Task.FromResult(new ProjectFileMatches([], HasSearchWords: false, IsPartial: false))
             : Task.Run(() => FindCoreAsync(root, task, ct), ct).WaitAsync(ct);
 
-    private async Task<ProjectFileMatches> FindCoreAsync(string root, string task, CancellationToken ct)
+    /// <summary>
+    /// The project's files, '/'-separated, without build output, packages, tool folders and files that usually hold keys or passwords.
+    /// </summary>
+    public IEnumerable<string> List(string root)
     {
         // Tool folders at the top (.git, .claude and its worktrees, …) can hold whole copies of the project.
         IEnumerable<string> toolFolders = Directory.EnumerateDirectories(root, ".*").Select(d => Path.GetFileName(d));
         string[] skipped = [.. ProjectDetector.IgnoredDirectoryNames.Concat(OtherSkippedFolders).Concat(toolFolders).Distinct(StringComparer.OrdinalIgnoreCase)];
-        List<string> listed = [.. files.List(root, skipped, MaxListedFiles).Where(MayBeOffered)];
+        return files.List(root, skipped, MaxListedFiles).Where(MayBeOffered);
+    }
+
+    private async Task<ProjectFileMatches> FindCoreAsync(string root, string task, CancellationToken ct)
+    {
+        List<string> listed = [.. List(root)];
         ct.ThrowIfCancellationRequested();
 
         SymbolFileIndex index = SymbolFileIndex.Build(root, keywords, ct, listed, OtherExtensions);

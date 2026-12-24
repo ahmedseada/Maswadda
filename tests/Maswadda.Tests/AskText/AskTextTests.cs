@@ -15,6 +15,7 @@ using Maswadda.Infrastructure;
 using Maswadda.Infrastructure.Configuration;
 using Maswadda.Tests.CodeCheck;
 using Maswadda.Tests.Mcp;
+using Maswadda.Tests.StagedWriting;
 using Maswadda.Tests.TestDoubles;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -194,7 +195,8 @@ public sealed class AskTextTests
         Panel(pdf, answers ?? new ScriptedAnswers(), new FakeHub());
 
     internal static AskTextViewModel Panel(IPdfTextPort pdf, ILongTextAnswerPort answers, IMcpClientHub hub, IAiTextAssistant? assistant = null) =>
-        new(pdf, answers, new WebPageText(hub), assistant ?? new FakeTextAssistant(null), new SynchronousUiDeliveryBus());
+        new(pdf, answers, new WebPageText(hub), assistant ?? new FakeTextAssistant(null), AskFolderTests.Reader,
+            new FakeShellLauncher(), new ClaudeReviewLauncherTests.SilentNotifications(), new SynchronousUiDeliveryBus());
 
     internal static async Task<PadWorkspaceHarness> StartAsync(IPdfTextPort pdf, ILongTextAnswerPort answers) => await StartAsync(Panel(pdf, answers));
 
