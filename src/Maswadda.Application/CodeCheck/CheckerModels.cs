@@ -43,7 +43,7 @@ public sealed record CriterionVerdict(
 /// <summary>A headed list in a checker result ("Steps", "Evidence", "Suggested fixes"...).</summary>
 public sealed record CheckerSection(string Heading, IReadOnlyList<string> Items);
 
-/// <summary>Result of one checker run.</summary>
+/// <summary>A model's answer to one checker run.</summary>
 public sealed record CheckerResult(
     CheckerMode Mode,
     string Headline,
@@ -51,8 +51,7 @@ public sealed record CheckerResult(
     IReadOnlyList<CheckerSection> Sections,
     IReadOnlyList<CriterionVerdict> Criteria,
     IReadOnlyList<CodeLineRef> Evidence,
-    bool UsedModel,
-    string? ModelName,
+    string ModelName,
     AiModelTier Tier,
     string EngineNote,
     string? ConfidenceNote,

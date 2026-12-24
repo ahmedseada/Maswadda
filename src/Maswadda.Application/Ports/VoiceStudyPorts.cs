@@ -85,7 +85,7 @@ public enum VoiceStudyCapability
 /// <param name="CanRun">Whether it can run here now.</param>
 /// <param name="Label">Short name for chips ("Arabic voice").</param>
 /// <param name="Message">One sentence: what runs it (model, size, memory needed vs available) or why it can't.</param>
-/// <param name="Fix">What to do when it can't run (download, switch tier, use the fallback), or null.</param>
+/// <param name="Fix">What to do when it can't run (download, use the fallback), or null.</param>
 public sealed record CapabilityReadiness(
     VoiceStudyCapability Capability,
     bool CanRun,

@@ -7,7 +7,7 @@ using Maswadda.Application.Ports;
 namespace Maswadda.Ai.Idrak;
 
 /// <summary>
-/// Semantic auto-tagger, accent colorizer and task classifier (L1.07) on the tier's chat model. The model's JSON is
+/// Semantic auto-tagger, accent colorizer and task classifier (L1.07) on the user's chat model. The model's JSON is
 /// repaired with <see cref="JsonRepairs"/>. Only the model chooses: without one, or without a readable answer, no card is tagged.
 /// </summary>
 public sealed class IdrakCardClassifierService : IdrakAiServiceBase, ICardClassifierPort

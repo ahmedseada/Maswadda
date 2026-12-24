@@ -108,7 +108,6 @@ public partial class App : System.Windows.Application
     {
         try
         {
-            await Task.Run(() => services.GetRequiredService<IAiModelSetupPort>().KeepFormerTierModelsAsync());
             (IEcoModePort? eco, IAiDoctorPort? doctor) = await Task.Run(() => (
                 services.GetService<IEcoModePort>(),
                 services.GetService<IAiDoctorPort>()));

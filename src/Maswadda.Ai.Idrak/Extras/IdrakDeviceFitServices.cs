@@ -386,14 +386,8 @@ public sealed class IdrakAiDoctorService : IAiDoctorPort
         checks.Add(new DoctorCheck("Devices", "Preferred device", DoctorCheckStatus.Info, _devices.DescribeWorkloadDevice(IdrakWorkloadKind.General)));
     }
 
-    private static void CheckMemory(List<DoctorCheck> checks)
-    {
-        long ram = IdrakMachine.PhysicalMemoryBytes();
-        checks.Add(ram < 7L * 1024 * 1024 * 1024
-            ? new DoctorCheck("Devices", "Memory", DoctorCheckStatus.Warning, $"{ModelFitRules.FormatBytes(ram)} of RAM",
-                "Keep to the smallest models and turn on eco mode (Settings ▸ Performance).")
-            : new DoctorCheck("Devices", "Memory", DoctorCheckStatus.Ok, $"{ModelFitRules.FormatBytes(ram)} of RAM"));
-    }
+    private static void CheckMemory(List<DoctorCheck> checks) =>
+        checks.Add(new DoctorCheck("Devices", "Memory", DoctorCheckStatus.Ok, $"{ModelFitRules.FormatBytes(IdrakMachine.PhysicalMemoryBytes())} of RAM"));
 
     private void CheckModels(List<DoctorCheck> checks)
     {

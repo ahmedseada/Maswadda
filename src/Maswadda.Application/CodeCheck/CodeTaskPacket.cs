@@ -106,9 +106,6 @@ public enum PacketFieldSource
     /// <summary>Drafted by the local tiny model.</summary>
     DraftedByModel = 1,
 
-    /// <summary>Drafted by built-in rules because no model was available.</summary>
-    DraftedByRules = 2,
-
     /// <summary>Typed or edited by the user in the Checker panel.</summary>
     EditedByUser = 3,
 
@@ -174,9 +171,6 @@ public sealed record CodeTaskPacket
         + Snippets.Sum(s => s.Code.Length)
         + Files.Sum(f => f.Lines.Sum(l => l.Length + 1))
         + Constraints.Sum(c => c.Length) + AcceptanceCriteria.Sum(c => c.Length);
-
-    /// <summary>Rough token estimate (about 3.5 characters per token for code).</summary>
-    public int EstimatedTokens => (int)Math.Ceiling(ContentChars / 3.5);
 
     /// <summary>The repo-relative path for a frame's file when it was resolved, else the path as written in the trace.</summary>
     public string DisplayPathFor(StackFrameRef frame)

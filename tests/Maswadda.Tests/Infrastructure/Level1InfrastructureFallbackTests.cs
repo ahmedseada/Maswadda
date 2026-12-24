@@ -82,7 +82,6 @@ public sealed class Level1InfrastructureFallbackTests : IDisposable
         AppSettings updated = AppSettings.Default with
         {
             EnableAiFeatures = true,
-            ModelTier = AiModelTier.Standard,
             AiDevice = "cuda:0",
             AiSlotDevices = "Speech=cpu",
             LinkedModelFolders = @"D:\models\crnn",
@@ -97,7 +96,6 @@ public sealed class Level1InfrastructureFallbackTests : IDisposable
         await settingsService.SaveAsync(updated);
         AppSettings reloaded = await settingsService.LoadAsync();
 
-        Assert.Equal(AiModelTier.Standard, reloaded.ModelTier);
         Assert.Equal("cuda:0", reloaded.AiDevice);
         Assert.Equal("cpu", Maswadda.Application.Ai.AiSettingLists.Map(reloaded.AiSlotDevices)["Speech"]);
         Assert.Equal(@"D:\models\crnn", Assert.Single(Maswadda.Application.Ai.AiSettingLists.Paths(reloaded.LinkedModelFolders)));

@@ -6,11 +6,11 @@ using Maswadda.Application.Models;
 
 namespace Maswadda.Infrastructure.CodeCheck;
 
-/// <summary>Model-free fallback: reports "can't run" with the fix so the Checker uses its rule-based modes.</summary>
+/// <summary>Reports "can't run" with the fix when Idrak is not registered.</summary>
 public sealed class NoOpCodeCheckModel : ICodeCheckModelPort
 {
     public AiModelReadiness CheckReadiness(AiModelTier tier, CodeModelPurpose purpose = CodeModelPurpose.Analyze) =>
-        AiModelReadiness.Unavailable(tier, "The local AI layer (Idrak) is not configured.", "Rule-based checks still work; install Maswadda with Idrak for model checks.");
+        AiModelReadiness.Unavailable(tier, "The local AI layer (Idrak) is not configured.", "Install Maswadda with Idrak.");
 
     public Task<AiResult<CodeModelReply>> GenerateAsync(CodeModelRequest request, CancellationToken ct = default) =>
         Task.FromResult(AiResult<CodeModelReply>.NotConfigured());

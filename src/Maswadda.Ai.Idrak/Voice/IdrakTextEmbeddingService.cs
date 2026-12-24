@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 namespace Maswadda.Ai.Idrak.Voice;
 
 /// <summary>
-/// The app's one <see cref="ITextEmbeddingPort"/>: sentence vectors from the tier's local multilingual encoder (e.g.
+/// The app's one <see cref="ITextEmbeddingPort"/>: sentence vectors from the user's local multilingual encoder (e.g.
 /// paraphrase-multilingual-MiniLM-L12-v2), on the shared adapter base: the same readiness gate, model resolution and
 /// leased encoder (<see cref="LeasingEmbedder"/>) as search by meaning. Used to compare a spoken answer with the expected
 /// one (L4.13) and by the MCP <c>maswadda_model</c> "embed" mode.

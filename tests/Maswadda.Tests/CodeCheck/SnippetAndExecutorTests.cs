@@ -212,14 +212,6 @@ public sealed class SnippetAndExecutorTests
         Assert.Equal("x | y", SnippetWriter.StripLineNumbers("x | y"));
     }
 
-    [Theory]
-    [InlineData("Qwen/Qwen2.5-Coder-0.5B", false)]
-    [InlineData("Qwen/Qwen2.5-Coder-0.5B-Instruct", true)]
-    [InlineData("Qwen/Qwen3-0.6B", true)]
-    [InlineData("Qwen/Qwen3-0.6B-Base", false)]
-    public void IdrakInstructDetection(string name, bool expected) =>
-        Assert.Equal(expected, IdrakCodeCheckModel.LooksInstructTuned(name));
-
     [Fact]
     public async Task SnippetWriter_CannotRun_ReturnsTheCanRunMessage()
     {
@@ -390,12 +382,12 @@ public sealed class SnippetAndExecutorTests
         Assert.Equal(expected, IdrakCodeCheckModel.ShortName(name));
 
     [Fact]
-    public void CodeChecker_IsAnE1CatalogFeatureWithTheRuleBasedFallback()
+    public void CodeChecker_NeedsAModel_AndHasNoFallback()
     {
         // The Checker's row in Settings → AI & Models comes from the catalog.
         Maswadda.Application.Ai.AiFeatureDescriptor feature = Maswadda.Application.Ai.AiFeatureCatalog.Get(Maswadda.Application.Ai.AiFeatureId.CodeChecker);
-        Assert.False(feature.RequiresAi);
-        Assert.Equal("rule-based checks", feature.FallbackDescription);
+        Assert.True(feature.RequiresAi);
+        Assert.Null(feature.FallbackDescription);
     }
 
     private static CodeTaskExecutionRequest Request() =>

@@ -71,7 +71,7 @@ public sealed class E1IntegrationMergeTests
         string[] gone =
         [
             nameof(AppSettings.PreferredIdrakDevice), nameof(AppSettings.TextModelDevice), nameof(AppSettings.VisionModelDevice),
-            nameof(AppSettings.SpeechModelDevice), nameof(AppSettings.EmbeddingModelDevice), nameof(AppSettings.ModelTier),
+            nameof(AppSettings.SpeechModelDevice), nameof(AppSettings.EmbeddingModelDevice), "ModelTier",
             nameof(AppSettings.LinkedModelFolders), nameof(AppSettings.AiSlotDevices), nameof(AppSettings.AiDevice)
         ];
         foreach (string key in gone)

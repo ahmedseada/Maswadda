@@ -6,7 +6,7 @@ using Idrak.Text.Retrieval;
 namespace Maswadda.Ai.Idrak;
 
 /// <summary>
-/// The ONE sentence-embedding path: leases the tier's encoder from <see cref="IdrakModelHost"/> for each call (released
+/// The ONE sentence-embedding path: leases the user's encoder from <see cref="IdrakModelHost"/> for each call (released
 /// afterwards, so the host's idle policy owns its lifetime) and returns unit-length mean-pooled vectors. Used by hybrid
 /// search (L3.08) and by <see cref="Voice.IdrakTextEmbeddingService"/> (flashcard answers, the MCP model "embed" mode).
 /// </summary>

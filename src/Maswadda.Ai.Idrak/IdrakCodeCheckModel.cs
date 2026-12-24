@@ -10,8 +10,8 @@ namespace Maswadda.Ai.Idrak;
 
 /// <summary>
 /// Idrak implementation of <see cref="ICodeCheckModelPort"/> for the Checker and the staged writer, on E1's adapter base:
-/// it runs the model the user chose (or the first installed) of the roles that suit the purpose, whatever the request's
-/// tier, and shows Idrak's load plan (<see cref="IdrakLoadPlanner"/>); Idrak decides at the load whether it runs here. The model is leased from the shared <see cref="IdrakModelHost"/> (keep-alive, device choice)
+/// it runs the chat model the user chose, whatever the request's tier or purpose, and shows Idrak's load plan (<see cref="IdrakLoadPlanner"/>);
+/// Idrak decides at the load whether it runs here. The model is leased from the shared <see cref="IdrakModelHost"/> (keep-alive, device choice)
 /// and the run is visible in the activity tracker under "Code checker".
 /// </summary>
 public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPort
@@ -35,10 +35,11 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
             return (AiModelReadiness.Unavailable(tier, AiGuidance.AiOff(FeatureName), null), null, null);
         }
 
-        IReadOnlyList<DiscoveredIdrakModel> installed;
+        DiscoveredIdrakModel? chosen;
         try
         {
-            installed = Ai.Locator.DiscoverInstalledModels();
+            // The chat model the user chose; the code model only when no chat model is installed.
+            chosen = Ai.Locator.FindChatModel() ?? Ai.Locator.FindCodingModel();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -46,14 +47,10 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
             return (AiModelReadiness.Unavailable(tier, $"Could not scan the models folder ({ex.Message}).", $"Check the models folder in {AiGuidance.SettingsPath}."), null, null);
         }
 
-        foreach (Func<DiscoveredIdrakModel, bool> group in RoleGroups(purpose))
+        if (chosen is not null)
         {
-            List<DiscoveredIdrakModel> candidates = [.. installed.Where(m => m.IsUsable && group(m))];
-            if (candidates.Count > 0 && Ai.Locator.ChosenOf(ModelRoles.SlotFor(candidates[0].Role), candidates) is { } chosen)
-            {
-                DeviceChoice device = Ai.Readiness.DeviceFor(chosen);
-                return (Ready(tier, chosen, device, Ai.Readiness.PlanFor(chosen)), chosen, device);
-            }
+            DeviceChoice device = Ai.Readiness.DeviceFor(chosen);
+            return (Ready(tier, chosen, device, Ai.Readiness.PlanFor(chosen)), chosen, device);
         }
 
         return (AiModelReadiness.Unavailable(tier, "no chat or coder model is installed.",
@@ -127,38 +124,6 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
             op.Fail(message, ex);
             return AiResult<CodeModelReply>.Fail(message);
         }
-    }
-
-    /// <summary>
-    /// Model preference by purpose. Analyze prefers chat models; writing prefers instruction-tuned coders, then chat
-    /// models, and only then base coders (a base model given a chat prompt tends to echo the prompt). Within a group the
-    /// user's choice for its slot wins, else the first installed.
-    /// </summary>
-    private static Func<DiscoveredIdrakModel, bool>[] RoleGroups(CodeModelPurpose purpose) => purpose == CodeModelPurpose.WriteCode
-        ?
-        [
-            m => m.Role == IdrakModelRole.Coding && LooksInstructTuned(m.Name),
-            m => m.Role == IdrakModelRole.Chat,
-            m => m.Role == IdrakModelRole.Coding
-        ]
-        :
-        [
-            m => m.Role == IdrakModelRole.Chat,
-            m => m.Role == IdrakModelRole.Coding && LooksInstructTuned(m.Name),
-            m => m.Role == IdrakModelRole.Coding
-        ];
-
-    /// <summary>True for instruction/chat-tuned names (Instruct, Chat, -it, Qwen3 hybrids); false for "-Base" and plain coder bases.</summary>
-    public static bool LooksInstructTuned(string name)
-    {
-        string n = name.ToLowerInvariant();
-        if (n.Contains("-base", StringComparison.Ordinal) || n.EndsWith("base", StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        return n.Contains("instruct", StringComparison.Ordinal) || n.Contains("chat", StringComparison.Ordinal)
-               || n.Contains("-it", StringComparison.Ordinal) || n.Contains("qwen3", StringComparison.Ordinal);
     }
 
     /// <summary>"Qwen/Qwen3-0.6B/c1899de289a0" → "Qwen3-0.6B": the last path segment that is not a snapshot hash.</summary>

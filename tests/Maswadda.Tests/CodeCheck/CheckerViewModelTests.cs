@@ -76,8 +76,8 @@ public sealed class CheckerViewModelTests : IDisposable
 
         var reader = new LinkedFolderFileReader();
         var runner = new FakeValidationRunner();
-        // The coder can write; analysis has no model here, so Diagnose uses the rule-based fallback.
-        var model = new FakeCodeModel(analyzeCanRun: false, reply: "```csharp\npublic Receipt Submit(Order order)\n{\n    Customer? customer = _customers.Find(order.CustomerId);\n    string name = customer?.Name.Trim() ?? \"unknown\";\n    return new Receipt(order.Id, name, order.Total);\n}\n```");
+        // One reply serves both: Diagnose shows it as it is, and Write snippet takes its code.
+        var model = new FakeCodeModel(reply: "The customer is null at src/Shop/Orders/OrderService.cs:14.\n```csharp\npublic Receipt Submit(Order order)\n{\n    Customer? customer = _customers.Find(order.CustomerId);\n    string name = customer?.Name.Trim() ?? \"unknown\";\n    return new Receipt(order.Id, name, order.Total);\n}\n```");
         using var vm = new CheckerViewModel(
             board,
             new CodeTaskPacketBuilder(reader),
@@ -102,9 +102,8 @@ public sealed class CheckerViewModelTests : IDisposable
         Assert.True(vm.HasPacket);
         Assert.Equal(_repo.Root, vm.TargetRepoFolder);
         Assert.Single(vm.Packet!.Snippets);
-        Assert.Contains("NullReferenceException", vm.GoalText);
+        Assert.Equal(string.Empty, vm.GoalText);
         Assert.True(vm.HasResult);
-        Assert.False(vm.Result!.UsedModel);
         Assert.Contains("src/Shop/Orders/OrderService.cs:14", vm.ResultText);
 
         // Results as cards: linked to the source card with a dashed connection.

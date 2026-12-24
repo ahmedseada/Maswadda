@@ -105,7 +105,7 @@ public sealed class ModelArenaIdrakTests : IDisposable
         var locator = new IdrakModelLocator(settings, NullLogger<IdrakModelLocator>.Instance, new IdrakAiOptions { SearchIdrakCaches = false }, new FakeArchitectureCatalog());
 
         Assert.True(ModelSlotBindings.SamePath(medium, locator.Resolve(Maswadda.Application.Ai.AiModelSlot.Speech).Chosen!.Path));
-        await settings.SaveAsync(ModelSlotBindings.With(settings.Current, ModelSlotBindings.Speech, null));
+        await settings.SaveAsync(ModelSlotBindings.With(settings.Current, ModelSlotBindings.Speech, tiny));
         Assert.True(ModelSlotBindings.SamePath(tiny, locator.Resolve(Maswadda.Application.Ai.AiModelSlot.Speech).Chosen!.Path));
     }
 

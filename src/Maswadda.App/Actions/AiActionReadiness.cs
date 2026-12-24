@@ -6,7 +6,7 @@ namespace Maswadda.App.Actions;
 /// <summary>
 /// "Can this AI action run on this machine?" for action descriptors (rule 5). Maps AI action ids to the feature catalog
 /// and, from a readiness snapshot computed OFF the UI thread, disables an action that cannot run and puts the reason and
-/// the fix (needed vs available memory, the missing model and its size, switch tier) in its tooltip.
+/// the fix (the missing model and its size) in its tooltip.
 /// </summary>
 /// <remarks>
 /// Nothing is scanned at start-up: the first menu that shows an AI action asks for the snapshot, and later menus use it.

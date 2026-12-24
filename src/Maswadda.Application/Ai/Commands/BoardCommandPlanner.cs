@@ -6,9 +6,9 @@ using Maswadda.Domain.Enums;
 namespace Maswadda.Application.Ai.Commands;
 
 /// <summary>
-/// Turns a natural-language request into a validated command plan (S-D2): the built-in grammar first (instant, no
-/// model), then the tiny chat model through the text-assistant port, and every plan through
-/// <see cref="BoardCommandValidator"/>. Unknown or ambiguous requests get a clarifying question, never a guess.
+/// Turns a natural-language request into a command plan: a chat model reads every request through the text-assistant port
+/// (Idrak), and <see cref="BoardCommandValidator"/> checks its plan. Maswadda reads nothing of the request itself; without a
+/// model there is no plan.
 /// </summary>
 public sealed class BoardCommandPlanner
 {
@@ -21,12 +21,13 @@ public sealed class BoardCommandPlanner
         _textAssistant = textAssistant;
     }
 
-    /// <summary>Can the model help with requests the grammar doesn't know (for the "can run" line in the UI).</summary>
+    /// <summary>The model that reads requests, or why it cannot run and what is needed.</summary>
     public AiTextModelStatus GetModelStatus() =>
         _textAssistant?.GetTextModelStatus()
         ?? AiTextModelStatus.Unavailable("No AI text assistant is available in this build.");
 
-    public async Task<BoardCommandOutcome> PlanAsync(string? request, BoardCommandBoardState? board, CancellationToken ct = default)
+    /// <summary>Plans <paramref name="request"/>; <paramref name="modelPath"/> is an installed model chosen for this request.</summary>
+    public async Task<BoardCommandOutcome> PlanAsync(string? request, BoardCommandBoardState? board, CancellationToken ct = default, string? modelPath = null)
     {
         string text = (request ?? string.Empty).Trim();
         if (text.Length == 0)
@@ -39,58 +40,38 @@ public sealed class BoardCommandPlanner
             return BoardCommandOutcome.Clarify($"That request is too long (at most {MaxRequestLength} characters). Ask for one or two changes at a time.");
         }
 
-        BoardCommandGrammarResult grammar = BoardCommandGrammar.Parse(text);
-        switch (grammar.Status)
-        {
-            case BoardCommandGrammarStatus.Refused:
-                return BoardCommandOutcome.Reject(grammar.Message ?? BoardCommandGrammar.RefusalMessage);
-            case BoardCommandGrammarStatus.NeedsClarification:
-                return BoardCommandOutcome.Clarify(grammar.Message ?? "Could you say that more precisely?");
-            case BoardCommandGrammarStatus.Matched when grammar.Plan is not null:
-            {
-                BoardCommandValidation validation = BoardCommandValidator.Validate(grammar.Plan);
-                return validation.IsValid
-                    ? BoardCommandOutcome.ForPlan(new BoardCommandPlan(text, validation.Steps, BoardCommandPlanSource.Grammar))
-                    : BoardCommandOutcome.Clarify(DescribeErrors(validation));
-            }
-        }
-
         AiTextModelStatus status = GetModelStatus();
-        if (!status.CanRun || _textAssistant is null)
+        if (_textAssistant is null || (modelPath is null && !status.CanRun))
         {
-            return BoardCommandOutcome.Clarify(
-                "I don't know that phrasing, and the AI model that could interpret it isn't available. Try one of these:",
-                $"AI model not available: {status.Message} Using the built-in grammar only.");
+            return BoardCommandOutcome.NoModel(status.Message);
         }
 
-        AiResult<string> reply = await _textAssistant.GenerateAsync(BuildModelRequest(text, board), ct).ConfigureAwait(false);
+        AiResult<string> reply = await _textAssistant.GenerateAsync(BuildModelRequest(text, board) with { ModelPath = modelPath }, ct).ConfigureAwait(false);
         if (!reply.IsSuccess)
         {
-            return BoardCommandOutcome.Clarify(
-                "I couldn't interpret that request. Try one of these phrasings:",
-                $"The AI model couldn't run: {reply.Message} Using the built-in grammar only.");
+            return BoardCommandOutcome.NoModel($"The AI model couldn't run, so there is no plan. {reply.Message}");
         }
 
-        string modelNote = $"Planned by {status.ModelName ?? "the tiny model"}. Check the preview before running.";
-        BoardCommandValidation modelPlan = BoardCommandValidator.ValidateJson(reply.Value);
-        if (modelPlan.Clarification is not null)
+        string model = modelPath is null ? status.ModelName ?? "the chat model" : Path.GetFileName(modelPath.TrimEnd('/', '\\'));
+        BoardCommandValidation plan = BoardCommandValidator.ValidateJson(reply.Value);
+        if (plan.Clarification is not null)
         {
-            return BoardCommandOutcome.Clarify(modelPlan.Clarification, $"Asked by {status.ModelName ?? "the tiny model"}.");
+            return BoardCommandOutcome.Clarify(plan.Clarification, $"Asked by {model}.");
         }
 
-        if (modelPlan.IsUnsafe)
+        if (plan.HasUnlistedAction)
         {
             return BoardCommandOutcome.Reject(
-                "That would need an action Ask Maswadda never takes (deleting, running programs or changing settings). Do it by hand so you see exactly what happens.",
-                modelPlan.Errors.FirstOrDefault());
+                "The model answered with something Ask Maswadda can't do, so nothing will change. It never deletes cards, runs programs or changes settings.",
+                $"{model}: {plan.Errors[0]}");
         }
 
-        return modelPlan.IsValid
-            ? BoardCommandOutcome.ForPlan(new BoardCommandPlan(text, modelPlan.Steps, BoardCommandPlanSource.Model), modelNote)
-            : BoardCommandOutcome.Clarify($"I couldn't turn that into a safe change: {DescribeErrors(modelPlan)} Try rephrasing, for example:", modelNote);
+        return plan.IsValid
+            ? BoardCommandOutcome.ForPlan(new BoardCommandPlan(text, plan.Steps), $"Planned by {model}. AI can misread a request: check the preview before running.")
+            : BoardCommandOutcome.Clarify($"The model's answer was not a clear plan, so nothing will change: {plan.Errors[0]} Try other words, for example:", $"Answered by {model}.");
     }
 
-    /// <summary>The structured request sent to the tiny model: the action schema, examples, the pad summary and the request.</summary>
+    /// <summary>The structured request sent to the chat model: the action schema, examples, the pad summary and the request.</summary>
     public static AiTextRequest BuildModelRequest(string request, BoardCommandBoardState? board) =>
         new(BuildUserPrompt(request, board))
         {
@@ -105,11 +86,12 @@ public sealed class BoardCommandPlanner
 
     /// <summary>The planner's fixed system prompt (actions come from <see cref="BoardCommandCatalog"/>).</summary>
     public static string SystemPrompt { get; } =
-        "You turn a request about the user's note board into a JSON command plan. Use ONLY these actions:\n"
+        "You turn a request about the user's note board, in any language, into a JSON command plan. Use ONLY these actions:\n"
         + BoardCommandCatalog.DescribeForModel()
-        + "target: {\"scope\":\"selected|all\",\"type\":\"note|code|image|link|tasklist|bullets|tree|pdf|audio|video|file\",\"filter\":\"tasks|open_tasks|done_tasks|not_tasks\",\"titleContains\":\"text\"} (type, filter and titleContains are optional).\n"
+        + "target: {\"scope\":\"selected|all\",\"type\":\"" + string.Join('|', BoardCommandCatalog.TargetTypes.Keys) + "\",\"filter\":\"" + string.Join('|', BoardCommandCatalog.TargetFilters.Keys) + "\",\"titleContains\":\"text\"} (type, filter and titleContains are optional).\n"
         + "Reply with JSON only, no prose: {\"steps\":[{\"action\":\"...\",\"target\":{...},\"args\":{...}}]}\n"
-        + "If the request is unclear, names cards you cannot identify, or needs anything not listed (for example deleting), reply {\"clarify\":\"one short question\"}.\n"
+        + "If the request is unclear, names cards you cannot identify, or needs anything not listed, reply {\"clarify\":\"one short question\"}.\n"
+        + "You cannot delete, remove or clear cards. When any part of the request asks for that, plan nothing and reply {\"clarify\":\"...\"} saying that you can't.\n"
         + "Examples:\n"
         + "move all tasks to the right -> {\"steps\":[{\"action\":\"card.move\",\"target\":{\"scope\":\"all\",\"filter\":\"tasks\"},\"args\":{\"direction\":\"right\"}}]}\n"
         + "make every image card blue -> {\"steps\":[{\"action\":\"format.color\",\"target\":{\"scope\":\"all\",\"type\":\"image\"},\"args\":{\"color\":\"blue\"}}]}\n"
@@ -156,11 +138,4 @@ public sealed class BoardCommandPlanner
             .OrderByDescending(g => g.Count())
             .Take(6)
             .Select(g => $"{g.Count()} {BoardCommandCatalog.DescribeItemType(g.Key, g.Count() != 1)}"));
-
-    private static string DescribeErrors(BoardCommandValidation validation) =>
-        validation.Errors.Count == 0 ? "the plan was empty." : validation.Errors[0];
-
-    internal static bool IsTextBearing(CanvasItemType type) =>
-        type is CanvasItemType.Text or CanvasItemType.Code or CanvasItemType.BulletList or CanvasItemType.TaskList
-            or CanvasItemType.TreeView or CanvasItemType.Markdown or CanvasItemType.Callout;
 }

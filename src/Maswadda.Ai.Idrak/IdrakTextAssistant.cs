@@ -12,7 +12,7 @@ using Maswadda.Application.Services;
 namespace Maswadda.Ai.Idrak;
 
 /// <summary>
-/// Text features on the tier's chat model (L1.03-L1.05, R4): summarize, rewrite and its presets, bullet suggestions,
+/// Text features on the user's chat model (L1.03-L1.05, R4): summarize, rewrite and its presets, bullet suggestions,
 /// AR↔EN translation and auto-title, each script-guarded (L1.04); and fill-in-the-middle code completion (L1.01) on a
 /// fill-in-the-middle coder model only, its output cut at the end tokens and cleaned of reasoning and fences. Translation and
 /// titles always use the chat model (encoder-decoder T5 models are never used).
@@ -62,7 +62,7 @@ public sealed partial class IdrakTextAssistant :
             string reply;
             if (request.ExpectJson)
             {
-                using ModelLease<PretrainedModel> lease = await run.LeaseTextAsync().ConfigureAwait(false);
+                using ModelLease<PretrainedModel> lease = await run.LeaseTextAsync(request.ModelPath).ConfigureAwait(false);
                 run.Report(50, "Generating");
                 reply = await GenerateAsync(lease.Model, lease.Name, prompt.SystemPrompt, prompt.UserPrompt, maxTokens, temperature, run.Token).ConfigureAwait(false);
                 IdrakPluginBootstrapper.EnsureRegistered(Logger);
@@ -74,11 +74,11 @@ public sealed partial class IdrakTextAssistant :
             else
             {
                 reply = await run.ChatAsync(prompt.SystemPrompt, prompt.UserPrompt, maxTokens, temperature,
-                    referenceText: request.Prompt, expectedScript: prompt.ExpectedScript, personaKind: null).ConfigureAwait(false);
+                    referenceText: request.Prompt, expectedScript: prompt.ExpectedScript, personaKind: null, modelPath: request.ModelPath).ConfigureAwait(false);
             }
 
             return NonEmpty(reply, "The model returned an empty reply.");
-        }, ct);
+        }, ct, hasOwnModel: request.ModelPath is not null);
     }
 
     /// <inheritdoc />

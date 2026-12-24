@@ -15,7 +15,7 @@ namespace Maswadda.Tests.Ai;
 
 /// <summary>
 /// Tags English and Arabic cards with a REAL small chat model and reports how many match the expected tag. Opt-in: set
-/// MASWADDA_LIVE_MODEL_DIR to a folder holding the model (MASWADDA_LIVE_MODEL_TIER=Standard for one above the Tiny size).
+/// MASWADDA_LIVE_MODEL_DIR to a folder holding the model.
 /// </summary>
 [Trait("Category", "AiLive")]
 public sealed class LiveCardTagTests(ITestOutputHelper output) : IDisposable
@@ -68,7 +68,6 @@ public sealed class LiveCardTagTests(ITestOutputHelper output) : IDisposable
             return;
         }
 
-        _ = Enum.TryParse(Environment.GetEnvironmentVariable("MASWADDA_LIVE_MODEL_TIER"), out AiModelTier tier);
         Directory.CreateDirectory(_tempRoot);
         ServiceCollection services = new();
         services.AddMaswaddaInfrastructure(new MaswaddaStorageOptions { DataDirectory = Path.Combine(_tempRoot, "Data") });
@@ -79,8 +78,7 @@ public sealed class LiveCardTagTests(ITestOutputHelper output) : IDisposable
         await sp.GetRequiredService<ISettingsService>().SaveAsync(AppSettings.Default with
         {
             EnableAiFeatures = true,
-            IdrakModelsDirectory = modelsDir,
-            ModelTier = tier
+            IdrakModelsDirectory = modelsDir
         });
         ICardClassifierPort classifier = sp.GetRequiredService<ICardClassifierPort>();
 

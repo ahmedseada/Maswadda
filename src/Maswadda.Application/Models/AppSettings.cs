@@ -149,9 +149,6 @@ public sealed record AppSettings
     /// </summary>
     public string? LinkedModelFolders { get; init; }
 
-    /// <summary>Read once from older settings files, to keep the models a Standard or Large tier chose; then Tiny for good.</summary>
-    public AiModelTier ModelTier { get; init; } = AiModelTier.Tiny;
-
     /// <summary>
     /// The device AI models run on: "auto" (Idrak chooses), "cpu", or a device id from the device list ("cuda:0", "vulkan:1", "hip:0").
     /// </summary>

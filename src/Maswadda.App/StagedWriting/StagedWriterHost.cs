@@ -175,15 +175,11 @@ public sealed class StagedWriterHost : IDisposable
         return new StagedWriterRequest(executorId == Maswadda.Application.TestWriting.TestWriterExecutor.ExecutorId ? WithTestGoal(packet) : packet, ExecutorId: executorId);
     }
 
-    /// <summary>A card with only code says nothing about what to test: ask for its behaviour instead of a review of the code.</summary>
+    /// <summary>A card with only code: the goal is what the user chose in the menu, to test this code.</summary>
     public static CodeTaskPacket WithTestGoal(CodeTaskPacket packet) =>
-        packet.GoalSource == PacketFieldSource.DraftedByRules && packet.CriteriaSource == PacketFieldSource.DraftedByRules
+        packet.GoalSource == PacketFieldSource.Missing && packet.AcceptanceCriteria.Count == 0
             && packet.Errors.Count == 0 && string.IsNullOrWhiteSpace(packet.Notes) && packet.Snippets.Count > 0
-            ? packet with
-            {
-                Goal = $"Test what this {SnippetDraftFolder.DisplayName(packet.Snippets[0].Language)} code does.",
-                AcceptanceCriteria = ["It gives the right result for normal input.", "It handles edge cases such as zero, empty or invalid input."]
-            }
+            ? packet with { Goal = $"Test what this {SnippetDraftFolder.DisplayName(packet.Snippets[0].Language)} code does." }
             : packet;
 
     /// <summary>
@@ -207,7 +203,7 @@ public sealed class StagedWriterHost : IDisposable
             card is null ? CodeTaskOrigin.PastedText : CodeTaskOrigin.SelectedCards,
             _board.ActiveBoard?.Title,
             chosen);
-        return CodeTaskGoalDrafter.DraftWithRules(_factory.PacketBuilder.Build(buildRequest));
+        return _factory.PacketBuilder.Build(buildRequest);
     }
 
     private void OnMainWindowClosed(object? sender, EventArgs e)

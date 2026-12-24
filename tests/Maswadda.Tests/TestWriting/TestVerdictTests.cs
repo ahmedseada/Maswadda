@@ -49,21 +49,22 @@ public sealed class TestVerdictTests
                 @"C:\work\repo\tests\Calc.Tests\CalculatorTests.cs", 31)
         ];
 
-        TestVerdict verdict = TestVerdictCalculator.Compute(Plan(), Ran(), outcomes, Policy, Root);
+        TestVerdict verdict = TestVerdictCalculator.Compute(Plan(), Ran(), outcomes, Root);
 
         Assert.Equal(CriterionVerdictKind.CoveredPassing, verdict.Criteria[0].Kind);
         Assert.Equal("✔", verdict.Criteria[0].Glyph);
         Assert.Contains("Add_ReturnsSum passed", Assert.Single(verdict.Criteria[0].Evidence), StringComparison.Ordinal);
-        Assert.Equal(CriterionVerdictKind.Failing, verdict.Criteria[1].Kind);       // assertion: the code doesn't meet it
+        Assert.Equal(CriterionVerdictKind.Failing, verdict.Criteria[1].Kind);
         Assert.Equal("✖", verdict.Criteria[1].Glyph);
         Assert.Contains("No exception was thrown", verdict.Criteria[1].Evidence[0], StringComparison.Ordinal);
-        Assert.Equal(CriterionVerdictKind.NotVerified, verdict.Criteria[2].Kind);   // crash in the test's own code: test bug
+        Assert.Equal(CriterionVerdictKind.Failing, verdict.Criteria[2].Kind);
         Assert.Equal(CriterionVerdictKind.NotTestable, verdict.Criteria[3].Kind);
         Assert.Equal(CriterionVerdictKind.NotTestable, verdict.Criteria[4].Kind);   // no test planned
         Assert.Equal(1, verdict.Passing);
-        Assert.Equal(1, verdict.Failing);
-        Assert.Equal(FailureCause.TestBug, Assert.Single(verdict.FixableByTests).Cause);
-        Assert.Contains("✔ 1 covered and passing · ✖ 1 failing", verdict.Headline, StringComparison.Ordinal);
+        Assert.Equal(2, verdict.Failing);
+        Assert.Equal(2, verdict.Failures.Count);
+        Assert.All(verdict.Failures, f => Assert.Equal("tests/Calc.Tests/CalculatorTests.cs", f.FilePath));
+        Assert.Contains("✔ 1 covered and passing · ✖ 2 failing", verdict.Headline, StringComparison.Ordinal);
         Assert.Contains("## Verdict per acceptance criterion", verdict.ToMarkdown(), StringComparison.Ordinal);
     }
 
@@ -72,7 +73,7 @@ public sealed class TestVerdictTests
     {
         TestOutcome[] outcomes = [new("Add_ReturnsSum", TestOutcomeKind.Skipped)];
 
-        TestVerdict verdict = TestVerdictCalculator.Compute(Plan(), Ran(ValidationStatus.Passed), outcomes, Policy, Root);
+        TestVerdict verdict = TestVerdictCalculator.Compute(Plan(), Ran(ValidationStatus.Passed), outcomes, Root);
 
         Assert.Equal(CriterionVerdictKind.NotVerified, verdict.Criteria[0].Kind);
         Assert.Contains("skipped", verdict.Criteria[0].Explanation, StringComparison.Ordinal);
@@ -80,20 +81,19 @@ public sealed class TestVerdictTests
     }
 
     [Fact]
-    public void BuildErrors_InTestsAreTestBugs_InProductTheProductDoesNotBuild()
+    public void BuildErrors_LeaveCriteriaNotVerified_AndNameTheFile()
     {
         ValidationResult testBuild = Ran() with { BuildFailed = true, Failures = [new TestFailure("CS0103", "The name 'Calculatr' does not exist", @"C:\work\repo\tests\Calc.Tests\CalculatorTests.cs", 5)] };
         ValidationResult productBuild = Ran() with { BuildFailed = true, Failures = [new TestFailure("CS1002", "; expected", @"C:\work\repo\src\Calc\Calculator.cs", 9)] };
 
-        TestVerdict first = TestVerdictCalculator.Compute(Plan(), testBuild, [], Policy, Root);
-        TestVerdict second = TestVerdictCalculator.Compute(Plan(), productBuild, [], Policy, Root);
+        TestVerdict first = TestVerdictCalculator.Compute(Plan(), testBuild, [], Root);
+        TestVerdict second = TestVerdictCalculator.Compute(Plan(), productBuild, [], Root);
 
-        Assert.Equal(FailureCause.TestBug, Assert.Single(first.Diagnoses).Cause);
+        Assert.Equal("tests/Calc.Tests/CalculatorTests.cs", Assert.Single(first.Failures).FilePath);
         Assert.Equal(CriterionVerdictKind.NotVerified, first.Criteria[0].Kind);
-        Assert.Contains("do not compile", first.Criteria[0].Explanation, StringComparison.Ordinal);
-        Assert.Equal(FailureCause.ProductBuild, Assert.Single(second.Diagnoses).Cause);
-        Assert.Contains("product code does not build", second.Criteria[0].Explanation, StringComparison.Ordinal);
-        Assert.Empty(second.FixableByTests);
+        Assert.Contains("build failed", first.Criteria[0].Explanation, StringComparison.Ordinal);
+        Assert.Equal("src/Calc/Calculator.cs", Assert.Single(second.Failures).FilePath);
+        Assert.Contains("; expected", Assert.Single(second.Criteria[0].Evidence), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -101,26 +101,10 @@ public sealed class TestVerdictTests
     {
         ValidationResult result = ValidationResult.CouldNotRun("repo", "dotnet is not installed", DateTimeOffset.Now);
 
-        TestVerdict verdict = TestVerdictCalculator.Compute(Plan(), result, [], Policy, Root);
+        TestVerdict verdict = TestVerdictCalculator.Compute(Plan(), result, [], Root);
 
         Assert.All(verdict.Criteria.Take(3), c => Assert.Equal(CriterionVerdictKind.NotVerified, c.Kind));
         Assert.Contains("dotnet is not installed", verdict.Criteria[0].Explanation, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("ModuleNotFoundError: No module named 'calc'", null, FailureCause.TestBug)]
-    [InlineData("AssertionError: assert 4 == 5", null, FailureCause.CodeDefect)]
-    [InlineData("expect(received).toBe(expected)", null, FailureCause.CodeDefect)]
-    [InlineData("System.InvalidOperationException : boom", @"C:\work\repo\src\Calc\Calculator.cs", FailureCause.CodeDefect)]
-    [InlineData("TypeError: Cannot read properties of undefined", @"C:\work\repo\tests\Calc.Tests\CalculatorTests.cs", FailureCause.TestBug)]
-    [InlineData("Test exceeded Timeout value of 1000ms", null, FailureCause.Unclear)]
-    [InlineData("something odd", null, FailureCause.Unclear)]
-    public void Classifier_TellsTestBugsFromCodeProblems(string message, string? file, FailureCause expected)
-    {
-        FailureDiagnosis diagnosis = FailureClassifier.Classify(new TestOutcome("T", TestOutcomeKind.Failed, message, null, file), Policy, Root);
-
-        Assert.Equal(expected, diagnosis.Cause);
-        Assert.False(string.IsNullOrWhiteSpace(diagnosis.Explanation));
     }
 
     [Theory]

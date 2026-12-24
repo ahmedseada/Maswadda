@@ -18,8 +18,8 @@ public sealed record CriterionVerdictRow(string Glyph, string Label, string Text
     public bool HasEvidence => Evidence.Length > 0;
 }
 
-/// <summary>One failure's diagnosis row (test bug or code problem).</summary>
-public sealed record FailureRow(string TestName, string Cause, string Explanation);
+/// <summary>One failure as the runner reported it.</summary>
+public sealed record FailureRow(string TestName, string File, string Message);
 
 /// <summary>One iteration log row.</summary>
 public sealed record IterationRow(string Text);
@@ -46,7 +46,7 @@ public sealed class TestWriterPanelViewModel : ObservableObject, IStagedExecutor
     private string _iterationSummary = string.Empty;
     private string _refusedText = string.Empty;
     private bool _hasPendingFix;
-    private bool _hasFixableFailures;
+    private bool _hasFailures;
     private bool _hasVerdict;
     private bool _hasPlan;
 
@@ -57,7 +57,7 @@ public sealed class TestWriterPanelViewModel : ObservableObject, IStagedExecutor
         UseEditedPlanCommand = Track(new AsyncRelayCommand(UseEditedPlanAsync, () => IsPlanStage && !IsBusy && PlanText.Trim().Length > 0));
         FixTestsCommand = Track(new AsyncRelayCommand(
             () => _host.RunPanelActionAsync(s => s.RedoStepAsync(TestWriterExecutor.FixTestsCommand)),
-            () => IsRunStageAwaiting && !HasPendingFix && HasFixableFailures));
+            () => IsRunStageAwaiting && !HasPendingFix && HasFailures));
         RunAgainCommand = Track(new AsyncRelayCommand(
             () => _host.RunPanelActionAsync(s => s.RedoStepAsync(TestWriterExecutor.RunAgainCommand)),
             () => IsRunStageAwaiting));
@@ -71,7 +71,7 @@ public sealed class TestWriterPanelViewModel : ObservableObject, IStagedExecutor
         "Read the code (read-only) → a test plan per acceptance criterion (edit it) → tests written file by file in an isolated staging copy (approve each diff) → Run in the sandbox when you click → fix the TESTS on request → a verdict per criterion → optional Claude Code review → Apply writes only test files.";
 
     /// <summary>The model that writes the tests, and where Idrak would put it.</summary>
-    public string? DescribeReadiness(AiModelReadiness? readiness) => StagedChangesViewModel.ReadinessLine(readiness) is not { } line
+    public string? DescribeReadiness(AiModelReadiness? readiness) => readiness?.StatusLine is not { } line
         ? "No local AI is set up: the plan comes from the task's criteria, and you or Claude Code write the tests."
         : readiness!.Placement is { } placement ? $"{line}{Environment.NewLine}{placement.Summary}" : line;
 
@@ -184,10 +184,10 @@ public sealed class TestWriterPanelViewModel : ObservableObject, IStagedExecutor
     }
 
     /// <summary>The last run has failures the test writer may fix (test bugs or unclear ones; never code defects).</summary>
-    public bool HasFixableFailures
+    public bool HasFailures
     {
-        get => _hasFixableFailures;
-        private set => SetProperty(ref _hasFixableFailures, value);
+        get => _hasFailures;
+        private set => SetProperty(ref _hasFailures, value);
     }
 
     public bool HasPendingFix
@@ -245,9 +245,9 @@ public sealed class TestWriterPanelViewModel : ObservableObject, IStagedExecutor
                 Verdicts.Add(new CriterionVerdictRow(row.Glyph, row.Criterion.Label, row.Criterion.Text, row.KindLabel, row.Explanation, string.Join(Environment.NewLine, row.Evidence.Take(6))));
             }
 
-            foreach (FailureDiagnosis diagnosis in verdict.Diagnoses)
+            foreach (TestRunFailure failure in verdict.Failures)
             {
-                Failures.Add(new FailureRow(diagnosis.TestName, TestVerdict.CauseLabel(diagnosis.Cause), diagnosis.Explanation));
+                Failures.Add(new FailureRow(failure.TestName, failure.FilePath ?? string.Empty, failure.Message));
             }
 
             VerdictHeadline = verdict.Headline;
@@ -258,7 +258,7 @@ public sealed class TestWriterPanelViewModel : ObservableObject, IStagedExecutor
         }
 
         HasVerdict = snapshot?.Verdict is not null;
-        HasFixableFailures = snapshot?.Verdict is { FixableByTests.Count: > 0 };
+        HasFailures = snapshot?.Verdict is { Failures.Count: > 0 };
         HasPendingFix = snapshot?.HasPendingFix == true;
         Iterations.Clear();
         foreach (TestIteration iteration in snapshot?.Iterations ?? [])

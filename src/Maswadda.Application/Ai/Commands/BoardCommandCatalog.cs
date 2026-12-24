@@ -72,7 +72,7 @@ public static class BoardCommandCatalog
         ]),
         new(Color, "Colour cards", "set a card colour", NeedsTarget: true,
         [
-            new("color", BoardCommandArgKind.Color, "colour name, #RRGGBB, or none", Required: true),
+            new("color", BoardCommandArgKind.Color, $"{string.Join('|', BoardCommandColors.Names)}, #RRGGBB, or none", Required: true),
             new("part", BoardCommandArgKind.Choice, "background|border|accent|text, default background", Default: "background", Choices: ["background", "border", "accent", "text"])
         ]),
         new(Fold, "Fold or unfold cards", "fold (collapse) or unfold (expand) cards", NeedsTarget: true,
@@ -104,7 +104,7 @@ public static class BoardCommandCatalog
         ])
     ];
 
-    /// <summary>Phrasings the built-in grammar understands without a model; shown when a request is unclear.</summary>
+    /// <summary>Example requests for the user to try. The model reads them like any other request.</summary>
     public static IReadOnlyList<string> ExamplePhrasings { get; } =
     [
         "move all tasks to the right",
@@ -117,28 +117,8 @@ public static class BoardCommandCatalog
         "make a folder called Research with this pad"
     ];
 
-    private static readonly string[] ForbiddenWords =
-    [
-        "delete", "remove", "erase", "wipe", "purge", "destroy", "trash", "drop", "clear_all", "clearall",
-        "shell", "exec", "execute", "run", "terminal", "command", "script", "process", "launch", "open",
-        "download", "upload", "send", "email", "http", "url", "file", "settings", "uninstall", "format_disk"
-    ];
-
     public static BoardCommandActionSpec? Find(string? actionId) =>
         actionId is null ? null : All.FirstOrDefault(a => string.Equals(a.Id, actionId.Trim(), StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>True when an action id names something destructive or outside the app (never allowed).</summary>
-    public static bool IsForbiddenAction(string? actionId)
-    {
-        if (string.IsNullOrWhiteSpace(actionId) || Find(actionId) is not null)
-        {
-            return false;
-        }
-
-        string[] parts = actionId.Trim().ToLowerInvariant().Split(['.', '_', '-', ' ', '/', ':'], StringSplitOptions.RemoveEmptyEntries);
-        string joined = string.Join('_', parts);
-        return ForbiddenWords.Any(w => parts.Contains(w) || (w.Contains('_') && joined.Contains(w, StringComparison.Ordinal)));
-    }
 
     /// <summary>The action list, argument schemas and target format, written for the planner's system prompt.</summary>
     public static string DescribeForModel()
@@ -165,41 +145,30 @@ public static class BoardCommandCatalog
         return sb.ToString();
     }
 
-    /// <summary>Maps a user or model word for a card type ("code", "notes", "checklist") to the item type.</summary>
-    public static CanvasItemType? ParseItemType(string? word)
+    /// <summary>The words a plan may use for a card type, as the planner's prompt lists them.</summary>
+    public static IReadOnlyDictionary<string, CanvasItemType> TargetTypes { get; } = new Dictionary<string, CanvasItemType>(StringComparer.OrdinalIgnoreCase)
     {
-        if (string.IsNullOrWhiteSpace(word))
-        {
-            return null;
-        }
+        ["note"] = CanvasItemType.Text,
+        ["code"] = CanvasItemType.Code,
+        ["image"] = CanvasItemType.Image,
+        ["link"] = CanvasItemType.Link,
+        ["tasklist"] = CanvasItemType.TaskList,
+        ["bullets"] = CanvasItemType.BulletList,
+        ["tree"] = CanvasItemType.TreeView,
+        ["pdf"] = CanvasItemType.Pdf,
+        ["audio"] = CanvasItemType.Audio,
+        ["video"] = CanvasItemType.Video,
+        ["file"] = CanvasItemType.File
+    };
 
-        string w = word.Trim().ToLowerInvariant().Replace(" ", string.Empty).Replace("-", string.Empty).Replace("_", string.Empty);
-        if (w.Length > 3 && w.EndsWith('s') && !w.EndsWith("ss", StringComparison.Ordinal))
-        {
-            w = w[..^1];
-        }
-
-        return w switch
-        {
-            "text" or "note" or "textnote" or "textcard" or "notecard" or "sticky" or "stickynote" => CanvasItemType.Text,
-            "code" or "snippet" or "codesnippet" or "codecard" or "codeblock" => CanvasItemType.Code,
-            "image" or "picture" or "photo" or "screenshot" or "img" => CanvasItemType.Image,
-            "link" or "url" or "weblink" or "bookmark" => CanvasItemType.Link,
-            "tasklist" or "checklist" or "todo" or "todolist" or "todos" => CanvasItemType.TaskList,
-            "bullet" or "bulletlist" or "bullets" or "list" => CanvasItemType.BulletList,
-            "tree" or "treeview" or "outline" => CanvasItemType.TreeView,
-            "pdf" or "document" => CanvasItemType.Pdf,
-            "audio" or "voice" or "voicenote" or "recording" => CanvasItemType.Audio,
-            "video" or "clip" => CanvasItemType.Video,
-            "file" or "attachment" => CanvasItemType.File,
-            "folder" or "foldershortcut" => CanvasItemType.FolderShortcut,
-            "app" or "appshortcut" or "application" => CanvasItemType.AppShortcut,
-            "portal" or "padportal" or "boardportal" or "padlink" => CanvasItemType.BoardPortal,
-            _ => Enum.TryParse(w, ignoreCase: true, out CanvasItemType parsed) && Enum.IsDefined(parsed) && !int.TryParse(w, out _)
-                ? parsed
-                : null
-        };
-    }
+    /// <summary>The words a plan may use to narrow cards by task state, as the planner's prompt lists them.</summary>
+    public static IReadOnlyDictionary<string, BoardCommandTaskFilter> TargetFilters { get; } = new Dictionary<string, BoardCommandTaskFilter>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["tasks"] = BoardCommandTaskFilter.Tasks,
+        ["open_tasks"] = BoardCommandTaskFilter.OpenTasks,
+        ["done_tasks"] = BoardCommandTaskFilter.DoneTasks,
+        ["not_tasks"] = BoardCommandTaskFilter.NotTasks
+    };
 
     /// <summary>A friendly plural name for a card type ("code cards", "task lists").</summary>
     public static string DescribeItemType(CanvasItemType type, bool plural) => (type, plural) switch

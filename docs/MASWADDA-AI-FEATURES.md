@@ -141,7 +141,7 @@ Maswadda AI
 │   ├── [x] O5 Suggest the right pad for a card  [Small | done | ✅]
 │   ├── [x] O6 Mind map from a prompt  [Small | done | ☑]
 │   ├── [x] O7 Read many files in the background  [Tiny | done | ☑]
-│   ├── [~] O8 Ask Maswadda to change the pad  [No model for known phrases, else Small | partly | ✅]
+│   ├── [~] O8 Ask Maswadda to change the pad  [Medium | partly | ✅]
 │   ├── [x] O9 Suggest links between cards  [Small | done | ✅]
 │   ├── [ ] O10 My week in one card  [Medium | work M | Must have]
 │   ├── [ ] O11 Break a task into steps  [Medium | work S | Must have]
@@ -266,7 +266,7 @@ Maswadda AI
 - [x] **O5 Suggest the right pad for a card** ✅ Ranks your pads for a card and moves it in one click; can start by itself in a pad named "Inbox".
 - [x] **O6 Mind map from a prompt** ☑ Describe a topic and get linked cards.
 - [x] **O7 Read many files in the background** ☑ Takes the text out of many pictures and recordings in a queue you can pause.
-- [ ] **O8 Ask Maswadda to change the pad** ✅ Partly. Type "arrange the tasks in a grid", check the preview, run it, undo it. Missing: a model that plans well. The model part got 3 of 34 requests right with Qwen3-0.6B and 13 of 34 with Qwen3-1.7B. Known phrases work without it.
+- [ ] **O8 Ask Maswadda to change the pad** ✅ Partly. Type "arrange the tasks in a grid", check the preview, run it, undo it. Missing: a model that plans well. The list of known phrases was removed on 24 December 2026, so every request needs a model. On 78 requests it had not seen, half English and half Arabic, the model alone got 11 right with Qwen3-0.6B, 23 with Qwen3-1.7B and 36 with Qwen3-4B.
 - [x] **O9 Suggest links between cards** ✅ Dotted lines show cards of the pad that belong together; click one to keep it as a normal connection.
 - [ ] **O10 My week in one card** (**Must have** · Medium model · work M) Every Sunday: what changed, what you decided, which tasks are still open, with links.
 - [ ] **O11 Break a task into steps** (**Must have** · Medium model · work S) "Move the office" becomes eight smaller tasks under it.
@@ -389,10 +389,10 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | ID | Where to find it | Idrak API | Model | Status | Good to know |
 |---|---|---|---|---|---|
 | C1 | Ctrl+Space, or card › ✦ Idrak › "Fill-in-the-Middle Complete" | `FillInMiddleFormats`, `TextGenerator` | Small: Qwen2.5-Coder-0.5B | ☑ | – |
-| C2 | Checker button in the toolbar; right-click › Code Tools › "Check…"; palette "Open the Checker" | `ChatGenerator.StreamAsync` | Small: Qwen2.5-Coder-0.5B; better on Standard | ✅ | Run with the real 0.5B and 0.6B models and corrected after it. The rule-based part works with no model |
-| C3 | Checker › "Draft goal & criteria (tiny model)", "Write snippet" | `ChatGenerator.StreamAsync` | Small: Qwen2.5-Coder-0.5B | ✅ | Fine for one function, not for several files |
-| C4 | Right-click › Code Tools › "Write Code for This Task…" | `ChatGenerator.StreamAsync`, `CodingTools.ListFiles` | Medium advised: Qwen2.5-Coder-7B | ☑ | The steps and the safe copy are Maswadda's own code |
-| C5 | Right-click › Code Tools › "Write & Run Tests for This Task…" | `ChatGenerator.StreamAsync` | Medium advised: Qwen2.5-Coder-7B | ✅ | Run once with a real 7B model on the GPU. Draft folders (Python, Node, .NET) were only tested with scripted answers |
+| C2 | Checker button in the toolbar; right-click › Code Tools › "Check…"; palette "Open the Checker" | `ChatGenerator.StreamAsync` | Small: Qwen2.5-Coder-0.5B; better on Standard | ✅ | Run with the real 0.5B and 0.6B models and corrected after it. The built-in rules that answered without a model were removed on 24 December 2026: every answer is the model's, and without one it says which it needs |
+| C3 | Checker › "Draft goal & criteria (tiny model)", "Write snippet" | `ChatGenerator.StreamAsync` | Small: Qwen2.5-Coder-0.5B | ✅ | Fine for one function, not for several files. Without a model nothing is drafted or written |
+| C4 | Right-click › Code Tools › "Write Code for This Task…" | `ChatGenerator.StreamAsync`, `CodingTools.ListFiles` | Medium advised: Qwen2.5-Coder-7B | ☑ | The model proposes the files; without one you add them yourself. The step order and the safe copy are Maswadda's own code |
+| C5 | Right-click › Code Tools › "Write & Run Tests for This Task…" | `ChatGenerator.StreamAsync` | Medium advised: Qwen2.5-Coder-7B | ✅ | Run once with a real 7B model on the GPU. Draft folders (Python, Node, .NET) were only tested with scripted answers. Without a model no test is planned: you can type the plan. Maswadda no longer guesses whether the test or the code is wrong: it shows the runner's messages |
 | C6 | AI workbench › "Convert Selected (or All) Cards" | `ChatGenerator.StreamAsync` | Small: Qwen2.5-Coder-0.5B, with I1 and V1 | ☑ | – |
 | C7 | Right-click a card or a task › "Send to Claude Code…" | `VectorIndex`, `TextEncoder`, `Bm25Index`, `CodingTools.ListFiles`, `PretrainedTokenizers` | Any embedding model, for the cards; none for the files | ✅ | Nothing is added until you tick it: a file as its path, a card as its text. Made-up cards with multilingual MiniLM: the right card was offered for 9 of 12 tasks (English 5 of 7, Arabic 4 of 5), first search 7.5 s with the model load, then 10 ms. Made-up project: the right file was offered for 13 of 14 English tasks and 4 of 4 Arabic ones with a code word; searching Maswadda's own code took 3.8 s. **An Arabic task without any English word gets no files.** The limit stays 2 KB, because Claude Code on Windows is reported to lose part of longer typed text; tokens are an estimate. Measured on a Core i7-13620H laptop with an RTX 5050 |
 
@@ -406,7 +406,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | O6 | AI workbench › "Generate Mind Map" | `ChatGenerator.StreamAsync`, `JsonRepairs` | Small: Qwen3-0.6B | ☑ | – |
 | O7 | Select cards › ✦ Idrak › "Extract Text from Selected (Background)"; or Settings › "Enrich dropped batches" | `CrnnRecognizer`, `ISpeechRecognizer` | Tiny: Qari CRNN and Whisper | ☑ | Images and audio only; PDF was removed |
 | O9 | Pad ▾ › "✦ Suggest links", and the palette | `VectorIndex`, `TextEncoder`, `Chunker` | Any embedding model; measured with multilingual MiniLM (118M) | ✅ | At most 12 lines, closest first; pairs already connected, frames and Secret cards are left out. Nothing is saved until you click a line or its ✓, and Undo takes it back. Made-up Arabic and English cards with MiniLM, same cut-off as S3: among 26 cards 14 pairs passed, 13 right (of 16), and the 12 closest were all right; among 16 cards about one project 10 passed, 8 right (of 12). A pad of 50 cards took 0.08 s once the cards were read (laptop, Core i7-13620H, RTX 5050, 24 GB) |
-| O8 | Ctrl+P, then type ? and the request | `ChatGenerator.StreamAsync`, `JsonRepairs` | None for known phrases; Small for the rest | ✅ partly | Missing: a model that plans well. The model part got 3 of 34 requests right with Qwen3-0.6B and 13 of 34 with Qwen3-1.7B. Known phrases work without it |
+| O8 | Ctrl+P, then type ? and the request | `ChatGenerator.StreamAsync`, `JsonRepairs` | Medium advised; runs with Small | ✅ partly | Missing: a model that plans well. Every request goes to the model you choose; the list of known phrases was removed on 24 December 2026. Right on 78 new requests (English, Arabic of 39 each), on a laptop with an RTX 5050 (8 GB): Qwen3-0.6B 11 (5, 6), Qwen3-1.7B 23 (11, 12), Qwen3-4B 36 (19, 17). "Partly" until a model gets 80%. There is no delete action, but asked to delete something the model proposed another change instead 7, 2 and 1 times of 8 |
 
 ### Learning
 
@@ -574,10 +574,10 @@ Checked in the code on 24 December 2026, feature by feature. `IdrakOnlyTests` ke
 | W1 to W7, O1, O6, O7, R1, R2, L2, L3, L4, I6 | Idrak's chat, speech and reading models | Idrak |
 | S1, S3, O4, O5, O9, L1, C1, C6, C7, V1 to V8 | Idrak | Idrak |
 | I1, I2 | Idrak's line reader | Idrak; the model is linked by hand |
-| C2, C3 | Idrak | Idrak, plus rules for known errors and drafts, shown as made without a model |
-| C4, C5 | Idrak writes the text | Idrak. The plan, the safe copy and the sandbox are file handling, not AI |
-| O8 | Idrak | Idrak, plus a fixed list of known phrases that needs no model |
-| M1 to M6 | Idrak | Idrak |
+| C2, C3 | Idrak | Idrak. The rules for known errors and drafts are gone. Maswadda reads the text (languages, stack traces, line numbers) and runs the chat model the user chose |
+| C4, C5 | Idrak plans and writes | Idrak. The plans made without a model and the rules that judged a failed test are gone. The safe copy and the sandbox are file handling. Maswadda runs its own steps: Idrak has `CodingAgent` for this (see C12) |
+| O8 | Idrak | Idrak. The list of known phrases is gone. Maswadda checks that the plan uses only listed actions and existing cards |
+| M1 to M6 | Idrak | Idrak. Maswadda only searches for model folders and remembers which model the user chose |
 | N1, N2 | Idrak's MCP | No model |
 
 ## Built, but out of reach

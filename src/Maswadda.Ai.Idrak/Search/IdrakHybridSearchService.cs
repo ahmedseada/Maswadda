@@ -13,7 +13,7 @@ namespace Maswadda.Ai.Idrak.Search;
 
 /// <summary>
 /// L3.08 hybrid search across every pad (<see cref="IHybridSearchPort"/>, and the older per-board
-/// <see cref="ISemanticSearchPort"/>): BM25 keywords plus the tier's multilingual sentence embedder (e.g.
+/// <see cref="ISemanticSearchPort"/>): BM25 keywords plus the user's multilingual sentence embedder (e.g.
 /// paraphrase-multilingual-MiniLM-L12-v2, Arabic and English) merged with reciprocal rank fusion on Idrak's
 /// <see cref="RetrievalIndex"/>. The index loads every card once, then follows saves and deletes through
 /// <see cref="SearchIndexChangeFeed"/>. The passages and their vectors are kept in <see cref="SearchIndexLocation"/>'s file,

@@ -94,14 +94,13 @@ public sealed class LiveTinyModelPersonaAndCommandTests : IDisposable
 
         if (!status.CanRun)
         {
-            Assert.Equal(BoardCommandOutcomeKind.Clarify, outcome.Kind);
-            Assert.Contains("built-in grammar", outcome.Note);
+            Assert.Equal(BoardCommandOutcomeKind.NoModel, outcome.Kind);
             return;
         }
 
         // A real model may plan or ask, but it can never produce an unvalidated plan.
-        Assert.NotEqual(BoardCommandOutcomeKind.Rejected, outcome.Kind);
-        Assert.True(outcome.Kind == BoardCommandOutcomeKind.Clarify || outcome.Plan is { Steps.Count: > 0 });
+        Assert.NotEqual(BoardCommandOutcomeKind.NoModel, outcome.Kind);
+        Assert.True(outcome.Plan is null or { Steps.Count: > 0 });
 
         AiResult<string> arabic = await text.GenerateAsync(new AiTextRequest(
             "Summarize: The team agreed to move the release to Tuesday because the payment tests still fail.")

@@ -4,7 +4,7 @@ using Maswadda.Application.Ports;
 
 namespace Maswadda.Ai.Idrak;
 
-/// <summary>This machine's RAM, devices and CPU, as the readiness checks and the tier policy use them.</summary>
+/// <summary>This machine's RAM, devices and CPU, as Settings and the doctor show them.</summary>
 public interface IMachineProfileProvider
 {
     /// <param name="includeDevices">List the GPUs too (starts their drivers once); readiness checks leave it off.</param>

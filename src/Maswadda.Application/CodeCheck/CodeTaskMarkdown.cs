@@ -110,8 +110,7 @@ public static class CodeTaskMarkdown
         }
 
         b.Append("Linked folders: ").AppendLine(packet.LinkedFolders.Count == 0 ? "none" : string.Join("; ", packet.LinkedFolders));
-        b.Append("Size: ~").Append(packet.EstimatedTokens.ToString("N0", CultureInfo.InvariantCulture)).Append(" tokens, ")
-            .Append(packet.CodeSourceCount).AppendLine(" code source(s)");
+        b.Append("Size: ").Append(packet.CodeSourceCount).AppendLine(" code source(s)");
         foreach (string w in packet.Warnings)
         {
             b.Append("⚠ ").AppendLine(w);
@@ -191,7 +190,6 @@ public static class CodeTaskMarkdown
     {
         PacketFieldSource.Explicit => "from the input",
         PacketFieldSource.DraftedByModel => "drafted by the tiny model",
-        PacketFieldSource.DraftedByRules => "drafted by rules",
         PacketFieldSource.EditedByUser => "edited",
         _ => "missing"
     };

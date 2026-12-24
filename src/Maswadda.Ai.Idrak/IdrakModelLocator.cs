@@ -56,7 +56,7 @@ public sealed record DiscoveredIdrakModel(
     public bool IsUsable => Rejection is null && Role is not (IdrakModelRole.Unknown or IdrakModelRole.VisionLanguage or IdrakModelRole.Seq2Seq);
 }
 
-/// <summary>Which model serves a slot at a tier, and why the others were passed over.</summary>
+/// <summary>Which model serves a slot, and the others that could.</summary>
 public sealed record SlotResolution(
     AiModelSlot Slot,
     DiscoveredIdrakModel? Chosen,
@@ -229,7 +229,7 @@ public sealed class IdrakModelLocator : IDisposable
 
         IReadOnlyList<DiscoveredIdrakModel> result =
         [
-            .. found.OrderBy(m => m.Role).ThenBy(m => m.Parameters ?? long.MaxValue).ThenBy(m => m.IsGguf).ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
+            .. found.OrderBy(m => m.Role).ThenBy(m => m.Parameters ?? long.MaxValue).ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
         ];
         lock (_gate)
         {
@@ -256,17 +256,13 @@ public sealed class IdrakModelLocator : IDisposable
         return new SlotResolution(slot, ChosenOf(slot, candidates), candidates);
     }
 
-    /// <summary>The user's choice for <paramref name="slot"/> among <paramref name="candidates"/>, else the first that is not a test checkpoint.</summary>
-    public DiscoveredIdrakModel? ChosenOf(AiModelSlot slot, IReadOnlyList<DiscoveredIdrakModel> candidates)
+    /// <summary>The user's choice for <paramref name="slot"/> among <paramref name="candidates"/>, else the first.</summary>
+    private DiscoveredIdrakModel? ChosenOf(AiModelSlot slot, IReadOnlyList<DiscoveredIdrakModel> candidates)
     {
         string? bound = ModelSlotBindings.TryGetPath(_settingsService.Current, slot.ToString());
         return (bound is null ? null : candidates.FirstOrDefault(m => ModelSlotBindings.SamePath(m.Path, bound)))
-            ?? candidates.FirstOrDefault(m => !IsTestCheckpoint(m)) ?? candidates.FirstOrDefault();
+            ?? candidates.FirstOrDefault();
     }
-
-    // Random-weight test models (a few million weights) are used only when chosen or alone.
-    private static bool IsTestCheckpoint(DiscoveredIdrakModel model) =>
-        model.Role is IdrakModelRole.Chat or IdrakModelRole.Coding && model.Parameters is < 30_000_000;
 
     /// <summary>The chat model (never a VLM, never a coder base model).</summary>
     public DiscoveredIdrakModel? FindChatModel() => Resolve(AiModelSlot.Chat).Chosen;

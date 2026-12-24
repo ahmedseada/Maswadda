@@ -94,7 +94,7 @@ public static class AiFeatureCatalog
         new(AiFeatureId.CleanAudio, "Clean audio", AiModelSlot.Denoise, AiFeatureToggle.None, false, "the built-in spectral denoiser", "Removes background noise from a voice note."),
         new(AiFeatureId.BatchEnrichment, "Background text extraction", AiModelSlot.None, AiFeatureToggle.BatchEnrichment, true, null, "Extracts text from dropped images and audio in the background."),
         new(AiFeatureId.AskMaswadda, "Ask Maswadda", AiModelSlot.Chat, AiFeatureToggle.None, true, null, "Answers questions and plans board commands in plain language."),
-        new(AiFeatureId.CodeChecker, "Code checker", AiModelSlot.Chat, AiFeatureToggle.None, false, "rule-based checks", "Explains, diagnoses and validates a coding task, and drafts snippets (Checker panel)."),
+        new(AiFeatureId.CodeChecker, "Code checker", AiModelSlot.Chat, AiFeatureToggle.None, true, null, "Explains, diagnoses and validates a coding task, and drafts snippets (Checker panel)."),
     ];
 
     private static readonly Dictionary<AiFeatureId, AiFeatureDescriptor> ById = Descriptors.ToDictionary(d => d.Id);

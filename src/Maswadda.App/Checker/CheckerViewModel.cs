@@ -49,15 +49,8 @@ public sealed class LinkedFolderItem
     public override string ToString() => Path;
 }
 
-/// <summary>A tier choice with its hardware note.</summary>
 /// <summary>One executor the Checker offers for the packet (agent P's code writer, agent Q's test writer …).</summary>
 public sealed record CheckerExecutorEntry(string Id, string DisplayName, string Description, ICommand OpenCommand);
-
-public sealed record CheckerTierOption(AiModelTier Tier, string Label, string Tooltip)
-{
-    /// <summary>Shown by the themed ComboBox, whose selection box ignores DisplayMemberPath.</summary>
-    public override string ToString() => Label;
-}
 
 /// <summary>
 /// The Checker panel: paste an error, a task or code (or use cards), build the task packet, then Explain / Diagnose /
@@ -110,7 +103,6 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
     private bool _constraintsEdited;
     private bool _settingFields;
     private bool _placingCards;
-    private CheckerTierOption _selectedTier;
     private AiModelReadiness? _readiness;
     private AiModelReadiness? _writeReadiness;
     private bool _isBusy;
@@ -146,13 +138,6 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _validationRunner = validationRunner;
 
-        TierOptions =
-        [
-            new CheckerTierOption(AiModelTier.Tiny, "Tiny (default)", "About 1B parameters or less (e.g. Qwen2.5-Coder-0.5B, Qwen3-0.6B). Runs on any CPU; needs about 2–3 GB of free RAM."),
-            new CheckerTierOption(AiModelTier.Standard, "Standard", "About 1.5B–4B parameters (e.g. Qwen3-1.7B). Better for multi-file validation; needs about 6–12 GB of free RAM or a GPU.")
-        ];
-        _selectedTier = TierOptions[0];
-
         BuildPacketCommand = Track(new AsyncRelayCommand(BuildPacketAsync, () => !IsBusy, ReportFault));
         DraftGoalCommand = Track(new AsyncRelayCommand((_, ct) => DraftGoalAsync(ct), _ => !IsBusy && HasAnyInput, ReportFault));
         ExplainCommand = Track(new AsyncRelayCommand((_, ct) => RunModeAsync(CheckerMode.Explain, ct), _ => !IsBusy && HasAnyInput, ReportFault));
@@ -186,7 +171,6 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
         _board.CardActionProviders.Add(this);
     }
 
-    public IReadOnlyList<CheckerTierOption> TierOptions { get; }
 
     public IReadOnlyList<string> SnippetLanguages => SnippetLanguageOptions;
 
@@ -356,19 +340,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
 
     public string CriteriaSourceLabel => _packet is null ? string.Empty : $"({CodeTaskMarkdown.SourceLabel(_packet.CriteriaSource)})";
 
-    // ---------- Tier and readiness ----------
-
-    public CheckerTierOption SelectedTier
-    {
-        get => _selectedTier;
-        set
-        {
-            if (value is not null && SetProperty(ref _selectedTier, value))
-            {
-                _ = RefreshReadinessAsync();
-            }
-        }
-    }
+    // ---------- Readiness ----------
 
     public string ReadinessText => _readiness?.StatusLine ?? "Checking which local model can run…";
 
@@ -382,8 +354,8 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
 
     /// <summary>Tooltip for the model-backed buttons: what will run, or why it can't and what happens instead.</summary>
     public string ModeTooltipSuffix => CanRunModel
-        ? $"Runs {_readiness!.ModelName} locally ({AiModelReadiness.TierLabel(_selectedTier.Tier)})."
-        : $"No model can run ({_readiness?.Message ?? "checking"}); uses the rule-based check instead.";
+        ? $"Runs {_readiness!.ModelName} locally."
+        : $"Needs a model: {_readiness?.StatusLine ?? "checking which one can run…"}";
 
     public string ExplainTooltip => "Explain what the code does, step by step, with inputs, outputs and side effects. Never changes code. " + ModeTooltipSuffix;
 
@@ -395,7 +367,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
         ? $"Ask {_writeReadiness!.ModelName} for ONE function/snippet that does the task or fixes the code. You get a preview and diff first; nothing is written until you press Apply."
         : $"Can't write code: {WriteReadinessText}";
 
-    public string DraftGoalTooltip => "Draft the goal and acceptance criteria with the tiny model (through the AI text assistant); falls back to rules. Only missing or drafted fields are replaced.";
+    public string DraftGoalTooltip => "Draft the goal and acceptance criteria with the tiny model (through the AI text assistant). Only missing or drafted fields are replaced.";
 
     // ---------- Running ----------
 
@@ -442,10 +414,6 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
     public string? ConfidenceNote => _result?.ConfidenceNote;
 
     public bool HasConfidenceNote => !string.IsNullOrWhiteSpace(_result?.ConfidenceNote);
-
-    public string? TierHint { get; private set; }
-
-    public bool HasTierHint => !string.IsNullOrWhiteSpace(TierHint);
 
     // ---------- Output A ----------
 
@@ -504,7 +472,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
 
     public bool HasProposalBuild => ProposalBuildText.Length > 0;
 
-    public string ProposalModelNote => _proposal is null ? string.Empty : $"Proposed by {_proposal.ModelName} ({AiModelReadiness.TierLabel(_proposal.Tier)}). Review it: tiny models make mistakes.";
+    public string ProposalModelNote => _proposal is null ? string.Empty : $"Proposed by {_proposal.ModelName}. Review it: local models make mistakes.";
 
     // ---------- Public helpers ----------
 
@@ -678,7 +646,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
     private async Task RunModeAsync(CheckerMode mode, CancellationToken commandToken)
     {
         string label = CheckerText.ModeLabel(mode);
-        await RunBusyAsync($"{label}: {(CanRunModel ? $"running {_readiness!.ModelName} locally" : "rule-based check")}…", async ct =>
+        await RunBusyAsync($"{label}: {(CanRunModel ? $"running {_readiness!.ModelName} locally" : "checking which model can run")}…", async ct =>
         {
             await EnsurePacketAsync(force: false);
             CodeTaskPacket packet = CurrentPacket()!;
@@ -688,17 +656,12 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
                 return;
             }
 
-            AiModelTier tier = _selectedTier.Tier;
-            AiModelTier suggested = _checker.SuggestTier(packet, mode);
-            TierHint = suggested != tier && mode == CheckerMode.Validate
-                ? "This packet spans several files: the Standard tier can run here and is recommended for multi-file validation."
-                : null;
-            OnPropertyChanged(nameof(TierHint));
-            OnPropertyChanged(nameof(HasTierHint));
-
-            CheckerResult result = await Task.Run(() => _checker.RunAsync(packet, mode, tier, ct), ct);
-            SetResult(result);
-            StatusText = $"{label} finished · {result.EngineNote}";
+            AiModelTier tier = AiModelTier.Tiny;
+            AiResult<CheckerResult> result = await Task.Run(() => _checker.RunAsync(packet, mode, tier, ct), ct);
+            SetResult(result.Value);
+            StatusText = result.Value is { } answer
+                ? $"{label} finished · {answer.EngineNote}"
+                : $"{label}: no answer. {result.Message}";
         }, commandToken);
     }
 
@@ -789,7 +752,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
                 return;
             }
 
-            AiModelTier? tier = executorId == Maswadda.Application.StagedWriting.StagedWriterExecutor.ExecutorId ? _selectedTier.Tier : null;
+            AiModelTier? tier = executorId == Maswadda.Application.StagedWriting.StagedWriterExecutor.ExecutorId ? AiModelTier.Tiny : null;
             _stagedWriter.TryOpen(new StagedWriting.StagedWriterRequest(packet, _result, tier, executorId));
             StatusText = $"Opened \"{executor.DisplayName.TrimEnd('…')}\" for this task: propose a plan there.";
         });
@@ -801,7 +764,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
         {
             await EnsurePacketAsync(force: false);
             CodeTaskPacket packet = CurrentPacket()!;
-            SnippetWriteOutcome outcome = await Task.Run(() => _writer.WriteAsync(packet, _result, _selectedTier.Tier, SelectedSnippetLanguage, ct), ct);
+            SnippetWriteOutcome outcome = await Task.Run(() => _writer.WriteAsync(packet, _result, AiModelTier.Tiny, SelectedSnippetLanguage, ct), ct);
             SetProposal(outcome.Proposal);
             StatusText = outcome.Message;
         }, commandToken);
@@ -920,7 +883,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
 
     private async Task RefreshReadinessAsync()
     {
-        AiModelTier tier = _selectedTier.Tier;
+        AiModelTier tier = AiModelTier.Tiny;
         (AiModelReadiness analyze, AiModelReadiness write) = await Task.Run(() =>
             (_checker.CheckReadiness(tier, CodeModelPurpose.Analyze), _checker.CheckReadiness(tier, CodeModelPurpose.WriteCode)));
         _readiness = analyze;
@@ -1005,7 +968,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
             origin,
             _board.ActiveBoard?.Title,
             TargetRepoFolder);
-        CodeTaskPacket built = await Task.Run(() => CodeTaskGoalDrafter.DraftWithRules(_builder.Build(request)));
+        CodeTaskPacket built = await Task.Run(() => _builder.Build(request));
         _inputDirty = false;
         SetPacket(built, keepEdits: true);
     }

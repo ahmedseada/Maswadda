@@ -223,97 +223,26 @@ public static partial class TestOutcomeReader
     private static partial Regex GoLine();
 }
 
-/// <summary>Why a test failed, as far as the evidence shows.</summary>
-public enum FailureCause
+/// <summary>One failed test or build error, as the runner reported it. Why it failed is for the user or a model to say.</summary>
+public sealed record TestRunFailure(string TestName, string? FilePath, string Message);
+
+/// <summary>Collects a run's failures with their repo-relative files. It reads reports and judges nothing.</summary>
+public static class TestRunFailures
 {
-    /// <summary>The test itself is wrong: it does not compile, cannot import or set up, or crashes in its own code.</summary>
-    TestBug = 0,
-
-    /// <summary>The code under test does not do what the criterion asks (an assertion failed, or the code threw).</summary>
-    CodeDefect = 1,
-
-    /// <summary>The product code does not build, so nothing could be checked.</summary>
-    ProductBuild = 2,
-
-    /// <summary>The evidence does not say.</summary>
-    Unclear = 3
-}
-
-/// <summary>One failure and what the evidence says about it.</summary>
-public sealed record FailureDiagnosis(string TestName, FailureCause Cause, string Explanation, string? FilePath, string Message);
-
-/// <summary>
-/// Tells test bugs from code that does not meet the task, using where the failure happened (test file or product file,
-/// via the product-code guard) and what kind of failure it is. Heuristic and explained: every diagnosis says why.
-/// </summary>
-public static partial class FailureClassifier
-{
-    public static FailureDiagnosis Classify(TestOutcome failure, TestPathPolicy policy, string? workspaceRoot)
+    public static IReadOnlyList<TestRunFailure> Read(ValidationResult result, IReadOnlyList<TestOutcome> outcomes, string? workspaceRoot)
     {
-        ArgumentNullException.ThrowIfNull(failure);
-        ArgumentNullException.ThrowIfNull(policy);
-        string message = failure.Message ?? string.Empty;
-        string text = message + "\n" + (failure.Details ?? string.Empty);
-        string? file = Relative(failure.FilePath, workspaceRoot) ?? FirstFrameFile(failure.Details, workspaceRoot);
-        bool inTest = file is not null && policy.IsTestPath(file);
-        bool inProduct = file is not null && !inTest;
-
-        if (SetupError().IsMatch(text))
+        ArgumentNullException.ThrowIfNull(result);
+        ArgumentNullException.ThrowIfNull(outcomes);
+        if (!result.BuildFailed)
         {
-            return new FailureDiagnosis(failure.Name, FailureCause.TestBug,
-                "The test could not load or set up (missing import, module, fixture or symbol): the test needs fixing.", file, message);
+            return outcomes.Where(o => o.Kind == TestOutcomeKind.Failed)
+                .Select(o => new TestRunFailure(o.Name, Relative(o.FilePath, workspaceRoot) ?? FirstFrameFile(o.Details, workspaceRoot), o.Message ?? string.Empty))
+                .ToList();
         }
 
-        if (AssertionFailure().IsMatch(text))
-        {
-            return new FailureDiagnosis(failure.Name, FailureCause.CodeDefect,
-                "An assertion failed: the code returned something other than the test expects. Unless the expected value is wrong, the code does not meet this criterion.", file, message);
-        }
-
-        if (inProduct)
-        {
-            return new FailureDiagnosis(failure.Name, FailureCause.CodeDefect,
-                $"The code under test threw an error in {file}: it does not handle this case.", file, message);
-        }
-
-        if (inTest && CrashInTest().IsMatch(text))
-        {
-            return new FailureDiagnosis(failure.Name, FailureCause.TestBug,
-                $"The test crashed in its own code ({file}) before checking anything: the test needs fixing.", file, message);
-        }
-
-        if (Timeout().IsMatch(text))
-        {
-            return new FailureDiagnosis(failure.Name, FailureCause.Unclear, "The test timed out: the code may hang, or the test waits for something that never happens.", file, message);
-        }
-
-        return new FailureDiagnosis(failure.Name, FailureCause.Unclear,
-            "The failure does not say clearly whether the test or the code is wrong: read the message.", file, message);
-    }
-
-    /// <summary>Build errors: in test files they are test bugs, in product files the product does not build.</summary>
-    public static IReadOnlyList<FailureDiagnosis> ClassifyBuild(ValidationResult result, TestPathPolicy policy, string? workspaceRoot)
-    {
-        var diagnoses = new List<FailureDiagnosis>();
-        foreach (TestFailure error in result.Failures)
-        {
-            string? file = Relative(error.FilePath, workspaceRoot);
-            FailureCause cause = file is null ? FailureCause.Unclear : policy.IsTestPath(file) ? FailureCause.TestBug : FailureCause.ProductBuild;
-            string why = cause switch
-            {
-                FailureCause.TestBug => $"The tests do not compile ({file}): the test needs fixing.",
-                FailureCause.ProductBuild => $"The product code does not build ({file}): nothing can be verified until it does.",
-                _ => "The build failed; the error names no file."
-            };
-            diagnoses.Add(new FailureDiagnosis(error.Name, cause, why, file, error.Message));
-        }
-
-        if (diagnoses.Count == 0)
-        {
-            diagnoses.Add(new FailureDiagnosis("build", FailureCause.Unclear, "The build failed without a parsed error: see the output.", null, result.Reason ?? string.Empty));
-        }
-
-        return diagnoses;
+        return result.Failures.Count == 0
+            ? [new TestRunFailure("build", null, result.Reason ?? "The build failed without a parsed error: see the output.")]
+            : result.Failures.Select(e => new TestRunFailure(e.Name, Relative(e.FilePath, workspaceRoot), e.Message)).ToList();
     }
 
     /// <summary>A repo-relative '/'-path for a path the runner reported (absolute in the workspace, or already relative).</summary>
@@ -356,18 +285,6 @@ public static partial class FailureClassifier
 
         return Relative(file, workspaceRoot);
     }
-
-    [GeneratedRegex(@"ModuleNotFoundError|ImportError|Cannot find module|is not defined|NameError|fixture '[^']+' not found|SyntaxError|error CS\d+|unresolved import|cannot find (?:function|type|value)|undefined: |No test (?:is )?(?:found|available)|could not load file or assembly", RegexOptions.IgnoreCase)]
-    private static partial Regex SetupError();
-
-    [GeneratedRegex(@"Assert\.\w+\(\) Failure|Assert\.\w+ failed|AssertionError|AssertionFailedError|assert .+==|Expected[:\s].+(?:\r?\n|\s)(?:\s*)(?:Actual|But was|Received|got)[:\s]|expect\(.+\)\.(?:to|not)|toBe|toEqual|assertion `left == right` failed|assertion failed|Expected:|but was:|Received:", RegexOptions.IgnoreCase)]
-    private static partial Regex AssertionFailure();
-
-    [GeneratedRegex(@"NullReferenceException|TypeError|AttributeError|KeyError|IndexError|ArgumentNullException|InvalidCastException|undefined is not|Cannot read propert|panicked at", RegexOptions.IgnoreCase)]
-    private static partial Regex CrashInTest();
-
-    [GeneratedRegex(@"timed? ?out|Timeout", RegexOptions.IgnoreCase)]
-    private static partial Regex Timeout();
 }
 
 /// <summary>The verdict for one criterion.</summary>
@@ -376,13 +293,13 @@ public enum CriterionVerdictKind
     /// <summary>✔ Covered by tests that ran and passed.</summary>
     CoveredPassing = 0,
 
-    /// <summary>✖ A test for it failed because the code does not meet it.</summary>
+    /// <summary>✖ A test for it failed.</summary>
     Failing = 1,
 
     /// <summary>⚠ It cannot be checked by an automated test (or has no test).</summary>
     NotTestable = 2,
 
-    /// <summary>⚠ Its tests did not give an answer (test bug, did not run, the product does not build).</summary>
+    /// <summary>⚠ Its tests did not give an answer (they did not run, or the build failed).</summary>
     NotVerified = 3
 }
 
@@ -399,7 +316,7 @@ public sealed record TestCriterionVerdict(TestPlanCriterion Criterion, Criterion
     public string KindLabel => Kind switch
     {
         CriterionVerdictKind.CoveredPassing => "covered and passing",
-        CriterionVerdictKind.Failing => "failing: the code doesn't meet it",
+        CriterionVerdictKind.Failing => "a test failed",
         CriterionVerdictKind.NotTestable => "not testable",
         _ => "not verified"
     };
@@ -408,7 +325,7 @@ public sealed record TestCriterionVerdict(TestPlanCriterion Criterion, Criterion
 /// <summary>The whole verdict of one run.</summary>
 public sealed record TestVerdict(
     IReadOnlyList<TestCriterionVerdict> Criteria,
-    IReadOnlyList<FailureDiagnosis> Diagnoses,
+    IReadOnlyList<TestRunFailure> Failures,
     IReadOnlyList<TestOutcome> Outcomes,
     string Headline)
 {
@@ -419,9 +336,6 @@ public sealed record TestVerdict(
     public int NotTestable => Criteria.Count(c => c.Kind == CriterionVerdictKind.NotTestable);
 
     public int NotVerified => Criteria.Count(c => c.Kind == CriterionVerdictKind.NotVerified);
-
-    /// <summary>Failures the user can ask the test writer to fix (test bugs and unclear ones).</summary>
-    public IReadOnlyList<FailureDiagnosis> FixableByTests => Diagnoses.Where(d => d.Cause is FailureCause.TestBug or FailureCause.Unclear).ToList();
 
     public string ToMarkdown()
     {
@@ -439,50 +353,39 @@ public sealed record TestVerdict(
             }
         }
 
-        if (Diagnoses.Count > 0)
+        if (Failures.Count > 0)
         {
             md.AppendLine();
-            md.AppendLine("## Failures: test bug or code problem");
-            foreach (FailureDiagnosis diagnosis in Diagnoses)
+            md.AppendLine("## Failures");
+            foreach (TestRunFailure failure in Failures)
             {
-                md.Append("- `").Append(diagnosis.TestName).Append("`: ").Append(CauseLabel(diagnosis.Cause)).Append(". ").AppendLine(diagnosis.Explanation);
+                md.Append("- `").Append(failure.TestName).Append('`').Append(failure.FilePath is null ? string.Empty : $" ({failure.FilePath})").Append(": ").AppendLine(failure.Message.ReplaceLineEndings(" ").Trim());
             }
         }
 
         return md.ToString();
     }
-
-    public static string CauseLabel(FailureCause cause) => cause switch
-    {
-        FailureCause.TestBug => "test bug",
-        FailureCause.CodeDefect => "the code doesn't meet the task",
-        FailureCause.ProductBuild => "the product doesn't build",
-        _ => "unclear"
-    };
 }
 
 /// <summary>Computes the per-criterion verdict of a run from the plan and the parsed results.</summary>
 public static class TestVerdictCalculator
 {
-    public static TestVerdict Compute(TestPlan plan, ValidationResult result, IReadOnlyList<TestOutcome> outcomes, TestPathPolicy policy, string? workspaceRoot)
+    public static TestVerdict Compute(TestPlan plan, ValidationResult result, IReadOnlyList<TestOutcome> outcomes, string? workspaceRoot)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(result);
         ArgumentNullException.ThrowIfNull(outcomes);
-        ArgumentNullException.ThrowIfNull(policy);
 
-        IReadOnlyList<FailureDiagnosis> diagnoses = result.BuildFailed
-            ? FailureClassifier.ClassifyBuild(result, policy, workspaceRoot)
-            : outcomes.Where(o => o.Kind == TestOutcomeKind.Failed).Select(o => FailureClassifier.Classify(o, policy, workspaceRoot)).ToList();
+        IReadOnlyList<TestRunFailure> failures = TestRunFailures.Read(result, outcomes, workspaceRoot);
 
         var verdicts = new List<TestCriterionVerdict>();
         foreach (TestPlanCriterion criterion in plan.Criteria)
         {
-            verdicts.Add(Judge(criterion, plan.CasesFor(criterion.Number), result, outcomes, diagnoses));
+            verdicts.Add(Judge(criterion, plan.CasesFor(criterion.Number), result, outcomes, failures));
         }
 
         string headline = Headline(verdicts, result, outcomes);
-        return new TestVerdict(verdicts, diagnoses, outcomes, headline);
+        return new TestVerdict(verdicts, failures, outcomes, headline);
     }
 
     private static TestCriterionVerdict Judge(
@@ -490,7 +393,7 @@ public static class TestVerdictCalculator
         IReadOnlyList<TestPlanCase> cases,
         ValidationResult result,
         IReadOnlyList<TestOutcome> outcomes,
-        IReadOnlyList<FailureDiagnosis> diagnoses)
+        IReadOnlyList<TestRunFailure> failures)
     {
         if (!criterion.IsTestable)
         {
@@ -510,23 +413,12 @@ public static class TestVerdictCalculator
 
         if (result.BuildFailed)
         {
-            FailureDiagnosis? product = diagnoses.FirstOrDefault(d => d.Cause == FailureCause.ProductBuild);
-            HashSet<string> ownFiles = cases.Select(c => c.FilePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            List<FailureDiagnosis> own = diagnoses.Where(d => d.FilePath is not null && ownFiles.Contains(d.FilePath)).ToList();
-            IEnumerable<FailureDiagnosis> shown = product is not null
-                ? diagnoses.Where(d => d.Cause == FailureCause.ProductBuild)
-                : own.Count > 0 ? own : diagnoses;
-            string why = product is not null
-                ? "The product code does not build, so it could not be tested."
-                : own.Count > 0
-                    ? "Its tests do not compile yet (test bug): fix the tests and run again."
-                    : "The tests do not compile yet (a test bug in another test file stops the build): fix the tests and run again.";
-            return new TestCriterionVerdict(criterion, CriterionVerdictKind.NotVerified, why,
-                shown.Take(3).Select(d => $"{d.FilePath ?? d.TestName}: {Short(d.Message)}").ToList());
+            return new TestCriterionVerdict(criterion, CriterionVerdictKind.NotVerified, "The build failed, so its tests did not run.",
+                failures.Take(3).Select(f => $"{f.FilePath ?? f.TestName}: {Short(f.Message)}").ToList());
         }
 
         var evidence = new List<string>();
-        var failing = new List<(TestPlanCase Case, TestOutcome Outcome, FailureDiagnosis? Diagnosis)>();
+        var failing = new List<TestOutcome>();
         var missing = new List<TestPlanCase>();
         var skipped = new List<TestPlanCase>();
         foreach (TestPlanCase testCase in cases)
@@ -541,7 +433,7 @@ public static class TestVerdictCalculator
             TestOutcome? failed = matches.FirstOrDefault(m => m.Kind == TestOutcomeKind.Failed);
             if (failed is not null)
             {
-                failing.Add((testCase, failed, diagnoses.FirstOrDefault(d => d.TestName == failed.Name)));
+                failing.Add(failed);
             }
             else if (matches.All(m => m.Kind == TestOutcomeKind.Skipped))
             {
@@ -553,19 +445,11 @@ public static class TestVerdictCalculator
             }
         }
 
-        if (failing.Any(f => f.Diagnosis?.Cause == FailureCause.CodeDefect))
-        {
-            var defects = failing.Where(f => f.Diagnosis?.Cause == FailureCause.CodeDefect).ToList();
-            return new TestCriterionVerdict(criterion, CriterionVerdictKind.Failing,
-                defects[0].Diagnosis!.Explanation,
-                [.. defects.Select(f => $"✖ {f.Outcome.Name}: {Short(f.Outcome.Message)}"), .. evidence]);
-        }
-
         if (failing.Count > 0)
         {
-            return new TestCriterionVerdict(criterion, CriterionVerdictKind.NotVerified,
-                "Its test failed for a test reason (" + string.Join("; ", failing.Select(f => FailureCauseText(f.Diagnosis))) + "): fix the tests and run again.",
-                [.. failing.Select(f => $"⚠ {f.Outcome.Name}: {Short(f.Outcome.Message)}"), .. evidence]);
+            return new TestCriterionVerdict(criterion, CriterionVerdictKind.Failing,
+                cases.Count == 1 ? "Its test failed." : $"{failing.Count} of its {cases.Count} tests failed.",
+                [.. failing.Select(f => $"✖ {f.Name}: {Short(f.Message)}"), .. evidence]);
         }
 
         if (missing.Count > 0 || skipped.Count > 0)
@@ -579,8 +463,6 @@ public static class TestVerdictCalculator
         return new TestCriterionVerdict(criterion, CriterionVerdictKind.CoveredPassing,
             cases.Count == 1 ? "Its test passed." : $"All {cases.Count} of its tests passed.", evidence);
     }
-
-    private static string FailureCauseText(FailureDiagnosis? diagnosis) => diagnosis is null ? "unclear" : TestVerdict.CauseLabel(diagnosis.Cause);
 
     private static string Headline(IReadOnlyList<TestCriterionVerdict> verdicts, ValidationResult result, IReadOnlyList<TestOutcome> outcomes)
     {

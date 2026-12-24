@@ -143,7 +143,7 @@
                             <TextBlock Text="2 · Plan" Style="{StaticResource StepTitle}"/>
                             <WrapPanel>
                                 <Button Content="Propose plan" Command="{Binding ProposePlanCommand}" Style="{StaticResource PrimaryButton}"
-                                        ToolTip="The local model (or the task's files, without a model) proposes the steps. Nothing is written. Proposing again starts over."/>
+                                        ToolTip="The local model proposes the steps. Nothing is written. Proposing again starts over."/>
                                 <Button Content="Revise plan…" Command="{Binding RevisePlanCommand}" Style="{StaticResource ActionButton}"
                                         ToolTip="Add, edit, delete or drop files (works without a model), or tell the model what to change."/>
                                 <Button Content="Approve plan" Command="{Binding ApprovePlanCommand}" Style="{StaticResource PrimaryButton}"

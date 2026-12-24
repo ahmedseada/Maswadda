@@ -63,8 +63,8 @@ public sealed record TestWriterSnapshot(
 /// <item>One step per test file: the model writes it into the isolated staging copy; each is a diff the user approves,
 /// redoes (regenerate, with an instruction) or skips (reject).</item>
 /// <item>Run the tests: only when the user clicks Run, in L's sandbox; the result is a per-criterion verdict
-/// (✔ covered and passing, ✖ failing: the code doesn't meet it, ⚠ not testable / not verified) with evidence, and each
-/// failure is diagnosed as a test bug or a code problem.</item>
+/// (✔ covered and passing, ✖ a test failed, ⚠ not testable / not verified) with evidence, and the
+/// failures as the runner reported them.</item>
 /// <item>Iterate on request: "Fix failing tests" proposes fixes to TEST files only (a diff), "Run again" approves and
 /// runs them, "Discard fix" puts the files back. Nothing loops on its own.</item>
 /// <item>Optional Claude Code review of the tests (P's interactive review step), then a final run and verdict.</item>
@@ -196,34 +196,33 @@ public sealed class TestWriterExecutor : StagedCodeTaskExecutorBase
                     plan = TestPlanText.Parse(value.Text, criteria, problems);
                     if (plan.Cases.Count == 0)
                     {
-                        notes.Add($"{value.ModelName} gave no usable test plan; the plan below has one test per criterion.");
+                        notes.Add($"{value.ModelName} gave no usable test plan. Propose again, choose another model, or write the tests to add in the plan text.");
                     }
-                    else
-                    {
-                        plan = TestPlanBuilder.Complete(plan, analysis.Framework, policy, analysis.Subject, notes);
-                    }
+
+                    plan = RefuseNonTestFiles(plan, policy, notes);
                 }
                 else
                 {
-                    notes.Add("The local model failed: " + (reply.Message ?? "no reply") + " The plan below has one test per criterion.");
+                    notes.Add("The local model failed: " + (reply.Message ?? "no reply") + " No tests were planned.");
                 }
             }
             else
             {
-                notes.Add((readiness?.StatusLine ?? "No local model is set up.") + " The plan below has one test per criterion; edit it, then you or Claude Code can write the tests.");
-                if (!string.IsNullOrWhiteSpace(feedback))
-                {
-                    notes.Add("Without a model, change the plan by editing its text and choosing \"Use my edited plan\".");
-                }
+                notes.Add((readiness?.StatusLine ?? "No local model is set up.") + " Without a model no tests are planned: write them in the plan text and choose \"Use my edited plan\".");
             }
 
-            if (plan.Cases.Count == 0)
+            if (plan.Criteria.Count == 0)
             {
-                plan = RefuseNonTestFiles(TestPlanBuilder.Default(criteria, analysis.Framework, analysis.Subject), policy, notes);
+                plan = TestPlanText.Parse(null, criteria);
+            }
+
+            if (plan.Cases.Count > 0)
+            {
+                notes.AddRange(plan.Uncovered.Select(c => $"{c.Label} has no test: its verdict will be ⚠ not testable."));
             }
         }
 
-        plan = TestPlanBuilder.NormalizeNames(plan, analysis.Framework, notes);
+        plan = TestPlanNames.Normalize(plan, analysis.Framework, notes);
         run.Plan = plan;
         run.PlanNotes = notes;
         run.ResetRunSteps();
@@ -253,7 +252,7 @@ public sealed class TestWriterExecutor : StagedCodeTaskExecutorBase
         }
 
         steps.Add(new CodeTaskPlanStep(RunStepId, "Run the tests (sandbox)",
-            "Builds and runs the tests in the staging copy when you click Run, then gives the verdict per criterion. If tests fail for test reasons, \"Fix failing tests\" proposes fixes to the tests only; \"Run again\" approves and runs them.",
+            "Builds and runs the tests in the staging copy when you click Run, then gives the verdict per criterion. If tests fail, \"Fix failing tests\" proposes fixes to the tests only; \"Run again\" approves and runs them.",
             CodeTaskStepKind.Validate, []));
         steps.Add(new CodeTaskPlanStep(ReviewStepId, "Claude Code review of the tests (optional)",
             "Opens Claude Code in a terminal tab in the staging copy with a review prompt typed in (not sent): it checks the tests against the criteria and may fix TEST files. You press Enter and drive it; changes to product files are refused. Skip it if you like.",
@@ -330,7 +329,7 @@ public sealed class TestWriterExecutor : StagedCodeTaskExecutorBase
             if (Model is null || readiness is not { CanRun: true })
             {
                 return new CodeTaskStepResult(step.Id, false,
-                    (readiness?.Message ?? "No local model is set up.") + " The tests were not written.",
+                    (readiness?.StatusLine ?? "No local model is set up.") + " The tests were not written.",
                     [],
                     "Choose a model in Settings → AI & Models, or Skip this step and write the file yourself (or let Claude Code write it in the review step).");
             }
@@ -423,24 +422,19 @@ public sealed class TestWriterExecutor : StagedCodeTaskExecutorBase
         // The runner reports places in the user's folder; the verdict tells test files from product files by relative path.
         ValidationResult relative = result with
         {
-            Failures = result.Failures.Select(f => FailureClassifier.Relative(f.FilePath, workspace.SourceFolder) is { } path ? f with { FilePath = path } : f).ToList()
+            Failures = result.Failures.Select(f => TestRunFailures.Relative(f.FilePath, workspace.SourceFolder) is { } path ? f with { FilePath = path } : f).ToList()
         };
         IReadOnlyList<TestOutcome> outcomes = TestOutcomeReader.Read(ReportsDirectory(workspace), relative);
-        TestVerdict verdict = TestVerdictCalculator.Compute(run.Plan, relative, outcomes, run.PolicyOrDefault, workspace.RootPath);
+        TestVerdict verdict = TestVerdictCalculator.Compute(run.Plan, relative, outcomes, workspace.RootPath);
         run.LastResult = result;
         run.Verdict = verdict;
         run.TestResultsMarkdown = verdict.ToMarkdown() + Environment.NewLine + ValidationReportFormatter.ToMarkdown(result, "staging copy");
         run.AddIteration(TestIterationKind.Run, stepId, _now(), verdict.Headline, [], TestIterationStatus.Done);
 
         var log = new StringBuilder(verdict.ToMarkdown());
-        if (verdict.FixableByTests.Count > 0)
+        if (verdict.Failures.Count > 0)
         {
-            log.AppendLine().AppendLine($"{verdict.FixableByTests.Count} failure(s) look like test bugs (or are unclear): \"Fix failing tests\" asks the model to fix the TESTS only; you review the diff, then \"Run again\".");
-        }
-
-        if (verdict.Failing > 0)
-        {
-            log.AppendLine().AppendLine($"{verdict.Failing} criterion/criteria fail because the code doesn't meet them: that is the finding. The test writer does not change product code.");
+            log.AppendLine().AppendLine($"{verdict.Failures.Count} failure(s): read the messages to see whether the test or the code is wrong. \"Fix failing tests\" asks the model to fix the TESTS only; you review the diff, then \"Run again\". The test writer does not change product code.");
         }
 
         bool ran = result.Status is ValidationStatus.Passed or ValidationStatus.Failed or ValidationStatus.CouldNotRun;
@@ -462,27 +456,26 @@ public sealed class TestWriterExecutor : StagedCodeTaskExecutorBase
         }
 
         TestPathPolicy policy = run.PolicyOrDefault;
-        IReadOnlyList<FailureDiagnosis> targets = instruction is null ? verdict.FixableByTests : verdict.Diagnoses.Where(d => d.Cause != FailureCause.ProductBuild).ToList();
-        Dictionary<string, List<FailureDiagnosis>> byFile = GroupByTestFile(run, targets, policy);
+        Dictionary<string, List<TestRunFailure>> byFile = GroupByTestFile(run, verdict.Failures, policy);
         if (byFile.Count == 0)
         {
-            string message = verdict.Diagnoses.Count == 0
+            string message = verdict.Failures.Count == 0
                 ? "Nothing to fix: no test failed."
-                : "Nothing to fix in the tests: the failures say the code doesn't meet the task (or the product doesn't build). That is the finding; the test writer never changes product code. To fix a test anyway, use Redo with an instruction.";
+                : "Nothing to fix: no failure is in a test file, and the test writer never changes product code.";
             return new CodeTaskStepResult(stepId, true, message, await CumulativeChangesAsync(run, stepId, ct).ConfigureAwait(false), verdict.ToMarkdown(), run.LastResult);
         }
 
         AiModelReadiness? readiness = Model?.CheckReadiness(context.Request.Tier, CodeModelPurpose.WriteCode);
         if (Model is null || readiness is not { CanRun: true })
         {
-            return new CodeTaskStepResult(stepId, false, (readiness?.Message ?? "No local model is set up.") + " No fix was written.",
+            return new CodeTaskStepResult(stepId, false, (readiness?.StatusLine ?? "No local model is set up.") + " No fix was written.",
                 await CumulativeChangesAsync(run, stepId, ct).ConfigureAwait(false), "Fix the tests yourself in the staging copy (Open staging folder), then Run again; or choose another model in Settings → AI & Models.");
         }
 
         var before = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         var written = new List<string>();
         var problems = new List<string>();
-        foreach ((string file, List<FailureDiagnosis> failures) in byFile)
+        foreach ((string file, List<TestRunFailure> failures) in byFile)
         {
             ct.ThrowIfCancellationRequested();
             string? current = await run.Session.ReadStagedTextAsync(file, ct).ConfigureAwait(false);
@@ -531,11 +524,11 @@ public sealed class TestWriterExecutor : StagedCodeTaskExecutorBase
 
         var log = new StringBuilder();
         log.AppendLine("Failures addressed (test files only):");
-        foreach ((string file, List<FailureDiagnosis> failures) in byFile.Where(kv => written.Contains(kv.Key)))
+        foreach ((string file, List<TestRunFailure> failures) in byFile.Where(kv => written.Contains(kv.Key)))
         {
-            foreach (FailureDiagnosis failure in failures)
+            foreach (TestRunFailure failure in failures)
             {
-                log.Append("- ").Append(file).Append(": `").Append(failure.TestName).Append("` (").Append(TestVerdict.CauseLabel(failure.Cause)).AppendLine(")");
+                log.Append("- ").Append(file).Append(": `").Append(failure.TestName).AppendLine("`");
             }
         }
 
@@ -569,10 +562,10 @@ public sealed class TestWriterExecutor : StagedCodeTaskExecutorBase
     }
 
     /// <summary>Test files for the failures: the failure's own file when it is a test file, else the planned case's file.</summary>
-    private static Dictionary<string, List<FailureDiagnosis>> GroupByTestFile(TestRun run, IReadOnlyList<FailureDiagnosis> failures, TestPathPolicy policy)
+    private static Dictionary<string, List<TestRunFailure>> GroupByTestFile(TestRun run, IReadOnlyList<TestRunFailure> failures, TestPathPolicy policy)
     {
-        var byFile = new Dictionary<string, List<FailureDiagnosis>>(StringComparer.OrdinalIgnoreCase);
-        foreach (FailureDiagnosis failure in failures)
+        var byFile = new Dictionary<string, List<TestRunFailure>>(StringComparer.OrdinalIgnoreCase);
+        foreach (TestRunFailure failure in failures)
         {
             string? file = failure.FilePath is { } f && policy.IsTestPath(f)
                 ? f
@@ -582,7 +575,7 @@ public sealed class TestWriterExecutor : StagedCodeTaskExecutorBase
                 continue;
             }
 
-            if (!byFile.TryGetValue(file, out List<FailureDiagnosis>? list))
+            if (!byFile.TryGetValue(file, out List<TestRunFailure>? list))
             {
                 list = [];
                 byFile[file] = list;

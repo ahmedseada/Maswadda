@@ -6,7 +6,7 @@ using Maswadda.Application.Ports;
 namespace Maswadda.Ai.Idrak;
 
 /// <summary>
-/// Voice-note transcription with the tier's Whisper model (tiny or base at the Tiny tier; int8 KV cache), Arabic-prompted
+/// Voice-note transcription with the user's Whisper model, Arabic-prompted
 /// when right-to-left text is the default.
 /// </summary>
 public sealed class IdrakAudioTranscriptionService : IdrakAiServiceBase, IAudioTranscriptionPort

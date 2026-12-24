@@ -10,7 +10,7 @@ using Maswadda.Application.Ports;
 namespace Maswadda.Ai.Idrak;
 
 /// <summary>
-/// <see cref="ICitedAnswerPort"/> on Idrak's <see cref="Rag"/> pipeline, with the tier's chat model behind the shared
+/// <see cref="ICitedAnswerPort"/> on Idrak's <see cref="Rag"/> pipeline, with the user's chat model behind the shared
 /// readiness gate, persona, loop stop and script guard (<see cref="IdrakAiServiceBase"/>).
 /// </summary>
 public sealed class IdrakCitedAnswerService(IdrakAiContext ai) : IdrakAiServiceBase(ai), ICitedAnswerPort

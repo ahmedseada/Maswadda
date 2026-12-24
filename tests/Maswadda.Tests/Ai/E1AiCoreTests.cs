@@ -104,28 +104,6 @@ public sealed class E1ModelPolicyTests : IDisposable
         Assert.Equal("Qwen/Qwen3-4B", Locator(chosen).FindChatModel()?.Name);
     }
 
-    [Theory]
-    [InlineData(AiModelTier.Tiny, null)]
-    [InlineData(AiModelTier.Standard, "mid")]
-    [InlineData(AiModelTier.Large, "huge")]
-    public async Task ModelsAFormerTierChose_AreKeptOnce_AsTheUsersChoice(AiModelTier tier, string? kept)
-    {
-        Model("small", "Qwen3ForCausalLM", 596_000_000);
-        Model("mid", "Qwen3ForCausalLM", 1_700_000_000);
-        Model("huge", "Qwen3ForCausalLM", 8_000_000_000);
-        var settings = new FakeSettingsService(AppSettings.Default with { ModelTier = tier });
-        var options = new IdrakAiOptions { SearchIdrakCaches = false };
-        options.ExtraRoots.Add(_root);
-        using var locator = new IdrakModelLocator(settings, NullLogger<IdrakModelLocator>.Instance, options, new FakeArchitectureCatalog());
-        using var readiness = new IdrakFeatureReadinessService(settings, locator, new IdrakDeviceResolver(settings, NullLogger<IdrakDeviceResolver>.Instance));
-
-        await FormerTierModels.KeepAsync(settings, locator, readiness);
-
-        Assert.Equal(AiModelTier.Tiny, settings.Current.ModelTier);
-        Assert.Equal(kept is null ? null : Path.Combine(_root, kept), ModelSlotBindings.TryGetPath(settings.Current, ModelSlotBindings.Chat));
-        Assert.Equal(kept ?? "small", locator.FindChatModel()?.Name);
-    }
-
     [Fact]
     public void VisionLanguageModels_AreNeverUsedForText()
     {
@@ -165,7 +143,6 @@ public sealed class E1ModelPolicyTests : IDisposable
         Model("openai/whisper-base/e37978b90ca9", "WhisperForConditionalGeneration", weightBytes: 100, extraJson: ", \"d_model\": 512");
         Model("openai/whisper-small/abcdef123456", "WhisperForConditionalGeneration", weightBytes: 300, extraJson: ", \"d_model\": 768");
         Model("t5-small", "T5ForConditionalGeneration");
-        Model("test-tiny-qwen", "Qwen3ForCausalLM", 2_000_000);
 
         IdrakModelLocator locator = Locator();
 

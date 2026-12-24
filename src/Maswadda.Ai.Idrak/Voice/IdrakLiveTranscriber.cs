@@ -12,12 +12,12 @@ namespace Maswadda.Ai.Idrak.Voice;
 /// <summary>
 /// Voice input's live transcription through Idrak's <see cref="LiveTranscriber"/>, with the user's
 /// update interval and pause (<see cref="Options"/>): Idrak finds the pauses, decides when to read the sound again, which words are
-/// settled, and what text the next phrase is prompted with. This leases the tier's Whisper model for the whole session,
+/// settled, and what text the next phrase is prompted with. This leases the user's Whisper model for the whole session,
 /// hands the microphone's blocks over as <see cref="AudioData"/> and maps the updates and the errors. Speech never leaves
 /// the machine.
 /// </summary>
 /// <remarks>
-/// Uses the live-dictation readiness gate (tier, RAM/VRAM fit, missing model with its download size), QUIETLY: no
+/// Uses the live-dictation readiness gate (missing model with its download size), QUIETLY: no
 /// operation entry, because the listening indicator already shows the session.
 /// </remarks>
 public sealed class IdrakLiveTranscriber : IdrakAiServiceBase, ILiveTranscriptionPort

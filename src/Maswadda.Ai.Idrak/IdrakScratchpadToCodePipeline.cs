@@ -9,7 +9,7 @@ namespace Maswadda.Ai.Idrak;
 
 /// <summary>
 /// Scratchpad-to-code pipeline: OCR of selected images, transcription of voice notes, a bullet summary, then copyable
-/// code or a coding-agent prompt from the tier's chat model (at most 512 new tokens at the Tiny tier).
+/// code or a coding-agent prompt from the user's chat model.
 /// </summary>
 public sealed class IdrakScratchpadToCodePipeline : IdrakAiServiceBase, IScratchpadToCodePipeline
 {

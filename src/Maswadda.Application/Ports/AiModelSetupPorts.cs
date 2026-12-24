@@ -141,9 +141,6 @@ public interface IAiModelSetupPort
     /// <summary>Uses the installed model at <paramref name="path"/> for its slot, whatever its size (persisted in settings).</summary>
     Task<AiResult<string>> UseModelAsync(string path, CancellationToken ct = default);
 
-    /// <summary>Once, for settings from before the size tiers were removed: keeps the models the former tier chose.</summary>
-    Task KeepFormerTierModelsAsync(CancellationToken ct = default);
-
     /// <summary>Every compute device Idrak exposes (CPU, each CUDA, Vulkan and HIP device), with memory and availability.</summary>
     IReadOnlyList<DetectedComputeDevice> GetDevices();
 

@@ -620,12 +620,9 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
     {
         AiModelReadiness? readiness = _services.Model?.CheckReadiness(_tier, CodeModelPurpose.WriteCode);
         ReadinessText = Panel?.DescribeReadiness(readiness)
-            ?? ReadinessLine(readiness)
+            ?? readiness?.StatusLine
             ?? "No local AI is set up: plan from the task's files and let Claude Code write the change in the review step.";
     }
-
-    public static string? ReadinessLine(AiModelReadiness? readiness) =>
-        readiness is null ? null : $"{(readiness.CanRun ? "✔" : "✖")} {readiness.Message}{(readiness.Fix is null ? string.Empty : " " + readiness.Fix)}";
 
     /// <summary>Runs a panel action on the session (e.g. the test writer's "Fix failing tests"), reporting errors like the window's own commands.</summary>
     public async Task RunPanelActionAsync(Func<CodeTaskExecutionSession, Task> action)

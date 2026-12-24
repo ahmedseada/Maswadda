@@ -288,8 +288,6 @@ public sealed class NoOpAiServices :
 
     public Task<AiResult<string>> UseModelAsync(string path, CancellationToken ct = default) => NotConfiguredAsync<string>();
 
-    public Task KeepFormerTierModelsAsync(CancellationToken ct = default) => Task.CompletedTask;
-
     public IReadOnlyList<DetectedComputeDevice> GetDevices() =>
         [new DetectedComputeDevice("cpu", "cpu", "CPU", $"CPU ({Environment.ProcessorCount} logical cores)", null, true)];
 

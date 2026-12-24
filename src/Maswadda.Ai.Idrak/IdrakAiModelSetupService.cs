@@ -248,8 +248,6 @@ public sealed class IdrakAiModelSetupService : IAiModelSetupPort, IDisposable
         return new AiResult<string>(AiCapabilityStatus.Ready, model.Path, $"{model.Name} is now the {AiFeatureCatalog.SlotPurpose(slot)} model.");
     }
 
-    public Task KeepFormerTierModelsAsync(CancellationToken ct = default) => FormerTierModels.KeepAsync(_settings, _locator, _readiness, ct);
-
     public IReadOnlyList<DetectedComputeDevice> GetDevices() => _devices.GetDetectedDevices();
 
     public string GetDeviceSetting(AiModelSlot? slot)

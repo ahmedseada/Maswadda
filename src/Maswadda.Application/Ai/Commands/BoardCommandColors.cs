@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Maswadda.Application.Ai.Commands;
 
 /// <summary>
-/// Colour words (English and Arabic) for Ask Maswadda. Backgrounds use a soft tint so card text stays readable;
+/// The named colours of Ask Maswadda. Backgrounds use a soft tint so card text stays readable;
 /// borders, accents and text use the strong shade. An explicit #RRGGBB is used as given.
 /// </summary>
 public static class BoardCommandColors
@@ -28,47 +28,10 @@ public static class BoardCommandColors
             ["white"] = ("#FFFFFF", "#FFFFFF")
         };
 
-    private static readonly IReadOnlyDictionary<string, string> Aliases =
-        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["grey"] = "gray",
-            ["violet"] = "purple",
-            ["amber"] = "yellow",
-            ["gold"] = "yellow",
-            ["cyan"] = "teal",
-            ["navy"] = "indigo",
-            ["أحمر"] = "red",
-            ["احمر"] = "red",
-            ["حمراء"] = "red",
-            ["برتقالي"] = "orange",
-            ["أصفر"] = "yellow",
-            ["اصفر"] = "yellow",
-            ["صفراء"] = "yellow",
-            ["أخضر"] = "green",
-            ["اخضر"] = "green",
-            ["خضراء"] = "green",
-            ["أزرق"] = "blue",
-            ["ازرق"] = "blue",
-            ["زرقاء"] = "blue",
-            ["بنفسجي"] = "purple",
-            ["وردي"] = "pink",
-            ["بني"] = "brown",
-            ["رمادي"] = "gray",
-            ["أسود"] = "black",
-            ["اسود"] = "black",
-            ["أبيض"] = "white",
-            ["ابيض"] = "white",
-            ["default"] = None,
-            ["no color"] = None,
-            ["no colour"] = None,
-            ["nothing"] = None,
-            ["reset"] = None
-        };
+    /// <summary>The colour names a plan may use, as the planner's prompt lists them.</summary>
+    public static IEnumerable<string> Names => Palette.Keys;
 
-    /// <summary>English colour names the grammar recognises.</summary>
-    public static IEnumerable<string> KnownWords => Palette.Keys.Concat(Aliases.Keys);
-
-    /// <summary>Normalizes a colour word or hex to a palette name, "#RRGGBB", or "none"; null when unrecognised.</summary>
+    /// <summary>Reads a listed colour name or a hex value as a palette name, "#RRGGBB", or "none"; null when unrecognised.</summary>
     public static string? Normalize(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -85,11 +48,6 @@ public static class BoardCommandColors
         if (Palette.ContainsKey(v))
         {
             return v.ToLowerInvariant();
-        }
-
-        if (Aliases.TryGetValue(v, out string? alias))
-        {
-            return alias;
         }
 
         if (v.StartsWith('#'))

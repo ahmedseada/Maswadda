@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using Maswadda.Application.Ai.Commands;
+using Maswadda.Application.Arena;
 using Maswadda.Application.CardGraph;
 using Maswadda.Application.Ports;
 using Microsoft.Extensions.Logging;
@@ -29,7 +30,7 @@ public enum AskMaswaddaMessageKind
 
 /// <summary>
 /// Ask Maswadda (S-D2): a mode of Quick Open that turns a natural-language request into a previewed, undoable
-/// command plan over the app's fixed action set. Plans with the grammar or the tiny model, shows exactly what will
+/// command plan over the app's fixed action set. A chat model makes the plan; the panel shows exactly what will
 /// change, runs it on Run, and undoes the whole run as one step.
 /// </summary>
 public sealed class AskMaswaddaViewModel : ObservableObject
@@ -43,12 +44,12 @@ public sealed class AskMaswaddaViewModel : ObservableObject
 
     private string _request = string.Empty;
     private string? _plannedRequest;
+    private string? _chosenModel;
     private BoardCommandPreview? _preview;
     private bool _isBusy;
     private string _message = string.Empty;
     private AskMaswaddaMessageKind _messageKind;
     private string? _note;
-    private string _sourceBadge = string.Empty;
     private BoardCommandUndoEntry? _lastUndo;
     private string? _lastRunLabel;
     private CancellationTokenSource? _planCts;
@@ -59,7 +60,8 @@ public sealed class AskMaswaddaViewModel : ObservableObject
         IBoardCommandSurface surface,
         INotificationCenter notifications,
         ILogger<AskMaswaddaViewModel>? logger = null,
-        BoardViewModel? board = null)
+        BoardViewModel? board = null,
+        IModelRunner? models = null)
     {
         _planner = planner;
         _executor = executor;
@@ -67,6 +69,20 @@ public sealed class AskMaswaddaViewModel : ObservableObject
         _notifications = notifications;
         _logger = logger ?? NullLogger<AskMaswaddaViewModel>.Instance;
         _board = board;
+        ModelChoice = new ChatModelChoiceViewModel(models);
+        ModelChoice.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(ChatModelChoiceViewModel.SelectedPath) && ModelChoice.SelectedPath != _chosenModel)
+            {
+                // Another model reads the request again.
+                _chosenModel = ModelChoice.SelectedPath;
+                _planCts?.Cancel();
+                IsBusy = false;
+                ClearResult();
+                ShowExamples();
+                OnPropertyChanged(nameof(IntroText));
+            }
+        };
         if (_board is not null)
         {
             _board.PropertyChanged += (_, e) =>
@@ -89,6 +105,9 @@ public sealed class AskMaswaddaViewModel : ObservableObject
 
     /// <summary>Raised when the panel should close (Cancel with nothing to cancel).</summary>
     public event EventHandler? CloseRequested;
+
+    /// <summary>The model that reads this request.</summary>
+    public ChatModelChoiceViewModel ModelChoice { get; }
 
     public ObservableCollection<AskMaswaddaStepRow> Steps { get; } = [];
 
@@ -165,7 +184,7 @@ public sealed class AskMaswaddaViewModel : ObservableObject
         private set => SetProperty(ref _messageKind, value);
     }
 
-    /// <summary>Extra line: which planner answered, or why the model wasn't used (the can-run note).</summary>
+    /// <summary>Extra line: which model answered.</summary>
     public string? Note
     {
         get => _note;
@@ -179,13 +198,6 @@ public sealed class AskMaswaddaViewModel : ObservableObject
     }
 
     public bool HasNote => !string.IsNullOrWhiteSpace(Note);
-
-    /// <summary>"Built-in grammar" or "AI · Qwen3-0.6B".</summary>
-    public string SourceBadge
-    {
-        get => _sourceBadge;
-        private set => SetProperty(ref _sourceBadge, value);
-    }
 
     public bool HasSuggestions => Suggestions.Count > 0;
 
@@ -205,9 +217,11 @@ public sealed class AskMaswaddaViewModel : ObservableObject
         get
         {
             AiTextModelStatus status = _planner.GetModelStatus();
-            string model = status.CanRun
-                ? $"AI: {status.ModelName} interprets free phrasing; common phrasings work instantly without it."
-                : $"AI model not available ({status.Message}) Only the built-in phrasings below work until a model is installed.";
+            string model = ModelChoice.SelectedPath is not null
+                ? "The model you chose here reads your request, in English or Arabic."
+                : status.CanRun
+                    ? $"{status.ModelName} reads your request, in English or Arabic. A bigger model understands more: choose it here when it is installed."
+                    : ModelChoice.HasChoice ? $"{status.Message} Or choose an installed model here." : status.Message;
             return "Describe a change to this pad. You'll see exactly what changes before anything happens, and you can undo it in one step.\n" + model;
         }
     }
@@ -221,7 +235,22 @@ public sealed class AskMaswaddaViewModel : ObservableObject
         OnPropertyChanged(nameof(IntroText));
         OnPropertyChanged(nameof(CanUndo));
         OnPropertyChanged(nameof(UndoLabel));
-        ShowSuggestions(BoardCommandCatalog.ExamplePhrasings);
+        ShowExamples();
+        _ = RefreshModelsAsync();
+    }
+
+    private async Task RefreshModelsAsync()
+    {
+        try
+        {
+            AiTextModelStatus status = _planner.GetModelStatus();
+            await ModelChoice.RefreshAsync(status.CanRun ? status.ModelName : null);
+            OnPropertyChanged(nameof(IntroText));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "The installed models could not be listed for Ask Maswadda.");
+        }
     }
 
     /// <summary>Enter: plan the request, or run it when the preview is current and runnable.</summary>
@@ -252,7 +281,7 @@ public sealed class AskMaswaddaViewModel : ObservableObject
                 return;
             }
 
-            BoardCommandOutcome outcome = await _planner.PlanAsync(request, board, cts.Token);
+            BoardCommandOutcome outcome = await _planner.PlanAsync(request, board, cts.Token, ModelChoice.SelectedPath);
             if (cts.IsCancellationRequested)
             {
                 return;
@@ -268,6 +297,9 @@ public sealed class AskMaswaddaViewModel : ObservableObject
                     break;
                 case BoardCommandOutcomeKind.Rejected:
                     ShowMessage(outcome.Message, AskMaswaddaMessageKind.Refusal);
+                    break;
+                case BoardCommandOutcomeKind.NoModel:
+                    ShowMessage(ModelChoice.HasChoice ? $"{outcome.Message} Or choose another installed model above." : outcome.Message, AskMaswaddaMessageKind.Error);
                     break;
                 default:
                     ShowMessage(outcome.Message, AskMaswaddaMessageKind.Question);
@@ -394,7 +426,7 @@ public sealed class AskMaswaddaViewModel : ObservableObject
         {
             ClearResult();
             IsBusy = false;
-            ShowSuggestions(BoardCommandCatalog.ExamplePhrasings);
+            ShowExamples();
             return;
         }
 
@@ -405,7 +437,6 @@ public sealed class AskMaswaddaViewModel : ObservableObject
     {
         _preview = preview;
         _plannedRequest = request;
-        SourceBadge = preview.Plan.Source == BoardCommandPlanSource.Grammar ? "Built-in grammar" : "AI model";
         Steps.Clear();
         foreach (BoardCommandStepPreview step in preview.Steps)
         {
@@ -432,6 +463,10 @@ public sealed class AskMaswaddaViewModel : ObservableObject
         MessageKind = kind;
     }
 
+    /// <summary>Examples are requests for a model, so they show only when one can read them.</summary>
+    private void ShowExamples() =>
+        ShowSuggestions(ModelChoice.SelectedPath is not null || _planner.GetModelStatus().CanRun ? BoardCommandCatalog.ExamplePhrasings : []);
+
     private void ShowSuggestions(IReadOnlyList<string> suggestions)
     {
         Suggestions.Clear();
@@ -451,7 +486,6 @@ public sealed class AskMaswaddaViewModel : ObservableObject
         Message = string.Empty;
         MessageKind = AskMaswaddaMessageKind.None;
         Note = null;
-        SourceBadge = string.Empty;
         Suggestions.Clear();
         OnPropertyChanged(nameof(HasSuggestions));
         RaisePreviewChanged();

@@ -177,24 +177,7 @@ public sealed class CodeTaskPacketTests : IDisposable
     }
 
     [Fact]
-    public void GoalDrafter_Rules_FillMissingGoalAndCriteriaButKeepExplicitOnes()
-    {
-        CodeTaskPacket packet = _builder.Build(new CodeTaskBuildRequest([new CodeTaskSource(CodeTaskSourceKind.Text, SampleRepo.Trace)], [_repo.Root]));
-
-        CodeTaskPacket drafted = CodeTaskGoalDrafter.DraftWithRules(packet);
-
-        Assert.Equal(PacketFieldSource.DraftedByRules, drafted.GoalSource);
-        Assert.Contains("NullReferenceException", drafted.Goal);
-        Assert.Contains("at src/Shop/Orders/OrderService.cs:14", drafted.Goal);
-        Assert.Equal(PacketFieldSource.DraftedByRules, drafted.CriteriaSource);
-        Assert.Contains(drafted.AcceptanceCriteria, c => c.Contains("no longer occurs", StringComparison.Ordinal));
-
-        CodeTaskPacket explicitGoal = packet with { Goal = "Keep it", GoalSource = PacketFieldSource.EditedByUser };
-        Assert.Equal("Keep it", CodeTaskGoalDrafter.DraftWithRules(explicitGoal).Goal);
-    }
-
-    [Fact]
-    public async Task GoalDrafter_Model_ParsesGoalAndCriteria_AndFallsBackWhenUnavailable()
+    public async Task GoalDrafter_Model_ParsesGoalAndCriteria_AndDraftsNothingWithoutOne()
     {
         CodeTaskPacket packet = _builder.Build(new CodeTaskBuildRequest([new CodeTaskSource(CodeTaskSourceKind.Text, SampleRepo.Trace)], [_repo.Root]));
         var assistant = new FakeTextAssistant("<think></think>GOAL: Handle unknown customers in Submit.\n- Unknown customer gives a clear error\n- Known customers still get a receipt");
@@ -206,21 +189,21 @@ public sealed class CodeTaskPacketTests : IDisposable
         Assert.Equal(PacketFieldSource.DraftedByModel, outcome.Packet.GoalSource);
         Assert.Equal(2, outcome.Packet.AcceptanceCriteria.Count);
 
-        GoalDraftOutcome fallback = await new CodeTaskGoalDrafter(new FakeTextAssistant(null)).DraftWithModelAsync(packet);
-        Assert.False(fallback.UsedModel);
-        Assert.Equal(PacketFieldSource.DraftedByRules, fallback.Packet.GoalSource);
-        Assert.StartsWith("Drafted by rules", fallback.Message);
+        GoalDraftOutcome none = await new CodeTaskGoalDrafter(new FakeTextAssistant(null)).DraftWithModelAsync(packet);
+        Assert.False(none.UsedModel);
+        Assert.Same(packet, none.Packet);
+        Assert.StartsWith("Nothing was drafted", none.Message);
     }
 
     [Fact]
     public void ClaudePrompt_ContainsContextFilesErrorDoneAndConstraints()
     {
-        CodeTaskPacket packet = CodeTaskGoalDrafter.DraftWithRules(_builder.Build(new CodeTaskBuildRequest(
+        CodeTaskPacket packet = _builder.Build(new CodeTaskBuildRequest(
             [new CodeTaskSource(CodeTaskSourceKind.Text, SampleRepo.Trace + "\nConstraints:\n- Keep the public API.")],
             [_repo.Root],
             CodeTaskOrigin.PastedText,
-            "Shop bugs")));
-        CheckerResult findings = RuleBasedChecker.Check(packet, CheckerMode.Diagnose, AiModelTier.Tiny, "Rule-based (no model)");
+            "Shop bugs"));
+        CheckerResult findings = CodeTaskChecker.Interpret(packet, CheckerMode.Diagnose, "CAUSE: customer is null.", "Qwen3-0.6B", AiModelTier.Tiny);
 
         string prompt = ClaudeCodePromptRenderer.Render(packet, findings);
 
@@ -232,7 +215,7 @@ public sealed class CodeTaskPacketTests : IDisposable
         Assert.Contains("- ▶ `src/Shop/Orders/OrderService.cs:14` in `Shop.Orders.OrderService.Submit(Order order)`", prompt);
         Assert.Contains("### `src/Shop/Orders/OrderService.cs` lines", prompt);
         Assert.Contains("▶ 14 |         string name = customer.Name.Trim();", prompt);
-        Assert.Contains("## Findings from Maswadda's rule-based local check", prompt);
+        Assert.Contains("## Findings from Maswadda's local model check (Qwen3-0.6B", prompt);
         Assert.Contains("## What done means", prompt);
         Assert.Contains("- [ ] ", prompt);
         Assert.Contains("- Keep the public API.", prompt);

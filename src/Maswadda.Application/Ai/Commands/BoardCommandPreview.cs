@@ -589,7 +589,7 @@ public static partial class BoardCommandPreviewBuilder
     private static (BoardCommandPadState? Pad, string? Problem) ResolvePad(string name, IReadOnlyList<BoardCommandPadState> pads)
     {
         string n = name.Trim();
-        if (n.Equals("current", StringComparison.OrdinalIgnoreCase) || n.Equals("this", StringComparison.OrdinalIgnoreCase) || n.Equals("this pad", StringComparison.OrdinalIgnoreCase))
+        if (n.Equals("current", StringComparison.OrdinalIgnoreCase))
         {
             BoardCommandPadState? current = pads.FirstOrDefault(p => p.IsCurrent);
             return current is null ? (null, "No pad is open.") : (current, null);
@@ -606,13 +606,7 @@ public static partial class BoardCommandPreviewBuilder
             return (null, $"More than one pad is called “{n}”. Rename one, or move it by hand.");
         }
 
-        List<BoardCommandPadState> partial = pads.Where(p => p.Title.Contains(n, StringComparison.CurrentCultureIgnoreCase)).ToList();
-        return partial.Count switch
-        {
-            1 => (partial[0], null),
-            0 => (null, $"There is no pad called “{n}”."),
-            _ => (null, $"“{n}” matches {partial.Count} pads ({string.Join(", ", partial.Take(4).Select(p => p.Title))}). Use the full name.")
-        };
+        return (null, $"There is no pad called “{n}”.");
     }
 
     private static string Name(BoardCommandItemState item) =>

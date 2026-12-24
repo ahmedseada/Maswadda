@@ -237,21 +237,6 @@ public sealed class TestPlanTests
     };
 
     [Fact]
-    public void Default_MapsOneTestPerTestableCriterion_AndMarksSubjectiveOnesNotTestable()
-    {
-        TestPlan plan = TestPlanBuilder.Default(["Add(2, 3) returns 5", "Divide by zero throws", "The output looks good"], Framework, "Calculator");
-
-        Assert.Equal(3, plan.Criteria.Count);
-        Assert.Equal(2, plan.Cases.Count);
-        Assert.All(plan.Cases, c => Assert.Equal("tests/Calc.Tests/CalculatorTests.cs", c.FilePath));
-        Assert.Equal([1], plan.Cases[0].Criteria);
-        Assert.Equal([2], plan.Cases[1].Criteria);
-        Assert.False(plan.Criteria[2].IsTestable);
-        Assert.Contains("judgement", plan.Criteria[2].NotTestableReason, StringComparison.Ordinal);
-        Assert.Equal("Add_2_3_returns_5", plan.Cases[0].Name);
-    }
-
-    [Fact]
     public void Text_RoundTrips_AndACaseUnderTwoCriteriaCoversBoth()
     {
         const string text = """
@@ -297,40 +282,11 @@ public sealed class TestPlanTests
         TestPlan fromModel = TestPlanText.Parse("C1: Add(2, 3) returns 5\n  - Add(2, 3) @ tests/Calc.Tests/AddTests.cs\n  - Add_Works @ tests/Calc.Tests/AddTests.cs\n", ["Add(2, 3) returns 5"]);
         var notes = new List<string>();
 
-        TestPlan plan = TestPlanBuilder.NormalizeNames(fromModel, Framework, notes);
-        TestPlan js = TestPlanBuilder.NormalizeNames(fromModel, Framework with { Language = "typescript" }, []);
+        TestPlan plan = TestPlanNames.Normalize(fromModel, Framework, notes);
+        TestPlan js = TestPlanNames.Normalize(fromModel, Framework with { Language = "typescript" }, []);
 
         Assert.Equal(["Add_2_3", "Add_Works"], plan.Cases.Select(c => c.Name));
         Assert.Contains("Add(2, 3)", Assert.Single(notes), StringComparison.Ordinal);
         Assert.Equal("Add(2, 3)", js.Cases[0].Name);
-    }
-
-    [Fact]
-    public void Complete_KeepsCheckableCriteriaTestable_WhenAModelSaysOtherwise()
-    {
-        TestPlan fromModel = TestPlanText.Parse(
-            "C1: Divide(1, 0) throws DivideByZeroException\n  ! not testable: the criteria do not say how\nC2: The invoice screen looks good\n  ! not testable: visual\n",
-            ["Divide(1, 0) throws DivideByZeroException", "The invoice screen looks good"]);
-        var notes = new List<string>();
-
-        TestPlan plan = TestPlanBuilder.Complete(fromModel, Framework, new TestPathPolicy(Framework), "Calculator", notes);
-
-        Assert.True(plan.Criteria[0].IsTestable);
-        Assert.Single(plan.CasesFor(1));
-        Assert.False(plan.Criteria[1].IsTestable);                       // needs a person's judgement: stays
-        Assert.Contains(notes, n => n.StartsWith("The model marked C1 not testable", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void Complete_RefusesProductPaths_AndCoversForgottenCriteria()
-    {
-        TestPlan fromModel = TestPlanText.Parse("C1: a\n  - A_Works @ src/Calc/Calculator.cs\nC2: b\n  - B_Works @ tests/Calc.Tests/CalcTests.cs\n", ["a", "b"]);
-        var notes = new List<string>();
-
-        TestPlan plan = TestPlanBuilder.Complete(fromModel, Framework, new TestPathPolicy(Framework), "Calc", notes);
-
-        Assert.DoesNotContain(plan.Cases, c => c.FilePath.StartsWith("src/", StringComparison.Ordinal));
-        Assert.Contains(notes, n => n.StartsWith("Refused: src/Calc/Calculator.cs", StringComparison.Ordinal));
-        Assert.Contains(plan.Cases, c => c.Criteria.Contains(1) && c.FilePath == "tests/Calc.Tests/CalcTests.cs");
     }
 }

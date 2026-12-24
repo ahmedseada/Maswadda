@@ -312,17 +312,16 @@ public sealed class ModelArenaTests : IDisposable
     }
 
     [Fact]
-    public async Task SettingsPageSave_KeepsTheModelChosenWithUseThisModel_AndTheTier()
+    public async Task SettingsPageSave_KeepsTheModelChosenWithUseThisModel()
     {
         var settings = new MemorySettings();
-        await settings.SaveAsync(ModelSlotBindings.With(AppSettings.Default with { ModelTier = AiModelTier.Standard }, ModelSlotBindings.Speech, @"C:\models\whisper-base"));
+        await settings.SaveAsync(ModelSlotBindings.With(AppSettings.Default, ModelSlotBindings.Speech, @"C:\models\whisper-base"));
         var vm = new SettingsViewModel(settings, new NoAi(), new FakeShellLauncher(), new NoBus(), new NoNotifications(),
             NullLogger<SettingsViewModel>.Instance);
 
         Assert.True(await vm.SetValueAsync(nameof(AppSettings.DefaultGridSnap), true));
 
         Assert.True(settings.Current.DefaultGridSnap);
-        Assert.Equal(AiModelTier.Standard, settings.Current.ModelTier);
         Assert.Equal(@"C:\models\whisper-base", ModelSlotBindings.TryGetPath(settings.Current, ModelSlotBindings.Speech));
     }
 

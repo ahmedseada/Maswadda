@@ -37,21 +37,13 @@ public sealed record AiModelReadiness(
         get
         {
             string head = CanRun ? "✔ Can run" : "✖ Can't run";
-            string text = $"{head} · {TierLabel(Tier)}: {Message}";
+            string text = $"{head}: {Message}";
             return Fix is null ? text : $"{text} Fix: {Fix}";
         }
     }
 
     public static AiModelReadiness Unavailable(AiModelTier tier, string message, string? fix) =>
         new(tier, false, null, null, null, null, 0, "none", message, fix);
-
-    /// <summary>"Tiny (default, CPU)" etc.</summary>
-    public static string TierLabel(AiModelTier tier) => tier switch
-    {
-        AiModelTier.Tiny => "Tiny tier",
-        AiModelTier.Standard => "Standard tier",
-        _ => "Large tier"
-    };
 
     /// <summary>Human size like "0.95 GB" or "380 MB".</summary>
     public static string FormatBytes(long? bytes)

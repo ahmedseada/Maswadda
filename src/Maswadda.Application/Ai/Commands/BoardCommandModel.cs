@@ -71,18 +71,8 @@ public sealed class BoardCommandArgs
 /// <summary>One validated step of a plan: an action id from <see cref="BoardCommandCatalog"/>, its target and arguments.</summary>
 public sealed record BoardCommandStep(string Action, BoardCommandTarget? Target, BoardCommandArgs Args);
 
-/// <summary>Where a plan came from.</summary>
-public enum BoardCommandPlanSource
-{
-    /// <summary>The deterministic built-in grammar (no model).</summary>
-    Grammar = 0,
-
-    /// <summary>The tiny chat model via the text-assistant port.</summary>
-    Model = 1
-}
-
-/// <summary>A validated plan for one natural-language request.</summary>
-public sealed record BoardCommandPlan(string Request, IReadOnlyList<BoardCommandStep> Steps, BoardCommandPlanSource Source);
+/// <summary>A model's plan for one natural-language request, after validation.</summary>
+public sealed record BoardCommandPlan(string Request, IReadOnlyList<BoardCommandStep> Steps);
 
 /// <summary>What the planner made of a request.</summary>
 public enum BoardCommandOutcomeKind
@@ -90,14 +80,17 @@ public enum BoardCommandOutcomeKind
     /// <summary>A valid plan to preview.</summary>
     Plan = 0,
 
-    /// <summary>The request is unclear or unknown: ask the user, never guess.</summary>
+    /// <summary>The model's question, or an answer that is not a valid plan: ask the user, never guess.</summary>
     Clarify = 1,
 
-    /// <summary>The request asks for something unsafe or not allowed (e.g. deleting).</summary>
-    Rejected = 2
+    /// <summary>The model answered with an action that is not on the list (e.g. deleting).</summary>
+    Rejected = 2,
+
+    /// <summary>No model could read the request, so nothing was planned.</summary>
+    NoModel = 3
 }
 
-/// <summary>The planner's answer: a plan, or a clarifying/refusal message with example phrasings.</summary>
+/// <summary>The planner's answer: a plan, or a message, with example requests when other words may help.</summary>
 public sealed record BoardCommandOutcome(
     BoardCommandOutcomeKind Kind,
     BoardCommandPlan? Plan,
@@ -113,6 +106,9 @@ public sealed record BoardCommandOutcome(
 
     public static BoardCommandOutcome Reject(string message, string? note = null) =>
         new(BoardCommandOutcomeKind.Rejected, null, message, [], note);
+
+    public static BoardCommandOutcome NoModel(string message) =>
+        new(BoardCommandOutcomeKind.NoModel, null, message, []);
 }
 
 /// <summary>A card as the command system sees it (a snapshot taken from the pad).</summary>
