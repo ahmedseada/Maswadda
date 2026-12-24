@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
@@ -7,46 +8,37 @@ using Microsoft.Extensions.Logging;
 namespace Maswadda.Application.Services.Voice;
 
 /// <summary>
-/// One listening session of <see cref="VoiceInputService"/>. A capture loop meters each block
-/// (<see cref="AudioLevelMeter"/>), cleans it (when a processor is given), finds phrases on the raw signal
-/// (<see cref="VoiceActivitySegmenter"/>) and slices them out of the cleaned audio; a worker transcribes the phrases in
-/// order, and while a phrase is being spoken it is transcribed about once a second for a live preview. Time is counted in
-/// samples, so behaviour does not depend on how fast blocks arrive.
+/// One listening session of <see cref="VoiceInputService"/>. A capture loop meters each microphone block
+/// (<see cref="AudioLevelMeter"/>), cleans it (when a processor is given) and passes it to
+/// <see cref="ILiveTranscriptionPort"/>, which finds the phrases; its updates become the live preview and the phrases. Time
+/// is counted in the microphone's samples.
 /// </summary>
 public sealed class VoiceSession : IVoiceSession
 {
-    private const double MinPartialSeconds = 0.6;
     private const double LevelIntervalSeconds = 0.05;
+    private const long Never = -(1L << 40); // "long ago" without overflow in subtraction
 
     private readonly IMicrophoneStream _stream;
-    private readonly ISpeechClipTranscriptionPort _transcriber;
-    private readonly VoiceSessionTuning _tuning;
+    private readonly ILiveTranscriptionPort _transcriber;
     private readonly ILogger _logger;
-    private readonly VoiceActivitySegmenter _segmenter;
-    private readonly SpeechAudioBuffer _audio = new();
-    private readonly List<VoicePhraseSpan> _pendingSpans = [];
     private readonly List<VoicePhrase> _phrases = [];
     private readonly Lock _phrasesLock = new();
-    private readonly Channel<VoicePhraseSpanAudio> _jobs = Channel.CreateUnbounded<VoicePhraseSpanAudio>(
+    private readonly Channel<byte[]> _sound = Channel.CreateUnbounded<byte[]>(
         new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
-    private readonly SemaphoreSlim _modelGate = new(1, 1);
     private readonly CancellationTokenSource _stop = new();
     private readonly CancellationTokenSource _cancel = new();
     private readonly TaskCompletionSource<VoiceSessionResult> _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private IPcmBlockProcessor? _cleaner;
-    private int _endedSpans;
-    private const long Never = -(1L << 40); // "long ago" without overflow in subtraction
-
-    private long _lastPartialAt = Never;
+    private long _position;       // samples captured
+    private long _lastSpeechAt = long.MaxValue; // the position at the last reported speech; MaxValue until the transcriber reads
     private long _lastLevelAt = Never;
-    private long _lastSpeechAt;
     private volatile VoiceSessionState _state = VoiceSessionState.Listening;
     private volatile string _partial = string.Empty;
     private volatile string? _detectedLanguage;
     private AudioLevelReading _level = new(AudioLevelMeter.FloorDbfs, AudioLevelMeter.FloorDbfs, 0);
-    private string? _fatal;
-    private int _phraseIndex;
+    private volatile string? _fatal;
+    private volatile bool _speechHeard;
     private bool _signalSeen;
     private double _loudestDbfs = AudioLevelMeter.FloorDbfs;
 
@@ -55,8 +47,7 @@ public sealed class VoiceSession : IVoiceSession
         VoiceLanguage language,
         IMicrophoneStream stream,
         IPcmBlockProcessor? cleaner,
-        ISpeechClipTranscriptionPort transcriber,
-        VoiceSessionTuning tuning,
+        ILiveTranscriptionPort transcriber,
         ILogger logger)
     {
         Options = options ?? throw new ArgumentNullException(nameof(options));
@@ -64,10 +55,8 @@ public sealed class VoiceSession : IVoiceSession
         _stream = stream ?? throw new ArgumentNullException(nameof(stream));
         _cleaner = cleaner;
         _transcriber = transcriber ?? throw new ArgumentNullException(nameof(transcriber));
-        _tuning = tuning ?? VoiceSessionTuning.Default;
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         SampleRate = Math.Max(8000, stream.SampleRate);
-        _segmenter = new VoiceActivitySegmenter(new VoiceActivityOptions(SampleRate, PauseSeconds: _tuning.PauseSeconds));
     }
 
     public Guid Id { get; } = Guid.NewGuid();
@@ -103,7 +92,7 @@ public sealed class VoiceSession : IVoiceSession
 
     public Task<VoiceSessionResult> Completion => _completion.Task;
 
-    /// <summary>Starts the capture loop and the transcription worker.</summary>
+    /// <summary>Starts the capture loop and the transcription.</summary>
     public void Begin() => _ = Task.Run(RunAsync);
 
     public Task<VoiceSessionResult> StopAsync()
@@ -120,7 +109,7 @@ public sealed class VoiceSession : IVoiceSession
 
     private async Task RunAsync()
     {
-        Task worker = Task.Run(TranscribeWorkerAsync);
+        Task transcription = Task.Run(TranscribeAsync);
         string? failure = null;
         try
         {
@@ -143,20 +132,13 @@ public sealed class VoiceSession : IVoiceSession
         if (!_cancel.IsCancellationRequested)
         {
             SetState(VoiceSessionState.Finishing);
-            try
-            {
-                FinishCapture();
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Voice capture could not finish its last phrase.");
-            }
+            FlushCleaner();
         }
 
-        _jobs.Writer.TryComplete();
+        _sound.Writer.TryComplete(); // the transcriber finishes the last phrase
         try
         {
-            await worker.ConfigureAwait(false);
+            await transcription.ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -164,7 +146,7 @@ public sealed class VoiceSession : IVoiceSession
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Voice transcription worker failed.");
+            _logger.LogWarning(ex, "Live voice transcription failed.");
             failure ??= $"Transcription failed: {ex.Message}";
         }
 
@@ -201,44 +183,17 @@ public sealed class VoiceSession : IVoiceSession
         Volatile.Write(ref _level, level);
         _loudestDbfs = Math.Max(_loudestDbfs, level.PeakDbfs);
         _signalSeen = _signalSeen || block.AsSpan().IndexOfAnyExcept((byte)0) >= 0;
-        long position = _segmenter.Position;
+        long position = _position;
         if (position - _lastLevelAt >= Samples(LevelIntervalSeconds))
         {
             _lastLevelAt = position;
             Raise(new VoiceSessionUpdate(VoiceUpdateKind.Level, _state, Level: level));
         }
 
-        float[] raw = Pcm16.ToMonoFloats(block, _stream.Channels);
-        AppendForTranscription(block, raw, position);
-
-        foreach (VoicePhraseSpan span in _segmenter.Push(raw))
-        {
-            _pendingSpans.Add(span);
-            Interlocked.Increment(ref _endedSpans);
-        }
-
-        DrainPendingSpans(final: false);
-        long keep = _segmenter.KeepFrom;
-        foreach (VoicePhraseSpan span in _pendingSpans)
-        {
-            keep = Math.Min(keep, span.Start);
-        }
-
-        _audio.TrimBefore(keep);
-
-        long now = _segmenter.Position;
-        if (_segmenter.IsInPhrase)
-        {
-            _lastSpeechAt = now;
-            MaybeStartPartial(now);
-        }
-
+        PassOn(block);
+        long now = position + (block.Length / (2 * Math.Max(1, _stream.Channels)));
+        Volatile.Write(ref _position, now);
         if (_fatal is not null)
-        {
-            return true;
-        }
-
-        if (Options.StopAfterFirstPhrase && Volatile.Read(ref _endedSpans) > 0)
         {
             return true;
         }
@@ -249,19 +204,18 @@ public sealed class VoiceSession : IVoiceSession
         }
 
         return Options.NoSpeechTimeout is { } quiet
-            && !_segmenter.IsInPhrase
-            && now - _lastSpeechAt >= Samples(quiet.TotalSeconds);
+            && now - Volatile.Read(ref _lastSpeechAt) >= Samples(quiet.TotalSeconds);
     }
 
-    private void AppendForTranscription(byte[] block, float[] raw, long rawPosition)
+    /// <summary>Hands a block to the transcriber, cleaned when live cleanup is on.</summary>
+    private void PassOn(byte[] block)
     {
+        byte[] sound = block;
         if (_cleaner is not null)
         {
             try
             {
-                byte[] cleaned = _cleaner.Process(block);
-                _audio.Append(Pcm16.ToMonoFloats(cleaned, _stream.Channels));
-                return;
+                sound = _cleaner.Process(block);
             }
             catch (Exception ex)
             {
@@ -272,164 +226,100 @@ public sealed class VoiceSession : IVoiceSession
             }
         }
 
-        long gap = rawPosition - _audio.End;
-        if (gap > 0)
+        if (sound.Length > 0)
         {
-            _audio.Append(new float[gap]);
-        }
-
-        _audio.Append(raw);
-    }
-
-    private void FinishCapture()
-    {
-        if (_cleaner is not null)
-        {
-            try
-            {
-                _audio.Append(Pcm16.ToMonoFloats(_cleaner.Flush(), _stream.Channels));
-            }
-            catch (Exception ex)
-            {
-                _logger.LogDebug(ex, "Live cleanup flush failed.");
-            }
-        }
-
-        if (_segmenter.Finish() is { } last)
-        {
-            _pendingSpans.Add(last);
-            Interlocked.Increment(ref _endedSpans);
-        }
-
-        DrainPendingSpans(final: true);
-    }
-
-    private void DrainPendingSpans(bool final)
-    {
-        while (_pendingSpans.Count > 0)
-        {
-            VoicePhraseSpan span = _pendingSpans[0];
-            if (!final && _audio.End < span.End)
-            {
-                return; // the cleaned audio lags the raw signal by the cleanup look-ahead
-            }
-
-            _pendingSpans.RemoveAt(0);
-            float[] samples = _audio.Slice(span.Start, span.End);
-            if (samples.Length > 0)
-            {
-                _jobs.Writer.TryWrite(new VoicePhraseSpanAudio(span, samples));
-            }
+            _sound.Writer.TryWrite(sound);
         }
     }
 
-    private void MaybeStartPartial(long now)
+    private void FlushCleaner()
     {
-        if (!Options.PartialTranscripts || _segmenter.CurrentPhraseStart is not { } start)
+        try
         {
-            return;
-        }
-
-        if (now - _lastPartialAt < Samples(_tuning.PartialIntervalSeconds) || _audio.End - start < Samples(MinPartialSeconds))
-        {
-            return;
-        }
-
-        if (!_modelGate.Wait(0))
-        {
-            return; // a phrase is being transcribed; try again on a later block
-        }
-
-        _lastPartialAt = now;
-        float[] samples = _audio.Slice(start, _audio.End);
-        int endedAtStart = Volatile.Read(ref _endedSpans);
-        _ = Task.Run(async () =>
-        {
-            try
+            if (_cleaner?.Flush() is { Length: > 0 } rest)
             {
-                AiResult<SpeechClipTranscript> result = await _transcriber
-                    .TranscribeAsync(new SpeechClip(samples, SampleRate), Language, _cancel.Token)
-                    .ConfigureAwait(false);
-                string text = result.IsSuccess ? TranscriptCleanup.Clean(result.Value!.Text) : string.Empty;
-                if (text.Length > 0 && Volatile.Read(ref _endedSpans) == endedAtStart && _state == VoiceSessionState.Listening)
+                _sound.Writer.TryWrite(rest);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Live cleanup flush failed.");
+        }
+    }
+
+    private async IAsyncEnumerable<byte[]> SoundAsync([EnumeratorCancellation] CancellationToken ct = default)
+    {
+        // The silence before "nothing was said" counts from here: the model may have been loading until now.
+        Volatile.Write(ref _lastSpeechAt, Volatile.Read(ref _position));
+        await foreach (byte[] block in _sound.Reader.ReadAllAsync(ct).ConfigureAwait(false))
+        {
+            yield return block;
+        }
+    }
+
+    private async Task TranscribeAsync()
+    {
+        try
+        {
+            await foreach (LiveTranscriptionUpdate update in _transcriber
+                .TranscribeAsync(SoundAsync(), SampleRate, Math.Max(1, _stream.Channels), Language, _cancel.Token)
+                .ConfigureAwait(false))
+            {
+                _speechHeard = true;
+                Volatile.Write(ref _lastSpeechAt, Volatile.Read(ref _position));
+                string text = TranscriptCleanup.Clean(update.Text);
+                if (!update.Ended)
                 {
-                    _partial = text;
-                    Raise(new VoiceSessionUpdate(VoiceUpdateKind.Partial, _state, Text: text));
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                // Session cancelled.
-            }
-            catch (Exception ex)
-            {
-                _logger.LogDebug(ex, "Partial voice transcription failed.");
-            }
-            finally
-            {
-                _modelGate.Release();
-            }
-        });
-    }
-
-    private async Task TranscribeWorkerAsync()
-    {
-        await foreach (VoicePhraseSpanAudio job in _jobs.Reader.ReadAllAsync(_cancel.Token).ConfigureAwait(false))
-        {
-            if (_fatal is not null)
-            {
-                continue;
-            }
-
-            await _modelGate.WaitAsync(_cancel.Token).ConfigureAwait(false);
-            AiResult<SpeechClipTranscript> result;
-            try
-            {
-                result = await _transcriber
-                    .TranscribeAsync(new SpeechClip(job.Samples, SampleRate), Language, _cancel.Token)
-                    .ConfigureAwait(false);
-            }
-            finally
-            {
-                _modelGate.Release();
-            }
-
-            _partial = string.Empty;
-            if (result.IsSuccess)
-            {
-                string text = TranscriptCleanup.Clean(result.Value!.Text);
-                if (text.Length == 0)
-                {
-                    Raise(new VoiceSessionUpdate(VoiceUpdateKind.Partial, _state, Text: string.Empty));
+                    ShowPartial(text);
                     continue;
                 }
 
-                _detectedLanguage = result.Value.Language ?? _detectedLanguage;
-                var phrase = new VoicePhrase(
-                    Interlocked.Increment(ref _phraseIndex),
-                    text,
-                    (double)job.Span.Start / SampleRate,
-                    (double)job.Span.End / SampleRate,
-                    result.Value.Language);
-                lock (_phrasesLock)
+                AddPhrase(update, text);
+                if (Options.StopAfterFirstPhrase)
                 {
-                    _phrases.Add(phrase);
+                    return; // what follows the first pause is not part of the command
                 }
-
-                Raise(new VoiceSessionUpdate(VoiceUpdateKind.Phrase, _state, Text: text, Phrase: phrase));
-            }
-            else if (result.Status == AiCapabilityStatus.NotConfigured)
-            {
-                // It cannot run here (model missing, AI off): say why once and stop listening.
-                _fatal = result.Message ?? "Speech recognition is not available.";
-                Raise(new VoiceSessionUpdate(VoiceUpdateKind.Error, _state, Message: _fatal));
-                TryCancel(_stop);
-            }
-            else
-            {
-                Raise(new VoiceSessionUpdate(VoiceUpdateKind.Error, _state, Message: result.Message ?? "A phrase could not be transcribed."));
             }
         }
+        catch (LiveTranscriptionException ex)
+        {
+            // It cannot go on (model missing, AI off, the model failed): say why once and stop listening.
+            _fatal = ex.Message;
+            Raise(new VoiceSessionUpdate(VoiceUpdateKind.Error, _state, Message: ex.Message));
+        }
+        finally
+        {
+            TryCancel(_stop); // nothing reads the microphone any more
+        }
+    }
+
+    private void ShowPartial(string text)
+    {
+        if (Options.PartialTranscripts && text.Length > 0 && _state == VoiceSessionState.Listening)
+        {
+            _partial = text;
+            Raise(new VoiceSessionUpdate(VoiceUpdateKind.Partial, _state, Text: text));
+        }
+    }
+
+    private void AddPhrase(LiveTranscriptionUpdate update, string text)
+    {
+        _partial = string.Empty;
+        if (text.Length == 0)
+        {
+            Raise(new VoiceSessionUpdate(VoiceUpdateKind.Partial, _state, Text: string.Empty));
+            return;
+        }
+
+        _detectedLanguage = update.Language ?? _detectedLanguage;
+        VoicePhrase phrase;
+        lock (_phrasesLock)
+        {
+            phrase = new VoicePhrase(_phrases.Count + 1, text, update.StartSeconds, update.EndSeconds, update.Language);
+            _phrases.Add(phrase);
+        }
+
+        Raise(new VoiceSessionUpdate(VoiceUpdateKind.Phrase, _state, Text: text, Phrase: phrase));
     }
 
     private void Complete(string? failure)
@@ -452,9 +342,9 @@ public sealed class VoiceSession : IVoiceSession
             state = VoiceSessionState.Completed;
             if (phrases.Count == 0)
             {
-                message ??= _segmenter.HasHeardSpeech
+                message ??= _speechHeard
                     ? "No words were recognized."
-                    : _signalSeen || _segmenter.Position == 0
+                    : _signalSeen || _position == 0
                         ? "No speech was heard."
                         : "The microphone sent only silence: it may be muted, or Windows may be blocking desktop apps from using it (Settings → Privacy & security → Microphone).";
             }
@@ -465,7 +355,7 @@ public sealed class VoiceSession : IVoiceSession
             "Voice session ended: {State}, {Phrases} phrase(s), {Seconds:0.0} s heard, loudest {Peak:0} dBFS.",
             state,
             phrases.Count,
-            (double)_segmenter.Position / SampleRate,
+            (double)_position / SampleRate,
             _loudestDbfs);
         SetState(state);
         _completion.TrySetResult(new VoiceSessionResult(state, text, phrases, message));
@@ -519,6 +409,4 @@ public sealed class VoiceSession : IVoiceSession
             _logger.LogDebug(ex, "Ignored a dispose failure in voice input.");
         }
     }
-
-    private sealed record VoicePhraseSpanAudio(VoicePhraseSpan Span, float[] Samples);
 }

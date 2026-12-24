@@ -343,12 +343,11 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
     public bool IsPdfCard => ItemType == CanvasItemType.Pdf;
     public bool IsFileCard => ItemType == CanvasItemType.File;
     public bool IsLinkCard => ItemType == CanvasItemType.Link;
-    public bool IsOcrCapableCard => ItemType is CanvasItemType.Image or CanvasItemType.Pdf;
     public bool IsAnyTextOrCodeCard => IsTextCard || IsCodeCard || IsBulletListCard || IsTreeViewCard || IsTaskListCard;
 
     public bool CanEmbedToVault => IsExternalLinked && HasFileOnDisk && Definition.Has(ElementCapabilities.FileBacked) && !IsFolderShortcutCard && !IsAppShortcutCard;
     public bool CanTranscribeWithIdrak => IsAudioCard && HasFileOnDisk;
-    public bool CanOcrWithIdrak => IsOcrCapableCard && HasFileOnDisk;
+    public bool CanOcrWithIdrak => IsImageCard && HasFileOnDisk;
     public bool CanOptimizeImage => IsImageCard && HasFileOnDisk;
     public bool CanProcessAudio => IsAudioCard && HasFileOnDisk;
     public string IdrakTooltip => "Run Idrak AI (configure in Settings)";
@@ -1165,7 +1164,7 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
         }
 
         // AI actions that cannot run here are disabled with the reason (E1), then the popover / menu split is applied.
-        return CardActionLayout.Arrange(context.Board.AiActions.Apply(list.Build(), ItemType), GetPrimaryAction(context)?.Id, context.IsAiEnabled);
+        return CardActionLayout.Arrange(context.Board.AiActions.Apply(list.Build()), GetPrimaryAction(context)?.Id, context.IsAiEnabled);
     }
 
     /// <summary>The actions for one placement.</summary>

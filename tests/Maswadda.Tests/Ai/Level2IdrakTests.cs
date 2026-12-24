@@ -273,14 +273,13 @@ public sealed class Level2IdrakTests : IDisposable
     }
 
     [Fact]
-    public async Task BatchEnrichmentQueue_ExtractsImagePdfAndAudioText_AndSkipsTextCards()
+    public async Task BatchEnrichmentQueue_ExtractsImageAndAudioText_AndSkipsTextAndPdfCards()
     {
         await using ServiceProvider sp = await BuildInitializedProviderAsync();
         ISettingsService settings = sp.GetRequiredService<ISettingsService>();
         var sources = new FakeEnrichmentSources();
         using var queue = new IdrakBatchEnrichmentQueueService(
             settings,
-            sources,
             sources,
             sources,
             sp.GetRequiredService<IOperationTracker>(),
@@ -307,9 +306,9 @@ public sealed class Level2IdrakTests : IDisposable
         ]);
 
         await queue.FlushAsync();
-        Assert.Equal(3, enriched.Count);
+        Assert.Equal(2, enriched.Count);
         Assert.Equal("Line one\nLine two", enriched.Single(e => e.ItemId == imageId).ExtractedText);
-        Assert.Equal("PDF text layer", enriched.Single(e => e.ItemId == pdfId).ExtractedText);
+        Assert.DoesNotContain(enriched, e => e.ItemId == pdfId);
         Assert.Equal("Hello there", enriched.Single(e => e.ItemId == audioId).ExtractedText);
         Assert.Equal(4, queue.CurrentProgress.Completed);
         Assert.Equal(0, queue.CurrentProgress.Failed);
@@ -382,17 +381,12 @@ public sealed class Level2IdrakTests : IDisposable
         return true;
     }
 
-    private sealed class FakeEnrichmentSources : ISpatialVisionWorkflowPort, IVisionOcrPort, ISpatialAudioWorkflowPort
+    private sealed class FakeEnrichmentSources : ISpatialVisionWorkflowPort, ISpatialAudioWorkflowPort
     {
         private static Task<AiResult<T>> Unused<T>() => Task.FromResult(AiResult<T>.Fail("not used by the queue"));
 
         public Task<AiResult<OcrLineOverlayResult>> ExtractInteractiveOcrLinesAsync(string imagePath, CancellationToken ct = default) =>
             Task.FromResult(AiResult<OcrLineOverlayResult>.Ok(new OcrLineOverlayResult(10, 10, 0, [], "Line one\nLine two")));
-
-        public Task<AiResult<string>> ExtractTextOrDescribeAsync(string imageOrPdfPath, CancellationToken ct = default) =>
-            Task.FromResult(imageOrPdfPath.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)
-                ? AiResult<string>.Ok("PDF text layer")
-                : AiResult<string>.Fail("images go through line OCR"));
 
         public Task<AiResult<IReadOnlyList<TimestampedTranscriptSegment>>> TranscribeWithTimestampsAsync(string audioFilePath, CancellationToken ct = default) =>
             Task.FromResult(AiResult<IReadOnlyList<TimestampedTranscriptSegment>>.Ok(

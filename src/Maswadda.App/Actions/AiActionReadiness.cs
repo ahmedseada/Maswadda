@@ -1,6 +1,5 @@
 using Maswadda.Application.Ai;
 using Maswadda.Application.Ports;
-using Maswadda.Domain.Enums;
 
 namespace Maswadda.App.Actions;
 
@@ -45,14 +44,9 @@ public sealed class AiActionReadiness : IDisposable
     }
 
     /// <summary>The feature an action runs, or null for actions that are not AI features.</summary>
-    public static AiFeatureId? FeatureFor(string actionId, CanvasItemType elementType)
+    public static AiFeatureId? FeatureFor(string actionId)
     {
         ArgumentNullException.ThrowIfNull(actionId);
-        if (actionId == "ai.ocr" && elementType == CanvasItemType.Pdf)
-        {
-            return AiFeatureId.PdfText;
-        }
-
         return FeatureByAction.TryGetValue(actionId, out AiFeatureId feature) ? feature : null;
     }
 
@@ -70,7 +64,7 @@ public sealed class AiActionReadiness : IDisposable
     }
 
     /// <summary>Returns <paramref name="actions"/> with every AI action that cannot run disabled and explained.</summary>
-    public IReadOnlyList<ActionDescriptor> Apply(IReadOnlyList<ActionDescriptor> actions, CanvasItemType elementType)
+    public IReadOnlyList<ActionDescriptor> Apply(IReadOnlyList<ActionDescriptor> actions)
     {
         ArgumentNullException.ThrowIfNull(actions);
         if (_port is null)
@@ -82,7 +76,7 @@ public sealed class AiActionReadiness : IDisposable
         for (int i = 0; i < actions.Count; i++)
         {
             ActionDescriptor action = actions[i];
-            if (FeatureFor(action.Id, elementType) is not { } feature || Peek(feature) is not { CanRun: false } readiness)
+            if (FeatureFor(action.Id) is not { } feature || Peek(feature) is not { CanRun: false } readiness)
             {
                 continue;
             }

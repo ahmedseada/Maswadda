@@ -101,7 +101,7 @@ public static class BoardMarkdownExporter
             .Where(c => c.ItemType is CanvasItemType.Text or CanvasItemType.BulletList or CanvasItemType.TreeView or CanvasItemType.Markdown or CanvasItemType.Callout)
             .Select(c => CardMarkdown(c, 3, mediaText)));
         AppendSection(sb, "Code", cards.Where(c => c.ItemType == CanvasItemType.Code).Select(c => CardMarkdown(c, 3, mediaText)));
-        AppendSection(sb, "From images, PDFs and voice notes", cards
+        AppendSection(sb, "From images and voice notes", cards
             .Where(c => mediaText is not null && mediaText.ContainsKey(c.Id))
             .Select(c => $"### {c.Title} ({c.ItemType})\n\n{mediaText![c.Id].Trim()}"));
         AppendSection(sb, "References", cards

@@ -79,6 +79,10 @@ public sealed class CanvasChangeHistory : ICanvasChangeHistory
     /// <summary>Steps kept per pad.</summary>
     public const int MaxDepth = 100;
 
+    /// <summary>Waits between attempts to delete a vault file that is briefly in use (a thumbnail still being read).</summary>
+    private static readonly TimeSpan[] ReleaseRetryDelays =
+        [TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(150), TimeSpan.FromMilliseconds(400), TimeSpan.FromMilliseconds(900)];
+
     private readonly ICanvasItemRepository _items;
     private readonly IConnectionRepository _connections;
     private readonly IVaultStorageService? _vault;
@@ -332,12 +336,28 @@ public sealed class CanvasChangeHistory : ICanvasChangeHistory
                         continue;
                     }
 
-                    await _vault.DeleteManagedFileAsync(held.FilePath!, ct).ConfigureAwait(false);
+                    await DeleteWithRetryAsync(_vault, held.FilePath!, ct).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     _logger.LogWarning(ex, "Could not release vault file {Path} of an expired undo step.", held.FilePath);
                 }
+            }
+        }
+    }
+
+    private static async Task DeleteWithRetryAsync(IVaultStorageService vault, string path, CancellationToken ct)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                await vault.DeleteManagedFileAsync(path, ct).ConfigureAwait(false);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < ReleaseRetryDelays.Length)
+            {
+                await Task.Delay(ReleaseRetryDelays[attempt], ct).ConfigureAwait(false);
             }
         }
     }

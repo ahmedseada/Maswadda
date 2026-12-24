@@ -48,17 +48,20 @@ public sealed class AutoFileService
     private readonly ICanvasItemRepository _items;
     private readonly CardEmbeddingIndex _index;
     private readonly ICardGraphRewriter _rewriter;
+    private readonly IVectorSearchPort _vectorSearch;
 
     public AutoFileService(
         IBoardRepository boards,
         ICanvasItemRepository items,
         CardEmbeddingIndex index,
-        ICardGraphRewriter rewriter)
+        ICardGraphRewriter rewriter,
+        IVectorSearchPort vectorSearch)
     {
         _boards = boards ?? throw new ArgumentNullException(nameof(boards));
         _items = items ?? throw new ArgumentNullException(nameof(items));
         _index = index ?? throw new ArgumentNullException(nameof(index));
         _rewriter = rewriter ?? throw new ArgumentNullException(nameof(rewriter));
+        _vectorSearch = vectorSearch ?? throw new ArgumentNullException(nameof(vectorSearch));
     }
 
     /// <summary>Suggests destination pads for an existing card.</summary>
@@ -108,8 +111,13 @@ public sealed class AutoFileService
         _rewriter.TransferAsync(new CardTransferRequest([itemId], targetBoardId, copy), ct);
 
     /// <summary>Pure ranking (tests and callers with their own vectors).</summary>
-    public static IReadOnlyList<AutoFileSuggestion> Rank(float[] query, IReadOnlyList<AutoFileCandidate> candidates, int maxSuggestions)
+    public static IReadOnlyList<AutoFileSuggestion> Rank(
+        IVectorSearchPort vectorSearch,
+        float[] query,
+        IReadOnlyList<AutoFileCandidate> candidates,
+        int maxSuggestions)
     {
+        ArgumentNullException.ThrowIfNull(vectorSearch);
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(candidates);
         var ranked = new List<AutoFileSuggestion>();
@@ -127,7 +135,7 @@ public sealed class AutoFileService
             }
 
             double centroid = SimilarityMath.Cosine(query, SimilarityMath.Centroid(members));
-            IReadOnlyList<ScoredIndex> nearest = SimilarityMath.TopK(query, [.. candidate.Cards.Select(c => c.Vector)], 3);
+            IReadOnlyList<ScoredIndex> nearest = vectorSearch.Search(query, [.. candidate.Cards.Select(c => c.Vector)], 3);
             double closest = nearest.Count == 0 ? centroid : nearest.Take(2).Average(n => n.Score);
             double score = Math.Clamp((0.5 * centroid) + (0.5 * closest), 0.0, 1.0);
             ranked.Add(new AutoFileSuggestion(
@@ -190,7 +198,7 @@ public sealed class AutoFileService
                 [.. cards.Select(c => (c.Item.Id, c.Item.Title, c.Vector))]));
         }
 
-        IReadOnlyList<AutoFileSuggestion> ranked = Rank(query, candidates, maxSuggestions);
+        IReadOnlyList<AutoFileSuggestion> ranked = Rank(_vectorSearch, query, candidates, maxSuggestions);
         string? message = ranked.Count == 0 ? "No pad shares enough with this card." : null;
         return new AutoFileResult(set.Mode, set.StatusMessage, item?.Id, title, excludeBoardId, ranked, message);
     }

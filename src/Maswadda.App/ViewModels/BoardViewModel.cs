@@ -3425,7 +3425,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             return;
         }
 
-        // Only cards the queue can read text from (images: line OCR, PDFs: text layer, audio: tiny Whisper).
+        // Only cards the queue can read text from (images: line OCR, audio: tiny Whisper).
         var requests = items
             .Where(IsBatchEnrichable)
             .Select(i => new BatchEnrichItemRequest(i.BoardId, i.Id, i.ItemType, _vault.ResolveAbsolutePath(i.FilePath!), i.TextContent, i.Title))
@@ -3433,16 +3433,16 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
 
         if (requests.Count == 0)
         {
-            _notifications.Publish("Batch Enrichment", "None of these cards are images, PDFs or audio clips, so there is no text to extract.", ToastSeverity.Info, NotificationCategory.Feature);
+            _notifications.Publish("Batch Enrichment", "None of these cards are images or audio clips, so there is no text to extract.", ToastSeverity.Info, NotificationCategory.Feature);
             return;
         }
 
         _batchEnrichment.EnqueueItems(requests);
-        _notifications.Publish("Batch Enrichment Queued", $"Extracting text from {requests.Count} card(s) in the background (OCR, PDF text, transcripts).", ToastSeverity.Info, NotificationCategory.Feature);
+        _notifications.Publish("Batch Enrichment Queued", $"Extracting text from {requests.Count} card(s) in the background (OCR, transcripts).", ToastSeverity.Info, NotificationCategory.Feature);
     }
 
     private static bool IsBatchEnrichable(CanvasItem item) =>
-        item.ItemType is CanvasItemType.Image or CanvasItemType.Pdf or CanvasItemType.Audio
+        item.ItemType is CanvasItemType.Image or CanvasItemType.Audio
         && !string.IsNullOrWhiteSpace(item.FilePath);
 
     private void OnBatchItemEnriched(BatchItemEnrichedEvent evt)

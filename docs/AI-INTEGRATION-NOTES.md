@@ -44,7 +44,7 @@ _readiness.ReadinessChanged += Requery;   // settings, models or tier changed
 
 Map each action descriptor to its `AiFeatureId` (Summarize, Rewrite, SuggestBullets, Translate, AutoTitle,
 CodeCompletion, AutoTag, MindMap, BranchReply, ScratchpadToCode, WebSummary, Transcribe, LiveDictation,
-TimestampedTranscript, TextToSpeech, WordAlignment, ImageOcr, PdfText, HybridSearch, CleanAudio, BatchEnrichment).
+TimestampedTranscript, TextToSpeech, WordAlignment, ImageOcr, HybridSearch, CleanAudio, BatchEnrichment).
 The same check runs inside every AI port before it does anything, so a call that cannot run returns
 `AiResult.NotConfigured(message)` with that message (and `MissingModelKey` when a download fixes it).
 

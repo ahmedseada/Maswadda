@@ -44,7 +44,7 @@ public sealed class McpMediaTextService
         _audioWorkflow = audioWorkflow;
     }
 
-    public static bool HasOcr(CanvasItem card) => card.ItemType is CanvasItemType.Image or CanvasItemType.Pdf;
+    public static bool HasOcr(CanvasItem card) => card.ItemType == CanvasItemType.Image;
 
     public static bool HasSpeech(CanvasItem card) => card.ItemType is CanvasItemType.Audio or CanvasItemType.Video;
 
@@ -63,7 +63,7 @@ public sealed class McpMediaTextService
     {
         if (!HasOcr(card))
         {
-            throw McpToolException.Invalid($"Card '{card.Title}' is a {card.ItemType} card; OCR works on Image and Pdf cards.");
+            throw McpToolException.Invalid($"Card '{card.Title}' is a {card.ItemType} card; OCR works on Image cards.");
         }
 
         IVisionOcrPort ocr = _ocr ?? throw McpToolException.Unavailable("OCR is not available in this build.");

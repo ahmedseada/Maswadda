@@ -286,7 +286,7 @@ public sealed record BatchEnrichProgressSnapshot(
     public string? PauseReason { get; init; }
 }
 
-/// <summary>Text extracted for a queued card: OCR of an image, a PDF's text layer, or an audio transcript (L2.21).</summary>
+/// <summary>Text extracted for a queued card: OCR of an image, or an audio transcript (L2.21).</summary>
 public sealed record BatchItemEnrichedEvent(
     Guid BoardId,
     Guid ItemId,

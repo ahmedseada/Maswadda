@@ -32,9 +32,9 @@ This document lists every AI capability described in Idrak's `docs/applications.
 
 | Availability | Features | | Maswadda today | Features |
 |---|---|---|---|---|
-| available now | 101 | | used | 27 |
-| needs another package | 30 | | partly used | 24 |
-| newer branch | 12 | | not used | 101 |
+| available now | 101 | | used | 30 |
+| needs another package | 30 | | partly used | 23 |
+| newer branch | 12 | | not used | 99 |
 | planned | 9 | |  |  |
 
 ## 2. Feature tree
@@ -69,8 +69,8 @@ Idrak AI features
 │   │   └── PDF knowledge base (RS6) [L, newer branch, not used]
 │   ├── Search
 │   │   ├── Hybrid search (BM25 + vectors) (RS2) [S, now, used]
-│   │   ├── Text chunking (XR1) [S, now, not used]
-│   │   ├── Saved index (XR2) [S, now, not used]
+│   │   ├── Text chunking (XR1) [S, now, used]
+│   │   ├── Saved index (XR2) [S, now, used]
 │   │   └── Reranking with a cross-encoder (RS4) [M, now, not used]
 │   └── Quality
 │       ├── Custom embedding model trainer (RS3) [L, now, not used]
@@ -141,7 +141,7 @@ Idrak AI features
 │   ├── Speech to text
 │   │   ├── Recording transcriber (AU1) [S, now, used]
 │   │   ├── Subtitles (SRT, VTT) (XS1) [S, now, used]
-│   │   ├── Live captioning (AU2) [M, now, partly used]
+│   │   ├── Live captioning (AU2) [M, now, used]
 │   │   ├── Speech recognition fine-tuning (AU6) [L, now, not used]
 │   │   └── Small speech recogniser from scratch (AU9) [L, now, not used]
 │   ├── Text to speech
@@ -292,11 +292,11 @@ Idrak AI features
 
 | ID | Feature | What it does | Idrak library / command | Model | Size | Availability | Maswadda today | Benefit to Maswadda |
 |---|---|---|---|---|---|---|---|---|
-| RS1 | Document Q&A with citations | Finds passages, asks the chat model, returns the answer with `[n]` citations | `Rag`, `RagPipeline`, `RetrievalIndex`, `Chunker` / `idrak rag ask`, `idrak rag index` | Small to Medium | M | now | partly used (`Ai.Idrak/Search/HybridSearchIndex.cs:158`) | The index exists, but nothing answers from it. "Ask my pads" with clickable source cards is on the roadmap and needs no new model. |
+| RS1 | Document Q&A with citations | Finds passages, asks the chat model, returns the answer with `[n]` citations | `Rag`, `RagPipeline`, `RetrievalIndex`, `Chunker` / `idrak rag ask`, `idrak rag index` | Small to Medium | M | now | partly used (`Ai.Idrak/Search/HybridSearchIndex.cs:227`) | The index exists, but nothing answers from it. "Ask my pads" with clickable source cards is on the roadmap and needs no new model. |
 | RS6 | PDF knowledge base | Indexes PDFs and answers with page citations | `DocumentFiles`, `IDocument`, `Chunker`, `Rag` / `idrak rag index` (text files only) | Small to Medium | L | newer branch; retrieval is available now; the PDF reader is not | not used | Answers from PDF cards with a page number. Wait for the PDF reader. |
-| RS2 | Hybrid search (BM25 + vectors) | Merges keyword and meaning search by reciprocal rank | `RetrievalIndexBuilder`, `TextEncoder`, `InMemoryVectorStore` / `idrak rag search` | Tiny to Small | S | now; the HTTP endpoint would need Idrak.AspNetCore; Maswadda does not need it | used (`Ai.Idrak/Search/HybridSearchIndex.cs:158`) | In use in Quick Open. |
-| XR1 | Text chunking | Splits long text into overlapping word or sentence chunks | `Chunker` / `idrak rag index --chunk` | None | S | now | not used (`Ai.Idrak/Search/HybridSearchIndex.cs:184`) | Today a card is one chunk and the embedder reads at most 256 tokens, so the end of a long card is invisible to search by meaning. |
-| XR2 | Saved index | Saves and loads the keyword and vector index as one file | `RetrievalIndex` (`Save`, `Load`), `VectorIndex` / `idrak rag index -o` | None | S | now | not used (`Ai.Idrak/Search/HybridSearchIndex.cs:30`) | Vectors live only in memory, so every card is embedded again after a restart. Saving them makes the first search fast. |
+| RS2 | Hybrid search (BM25 + vectors) | Merges keyword and meaning search by reciprocal rank | `RetrievalIndexBuilder`, `TextEncoder`, `InMemoryVectorStore` / `idrak rag search` | Tiny to Small | S | now; the HTTP endpoint would need Idrak.AspNetCore; Maswadda does not need it | used (`Ai.Idrak/Search/HybridSearchIndex.cs:227`) | In use in Quick Open. |
+| XR1 | Text chunking | Splits long text into overlapping word or sentence chunks | `Chunker` / `idrak rag index --chunk` | None | S | now | used (`Ai.Idrak/Search/HybridSearchIndex.cs:199`) | In use: cards are split into passages of 60 words that fit the 256 tokens the embedder reads, and each card is returned once. |
+| XR2 | Saved index | Saves and loads the keyword and vector index as one file | `RetrievalIndex` (`Save`, `Load`), `VectorIndex` / `idrak rag index -o` | None | S | now | used (`Ai.Idrak/Search/SearchIndexFile.cs:53`) | In use: only new and changed text is embedded after a restart. `RetrievalIndex` does not write the vectors of a leased embedder, so `VectorIndex` saves them in the same file, `search-index.idx` in the data folder. |
 | RS4 | Reranking with a cross-encoder | Reads the query and each result together and reorders them | `CrossEncoder`, `IReranker`, `RagBuilder` / API only | Tiny to Small (BERT) | M | now; no loader by model name; wrap a BERT classifier by hand | not used | Better top results and better RAG answers. Needs an Arabic-capable BERT reranker; none was checked. |
 | RS3 | Custom embedding model trainer | Trains a sentence encoder on your own question and passage pairs | `TextEncoder` (`Train`) / `idrak rag eval` (measures only) | Tiny to Small | L | now | not used | Little benefit for a personal app: it needs many good pairs. |
 | RS5 | Retrieval quality check | Measures how often search finds the right passage | `RetrievalIndex` / `idrak rag eval` | None to Small | S | now | not used | Useful for developers: shows whether chunking or reranking really helps before shipping. |
@@ -342,8 +342,8 @@ Idrak AI features
 
 | ID | Feature | What it does | Idrak library / command | Model | Size | Availability | Maswadda today | Benefit to Maswadda |
 |---|---|---|---|---|---|---|---|---|
-| DC1 | PDF content extractor | Text in reading order, images, attachments, form values, bookmarks; encrypted and damaged files | `DocumentFiles`, `IDocument`, `DocumentPage` / `idrak bench documents` (newer branch) | None | S | newer branch | not used (`Ai.Idrak/Core/PdfTextExtractor.cs:14`) | Would replace Maswadda's 632-line PDF reader and fix encrypted files, reading order and embedded images. |
-| DC7 | PDF page renderer | Draws any page to an image at any DPI | `IDocument` (`DrawPage`), `DocumentDrawOptions`, `CoverageDocumentDrawer` / `idrak bench documents` (newer branch) | None | S | newer branch | not used (`Ai.Idrak/IdrakVisionOcrService.cs:43`) | PDF thumbnails on cards, and OCR of scanned PDFs, which Maswadda says it cannot do today. |
+| DC1 | PDF content extractor | Text in reading order, images, attachments, form values, bookmarks; encrypted and damaged files | `DocumentFiles`, `IDocument`, `DocumentPage` / `idrak bench documents` (newer branch) | None | S | newer branch | not used | Text from PDF cards, which Maswadda no longer reads: its own 632-line reader was removed on 24 December 2026. |
+| DC7 | PDF page renderer | Draws any page to an image at any DPI | `IDocument` (`DrawPage`), `DocumentDrawOptions`, `CoverageDocumentDrawer` / `idrak bench documents` (newer branch) | None | S | newer branch | not used | PDF thumbnails on cards, and OCR of scanned PDFs, which Maswadda does not do. |
 | DC6 | Searchable PDF maker for scans | Adds a hidden OCR text layer to a scan | `PdfWriter`, `DocumentTextMode`, `TextLineSegmenters`, `ImageReader` / `idrak predict` (reads lines) | Tiny or Medium | M | newer branch; the OCR half is available now | not used | Save a photographed page as a searchable PDF. |
 | PL4 | Office document reader (Word, Excel, PowerPoint) | Office files in the same document model as PDF | Idrak.Data.Plugins (reserved, no types) | None | M | planned; Idrak.Data.Plugins is an empty reserved package | not used | Text and preview of Office file cards. Wait for Idrak. |
 | DC2 | PDF redaction | Really removes text, drawings and pixels under an area | `IDocumentEditor`, `DocumentRedactions` / `idrak data redact` (newer branch) | None | M | newer branch | not used | Safe sharing of PDF cards. Occasional use. |
@@ -374,7 +374,7 @@ Idrak AI features
 |---|---|---|---|---|---|---|---|---|
 | AU1 | Recording transcriber | Text and subtitles from WAV, FLAC and MP3; also translates speech to English | `SpeechModels`, `ISpeechRecognizer`, `TranscriptionOptions` / `idrak transcribe` | Tiny to Medium (Whisper) | S | now | used (`Ai.Idrak/IdrakAudioTranscriptionService.cs:45`) | In use. Three options are unused: the translate task, beam search (always 1), and a prompt with the user's own names. |
 | XS1 | Subtitles (SRT, VTT) | Timed text files from a transcript | `Subtitles` / `idrak transcribe --format vtt` | none extra | S | now | used (`Ai.Idrak/IdrakSpatialAudioService.cs:249`) | In use. |
-| AU2 | Live captioning | Words appear while you speak; settled and uncertain words kept apart | `LiveTranscriber`, `LiveTranscriptionOptions`, `LiveCommitPolicies` / `idrak transcribe --live` | Tiny to Small | M | now | partly used (`Application/Services/Voice/VoiceActivitySegmenter.cs:34`) | Maswadda waits for a pause, then transcribes the phrase. `LiveTranscriber` shows words during the phrase. |
+| AU2 | Live captioning | Words appear while you speak; settled and uncertain words kept apart | `LiveTranscriber`, `LiveTranscriptionOptions`, `LiveCommitPolicies` / `idrak transcribe --live` | Tiny to Small | M | now | used (`Ai.Idrak/Voice/IdrakLiveTranscriber.cs`) | Already used for dictation, voice commands and live cards. Showing the uncertain words in another colour would be a small addition. |
 | AU6 | Speech recognition fine-tuning | Adapts Whisper to an accent or vocabulary | `SpeechTrainer`, `WhisperRecognizer` / `idrak pretrain --data --audio` | Tiny to Small | L | now | not used | Could help Arabic dialects, but needs hours of recordings. Do it outside the app. |
 | AU9 | Small speech recogniser from scratch | A tiny model for a fixed set of words | `SpeechTrainer`, `IdrakAudioFamily` / `idrak create init --audio ctc`, `idrak pretrain` | Tiny | L | now | not used | Low: Whisper already handles voice commands. |
 | AU3 | Read-aloud | Speaks text with VITS voices to WAV or MP3 | `SpeechSynthesisModels`, `ISpeechSynthesizer`, `UromanArabicRomanizer` / `idrak speak` | Tiny (MMS-TTS voices) | S | now | used (`Ai.Idrak/IdrakSpatialAudioService.cs:296`, `Ai.Idrak/Voice/IdrakReadAloud.cs`) | In use, but no voice is in the curated download list. A voice stays loaded between reads (`ModelHost`, `Ai.Idrak/Voice/IdrakVoiceHost.cs`). |
@@ -388,7 +388,7 @@ Idrak AI features
 | XS6 | Codecs, resampling, MP3 writing | Reads WAV, FLAC, MP3; writes WAV and MP3 | `AudioCodecs`, `AudioEncoders`, `Resampler` / `idrak data audio` | None | S | now | used (`Ai.Idrak/IdrakAudioProcessingService.cs:70`) | In use. |
 | XS7 | Spectrogram features | Mel and power spectra of a recording | `Stft`, `MelFilterbank` / `idrak data mel` | None | S | now | used (`Ai.Idrak/Extras/IdrakSpectrogramService.cs:81`) | In use for the spectrogram view. |
 | AU8 | Split and align recordings | Splits by silence; aligns words to sound with a CTC model | `AudioSplitters`, `SpeechAlignments`, `CtcAlignment` / `idrak data audio`, `idrak data mel` | None to Tiny | S | now | used (`Ai.Idrak/IdrakSpatialAudioService.cs:77`, `:445`) | Both are used. Exact word alignment needs a CTC model, and none is offered, so timing is usually estimated. |
-| AU10 | Voice assistant | Listens, answers with a chat model, and speaks | `LiveTranscriber`, `Conversation`, `AudioPlaybacks` / API only | Tiny to Medium | M | now | partly used (`Ai.Idrak/IdrakSpeechClipTranscriber.cs:10`) | Dictation, commands and read-aloud exist as separate features. Joining them gives hands-free "Ask Maswadda". |
+| AU10 | Voice assistant | Listens, answers with a chat model, and speaks | `LiveTranscriber`, `Conversation`, `AudioPlaybacks` / API only | Tiny to Medium | M | now | partly used (`Ai.Idrak/Voice/IdrakLiveTranscriber.cs`) | Dictation, commands and read-aloud exist as separate features. Joining them gives hands-free "Ask Maswadda". |
 | AU11 | Audio-language chat | Questions about a sound recording | `ChatAudioParts`, `IdrakAudioLanguageFamily` / `idrak chat --audio` | Small to Medium | L | now; no ready model: you must train it | not used | None now. Transcribe first, then ask the chat model. |
 | PL2 | Sound and music generation | Sound effects or music from a description | Idrak.Diffusion (reserved, no types) | Small to Medium | L | planned; Idrak.Diffusion is an empty reserved package | not used | None planned. |
 
@@ -511,16 +511,16 @@ Ranked by benefit for the effort. Sizes are estimates.
 
 | # | Feature | Size | Availability | Why |
 |---|---|---|---|---|
-| 1 | Search long cards fully: text chunking (XR1) | S | now | The end of a long card is invisible to search by meaning today. It also has to come before "Ask my pads". |
+| 1 | Search long cards fully: text chunking (XR1) | S | now | Done. "Ask my pads" can build on it. |
 | 2 | Ask my pads, with source cards (RS1) | M | now | The index and the chat model are already there; `Rag` joins them and returns the cited cards. |
 | 3 | Pick tags by scoring, not by JSON (TX7) | S | now | Tried and left out: the small models tagged fewer cards correctly. See TX7. |
-| 4 | Keep search vectors between runs (XR2) | S | now | Cards are embedded again after every restart. |
+| 4 | Keep search vectors between runs (XR2) | S | now | Done. |
 | 5 | Streaming answers (TX1) | M | now | Users see words at once instead of waiting for the whole reply. This matters most on a CPU. |
 | 6 | Voices in the download list (AU3) | S | now | Read-aloud cannot be set up from the curated list. Streaming speech (XS2) is done for the quiz. |
 | 7 | Give the local model tools (AG1, AG3, XA1) | M | now | Maswadda has the tools, the MCP servers and the registry. Only the link to the conversation is missing. Tiny models may call tools badly, so test first. |
 | 8 | Optional vision model for hard images (VS5, XV1) | M | now | Reads handwriting and tables, and makes image cards searchable by description. Needs a 1B to 8B model, so offer it above the Tiny tier. |
-| 9 | Words while you speak (AU2) | M | now | `LiveTranscriber` shows text during a phrase, not after the pause. |
-| 10 | Real PDF reading and page images (DC1, DC7) | S | newer branch | Fixes scanned and encrypted PDFs and gives thumbnails. Do it when Maswadda moves to newer Idrak packages. |
+| 9 | Words while you speak (AU2) | M | now | Done: dictation, voice commands and live cards run on Idrak's `LiveTranscriber`. |
+| 10 | Real PDF reading and page images (DC1, DC7) | S | newer branch | Brings back text from PDF cards, reads scanned and encrypted PDFs and gives thumbnails. Do it when Maswadda moves to newer Idrak packages. |
 
 ## 5. Often missed
 
@@ -528,13 +528,10 @@ Things Idrak has that Maswadda writes itself, works around, or leaves unused.
 
 | Idrak has | What Maswadda does | Evidence | Usable now? |
 |---|---|---|---|
-| `Chunker` for long texts | Each card is one chunk, cut at 4,000 characters; the embedder is limited to 256 tokens | `Ai.Idrak/Search/HybridSearchIndex.cs:27`, `:159`; `Ai.Idrak/Core/LeasingEmbedder.cs:21` | Yes |
-| `RetrievalIndex.Save` and `Load` | Keeps vectors in a dictionary in memory only | `Ai.Idrak/Search/HybridSearchIndex.cs:30` | Yes |
-| `Rag` with citations | Has the index, but no feature answers from it | `Ai.Idrak/Search/HybridSearchIndex.cs:158` | Yes |
+| `Rag` with citations | Has the index, but no feature answers from it | `Ai.Idrak/Search/HybridSearchIndex.cs:227` | Yes |
 | `AnswerScorer` for fixed choices | Asks for JSON, repairs it, then falls back to keywords | `Ai.Idrak/IdrakCardClassifierService.cs:57` | Yes, but it tagged worse on the small models (TX7) |
 | `Conversation.Tools` | Builds a tool registry, but never passes it to the local model | `Ai.Idrak/IdrakMcpToolHubService.cs:97`; `Ai.Idrak/IdrakSpatialConversationService.cs:104` | Yes |
 | Streaming generation | Waits for the full reply | `Ai.Idrak/Core/IdrakChat.cs:60`; `Ai.Idrak/IdrakSpatialConversationService.cs:111` | Yes |
-| `LiveTranscriber` | Has its own pause detector and sends whole phrases | `Application/Services/Voice/VoiceActivitySegmenter.cs:34` | Yes |
 | `ISpeechSynthesizer.SpeakStream` | The narrated tour makes each card's whole clip first and plays it with `MediaPlayer` | `App/Voice/SpeechPlaybackService.cs:218` | No: `AudioPlaybacks` has no pause and resume |
 | MMS voices for read-aloud | Tells the user to download a voice in Settings, but the curated list has no voice | `Ai.Idrak/Voice/IdrakVoiceStudyReadiness.cs:49`; `Ai.Idrak/Core/RecommendedModels.cs:35` | Yes |
 | Whisper beam search and speech translation | Always uses one beam, and only the "transcribe" task | `Ai.Idrak/IdrakAudioTranscriptionService.cs:45`; `Ai.Idrak/IdrakSpatialAudioService.cs:171` | Yes |
@@ -543,8 +540,8 @@ Things Idrak has that Maswadda writes itself, works around, or leaves unused.
 | `InferenceEngine` | Has its own model host with leases and idle unload | `Ai.Idrak/IdrakModelHost.cs:35` | Yes, but replacing it is large work with small gain |
 | `RetrievalTools.Search` | Not referenced in Maswadda | No use found in `src` | Yes |
 | Speculative decoding | Not referenced in Maswadda | No use found in `src` | Yes |
-| PDF reader | Has its own 632-line PDF text reader | `Ai.Idrak/Core/PdfTextExtractor.cs:14` | No, newer branch |
-| PDF page drawing | Tells the user it cannot turn PDF pages into images | `Ai.Idrak/IdrakVisionOcrService.cs:43` | No, newer branch |
+| PDF reader | Reads no PDF text; its own reader was removed on 24 December 2026 | No PDF reading code is left in `src` | No, newer branch |
+| PDF page drawing | Does not draw or OCR PDF pages; the preview shows the file in WebView2 | `App/Controls/QuickPreviewDrawer.xaml:540` | No, newer branch |
 
 Two of these are deliberate choices, not mistakes: no vision-language models and no T5 models.
 

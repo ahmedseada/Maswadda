@@ -12,7 +12,7 @@ namespace Maswadda.Ai.Idrak;
 
 /// <summary>
 /// Real Idrak Level 2 audio workflows (L2.15–L2.19; L2.14 live dictation runs on the shared voice input pipeline,
-/// IVoiceInputService, with <see cref="IdrakSpeechClipTranscriber"/>):
+/// IVoiceInputService, with Voice.IdrakLiveTranscriber):
 /// Silence-Based Long Recording Splitter (<see cref="AudioSplitters"/>),
 /// Timestamped Bilingual Whisper Scrubber,
 /// Automatic .srt / .vtt Subtitle Generator (<see cref="Subtitles"/>),

@@ -199,6 +199,8 @@ public sealed class McpToolsTests
         CanvasItem audio = await context.AddCardAsync(board, CanvasItemType.Audio, "Memo", filePath: context.WriteTempFile("memo.wav"));
         McpToolCatalog catalog = context.Catalog();
 
+        CanvasItem pdf = await context.AddCardAsync(board, CanvasItemType.Pdf, "Doc", filePath: context.WriteTempFile("doc.pdf"));
+        Assert.Equal(McpToolErrorCode.InvalidArguments, (await TryAsync(catalog, "maswadda_media_ocr", new { card_id = pdf.Id })).ErrorCode);
         Assert.Equal("مرحبا OCR text", (string?)(await CallAsync(catalog, "maswadda_media_ocr", new { card_id = image.Id }))["text"]);
         Assert.Equal("voice note transcript", (string?)(await CallAsync(catalog, "maswadda_audio_transcribe", new { card_id = audio.Id }))["text"]);
         Assert.Equal(McpToolErrorCode.InvalidArguments, (await TryAsync(catalog, "maswadda_media_ocr", new { card_id = audio.Id })).ErrorCode);

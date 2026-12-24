@@ -1,6 +1,5 @@
 using System.IO;
 using System.Windows.Media;
-using Maswadda.App.Actions;
 using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
 using Maswadda.Domain.Entities;
@@ -8,7 +7,7 @@ using Maswadda.Domain.Enums;
 
 namespace Maswadda.App.Elements;
 
-/// <summary>PDF document: file card with caption; the preview shows the PDF in WebView2; OCR action.</summary>
+/// <summary>PDF document: file card with caption; the preview shows the PDF in WebView2.</summary>
 public sealed class PdfElementDefinition : FileElementDefinition
 {
     public override string? ResourceDictionaryPath => "Elements/Files/PdfElement.xaml";
@@ -43,11 +42,4 @@ public sealed class PdfElementViewModel : FileElementViewModel
 
     protected override ImageSource? DecodeThumbnail(string path) =>
         File.Exists(path) ? VideoThumbnailExtractor.TryExtractThumbnailOnly(path, PageThumbnailWidth, 560) : null;
-
-    protected override void ContributeActions(ActionList actions, ElementActionContext context)
-    {
-        base.ContributeActions(actions, context);
-        actions.Add("ai.ocr", "OCR / Extract Caption (Idrak)", context.Board.OcrPrimaryItemCommand, ActionGroups.Ai, 0,
-            ActionPlacement.Popover | ActionPlacement.ContextMenu | ActionPlacement.CommandPalette, requiresAi: true);
-    }
 }

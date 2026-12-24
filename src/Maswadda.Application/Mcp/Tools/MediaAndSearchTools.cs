@@ -86,13 +86,13 @@ public sealed class CardArgs
     public required Guid CardId { get; init; }
 }
 
-/// <summary>maswadda_media_ocr: text of an Image or Pdf card through the OCR port (tiny CRNN OCR, no VLM).</summary>
+/// <summary>maswadda_media_ocr: text of an Image card through the OCR port (tiny CRNN OCR, no VLM).</summary>
 public sealed class MediaOcrTool(McpToolServices services, McpBoardService boards, McpMediaTextService media) : McpTool<CardArgs>(services)
 {
     public override string Name => "maswadda_media_ocr";
 
     public override string Description =>
-        "Extract the text of an Image or Pdf card (Arabic and English) with Maswadda's local OCR and return it.";
+        "Extract the text of an Image card (Arabic and English) with Maswadda's local OCR and return it.";
 
     protected override TimeSpan Timeout => TimeSpan.FromMinutes(5);
 

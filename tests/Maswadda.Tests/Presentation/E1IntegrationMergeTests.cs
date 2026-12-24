@@ -35,10 +35,10 @@ public sealed class E1IntegrationMergeTests
         ];
 
         // Nothing is computed on the calling thread: the first menu shows the actions as they are.
-        Assert.Same(actions, readiness.Apply(actions, CanvasItemType.Text));
+        Assert.Same(actions, readiness.Apply(actions));
         await readiness.RefreshAsync();
 
-        IReadOnlyList<ActionDescriptor> applied = readiness.Apply(actions, CanvasItemType.Text);
+        IReadOnlyList<ActionDescriptor> applied = readiness.Apply(actions);
         Assert.False(applied[0].IsEnabled);
         Assert.Equal("Translate needs a chat model, and none is installed.", applied[0].ToolTip);
         Assert.True(applied[1].IsEnabled);
@@ -46,12 +46,11 @@ public sealed class E1IntegrationMergeTests
     }
 
     [Fact]
-    public void AiActions_MapToTheirFeatures_PdfOcrReadsPdfText()
+    public void AiActions_MapToTheirFeatures_AndOtherActionsToNone()
     {
-        Assert.Equal(AiFeatureId.ImageOcr, AiActionReadiness.FeatureFor("ai.ocr", CanvasItemType.Image));
-        Assert.Equal(AiFeatureId.PdfText, AiActionReadiness.FeatureFor("ai.ocr", CanvasItemType.Pdf));
-        Assert.Equal(AiFeatureId.Transcribe, AiActionReadiness.FeatureFor("audio.transcribe", CanvasItemType.Audio));
-        Assert.Null(AiActionReadiness.FeatureFor("card.fold", CanvasItemType.Text));
+        Assert.Equal(AiFeatureId.ImageOcr, AiActionReadiness.FeatureFor("ai.ocr"));
+        Assert.Equal(AiFeatureId.Transcribe, AiActionReadiness.FeatureFor("audio.transcribe"));
+        Assert.Null(AiActionReadiness.FeatureFor("card.fold"));
     }
 
     [Fact]

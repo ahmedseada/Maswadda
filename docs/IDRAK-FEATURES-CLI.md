@@ -41,17 +41,17 @@ A few rows are not commands. They are library features or gaps that `cli.md` or 
 
 ## Totals
 
-170 features: 125 available now, 36 need another package, 5 on the newer branch only, 4 planned or unverified. Maswadda uses 31, partly uses 29 and does not use 110. Work: 109 S, 32 M, 29 L.
+170 features: 125 available now, 36 need another package, 5 on the newer branch only, 4 planned or unverified. Maswadda uses 33, partly uses 29 and does not use 108. Work: 109 S, 32 M, 29 L.
 
 | Category | Features | Used | Partly used | Not used |
 |---|---|---|---|---|
 | Text and LLM chat, generation | 20 | 5 | 5 | 10 |
-| Embeddings, search and retrieval | 10 | 3 | 1 | 6 |
+| Embeddings, search and retrieval | 10 | 4 | 1 | 5 |
 | Code | 8 | 2 | 2 | 4 |
 | Vision | 8 | 0 | 4 | 4 |
 | OCR and documents | 7 | 1 | 0 | 6 |
 | Image generation | 2 | 1 | 0 | 1 |
-| Audio and speech | 25 | 8 | 7 | 10 |
+| Audio and speech | 25 | 9 | 7 | 9 |
 | Video | 1 | 0 | 0 | 1 |
 | Training and fine-tuning | 27 | 0 | 0 | 27 |
 | Data preparation and synthetic data | 12 | 2 | 0 | 10 |
@@ -71,15 +71,15 @@ Ranked by benefit for the work. All ten are available now.
 | 3 | Ask your notes, with citations | M | The search index and the chat model are already there. `Rag.For` joins them and gives links back to the cards. |
 | 4 | Transcribe Arabic speech to English | S | One option on the existing call: `Task = "translate"`. |
 | 5 | Stop repeated text early (done) | S | `RepeatStop` ends a stuck reply at once, in every shared chat action. |
-| 6 | Find the right passage in long cards | S | Idrak's chunker replaces the cut at 4,000 characters, so text at the end of a long card becomes searchable. |
+| 6 | Find the right passage in long cards | S | Done: Idrak's chunker splits every card, so text at the end of a long card is found. |
 | 7 | Clean the sound before transcribing files | S | The pipeline is already used for dictation and for enhancing audio. Files go to Whisper without it. |
 | 8 | Start read-aloud sooner (done for the quiz) | S | `SpeakStream` gives the sound piece by piece. The narrated tour still waits for each card's whole recording: it needs pause, which Idrak's playback does not have. |
 | 9 | Let the model use tools | M | Ask Maswadda could create and link cards, and call MCP servers, by real tool calls in place of repaired JSON. Small models may call tools badly, so test first. |
-| 10 | Live transcription | M | Idrak keeps the stable text and changes only the end. It could replace Maswadda's own phrase splitting. |
+| 10 | Live transcription | M | Done: dictation, voice commands and live cards run on Idrak's `LiveTranscriber`. |
 
 Next in line: batched tagging of many cards (M). A shared prompt cache and tagging by scoring a fixed list were tried on 24 December 2026 and left out: see their rows below.
 
-After an Idrak package update: read and draw PDFs. It would let Maswadda read scanned PDFs, which it cannot do today.
+After an Idrak package update: read and draw PDFs. Maswadda reads no PDF text today: its own reader was removed on 24 December 2026, because Idrak has one.
 
 A decision for the owner: vision-language models. Maswadda excludes them on purpose (`Maswadda.Ai.Idrak/Core/ModelClassifier.cs:99`). They would bring image questions, handwriting and tables, but `cli.md` starts at Gemma 3 4B, which is heavy for small laptops.
 
@@ -93,16 +93,13 @@ Things that Idrak already does, and that Maswadda rebuilds, works around or leav
 | `TextGenerator.KeepCache` and `SharePrefix` reuse the start of a prompt | Off on purpose for one-off calls: a kept cache would hold about 121 MB while idle (Qwen3-0.6B, 2,048 tokens). Maswadda's system prompts are short (19 to 53 tokens measured), so `SharePrefix`, which shares whole pages of 64 tokens, reused nothing | `Maswadda.Ai.Idrak/Core/IdrakChat.cs:41`, `Maswadda.Ai.Idrak/Core/IdrakFim.cs:46` |
 | `ChatGenerator.StreamAsync` | Always waits for the full answer | `Maswadda.Ai.Idrak/Core/IdrakChat.cs:60` |
 | `Rag.For(...)` with citations | Has its own web-research summary with numbered sources, and no question-answering over cards | `Maswadda.Application/Mcp/Research/WebResearchService.cs:156` |
-| `Chunker` with overlap | Cuts a card at 4,000 characters; the embedder reads at most 256 tokens of it | `Maswadda.Ai.Idrak/Search/HybridSearchIndex.cs:27`, `Maswadda.Ai.Idrak/Core/LeasingEmbedder.cs:21` |
-| `LiveTranscriber` with silence, window and agreement settings | Has its own pause detector and partial text | `Maswadda.Application/Services/Voice/VoiceActivitySegmenter.cs:38`, `Maswadda.Application/Services/Voice/VoiceSession.cs:326` |
 | `AudioPlaybacks` (Windows playback) and `SpeakStream` | The quiz uses both. The narrated tour writes a WAV file, then plays it with `MediaPlayer`, because `IAudioOutput` has no pause and resume | `Maswadda.App/Voice/SpeechPlaybackService.cs:218` |
-| `VectorIndex.Search` | Has its own top-k search over vectors | `Maswadda.Application/CanvasIntelligence/SimilarityMath.cs:110` |
 | `ModelHost<T>` with leases, keep-alive and a model limit | Has its own model host for everything but voices, which use `ModelHost<T>` (`Maswadda.Ai.Idrak/Voice/IdrakVoiceHost.cs:16`). It also handles warm models and a fall back to the CPU, so a swap is not free | `Maswadda.Ai.Idrak/IdrakModelHost.cs:43` |
 | `ConversationBuilder.Tool` and MCP tools in a chat | Asks for JSON text and parses it into board commands | `Maswadda.Application/Ai/Commands/BoardCommandPlanner.cs:66` |
 | `CodingTools` file tools (read, search, edit) | Uses only the command runner | `Maswadda.Ai.Idrak/Mcp/IdrakRepoCommandRunner.cs:43` |
-| PDF text and page drawing with `PdfDocument` and `CoverageDocumentDrawer` (newer branch only) | Has its own PDF text reader and refuses scanned PDFs | `Maswadda.Ai.Idrak/Core/PdfTextExtractor.cs:14`, `Maswadda.Ai.Idrak/IdrakVisionOcrService.cs:42` |
+| PDF text and page drawing with `PdfDocument` and `CoverageDocumentDrawer` (newer branch only) | Reads no PDF text. Its own reader was removed on 24 December 2026; PDF cards still open and preview | No PDF reading code is left in `src` |
 
-Not rebuilt for lack of knowledge: the perspective correction (`Maswadda.Ai.Idrak/PerspectiveRectifier.cs:13`) and the transparent PNG writer (`Maswadda.Ai.Idrak/TransparentPngCodec.cs:10`). Idrak's warp is internal, on the newer branch too, and its image type has no transparency in Maswadda's version. Clustering of cards (`Maswadda.Application/CanvasIntelligence/VectorClustering.cs:11`) has no Idrak equivalent that I found.
+Not rebuilt for lack of knowledge: the perspective correction (`Maswadda.Ai.Idrak/PerspectiveRectifier.cs:13`) and the transparent PNG writer (`Maswadda.Ai.Idrak/TransparentPngCodec.cs:10`). Idrak's warp is internal, on the newer branch too, and its image type has no transparency in Maswadda's version. Clustering of cards (`Maswadda.Application/CanvasIntelligence/VectorClustering.cs:11`) has no Idrak equivalent that I found, and neither have the pairwise similarity and centroids behind it, the duplicate finder and auto-file (`Maswadda.Application/CanvasIntelligence/SimilarityMath.cs:12`).
 
 ## Feature tree
 
@@ -140,7 +137,7 @@ Idrak (docs/cli.md)
 │   │   └── Embeddings from decoder models  [M | planned or unverified | not used]
 │   ├── Search
 │   │   ├── Index a folder  [M | available now | partly used]
-│   │   ├── Chunking  [S | available now | not used]
+│   │   ├── Chunking  [S | available now | used]
 │   │   ├── Keyword search (BM25)  [S | available now | used]
 │   │   ├── Hybrid search  [S | available now | used]
 │   │   └── Re-ranking  [M | available now | not used]
@@ -192,7 +189,7 @@ Idrak (docs/cli.md)
 │   │   ├── Fallback for hard recordings  [S | available now | not used]
 │   │   ├── Names and spelling hint  [S | available now | partly used]
 │   │   ├── Beam search and long recordings  [S | available now | partly used]
-│   │   ├── Live transcription  [M | available now | not used]
+│   │   ├── Live transcription  [M | available now | used]
 │   │   ├── Microphone capture  [S | available now | partly used]
 │   │   └── Clean before transcribing  [S | available now | not used]
 │   ├── Text to speech
@@ -379,17 +376,17 @@ The "Command" column gives the `idrak` command. The "Library" column gives the C
 
 | Feature | What it does | Command | Library | Model and memory | Work | Availability | Maswadda | Benefit to Maswadda |
 |---|---|---|---|---|---|---|---|---|
-| Text embeddings | Lines or files to vectors, mean pooling, unit length, batch 32 | `embed` | `TextEncoder.Encode`, `PretrainedEncoderModel.Load` | Doc example: bert-base-uncased. Maswadda's MiniLM is about 480 MB to download (Maswadda's list) | S | available now | used (`Maswadda.Ai.Idrak/Core/LeasingEmbedder.cs:21`) | Already behind search by meaning, duplicates and flashcards |
+| Text embeddings | Lines or files to vectors, mean pooling, unit length, batch 32 | `embed` | `TextEncoder.Encode`, `PretrainedEncoderModel.Load` | Doc example: bert-base-uncased. Maswadda's MiniLM is about 480 MB to download (Maswadda's list) | S | available now | used (`Maswadda.Ai.Idrak/Core/LeasingEmbedder.cs:27`) | Already behind search by meaning, duplicates and flashcards |
 | Embeddings from decoder models | Last-token pooling for embedders such as decoder-based ones | a stated gap | `ISequencePooler` | Not documented | M | planned or unverified | not used | Would allow newer embedding models. cli.md says there is no pooling head for them; a custom pooler can be registered |
 
 #### Search
 
 | Feature | What it does | Command | Library | Model and memory | Work | Availability | Maswadda | Benefit to Maswadda |
 |---|---|---|---|---|---|---|---|---|
-| Index a folder | Chunks .md, .markdown, .txt, .text and .rst files and builds an index | `rag index` | `Chunker`, `RetrievalIndex.Create` | BM25 needs no model | M | available now | partly used (`Maswadda.Ai.Idrak/Search/HybridSearchIndex.cs:158`) | Cards are indexed whole. A folder of notes or documents is not indexed |
-| Chunking | 200 words with 40 overlap, or 5 sentences with 1 | `rag index --chunk` | `Chunker`, `ChunkUnit` | None | S | available now | not used | Long cards and PDF text would be found by the right passage. Maswadda cuts a card at 4,000 characters |
-| Keyword search (BM25) | Classic keyword ranking | `rag index`, `rag search` | `Bm25Index`, `KeywordIndexes` | None | S | available now | used (`Maswadda.Ai.Idrak/Search/HybridSearchIndex.cs:160`) | Already used |
-| Hybrid search | Fuses keywords and vectors by rank | `rag index --model`, `rag search` | `RetrievalIndexBuilder.Fusion` | An embedding model | S | available now | used (`Maswadda.Ai.Idrak/Search/HybridSearchIndex.cs:163`) | Already used |
+| Index a folder | Chunks .md, .markdown, .txt, .text and .rst files and builds an index | `rag index` | `Chunker`, `RetrievalIndex.Create` | BM25 needs no model | M | available now | partly used (`Maswadda.Ai.Idrak/Search/HybridSearchIndex.cs:227`) | Cards are indexed in passages and the index is kept on disk (`Maswadda.Ai.Idrak/Search/SearchIndexFile.cs:53`). A folder of notes or documents is not indexed |
+| Chunking | 200 words with 40 overlap, or 5 sentences with 1 | `rag index --chunk` | `Chunker`, `ChunkUnit` | None | S | available now | used (`Maswadda.Ai.Idrak/Search/HybridSearchIndex.cs:199`) | Long cards are found by the right passage: 60 words with 12 overlap, to fit the 256 tokens the embedder reads |
+| Keyword search (BM25) | Classic keyword ranking | `rag index`, `rag search` | `Bm25Index`, `KeywordIndexes` | None | S | available now | used (`Maswadda.Ai.Idrak/Search/HybridSearchIndex.cs:227`) | Already used |
+| Hybrid search | Fuses keywords and vectors by rank | `rag index --model`, `rag search` | `RetrievalIndexBuilder.Fusion` | An embedding model | S | available now | used (`Maswadda.Ai.Idrak/Search/HybridSearchIndex.cs:238`) | Already used |
 | Re-ranking | A second model reads question and passage together and sorts again | library only; not a cli.md command | `CrossEncoder.Rerank`, `RagBuilder.Rerank` | A BERT cross-encoder; size not documented | M | available now | not used | Better top results in Quick Open and answers. A ready multilingual model was not confirmed |
 
 #### Answers from your notes
@@ -454,10 +451,10 @@ The "Command" column gives the `idrak` command. The "Library" column gives the C
 
 | Feature | What it does | Command | Library | Model and memory | Work | Availability | Maswadda | Benefit to Maswadda |
 |---|---|---|---|---|---|---|---|---|
-| Read and draw PDFs | Open, extract text, draw pages; measured by the bench | `bench documents` | `DocumentFormats`, `PdfDocument`, `CoverageDocumentDrawer` | None | M | newer branch only | not used | Scanned PDFs could be drawn and then read by OCR. Maswadda tells users that it cannot do this |
+| Read and draw PDFs | Open, extract text, draw pages; measured by the bench | `bench documents` | `DocumentFormats`, `PdfDocument`, `CoverageDocumentDrawer` | None | M | newer branch only | not used | Text from PDF cards, and OCR of scanned PDFs. Maswadda has no PDF reading now |
 | Write, edit, fill and sign PDFs | Creates PDFs, edits pages, fills forms, signs | `bench documents`, env variables | `DocumentWriters`, `PdfWriter`, `PdfEditor` | None | L | newer branch only | not used | Export a pad as a real PDF with selectable Arabic text |
 | Redact a PDF | Really removes text, drawings and pixels under an area | `data redact` | `PdfRedactor`, `DocumentRedactions` | None | M | newer branch only | not used | Share a PDF card without its private parts |
-| PDF text layout | Lines, content order or tagged order | env variables | `DocumentFiles` | None | S | newer branch only | not used | Better reading order than Maswadda's own PDF reader |
+| PDF text layout | Lines, content order or tagged order | env variables | `DocumentFiles` | None | S | newer branch only | not used | Text of PDF cards in the right reading order |
 
 ### Image generation
 
@@ -480,7 +477,7 @@ The "Command" column gives the `idrak` command. The "Library" column gives the C
 | Fallback for hard recordings | Tries again at higher temperatures when the text looks wrong; best-of; thresholds | `transcribe` | `TranscriptionOptions.TemperatureFallback`, `TranscriptionOptions.BestOf`, `TranscriptionOptions.NoSpeechThreshold` | None | S | available now | not used | Fewer repeated or invented sentences in noisy notes. Maswadda uses the defaults: in this version the fallback list is empty and the no-speech check is off |
 | Names and spelling hint | A prompt that teaches names and terms | `transcribe --prompt` | `TranscriptionOptions.Prompt` | None | S | available now | partly used (`Maswadda.Ai.Idrak/IdrakAudioTranscriptionService.cs:47`) | Only a fixed Arabic sentence is sent. Pad titles and names would improve spelling |
 | Beam search and long recordings | Beams, chunk length, overlap, batch of chunks | `transcribe` | `TranscriptionOptions.Beams`, `TranscriptionOptions.ChunkSeconds`, `TranscriptionOptions.MaxBatch` | More memory | S | available now | partly used (`Maswadda.Ai.Idrak/IdrakAudioTranscriptionService.cs:45`) | Beams is fixed at 1. A "more accurate" switch is easy |
-| Live transcription | Microphone text that settles as you speak, with a stable and a changing part | `transcribe --live` | `LiveTranscriber.TranscribeAsync`, `LiveTranscriptionOptions` | As transcribe | M | available now | not used | Smoother dictation. Maswadda has its own version that splits at pauses and transcribes each phrase again |
+| Live transcription | Microphone text that settles as you speak, with a stable and a changing part | `transcribe --live` | `LiveTranscriber.TranscribeAsync`, `LiveTranscriptionOptions` | As transcribe | M | available now | used (`Maswadda.Ai.Idrak/Voice/IdrakLiveTranscriber.cs`) | Already used, with the user's update interval and pause from Settings. The settled and the changing words are shown as one text |
 | Microphone capture | Lists input devices and records | `transcribe --live --list-inputs` | `AudioCaptures.ForThisMachine`, `IAudioCapture` | None | S | available now | partly used (`Maswadda.Ai.Idrak/Voice/IdrakMicrophoneCapture.cs`) | A microphone picker. Maswadda records through Idrak but opens only the default device |
 | Clean before transcribing | Runs an audio pipeline first | `transcribe --audio-clean`, env variables | `AudioPipeline.Parse` | None | S | available now | not used | Better text from noisy voice notes. Dictation has cleanup; file transcription does not |
 

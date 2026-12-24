@@ -4,7 +4,7 @@ namespace Maswadda.Application.Voice;
 
 /// <summary>
 /// The flashcard quiz's <see cref="IVoiceInput"/> over the app's one voice input service (microphone → live cleanup →
-/// pause detection → local Whisper): a spoken answer is a voice session whose text comes back on Stop. The listening
+/// Idrak's live transcription with a local Whisper model): a spoken answer is a voice session whose text comes back on Stop. The listening
 /// indicator follows the session like any other.
 /// </summary>
 public sealed class VoiceServiceStudyInput : IVoiceInput

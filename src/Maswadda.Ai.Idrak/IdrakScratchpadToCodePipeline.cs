@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace Maswadda.Ai.Idrak;
 
 /// <summary>
-/// Scratchpad-to-code pipeline: OCR of selected images/PDFs, transcription of voice notes, a bullet summary, then copyable
+/// Scratchpad-to-code pipeline: OCR of selected images, transcription of voice notes, a bullet summary, then copyable
 /// code or a coding-agent prompt from the tier's chat model (at most 512 new tokens at the Tiny tier).
 /// </summary>
 public sealed class IdrakScratchpadToCodePipeline : IdrakAiServiceBase, IScratchpadToCodePipeline
@@ -56,7 +56,7 @@ public sealed class IdrakScratchpadToCodePipeline : IdrakAiServiceBase, IScratch
             var audioTexts = new List<string>();
             var allTexts = new List<string>();
 
-            List<CanvasItem> visual = [.. selected.Where(i => i.ItemType is CanvasItemType.Image or CanvasItemType.Pdf)];
+            List<CanvasItem> visual = [.. selected.Where(i => i.ItemType == CanvasItemType.Image)];
             for (int i = 0; i < visual.Count; i++)
             {
                 run.Token.ThrowIfCancellationRequested();
@@ -68,7 +68,7 @@ public sealed class IdrakScratchpadToCodePipeline : IdrakAiServiceBase, IScratch
                     if (ocr.IsSuccess)
                     {
                         imageTexts.Add(ocr.Value!);
-                        allTexts.Add($"[Image/PDF: {item.Title}]\n{ocr.Value}");
+                        allTexts.Add($"[Image: {item.Title}]\n{ocr.Value}");
                     }
                     else
                     {
@@ -108,7 +108,7 @@ public sealed class IdrakScratchpadToCodePipeline : IdrakAiServiceBase, IScratch
                 }
             }
 
-            foreach (CanvasItem item in selected.Where(i => i.ItemType is not CanvasItemType.Image and not CanvasItemType.Pdf and not CanvasItemType.Audio))
+            foreach (CanvasItem item in selected.Where(i => i.ItemType is not CanvasItemType.Image and not CanvasItemType.Audio))
             {
                 string block = FormatNonMediaItem(item);
                 if (!string.IsNullOrWhiteSpace(block))

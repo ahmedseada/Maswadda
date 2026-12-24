@@ -125,7 +125,7 @@ internal sealed class FakeMediaPorts : IVisionOcrPort, IAudioTranscriptionPort, 
     public List<string> Prompts { get; } = [];
     public bool SummarizeWorks { get; set; } = true;
 
-    public Task<AiResult<string>> ExtractTextOrDescribeAsync(string imageOrPdfPath, CancellationToken ct = default) =>
+    public Task<AiResult<string>> ExtractTextOrDescribeAsync(string imagePath, CancellationToken ct = default) =>
         Task.FromResult(AiResult<string>.Ok(OcrText));
 
     public Task<AiResult<string>> TranscribeAsync(string audioFilePath, CancellationToken ct = default) =>

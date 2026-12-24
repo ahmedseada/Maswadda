@@ -1,3 +1,4 @@
+using Maswadda.Ai.Idrak.Search;
 using Maswadda.Application.CanvasIntelligence;
 using Maswadda.Application.CardGraph;
 using Maswadda.Application.Ports;
@@ -25,7 +26,7 @@ public sealed class SimilarityAndClusteringTests
     public void TopK_AndCentroid_AreOrderedAndNormalised()
     {
         float[][] candidates = [[0f, 1f], [1f, 0f], [0.9f, 0.1f]];
-        IReadOnlyList<ScoredIndex> top = SimilarityMath.TopK([1f, 0f], candidates, 2);
+        IReadOnlyList<ScoredIndex> top = new IdrakVectorSearch().Search([1f, 0f], candidates, 2);
         Assert.Equal(new[] { 1, 2 }, top.Select(t => t.Index));
 
         float[] centroid = SimilarityMath.Centroid([[2f, 0f], [0f, 2f]]);
@@ -227,7 +228,7 @@ public sealed class AutoFileTests
         AutoFileCandidate physics = new(x, "Physics", [1f, 0f, 0f], [(c1, "Electrons", [0.9f, 0.1f, 0f]), (c2, "Photons", [1f, 0f, 0f])]);
         AutoFileCandidate kitchen = new(y, "Kitchen", [0f, 1f, 0f], [(c3, "Bread", [0f, 1f, 0f])]);
 
-        IReadOnlyList<AutoFileSuggestion> ranked = AutoFileService.Rank([1f, 0.05f, 0f], [kitchen, physics], 5);
+        IReadOnlyList<AutoFileSuggestion> ranked = AutoFileService.Rank(new IdrakVectorSearch(), [1f, 0.05f, 0f], [kitchen, physics], 5);
 
         Assert.Equal("Physics", ranked[0].BoardTitle);
         Assert.Equal(new[] { c2, c1 }, ranked[0].ClosestCards.Select(c => c.ItemId));
@@ -239,7 +240,7 @@ public sealed class AutoFileTests
     public void Rank_UsesThePadNameWhenThePadIsEmpty()
     {
         AutoFileCandidate empty = new(Guid.NewGuid(), "Travel", [0f, 0f, 1f], []);
-        AutoFileSuggestion only = Assert.Single(AutoFileService.Rank([0f, 0.1f, 1f], [empty], 3));
+        AutoFileSuggestion only = Assert.Single(AutoFileService.Rank(new IdrakVectorSearch(), [0f, 0.1f, 1f], [empty], 3));
         Assert.Empty(only.ClosestCards);
         Assert.True(only.Score > 0.9);
     }
@@ -256,7 +257,7 @@ public sealed class AutoFileTests
         CanvasItem card = await f.AddCardAsync(inbox.Id, "Lecture", "electron energy and photon emission");
         CanvasItem secret = await f.AddCardAsync(inbox.Id, "Wifi", "physics quantum password", CanvasItemType.Secret);
         var port = new FakeEmbeddingPort(TopicVectors.Embed);
-        var service = new AutoFileService(f.Boards, f.Items, f.Index(port), f.Rewriter);
+        var service = new AutoFileService(f.Boards, f.Items, f.Index(port), f.Rewriter, new IdrakVectorSearch());
 
         AutoFileResult result = await service.SuggestForItemAsync(card.Id);
         AutoFileResult secretResult = await service.SuggestForItemAsync(secret.Id);
