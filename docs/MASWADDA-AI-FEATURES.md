@@ -18,13 +18,13 @@ Maswadda has **49 AI features**: 46 done and 3 partly done. **52 more** are wort
 | Images and documents | 3 | 1 | 5 | 0 |
 | Code | 7 | 0 | 5 | 4 |
 | Organizing | 6 | 1 | 6 | 5 |
-| Learning | 4 | 0 | 6 | 0 |
+| Learning | 4 | 0 | 6 | 1 |
 | Chat and research | 2 | 0 | 6 | 0 |
 | Models and settings | 6 | 0 | 3 | 1 |
 | Connections | 2 | 0 | 3 | 0 |
-| **All** | 46 | 3 | 52 | 13 |
+| **All** | 46 | 3 | 52 | 14 |
 
-Of the 49 features, only 13 have a recorded run with a real model. For the other 36 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 13 left out are counted apart, in their own list.
+Of the 49 features, only 14 have a recorded run with a real model. For the other 35 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 13 left out are counted apart, in their own list.
 
 ## Marks
 
@@ -151,7 +151,7 @@ Maswadda AI
 │   ├── [ ] O14 My own labels  [Small | work M | Useful]
 │   └── [ ] O15 Title and tag a whole pad at once  [Medium | work M | Useful]
 ├── Learning
-│   ├── [x] L1 Flashcards with spaced repetition  [Small | done | ☑]
+│   ├── [x] L1 Flashcards with spaced repetition  [Small | done | ✅]
 │   ├── [x] L2 Questions written by AI  [Small | done | ☑]
 │   ├── [x] L3 Spoken quiz  [Tiny | done | ☑]
 │   ├── [x] L4 AI judge for answers  [Medium | done | ☑]
@@ -279,7 +279,7 @@ Maswadda AI
 
 ### Learning
 
-- [x] **L1 Flashcards with spaced repetition** ☑ Makes cards from questions, terms, tables and outlines, scores your answer by meaning and brings back what you forgot.
+- [x] **L1 Flashcards with spaced repetition** ✅ Makes cards from questions, terms, tables and outlines, marks your answer by meaning and brings back what you forgot.
 - [x] **L2 Questions written by AI** ☑ Writes questions for notes that have none.
 - [x] **L3 Spoken quiz** ☑ Reads the question aloud and listens to your answer.
 - [x] **L4 AI judge for answers** ☑ A second opinion on an answer that is worded differently.
@@ -414,7 +414,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 
 | ID | Where to find it | Idrak API | Model | Status | Good to know |
 |---|---|---|---|---|---|
-| L1 | Right-click › Study & Tour › "Make flashcards", "Quiz me on the selected cards"; palette "Quiz this pad", "Quiz due cards across pads" | `TextEncoder` | Small: MiniLM | ☑ | The review calendar is Maswadda's code |
+| L1 | Right-click › Study & Tour › "Make flashcards", "Quiz me on the selected cards"; palette "Quiz this pad", "Quiz due cards across pads" | `VectorIndex`, `TextEncoder` | Any embedding model; measured with multilingual MiniLM (118M) | ✅ | Without the model, or L4's judge, it shows the right answer and you mark yourself. Made-up questions in Arabic and English: 18 right answers were marked 14 correct, 4 partly; 18 wrong ones 11 wrong, 4 partly, 3 correct (another year, name or number is "close"). "I was wrong" corrects it (laptop, Core i7-13620H, RTX 5050, 24 GB). The review calendar is Maswadda's code |
 | L2 | Quiz panel › "Write questions with AI" | `ChatGenerator.StreamAsync` | Small: Qwen3-0.6B | ☑ | – |
 | L3 | Quiz panel › "Read questions aloud", then the microphone; "🎓 Quiz" in an open card | `ISpeechSynthesizer.SpeakStream`, `AudioPlaybacks`, `LiveTranscriber` | Tiny: MMS voices and Whisper | ☑ | – |
 | L4 | Quiz panel › "AI judge (Standard tier)" | `ChatGenerator.StreamAsync` | Medium: Qwen3-1.7B or larger | ☑ | – |
@@ -574,14 +574,13 @@ Checked in the code on 24 December 2026, feature by feature. `IdrakOnlyTests` ke
 | Features | Run by | Verdict |
 |---|---|---|
 | W1 to W7, O1, O6, O7, R1, R2, L2, L3, L4, I6 | Idrak's chat, speech and reading models | Idrak |
-| S1, S3, O4, O5, O9, C1, C6, C7, V1 to V8 | Idrak | Idrak |
+| S1, S3, O4, O5, O9, L1, C1, C6, C7, V1 to V8 | Idrak | Idrak |
 | I1, I2 | Idrak's line reader | Idrak; the model is linked by hand |
 | C2, C3 | Idrak | Idrak, plus rules for known errors and drafts, shown as made without a model |
 | C4, C5 | Idrak writes the text | Idrak. The plan, the safe copy and the sandbox are file handling, not AI |
 | O8 | Idrak | Idrak, plus a fixed list of known phrases that needs no model |
 | M1 to M6 | Idrak | Idrak, plus the size tiers. M6 estimates the count when no tokenizer is installed, and says so |
 | N1, N2 | Idrak's MCP | No model |
-| **L1** | Idrak embeds the answers | **Breaks the rule, waits for the owner:** own cosine, and marks on key words alone when the model is missing |
 | **I3** | Maswadda's shape rules | **Breaks the rule, on hold:** Idrak has `RegionClassifier`, but no ready model for it |
 
 ## Built, but out of reach

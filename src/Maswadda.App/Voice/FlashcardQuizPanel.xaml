@@ -139,6 +139,9 @@
                                         <DataTrigger Binding="{Binding IsPartial}" Value="True">
                                             <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}"/>
                                         </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsUnmarked}" Value="True">
+                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                        </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
                             </Border.Style>
@@ -175,9 +178,9 @@
                         <Button DockPanel.Dock="Right" Command="{Binding NextCommand}" Style="{StaticResource PrimaryAccentButtonStyle}"
                                 Content="Next ›" MinHeight="32" Padding="16,4" ToolTip="Next flashcard (Enter)"/>
                         <Button DockPanel.Dock="Left" Command="{Binding MarkCorrectCommand}" Style="{StaticResource CustomToolButtonStyle}"
-                                Content="I was right" MinHeight="32" Margin="0,0,6,0" ToolTip="Override the score: count this answer as correct"/>
+                                Content="I was right" MinHeight="32" Margin="0,0,6,0" ToolTip="Count this answer as correct"/>
                         <Button DockPanel.Dock="Left" Command="{Binding MarkWrongCommand}" Style="{StaticResource CustomToolButtonStyle}"
-                                Content="I was wrong" MinHeight="32" ToolTip="Override the score: count this answer as wrong (the card comes back tomorrow)"/>
+                                Content="I was wrong" MinHeight="32" ToolTip="Count this answer as wrong (the card comes back tomorrow)"/>
                     </DockPanel>
                 </Border>
             </Grid>

@@ -94,8 +94,6 @@ public sealed partial class IdrakOnlyTests
         "Maswadda.Ai.Idrak/IdrakSpatialVisionService.cs ClassifyFramedGlyph",        // I3, on hold: shape rules name the symbols
         "Maswadda.Application/CanvasIntelligence/SimilarityMath.cs Cosine",          // O4, O5: Idrak has VectorIndex
         "Maswadda.Application/CanvasIntelligence/SimilarityMath.cs Centroid",        // O5
-        "Maswadda.Application/Study/AnswerScorer.cs CalibrateCosine",                // L1
-        "Maswadda.Application/Study/AnswerScorer.cs Cosine"                          // L1: Idrak has VectorIndex
     ];
 
     [Fact]
