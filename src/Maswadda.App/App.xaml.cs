@@ -83,6 +83,7 @@ public partial class App : System.Windows.Application
             window.Show();
 
             MainViewModel mainVm = _serviceProvider.GetRequiredService<MainViewModel>();
+            CardLinks.Open = mainVm.OpenCardLink;
             await mainVm.InitializeAsync();
             window.RefreshTaskbarIconWhenIdle();
             _serviceProvider.StartElementAlerts();
@@ -227,6 +228,8 @@ public partial class App : System.Windows.Application
         services.AddSingleton<PadOptionsViewModel>();
         services.AddSingleton<RelatedCards.LinkSuggestionsViewModel>();
         services.AddSingleton<WritingHelp.WritingHelpViewModel>();
+        services.AddSingleton<Maswadda.Application.MyWeek.WeekReportService>();
+        services.AddSingleton<MyWeek.MyWeekViewModel>();
         services.AddMaswaddaConversion();
 
         // Per-pad AI persona (L3.26) and Ask Maswadda, the natural-language mode of Quick Open (S-D2)

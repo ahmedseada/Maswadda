@@ -64,7 +64,7 @@ public sealed class IdrakCardClassifierService : IdrakAiServiceBase, ICardClassi
         category switch
         {
             CardSemanticCategory.Task => new(category, IsTask: true, "#10B981", "#10B981", null, reason),
-            CardSemanticCategory.Decision => new(category, IsTask: false, "#3B82F6", "#3B82F6", null, reason),
+            CardSemanticCategory.Decision => new(category, IsTask: false, CardClassificationResult.DecisionColorHex, CardClassificationResult.DecisionColorHex, null, reason),
             CardSemanticCategory.Risk => new(category, IsTask: false, "#F43F5E", "#F43F5E", null, reason),
             CardSemanticCategory.Reference => new(category, IsTask: false, "#0EA5E9", "#0EA5E9", null, reason),
             _ => new(CardSemanticCategory.Idea, IsTask: false, "#8B5CF6", "#8B5CF6", null, reason)

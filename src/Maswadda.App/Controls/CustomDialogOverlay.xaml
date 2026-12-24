@@ -156,6 +156,14 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
 
+                    <!-- New card (ConfirmDocumentAsync): its Markdown as it will look; the dialog scrolls it, and its links wait for the card -->
+                    <elements:MarkdownView Markdown="{Binding Document}"
+                                           Margin="0,12,0,0"
+                                           IsHitTestVisible="False"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           FontSize="13"
+                                           Visibility="{Binding Document, Converter={StaticResource NullToVisibility}}"/>
+
                     <!-- List picker (PickAsync): the box above filters; double-click, Enter or the button chooses. -->
                     <ListBox x:Name="ChoiceList"
                              Margin="0,8,0,0"

@@ -192,9 +192,11 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         CanvasIntelligenceViewModel? canvasIntelligence = null,
         IPlaceholderTextPort? placeholderText = null,
         RelatedCards.LinkSuggestionsViewModel? linkSuggestions = null,
-        WritingHelp.WritingHelpViewModel? writingHelp = null)
+        WritingHelp.WritingHelpViewModel? writingHelp = null,
+        MyWeek.MyWeekViewModel? myWeek = null)
     {
         WritingHelp = writingHelp;
+        MyWeek = myWeek;
         Voice = voice;
         if (Voice is not null)
         {
@@ -365,6 +367,9 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
 
     /// <summary>"Correct My Writing" and "Explain More Simply" of text cards; it adds itself to the card menus.</summary>
     public WritingHelp.WritingHelpViewModel? WritingHelp { get; }
+
+    /// <summary>"My week" of the tasks panel; it adds its button to <see cref="Tasks"/>.</summary>
+    public MyWeek.MyWeekViewModel? MyWeek { get; }
     public DialogViewModel Dialog { get; }
     public QuickOpenViewModel QuickOpen { get; }
 
@@ -930,6 +935,13 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         string text when Enum.TryParse(text, ignoreCase: true, out StudySheetPaperStyle parsed) => parsed,
         _ => null
     };
+
+    /// <summary>A link to a card was clicked, in the popup of a Markdown card.</summary>
+    public void OpenCardLink(Guid boardId, Guid cardId)
+    {
+        Preview.Close();
+        OnTaskOpenCardRequested(this, (boardId, cardId));
+    }
 
     private void OnTaskOpenCardRequested(object? sender, (Guid BoardId, Guid ItemId) target) =>
         _ = _deliveryBus.RunOnUiAsync(async () =>

@@ -205,6 +205,11 @@ public sealed partial class MainViewModel
         Add("pad.connect", "Connect two cards (mind-map line)", Board.ToggleConnectModeCommand, "Pads", "Click the first card, then the second; Esc cancels");
         Add("pad.studySheet", "Export a study sheet (PNG)", ExportStudySheetCommand, "Pads", "A printable sheet of the pad's titles and text");
         Add("pad.tasks", "Open the tasks dashboard", Tasks?.ToggleDrawerCommand, "Pads", "Every task across all pads");
+        if (MyWeek is not null)
+        {
+            Add("pad.myWeek", "My week in one card", MyWeek.MyWeekCommand, "Pads", "Decisions, finished and open tasks and changed cards of the last seven days, with links");
+        }
+
         if (PadOptions is not null)
         {
             Add("pad.options", "Pad background and snap grid (Pad ▾)", new RelayCommand(() => PadOptions.IsOpen = true), "Pads");

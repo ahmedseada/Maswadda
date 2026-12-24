@@ -96,7 +96,11 @@ public sealed record CardClassificationResult(
     string AccentColorHex,
     string BorderColorHex,
     string? BackgroundColorHex,
-    string Reason);
+    string Reason)
+{
+    /// <summary>The accent and border colour that mark a card as a decision.</summary>
+    public const string DecisionColorHex = "#3B82F6";
+}
 
 /// <summary>Port for semantic auto-tagging, accent coloring, and task classification (L1.07).</summary>
 public interface ICardClassifierPort

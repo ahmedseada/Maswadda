@@ -67,6 +67,10 @@ public interface IDialogService
     Task<bool> ConfirmTextChangeAsync(string title, string message, string before, string after, string confirmLabel = "Apply", string cancelLabel = "Discard") =>
         ConfirmAsync(title, $"{message}\n\n{after}", confirmLabel, cancelLabel, DialogTone.Info);
 
+    /// <summary>Asks before a new card is added, showing its formatted Markdown.</summary>
+    Task<bool> ConfirmDocumentAsync(string title, string message, string markdown, string confirmLabel, string cancelLabel) =>
+        ConfirmAsync(title, $"{message}\n\n{markdown}", confirmLabel, cancelLabel, DialogTone.Info);
+
     Task<string?> PromptAsync(
         string title,
         string message,
@@ -107,6 +111,7 @@ public sealed class DialogViewModel : ObservableObject, IDialogService
     private DialogChoice? _selectedChoice;
     private IReadOnlyList<DiffInlineLineViewModel> _changes = [];
     private FlowDirection _changesDirection;
+    private string? _document;
 
     public DialogViewModel(IUiDeliveryBus deliveryBus)
     {
@@ -141,6 +146,13 @@ public sealed class DialogViewModel : ObservableObject, IDialogService
     {
         get => _changesDirection;
         private set => SetProperty(ref _changesDirection, value);
+    }
+
+    /// <summary>The Markdown of <see cref="ConfirmDocumentAsync"/>; null in every other dialog.</summary>
+    public string? Document
+    {
+        get => _document;
+        private set => SetProperty(ref _document, value);
     }
 
     /// <summary>The picker's entries that match the filter (the prompt text).</summary>
@@ -312,6 +324,21 @@ public sealed class DialogViewModel : ObservableObject, IDialogService
                 ChangesDirection = ScriptDriftGuard.IsPrimarilyArabic(after) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
             });
 
+    public Task<bool> ConfirmDocumentAsync(string title, string message, string markdown, string confirmLabel, string cancelLabel) =>
+        ShowModalAsync(
+            title,
+            message,
+            confirmLabel,
+            cancelLabel,
+            showCancel: true,
+            isPrompt: false,
+            initialPrompt: string.Empty,
+            placeholder: string.Empty,
+            DialogTone.Info,
+            defaultResult: false,
+            resultSelector: confirmed => confirmed,
+            configure: () => Document = markdown);
+
     public Task<string?> PromptAsync(
         string title,
         string message,
@@ -426,6 +453,7 @@ public sealed class DialogViewModel : ObservableObject, IDialogService
                 FilteredChoices.Clear();
                 SelectedChoice = null;
                 Changes = [];
+                Document = null;
                 configure?.Invoke();
                 IsOpen = true;
             }).ConfigureAwait(false);

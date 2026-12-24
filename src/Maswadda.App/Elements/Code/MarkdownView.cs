@@ -7,6 +7,8 @@ using Markdig;
 using Markdig.Extensions.TaskLists;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
+using Maswadda.Application.Elements;
+using Maswadda.Application.Services;
 using MdBlock = Markdig.Syntax.Block;
 using MdInline = Markdig.Syntax.Inlines.Inline;
 using MdTable = Markdig.Extensions.Tables.Table;
@@ -21,7 +23,7 @@ namespace Maswadda.App.Elements;
 /// <summary>
 /// Read-only formatted Markdown (headings, emphasis, code, lists, task lists, quotes, tables, links), themed from the
 /// surrounding text colour and the card's font. Used by markdown-language Code cards in the popup. Links open in the
-/// default browser (http, https and mailto only). Usage: <c>&lt;elements:MarkdownView Markdown="{Binding TextContent}"/&gt;</c>.
+/// default browser (http, https and mailto only), or in the app for links to a card (<see cref="CardLink"/>). Usage: <c>&lt;elements:MarkdownView Markdown="{Binding TextContent}"/&gt;</c>.
 /// </summary>
 public sealed class MarkdownView : FlowDocumentScrollViewer
 {
@@ -47,9 +49,18 @@ public sealed class MarkdownView : FlowDocumentScrollViewer
         FlowDocument document = MarkdownFlowDocumentBuilder.Build(Markdown ?? string.Empty);
         document.FontFamily = FontFamily;
         document.FontSize = FontSize;
+        document.FlowDirection = ScriptDriftGuard.IsPrimarilyArabic(new TextRange(document.ContentStart, document.ContentEnd).Text)
+            ? FlowDirection.RightToLeft
+            : FlowDirection.LeftToRight;
         document.SetBinding(FlowDocument.ForegroundProperty, new System.Windows.Data.Binding(nameof(Foreground)) { Source = this });
         Document = document;
     }
+}
+
+/// <summary>Where a clicked link to a card goes: the app opens the pad and the card.</summary>
+public static class CardLinks
+{
+    public static Action<Guid, Guid>? Open { get; set; }
 }
 
 /// <summary>Builds a WPF FlowDocument from Markdown through Markdig's syntax tree (no HTML in between).</summary>
@@ -367,6 +378,17 @@ public static class MarkdownFlowDocumentBuilder
 
     private static void AttachOpen(Hyperlink hyperlink, string? url)
     {
+        if (CardLink.TryParse(url, out Guid boardId, out Guid cardId))
+        {
+            hyperlink.ToolTip = "Open this card";
+            hyperlink.Click += (_, e) =>
+            {
+                e.Handled = true;
+                CardLinks.Open?.Invoke(boardId, cardId);
+            };
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(url) ||
             !(url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
               url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||

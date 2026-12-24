@@ -149,6 +149,9 @@ public sealed class TasksDashboardViewModel : DrawerViewModelBase, IDisposable
     public ICommand SetFilterCommand { get; }
     public ICommand RefreshCommand { get; }
 
+    /// <summary>"My week" (O10), set by its view model.</summary>
+    public ICommand? MyWeekCommand { get; set; }
+
     public ObservableCollection<TaskDashboardPadViewModel> Pads { get; } = [];
 
     public TaskDashboardFilter Filter

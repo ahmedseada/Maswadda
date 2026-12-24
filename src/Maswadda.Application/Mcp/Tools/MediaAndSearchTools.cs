@@ -74,7 +74,7 @@ public sealed class SearchBoardsTool(McpToolServices services, McpBoardService b
             }
 
             return new Hit(boardId, boardTitle, cardId, title, System.Text.Json.JsonNamingPolicy.SnakeCaseLower.ConvertName(type.ToString()),
-                excerpt, match, $"maswadda://board/{boardId:D}/card/{cardId:D}");
+                excerpt, match, Elements.CardLink.To(boardId, cardId));
         }
     }
 }

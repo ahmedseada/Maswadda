@@ -36,12 +36,22 @@
                           CloseCommand="{Binding CloseDrawerCommand}">
 
         <controls:DrawerFrame.HeaderActions>
-            <Button Command="{Binding RefreshCommand}"
-                    Style="{StaticResource CustomToolButtonStyle}"
-                    Padding="8,4"
-                    ToolTip="Reload tasks from every pad">
-                <TextBlock Text="Refresh" FontSize="11.5"/>
-            </Button>
+            <StackPanel Orientation="Horizontal">
+                <Button Command="{Binding MyWeekCommand}"
+                        Visibility="{Binding MyWeekCommand, Converter={StaticResource NullToVisibility}}"
+                        Style="{StaticResource CustomToolButtonStyle}"
+                        Padding="8,4"
+                        Margin="0,0,4,0"
+                        ToolTip="One card with the last seven days: decisions, finished and open tasks, changed cards, with links. A chat model writes the short text above the lists">
+                    <TextBlock Text="✦ My week" FontSize="11.5"/>
+                </Button>
+                <Button Command="{Binding RefreshCommand}"
+                        Style="{StaticResource CustomToolButtonStyle}"
+                        Padding="8,4"
+                        ToolTip="Reload tasks from every pad">
+                    <TextBlock Text="Refresh" FontSize="11.5"/>
+                </Button>
+            </StackPanel>
         </controls:DrawerFrame.HeaderActions>
 
         <controls:DrawerFrame.BannerContent>
