@@ -8,12 +8,12 @@ Name a feature by its ID, for example "build S2". An ID is never used again for 
 
 ## Totals
 
-Maswadda has **51 AI features**: 46 done and 5 partly done. **54 more** are worth building, and 9 were tried or removed.
+Maswadda has **52 AI features**: 47 done and 5 partly done. **53 more** are worth building, and 9 were tried or removed.
 
 | Group | Done | Partly | Possible | Checked with a real model |
 |---|---|---|---|---|
 | Writing | 7 | 0 | 6 | 1 |
-| Search | 1 | 0 | 6 | 0 |
+| Search | 2 | 0 | 5 | 1 |
 | Voice and audio | 7 | 1 | 7 | 1 |
 | Images and documents | 3 | 3 | 5 | 0 |
 | Code | 7 | 0 | 5 | 4 |
@@ -22,9 +22,9 @@ Maswadda has **51 AI features**: 46 done and 5 partly done. **54 more** are wort
 | Chat and research | 2 | 0 | 6 | 0 |
 | Models and settings | 6 | 0 | 3 | 1 |
 | Connections | 2 | 0 | 3 | 0 |
-| **All** | 46 | 5 | 54 | 9 |
+| **All** | 47 | 5 | 53 | 10 |
 
-Of the 51 features, only 9 have a recorded run with a real model. For the other 42 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 9 left out are counted apart, in their own list.
+Of the 52 features, only 10 have a recorded run with a real model. For the other 42 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 9 left out are counted apart, in their own list.
 
 ## Marks
 
@@ -44,7 +44,7 @@ Of the 51 features, only 9 have a recorded run with a real model. For the other 
 |---|---|---|---|
 | No model | No model at all | 1 | Yes |
 | Tiny | Under 100 million parameters. Runs anywhere | 8 | Yes |
-| Small | 0.1 to 1 billion | 6 | Yes |
+| Small | 0.1 to 1 billion | 5 | Yes |
 | Medium | 1 to about 8 billion | 34 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
 | Huge | Over 8 billion | 5 | No. It would run partly in main memory, slowly |
 
@@ -55,13 +55,12 @@ The app's own setting uses other names: its "Tiny" tier goes up to about 1 billi
 | # | Feature | Model | Work | Why |
 |---|---|---|---|---|
 | 1 | **S2** Ask my pads | Medium | M | Your notes start to answer. The index and the citations are already in place |
-| 2 | **S3** Related cards | Small | S | Useful on every pad, fast, no chat model |
-| 3 | **W9** Action items with person and date | Medium | M | The step from notes to work, every day |
-| 4 | **R3** Chat beside the pad | Medium | M | The missing place to talk about a pad; S2 and R5 build on it |
-| 5 | **V9** Meeting page from a recording | Medium | M | Voice notes become something you can act on |
-| 6 | **R4** Ask a web page | Medium | S | Small work, and link cards become useful |
-| 7 | **O11** Break a task into steps | Medium | S | One click in the task list |
-| 8 | **I7** Ask about a picture | Medium | M | Opens I8, S5 and I9. Needs your yes for picture-reading models |
+| 2 | **W9** Action items with person and date | Medium | M | The step from notes to work, every day |
+| 3 | **R3** Chat beside the pad | Medium | M | The missing place to talk about a pad; S2 and R5 build on it |
+| 4 | **V9** Meeting page from a recording | Medium | M | Voice notes become something you can act on |
+| 5 | **R4** Ask a web page | Medium | S | Small work, and link cards become useful |
+| 6 | **O11** Break a task into steps | Medium | S | One click in the task list |
+| 7 | **I7** Ask about a picture | Medium | M | Opens I8, S5 and I9. Needs your yes for picture-reading models |
 
 **On hold, for later:** reading text from pictures (OCR) and PDFs: S4, I3, I8, I9, I10, I11 and N4. The owner must agree before any of them starts. What already works stays in the app.
 
@@ -93,7 +92,7 @@ Maswadda AI
 ├── Search
 │   ├── [x] S1 Search by meaning  [Small | done | ☑]
 │   ├── [ ] S2 Ask my pads  [Medium | work M | Must have]
-│   ├── [ ] S3 Related cards  [Small | work S | Must have]
+│   ├── [x] S3 Related cards  [Small | done | ✅]
 │   ├── [ ] S4 Ask a PDF card  [Medium | work L | Must have | needs newer Idrak | ⏸ on hold]
 │   ├── [ ] S5 Find a picture by what it shows  [Medium | work M | Useful]
 │   ├── [ ] S6 Find a spoken sentence  [Tiny | work M | Useful]
@@ -215,7 +214,7 @@ Maswadda AI
 
 - [x] **S1 Search by meaning** ☑ Finds a card on any pad even when you use other words, in Arabic or English.
 - [ ] **S2 Ask my pads** (**Must have** · Medium model · work M) "What did we decide about hosting?" gives a short answer with links to the cards it came from.
-- [ ] **S3 Related cards** (**Must have** · Small model · work S) Click a card about invoices and see the five closest cards from all pads, some from months ago.
+- [x] **S3 Related cards** ✅ Open a card and see the five closest cards from all pads, in Arabic or English; click one to go to it.
 - [ ] **S4 Ask a PDF card** ⏸ **On hold.** (**Must have** · Medium model · work L · needs newer Idrak) "What is the notice period in this contract?" with the page number.
 - [ ] **S5 Find a picture by what it shows** (Useful · Medium model · work M) Search "whiteboard with a blue diagram" and find the photo, because each picture got a one-line description.
 - [ ] **S6 Find a spoken sentence** (Useful · Tiny model · work M) Search a word and jump to the second in the recording where it was said.
@@ -367,6 +366,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | ID | Where to find it | Idrak API | Model | Status | Good to know |
 |---|---|---|---|---|---|
 | S1 | Ctrl+P or Ctrl+F (Quick Open). Switch: Settings › AI & Models › "Meaning-based search" | `Chunker`, `RetrievalIndex`, `VectorIndex`, `TextEncoder` | Small: MiniLM (118M) | ☑ | Without the model it searches by words only |
+| S3 | Preview a card › "✦ Related cards"; also the card's ✦ Idrak › "Related Cards", and the palette | `VectorIndex`, `TextEncoder`, `Chunker` | Any embedding model; measured with multilingual MiniLM (118M) | ✅ | Compares only while the list is open. Made-up Arabic and English cards with MiniLM: 21 of 28 related pairs passed the cut-off (similarity 0.40), with 3 wrong ones; loosely related cards are missed. 500 cards: 8.6 s the first time with the model load, then 10 ms (laptop, Core i7-13620H, RTX 5050, 24 GB). The cut-off was chosen with MiniLM: a model that gives unrelated texts a higher similarity lets more cards through, still closest first |
 
 ### Voice and audio
 
@@ -471,7 +471,6 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 | ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
 |---|---|---|---|---|---|---|---|
 | S2 | Quick Open and a chat panel | `Rag.For`, `RetrievalIndex`, `RagPipeline.StreamAsync` | Medium | Should fit, not measured | M | Now | The search index already exists. Qwen3-0.6B can run it, but a short pad answer is safer with 1.7B or 8B |
-| S3 | A small list in the open card | `VectorIndex`, `TextEncoder` | Small | Yes | S | Now | Uses the index that S1 already keeps. No chat model |
 | S4 | Open PDF card | `Rag.For`, plus Idrak's newer PDF reader | Medium | Should fit, not measured | L | Needs newer Idrak | The PDF reader is only on Idrak's newer branch |
 | S5 | Quick Open | `ImageReader`, `RetrievalIndex` | Medium | Should fit, not measured | M | Now | Maswadda refuses picture-reading models today; needs your yes. About one picture at a time, in the background |
 | S6 | Quick Open | `ISpeechRecognizer.Transcribe`, `RetrievalIndex` | Tiny | Yes | M | Now | Only as good as the transcript: many Arabic words were wrong with whisper-tiny and whisper-base |

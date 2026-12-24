@@ -21,6 +21,7 @@ namespace Maswadda.Tests.Ai;
 /// and Arabic cards. Cards with the same topic letter belong together; topic "-" belongs with nothing.
 /// </summary>
 [Trait("Category", "RealModels")]
+[Collection("RealEmbedding")]
 public sealed class RealModelRelatedCardsTests(ITestOutputHelper output) : IDisposable
 {
     private static readonly (char Topic, string Title, string Text)[] Cards =
@@ -74,6 +75,55 @@ public sealed class RealModelRelatedCardsTests(ITestOutputHelper output) : IDisp
         ('-', "إجازة الفريق", "إجازات شهر ديسمبر: أحمد من ١٠ إلى ١٤ وسارة من ٢٢ إلى ٣١.")
     ];
 
+    /// <summary>Time for a full workspace: 500 cards on 10 pads (made-up words), from an empty index and then from the kept one.</summary>
+    [Fact]
+    public async Task ManyCards_AreReadOnce_AndThenComparedAtOnce()
+    {
+        if (Environment.GetEnvironmentVariable("MASWADDA_REAL_MODELS_DIR") is not { Length: > 0 } models)
+        {
+            return;
+        }
+
+        await using ServiceProvider sp = await StartAsync(models);
+        BoardWorkspaceService workspace = sp.GetRequiredService<BoardWorkspaceService>();
+        string[] words = [.. Cards.Concat(ProjectCards).SelectMany(c => (c.Title + " " + c.Text).Split(' '))];
+        var random = new Random(1);
+        CanvasItem last = null!;
+        Board pad = null!;
+        for (int b = 0; b < 10; b++)
+        {
+            pad = await workspace.CreateBoardAsync($"Pad {b}");
+            List<CanvasItem> items = [.. Enumerable.Range(0, 50).Select(i => Card(pad.Id, $"Card {b}-{i}", string.Join(' ', Enumerable.Range(0, 40).Select(_ => words[random.Next(words.Length)]))))];
+            await sp.GetRequiredService<ICanvasItemRepository>().SaveBatchAsync(items);
+            last = items[^1];
+        }
+
+        IRelatedCardsPort port = sp.GetRequiredService<IRelatedCardsPort>();
+        var watch = Stopwatch.StartNew();
+        Assert.Equal(RelatedCardsState.Compared, (await port.FindForCardAsync(last.Id)).State);
+        long first = watch.ElapsedMilliseconds;
+        watch.Restart();
+        await port.FindForCardAsync(last.Id);
+        long card = watch.ElapsedMilliseconds;
+        watch.Restart();
+        await port.FindPairsAsync(pad.Id);
+        output.WriteLine($"500 cards on {Environment.ProcessorCount} threads: first list {first} ms with the model load, next list {card} ms, pairs of a pad of 50 {watch.ElapsedMilliseconds} ms");
+    }
+
+    private static CanvasItem Card(Guid pad, string title, string text) =>
+        CanvasItem.Create(pad, CanvasItemType.Text, title, CanvasRect.Create(0, 0, 200, 100), StorageMode.Inline, DateTimeOffset.UtcNow, textContent: text);
+
+    private async Task<ServiceProvider> StartAsync(string models)
+    {
+        var services = new ServiceCollection();
+        services.AddMaswaddaInfrastructure(new MaswaddaStorageOptions { DataDirectory = Path.Combine(_root, "Data") });
+        services.AddMaswaddaIdrakAi();
+        ServiceProvider sp = services.BuildServiceProvider();
+        await sp.InitializeMaswaddaStorageAsync();
+        await sp.GetRequiredService<ISettingsService>().SaveAsync(AppSettings.Default with { EnableAiFeatures = true, IdrakModelsDirectory = models });
+        return sp;
+    }
+
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"MaswaddaRealRelated_{Guid.NewGuid():N}");
 
     public void Dispose()
@@ -85,7 +135,7 @@ public sealed class RealModelRelatedCardsTests(ITestOutputHelper output) : IDisp
         }
     }
 
-    // The numbers are in docs/MASWADDA-AI-FEATURES.md (S3, O9): with the cut-off of 0.40, set 1 gave 13 of 16 and 1 wrong, set 2 gave 8 of 12 and 2 wrong.
+    // The numbers are in docs/MASWADDA-AI-FEATURES.md (S3, O9): with the multilingual MiniLM (118M), set 1 gave 13 of 16 and 1 wrong, set 2 gave 8 of 12 and 2 wrong.
     [Theory]
     [InlineData(1, 13, 1)]
     [InlineData(2, 8, 2)]
@@ -97,14 +147,9 @@ public sealed class RealModelRelatedCardsTests(ITestOutputHelper output) : IDisp
         }
 
         (char Topic, string Title, string Text)[] cards = set == 1 ? Cards : ProjectCards;
-        var services = new ServiceCollection();
-        services.AddMaswaddaInfrastructure(new MaswaddaStorageOptions { DataDirectory = Path.Combine(_root, "Data") });
-        services.AddMaswaddaIdrakAi();
-        await using ServiceProvider sp = services.BuildServiceProvider();
-        await sp.InitializeMaswaddaStorageAsync();
-        await sp.GetRequiredService<ISettingsService>().SaveAsync(AppSettings.Default with { EnableAiFeatures = true, IdrakModelsDirectory = models });
+        await using ServiceProvider sp = await StartAsync(models);
         Board pad = await sp.GetRequiredService<BoardWorkspaceService>().CreateBoardAsync("Pad");
-        List<CanvasItem> items = [.. cards.Select(c => CanvasItem.Create(pad.Id, CanvasItemType.Text, c.Title, CanvasRect.Create(0, 0, 200, 100), StorageMode.Inline, DateTimeOffset.UtcNow, textContent: c.Text))];
+        List<CanvasItem> items = [.. cards.Select(c => Card(pad.Id, c.Title, c.Text))];
         CanvasItem secret = CanvasItem.Create(pad.Id, CanvasItemType.Secret, cards[0].Title, CanvasRect.Create(0, 0, 200, 100), StorageMode.Inline, DateTimeOffset.UtcNow, textContent: cards[0].Text);
         ICanvasItemRepository repository = sp.GetRequiredService<ICanvasItemRepository>();
         await repository.SaveBatchAsync([.. items, secret]);
@@ -114,10 +159,12 @@ public sealed class RealModelRelatedCardsTests(ITestOutputHelper output) : IDisp
         var watch = Stopwatch.StartNew();
         Task<RelatedPairsResult> comparing = port.FindPairsAsync(pad.Id, 100);
         await Task.Delay(500);
-        CanvasItem late = CanvasItem.Create(pad.Id, CanvasItemType.Text, cards[0].Title, CanvasRect.Create(0, 0, 200, 100), StorageMode.Inline, DateTimeOffset.UtcNow, textContent: cards[0].Text);
+        CanvasItem late = Card(pad.Id, cards[0].Title, cards[0].Text);
         await repository.SaveAsync(late);
         Assert.False(comparing.IsCompleted, "A card save must not wait until the cards are compared.");
         RelatedPairsResult result = await comparing;
+        Assert.True(result.State == RelatedCardsState.Compared, result.Message);
+        result = result with { Pairs = [.. result.Pairs.Where(p => byId.ContainsKey(p.FirstItemId) && byId.ContainsKey(p.SecondItemId))] };
         long first = watch.ElapsedMilliseconds;
         RelatedCardsResult lateResult = await port.FindForCardAsync(late.Id);
         Assert.Equal(items[0].Id, lateResult.Cards[0].ItemId);
@@ -138,7 +185,6 @@ public sealed class RealModelRelatedCardsTests(ITestOutputHelper output) : IDisp
         int wrong = result.Pairs.Count - right;
         int expected = cards.Where(c => c.Topic != '-').GroupBy(c => c.Topic).Sum(g => g.Count() * (g.Count() - 1) / 2);
         output.WriteLine($"{right} of {expected} related pairs found, {wrong} wrong; first run {first} ms with the model load, next {again} ms");
-        Assert.Equal(RelatedCardsState.Compared, result.State);
         Assert.InRange(right, atLeast, expected);
         Assert.InRange(wrong, 0, atMostWrong);
         Assert.Equal(cards[0].Topic, byId[invoice.Cards[0].ItemId].Topic);

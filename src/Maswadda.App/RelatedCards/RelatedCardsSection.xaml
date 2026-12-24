@@ -1,0 +1,79 @@
+<UserControl x:Class="Maswadda.App.RelatedCards.RelatedCardsSection"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border Background="{DynamicResource SurfaceSubtleBrush}"
+            BorderBrush="{DynamicResource BorderSubtleBrush}"
+            BorderThickness="0,1,0,0"
+            CornerRadius="0,0,13,13"
+            Padding="12,6">
+        <StackPanel>
+            <ToggleButton HorizontalAlignment="Left"
+                          IsChecked="{Binding IsExpanded}"
+                          Style="{StaticResource CompactToggleToolStyle}"
+                          ToolTip="The five cards closest in meaning to this one, from all pads. They are compared on this device."
+                          AutomationProperties.Name="Related cards">
+                <TextBlock Text="✦ Related cards"/>
+            </ToggleButton>
+            <ScrollViewer MaxHeight="240"
+                          Margin="0,6,0,4"
+                          VerticalScrollBarVisibility="Auto"
+                          Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <TextBlock Text="{Binding Message}"
+                               Visibility="{Binding Message, Converter={StaticResource NullToVisibility}}"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               FontSize="12"
+                               TextWrapping="Wrap"
+                               Margin="4,2,4,4"/>
+                    <ItemsControl ItemsSource="{Binding Cards}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Command="{Binding OpenCommand}"
+                                        Cursor="Hand"
+                                        ToolTip="{Binding ToolTip}"
+                                        AutomationProperties.Name="{Binding Title}">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="Bd" Padding="8,4" CornerRadius="7" Background="Transparent">
+                                                <ContentPresenter/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                                                </Trigger>
+                                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                    <StackPanel FlowDirection="{Binding Direction}">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right"
+                                                       Text="{Binding PadName}"
+                                                       MaxWidth="180"
+                                                       Foreground="{DynamicResource TextMutedBrush}"
+                                                       FontSize="11"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center"
+                                                       Margin="10,0,0,0"/>
+                                            <TextBlock Text="{Binding Title}"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       FontSize="12.5"
+                                                       FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding Snippet}"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   FontSize="11.5"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+        </StackPanel>
+    </Border>
+</UserControl>

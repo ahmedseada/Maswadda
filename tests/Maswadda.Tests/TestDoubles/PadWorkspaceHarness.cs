@@ -56,12 +56,14 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
     private IDialogService? _dialogs;
     private ICardLanguagePort? _cardLanguage;
     private ISpatialConversationPort? _conversation;
+    private IRelatedCardsPort? _relatedCards;
 
     public static async Task<PadWorkspaceHarness> CreateAsync(
         Func<IBoardRepository, IBoardRepository>? wrapBoards = null,
         IDialogService? dialogs = null,
         ICardLanguagePort? cardLanguage = null,
-        ISpatialConversationPort? conversation = null)
+        ISpatialConversationPort? conversation = null,
+        IRelatedCardsPort? relatedCards = null)
     {
         string root = Path.Combine(Path.GetTempPath(), $"MaswaddaPadTests_{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
@@ -77,7 +79,8 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
         {
             _dialogs = dialogs,
             _cardLanguage = cardLanguage,
-            _conversation = conversation
+            _conversation = conversation,
+            _relatedCards = relatedCards
         };
         harness.Main = harness.BuildMainViewModel();
         return harness;
@@ -149,7 +152,8 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
         IAiCapabilities ai = _services.GetRequiredService<IAiCapabilities>();
 
         var notifications = new NotificationCenterViewModel(Bus, Clipboard, Clock, settings, NullLogger<NotificationCenterViewModel>.Instance);
-        var preview = new QuickPreviewViewModel(new QuickPreviewResolver(vault), Shell, settings, Bus, notifications, NullLogger<QuickPreviewViewModel>.Instance);
+        var preview = new QuickPreviewViewModel(new QuickPreviewResolver(vault), Shell, settings, Bus, notifications, NullLogger<QuickPreviewViewModel>.Instance,
+            related: new App.RelatedCards.RelatedCardsViewModel(_relatedCards ?? _services.GetRequiredService<IRelatedCardsPort>()));
         var capture = new ItemCaptureService(items, connections, vault, Clipboard, Clock, NullLogger<ItemCaptureService>.Instance, ops);
         var selection = new SpatialSelectionService(items, connections, vault, Clock, ops);
         // As in the app: the ONE undo history and the shared card-graph rewriter, the clipboard and the Arabic text tools.

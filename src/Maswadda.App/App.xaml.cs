@@ -218,6 +218,7 @@ public partial class App : System.Windows.Application
         // Stored-card plain text from the element cores (hybrid search index, model arena); Secret gives nothing.
         services.AddSingleton<Maswadda.Application.Elements.ICardPlainTextPort>(_ => new ElementPlainTextPort(ElementRegistry.Default));
         services.AddSingleton<ElementTools>();
+        services.AddSingleton<RelatedCards.RelatedCardsViewModel>();
         services.AddSingleton<QuickPreviewViewModel>();
         services.AddSingleton<BoardViewModel>();
         services.AddSingleton<TaskCountService>(); // the ONE task count (pill, dashboard, pad badges)

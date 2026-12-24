@@ -300,7 +300,7 @@ public sealed partial class MainViewModel
                 .Select(d => new QuickOpenSetting(d.Key, d.Label, SettingsCatalog.CategoryInfo(d.Category).Title, d.Description, d.Keywords))
                 .ToList(),
             OpenPad = pad => _ = OpenPadSafeAsync(pad.Id),
-            OpenCard = card => _ = OpenCardSafeAsync(card),
+            OpenCard = card => _ = OpenCardSafeAsync(card.BoardId, card.Id),
             OpenSetting = setting => Settings.OpenAt(setting.Key)
         };
 
@@ -355,17 +355,17 @@ public sealed partial class MainViewModel
         }
     }
 
-    private async Task OpenCardSafeAsync(SearchableCard card)
+    private async Task OpenCardSafeAsync(Guid padId, Guid cardId)
     {
         try
         {
-            if (CurrentPadId != card.BoardId)
+            if (CurrentPadId != padId)
             {
-                await ShowPadAsync(card.BoardId);
+                await ShowPadAsync(padId);
             }
 
-            Board.CenterOnItem(card.Id);
-            Board.SelectByIds([card.Id]);
+            Board.CenterOnItem(cardId);
+            Board.SelectByIds([cardId]);
         }
         catch (Exception ex)
         {

@@ -32,8 +32,9 @@ public sealed class HybridSearchIndex(SearchIndexFile? file = null, int passageW
     public const double VectorOnlyFloor = 0.25;
 
     /// <summary>
-    /// Similarity a related card needs, measured with the multilingual MiniLM on 42 made-up English and Arabic cards
-    /// (<c>RealModelRelatedCardsTests</c>): 0.40 finds 21 of 28 related pairs with 3 wrong ones; 0.30 finds 24 with 13 wrong.
+    /// Similarity (Idrak's cosine) a related card needs. Measured with the multilingual MiniLM on made-up English and Arabic
+    /// cards (<c>RealModelRelatedCardsTests</c>, results in docs/MASWADDA-AI-FEATURES.md). Another embedding model can give
+    /// unrelated texts a higher similarity: more cards then pass, and their order still tells the closest.
     /// </summary>
     public const double RelatedFloor = 0.40;
 

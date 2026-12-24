@@ -236,6 +236,15 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         _arenaLauncher = arenaLauncher;
         CanvasIntelligence = canvasIntelligence;
         CanvasIntelligence?.AttachNavigation(ShowPadAsync);
+        if (Preview.Related is { } related)
+        {
+            related.AttachShell(id => Boards.FirstOrDefault(b => b.Id == id)?.Title, (padId, cardId) =>
+            {
+                Preview.Close();
+                return OpenCardSafeAsync(padId, cardId);
+            });
+            Board.CardActionProviders.Add(related);
+        }
 
         // Card context menu: "Move to pad ▸" lists the pads (K1's card actions come through ICardActionProvider).
         Board.PadDirectory = () => Boards.Select(b => new PadChoice(b.Id, b.Title)).ToList();

@@ -5,6 +5,7 @@
              xmlns:elements="clr-namespace:Maswadda.App.Elements"
              xmlns:controls="clr-namespace:Maswadda.App.Controls"
              xmlns:voice="clr-namespace:Maswadda.App.Voice"
+             xmlns:related="clr-namespace:Maswadda.App.RelatedCards"
              xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
              Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}}"
              UseLayoutRounding="True"
@@ -32,7 +33,12 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
+
+                <related:RelatedCardsSection Grid.Row="3"
+                                             DataContext="{Binding Related}"
+                                             Visibility="{Binding Converter={StaticResource NullToVisibility}}"/>
 
                 <!-- Draggable Popup Title Bar -->
                 <Border Grid.Row="0"
