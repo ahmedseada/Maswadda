@@ -2436,7 +2436,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
                     vm.RefreshFromModel();
                 }
 
-                await _selectionService.SaveMovedItemsAsync(modified);
+                await SaveCardsAsync($"Auto-tag {modified.Count} card(s)", modified); // one undo step
                 NotifyTaskStatsChanged();
             }
 
@@ -3323,12 +3323,17 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
                 durationMs: tts.DurationMs,
                 zIndex: GetNextZIndex());
 
-            await _selectionService.SaveMovedItemsAsync([audioItem]);
-            createdVm = AddItemViewModel(audioItem);
-            if (sourceCard is not null)
+            createdVm = await RunAsOneStepAsync($"Add “{audioItem.Title}”", async () =>
             {
-                await AddConnectionAsync(sourceCard, createdVm, "Voice", ConnectionStyle.Curved);
-            }
+                await _selectionService.SaveMovedItemsAsync([audioItem]);
+                CanvasItemViewModel card = AddItemViewModel(audioItem);
+                if (sourceCard is not null)
+                {
+                    await AddConnectionAsync(sourceCard, card, "Voice", ConnectionStyle.Curved);
+                }
+
+                return card;
+            });
 
             SelectItem(createdVm, additive: false);
             op.Complete("Voice card ready");
