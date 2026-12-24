@@ -62,7 +62,7 @@ The app has no size setting: the user chooses any installed model, and Idrak dec
 | 6 | **O11** Break a task into steps | Medium | S | One click in the task list |
 | 7 | **I7** Ask about a picture | Medium | M | Opens I8, S5 and I9. Needs your yes for picture-reading models |
 
-**On hold, for later:** reading text from pictures (OCR) and PDFs: S4, I8, I9, I10, I11 and N4. The owner must agree before any of them starts. What already works stays in the app.
+**On hold, for later:** reading text from pictures (OCR) and watching folders: I8, I9, I10 and N4. The owner must agree before any of them starts. The owner agreed to S4 and I11 on 24 December 2026. What already works stays in the app.
 
 ## Feature tree
 
@@ -93,7 +93,7 @@ Maswadda AI
 │   ├── [x] S1 Search by meaning  [Small | done | ☑]
 │   ├── [ ] S2 Ask my pads  [Medium | work M | Must have]
 │   ├── [x] S3 Related cards  [Small | done | ✅]
-│   ├── [ ] S4 Ask a PDF card  [Medium | work L | Must have | needs newer Idrak | ⏸ on hold]
+│   ├── [ ] S4 Ask a PDF card  [Medium | work L | Must have]
 │   ├── [ ] S5 Find a picture by what it shows  [Medium | work M | Useful]
 │   ├── [ ] S6 Find a spoken sentence  [Tiny | work M | Useful]
 │   └── [ ] S7 Notes that disagree  [Medium | work M | Good to have]
@@ -121,7 +121,7 @@ Maswadda AI
 │   ├── [ ] I8 Photo of a table to a Table card  [Medium | work M | Must have | ⏸ on hold]
 │   ├── [ ] I9 Whiteboard photo to cards  [Medium | work L | Useful | ⏸ on hold]
 │   ├── [ ] I10 Error screenshot to an answer  [Small | work S | Useful | ⏸ on hold]
-│   └── [ ] I11 Text from PDF cards, scans too  [Tiny | work M | Must have | needs newer Idrak | ⏸ on hold]
+│   └── [ ] I11 Text from PDF cards, scans too  [Tiny | work M | Must have]
 ├── Code
 │   ├── [x] C1 Complete code at the cursor  [Small | done | ☑]
 │   ├── [x] C2 Checker: explain, diagnose, validate  [Small | done | ✅]
@@ -210,7 +210,7 @@ Maswadda AI
 - [x] **S1 Search by meaning** ☑ Finds a card on any pad even when you use other words, in Arabic or English.
 - [ ] **S2 Ask my pads** (**Must have** · Medium model · work M) "What did we decide about hosting?" gives a short answer with links to the cards it came from.
 - [x] **S3 Related cards** ✅ Open a card and see the five closest cards from all pads, in Arabic or English; click one to go to it.
-- [ ] **S4 Ask a PDF card** ⏸ **On hold.** (**Must have** · Medium model · work L · needs newer Idrak) "What is the notice period in this contract?" with the page number.
+- [ ] **S4 Ask a PDF card** (**Must have** · Medium model · work L) "What is the notice period in this contract?" with the page number.
 - [ ] **S5 Find a picture by what it shows** (Useful · Medium model · work M) Search "whiteboard with a blue diagram" and find the photo, because each picture got a one-line description.
 - [ ] **S6 Find a spoken sentence** (Useful · Tiny model · work M) Search a word and jump to the second in the recording where it was said.
 - [ ] **S7 Notes that disagree** (Good to have · Medium model · work M) "Budget is 40k" on one pad and "50k" on another are shown side by side.
@@ -242,7 +242,7 @@ Maswadda AI
 - [ ] **I8 Photo of a table to a Table card** ⏸ **On hold.** (**Must have** · Medium model · work M) Photograph a printed or handwritten table and get rows and columns you can edit.
 - [ ] **I9 Whiteboard photo to cards** ⏸ **On hold.** (Useful · Medium model · work L) Sticky notes and boxes on a photo become cards in the same places, joined by the same arrows.
 - [ ] **I10 Error screenshot to an answer** ⏸ **On hold.** (Useful · Small model · work S) Paste a screenshot of an error; Maswadda reads it and opens the Checker with it.
-- [ ] **I11 Text from PDF cards, scans too** ⏸ **On hold.** (**Must have** · Tiny model · work M · needs newer Idrak) PDFs become searchable and can be summarised; scanned pages are read like photos.
+- [ ] **I11 Text from PDF cards, scans too** (**Must have** · Tiny model · work M) PDFs become searchable and can be summarised; scanned pages are read like photos.
 
 ### Code
 
@@ -462,7 +462,7 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 | ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
 |---|---|---|---|---|---|---|---|
 | S2 | Quick Open and a chat panel | `Rag.For`, `RetrievalIndex`, `RagPipeline.StreamAsync` | Medium | Should fit, not measured | M | Now | The search index already exists. Qwen3-0.6B can run it, but a short pad answer is safer with 1.7B or 8B |
-| S4 | Open PDF card | `Rag.For`, plus Idrak's newer PDF reader | Medium | Should fit, not measured | L | Needs newer Idrak | The PDF reader is only on Idrak's newer branch |
+| S4 | Open PDF card | `DocumentFiles.Open`, `IDocument.ReadPage`, `RetrievalIndex`, `Rag.For` | Medium | Should fit, not measured | L | Now | Needs the text of I11 first |
 | S5 | Quick Open | `ImageReader`, `RetrievalIndex` | Medium | Should fit, not measured | M | Now | Maswadda refuses picture-reading models today; needs your yes. About one picture at a time, in the background |
 | S6 | Quick Open | `ISpeechRecognizer.Transcribe`, `RetrievalIndex` | Tiny | Yes | M | Now | Only as good as the transcript: many Arabic words were wrong with whisper-tiny and whisper-base |
 | S7 | AI workbench | `VectorIndex`, `ChatGenerator` | Medium | Should fit, not measured | M | Now | Not tested. Expect false alarms |
@@ -487,7 +487,7 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 | I8 | Image card › Convert | `ImageReader`, `JsonRepairs` | Medium | Should fit, not measured | M | Now | Same models as I7. Handwritten Arabic is not measured |
 | I9 | Image card › Convert | `ImageReader`, `ConnectedComponents` | Medium | Should fit, not measured | L | Now | Hard. Positions will need fixing by hand |
 | I10 | Image card › Code Tools | `CrnnRecognizer`, `ChatGenerator` | Small | Yes | S | Now | Joins I1 and C2. Small dark text may be misread |
-| I11 | PDF card › ✦ Idrak | Idrak's newer PDF reader, `CrnnRecognizer` | Tiny | Yes | M | Needs newer Idrak | Normal PDFs need no model |
+| I11 | PDF card › ✦ Idrak | `DocumentFiles.Open`, `IDocument.ReadPage`, `IDocument.DrawPage`, `CrnnRecognizer` | Tiny | Yes | M | Now | Normal PDFs need no model. Idrak read an English and Arabic PDF made by Edge correctly |
 
 ### Code
 
