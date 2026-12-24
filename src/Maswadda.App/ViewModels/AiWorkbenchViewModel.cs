@@ -775,9 +775,10 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
                     {
                         segmentCount++;
                         Point center = _board.GetViewportCenterWorld();
-                        double x = previousCard is not null ? previousCard.X + previousCard.Width + 44 : center.X - 130;
-                        double y = previousCard is not null ? previousCard.Y : center.Y - 75;
-                        currentCard = await _board.CreateTextNoteWithContentAsync(x, y, $"Dictation #{segmentCount}", string.Empty);
+                        Point at = previousCard is not null
+                            ? _board.FreeSpotBeside(previousCard, CanvasItemType.Text)
+                            : new Point(center.X - 130, center.Y - 75);
+                        currentCard = await _board.CreateTextNoteWithContentAsync(at.X, at.Y, $"Dictation #{segmentCount}", string.Empty);
                         if (previousCard is not null && currentCard is not null)
                         {
                             await _board.ConnectCardsAsync(previousCard, currentCard, "Next", ConnectionStyle.Curved);

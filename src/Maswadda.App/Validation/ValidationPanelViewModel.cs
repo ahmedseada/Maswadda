@@ -552,10 +552,12 @@ public sealed class ValidationPanelViewModel : DrawerViewModelBase, ICardActionP
             return source is null ? existingId : null;
         }
 
+        double height = Math.Clamp(150 + 46 * Math.Min(result.Failures.Count, 6), 220, 460);
+        System.Windows.Point at = _board.FreeSpot(source.X + source.Width + 48, source.Y, 440, height);
         CanvasItemViewModel? card = await _board.CreateElementAtAsync(
             CanvasItemType.Code,
-            source.X + source.Width + 48,
-            source.Y,
+            at.X,
+            at.Y,
             title: $"Test results: {sourceTitle}",
             textContent: markdown,
             codeLanguage: "markdown",
@@ -565,7 +567,7 @@ public sealed class ValidationPanelViewModel : DrawerViewModelBase, ICardActionP
             return null;
         }
 
-        card.UpdateSizeFromResize(440, Math.Clamp(150 + 46 * Math.Min(result.Failures.Count, 6), 220, 460), DateTimeOffset.UtcNow);
+        card.UpdateSizeFromResize(440, height, DateTimeOffset.UtcNow);
         await _board.SaveResizedItemAsync(card);
         await _board.ConnectCardsAsync(source, card, "test results");
         return card.Id;

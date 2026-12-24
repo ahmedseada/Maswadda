@@ -1,6 +1,8 @@
+using System.Windows;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
+using Maswadda.Domain.Enums;
 using Maswadda.Tests.TestDoubles;
 using Xunit;
 
@@ -68,6 +70,44 @@ public sealed class AiCardTests
         }
     }
 
+    [Theory]
+    [InlineData(8, false)]
+    [InlineData(24, true)]
+    [InlineData(96, true)]
+    public async Task NewAiCards_NeverCoverAnotherCard(double grid, bool snap)
+    {
+        await using PadWorkspaceHarness h = await StartAsync(new FakeAudio());
+        await h.Settings.SaveAsync(h.Settings.Current with { GridSize = grid });
+        await h.Board.SetGridSnapAsync(snap);
+        CanvasItemViewModel note = (await h.Board.CreateTextNoteWithContentAsync(0, 0, "Note", "Meeting on Thursday"))!;
+        await h.Board.CreateTextNoteWithContentAsync(330, 20, "Neighbour", "Next to it");
+        await h.Board.CreateTextNoteWithContentAsync(400, 300, "Below", "Under the neighbour");
+
+        for (int i = 0; i < 3; i++)
+        {
+            await h.Board.SynthesizeSpeechCardAsync("Meeting on Thursday", note);
+        }
+
+        List<CanvasItemViewModel> voices = h.Board.Items.Where(i => i.ItemType == CanvasItemType.Audio).ToList();
+        Assert.Equal(3, voices.Count);
+        foreach (CanvasItemViewModel voice in voices)
+        {
+            Assert.DoesNotContain(h.Board.Items, other => other.Id != voice.Id && Area(other).IntersectsWith(Area(voice)));
+        }
+    }
+
+    [Fact]
+    public async Task ANewAiCard_GoesRightBesideItsSource_WhenThatPlaceIsFree()
+    {
+        await using PadWorkspaceHarness h = await StartAsync(new FakeAudio());
+        await h.Board.SetGridSnapAsync(false);
+        CanvasItemViewModel note = (await h.Board.CreateTextNoteWithContentAsync(0, 0, "Note", "Meeting on Thursday"))!;
+
+        CanvasItemViewModel voice = (await h.Board.SynthesizeSpeechCardAsync("Meeting on Thursday", note))!;
+
+        Assert.Equal((note.Width + 44, 0.0), (voice.X, voice.Y));
+    }
+
     private static async Task<PadWorkspaceHarness> StartAsync(ISpatialAudioWorkflowPort? audio = null, ICardClassifierPort? classifier = null)
     {
         PadWorkspaceHarness h = await PadWorkspaceHarness.CreateAsync(spatialAudio: audio, cardClassifier: classifier);
@@ -77,6 +117,9 @@ public sealed class AiCardTests
         await h.Main.OpenPadAsync(pad.Id);
         return h;
     }
+
+    /// <summary>What the card covers, a pixel smaller so touching edges don't count.</summary>
+    private static Rect Area(CanvasItemViewModel card) => new(card.X + 0.5, card.Y + 0.5, card.Width - 1, card.EffectiveHeight - 1);
 
     private sealed class FakeClassifier : ICardClassifierPort
     {

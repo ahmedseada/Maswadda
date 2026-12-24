@@ -115,10 +115,12 @@ public sealed class BoardCommandSurface : IBoardCommandSurface
     /// <inheritdoc />
     public async Task<Guid> CreateItemAsync(CanvasItemType type, string title, string? text, double x, double y, CancellationToken ct = default)
     {
+        System.Windows.Size size = Elements.ElementRegistry.Default.Get(type).DefaultSize;
+        System.Windows.Point at = _board.FreeSpot(x, y, size.Width, size.Height);
         CanvasItemViewModel? vm = await _board.CreateElementAtAsync(
             type,
-            x,
-            y,
+            at.X,
+            at.Y,
             title: title,
             textContent: text,
             codeLanguage: type == CanvasItemType.Code ? "plaintext" : null,

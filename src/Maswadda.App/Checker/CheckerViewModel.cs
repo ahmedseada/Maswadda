@@ -674,7 +674,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
 
         CodeTaskPacket? packet = CurrentPacket();
         List<CanvasItemViewModel> sources = SourceCards(packet);
-        Point at = PlacementRightOf(sources);
+        Point at = PlacementRightOf(sources, CanvasItemType.Text);
         CanvasItemViewModel? card;
         _placingCards = true;
         try
@@ -781,7 +781,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
         List<CanvasItemViewModel> sources = proposal.OriginalCardId is Guid id
             ? _board.Items.Where(i => i.Id == id).ToList()
             : SourceCards(CurrentPacket());
-        Point at = PlacementRightOf(sources);
+        Point at = PlacementRightOf(sources, CanvasItemType.Code);
         CanvasItemViewModel? card;
         _placingCards = true;
         try
@@ -1129,7 +1129,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
     private List<CanvasItemViewModel> SourceCards(CodeTaskPacket? packet) =>
         packet is null ? [] : _board.Items.Where(i => packet.SourceCardIds.Contains(i.Id)).Take(12).ToList();
 
-    private Point PlacementRightOf(IReadOnlyList<CanvasItemViewModel> sources)
+    private Point PlacementRightOf(IReadOnlyList<CanvasItemViewModel> sources, CanvasItemType type)
     {
         if (sources.Count == 0)
         {
@@ -1138,7 +1138,8 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
 
         double right = sources.Max(s => s.X + s.Width);
         double top = sources.Min(s => s.Y);
-        return new Point(right + 60, top);
+        Size size = ElementRegistry.Default.Get(type).DefaultSize;
+        return _board.FreeSpot(right + 60, top, size.Width, size.Height);
     }
 
     private void OnBoardPropertyChanged(object? sender, PropertyChangedEventArgs e)

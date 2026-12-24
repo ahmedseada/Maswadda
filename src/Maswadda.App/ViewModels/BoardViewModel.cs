@@ -578,6 +578,42 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         return IsGridSnapEnabled ? Math.Round(value / step) * step : value;
     }
 
+    /// <summary>
+    /// Where a new card of this size goes: at the wanted place, or straight below the cards that are already there.
+    /// </summary>
+    public Point FreeSpot(double x, double y, double width, double height)
+    {
+        const double Gap = 28;
+        x = SnapCoordinate(x);
+        y = SnapCoordinate(y);
+        while (true)
+        {
+            var wanted = new Rect(x, y, width, height);
+            List<CanvasItemViewModel> covered = Items
+                .Where(i => i.X < wanted.Right && i.X + i.Width > wanted.Left && i.Y < wanted.Bottom && i.Y + i.EffectiveHeight > wanted.Top)
+                .ToList();
+            if (covered.Count == 0)
+            {
+                return new Point(x, y);
+            }
+
+            double bottom = covered.Max(i => i.Y + i.EffectiveHeight);
+            y = SnapCoordinate(bottom + Gap);
+            if (y < bottom)
+            {
+                y += ActiveGridSize; // a wide grid rounded it back onto the card
+            }
+        }
+    }
+
+    /// <summary>A free place for a new card of <paramref name="type"/> beside <paramref name="source"/>.</summary>
+    public Point FreeSpotBeside(CanvasItemViewModel source, CanvasItemType type, double gap = 44)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        Size size = ElementRegistry.Default.Get(type).DefaultSize;
+        return FreeSpot(source.X + source.Width + gap, source.Y, size.Width, size.Height);
+    }
+
     public void LoadSnapshot(BoardSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
@@ -2063,9 +2099,10 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
                     return;
                 }
 
+                Point at = FreeSpotBeside(source, CanvasItemType.Text, gap: 40);
                 CanvasItemViewModel? summaryCard = await CreateTextNoteWithContentAsync(
-                    source.X + source.Width + 40,
-                    source.Y,
+                    at.X,
+                    at.Y,
                     $"Summary: {source.Title}",
                     result.Value!.Trim());
 
@@ -3033,11 +3070,10 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             }
 
             BranchedReplyResult reply = result.Value!;
-            double replyX = SnapCoordinate(source.X + source.Width + 60);
-            double replyY = SnapCoordinate(source.Y);
+            Point replyAt = FreeSpotBeside(source, CanvasItemType.Text, gap: 60);
             CanvasItemViewModel? replyCard = await CreateTextNoteWithContentAsync(
-                replyX,
-                replyY,
+                replyAt.X,
+                replyAt.Y,
                 $"AI Reply: {source.Title}",
                 reply.Answer,
                 select: true);
@@ -3048,11 +3084,12 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
 
                 if (enableThink && !string.IsNullOrWhiteSpace(reply.ReasoningTrace))
                 {
+                    Point reasoningAt = FreeSpot(replyCard.X, replyCard.Y + replyCard.Height + 28, 240, 120);
                     CanvasItem reasoningEntity = CanvasItem.Create(
                         ActiveBoard.Id,
                         CanvasItemType.Text,
                         "Reasoning Trace",
-                        CanvasRect.Create(SnapCoordinate(replyX), SnapCoordinate(replyY + replyCard.Height + 28), 240, 120),
+                        CanvasRect.Create(reasoningAt.X, reasoningAt.Y, 240, 120),
                         StorageMode.Inline,
                         _clock.UtcNow,
                         textContent: reply.ReasoningTrace,
@@ -3231,13 +3268,12 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             for (int i = 0; i < result.Value.Count; i++)
             {
                 SplitAudioSegmentResult seg = result.Value[i];
-                double x = SnapCoordinate(item.X + ((i + 1) * (w + 36)));
-                double y = SnapCoordinate(item.Y);
+                Point at = FreeSpot(prev.X + prev.Width + 36, item.Y, w, h);
                 CanvasItem clip = CanvasItem.Create(
                     ActiveBoard.Id,
                     CanvasItemType.Audio,
                     $"{item.Title} • Part {seg.Index}",
-                    CanvasRect.Create(x, y, w, h),
+                    CanvasRect.Create(at.X, at.Y, w, h),
                     StorageMode.VaultManaged,
                     _clock.UtcNow,
                     filePath: seg.VaultRelativePath,
@@ -3306,8 +3342,11 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
 
             SpeechSynthesisResult tts = result.Value!;
             (double w, double h) = FileTypeClassifier.GetDefaultSize(CanvasItemType.Audio);
-            double x = SnapCoordinate(targetX ?? (sourceCard is not null ? sourceCard.X + sourceCard.Width + 44 : GetViewportCenterWorld().X - w * 0.5));
-            double y = SnapCoordinate(targetY ?? (sourceCard is not null ? sourceCard.Y : GetViewportCenterWorld().Y - h * 0.5));
+            Point beside = sourceCard is not null
+                ? FreeSpotBeside(sourceCard, CanvasItemType.Audio)
+                : FreeSpot(GetViewportCenterWorld().X - w * 0.5, GetViewportCenterWorld().Y - h * 0.5, w, h);
+            double x = targetX is { } tx ? SnapCoordinate(tx) : beside.X;
+            double y = targetY is { } ty ? SnapCoordinate(ty) : beside.Y;
 
             CanvasItem audioItem = CanvasItem.Create(
                 ActiveBoard.Id,
@@ -3462,11 +3501,12 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             }
 
             string relPath = await _vault.SaveBytesAsync(ActiveBoard.Id, ".png", result.Value!);
+            Point at = FreeSpot(source.X + source.Width + 44, source.Y, source.Width, source.Height);
             CanvasItem child = CanvasItem.Create(
                 ActiveBoard.Id,
                 CanvasItemType.Image,
                 title,
-                CanvasRect.Create(SnapCoordinate(source.X + source.Width + 44), SnapCoordinate(source.Y), source.Width, source.Height),
+                CanvasRect.Create(at.X, at.Y, source.Width, source.Height),
                 StorageMode.VaultManaged,
                 _clock.UtcNow,
                 filePath: relPath,

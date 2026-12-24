@@ -340,11 +340,13 @@ public sealed class BoardStagedWriterBridge(BoardViewModel board) : IStagedWrite
         }
 
         CanvasItemViewModel? source = sourceCardId is { } id ? board.Items.FirstOrDefault(i => i.Id == id) : null;
-        Point at = source is null ? board.GetViewportCenterWorld() : new Point(source.X + source.Width + 60, source.Y);
+        Point at = source is null
+            ? board.GetViewportCenterWorld() + new Vector(index * 40, index * 260)
+            : board.FreeSpotBeside(source, CanvasItemType.Code, gap: 60);
         CanvasItemViewModel? card = await board.CreateElementAtAsync(
             CanvasItemType.Code,
-            at.X + (index * 40),
-            at.Y + (index * 260),
+            at.X,
+            at.Y,
             title: title,
             textContent: code,
             codeLanguage: language,
