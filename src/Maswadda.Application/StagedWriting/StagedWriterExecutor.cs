@@ -36,14 +36,25 @@ public sealed partial class StagedWriterExecutor : StagedCodeTaskExecutorBase
     public const string ReviewStepId = "review";
     public const string ValidateDraftStepId = "validate-draft";
     public const string ValidateFinalStepId = "validate-final";
+    private const int MaxListedFiles = 2000;
+
+    // Build output and tool folders left out of the plan prompt's file list.
+    private static readonly string[] SkippedFolders =
+    [
+        ".git", ".vs", ".idea", ".vscode", ".maswadda", "bin", "obj", "node_modules", "packages", "__pycache__", ".venv", "venv", "dist", "TestResults", "artifacts"
+    ];
+
+    private readonly IRepoFileList? _repoFiles;
 
     public StagedWriterExecutor(
         IIsolatedWorkspaceFactory workspaces,
         ICodeCheckModelPort? model = null,
         IValidationRunner? validation = null,
-        Func<DateTimeOffset>? clock = null)
+        Func<DateTimeOffset>? clock = null,
+        IRepoFileList? repoFiles = null)
         : base(workspaces, model, validation, clock)
     {
+        _repoFiles = repoFiles;
     }
 
     public override string Id => ExecutorId;
@@ -79,7 +90,8 @@ public sealed partial class StagedWriterExecutor : StagedCodeTaskExecutorBase
             : throw new InvalidOperationException(GetAvailability(request.Packet).Reason);
 
         progress?.Report(new CodeTaskProgress("Reading the repository's file list (read-only)…", 5));
-        IReadOnlyList<string> repoFiles = await Task.Run(() => StagedWritingSession.ListRepositoryFiles(root), ct).ConfigureAwait(false);
+        IReadOnlyList<string> repoFiles = await Task.Run(() => _repoFiles?.List(root, SkippedFolders, MaxListedFiles) ?? [], ct).ConfigureAwait(false);
+        repoFiles = [.. repoFiles.OrderBy(f => f.Count(c => c == '/'))]; // top folders first: the prompt shows only the first ones
         var risks = new List<string>();
         List<PlannedFileChange> plan = [];
 
