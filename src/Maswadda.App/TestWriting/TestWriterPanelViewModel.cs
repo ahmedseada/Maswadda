@@ -346,9 +346,9 @@ public static class TestWriterServiceCollectionExtensions
         services.TryAddSingleton<ICodeSearchIndexFactory, SymbolFileIndexFactory>();
         services.AddSingleton(sp => new TestWriterExecutor(
             sp.GetRequiredService<IIsolatedWorkspaceFactory>(),
+            sp.GetRequiredService<ICodeSearchIndexFactory>(),
             sp.GetService<ICodeCheckModelPort>(),
-            sp.GetService<Application.Validation.IValidationRunner>(),
-            sp.GetService<ICodeSearchIndexFactory>()));
+            sp.GetService<Application.Validation.IValidationRunner>()));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICodeTaskExecutor, TestWriterExecutor>(sp => sp.GetRequiredService<TestWriterExecutor>()));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStagedCodeTaskExecutor, TestWriterExecutor>(sp => sp.GetRequiredService<TestWriterExecutor>()));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStagedExecutorPanelFactory, TestWriterPanelFactory>());

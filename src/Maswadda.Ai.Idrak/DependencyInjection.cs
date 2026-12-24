@@ -83,6 +83,7 @@ public static class DependencyInjection
         services.TryAddSingleton<SearchIndexChangeFeed>();
         DecorateCardRepository(services);
         services.TryAddSingleton<IVectorSearchPort, IdrakVectorSearch>();
+        services.TryAddSingleton<IKeywordSearchPort, IdrakKeywordSearch>();
         services.TryAddSingleton<IdrakHybridSearchService>();
         services.Replace(ServiceDescriptor.Singleton<IHybridSearchPort>(sp => sp.GetRequiredService<IdrakHybridSearchService>()));
         services.Replace(ServiceDescriptor.Singleton<ISemanticSearchPort>(sp => sp.GetRequiredService<IdrakHybridSearchService>()));

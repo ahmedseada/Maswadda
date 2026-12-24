@@ -96,13 +96,13 @@ public sealed class TestWriterExecutor : StagedCodeTaskExecutorBase
 
     public TestWriterExecutor(
         IIsolatedWorkspaceFactory workspaces,
+        ICodeSearchIndexFactory indexFactory,
         ICodeCheckModelPort? model = null,
         IValidationRunner? validation = null,
-        ICodeSearchIndexFactory? indexFactory = null,
         Func<DateTimeOffset>? clock = null)
         : base(workspaces, model, validation, clock)
     {
-        _indexFactory = indexFactory ?? new SymbolFileIndexFactory();
+        _indexFactory = indexFactory ?? throw new ArgumentNullException(nameof(indexFactory));
         _now = clock ?? (() => DateTimeOffset.Now);
     }
 

@@ -77,5 +77,15 @@ public interface IVectorSearchPort
     IReadOnlyList<ScoredIndex> Search(float[] query, IReadOnlyList<float[]> vectors, int top);
 }
 
+/// <summary>Keyword ranking of texts (BM25).</summary>
+public interface IKeywordSearchPort
+{
+    /// <summary>
+    /// Indexes <paramref name="texts"/> and returns their search: the best texts for a query (at most the given number), best
+    /// first, each by its position in <paramref name="texts"/>; texts sharing no word with the query are left out.
+    /// </summary>
+    Func<string, int, IReadOnlyList<ScoredIndex>> Index(IReadOnlyList<string> texts);
+}
+
 /// <summary>Where the search index is kept between runs.</summary>
 public sealed record SearchIndexLocation(string FilePath);
