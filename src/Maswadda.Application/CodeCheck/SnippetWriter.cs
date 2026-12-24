@@ -78,7 +78,7 @@ public sealed partial class SnippetWriter
         int start = -1;
         for (int i = focus; i >= 0; i--)
         {
-            if (RuleBasedChecker.MatchDefinition(language, lines[i]).Success)
+            if (FunctionDefinitionLine.Match(language, lines[i]).Success)
             {
                 start = i;
                 break;

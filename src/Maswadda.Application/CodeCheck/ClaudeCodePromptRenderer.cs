@@ -135,9 +135,7 @@ public static class ClaudeCodePromptRenderer
         // Findings
         if (findings is not null)
         {
-            string engine = findings.UsedModel
-                ? $"local tiny-model check ({findings.ModelName}, {AiModelReadiness.TierLabel(findings.Tier)}): treat as hints and verify"
-                : "rule-based local check: treat as hints and verify";
+            string engine = $"local model check ({findings.ModelName}, {AiModelReadiness.TierLabel(findings.Tier)}): treat as hints and verify";
             b.Append("## Findings from Maswadda's ").Append(engine).AppendLine().AppendLine();
             b.Append("- ").Append(CheckerText.ModeLabel(findings.Mode)).Append(": ").AppendLine(findings.Headline);
             foreach (CriterionVerdict c in findings.Criteria)
@@ -161,15 +159,13 @@ public static class ClaudeCodePromptRenderer
         b.AppendLine("## What done means").AppendLine();
         IReadOnlyList<string> criteria = packet.AcceptanceCriteria.Count > 0
             ? packet.AcceptanceCriteria
-            : packet.Errors.Count > 0
-                ? [$"`{packet.Errors[0].ErrorType ?? packet.Errors[0].Code ?? "The error"}` no longer occurs for the same input.", "The build succeeds and existing tests still pass."]
-                : ["The task above is implemented and the build succeeds.", "Existing tests still pass."];
+            : ["The task above is implemented and the build succeeds.", "Existing tests still pass."];
         foreach (string c in criteria)
         {
             b.Append("- [ ] ").AppendLine(c);
         }
 
-        if (packet.AcceptanceCriteria.Count > 0 && packet.CriteriaSource is PacketFieldSource.DraftedByModel or PacketFieldSource.DraftedByRules)
+        if (packet.AcceptanceCriteria.Count > 0 && packet.CriteriaSource is PacketFieldSource.DraftedByModel)
         {
             b.AppendLine().AppendLine("_(These criteria were drafted automatically; adjust them if they miss the point.)_");
         }

@@ -82,8 +82,7 @@ public sealed partial class IdrakOnlyTests
     [
         AiFeatureId.WebSummary,   // shows the search results themselves
         AiFeatureId.HybridSearch, // Idrak's own word search (Bm25)
-        AiFeatureId.CleanAudio,   // Idrak's own spectral denoiser
-        AiFeatureId.CodeChecker   // rules for known errors, shown as "Rule-based (no model)"
+        AiFeatureId.CleanAudio    // Idrak's own spectral denoiser
     ];
 
     /// <summary>

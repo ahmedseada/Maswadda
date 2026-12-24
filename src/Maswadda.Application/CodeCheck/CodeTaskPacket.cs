@@ -106,9 +106,6 @@ public enum PacketFieldSource
     /// <summary>Drafted by the local tiny model.</summary>
     DraftedByModel = 1,
 
-    /// <summary>Drafted by built-in rules because no model was available.</summary>
-    DraftedByRules = 2,
-
     /// <summary>Typed or edited by the user in the Checker panel.</summary>
     EditedByUser = 3,
 

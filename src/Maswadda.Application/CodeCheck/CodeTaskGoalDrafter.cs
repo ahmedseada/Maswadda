@@ -9,9 +9,9 @@ namespace Maswadda.Application.CodeCheck;
 public sealed record GoalDraftOutcome(CodeTaskPacket Packet, bool UsedModel, string Message);
 
 /// <summary>
-/// Fills a packet's missing goal and acceptance criteria. <see cref="DraftWithRules"/> is instant and model-free;
-/// <see cref="DraftWithModelAsync"/> asks the tiny model through the existing <see cref="IAiTextAssistant"/> port and falls
-/// back to the rules. Only missing (or previously drafted) fields are replaced; explicit or user-edited ones are kept.
+/// Drafts a packet's missing goal and acceptance criteria with a chat model, through the existing
+/// <see cref="IAiTextAssistant"/> port (Idrak). Only missing or previously drafted fields are replaced; explicit or
+/// user-edited ones are kept. Without a model nothing is drafted.
 /// </summary>
 /// <remarks>
 /// WAVE2-MERGE: agent E1 is re-implementing <see cref="IAiTextAssistant"/> with tiers and a can-run check behind the same
@@ -30,34 +30,7 @@ public sealed partial class CodeTaskGoalDrafter
     public static bool NeedsDraft(CodeTaskPacket packet) =>
         IsReplaceable(packet.GoalSource) || IsReplaceable(packet.CriteriaSource);
 
-    /// <summary>
-    /// Model-free draft from the error, the code and the notes. Replaces missing or drafted fields, or only missing ones
-    /// when <paramref name="onlyMissing"/> is true; explicit and user-edited fields are never touched.
-    /// </summary>
-    public static CodeTaskPacket DraftWithRules(CodeTaskPacket packet, bool onlyMissing = false)
-    {
-        ArgumentNullException.ThrowIfNull(packet);
-        bool Replace(PacketFieldSource source) => onlyMissing ? source == PacketFieldSource.Missing : IsReplaceable(source);
-
-        CodeTaskPacket result = packet;
-        if (Replace(packet.GoalSource) && RuleGoal(packet) is { } goal)
-        {
-            result = result with { Goal = goal, GoalSource = PacketFieldSource.DraftedByRules };
-        }
-
-        if (Replace(packet.CriteriaSource))
-        {
-            IReadOnlyList<string> criteria = RuleCriteria(result);
-            if (criteria.Count > 0)
-            {
-                result = result with { AcceptanceCriteria = criteria, CriteriaSource = PacketFieldSource.DraftedByRules };
-            }
-        }
-
-        return result;
-    }
-
-    /// <summary>Drafts with the tiny model (user-started, cancellable); falls back to the rules with the reason.</summary>
+    /// <summary>Drafts with the tiny model (user-started, cancellable), or says why it could not.</summary>
     public async Task<GoalDraftOutcome> DraftWithModelAsync(CodeTaskPacket packet, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(packet);
@@ -68,7 +41,7 @@ public sealed partial class CodeTaskGoalDrafter
 
         if (_textAssistant is null)
         {
-            return new GoalDraftOutcome(DraftWithRules(packet), false, "Drafted by rules: the AI text assistant is not available.");
+            return new GoalDraftOutcome(packet, false, "Nothing was drafted: the AI text assistant is not available.");
         }
 
         string context = BuildContext(packet);
@@ -80,7 +53,7 @@ public sealed partial class CodeTaskGoalDrafter
         if (!reply.IsSuccess)
         {
             ct.ThrowIfCancellationRequested();
-            return new GoalDraftOutcome(DraftWithRules(packet), false, $"Drafted by rules: {reply.Message ?? "the model returned nothing"}.");
+            return new GoalDraftOutcome(packet, false, $"Nothing was drafted: {reply.Message ?? "the model returned nothing."}");
         }
 
         (string? goal, IReadOnlyList<string> criteria) = ParseDraft(reply.Value!);
@@ -100,11 +73,9 @@ public sealed partial class CodeTaskGoalDrafter
 
         if (!used)
         {
-            return new GoalDraftOutcome(DraftWithRules(packet), false, "Drafted by rules: the model's reply did not follow the format.");
+            return new GoalDraftOutcome(packet, false, "Nothing was drafted: the model's reply did not follow the format.");
         }
 
-        // Fill whatever the model left out with rules.
-        result = DraftWithRules(result, onlyMissing: true);
         return new GoalDraftOutcome(result, true, "Goal and criteria drafted by the tiny model: check and edit them.");
     }
 
@@ -139,67 +110,7 @@ public sealed partial class CodeTaskGoalDrafter
     }
 
     private static bool IsReplaceable(PacketFieldSource source) =>
-        source is PacketFieldSource.Missing or PacketFieldSource.DraftedByRules or PacketFieldSource.DraftedByModel;
-
-    private static string? RuleGoal(CodeTaskPacket packet)
-    {
-        if (packet.Errors.Count > 0)
-        {
-            ParsedError e = packet.Errors[0];
-            StackFrameRef? top = e.TopUserFrame;
-            string where = top?.Line is not null ? $" at {packet.DisplayLocationFor(top)}" : string.Empty;
-            return e.Kind == ParsedErrorKind.CompileError
-                ? $"Fix the build error {e.Code ?? string.Empty}{where}: {e.Message}".Replace("  ", " ", StringComparison.Ordinal)
-                : $"Find and fix the cause of {e.ErrorType ?? "the error"}{where}.";
-        }
-
-        string firstSentence = FirstSentence(packet.Notes);
-        if (firstSentence.Length > 0)
-        {
-            return firstSentence;
-        }
-
-        if (packet.HasCode)
-        {
-            string language = packet.Snippets.FirstOrDefault()?.Language ?? packet.Files.FirstOrDefault(f => f.IsResolved)?.Language ?? "code";
-            return $"Understand what this {language} code does and check it for problems.";
-        }
-
-        return null;
-    }
-
-    private static IReadOnlyList<string> RuleCriteria(CodeTaskPacket packet)
-    {
-        var criteria = new List<string>();
-        if (packet.Errors.Count > 0)
-        {
-            ParsedError e = packet.Errors[0];
-            criteria.Add(e.Kind == ParsedErrorKind.CompileError
-                ? $"The build succeeds without {e.Code ?? "this error"}."
-                : $"{e.ErrorType ?? "The error"} no longer occurs for the same input.");
-            criteria.Add("Existing behaviour and tests keep working.");
-        }
-        else if (!string.IsNullOrWhiteSpace(packet.Goal))
-        {
-            criteria.Add($"The code does what the goal says: {packet.Goal.TrimEnd('.')}.");
-            criteria.Add("It compiles/parses without errors.");
-        }
-
-        return criteria;
-    }
-
-    private static string FirstSentence(string notes)
-    {
-        string text = notes.Replace('\n', ' ').Trim();
-        if (text.Length == 0)
-        {
-            return string.Empty;
-        }
-
-        Match m = SentenceRegex().Match(text);
-        string sentence = (m.Success ? m.Value : text).Trim();
-        return sentence.Length > 200 ? sentence[..200] + "…" : sentence;
-    }
+        source is PacketFieldSource.Missing or PacketFieldSource.DraftedByModel;
 
     private static string BuildContext(CodeTaskPacket packet)
     {
@@ -240,7 +151,4 @@ public sealed partial class CodeTaskGoalDrafter
 
     [GeneratedRegex(@"^(?:\s*(?:[-*•]|\d+[.)]|\[ \])\s+)+")]
     private static partial Regex LeadingMarkersRegex();
-
-    [GeneratedRegex(@"^.+?[.!?](?=\s|$)")]
-    private static partial Regex SentenceRegex();
 }

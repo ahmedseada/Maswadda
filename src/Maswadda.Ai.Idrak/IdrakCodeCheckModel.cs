@@ -18,7 +18,6 @@ namespace Maswadda.Ai.Idrak;
 public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPort
 {
     private const string FeatureName = "The code checker";
-    private const string FallbackNote = "Rule-based checks still work.";
 
     public IdrakCodeCheckModel(IdrakAiContext ai)
         : base(ai)
@@ -34,7 +33,7 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
         AppSettings settings = Settings;
         if (!settings.EnableAiFeatures)
         {
-            return (AiModelReadiness.Unavailable(tier, AiGuidance.AiOff(FeatureName), FallbackNote), null, null);
+            return (AiModelReadiness.Unavailable(tier, AiGuidance.AiOff(FeatureName), null), null, null);
         }
 
         if (tier > settings.ModelTier)
@@ -79,7 +78,7 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
             long free = plan.AvailableBytes ?? 0;
             return (new AiModelReadiness(tier, false, name, IdrakModelLocator.EstimateWeightBytes(smallest), plan.NeededBytes, free,
                 0, device.Describe(), AiGuidance.NotEnoughMemory(FeatureName, name, plan.NeededBytes, free, device.IsGpu ? "GPU memory" : "RAM", null),
-                tier == AiModelTier.Tiny ? "Close other apps to free memory. " + FallbackNote : $"Close other apps, or switch to the Tiny tier in {AiGuidance.SettingsPath}."), null, null);
+                tier == AiModelTier.Tiny ? "Close other apps to free memory." : $"Close other apps, or switch to the Tiny tier in {AiGuidance.SettingsPath}."), null, null);
         }
 
         if (tooBig.Count > 0)
@@ -197,7 +196,7 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
 
     private static string MissingFix(AiModelTier tier) => tier switch
     {
-        AiModelTier.Tiny => $"Download Qwen2.5-Coder-0.5B (~1 GB) or Qwen3-0.6B (~1.4 GB) in {AiGuidance.SettingsPath}. {FallbackNote}",
+        AiModelTier.Tiny => $"Download Qwen2.5-Coder-0.5B (~1 GB) or Qwen3-0.6B (~1.4 GB) in {AiGuidance.SettingsPath}.",
         AiModelTier.Standard => "Use the Tiny tier, or download e.g. Qwen3-1.7B (~3.9 GB, needs ~8 GB free RAM).",
         _ => $"Download a 7B instruct coder such as Qwen2.5-Coder-7B-Instruct (~4.4 GB as Q4 GGUF) in {AiGuidance.SettingsPath}, or use the Standard or Tiny tier (lower quality)."
     };

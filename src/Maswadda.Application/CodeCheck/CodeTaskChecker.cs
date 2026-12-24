@@ -5,8 +5,8 @@ namespace Maswadda.Application.CodeCheck;
 
 /// <summary>
 /// Runs the checker modes (Explain / Diagnose / Validate) over a <see cref="CodeTaskPacket"/>. It never modifies code. It
-/// uses the tier's local model when it can run and falls back to <see cref="RuleBasedChecker"/> (clearly labelled) when it
-/// can't, and always adds an honest confidence note for tiny models on large packets.
+/// asks the tier's local model through <see cref="ICodeCheckModelPort"/> (Idrak); without one there is no answer, only what is
+/// missing. A confidence note is added for tiny models on large packets.
 /// </summary>
 public sealed class CodeTaskChecker
 {
@@ -23,7 +23,7 @@ public sealed class CodeTaskChecker
     /// <summary>The tier's readiness, or a "not installed" report when no model port is registered.</summary>
     public AiModelReadiness CheckReadiness(AiModelTier tier, CodeModelPurpose purpose = CodeModelPurpose.Analyze) =>
         _model?.CheckReadiness(tier, purpose)
-        ?? AiModelReadiness.Unavailable(tier, "The local AI layer (Idrak) is not installed.", "Use the rule-based checks, or install Maswadda with Idrak.");
+        ?? AiModelReadiness.Unavailable(tier, "The local AI layer (Idrak) is not installed.", "Install Maswadda with Idrak.");
 
     /// <summary>The tier the Checker suggests for <paramref name="packet"/>: Standard for multi-file validation when it can run.</summary>
     public AiModelTier SuggestTier(CodeTaskPacket packet, CheckerMode mode)
@@ -37,14 +37,14 @@ public sealed class CodeTaskChecker
         return AiModelTier.Tiny;
     }
 
-    /// <summary>Runs <paramref name="mode"/> on <paramref name="packet"/> with <paramref name="tier"/>'s model (or rules).</summary>
-    public async Task<CheckerResult> RunAsync(CodeTaskPacket packet, CheckerMode mode, AiModelTier tier, CancellationToken ct = default)
+    /// <summary>Runs <paramref name="mode"/> on <paramref name="packet"/> with <paramref name="tier"/>'s model; fails with what is missing when it cannot run.</summary>
+    public async Task<AiResult<CheckerResult>> RunAsync(CodeTaskPacket packet, CheckerMode mode, AiModelTier tier, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(packet);
         AiModelReadiness readiness = CheckReadiness(tier);
         if (_model is null || !readiness.CanRun)
         {
-            return RuleBasedChecker.Check(packet, mode, tier, $"Rule-based (no model): {readiness.StatusLine}");
+            return AiResult<CheckerResult>.Fail(readiness.StatusLine);
         }
 
         CheckerPrompt prompt = CheckerPromptBuilder.Build(packet, mode, readiness.ContextTokens);
@@ -55,15 +55,15 @@ public sealed class CodeTaskChecker
         if (!reply.IsSuccess)
         {
             ct.ThrowIfCancellationRequested();
-            return RuleBasedChecker.Check(packet, mode, tier, $"Rule-based (the model failed: {reply.Message ?? "no reply"})");
+            return AiResult<CheckerResult>.Fail($"The model failed, so there is no answer: {reply.Message ?? "no reply"}");
         }
 
         CodeModelReply value = reply.Value!;
         CheckerResult result = Interpret(packet, mode, value.Text, value.ModelName, tier);
-        return result with { ConfidenceNote = ConfidenceNote(packet, tier, value.ModelName, prompt, result) };
+        return AiResult<CheckerResult>.Ok(result with { ConfidenceNote = ConfidenceNote(packet, tier, value.ModelName, prompt, result) });
     }
 
-    /// <summary>Turns a model reply into a result, merging in rule-based evidence so file:line references are never lost.</summary>
+    /// <summary>Turns a model reply into a result. Everything in it comes from the reply.</summary>
     public static CheckerResult Interpret(CodeTaskPacket packet, CheckerMode mode, string reply, string modelName, AiModelTier tier)
     {
         ArgumentNullException.ThrowIfNull(packet);
@@ -85,17 +85,11 @@ public sealed class CodeTaskChecker
                 sections.Add(new CheckerSection("Note", [$"The model's overall answer ({CheckerText.Label(said)}) disagrees with its per-criterion verdicts; the verdicts win."]));
             }
 
-            if (packet.Errors.Count > 0 && overall == CheckVerdict.Satisfied)
-            {
-                overall = CheckVerdict.Unsure;
-                sections.Add(new CheckerSection("Note", [$"The input contains an error ({packet.Errors[0].Headline}), so the task is not proven satisfied."]));
-            }
-
             string headline = $"{CheckerText.Glyph(overall)} {Capitalize(CheckerText.Label(overall))}: "
                               + $"{parsed.Criteria.Count(c => c.Verdict == CheckVerdict.Satisfied)} of {parsed.Criteria.Count} criteria met";
             return new CheckerResult(mode, headline, overall, sections, parsed.Criteria,
                 parsed.Criteria.SelectMany(c => c.Lines).Concat(parsed.LineRefs).Distinct().ToList(),
-                true, modelName, tier, engine, null, clean);
+                modelName, tier, engine, null, clean);
         }
 
         var merged = parsed.Sections.ToList();
@@ -104,38 +98,9 @@ public sealed class CodeTaskChecker
             merged.Add(new CheckerSection("Summary", SplitLines(clean, 20)));
         }
 
-        var evidence = parsed.LineRefs.ToList();
-        string resultHeadline;
-        if (mode == CheckerMode.Diagnose)
-        {
-            // Keep the parser-found failing line as evidence even when the model forgot to cite it.
-            CheckerResult rules = RuleBasedChecker.Check(packet, CheckerMode.Diagnose, tier, string.Empty);
-            foreach (CodeLineRef r in rules.Evidence.Where(r => !evidence.Contains(r)))
-            {
-                evidence.Insert(0, r);
-            }
-
-            // The stack-trace facts (failing line and its code, callers) always come first; the model's claims follow.
-            IReadOnlyList<string> ruleEvidence = packet.Errors.Count > 0 ? rules.SectionItems("Evidence") : [];
-            int evidenceIndex = merged.FindIndex(s => s.Heading == "Evidence");
-            if (evidenceIndex < 0 && ruleEvidence.Count > 0)
-            {
-                int causeIndex = merged.FindIndex(s => s.Heading == "Cause");
-                merged.Insert(causeIndex < 0 ? 0 : causeIndex + 1, new CheckerSection("Evidence", ruleEvidence));
-            }
-            else if (evidenceIndex >= 0 && ruleEvidence.Count > 0)
-            {
-                List<string> modelItems = merged[evidenceIndex].Items.Where(i => !ruleEvidence.Contains(i, StringComparer.Ordinal)).ToList();
-                merged[evidenceIndex] = merged[evidenceIndex] with { Items = ruleEvidence.Concat(modelItems.Select(i => "Model: " + i)).ToList() };
-            }
-
-            resultHeadline = packet.Errors.Count == 0 ? "Possible problems (no error message was given)" : rules.Headline;
-        }
-        else
-        {
-            string summary = merged.FirstOrDefault(s => s.Heading == "Summary")?.Items.FirstOrDefault() ?? "Explanation";
-            resultHeadline = summary.Length > 120 ? summary[..120] + "…" : summary;
-        }
+        string headingOfHeadline = mode == CheckerMode.Diagnose ? "Cause" : "Summary";
+        string first = (merged.FirstOrDefault(s => s.Heading == headingOfHeadline) ?? merged[0]).Items.FirstOrDefault() ?? CheckerText.ModeLabel(mode);
+        string resultHeadline = first.Length > 120 ? first[..120] + "…" : first;
 
         if (!parsed.FollowedFormat && merged.All(s => s.Heading == "Summary"))
         {
@@ -146,7 +111,7 @@ public sealed class CodeTaskChecker
             ? ["Summary", "Steps", "Inputs", "Outputs", "Side effects"]
             : ["Cause", "Evidence", "Suggested fixes"];
         merged = merged.OrderBy(s => Array.IndexOf(order, s.Heading) is int i and >= 0 ? i : order.Length).ToList();
-        return new CheckerResult(mode, resultHeadline, null, merged, [], evidence, true, modelName, tier, engine, null, clean);
+        return new CheckerResult(mode, resultHeadline, null, merged, [], parsed.LineRefs, modelName, tier, engine, null, clean);
     }
 
     /// <summary>Honest confidence note: tiny model + large packet, trimmed input, or format problems.</summary>

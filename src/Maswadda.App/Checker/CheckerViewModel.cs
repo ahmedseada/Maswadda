@@ -383,7 +383,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
     /// <summary>Tooltip for the model-backed buttons: what will run, or why it can't and what happens instead.</summary>
     public string ModeTooltipSuffix => CanRunModel
         ? $"Runs {_readiness!.ModelName} locally ({AiModelReadiness.TierLabel(_selectedTier.Tier)})."
-        : $"No model can run ({_readiness?.Message ?? "checking"}); uses the rule-based check instead.";
+        : $"Needs a model: {_readiness?.StatusLine ?? "checking which one can run…"}";
 
     public string ExplainTooltip => "Explain what the code does, step by step, with inputs, outputs and side effects. Never changes code. " + ModeTooltipSuffix;
 
@@ -395,7 +395,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
         ? $"Ask {_writeReadiness!.ModelName} for ONE function/snippet that does the task or fixes the code. You get a preview and diff first; nothing is written until you press Apply."
         : $"Can't write code: {WriteReadinessText}";
 
-    public string DraftGoalTooltip => "Draft the goal and acceptance criteria with the tiny model (through the AI text assistant); falls back to rules. Only missing or drafted fields are replaced.";
+    public string DraftGoalTooltip => "Draft the goal and acceptance criteria with the tiny model (through the AI text assistant). Only missing or drafted fields are replaced.";
 
     // ---------- Running ----------
 
@@ -678,7 +678,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
     private async Task RunModeAsync(CheckerMode mode, CancellationToken commandToken)
     {
         string label = CheckerText.ModeLabel(mode);
-        await RunBusyAsync($"{label}: {(CanRunModel ? $"running {_readiness!.ModelName} locally" : "rule-based check")}…", async ct =>
+        await RunBusyAsync($"{label}: {(CanRunModel ? $"running {_readiness!.ModelName} locally" : "checking which model can run")}…", async ct =>
         {
             await EnsurePacketAsync(force: false);
             CodeTaskPacket packet = CurrentPacket()!;
@@ -696,9 +696,11 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
             OnPropertyChanged(nameof(TierHint));
             OnPropertyChanged(nameof(HasTierHint));
 
-            CheckerResult result = await Task.Run(() => _checker.RunAsync(packet, mode, tier, ct), ct);
-            SetResult(result);
-            StatusText = $"{label} finished · {result.EngineNote}";
+            AiResult<CheckerResult> result = await Task.Run(() => _checker.RunAsync(packet, mode, tier, ct), ct);
+            SetResult(result.Value);
+            StatusText = result.Value is { } answer
+                ? $"{label} finished · {answer.EngineNote}"
+                : $"{label} needs a model. {result.Message}";
         }, commandToken);
     }
 
@@ -1005,7 +1007,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
             origin,
             _board.ActiveBoard?.Title,
             TargetRepoFolder);
-        CodeTaskPacket built = await Task.Run(() => CodeTaskGoalDrafter.DraftWithRules(_builder.Build(request)));
+        CodeTaskPacket built = await Task.Run(() => _builder.Build(request));
         _inputDirty = false;
         SetPacket(built, keepEdits: true);
     }

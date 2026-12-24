@@ -191,7 +191,6 @@ public static class CodeTaskMarkdown
     {
         PacketFieldSource.Explicit => "from the input",
         PacketFieldSource.DraftedByModel => "drafted by the tiny model",
-        PacketFieldSource.DraftedByRules => "drafted by rules",
         PacketFieldSource.EditedByUser => "edited",
         _ => "missing"
     };

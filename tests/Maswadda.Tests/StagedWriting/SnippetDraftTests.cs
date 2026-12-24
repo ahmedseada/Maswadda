@@ -62,8 +62,8 @@ public sealed class SnippetDraftTests : IDisposable
     }
 
     private static CodeTaskPacket Card(string code, string language, Guid? id = null) =>
-        StagedWriterHost.WithTestGoal(CodeTaskGoalDrafter.DraftWithRules(new CodeTaskPacketBuilder(new Maswadda.Infrastructure.CodeCheck.LinkedFolderFileReader()).Build(new CodeTaskBuildRequest(
-            [new CodeTaskSource(CodeTaskSourceKind.Code, code, "Sample", language, id ?? Guid.NewGuid())], [], CodeTaskOrigin.SelectedCards))));
+        StagedWriterHost.WithTestGoal(new CodeTaskPacketBuilder(new Maswadda.Infrastructure.CodeCheck.LinkedFolderFileReader()).Build(new CodeTaskBuildRequest(
+            [new CodeTaskSource(CodeTaskSourceKind.Code, code, "Sample", language, id ?? Guid.NewGuid())], [], CodeTaskOrigin.SelectedCards)));
 
     private int Workspaces => Directory.Exists(_workspaces.RootDirectory) ? Directory.GetDirectories(_workspaces.RootDirectory).Length : 0;
 

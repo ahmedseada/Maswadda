@@ -1,4 +1,5 @@
 using Maswadda.Application.CodeCheck;
+using Maswadda.Application.Ports;
 using Maswadda.Infrastructure.CodeCheck;
 using Xunit;
 using Maswadda.Application.Models;
@@ -98,9 +99,8 @@ public sealed class CheckerTests : IDisposable
         CodeTaskPacket packet = TracePacket("\nAcceptance criteria:\n- Unknown customers get a clear error\n- Known customers get a receipt");
         var model = new FakeCodeModel("C1: FAIL - customer.Name is dereferenced without a null check (L14)\nC2: PASS - receipt built at L15\nOVERALL: FAIL");
 
-        CheckerResult result = await new CodeTaskChecker(model).RunAsync(packet, CheckerMode.Validate, AiModelTier.Tiny);
+        CheckerResult result = (await new CodeTaskChecker(model).RunAsync(packet, CheckerMode.Validate, AiModelTier.Tiny)).Value!;
 
-        Assert.True(result.UsedModel);
         Assert.Equal(CheckVerdict.NotSatisfied, result.Verdict);
         Assert.Equal(2, result.Criteria.Count);
         Assert.StartsWith("✖ Not satisfied: 1 of 2 criteria met", result.Headline);
@@ -113,104 +113,43 @@ public sealed class CheckerTests : IDisposable
     }
 
     [Fact]
-    public async Task Validate_AllPassButErrorPresent_IsDowngradedToUnsure()
+    public async Task Validate_TheModelsVerdictStands_EvenWithAnErrorInTheInput()
     {
         CodeTaskPacket packet = TracePacket("\nAcceptance criteria:\n- Works");
         var model = new FakeCodeModel("C1: PASS - fine\nOVERALL: PASS");
 
-        CheckerResult result = await new CodeTaskChecker(model).RunAsync(packet, CheckerMode.Validate, AiModelTier.Tiny);
+        CheckerResult result = (await new CodeTaskChecker(model).RunAsync(packet, CheckerMode.Validate, AiModelTier.Tiny)).Value!;
 
-        Assert.Equal(CheckVerdict.Unsure, result.Verdict);
+        Assert.Equal(CheckVerdict.Satisfied, result.Verdict);
     }
 
     [Fact]
-    public async Task Diagnose_WithModelThatForgetsEvidence_KeepsParserEvidence()
+    public async Task Diagnose_ShowsOnlyWhatTheModelSaid()
     {
         CodeTaskPacket packet = TracePacket();
         var model = new FakeCodeModel("CAUSE: The customer can be null.\nFIXES:\n1. Check for null before reading Name.");
 
-        CheckerResult result = await new CodeTaskChecker(model).RunAsync(packet, CheckerMode.Diagnose, AiModelTier.Tiny);
+        CheckerResult result = (await new CodeTaskChecker(model).RunAsync(packet, CheckerMode.Diagnose, AiModelTier.Tiny)).Value!;
 
-        Assert.True(result.UsedModel);
-        Assert.Contains(new CodeLineRef("src/Shop/Orders/OrderService.cs", 14), result.Evidence);
-        Assert.Contains(result.SectionItems("Evidence"), e => e.Contains("src/Shop/Orders/OrderService.cs:14", StringComparison.Ordinal));
+        Assert.Equal("The customer can be null.", result.Headline);
+        Assert.Equal(["Cause", "Suggested fixes"], result.Sections.Select(s => s.Heading));
+        Assert.Empty(result.Evidence);
         Assert.Equal(["Check for null before reading Name."], result.SectionItems("Suggested fixes"));
     }
 
-    [Fact]
-    public async Task Diagnose_WithModelEvidence_KeepsStackTraceFactsFirst()
-    {
-        CodeTaskPacket packet = TracePacket();
-        var model = new FakeCodeModel("CAUSE: order is null.\nEVIDENCE: line 12 - the order is read here\nFIXES:\n1. Check order.");
-
-        CheckerResult result = await new CodeTaskChecker(model).RunAsync(packet, CheckerMode.Diagnose, AiModelTier.Tiny);
-
-        IReadOnlyList<string> evidence = result.SectionItems("Evidence");
-        Assert.StartsWith("src/Shop/Orders/OrderService.cs:14 - fails here", evidence[0]);
-        Assert.Contains("Model: line 12 - the order is read here", evidence);
-    }
-
-    // ---------- No-model fallbacks ----------
-
-    [Fact]
-    public async Task NoModel_Diagnose_UsesKnowledgeBaseAndFailingLine()
-    {
-        CodeTaskPacket packet = TracePacket();
-
-        CheckerResult result = await new CodeTaskChecker(new FakeCodeModel("", canRun: false)).RunAsync(packet, CheckerMode.Diagnose, AiModelTier.Tiny);
-
-        Assert.False(result.UsedModel);
-        Assert.StartsWith("Rule-based (no model): ✖ Can't run", result.EngineNote);
-        Assert.Contains("null", result.SectionItems("Cause")[0], StringComparison.OrdinalIgnoreCase);
-        Assert.Contains(result.SectionItems("Evidence"), e => e.Contains("fails here: `string name = customer.Name.Trim();`", StringComparison.Ordinal));
-        Assert.Contains(result.SectionItems("Evidence"), e => e.Contains("`customer`", StringComparison.Ordinal));
-        Assert.Equal("System.NullReferenceException at src/Shop/Orders/OrderService.cs:14", result.Headline);
-    }
-
-    [Fact]
-    public async Task NoModel_Validate_IsUnsureForEveryCriterion()
-    {
-        CodeTaskPacket packet = TracePacket("\nAcceptance criteria:\n- Receipt contains the customer name\n- Sends an email");
-
-        CheckerResult result = await new CodeTaskChecker().RunAsync(packet, CheckerMode.Validate, AiModelTier.Tiny);
-
-        Assert.Equal(CheckVerdict.Unsure, result.Verdict);
-        Assert.All(result.Criteria, c => Assert.Equal(CheckVerdict.Unsure, c.Verdict));
-        Assert.Contains("related code at", result.Criteria[0].Reason);
-        Assert.Contains("no code mentions", result.Criteria[1].Reason);
-    }
-
-    [Fact]
-    public async Task NoModel_Explain_OutlinesFunctionsInputsOutputsAndSideEffects()
-    {
-        const string code = """
-            public static int Count(string path)
-            {
-                var lines = File.ReadAllLines(path);
-                Console.WriteLine(lines.Length);
-                return lines.Length;
-            }
-            """;
-        CodeTaskPacket packet = _builder.Build(new CodeTaskBuildRequest([new CodeTaskSource(CodeTaskSourceKind.Code, code, "Counter", "csharp")], []));
-
-        CheckerResult result = await new CodeTaskChecker().RunAsync(packet, CheckerMode.Explain, AiModelTier.Tiny);
-
-        Assert.Contains(result.SectionItems("Steps"), s => s.Contains("defines `Count(string path)` (L1)", StringComparison.Ordinal));
-        Assert.Contains(result.SectionItems("Outputs"), s => s.Contains("returns `lines.Length` (L5)", StringComparison.Ordinal));
-        Assert.Contains(result.SectionItems("Side effects"), s => s.StartsWith("Reads or writes files (L3", StringComparison.Ordinal));
-        Assert.Contains(result.SectionItems("Side effects"), s => s.StartsWith("Uses the console (L4", StringComparison.Ordinal));
-    }
+    // ---------- No model ----------
 
     [Theory]
-    [InlineData("KeyError", "'price'", "dictionary")]
-    [InlineData("TypeError", "Cannot read properties of undefined (reading 'name')", "null")]
-    [InlineData("panic: unwrap on None", "called `Option::unwrap()` on a `None` value", "Option::unwrap()")]
-    [InlineData("java.lang.ArrayIndexOutOfBoundsException", "Index 5 out of bounds for length 3", "index")]
-    public void KnowledgeBase_CoversEachLanguage(string type, string message, string expected)
+    [InlineData(CheckerMode.Explain)]
+    [InlineData(CheckerMode.Diagnose)]
+    [InlineData(CheckerMode.Validate)]
+    public async Task WithoutAModel_ThereIsNoAnswer_OnlyWhatIsMissing(CheckerMode mode)
     {
-        var error = new ParsedError(TraceLanguage.Unknown, ParsedErrorKind.Exception, type, message, null, []);
+        AiResult<CheckerResult> result = await new CodeTaskChecker(new FakeCodeModel("", canRun: false)).RunAsync(TracePacket(), mode, AiModelTier.Tiny);
 
-        Assert.Contains(expected, RuleBasedChecker.LookUp(error)!.Value.Cause, StringComparison.OrdinalIgnoreCase);
+        Assert.False(result.IsSuccess);
+        Assert.Null(result.Value);
+        Assert.Contains("Download Qwen2.5-Coder-0.5B", result.Message);
     }
 
     [Fact]
@@ -218,7 +157,7 @@ public sealed class CheckerTests : IDisposable
     {
         var result = new CheckerResult(CheckerMode.Validate, "✖ Not satisfied: 0 of 1 criteria met", CheckVerdict.NotSatisfied, [],
             [new CriterionVerdict(1, "Handles unknown customers", CheckVerdict.NotSatisfied, "no null check (L14)", [new CodeLineRef(null, 14)])],
-            [], true, "Qwen3-0.6B", AiModelTier.Tiny, "Local model Qwen3-0.6B (Tiny tier)", "Low confidence", null);
+            [], "Qwen3-0.6B", AiModelTier.Tiny, "Local model Qwen3-0.6B (Tiny tier)", "Low confidence", null);
 
         string md = CodeTaskMarkdown.RenderResultMarkdown(result);
 
@@ -234,7 +173,7 @@ public sealed class CheckerTests : IDisposable
         CodeTaskPacket packet = TracePacket("\nGoal: Make Submit safe\nAcceptance criteria:\n- No crash");
         var model = new FakeCodeModel("SIDE EFFECTS: none\nINPUTS: an order\nSUMMARY: Builds a receipt.\nSTEPS:\n1. Finds the customer (L12)");
 
-        CheckerResult result = await new CodeTaskChecker(model).RunAsync(packet, CheckerMode.Explain, AiModelTier.Tiny);
+        CheckerResult result = (await new CodeTaskChecker(model).RunAsync(packet, CheckerMode.Explain, AiModelTier.Tiny)).Value!;
 
         string prompt = Assert.Single(model.Requests).UserPrompt;
         Assert.DoesNotContain("TASK:", prompt);

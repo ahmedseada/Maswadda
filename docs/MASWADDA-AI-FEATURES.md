@@ -393,8 +393,8 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | ID | Where to find it | Idrak API | Model | Status | Good to know |
 |---|---|---|---|---|---|
 | C1 | Ctrl+Space, or card › ✦ Idrak › "Fill-in-the-Middle Complete" | `FillInMiddleFormats`, `TextGenerator` | Small: Qwen2.5-Coder-0.5B | ☑ | – |
-| C2 | Checker button in the toolbar; right-click › Code Tools › "Check…"; palette "Open the Checker" | `ChatGenerator.StreamAsync` | Small: Qwen2.5-Coder-0.5B; better on Standard | ✅ | Run with the real 0.5B and 0.6B models and corrected after it. The rule-based part works with no model |
-| C3 | Checker › "Draft goal & criteria (tiny model)", "Write snippet" | `ChatGenerator.StreamAsync` | Small: Qwen2.5-Coder-0.5B | ✅ | Fine for one function, not for several files |
+| C2 | Checker button in the toolbar; right-click › Code Tools › "Check…"; palette "Open the Checker" | `ChatGenerator.StreamAsync` | Small: Qwen2.5-Coder-0.5B; better on Standard | ✅ | Run with the real 0.5B and 0.6B models and corrected after it. The built-in rules that answered without a model were removed on 24 December 2026: every answer is the model's, and without one it says which it needs |
+| C3 | Checker › "Draft goal & criteria (tiny model)", "Write snippet" | `ChatGenerator.StreamAsync` | Small: Qwen2.5-Coder-0.5B | ✅ | Fine for one function, not for several files. Without a model nothing is drafted or written |
 | C4 | Right-click › Code Tools › "Write Code for This Task…" | `ChatGenerator.StreamAsync`, `CodingTools.ListFiles` | Medium advised: Qwen2.5-Coder-7B | ☑ | The steps and the safe copy are Maswadda's own code |
 | C5 | Right-click › Code Tools › "Write & Run Tests for This Task…" | `ChatGenerator.StreamAsync` | Medium advised: Qwen2.5-Coder-7B | ✅ | Run once with a real 7B model on the GPU. Draft folders (Python, Node, .NET) were only tested with scripted answers |
 | C6 | AI workbench › "Convert Selected (or All) Cards" | `ChatGenerator.StreamAsync` | Small: Qwen2.5-Coder-0.5B, with I1 and V1 | ☑ | – |
@@ -580,7 +580,7 @@ Checked in the code on 24 December 2026, feature by feature. `IdrakOnlyTests` ke
 | W1 to W7, O1, O6, O7, R1, R2, L2, L3, L4, I6 | Idrak's chat, speech and reading models | Idrak |
 | S1, S3, O9, C1, C6, C7, V1 to V8 | Idrak | Idrak |
 | I1, I2 | Idrak's line reader | Idrak; the model is linked by hand |
-| C2, C3 | Idrak | Idrak, plus rules for known errors and drafts, shown as made without a model |
+| C2, C3 | Idrak | Idrak. The rules for known errors and drafts are gone. Maswadda reads the text (languages, stack traces, line numbers) and picks the default model by name |
 | C4, C5 | Idrak writes the text | Idrak. The plan, the safe copy and the sandbox are file handling, not AI |
 | O8 | Idrak | Idrak, plus a fixed list of known phrases that needs no model |
 | M1 to M6 | Idrak | Idrak, plus the size tiers. M6 estimates the count when no tokenizer is installed, and says so |
