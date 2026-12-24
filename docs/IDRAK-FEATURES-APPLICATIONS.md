@@ -32,9 +32,9 @@ This document lists every AI capability described in Idrak's `docs/applications.
 
 | Availability | Features | | Maswadda today | Features |
 |---|---|---|---|---|
-| available now | 101 | | used | 26 |
+| available now | 101 | | used | 27 |
 | needs another package | 30 | | partly used | 24 |
-| newer branch | 12 | | not used | 102 |
+| newer branch | 12 | | not used | 101 |
 | planned | 9 | |  |  |
 
 ## 2. Feature tree
@@ -146,7 +146,7 @@ Idrak AI features
 │   │   └── Small speech recogniser from scratch (AU9) [L, now, not used]
 │   ├── Text to speech
 │   │   ├── Read-aloud (AU3) [S, now, used]
-│   │   ├── Streaming speech (XS2) [S, now, not used]
+│   │   ├── Streaming speech (XS2) [S, now, partly used]
 │   │   ├── Consented voice cloning (AU4) [L, now, not used]
 │   │   ├── Custom voice fine-tuning (AU5) [L, now, not used]
 │   │   └── espeak-ng phonemes (XS3) [S, now, partly used]
@@ -157,7 +157,7 @@ Idrak AI features
 │   │   ├── Microphone and speaker access (XS5) [S, now, partly used]
 │   │   ├── Codecs, resampling, MP3 writing (XS6) [S, now, used]
 │   │   ├── Spectrogram features (XS7) [S, now, used]
-│   │   └── Split and align recordings (AU8) [S, now, partly used]
+│   │   └── Split and align recordings (AU8) [S, now, used]
 │   ├── Conversation
 │   │   ├── Voice assistant (AU10) [M, now, partly used]
 │   │   └── Audio-language chat (AU11) [L, now, not used]
@@ -373,21 +373,21 @@ Idrak AI features
 | ID | Feature | What it does | Idrak library / command | Model | Size | Availability | Maswadda today | Benefit to Maswadda |
 |---|---|---|---|---|---|---|---|---|
 | AU1 | Recording transcriber | Text and subtitles from WAV, FLAC and MP3; also translates speech to English | `SpeechModels`, `ISpeechRecognizer`, `TranscriptionOptions` / `idrak transcribe` | Tiny to Medium (Whisper) | S | now | used (`Ai.Idrak/IdrakAudioTranscriptionService.cs:45`) | In use. Three options are unused: the translate task, beam search (always 1), and a prompt with the user's own names. |
-| XS1 | Subtitles (SRT, VTT) | Timed text files from a transcript | `Subtitles` / `idrak transcribe --format vtt` | none extra | S | now | used (`Ai.Idrak/IdrakSpatialAudioService.cs:246`) | In use. |
+| XS1 | Subtitles (SRT, VTT) | Timed text files from a transcript | `Subtitles` / `idrak transcribe --format vtt` | none extra | S | now | used (`Ai.Idrak/IdrakSpatialAudioService.cs:249`) | In use. |
 | AU2 | Live captioning | Words appear while you speak; settled and uncertain words kept apart | `LiveTranscriber`, `LiveTranscriptionOptions`, `LiveCommitPolicies` / `idrak transcribe --live` | Tiny to Small | M | now | partly used (`Application/Services/Voice/VoiceActivitySegmenter.cs:34`) | Maswadda waits for a pause, then transcribes the phrase. `LiveTranscriber` shows words during the phrase. |
 | AU6 | Speech recognition fine-tuning | Adapts Whisper to an accent or vocabulary | `SpeechTrainer`, `WhisperRecognizer` / `idrak pretrain --data --audio` | Tiny to Small | L | now | not used | Could help Arabic dialects, but needs hours of recordings. Do it outside the app. |
 | AU9 | Small speech recogniser from scratch | A tiny model for a fixed set of words | `SpeechTrainer`, `IdrakAudioFamily` / `idrak create init --audio ctc`, `idrak pretrain` | Tiny | L | now | not used | Low: Whisper already handles voice commands. |
-| AU3 | Read-aloud | Speaks text with VITS voices to WAV or MP3 | `SpeechSynthesisModels`, `ISpeechSynthesizer`, `UromanArabicRomanizer` / `idrak speak` | Tiny (MMS-TTS voices) | S | now | used (`Ai.Idrak/IdrakSpatialAudioService.cs:291`) | In use, but no voice is in the curated download list and the model is loaded again for every read. |
-| XS2 | Streaming speech | Plays each sentence as soon as it is ready | `ISpeechSynthesizer` (`SpeakStream`), `AudioPlaybacks` / `idrak speak` | same as read-aloud | S | now | not used (`App/Voice/SpeechPlaybackService.cs:68`) | Long cards start speaking at once instead of after the whole text is made. |
+| AU3 | Read-aloud | Speaks text with VITS voices to WAV or MP3 | `SpeechSynthesisModels`, `ISpeechSynthesizer`, `UromanArabicRomanizer` / `idrak speak` | Tiny (MMS-TTS voices) | S | now | used (`Ai.Idrak/IdrakSpatialAudioService.cs:296`, `Ai.Idrak/Voice/IdrakReadAloud.cs`) | In use, but no voice is in the curated download list. A voice stays loaded between reads (`ModelHost`, `Ai.Idrak/Voice/IdrakVoiceHost.cs`). |
+| XS2 | Streaming speech | Plays each sentence as soon as it is ready | `ISpeechSynthesizer` (`SpeakStream`), `AudioPlaybacks` / `idrak speak` | same as read-aloud | S | now | partly used: the flashcard quiz (`Ai.Idrak/Voice/IdrakReadAloud.cs:43`), not the narrated tour (`App/Voice/SpeechPlaybackService.cs:218`) | The tour needs pause and resume, which `AudioPlaybacks` does not have, so it still waits for the full audio of a card. |
 | AU4 | Consented voice cloning | Speaks in a person's voice from a few clips, with a consent record | `FolderVoiceStore`, `VoiceConsent`, `VoicedSynthesizer`, `OpenVoiceFamily` / `idrak voice add`, `idrak speak --voice` | Tiny to Small | L | now | not used | Narrated tours in the user's own voice. Nice to have; the consent flow is real work. |
 | AU5 | Custom voice fine-tuning | Trains a VITS voice on minutes of one speaker | `AdversarialSynthesisTrainer` / `idrak voice train` | Tiny | L | now | not used | Low. Better done with the CLI and the result linked as a model. |
 | XS3 | espeak-ng phonemes | Phonemes for voices that need them | `EspeakNgPlugin` / `idrak speak` | None (outside program) | S | now | partly used (`Ai.Idrak/Extras/IdrakDeviceFitServices.cs:448`) | AI Doctor only checks for it. More English voices would work with it. |
 | AU7 | Voice cleanup studio | 30 processors in a chain, loudness targets, RNNoise | `AudioPipeline`, `AudioProcessors`, `RnNoisePlugin` / `idrak audio process`, `idrak audio processors` | None to Tiny | S | now | used (`Ai.Idrak/Extras/IdrakAudioToolsService.cs:58`) | In use for mastering presets and noise removal. |
 | XS4 | Live microphone cleanup | Runs live processors on the microphone | `AudioPipeline`, `ILiveAudioProcessor` / `idrak transcribe --live --audio-clean` | None to Tiny | S | now | used (`Ai.Idrak/Extras/IdrakAudioToolsService.cs:94`) | In use for the recorder. |
-| XS5 | Microphone and speaker access | Records and plays through the system's devices | `AudioCaptures`, `AudioPlaybacks` / `idrak transcribe --live` | None | S | now | partly used: the microphone (`Ai.Idrak/Voice/IdrakMicrophoneCapture.cs`), not playback | Playback through Idrak would let read-aloud start before the whole clip is made. |
+| XS5 | Microphone and speaker access | Records and plays through the system's devices | `AudioCaptures`, `AudioPlaybacks` / `idrak transcribe --live` | None | S | now | partly used: the microphone (`Ai.Idrak/Voice/IdrakMicrophoneCapture.cs`) and the quiz's read-aloud (`Ai.Idrak/Voice/IdrakReadAloud.cs`), not the narrated tour | Idrak's playback has no pause, so the tour plays with Windows' `MediaPlayer`. |
 | XS6 | Codecs, resampling, MP3 writing | Reads WAV, FLAC, MP3; writes WAV and MP3 | `AudioCodecs`, `AudioEncoders`, `Resampler` / `idrak data audio` | None | S | now | used (`Ai.Idrak/IdrakAudioProcessingService.cs:70`) | In use. |
 | XS7 | Spectrogram features | Mel and power spectra of a recording | `Stft`, `MelFilterbank` / `idrak data mel` | None | S | now | used (`Ai.Idrak/Extras/IdrakSpectrogramService.cs:81`) | In use for the spectrogram view. |
-| AU8 | Split and align recordings | Splits by silence; aligns words to sound with a CTC model | `AudioSplitters`, `SpeechAlignments`, `CtcAlignment` / `idrak data audio`, `idrak data mel` | None to Tiny | S | now | partly used (`Ai.Idrak/IdrakSpatialAudioService.cs:74`) | Splitting is used. Exact word alignment needs a CTC model, and none is offered, so timing is usually estimated. |
+| AU8 | Split and align recordings | Splits by silence; aligns words to sound with a CTC model | `AudioSplitters`, `SpeechAlignments`, `CtcAlignment` / `idrak data audio`, `idrak data mel` | None to Tiny | S | now | used (`Ai.Idrak/IdrakSpatialAudioService.cs:77`, `:445`) | Both are used. Exact word alignment needs a CTC model, and none is offered, so timing is usually estimated. |
 | AU10 | Voice assistant | Listens, answers with a chat model, and speaks | `LiveTranscriber`, `Conversation`, `AudioPlaybacks` / API only | Tiny to Medium | M | now | partly used (`Ai.Idrak/IdrakSpeechClipTranscriber.cs:10`) | Dictation, commands and read-aloud exist as separate features. Joining them gives hands-free "Ask Maswadda". |
 | AU11 | Audio-language chat | Questions about a sound recording | `ChatAudioParts`, `IdrakAudioLanguageFamily` / `idrak chat --audio` | Small to Medium | L | now; no ready model: you must train it | not used | None now. Transcribe first, then ask the chat model. |
 | PL2 | Sound and music generation | Sound effects or music from a description | Idrak.Diffusion (reserved, no types) | Small to Medium | L | planned; Idrak.Diffusion is an empty reserved package | not used | None planned. |
@@ -516,7 +516,7 @@ Ranked by benefit for the effort. Sizes are estimates.
 | 3 | Pick tags by scoring, not by JSON (TX7) | S | now | Tried and left out: the small models tagged fewer cards correctly. See TX7. |
 | 4 | Keep search vectors between runs (XR2) | S | now | Cards are embedded again after every restart. |
 | 5 | Streaming answers (TX1) | M | now | Users see words at once instead of waiting for the whole reply. This matters most on a CPU. |
-| 6 | Voices in the download list, and streaming speech (AU3, XS2) | S | now | Read-aloud cannot be set up from the curated list, and long cards wait for the full audio. |
+| 6 | Voices in the download list (AU3) | S | now | Read-aloud cannot be set up from the curated list. Streaming speech (XS2) is done for the quiz. |
 | 7 | Give the local model tools (AG1, AG3, XA1) | M | now | Maswadda has the tools, the MCP servers and the registry. Only the link to the conversation is missing. Tiny models may call tools badly, so test first. |
 | 8 | Optional vision model for hard images (VS5, XV1) | M | now | Reads handwriting and tables, and makes image cards searchable by description. Needs a 1B to 8B model, so offer it above the Tiny tier. |
 | 9 | Words while you speak (AU2) | M | now | `LiveTranscriber` shows text during a phrase, not after the pause. |
@@ -535,9 +535,9 @@ Things Idrak has that Maswadda writes itself, works around, or leaves unused.
 | `Conversation.Tools` | Builds a tool registry, but never passes it to the local model | `Ai.Idrak/IdrakMcpToolHubService.cs:97`; `Ai.Idrak/IdrakSpatialConversationService.cs:104` | Yes |
 | Streaming generation | Waits for the full reply | `Ai.Idrak/Core/IdrakChat.cs:60`; `Ai.Idrak/IdrakSpatialConversationService.cs:111` | Yes |
 | `LiveTranscriber` | Has its own pause detector and sends whole phrases | `Application/Services/Voice/VoiceActivitySegmenter.cs:34` | Yes |
-| `ISpeechSynthesizer.SpeakStream` | Makes the whole clip first, and loads the voice model for each read | `Ai.Idrak/IdrakSpatialAudioService.cs:291` | Yes |
+| `ISpeechSynthesizer.SpeakStream` | The narrated tour makes each card's whole clip first and plays it with `MediaPlayer` | `App/Voice/SpeechPlaybackService.cs:218` | No: `AudioPlaybacks` has no pause and resume |
 | MMS voices for read-aloud | Tells the user to download a voice in Settings, but the curated list has no voice | `Ai.Idrak/Voice/IdrakVoiceStudyReadiness.cs:49`; `Ai.Idrak/Core/RecommendedModels.cs:35` | Yes |
-| Whisper beam search and speech translation | Always uses one beam, and only the "transcribe" task | `Ai.Idrak/IdrakAudioTranscriptionService.cs:45`; `Ai.Idrak/IdrakSpatialAudioService.cs:168` | Yes |
+| Whisper beam search and speech translation | Always uses one beam, and only the "transcribe" task | `Ai.Idrak/IdrakAudioTranscriptionService.cs:45`; `Ai.Idrak/IdrakSpatialAudioService.cs:171` | Yes |
 | Vision-language models | Refuses them everywhere, by design | `Ai.Idrak/Core/ModelClassifier.cs:99` | Yes, needs a policy decision |
 | T5 and mT5 models | Refuses them, by design | `Ai.Idrak/Core/ModelClassifier.cs:124` | Yes, needs a quality test |
 | `InferenceEngine` | Has its own model host with leases and idle unload | `Ai.Idrak/IdrakModelHost.cs:35` | Yes, but replacing it is large work with small gain |

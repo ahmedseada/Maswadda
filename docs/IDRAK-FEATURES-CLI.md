@@ -41,7 +41,7 @@ A few rows are not commands. They are library features or gaps that `cli.md` or 
 
 ## Totals
 
-170 features: 125 available now, 36 need another package, 5 on the newer branch only, 4 planned or unverified. Maswadda uses 30, partly uses 29 and does not use 111. Work: 109 S, 32 M, 29 L.
+170 features: 125 available now, 36 need another package, 5 on the newer branch only, 4 planned or unverified. Maswadda uses 31, partly uses 29 and does not use 110. Work: 109 S, 32 M, 29 L.
 
 | Category | Features | Used | Partly used | Not used |
 |---|---|---|---|---|
@@ -51,12 +51,12 @@ A few rows are not commands. They are library features or gaps that `cli.md` or 
 | Vision | 8 | 0 | 4 | 4 |
 | OCR and documents | 7 | 1 | 0 | 6 |
 | Image generation | 2 | 1 | 0 | 1 |
-| Audio and speech | 25 | 7 | 8 | 10 |
+| Audio and speech | 25 | 8 | 7 | 10 |
 | Video | 1 | 0 | 0 | 1 |
 | Training and fine-tuning | 27 | 0 | 0 | 27 |
 | Data preparation and synthetic data | 12 | 2 | 0 | 10 |
 | Models, quantisation and formats | 16 | 4 | 2 | 10 |
-| Serving, agents and MCP | 11 | 2 | 2 | 7 |
+| Serving, agents and MCP | 11 | 2 | 3 | 6 |
 | Devices and performance | 15 | 2 | 4 | 9 |
 | Evaluation and design | 8 | 1 | 1 | 6 |
 
@@ -73,7 +73,7 @@ Ranked by benefit for the work. All ten are available now.
 | 5 | Stop repeated text early (done) | S | `RepeatStop` ends a stuck reply at once, in every shared chat action. |
 | 6 | Find the right passage in long cards | S | Idrak's chunker replaces the cut at 4,000 characters, so text at the end of a long card becomes searchable. |
 | 7 | Clean the sound before transcribing files | S | The pipeline is already used for dictation and for enhancing audio. Files go to Whisper without it. |
-| 8 | Start read-aloud sooner | S | `SpeakStream` gives the sound piece by piece. Long cards now wait for the whole recording. |
+| 8 | Start read-aloud sooner (done for the quiz) | S | `SpeakStream` gives the sound piece by piece. The narrated tour still waits for each card's whole recording: it needs pause, which Idrak's playback does not have. |
 | 9 | Let the model use tools | M | Ask Maswadda could create and link cards, and call MCP servers, by real tool calls in place of repaired JSON. Small models may call tools badly, so test first. |
 | 10 | Live transcription | M | Idrak keeps the stable text and changes only the end. It could replace Maswadda's own phrase splitting. |
 
@@ -95,10 +95,9 @@ Things that Idrak already does, and that Maswadda rebuilds, works around or leav
 | `Rag.For(...)` with citations | Has its own web-research summary with numbered sources, and no question-answering over cards | `Maswadda.Application/Mcp/Research/WebResearchService.cs:156` |
 | `Chunker` with overlap | Cuts a card at 4,000 characters; the embedder reads at most 256 tokens of it | `Maswadda.Ai.Idrak/Search/HybridSearchIndex.cs:27`, `Maswadda.Ai.Idrak/Core/LeasingEmbedder.cs:21` |
 | `LiveTranscriber` with silence, window and agreement settings | Has its own pause detector and partial text | `Maswadda.Application/Services/Voice/VoiceActivitySegmenter.cs:38`, `Maswadda.Application/Services/Voice/VoiceSession.cs:326` |
-| `AudioPlaybacks` (Windows playback) and `SpeakStream` | Writes a WAV file, then plays it with `MediaPlayer` | `Maswadda.App/Voice/SpeechPlaybackService.cs:27` |
+| `AudioPlaybacks` (Windows playback) and `SpeakStream` | The quiz uses both. The narrated tour writes a WAV file, then plays it with `MediaPlayer`, because `IAudioOutput` has no pause and resume | `Maswadda.App/Voice/SpeechPlaybackService.cs:218` |
 | `VectorIndex.Search` | Has its own top-k search over vectors | `Maswadda.Application/CanvasIntelligence/SimilarityMath.cs:110` |
-| `SpeechAlignments.Align` | Rebuilds the steps around `CtcAlignment.Viterbi` by hand. It needs times for each word, so check the output shape before switching | `Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:496` |
-| `ModelHost<T>` with leases, keep-alive and a model limit | Has its own model host. It also handles warm models and a fall back to the CPU, so a swap is not free | `Maswadda.Ai.Idrak/IdrakModelHost.cs:43` |
+| `ModelHost<T>` with leases, keep-alive and a model limit | Has its own model host for everything but voices, which use `ModelHost<T>` (`Maswadda.Ai.Idrak/Voice/IdrakVoiceHost.cs:16`). It also handles warm models and a fall back to the CPU, so a swap is not free | `Maswadda.Ai.Idrak/IdrakModelHost.cs:43` |
 | `ConversationBuilder.Tool` and MCP tools in a chat | Asks for JSON text and parses it into board commands | `Maswadda.Application/Ai/Commands/BoardCommandPlanner.cs:66` |
 | `CodingTools` file tools (read, search, edit) | Uses only the command runner | `Maswadda.Ai.Idrak/Mcp/IdrakRepoCommandRunner.cs:43` |
 | PDF text and page drawing with `PdfDocument` and `CoverageDocumentDrawer` (newer branch only) | Has its own PDF text reader and refuses scanned PDFs | `Maswadda.Ai.Idrak/Core/PdfTextExtractor.cs:14`, `Maswadda.Ai.Idrak/IdrakVisionOcrService.cs:42` |
@@ -214,7 +213,7 @@ Idrak (docs/cli.md)
 │   │   └── MP3 and WAV writing  [S | available now | used]
 │   └── Sound data tools
 │       ├── Convert and split recordings  [S | available now | used]
-│       ├── Align words to sound  [M | available now | partly used]
+│       ├── Align words to sound  [M | available now | used]
 │       └── Log-mel features  [S | available now | partly used]
 ├── Video
 │   └── Video
@@ -294,7 +293,7 @@ Idrak (docs/cli.md)
 │   │   ├── Manage a running server  [S | needs Idrak.Cli | not used]
 │   │   ├── API keys  [S | needs Idrak.Cli | not used]
 │   │   ├── Call and check a server  [S | needs Idrak.Cli | not used]
-│   │   └── Keep models loaded, then unload  [S | available now | not used]
+│   │   └── Keep models loaded, then unload  [S | available now | partly used]
 │   └── Tools for models
 │       ├── Tools in a chat  [M | available now | not used]
 │       ├── MCP tools in a chat  [M | available now | partly used]
@@ -476,7 +475,7 @@ The "Command" column gives the `idrak` command. The "Library" column gives the C
 | Feature | What it does | Command | Library | Model and memory | Work | Availability | Maswadda | Benefit to Maswadda |
 |---|---|---|---|---|---|---|---|---|
 | Transcribe a recording | Whisper and IdrakAudio; detects the language; text or JSON | `transcribe` | `SpeechModels.Load`, `ISpeechRecognizer.Transcribe` | whisper-small is about 967 MB, whisper-base about 295 MB (Maswadda's list) | S | available now | used (`Maswadda.Ai.Idrak/IdrakAudioTranscriptionService.cs:51`) | Already used |
-| Subtitles | Timed segments as SRT or WebVTT | `transcribe --format srt or vtt` | `Subtitles.Srt`, `Subtitles.Vtt` | As transcribe | S | available now | used (`Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:246`) | Already used |
+| Subtitles | Timed segments as SRT or WebVTT | `transcribe --format srt or vtt` | `Subtitles.Srt`, `Subtitles.Vtt` | As transcribe | S | available now | used (`Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:249`) | Already used |
 | Translate speech to English | Arabic speech to English text in one step | `transcribe --task translate` | `TranscriptionOptions.Task` | A multilingual Whisper | S | available now | not used | A "Transcribe to English" button. One option value on the existing call |
 | Fallback for hard recordings | Tries again at higher temperatures when the text looks wrong; best-of; thresholds | `transcribe` | `TranscriptionOptions.TemperatureFallback`, `TranscriptionOptions.BestOf`, `TranscriptionOptions.NoSpeechThreshold` | None | S | available now | not used | Fewer repeated or invented sentences in noisy notes. Maswadda uses the defaults: in this version the fallback list is empty and the no-speech check is off |
 | Names and spelling hint | A prompt that teaches names and terms | `transcribe --prompt` | `TranscriptionOptions.Prompt` | None | S | available now | partly used (`Maswadda.Ai.Idrak/IdrakAudioTranscriptionService.cs:47`) | Only a fixed Arabic sentence is sent. Pad titles and names would improve spelling |
@@ -489,9 +488,9 @@ The "Command" column gives the `idrak` command. The "Library" column gives the C
 
 | Feature | What it does | Command | Library | Model and memory | Work | Availability | Maswadda | Benefit to Maswadda |
 |---|---|---|---|---|---|---|---|---|
-| Read text aloud | VITS and MMS voices, English and Arabic; WAV or MP3 | `speak` | `SpeechSynthesisModels.Load`, `ISpeechSynthesizer.Speak` | MMS voice is about 145 MB (Maswadda's note). Not documented in cli.md | S | available now | used (`Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:291`) | Already used |
-| Speak long text in pieces | Splits long text and gives sound piece by piece | `speak --split` | `VoicedSynthesizer.SpeakStream`, `SpeechSynthesisOptions.MaxCharacters` | None | S | available now | partly used (`Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:304`) | Text is split, but playback starts only when all is ready. Streaming starts it sooner |
-| Voice settings | Speaker, rate, noise and seed | `speak --rate --noise` | `SpeechSynthesisOptions.Voice`, `SpeechSynthesisOptions.NoiseScale` | None | S | available now | partly used (`Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:303`) | Only the rate is offered. Models with many speakers could offer a voice list |
+| Read text aloud | VITS and MMS voices, English and Arabic; WAV or MP3 | `speak` | `SpeechSynthesisModels.Load`, `ISpeechSynthesizer.Speak` | MMS voice is about 145 MB (Maswadda's note). Not documented in cli.md | S | available now | used (`Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:296`, `Maswadda.Ai.Idrak/Voice/IdrakReadAloud.cs:43`) | Already used |
+| Speak long text in pieces | Splits long text and gives sound piece by piece | `speak --split` | `VoicedSynthesizer.SpeakStream`, `SpeechSynthesisOptions.MaxCharacters` | None | S | available now | partly used (`Maswadda.Ai.Idrak/Voice/IdrakReadAloud.cs:43`) | The quiz speaks piece by piece. The narrated tour and voice cards need the whole sound as a file |
+| Voice settings | Speaker, rate, noise and seed | `speak --rate --noise` | `SpeechSynthesisOptions.Voice`, `SpeechSynthesisOptions.NoiseScale` | None | S | available now | partly used (`Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:298`) | Only the rate is offered. Models with many speakers could offer a voice list |
 | Phonemizer | espeak-ng turns text into phonemes for some voices | `speak`, env variables | `EspeakNgPhonemizer` | espeak-ng program | S | available now | partly used (`Maswadda.Ai.Idrak/Extras/IdrakDeviceFitServices.cs:448`) | Only its presence is checked by AI Doctor |
 
 #### Personal voices
@@ -517,8 +516,8 @@ The "Command" column gives the `idrak` command. The "Library" column gives the C
 
 | Feature | What it does | Command | Library | Model and memory | Work | Availability | Maswadda | Benefit to Maswadda |
 |---|---|---|---|---|---|---|---|---|
-| Convert and split recordings | Resample, split on silence, clean, write a manifest | `data audio` | `AudioSplitters.Get`, `Resampler.Resample` | None | S | available now | used (`Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:74`) | Already used to split long recordings |
-| Align words to sound | Exact time of each word with a CTC model | `data audio --align` | `SpeechAlignments.Align`, `CtcAlignment.Viterbi` | A CTC speech model; no ready one is named | M | available now | partly used (`Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:496`) | Wired by hand. Without a CTC model, word times are estimates |
+| Convert and split recordings | Resample, split on silence, clean, write a manifest | `data audio` | `AudioSplitters.Get`, `Resampler.Resample` | None | S | available now | used (`Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:77`) | Already used to split long recordings |
+| Align words to sound | Exact time of each word with a CTC model | `data audio --align` | `SpeechAlignments.Align`, `CtcAlignment.Viterbi` | A CTC speech model; no ready one is named | M | available now | used (`Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:445`) | Maswadda only groups Idrak's label times into words. Without a CTC model, word times are estimates |
 | Log-mel features | Spectrogram features as .npy | `data mel` | `AudioFeatureExtractors.Create`, `MelFilterbank` | None | S | available now | partly used (`Maswadda.Ai.Idrak/Extras/IdrakSpectrogramService.cs:85`) | The parts are used for the spectrogram view |
 
 ### Video
@@ -651,7 +650,7 @@ The "Command" column gives the `idrak` command. The "Library" column gives the C
 | Manage a running server | Loaded models, load, unload, stop | `server ps`, `server load`, `server unload`, `server stop` | none in the library | None | S | needs Idrak.Cli | not used | None. Maswadda has its own model host |
 | API keys | Makes, lists and removes server keys | `server keys add`, `server keys list`, `server keys rm` | none in the library | None | S | needs Idrak.Cli | not used | Only with a model server |
 | Call and check a server | Sends a request; checks reachability and speed | `api`, `ping` | none in the library | None | S | needs Idrak.Cli | not used | None |
-| Keep models loaded, then unload | Keep-alive with leases and a limit of loaded models | `serve --keep-alive` | `ModelHost`, `KeepAlive` | The loaded models | S | available now | not used | Maswadda has its own host (IdrakModelHost.cs:43) that does the same work |
+| Keep models loaded, then unload | Keep-alive with leases and a limit of loaded models | `serve --keep-alive` | `ModelHost`, `KeepAlive` | The loaded models | S | available now | partly used (`Maswadda.Ai.Idrak/Voice/IdrakVoiceHost.cs:16`) | Voices use it. Other models use Maswadda's own host (IdrakModelHost.cs:43), which does the same work |
 
 #### Tools for models
 

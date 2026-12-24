@@ -573,19 +573,10 @@ public sealed class FlashcardQuizViewModel : ObservableObject
         _speechCts?.Cancel();
         _speechCts = new CancellationTokenSource();
         CancellationToken ct = _speechCts.Token;
-        AiResult<SpeechClip> clip = await _player.PrepareAsync(Current.Card.BoardId, SpeechTextNormalizer.Normalize(text, language), language, 1.0f, ct).ConfigureAwait(true);
-        if (ct.IsCancellationRequested || !IsOpen)
+        AiResult<string> read = await _player.ReadAloudAsync(SpeechTextNormalizer.Normalize(text, language), language, ct).ConfigureAwait(true);
+        if (!read.IsSuccess && !ct.IsCancellationRequested && IsOpen)
         {
-            return;
-        }
-
-        if (clip.IsSuccess)
-        {
-            await _player.PlayAsync(clip.Value!, ct).ConfigureAwait(true);
-        }
-        else
-        {
-            Notice = $"Read aloud failed: {clip.Message}";
+            Notice = $"Read aloud failed: {read.Message}";
         }
     }
 

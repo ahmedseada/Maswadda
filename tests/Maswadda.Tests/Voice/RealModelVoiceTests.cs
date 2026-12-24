@@ -20,6 +20,7 @@ namespace Maswadda.Tests.Voice;
 /// at once. MASWADDA_REAL_MODELS_OUT, when set, keeps the exported tour there for listening.
 /// </summary>
 [Trait("Category", "RealModels")]
+[Collection(SilentSpeakersCollection.Name)]
 public sealed class RealModelVoiceTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"MaswaddaRealVoice_{Guid.NewGuid():N}");
@@ -108,6 +109,38 @@ public sealed class RealModelVoiceTests : IDisposable
 
         AiResult<string> mp3 = await sp.GetRequiredService<IAudioProcessingPort>().TranscodeAsync(wavPath, Path.Combine(outDir, "sample-tour-frames.mp3"), AudioExportFormat.Mp3);
         Assert.True(mp3.IsSuccess, mp3.Message);
+    }
+
+    [Fact]
+    public async Task RealVoices_ReadAloud_InPieces_IntoSilentSpeakers_AlsoWhileAClipIsMade()
+    {
+        if (string.IsNullOrWhiteSpace(_modelsDir))
+        {
+            return;
+        }
+
+        using var speakers = new SilentSpeakers();
+        await using ServiceProvider sp = await BuildAsync();
+        IReadAloudPort reader = sp.GetRequiredService<IReadAloudPort>();
+        ISpatialAudioWorkflowPort tts = sp.GetRequiredService<ISpatialAudioWorkflowPort>();
+        const string english = "This pad plans the spring release, and every card on it names one task with its owner and its date. "
+            + "We ship on the twelfth of April, after the last review of the release notes with the whole team. Then we rest for a week.";
+
+        // The quiz can read while the tour prepares a clip with the same loaded voice.
+        Task<AiResult<SpeechSynthesisResult>> clip = tts.SynthesizeSpeechAsync(Guid.NewGuid(), english, "en");
+        AiResult<string> read = await reader.SpeakAsync(english, "en");
+        AiResult<string> arabic = await reader.SpeakAsync("نراجع الخطة كل أسبوع مع الفريق.", "ar");
+
+        Assert.True((await clip).IsSuccess, (await clip).Message);
+        Assert.True(read.IsSuccess, read.Message);
+        Assert.Equal("facebook/mms-tts-eng", read.Value);
+        Assert.Equal("facebook/mms-tts-ara", arabic.Value);
+        SilentSpeakers.Output[] outputs = [.. speakers.Opened];
+        Assert.Equal(2, outputs.Length);
+        Assert.True(outputs[0].Blocks.Count > 1, $"{outputs[0].Blocks.Count} piece(s)");
+        Assert.All(outputs, o => Assert.True(o.Drained));
+        Assert.All(outputs, o => Assert.Contains(o.Blocks, b => b.Duration > TimeSpan.FromSeconds(1) && b.Samples.Max() > 0.05f));
+        Assert.InRange(outputs[0].Blocks.Sum(b => b.Duration.TotalMilliseconds), (await clip).Value!.DurationMs * 0.7, (await clip).Value!.DurationMs * 1.3);
     }
 
     [Fact]

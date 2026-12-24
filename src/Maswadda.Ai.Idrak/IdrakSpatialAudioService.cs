@@ -1,7 +1,8 @@
-using Idrak.Abstraction;
+using System.Text.Json.Nodes;
+using Idrak.Abstraction.Serving;
 using Idrak.Audio;
 using Idrak.Audio.Abstractions;
-using Idrak.Audio.Plugins.Vits;
+using Maswadda.Ai.Idrak.Voice;
 using Maswadda.Application.Ai;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
@@ -15,16 +16,18 @@ namespace Maswadda.Ai.Idrak;
 /// Silence-Based Long Recording Splitter (<see cref="AudioSplitters"/>),
 /// Timestamped Bilingual Whisper Scrubber,
 /// Automatic .srt / .vtt Subtitle Generator (<see cref="Subtitles"/>),
-/// Arabic &amp; English Neural Text-to-Speech (<see cref="VitsSynthesizer"/> + <see cref="UromanArabicRomanizer"/>),
-/// and Word-Level Forced Audio-to-Script Highlighter (<see cref="CtcAlignment"/> / <see cref="SpeechAlignments"/>).
+/// Arabic &amp; English Neural Text-to-Speech to a file (<see cref="ISpeechSynthesizer"/>; <see cref="IdrakReadAloud"/> speaks
+/// aloud), and Word-Level Forced Audio-to-Script Highlighter (<see cref="SpeechAlignments"/>).
 /// </summary>
 public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudioWorkflowPort
 {
     private readonly IVaultStorageService _vault;
+    private readonly IdrakVoiceHost _voices;
 
-    public IdrakSpatialAudioService(IdrakAiContext ai, IVaultStorageService vault)
+    public IdrakSpatialAudioService(IdrakAiContext ai, IVaultStorageService vault, IdrakVoiceHost voices)
         : base(ai)
     {
+        _voices = voices ?? throw new ArgumentNullException(nameof(voices));
         _vault = vault ?? throw new ArgumentNullException(nameof(vault));
     }
 
@@ -271,7 +274,7 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
         AiFeatureReadiness readiness = Ai.Readiness.Check(AiFeatureId.TextToSpeech);
         // S-B7/L4.13: honour the language hint (mms-tts-ara for Arabic, mms-tts-eng for English).
         DiscoveredIdrakModel? vitsModel = readiness.CanRun
-            ? Voice.IdrakVoiceModels.FindVitsModelFor(Ai.Locator.DiscoverInstalledModels(), languageHint)
+            ? IdrakVoiceModels.FindVitsModelFor(Ai.Locator.DiscoverInstalledModels(), languageHint)
               ?? Ai.Readiness.ResolveModel(AiFeatureId.TextToSpeech)
             : null;
         if (vitsModel is null)
@@ -288,17 +291,9 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
             string spokenText = text.Trim();
             (byte[] bytes, long durationMs, int sampleRate) = await Task.Run(() =>
             {
-                using ISpeechSynthesizer synthesizer = SpeechSynthesisModels.Load(vitsModel.Path);
-                if (synthesizer is VitsSynthesizer { Tokenizer.IsUroman: true } vits
-                    && vits.Tokenizer.Romanizer is null
-                    && TextRomanizers.Names.Contains(VitsPlugin.UromanArabic, StringComparer.Ordinal))
-                {
-                    // MMS-TTS Arabic checkpoints read uroman-romanised text (L2.18: UromanArabicRomanizer).
-                    vits.Tokenizer.Romanizer = VitsPlugin.UromanArabic;
-                }
-
+                using ModelHost<ISpeechSynthesizer>.Lease lease = _voices.Acquire(vitsModel.Path);
                 op.Report(55, "Synthesizing speech");
-                (AudioData audio, _) = synthesizer.Speak(spokenText, new SpeechSynthesisOptions
+                (AudioData audio, _) = lease.Model.Speak(spokenText, new SpeechSynthesisOptions
                 {
                     Rate = Math.Clamp(rate, 0.5f, 2.0f),
                     MaxCharacters = 320
@@ -355,16 +350,14 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
                 return AiResult<IReadOnlyList<AlignedScriptWord>>.Fail($"Unsupported audio format '{Path.GetExtension(audioFilePath)}'.");
             }
 
-            AudioData decoded = await Task.Run(() => AudioCodecs.Decode(audioFilePath), ct).ConfigureAwait(false);
-
-            // 1. Try real IdrakAudio CTC Viterbi alignment if a CTC speech model is installed.
+            // 1. Try Idrak's CTC alignment if a CTC speech model is installed.
             DiscoveredIdrakModel? ctcModelInfo = Settings.EnableAiFeatures
                 ? Ai.Locator.FindCtcSpeechModel()
                 : null;
             if (ctcModelInfo is not null)
             {
                 IReadOnlyList<AlignedScriptWord>? ctcAligned = await Task.Run(
-                    () => TryAlignWithCtcModel(ctcModelInfo.Path, decoded, words), ct).ConfigureAwait(false);
+                    () => TryAlignWithCtcModel(ctcModelInfo.Path, audioFilePath, words, ct), ct).ConfigureAwait(false);
                 if (ctcAligned is { Count: > 0 })
                 {
                     op.Complete($"CTC aligned {ctcAligned.Count} word(s)");
@@ -389,6 +382,7 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
             // 3. Pure-.NET silence-island energy alignment (deterministic even without external weights).
             IReadOnlyList<AlignedScriptWord> heuristic = await Task.Run(() =>
             {
+                AudioData decoded = AudioCodecs.Decode(audioFilePath);
                 IReadOnlyList<AudioPiece> pieces = AudioSplitters.Get(AudioSplitters.Silence).Split(
                     decoded,
                     new AudioSplitOptions { MinSilenceSeconds = 0.25, MinSeconds = 0.1, PadSeconds = 0.02 });
@@ -416,7 +410,7 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
         }
     }
 
-    private IReadOnlyList<AlignedScriptWord>? TryAlignWithCtcModel(string modelPath, AudioData decoded, string[] words)
+    private IReadOnlyList<AlignedScriptWord>? TryAlignWithCtcModel(string modelPath, string audioFilePath, string[] words, CancellationToken ct)
     {
         try
         {
@@ -426,9 +420,9 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
                 return null;
             }
 
-            return AlignWordsWithCtc(ctc, decoded, words);
+            return AlignWordsWithCtc(ctc, audioFilePath, words, ct);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Logger.LogDebug(ex, "CTC alignment model fallback triggered.");
             return null;
@@ -436,72 +430,40 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
     }
 
     /// <summary>
-    /// Word-level forced alignment through a CTC head's Viterbi path (<see cref="CtcAlignment.Viterbi(ReadOnlySpan{float}, int, int, ReadOnlySpan{int}, int)"/>),
-    /// following <see cref="SpeechAlignments.Align"/>: mono 16 kHz features, one forward pass, label starts scaled to seconds (L2.19).
+    /// Idrak aligns the script (<see cref="SpeechAlignments.Align"/>) and gives each label's steps; this only groups the
+    /// labels into words, which Idrak does not. Null when Idrak leaves the recording out or the labels do not divide into words.
     /// </summary>
-    internal static IReadOnlyList<AlignedScriptWord>? AlignWordsWithCtc(ICtcSpeechModel ctc, AudioData decoded, string[] words)
+    private static IReadOnlyList<AlignedScriptWord>? AlignWordsWithCtc(ICtcSpeechModel ctc, string audioFilePath, string[] words, CancellationToken ct)
     {
-        IAudioFeatureExtractor extractor = ctc.Features;
-        AudioData prepared = decoded;
-        if (prepared.Channels > 1)
+        SpeechAlignment? alignment;
+        string transcript = Path.Combine(Path.GetTempPath(), $"maswadda-align-{Guid.NewGuid():N}.jsonl");
+        try
         {
-            prepared = new AudioData(ExtractMono(prepared), 1, prepared.SampleRate);
+            // Idrak reads a recording and its text from a transcripts file.
+            var row = new JsonObject { ["audio"] = Path.GetFullPath(audioFilePath), ["text"] = string.Join(' ', words) };
+            File.WriteAllText(transcript, row.ToJsonString());
+            alignment = SpeechAlignments.Align(ctc, new SpeechSource(SpeechSources.Transcripts, [transcript]), cancellationToken: ct).Alignments.SingleOrDefault();
         }
-
-        prepared = Resampler.Resample(prepared, extractor.Options.SampleRate);
-        if (prepared.Length < extractor.Options.WindowSize)
+        finally
         {
-            float[] padded = new float[extractor.Options.WindowSize];
-            prepared.Channel(0).CopyTo(padded);
-            prepared = new AudioData(padded, 1, prepared.SampleRate);
+            File.Delete(transcript);
         }
 
         // Each word's labels, and the separator labels the model puts between words (e.g. a space token).
-        int[][] wordLabels = [.. words.Select(ctc.Labels)];
-        int[] joinedLabels = ctc.Labels(string.Join(" ", words));
-        int wordLabelTotal = wordLabels.Sum(l => l.Length);
-        int gaps = Math.Max(0, words.Length - 1);
-        int extra = joinedLabels.Length - wordLabelTotal;
-        int separator = gaps > 0 && extra > 0 && extra % gaps == 0 ? extra / gaps : 0;
-        int[] labels = separator > 0 ? joinedLabels : [.. wordLabels.SelectMany(l => l)];
-        if (labels.Length == 0)
+        int[] wordLabels = [.. words.Select(w => ctc.Labels(w).Length)];
+        int gaps = words.Length - 1;
+        int extra = (alignment?.Labels.Length ?? 0) - wordLabels.Sum();
+        if (alignment is null || extra < 0 || (gaps == 0 ? extra != 0 : extra % gaps != 0))
         {
             return null;
         }
 
-        float[] values;
-        int frames;
-        using (Tensor features = extractor.Extract(prepared, Device.Cpu))
-        {
-            frames = features.Shape[0];
-            values = features.ToArray();
-        }
-
-        float[] logProbs;
-        int steps;
-        using (var scope = new TensorScope())
-        using (Autograd.NoGrad())
-        {
-            Tensor output = ctc.Logits(Tensor.From(values, [1, frames, extractor.Options.Mels], ctc.Device), [frames]).LogSoftmax();
-            steps = output.Shape[1];
-            logProbs = output.ToArray();
-        }
-
-        int own = Math.Min(steps, ctc.StepsFor(frames));
-        if (own < CtcAlignment.MinimumSteps(labels))
-        {
-            return null;
-        }
-
-        CtcPath path = CtcAlignment.Viterbi(logProbs.AsSpan(0, own * ctc.Classes), own, ctc.Classes, labels, ctc.Blank);
-        double secondsPerFrame = extractor.Options.HopSize / (double)extractor.Options.SampleRate;
-        double stepSeconds = frames * secondsPerFrame / own;
-
+        int separator = gaps == 0 ? 0 : extra / gaps;
         var aligned = new List<AlignedScriptWord>(words.Length);
         int cursor = 0;
         for (int w = 0; w < words.Length; w++)
         {
-            int count = wordLabels[w].Length;
+            int count = wordLabels[w];
             if (count == 0)
             {
                 // A word the model has no labels for (e.g. punctuation only): pin it to the previous word's end.
@@ -512,8 +474,8 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
             {
                 int first = cursor;
                 int last = cursor + count - 1;
-                double startSec = path.Starts[first] * stepSeconds;
-                double endSec = (path.Starts[last] + Math.Max(1, path.Lengths[last])) * stepSeconds;
+                double startSec = alignment.Starts[first] * alignment.StepSeconds;
+                double endSec = (alignment.Starts[last] + Math.Max(1, alignment.Durations[last])) * alignment.StepSeconds;
                 aligned.Add(new AlignedScriptWord(w, words[w], startSec, Math.Max(startSec + 0.05, endSec), 0.94));
                 cursor += count;
             }
@@ -581,12 +543,5 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
         }
 
         return new AudioData(dst, source.Channels, source.SampleRate);
-    }
-
-    private static float[] ExtractMono(AudioData audio)
-    {
-        float[] mono = new float[audio.Length];
-        audio.ToMono(mono);
-        return mono;
     }
 }

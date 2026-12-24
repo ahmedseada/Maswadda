@@ -23,6 +23,16 @@ public interface ITextEmbeddingPort
     Task<AiResult<TextEmbeddings>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken ct = default);
 }
 
+/// <summary>Speaks text through the speakers with the local voice, piece by piece as it is made (the flashcard quiz).</summary>
+public interface IReadAloudPort
+{
+    /// <summary>
+    /// Speaks <paramref name="text"/> in <paramref name="languageHint"/>'s voice ("ar", "en"); completes when it has been
+    /// heard, with the voice's name. Cancelling stops the sound at once and completes it too.
+    /// </summary>
+    Task<AiResult<string>> SpeakAsync(string text, string? languageHint = null, CancellationToken ct = default);
+}
+
 /// <summary>Whether voice input can listen now, and why not.</summary>
 public sealed record VoiceInputAvailability(bool CanListen, string Message);
 
