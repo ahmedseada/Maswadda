@@ -213,6 +213,9 @@ Feature action on every card with text, and on a selection: `claudeCode.send` ("
 palette, `ClaudeCode/`): types the cards' text into Claude Code in a chosen project folder, never Enter; Secret cards are left out.
 Feature action on cards the Checker can read, and on a selection: `checker.check` ("Check…", context menu and palette, `Checker/`).
 
+Actions on one list row: `IListRowActionProvider` in `BoardViewModel.ListRowActionProviders`, shown by `ListRowActions` (row menu,
+plus an icon beside the microphone). `claudeCode.sendTask` sends one task of a task list with its sub-tasks.
+
 Long-running element actions (Enhance, Trim silence, Copy as image) run through the card's `Job` (`ElementJob`): the
 body shows what runs and a Cancel button (`Elements/ElementJob.xaml`, host it with `<ContentPresenter Content="{Binding Job}"/>`),
 and results that add or change content are shown for approval first (`ElementTools.ConfirmAsync`). Tools come from

@@ -100,6 +100,19 @@ public abstract class StructuredListElementViewModel : CanvasItemViewModel
     public override string ToPlainText() =>
         string.Join('\n', Rows.Select(r => Indent(r.Depth, IndentWidth) + ToPlainLine(r)));
 
+    /// <summary>
+    /// Plain text of <paramref name="row"/> and its children, without the indent the row itself has in the list. Uses the
+    /// rows as they are now, also what is typed but not saved yet. Empty when the row is not in the list.
+    /// </summary>
+    public string ToPlainText(ListRowViewModel row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        int index = Rows.IndexOf(row);
+        return index < 0
+            ? string.Empty
+            : string.Join('\n', Rows.Take(SubtreeEnd(index)).Skip(index).Select(r => Indent(r.Depth - row.Depth, IndentWidth) + ToPlainLine(r)));
+    }
+
     public override string ToMarkdown() =>
         MarkdownBlocks.Heading(Title) + string.Join('\n', Rows.Select(r => Indent(r.Depth, MarkdownIndentWidth) + ToMarkdownLine(r)));
 

@@ -40,7 +40,39 @@ public sealed class SendToClaudeCodeActions(Action<IReadOnlyList<CanvasItemViewM
     }
 }
 
-/// <summary>Adds the action to the board and opens its dialog, with the project folders the app knows.</summary>
+/// <summary>"Send this task to Claude Code…" on a row of a task list: its menu and its icon. It only opens the dialog.</summary>
+public sealed class SendTaskToClaudeCodeActions(Action<CardPrompt> open) : IListRowActionProvider
+{
+    public const string ActionId = "claudeCode.sendTask";
+
+    public IEnumerable<ActionDescriptor> GetRowActions(StructuredListElementViewModel list, ListRowViewModel row)
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        ArgumentNullException.ThrowIfNull(row);
+        if (list is not TaskListElementViewModel || string.IsNullOrWhiteSpace(row.Text))
+        {
+            return [];
+        }
+
+        return
+        [
+            new ActionDescriptor(ActionId, "Send this task to Claude Code…", new RelayCommand(() =>
+            {
+                if (CardPrompt.BuildForTask(list, row) is { } prompt)
+                {
+                    open(prompt);
+                }
+            }))
+            {
+                Group = ActionGroups.Code,
+                IconKey = "IconCodeAssistant",
+                ToolTip = "Send this task to Claude Code, with its sub-tasks. You check the prompt first and press Enter yourself."
+            }
+        ];
+    }
+}
+
+/// <summary>Adds the actions to the board and opens its dialog, with the project folders the app knows.</summary>
 public sealed class SendToClaudeCodeHost(
     ClaudeCodeReviewLauncher launcher,
     TerminalSessionService terminals,
@@ -51,18 +83,26 @@ public sealed class SendToClaudeCodeHost(
 {
     public void Attach(Window mainWindow, BoardViewModel board, Action<TerminalSession> revealTerminal)
     {
-        var actions = new SendToClaudeCodeActions(cards =>
+        void Open(CardPrompt prompt)
         {
             var viewModel = new SendToClaudeCodeViewModel(
-                CardPrompt.Build(cards),
+                prompt,
                 KnownFolders(CheckerCardSources.FolderShortcutPaths(board.Items), checker.LinkedFolders.Select(f => f.Path), settings.Current.ClaudeCodeFolder),
                 launcher, terminals, clipboard, notifications, settings, revealTerminal);
 
             // Not modal: the user may have to answer Claude Code's trust question in the terminal while it waits.
             new SendToClaudeCodeWindow(viewModel) { Owner = mainWindow }.Show();
-        });
-        board.CardActionProviders.Add(actions);
-        mainWindow.Closed += (_, _) => board.CardActionProviders.Remove(actions);
+        }
+
+        var cardActions = new SendToClaudeCodeActions(cards => Open(CardPrompt.Build(cards)));
+        var taskActions = new SendTaskToClaudeCodeActions(Open);
+        board.CardActionProviders.Add(cardActions);
+        board.ListRowActionProviders.Add(taskActions);
+        mainWindow.Closed += (_, _) =>
+        {
+            board.CardActionProviders.Remove(cardActions);
+            board.ListRowActionProviders.Remove(taskActions);
+        };
     }
 
     /// <summary>The folders to offer, each once and only while it exists: the last one used, the pad's Folder cards, the Checker's.</summary>

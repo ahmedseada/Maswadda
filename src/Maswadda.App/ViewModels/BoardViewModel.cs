@@ -2799,6 +2799,9 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     /// <summary>"Can this AI action run here?": disables AI actions that cannot run, with the reason and fix (rule 5).</summary>
     public AiActionReadiness AiActions { get; }
 
+    /// <summary>Features that add actions to single rows of list cards.</summary>
+    public IList<IListRowActionProvider> ListRowActionProviders { get; } = [];
+
     /// <summary>
     /// App features and element types that add actions to every card (see <see cref="ICardActionProvider"/>). Element
     /// definitions implementing it (GIF "React with a GIF…", QR "QR Code from This Link"…) are registered from the registry.

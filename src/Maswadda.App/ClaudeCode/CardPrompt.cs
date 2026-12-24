@@ -69,6 +69,20 @@ public sealed record CardPrompt(string Text, int Cards, int WithoutText, int Sec
         return new CardPrompt(ClaudeReviewPrompt.ToPasteText(prompt), sections.Count, withoutText, secrets);
     }
 
+    /// <summary>
+    /// The prompt for one task of a task list: the list's title, the task with its done mark, and its sub-tasks. Null when
+    /// the task has no text.
+    /// </summary>
+    public static CardPrompt? BuildForTask(StructuredListElementViewModel list, ListRowViewModel task)
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        ArgumentNullException.ThrowIfNull(task);
+        string text = string.IsNullOrWhiteSpace(task.Text) ? string.Empty : list.ToPlainText(task);
+        return text.Length == 0
+            ? null
+            : new CardPrompt(ClaudeReviewPrompt.ToPasteText($"{IntroStart} (1 task):\n\n{Section(list, text)}"), Cards: 1, WithoutText: 0, Secrets: 0);
+    }
+
     /// <summary>True when at least one of the cards can go into a prompt.</summary>
     public static bool HasText(IEnumerable<CanvasItemViewModel> cards) =>
         Expand(cards).Any(c => !IsSecret(c) && TextOf(c) is not null);

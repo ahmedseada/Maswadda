@@ -161,7 +161,6 @@ public static class VoiceDictation
         private readonly Button _button;
         private readonly Path _icon;
         private readonly VisualCollection _visuals;
-        private readonly Thickness _originalPadding;
 
         public MicAdorner(TextBox box)
             : base(box)
@@ -195,13 +194,14 @@ public static class VoiceDictation
             _visuals = new VisualCollection(this) { _button };
 
             // Room for the button so it never covers text.
-            _originalPadding = box.Padding;
-            box.Padding = new Thickness(_originalPadding.Left, _originalPadding.Top, _originalPadding.Right + Size, _originalPadding.Bottom);
+            box.Padding = new Thickness(box.Padding.Left, box.Padding.Top, box.Padding.Right + Size, box.Padding.Bottom);
 
             box.IsKeyboardFocusWithinChanged += OnBoxStateChanged;
             box.MouseEnter += OnBoxStateChanged;
             box.MouseLeave += OnBoxStateChanged;
             box.IsVisibleChanged += OnBoxStateChanged;
+            MouseEnter += OnBoxStateChanged; // the button is not part of the box, so pointing at it "leaves" the box
+            MouseLeave += OnBoxStateChanged;
             if (Controller is { } controller)
             {
                 controller.DictationStateChanged += Refresh;
@@ -223,7 +223,8 @@ public static class VoiceDictation
                 controller.DictationStateChanged -= Refresh;
             }
 
-            _box.Padding = _originalPadding;
+            // Only its own room: a row's action button (Elements/ListRowActions) may have added some too.
+            _box.Padding = new Thickness(_box.Padding.Left, _box.Padding.Top, Math.Max(0, _box.Padding.Right - Size), _box.Padding.Bottom);
         }
 
         protected override Visual GetVisualChild(int index) => _visuals[index];
@@ -250,7 +251,7 @@ public static class VoiceDictation
         private void Refresh()
         {
             bool listening = Controller?.IsDictatingInto(_box) == true;
-            bool show = Controller is not null && _box.IsVisible && (listening || _box.IsKeyboardFocusWithin || _box.IsMouseOver);
+            bool show = Controller is not null && _box.IsVisible && (listening || _box.IsKeyboardFocusWithin || _box.IsMouseOver || IsMouseOver);
             _button.Visibility = show ? Visibility.Visible : Visibility.Hidden;
             _button.Tag = listening ? "Listening" : null;
             _icon.Stroke = listening

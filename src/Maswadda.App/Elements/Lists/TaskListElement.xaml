@@ -29,7 +29,7 @@
                 <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="{x:Type elements:ListRowViewModel}">
-                            <DockPanel Style="{StaticResource ListRowContainerStyle}">
+                            <DockPanel Style="{StaticResource ListRowContainerStyle}" elements:ListRowActions.IsEnabled="True">
                                 <Button Style="{StaticResource ListRowRemoveButtonStyle}" ToolTip="Remove task (its sub-tasks move up)"/>
                                 <elements:RowGrip Style="{StaticResource ListRowGripStyle}"/>
                                 <CheckBox DockPanel.Dock="Left"
@@ -41,6 +41,7 @@
                                           VerticalAlignment="Center"/>
                                 <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
                                          Style="{StaticResource ListRowEditorStyle}"
+                                         elements:ListRowActions.IsEnabled="True"
                                          AutomationProperties.Name="Task"/>
                             </DockPanel>
                         </DataTemplate>
