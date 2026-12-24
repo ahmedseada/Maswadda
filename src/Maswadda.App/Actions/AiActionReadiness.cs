@@ -21,6 +21,7 @@ public sealed class AiActionReadiness : IDisposable
         ["ai.autoTitle"] = AiFeatureId.AutoTitle,
         ["ai.rewrite"] = AiFeatureId.Rewrite,
         [WritingHelp.WritingHelpViewModel.CorrectId] = AiFeatureId.CorrectWriting,
+        [WritingHelp.WritingHelpViewModel.ExplainId] = AiFeatureId.ExplainSimply,
         ["ai.suggestBullets"] = AiFeatureId.SuggestBullets,
         ["ai.summarize"] = AiFeatureId.Summarize,
         ["ai.speak"] = AiFeatureId.TextToSpeech,

@@ -154,7 +154,7 @@ Maswadda AI
 │   ├── [x] L2 Questions written by AI  [Small | done | ☑]
 │   ├── [x] L3 Spoken quiz  [Tiny | done | ☑]
 │   ├── [x] L4 AI judge for answers  [Medium | done | ☑]
-│   ├── [ ] L5 Explain it more simply  [Medium | work S | Useful]
+│   ├── [x] L5 Explain it more simply  [Medium | done | ✅]
 │   ├── [ ] L6 Lecture to flashcards  [Medium | work S | Useful]
 │   ├── [ ] L7 Practice exam  [Medium | work M | Useful]
 │   ├── [ ] L8 Word list with sound  [Medium | work M | Useful]
@@ -281,7 +281,7 @@ Maswadda AI
 - [x] **L2 Questions written by AI** ☑ Writes questions for notes that have none.
 - [x] **L3 Spoken quiz** ☑ Reads the question aloud and listens to your answer.
 - [x] **L4 AI judge for answers** ☑ A second opinion on an answer that is worded differently.
-- [ ] **L5 Explain it more simply** (Useful · Medium model · work S) "Explain this for a 12-year-old, with an example", in Arabic or English.
+- [x] **L5 Explain it more simply** ✅ "Explain this for a 12-year-old, with an example", in Arabic or English.
 - [ ] **L6 Lecture to flashcards** (Useful · Medium model · work S) A recording or a photo of a page becomes notes and then flashcards.
 - [ ] **L7 Practice exam** (Useful · Medium model · work M) Ten multiple-choice questions from a pad, with a score and the card behind each answer.
 - [ ] **L8 Word list with sound** (Useful · Medium model · work M) A text becomes Arabic–English word cards with an example and a spoken voice.
@@ -418,6 +418,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | L2 | Quiz panel › "Write questions with AI" | `ChatGenerator.StreamAsync` | Small: Qwen3-0.6B | ☑ | – |
 | L3 | Quiz panel › "Read questions aloud", then the microphone; "🎓 Quiz" in an open card | `ISpeechSynthesizer.SpeakStream`, `AudioPlaybacks`, `LiveTranscriber` | Tiny: MMS voices and Whisper | ☑ | – |
 | L4 | Quiz panel › "AI judge" | `ChatGenerator.StreamAsync` | Medium: Qwen3-1.7B or larger | ☑ | – |
+| L5 | Text card › ✦ Idrak › "Explain More Simply" | `ChatGenerator.StreamAsync` | Any chat model; tried with Qwen3-0.6B and 1.7B | ✅ | A linked card with an example, added after you accept it. One English and one Arabic text: good English with both. The Arabic was weaker: 1.7B gave a right example but repeated itself and left an English word inside, 0.6B gave an example that explains nothing. Use a larger model for Arabic (same laptop as O4) |
 
 ### Chat and research
 
@@ -514,7 +515,6 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 
 | ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
 |---|---|---|---|---|---|---|---|
-| L5 | Text card › ✦ Idrak | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | S | Now | Small models invent examples |
 | L6 | Audio or image card › Study & Tour | `ISpeechRecognizer`, `ChatGenerator` | Medium | Should fit, not measured | S | Now | Mistakes in the transcript end up in the cards, so check them |
 | L7 | Quiz panel | `ChatGenerator.StreamAsync`, `JsonRepairs` | Medium | Should fit, not measured | M | Now | Wrong options that are too easy are the usual weakness |
 | L8 | Text card › Study & Tour | `ChatGenerator`, `ISpeechSynthesizer.SpeakStream` | Medium | Should fit, not measured | M | Now | – |

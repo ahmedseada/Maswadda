@@ -53,6 +53,27 @@ internal sealed class RecordedMessages : INotificationCenter
     public void ReportCrash(string context, Exception exception) => Texts.Add(exception.ToString());
 }
 
+/// <summary>Gives one answer, or (null) works until it is cancelled.</summary>
+internal sealed class ScriptedWritingModel(AiResult<string>? answer) : IWritingHelpPort
+{
+    public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public Task<AiResult<string>> CorrectAsync(string text, IProgress<string>? preview = null, CancellationToken ct = default) => AnswerAsync(ct);
+
+    public Task<AiResult<string>> ExplainSimplyAsync(string text, IProgress<string>? preview = null, CancellationToken ct = default) => AnswerAsync(ct);
+
+    private async Task<AiResult<string>> AnswerAsync(CancellationToken ct)
+    {
+        Started.TrySetResult();
+        if (answer is null)
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+        }
+
+        return answer!;
+    }
+}
+
 internal static class WritingHelpFixture
 {
     /// <summary>A workspace with AI on and one empty pad open.</summary>

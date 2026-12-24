@@ -353,7 +353,7 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
     /// <summary>Narrated tour (S-B7) and oral flashcard quiz (L4.13), hosted over the canvas (agent M2).</summary>
     public Voice.VoiceExperiencesViewModel? Voice { get; }
 
-    /// <summary>"Correct My Writing" of text cards; it adds itself to the card menus.</summary>
+    /// <summary>"Correct My Writing" and "Explain More Simply" of text cards; it adds itself to the card menus.</summary>
     public WritingHelp.WritingHelpViewModel? WritingHelp { get; }
     public DialogViewModel Dialog { get; }
     public QuickOpenViewModel QuickOpen { get; }

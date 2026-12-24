@@ -12,6 +12,18 @@ public sealed class IdrakWritingHelpService(IdrakAiContext ai) : IdrakAiServiceB
     // Room for the instructions and the chat template.
     private const int PromptReserve = 256;
 
+    private const int ExplanationTokens = 512;
+
+    private const string ExplainEnglish =
+        "You are a patient teacher. Explain the user's text to a 12-year-old in clear English: short sentences, everyday words, and every hard term explained. "
+        + "Use only what the text says and add no new facts. Then give one short everyday example on its own line that starts with \"Example:\". "
+        + "Return only the explanation and the example, in plain text.";
+
+    private const string ExplainArabic =
+        "أنت معلم صبور. اشرح نص المستخدم لطفل عمره 12 سنة بالعربية الواضحة: جمل قصيرة وكلمات مألوفة، مع شرح كل مصطلح صعب. "
+        + "استخدم ما في النص فقط ولا تضف معلومات جديدة. ثم أعط مثالاً قصيراً واحداً من الحياة اليومية في سطر مستقل يبدأ بـ «مثال:». "
+        + "أعد الشرح والمثال فقط بنص عادي.";
+
     private const string CorrectEnglish =
         "You are a proofreader. Correct only the spelling, grammar and punctuation mistakes of the user's text, in the language it is written in. "
         + "Never translate it, answer it, shorten it or change its meaning, style, names, numbers, line breaks or formatting. "
@@ -59,6 +71,43 @@ public sealed class IdrakWritingHelpService(IdrakAiContext ai) : IdrakAiServiceB
             return string.IsNullOrWhiteSpace(corrected)
                 ? AiResult<string>.Fail("The model returned an empty text.")
                 : AiResult<string>.Ok(KeepLineEnds(source, corrected.Trim()));
+        }, ct);
+    }
+
+    /// <inheritdoc />
+    public Task<AiResult<string>> ExplainSimplyAsync(string text, IProgress<string>? preview = null, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return Task.FromResult(AiResult<string>.Fail("The card has no text to explain."));
+        }
+
+        string source = text.Trim();
+        bool arabic = ScriptDriftGuard.IsPrimarilyArabic(source);
+        return RunAsync(AiFeatureId.ExplainSimply, null, async run =>
+        {
+            using ModelLease<PretrainedModel> lease = await run.LeaseTextAsync().ConfigureAwait(false);
+            (int tokens, int context) = Measure(lease.Model, source);
+            if (tokens + ExplanationTokens + PromptReserve > context)
+            {
+                return AiResult<string>.Fail($"This card is too long to explain in one go with {lease.Name} ({tokens:N0} tokens). Split it into smaller cards first.");
+            }
+
+            run.Report(50, "Explaining");
+            string explanation = await GenerateGuardedAsync(
+                lease.Model,
+                lease.Name,
+                arabic ? ExplainArabic : ExplainEnglish,
+                source,
+                referenceText: source,
+                expectedScript: arabic ? "Arabic" : "Latin",
+                ExplanationTokens,
+                temperature: 0.3f,
+                run.Token,
+                preview: preview).ConfigureAwait(false);
+            return string.IsNullOrWhiteSpace(explanation)
+                ? AiResult<string>.Fail("The model returned an empty explanation.")
+                : AiResult<string>.Ok(explanation.Trim());
         }, ct);
     }
 

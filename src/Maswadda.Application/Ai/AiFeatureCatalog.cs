@@ -28,7 +28,8 @@ public enum AiFeatureId
     AskMaswadda = 21,
     CodeChecker = 22,
     RelatedCards = 23,
-    CorrectWriting = 55
+    CorrectWriting = 55,
+    ExplainSimply = 56
 }
 
 /// <summary>The kind of model a feature needs (one model per slot).</summary>
@@ -97,6 +98,7 @@ public static class AiFeatureCatalog
         new(AiFeatureId.AskMaswadda, "Ask Maswadda", AiModelSlot.Chat, AiFeatureToggle.None, true, null, "Answers questions and plans board commands in plain language."),
         new(AiFeatureId.CodeChecker, "Code checker", AiModelSlot.Chat, AiFeatureToggle.None, true, null, "Explains, diagnoses and validates a coding task, and drafts snippets (Checker panel)."),
         new(AiFeatureId.CorrectWriting, "Correct my writing", AiModelSlot.Chat, AiFeatureToggle.SmartText, true, null, "Fixes spelling and grammar in a text card, in its own language."),
+        new(AiFeatureId.ExplainSimply, "Explain more simply", AiModelSlot.Chat, AiFeatureToggle.SmartText, true, null, "Explains a text card in simpler words with an example, as a linked card."),
     ];
 
     private static readonly Dictionary<AiFeatureId, AiFeatureDescriptor> ById = Descriptors.ToDictionary(d => d.Id);

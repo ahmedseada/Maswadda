@@ -8,4 +8,7 @@ public interface IWritingHelpPort
     /// A text too long to come back whole fails instead of losing its end.
     /// </summary>
     Task<AiResult<string>> CorrectAsync(string text, IProgress<string>? preview = null, CancellationToken ct = default);
+
+    /// <summary>A simpler explanation of the text with one example, in the text's language (L5).</summary>
+    Task<AiResult<string>> ExplainSimplyAsync(string text, IProgress<string>? preview = null, CancellationToken ct = default);
 }

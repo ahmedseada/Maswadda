@@ -22,7 +22,7 @@ public sealed class CorrectWritingTests(ITestOutputHelper output)
         await using PadWorkspaceHarness h = await WritingHelpFixture.PadAsync(dialogs);
         CanvasItemViewModel card = await WritingHelpFixture.CardAsync(h, Wrong);
 
-        await Help(h, dialogs, new Model(AiResult<string>.Ok(Right))).CorrectAsync();
+        await Help(h, dialogs, new ScriptedWritingModel(AiResult<string>.Ok(Right))).CorrectAsync();
 
         Assert.Equal((Wrong, Right), dialogs.Compared);
         Assert.Equal(Right.ReplaceLineEndings("\r\n"), (await h.Items.GetByIdAsync(card.Id))!.TextContent);
@@ -38,12 +38,12 @@ public sealed class CorrectWritingTests(ITestOutputHelper output)
         CanvasItemViewModel card = await WritingHelpFixture.CardAsync(h, Wrong);
         var messages = new RecordedMessages();
 
-        await Help(h, dialogs, new Model(AiResult<string>.Ok(Right)), messages).CorrectAsync();
+        await Help(h, dialogs, new ScriptedWritingModel(AiResult<string>.Ok(Right)), messages).CorrectAsync();
         Assert.Single(dialogs.Asked);
-        await Help(h, dialogs, new Model(AiResult<string>.Ok(Wrong.ReplaceLineEndings("\n") + "\n")), messages).CorrectAsync();
+        await Help(h, dialogs, new ScriptedWritingModel(AiResult<string>.Ok(Wrong.ReplaceLineEndings("\n") + "\n")), messages).CorrectAsync();
         Assert.Contains("nothing to correct", messages.Texts[^1], StringComparison.Ordinal);
-        await Help(h, dialogs, new Model(AiResult<string>.Fail("The model returned an empty text.")), messages).CorrectAsync();
-        await Help(h, dialogs, new Model(AiResult<string>.NotConfigured("No chat model.")), messages).CorrectAsync();
+        await Help(h, dialogs, new ScriptedWritingModel(AiResult<string>.Fail("The model returned an empty text.")), messages).CorrectAsync();
+        await Help(h, dialogs, new ScriptedWritingModel(AiResult<string>.NotConfigured("No chat model.")), messages).CorrectAsync();
 
         Assert.Single(dialogs.Asked);
         Assert.Equal(Wrong, card.TextContent);
@@ -57,7 +57,7 @@ public sealed class CorrectWritingTests(ITestOutputHelper output)
         var dialogs = new ScriptedDialogs(accept: true);
         await using PadWorkspaceHarness h = await WritingHelpFixture.PadAsync(dialogs);
         CanvasItemViewModel card = await WritingHelpFixture.CardAsync(h, Wrong);
-        var model = new Model(null);
+        var model = new ScriptedWritingModel(null);
 
         Task running = Help(h, dialogs, model).CorrectAsync();
         await model.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
@@ -82,7 +82,7 @@ public sealed class CorrectWritingTests(ITestOutputHelper output)
         card = await WritingHelpFixture.CardAsync(h, Wrong);
         var messages = new RecordedMessages();
 
-        await Help(h, dialogs, new Model(AiResult<string>.Ok(Right)), messages).CorrectAsync();
+        await Help(h, dialogs, new ScriptedWritingModel(AiResult<string>.Ok(Right)), messages).CorrectAsync();
 
         Assert.Equal("My new text", card.TextContent);
         Assert.Contains("changed", Assert.Single(messages.Texts), StringComparison.Ordinal);
@@ -96,7 +96,7 @@ public sealed class CorrectWritingTests(ITestOutputHelper output)
         CanvasItemViewModel card = await WritingHelpFixture.CardAsync(h, Wrong);
         var actions = new ActionList();
 
-        Help(h, dialogs, new Model(null)).ContributeCardActions(card, actions, null!);
+        Help(h, dialogs, new ScriptedWritingModel(null)).ContributeCardActions(card, actions, null!);
 
         ActionDescriptor action = actions.Find(WritingHelpViewModel.CorrectId)!;
         Assert.Equal((ActionGroups.Ai, true), (action.Group, action.RequiresAi));
@@ -164,21 +164,4 @@ public sealed class CorrectWritingTests(ITestOutputHelper output)
 
     private static WritingHelpViewModel Help(PadWorkspaceHarness h, IDialogService dialogs, IWritingHelpPort model, INotificationCenter? messages = null) =>
         new(h.Board, model, dialogs, h.Bus, messages ?? h.Main.Notifications, h.Clock);
-
-    /// <summary>Gives one answer, or (null) works until it is cancelled.</summary>
-    private sealed class Model(AiResult<string>? answer) : IWritingHelpPort
-    {
-        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public async Task<AiResult<string>> CorrectAsync(string text, IProgress<string>? preview = null, CancellationToken ct = default)
-        {
-            Started.TrySetResult();
-            if (answer is null)
-            {
-                await Task.Delay(Timeout.Infinite, ct);
-            }
-
-            return answer!;
-        }
-    }
 }

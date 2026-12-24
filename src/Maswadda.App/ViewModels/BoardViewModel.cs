@@ -1946,7 +1946,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     }
 
     // Rule 8: no AI result reaches a card unseen. The user reviews it, then Apply or Discard.
-    private async Task<bool> ReviewAiResultAsync(string feature, string cardTitle, string proposed)
+    internal async Task<bool> ReviewAiResultAsync(string feature, string cardTitle, string proposed)
     {
         if (_dialogService is null)
         {
@@ -2101,21 +2101,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
                     return;
                 }
 
-                Point at = FreeSpotBeside(source, CanvasItemType.Text, gap: 40);
-                await RunAsOneStepAsync($"Summarize “{source.Title}”", async () =>
-                {
-                    CanvasItemViewModel? summaryCard = await CreateTextNoteWithContentAsync(
-                        at.X,
-                        at.Y,
-                        $"Summary: {source.Title}",
-                        result.Value!.Trim());
-
-                    if (summaryCard is not null && ActiveBoard is not null)
-                    {
-                        CanvasConnection conn = await _capture.ConnectItemsAsync(ActiveBoard.Id, source.Id, summaryCard.Id);
-                        Connections.Add(new ConnectionViewModel(conn, source, summaryCard));
-                    }
-                });
+                await AddLinkedTextCardAsync(source, $"Summary: {source.Title}", result.Value!.Trim(), $"Summarize “{source.Title}”");
 
                 op.Complete("Summary card created");
                 _notifications.Publish("Summary Ready", "Created linked summary card.", ToastSeverity.Success, NotificationCategory.Feature);
@@ -2124,6 +2110,21 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             {
                 op.Fail(result.Message ?? "Summarization not available");
                 ReportAiFailure("Idrak Summarize", result);
+            }
+        });
+    }
+
+    /// <summary>A text card beside <paramref name="source"/>, linked to it, as one undo step.</summary>
+    internal async Task AddLinkedTextCardAsync(CanvasItemViewModel source, string title, string text, string description)
+    {
+        Point at = FreeSpotBeside(source, CanvasItemType.Text, gap: 40);
+        await RunAsOneStepAsync(description, async () =>
+        {
+            CanvasItemViewModel? card = await CreateTextNoteWithContentAsync(at.X, at.Y, title, text);
+            if (card is not null && ActiveBoard is not null)
+            {
+                CanvasConnection conn = await _capture.ConnectItemsAsync(ActiveBoard.Id, source.Id, card.Id);
+                Connections.Add(new ConnectionViewModel(conn, source, card));
             }
         });
     }

@@ -4,14 +4,20 @@ using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Services;
 using Maswadda.Domain.Enums;
 
 namespace Maswadda.App.WritingHelp;
 
-/// <summary>"Correct My Writing" (W10) of a text card, under ✦ Idrak. Nothing changes before the user accepts the comparison.</summary>
+/// <summary>
+/// "Correct My Writing" (W10) and "Explain More Simply" (L5) of a text card, under ✦ Idrak. Nothing is written before the
+/// user accepts it.
+/// </summary>
 public sealed class WritingHelpViewModel : ICardActionProvider
 {
     public const string CorrectId = "ai.correct";
+    public const string ExplainId = "ai.explainSimply";
+    private const string Explain = "Explain More Simply";
     private const string Correct = "Correct My Writing";
 
     private readonly BoardViewModel _board;
@@ -30,10 +36,13 @@ public sealed class WritingHelpViewModel : ICardActionProvider
         _notifications = notifications ?? throw new ArgumentNullException(nameof(notifications));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         CorrectCommand = new AsyncRelayCommand(CorrectAsync, onError: ex => _notifications.ReportCrash(Correct, ex));
+        ExplainCommand = new AsyncRelayCommand(ExplainAsync, onError: ex => _notifications.ReportCrash(Explain, ex));
         _board.CardActionProviders.Add(this);
     }
 
     public ICommand CorrectCommand { get; }
+
+    public ICommand ExplainCommand { get; }
 
     public void ContributeCardActions(CanvasItemViewModel element, ActionList actions, ElementActionContext context)
     {
@@ -45,6 +54,7 @@ public sealed class WritingHelpViewModel : ICardActionProvider
         }
 
         Add(CorrectId, Correct, CorrectCommand, 32, "Fix the spelling and grammar in the text's own language. You see every change before it is applied (Idrak)");
+        Add(ExplainId, Explain, ExplainCommand, 42, "Explain the text in simpler words with an example, as a linked card (Idrak)");
 
         void Add(string id, string label, ICommand command, int order, string toolTip) =>
             actions.Add(new ActionDescriptor(id, label, command)
@@ -110,6 +120,39 @@ public sealed class WritingHelpViewModel : ICardActionProvider
         }
 
         void Tell(string message) => _notifications.Publish(Correct, message, ToastSeverity.Info, NotificationCategory.Feature);
+    }
+
+    public async Task ExplainAsync()
+    {
+        if (await TextCardAsync(Explain).ConfigureAwait(true) is not { } card)
+        {
+            return;
+        }
+
+        string text = card.TextContent!;
+        AiResult<string> result = await _board.AnswerPreviews.RunAsync(Explain, (preview, ct) => _writing.ExplainSimplyAsync(text, preview, ct)).ConfigureAwait(false);
+        await _bus.RunOnUiAsync(async () =>
+        {
+            if (!result.IsSuccess)
+            {
+                _board.ReportAiFailure(Explain, result);
+                return;
+            }
+
+            string explanation = result.Value!.Trim();
+            if (!await _board.ReviewAiResultAsync(Explain, card.Title, explanation).ConfigureAwait(true))
+            {
+                return;
+            }
+
+            if (!_board.Items.Contains(card))
+            {
+                _notifications.Publish(Explain, "The card is no longer on the open pad, so no card was added.", ToastSeverity.Info, NotificationCategory.Feature);
+                return;
+            }
+
+            await _board.AddLinkedTextCardAsync(card, $"{(ScriptDriftGuard.IsPrimarilyArabic(text) ? "ببساطة" : "Simply")}: {card.Title}", explanation, $"Explain “{card.Title}”").ConfigureAwait(true);
+        }).ConfigureAwait(false);
     }
 
     /// <summary>The selected text card with its open edits saved, or null after telling the user why there is none.</summary>
