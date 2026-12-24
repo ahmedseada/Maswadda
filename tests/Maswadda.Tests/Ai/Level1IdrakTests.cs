@@ -222,11 +222,27 @@ public sealed class Level1IdrakTests : IDisposable
         Assert.False((await languagePort.TranslateAsync("Hello")).IsSuccess);
         Assert.False((await languagePort.CondenseTitleAsync("Paragraph")).IsSuccess);
         Assert.False((await languagePort.RewriteWithPresetAsync("Paragraph", CardRewritePreset.FormalArabic)).IsSuccess);
-        // Auto-tag falls back to keyword matching when AI is on but no chat model is installed (audit #17).
-        AiResult<CardClassificationResult> tagged = await classifierPort.ClassifyCardAsync("Task", "Ship release");
-        Assert.True(tagged.IsSuccess);
-        Assert.Contains("keyword", tagged.Value!.Reason);
+        // Auto-tag needs a chat model too: keywords no longer answer in its place.
+        Assert.Equal(AiCapabilityStatus.NotConfigured, (await classifierPort.ClassifyCardAsync("Task", "Ship release")).Status);
     }
+
+    [Theory]
+    [InlineData("""{"category":"risk","reason":"Supplier may be late"}""", CardSemanticCategory.Risk, "Supplier may be late")]
+    [InlineData("""```json {"category":"Task"} ```""", CardSemanticCategory.Task, "Chosen by the model")]
+    public void AutoTag_UsesTheCategoryTheModelChose(string raw, CardSemanticCategory category, string reason)
+    {
+        CardClassificationResult? tag = IdrakCardClassifierService.ParseClassification(raw);
+        Assert.Equal((category, reason), (tag!.Category, tag.Reason));
+    }
+
+    [Theory]
+    [InlineData("This is a task, a risk and a decision.")]
+    [InlineData("""{"category":"Recipe"}""")]
+    [InlineData("""{"category":"99"}""")]
+    [InlineData("""{"reason":"todo"}""")]
+    [InlineData("")]
+    public void AutoTag_NeverGuesses_WhenTheModelNamesNoCategory(string raw) =>
+        Assert.Null(IdrakCardClassifierService.ParseClassification(raw));
 
     private async Task<ServiceProvider> BuildInitializedProviderAsync()
     {

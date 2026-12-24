@@ -319,15 +319,14 @@ public sealed class E1ReadinessAndMessageTests
     }
 
     [Fact]
-    public void FallbackFeatures_RunWithoutTheirModel_AndSaySo()
+    public void FallbackFeatures_RunWithoutTheirModel_AndSaySo_ButAutoTagDoesNot()
     {
         AiFeatureReadiness search = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.HybridSearch), AppSettings.Default, Resolution(AiModelSlot.Embedding));
         Assert.Equal(AiReadinessState.ReadyWithFallback, search.State);
         Assert.Contains("keyword search only", search.Message);
 
         AiFeatureReadiness tag = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.AutoTag), On, Resolution(AiModelSlot.Chat));
-        Assert.Equal(AiReadinessState.ReadyWithFallback, tag.State);
-        Assert.Contains("keyword matching", tag.Message);
+        Assert.False(tag.CanRun); // only a model tags cards
     }
 
     [Fact]

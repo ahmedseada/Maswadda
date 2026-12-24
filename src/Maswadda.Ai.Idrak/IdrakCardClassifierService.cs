@@ -7,8 +7,8 @@ using Maswadda.Application.Ports;
 namespace Maswadda.Ai.Idrak;
 
 /// <summary>
-/// Semantic auto-tagger, accent colorizer and task classifier (L1.07) on the tier's chat model, with a keyword fallback
-/// when no chat model is installed. The model's JSON is repaired with <see cref="JsonRepairs"/>.
+/// Semantic auto-tagger, accent colorizer and task classifier (L1.07) on the tier's chat model. The model's JSON is
+/// repaired with <see cref="JsonRepairs"/>. Only the model chooses: without one, or without a readable answer, no card is tagged.
 /// </summary>
 public sealed class IdrakCardClassifierService : IdrakAiServiceBase, ICardClassifierPort
 {
@@ -28,12 +28,6 @@ public sealed class IdrakCardClassifierService : IdrakAiServiceBase, ICardClassi
 
         return RunAsync(AiFeatureId.AutoTag, title, async run =>
         {
-            if (run.Model is null)
-            {
-                CardClassificationResult byKeywords = ParseClassification(string.Empty, combined);
-                return AiResult<CardClassificationResult>.Ok(byKeywords with { Reason = "keyword match (no chat model installed)" });
-            }
-
             string raw = await run.ChatAsync(
                 """
                 Classify the user's note into exactly ONE category: Task, Decision, Risk, Idea, or Reference.
@@ -43,68 +37,28 @@ public sealed class IdrakCardClassifierService : IdrakAiServiceBase, ICardClassi
                 maxTokens: 96,
                 temperature: 0.1f,
                 personaKind: AiPromptKind.Structured).ConfigureAwait(false);
-            return AiResult<CardClassificationResult>.Ok(ParseClassification(raw, combined));
+            return ParseClassification(raw) is { } tag
+                ? AiResult<CardClassificationResult>.Ok(tag)
+                : AiResult<CardClassificationResult>.Fail("The model did not answer with a category, so the card was not tagged. Try again, or choose another chat model in Settings → AI & Models.");
         }, ct);
     }
 
-    internal static CardClassificationResult ParseClassification(string raw, string sourceText)
+    /// <summary>The category the model chose, or null when its answer holds none. Nothing is guessed here.</summary>
+    public static CardClassificationResult? ParseClassification(string raw)
     {
-        CardSemanticCategory category = CardSemanticCategory.Idea;
-        string reason = "Classified from card content";
-
-        try
+        if (JsonRepairs.Get(JsonRepairs.Lenient).Repair(raw)?.Json is not JsonObject answer
+            || TextOf(answer["category"]) is not { } name
+            || !Enum.TryParse(name, ignoreCase: true, out CardSemanticCategory category)
+            || !Enum.IsDefined(category))
         {
-            JsonRepairResult? repaired = JsonRepairs.Get(JsonRepairs.Lenient).Repair(raw);
-            if (repaired?.Json is JsonObject obj)
-            {
-                string? catRaw = (string?)obj["category"];
-                if (!string.IsNullOrWhiteSpace(catRaw) && Enum.TryParse(catRaw.Trim(), ignoreCase: true, out CardSemanticCategory parsed))
-                {
-                    category = parsed;
-                }
-
-                string? parsedReason = (string?)obj["reason"];
-                if (!string.IsNullOrWhiteSpace(parsedReason))
-                {
-                    reason = parsedReason.Trim();
-                }
-
-                return MapCategory(category, reason);
-            }
-        }
-        catch
-        {
-            // Fall through to keyword heuristic on raw response.
+            return null;
         }
 
-        string probe = $"{raw} {sourceText}";
-        if (probe.Contains("task", StringComparison.OrdinalIgnoreCase)
-            || probe.Contains("todo", StringComparison.OrdinalIgnoreCase)
-            || probe.Contains("مهمة", StringComparison.Ordinal))
-        {
-            category = CardSemanticCategory.Task;
-        }
-        else if (probe.Contains("risk", StringComparison.OrdinalIgnoreCase)
-                 || probe.Contains("blocker", StringComparison.OrdinalIgnoreCase)
-                 || probe.Contains("مخاطر", StringComparison.Ordinal))
-        {
-            category = CardSemanticCategory.Risk;
-        }
-        else if (probe.Contains("decision", StringComparison.OrdinalIgnoreCase)
-                 || probe.Contains("approved", StringComparison.OrdinalIgnoreCase)
-                 || probe.Contains("قرار", StringComparison.Ordinal))
-        {
-            category = CardSemanticCategory.Decision;
-        }
-        else if (probe.Contains("reference", StringComparison.OrdinalIgnoreCase)
-                 || probe.Contains("doc", StringComparison.OrdinalIgnoreCase)
-                 || probe.Contains("مرجع", StringComparison.Ordinal))
-        {
-            category = CardSemanticCategory.Reference;
-        }
-
-        return MapCategory(category, reason);
+        return MapCategory(category, TextOf(answer["reason"]) ?? "Chosen by the model");
     }
+
+    private static string? TextOf(JsonNode? node) =>
+        node is JsonValue value && value.TryGetValue(out string? text) && !string.IsNullOrWhiteSpace(text) ? text.Trim() : null;
 
     public static CardClassificationResult MapCategory(CardSemanticCategory category, string reason) =>
         category switch

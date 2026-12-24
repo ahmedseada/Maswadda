@@ -404,7 +404,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 
 | ID | Where to find it | Idrak API | Model | Status | Good to know |
 |---|---|---|---|---|---|
-| O1 | Any card › ✦ Idrak › "Auto-Classify & Tag (Idrak)" | `ChatGenerator.StreamAsync`, `JsonRepairs` | Small: Qwen3-0.6B | ✅ | Right on 12 of 20 cards with Qwen3-0.6B, 18 of 20 with Qwen3-1.7B |
+| O1 | Any card › ✦ Idrak › "Auto-Classify & Tag (Idrak)" | `ChatGenerator.StreamAsync`, `JsonRepairs` | Small: Qwen3-0.6B | ✅ | Right on 12 of 20 cards with Qwen3-0.6B, 18 of 20 with Qwen3-1.7B. Needs a chat model: the keyword rules that answered without one were removed on 24 December 2026 |
 | O2 | Palette "Organize Pad by Topic…"; AI workbench › "Organize pad…" | `TextEncoder` | Small: MiniLM; group names Qwen3-0.6B | ☑ | The grouping itself is Maswadda's code; Idrak has none |
 | O3 | Palette "Insert Table of Contents (Tree)"; AI workbench › "Table of contents" | `TextEncoder` | Small: MiniLM | ☑ | – |
 | O4 | Palette "Find Near-Duplicate Cards…"; right-click › Organize › "Find Duplicates of This Card…" | `TextEncoder` | Small: MiniLM | ☑ | Can also run on words only |

@@ -79,7 +79,7 @@ public static class AiFeatureCatalog
         new(AiFeatureId.Translate, "Translate AR↔EN", AiModelSlot.Chat, AiModelTier.Tiny, AiFeatureToggle.SmartText, true, null, "Translates a card between Arabic and English."),
         new(AiFeatureId.AutoTitle, "Auto-title", AiModelSlot.Chat, AiModelTier.Tiny, AiFeatureToggle.SmartText, true, null, "Writes a short title for a card."),
         new(AiFeatureId.CodeCompletion, "Code completion (FIM)", AiModelSlot.Coder, AiModelTier.Tiny, AiFeatureToggle.None, true, null, "Fills code in at the caret with a fill-in-the-middle coder model."),
-        new(AiFeatureId.AutoTag, "Auto-tag", AiModelSlot.Chat, AiModelTier.Tiny, AiFeatureToggle.SmartText, true, "keyword matching", "Tags a card as Task, Decision, Risk, Idea or Reference."),
+        new(AiFeatureId.AutoTag, "Auto-tag", AiModelSlot.Chat, AiModelTier.Tiny, AiFeatureToggle.SmartText, true, null, "Tags a card as Task, Decision, Risk, Idea or Reference."),
         new(AiFeatureId.MindMap, "Prompt to mind map", AiModelSlot.Chat, AiModelTier.Tiny, AiFeatureToggle.SmartText, true, null, "Turns a prompt into connected cards."),
         new(AiFeatureId.BranchReply, "Branch conversation", AiModelSlot.Chat, AiModelTier.Tiny, AiFeatureToggle.None, true, null, "Continues a thread of connected cards."),
         new(AiFeatureId.ScratchpadToCode, "Scratchpad to code", AiModelSlot.Chat, AiModelTier.Tiny, AiFeatureToggle.None, true, null, "Turns selected cards into code or a coding-agent prompt."),
