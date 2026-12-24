@@ -32,7 +32,7 @@ public sealed class IdrakAudioToolsService : IAudioEnhancePort, ILiveAudioCleanu
     public AiResult<string> ValidateChain(string chain) =>
         string.IsNullOrWhiteSpace(chain)
             ? AiResult<string>.Fail("The chain is empty.")
-            : IdrakExtrasOperation.Run(_logger, "Audio chain check", () => AudioPipeline.Parse(chain).ToString());
+            : IdrakExtrasOperation.Run(_logger, "Audio chain check", () => AudioPipeline.Parse(chain, IdrakFamilies.AudioProcessors).ToString());
 
     /// <inheritdoc />
     public Task<AiResult<AudioLoudnessReading>> MeasureAsync(string audioPath, CancellationToken ct = default) =>
@@ -55,7 +55,7 @@ public sealed class IdrakAudioToolsService : IAudioEnhancePort, ILiveAudioCleanu
         return IdrakExtrasOperation.RunAsync(_operations, _logger, $"Enhance audio ({label})", Path.GetFileName(inputPath), (op, token) =>
         {
             string chain = AudioEnhancePresets.ResolveChain(preset, customChain, IdrakAudioFiles.HasRnNoise());
-            AudioPipeline pipeline = AudioPipeline.Parse(chain);
+            AudioPipeline pipeline = AudioPipeline.Parse(chain, IdrakFamilies.AudioProcessors);
 
             op.Report(10, "Decoding");
             AudioData audio = IdrakAudioFiles.Decode(inputPath);
@@ -91,7 +91,7 @@ public sealed class IdrakAudioToolsService : IAudioEnhancePort, ILiveAudioCleanu
 
         return IdrakExtrasOperation.Run<IPcmBlockProcessor>(_logger, "Live audio cleanup", () =>
         {
-            AudioPipeline pipeline = AudioPipeline.Parse(string.IsNullOrWhiteSpace(chain) ? DefaultChain : chain);
+            AudioPipeline pipeline = AudioPipeline.Parse(string.IsNullOrWhiteSpace(chain) ? DefaultChain : chain, IdrakFamilies.AudioProcessors);
             pipeline.ThrowIfNotLive();
             return new PcmBlockProcessor(pipeline, sampleRate, channels);
         });

@@ -1,5 +1,6 @@
 using Idrak.Audio.Abstractions;
 using Idrak.Audio.Plugins;
+using Idrak.Audio.Plugins.RnNoise;
 using Idrak.Models.Abstractions;
 using Idrak.Text.Plugins;
 using Idrak.Vision.Abstractions;
@@ -22,6 +23,9 @@ public static class IdrakFamilies
 
     /// <summary>The text-to-speech families.</summary>
     public static IReadOnlyList<ISpeechSynthesisFamily> Synthesis => BuiltInAudioFamilies.Synthesis;
+
+    /// <summary>The audio processors a pipeline may name beside Idrak's built-in ones: RNNoise.</summary>
+    public static IReadOnlyList<IAudioProcessor> AudioProcessors { get; } = [RnNoisePlugin.Processor];
 
     /// <summary>The image model families.</summary>
     public static IReadOnlyList<IImageModelFamily> Images { get; } = [new CrnnFamily()];

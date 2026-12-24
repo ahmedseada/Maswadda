@@ -136,7 +136,7 @@ public sealed class IdrakAudioProcessingService : IdrakAiServiceBase, IAudioProc
     /// <summary>High-pass, RNNoise with the given model file, loudness normalization.</summary>
     public static AudioPipeline RnNoisePipeline(string modelPath) =>
         AudioPipeline.Parse("highpass=80")
-            .Then(new AudioPipeline([new AudioProcessorStep(RnNoisePlugin.ProcessorName, null, [new KeyValuePair<string, string>(RnNoisePlugin.ModelOption, modelPath)])]))
+            .Then(new AudioPipeline([new AudioProcessorStep(RnNoisePlugin.ProcessorName, null, [new KeyValuePair<string, string>(RnNoisePlugin.ModelOption, modelPath)])], IdrakFamilies.AudioProcessors))
             .Then(AudioPipeline.Parse("normalize=-18"));
 
     /// <summary>High-pass, the built-in spectral gate, loudness normalization (no model needed).</summary>

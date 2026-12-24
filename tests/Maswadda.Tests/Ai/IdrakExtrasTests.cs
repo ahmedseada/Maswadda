@@ -279,6 +279,8 @@ public sealed class IdrakExtrasTests : IDisposable
         string voice = WriteTestTone(Path.Combine(_tempRoot, "voice.wav"), seconds: 3, leadingSilence: 0.8, trailingSilence: 0.8);
 
         Assert.True(enhance.ValidateChain("highpass=80, loudness=-16").IsSuccess);
+        AiResult<string> rnNoise = enhance.ValidateChain(AudioEnhancePresets.CleanVoiceRnNoiseChain);
+        Assert.True(rnNoise.IsSuccess, rnNoise.Message);
         AiResult<string> bad = enhance.ValidateChain("highpass=80, wobble");
         Assert.False(bad.IsSuccess);
         Assert.Contains("wobble", bad.Message);
@@ -565,6 +567,32 @@ public sealed class IdrakExtrasTests : IDisposable
             IdrakModelsDirectory = modelsDir,
         });
         return sp;
+    }
+
+    /// <summary>Runs only when IDRAK_RNNOISE_MODEL names RNNoise's weights (.rnnn).</summary>
+    [Fact]
+    public async Task RnNoise_CleansAVoice_ByFileAndLive()
+    {
+        if (Environment.GetEnvironmentVariable("IDRAK_RNNOISE_MODEL") is not { Length: > 0 } model)
+        {
+            return;
+        }
+
+        await using ServiceProvider sp = await BuildProviderAsync();
+        string voice = WriteTestTone(Path.Combine(_tempRoot, "voice.wav"), seconds: 2, leadingSilence: 0.5, trailingSilence: 0.5);
+
+        AiResult<AudioEnhanceResult> enhanced = await sp.GetRequiredService<IAudioEnhancePort>()
+            .EnhanceAsync(voice, Path.Combine(_tempRoot, "clean.wav"), AudioEnhancePreset.CleanVoice);
+        Assert.True(enhanced.IsSuccess, enhanced.Message);
+        Assert.Contains("rnnoise", enhanced.Value!.Chain);
+
+        AudioData audio = AudioCodecs.Decode(voice);
+        AudioData cleaned = IdrakAudioProcessingService.RnNoisePipeline(model).Apply(audio);
+        Assert.Equal(audio.Duration.TotalSeconds, cleaned.Duration.TotalSeconds, 1);
+
+        AiResult<IPcmBlockProcessor> live = sp.GetRequiredService<ILiveAudioCleanupPort>().Open(48000, 1);
+        Assert.True(live.IsSuccess, live.Message);
+        live.Value!.Dispose();
     }
 
     /// <summary>A mono 44.1 kHz WAV: silence, a tone with a little 50 Hz hum and noise, silence.</summary>
