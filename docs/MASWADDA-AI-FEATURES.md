@@ -8,23 +8,23 @@ Name a feature by its ID, for example "build S2". An ID is never used again for 
 
 ## Totals
 
-Maswadda has **48 AI features**: 46 done and 2 partly done. **52 more** are worth building, and 14 were tried or removed.
+Maswadda has **63 AI features**: 61 done and 2 partly done. **37 more** are worth building, and 14 were tried or removed.
 
 | Group | Done | Partly | Possible | Checked with a real model |
 |---|---|---|---|---|
-| Writing | 7 | 0 | 6 | 1 |
-| Search | 2 | 0 | 5 | 1 |
-| Voice and audio | 7 | 1 | 7 | 1 |
-| Images and documents | 3 | 0 | 5 | 0 |
-| Code | 7 | 0 | 5 | 4 |
-| Organizing | 6 | 1 | 6 | 5 |
-| Learning | 4 | 0 | 6 | 1 |
-| Chat and research | 2 | 0 | 6 | 0 |
+| Writing | 10 | 0 | 3 | 4 |
+| Search | 4 | 0 | 3 | 3 |
+| Voice and audio | 9 | 1 | 5 | 3 |
+| Images and documents | 4 | 0 | 4 | 0 |
+| Code | 8 | 0 | 4 | 5 |
+| Organizing | 9 | 1 | 3 | 8 |
+| Learning | 5 | 0 | 5 | 2 |
+| Chat and research | 4 | 0 | 4 | 2 |
 | Models and settings | 6 | 0 | 3 | 1 |
 | Connections | 2 | 0 | 3 | 0 |
-| **All** | 46 | 2 | 52 | 14 |
+| **All** | 61 | 2 | 37 | 28 |
 
-Of the 48 features, only 14 have a recorded run with a real model. For the other 34 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 14 left out are counted apart, in their own list.
+Of the 63 features, 28 have a recorded run with a real model. For the other 35 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 14 left out are counted apart, in their own list.
 
 ## Marks
 
@@ -43,9 +43,9 @@ Of the 48 features, only 14 have a recorded run with a real model. For the other
 | Size | Meaning | Possible features | Fits your GPU? |
 |---|---|---|---|
 | No model | No model at all | 1 | Yes |
-| Tiny | Under 100 million parameters. Runs anywhere | 8 | Yes |
-| Small | 0.1 to 1 billion | 4 | Yes |
-| Medium | 1 to about 8 billion | 34 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
+| Tiny | Under 100 million parameters. Runs anywhere | 6 | Yes |
+| Small | 0.1 to 1 billion | 3 | Yes |
+| Medium | 1 to about 8 billion | 22 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
 | Huge | Over 8 billion | 5 | No. It would run partly in main memory, slowly |
 
 The app has no size setting: the user chooses any installed model, and Idrak decides how it runs.
@@ -54,13 +54,12 @@ The app has no size setting: the user chooses any installed model, and Idrak dec
 
 | # | Feature | Model | Work | Why |
 |---|---|---|---|---|
-| 1 | **S2** Ask my pads | Medium | M | Your notes start to answer. The index and the citations are already in place |
-| 2 | **W9** Action items with person and date | Medium | M | The step from notes to work, every day |
-| 3 | **R3** Chat beside the pad | Medium | M | The missing place to talk about a pad; S2 and R5 build on it |
-| 4 | **V9** Meeting page from a recording | Medium | M | Voice notes become something you can act on |
-| 5 | **R4** Ask a web page | Medium | S | Small work, and link cards become useful |
-| 6 | **O11** Break a task into steps | Medium | S | One click in the task list |
-| 7 | **I7** Ask about a picture | Medium | M | Opens I8, S5 and I9. Needs your yes for picture-reading models |
+| 1 | **I7** Ask about a picture | Medium | M | Opens I8, S5 and I9. Needs your yes for picture-reading models |
+| 2 | **O12** Plan my day | Medium | M | O11, W9 and V9 now make tasks with dates; this puts them in order |
+| 3 | **W11** Write a message from my notes | Medium | S | Small work, used often |
+| 4 | **O15** Title and tag a whole pad at once | Medium | M | O1 already does it for one card |
+| 5 | **L6** Lecture to flashcards | Medium | S | Joins the transcript and the questions that exist already |
+| 6 | **C12** Local coding helper | Huge | L | Idrak's `CodingAgent` searches a folder itself, which C8 does weakly with small models |
 
 **On hold, for later:** reading text from pictures (OCR) and watching folders: I8, I9, I10 and N4. The owner must agree before any of them starts. The owner agreed to S4 and I11 on 24 December 2026. What already works stays in the app.
 
@@ -577,7 +576,12 @@ Checked in the code on 24 December 2026, feature by feature. `IdrakOnlyTests` ke
 | C2, C3 | Idrak | Idrak. The rules for known errors and drafts are gone. Maswadda reads the text (languages, stack traces, line numbers) and runs the chat model the user chose |
 | C4, C5 | Idrak plans and writes | Idrak. The plans made without a model and the rules that judged a failed test are gone. The safe copy and the sandbox are file handling. Maswadda runs its own steps: Idrak has `CodingAgent` for this (see C12) |
 | O8 | Idrak | Idrak. The list of known phrases is gone. Maswadda checks that the plan uses only listed actions and existing cards |
-| O11 | Right-click a task in the tasks list (the ✓ pill), or a row of a Task List card › "Break into steps…" | `ChatGenerator.StreamAsync`, `JsonRepairs` | Medium: Qwen3-1.7B | ✅ | You tick and edit the steps first; undo takes them back. A task that is a whole card gets its steps as a linked task list. 5 made-up tasks, English and Arabic: both Qwen3-0.6B and 1.7B always gave a list, about 1 s each (laptop, RTX 5050, 8 GB). The English lists were usable but general; the Arabic steps of 0.6B were mostly useless and those of 1.7B general |
+| W8, W9, O11, V9 | Idrak's chat model; for V9 also its speech model | Idrak. Maswadda splits nothing itself (`Chunker`) and reads the answer with `JsonRepairs`. Its own part is plain rules: date words become dates, and a name, number or date that is not in the text is dropped |
+| W10, L5, O10 | Idrak's chat model | Idrak. For O10 Maswadda collects the week's lists by date |
+| V10 | Idrak's voices | Idrak |
+| O13 | Idrak's embedding model and `VectorIndex` | Idrak. Maswadda only sets how close a pad must be to be ticked |
+| S4, R4, C8 | Idrak finds the passages and answers (`Chunker`, `RetrievalIndex`, `Rag`) | Idrak. Maswadda turns a passage's place into a line number |
+| I11 | Idrak's PDF reader and line reader | Idrak |
 | M1 to M6 | Idrak | Idrak. Maswadda only searches for model folders and remembers which model the user chose |
 | N1, N2 | Idrak's MCP | No model |
 
