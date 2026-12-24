@@ -54,6 +54,27 @@ public static class TaskListText
         throw new ArgumentOutOfRangeException(nameof(rowIndex), rowIndex, "The task list has no row with that index.");
     }
 
+    /// <summary>
+    /// Adds open rows for <paramref name="labels"/> one level under row <paramref name="rowIndex"/>, after the rows it already has under it.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The row does not exist.</exception>
+    public static string InsertUnder(string? text, int rowIndex, IEnumerable<string> labels)
+    {
+        ArgumentNullException.ThrowIfNull(labels);
+        List<string> lines = [.. SplitLines(text)];
+        List<int> rows = [.. Enumerable.Range(0, lines.Count).Where(i => lines[i].Trim().Length > 0)];
+        ArgumentOutOfRangeException.ThrowIfNegative(rowIndex);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(rowIndex, rows.Count);
+        int parent = rows[rowIndex];
+        string indent = IndentOf(lines[parent]);
+        int last = rows.Skip(rowIndex + 1).TakeWhile(i => WidthOf(lines[i]) > WidthOf(lines[parent])).DefaultIfEmpty(parent).Last();
+        lines.InsertRange(last + 1, labels.Select(label => $"{indent}  [ ] {label}"));
+        return string.Join('\n', lines);
+
+        static string IndentOf(string line) => line[..^line.TrimStart(' ', '\t').Length];
+        static int WidthOf(string line) => IndentOf(line).Sum(c => c == '\t' ? 2 : 1);
+    }
+
     private static string[] SplitLines(string? text) =>
         (text ?? string.Empty).Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
 

@@ -112,7 +112,15 @@
                                         <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate DataType="{x:Type vm:TaskDashboardItemViewModel}">
-                                                    <DockPanel Margin="2,2">
+                                                    <DockPanel Margin="2,2" Background="Transparent" Tag="{Binding DataContext, ElementName=Root}">
+                                                        <DockPanel.ContextMenu>
+                                                            <ContextMenu DataContext="{Binding PlacementTarget, RelativeSource={RelativeSource Self}}">
+                                                                <MenuItem Header="Break into steps…"
+                                                                          Command="{Binding Tag.BreakIntoStepsCommand}"
+                                                                          CommandParameter="{Binding DataContext}"
+                                                                          ToolTip="Idrak proposes the steps of this task. You tick and edit them before they are added."/>
+                                                            </ContextMenu>
+                                                        </DockPanel.ContextMenu>
                                                         <CheckBox DockPanel.Dock="Left"
                                                                   IsChecked="{Binding IsDone}"
                                                                   VerticalAlignment="Center"

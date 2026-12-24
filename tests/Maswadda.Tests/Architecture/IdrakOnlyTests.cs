@@ -5,6 +5,7 @@ using Maswadda.Application.Ai;
 using Maswadda.Application.CodeCheck;
 using Maswadda.Application.Documents;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Proposals;
 using Maswadda.Application.Services;
 using Maswadda.Infrastructure;
 using Maswadda.Infrastructure.Configuration;
@@ -84,7 +85,8 @@ public sealed partial class IdrakOnlyTests
         [AiFeatureId.PdfText] = typeof(IPdfTextPort),
         [AiFeatureId.AskPdf] = typeof(ILongTextAnswerPort),
         [AiFeatureId.AskPage] = typeof(ILongTextAnswerPort),
-        [AiFeatureId.AskFolder] = typeof(ILongTextAnswerPort)
+        [AiFeatureId.AskFolder] = typeof(ILongTextAnswerPort),
+        [AiFeatureId.TaskSteps] = typeof(ITaskStepsPort)
     };
 
     /// <summary>Features that still do something without their model, and why that is no stand-in for it.</summary>

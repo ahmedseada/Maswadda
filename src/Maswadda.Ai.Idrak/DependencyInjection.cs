@@ -1,8 +1,10 @@
 using Maswadda.Ai.Idrak.Arena;
 using Maswadda.Ai.Idrak.Extras;
+using Maswadda.Ai.Idrak.Proposals;
 using Maswadda.Ai.Idrak.Search;
 using Maswadda.Ai.Idrak.Voice;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Proposals;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -64,6 +66,7 @@ public static class DependencyInjection
         services.TryAddSingleton<ICitedAnswerPort, IdrakCitedAnswerService>();
         services.TryAddSingleton<IWritingHelpPort, IdrakWritingHelpService>();
         services.TryAddSingleton<IWeekSummaryPort, IdrakWeekSummaryService>();
+        services.TryAddSingleton<ITaskStepsPort, IdrakTaskStepsService>();
         services.Replace(ServiceDescriptor.Singleton<ITokenCounterPort, IdrakTokenCounterService>());
         services.Replace(ServiceDescriptor.Singleton<ICardClassifierPort, IdrakCardClassifierService>());
 

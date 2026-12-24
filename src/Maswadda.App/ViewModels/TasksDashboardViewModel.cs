@@ -126,6 +126,13 @@ public sealed class TasksDashboardViewModel : DrawerViewModelBase, IDisposable
         _logger = logger;
 
         OpenItemCommand = new AsyncRelayCommand<TaskDashboardItemViewModel>(OpenItemAsync, onError: ex => _notifications.ReportCrash("Open Task", ex));
+        BreakIntoStepsCommand = new RelayCommand<TaskDashboardItemViewModel>(item =>
+        {
+            if (item is not null)
+            {
+                BreakIntoStepsRequested?.Invoke(this, item.Entry);
+            }
+        });
         SetFilterCommand = new RelayCommand<object>(p =>
         {
             if (p is TaskDashboardFilter f)
@@ -145,6 +152,10 @@ public sealed class TasksDashboardViewModel : DrawerViewModelBase, IDisposable
     /// <summary>Raised when an item is clicked: open this pad, then pan to and select this card.</summary>
     public event EventHandler<(Guid BoardId, Guid ItemId)>? OpenCardRequested;
 
+    /// <summary>"Break into steps…" (O11) was picked on a task.</summary>
+    public event EventHandler<TaskEntry>? BreakIntoStepsRequested;
+
+    public ICommand BreakIntoStepsCommand { get; }
     public ICommand OpenItemCommand { get; }
     public ICommand SetFilterCommand { get; }
     public ICommand RefreshCommand { get; }

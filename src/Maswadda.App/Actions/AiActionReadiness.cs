@@ -34,7 +34,8 @@ public sealed class AiActionReadiness : IDisposable
         [AskText.AskTextViewModel.AskPdfAction] = AiFeatureId.AskPdf,
         [AskText.AskTextViewModel.SummarizePageAction] = AiFeatureId.Summarize,
         [AskText.AskTextViewModel.AskPageAction] = AiFeatureId.AskPage,
-        [AskText.AskTextViewModel.AskFolderAction] = AiFeatureId.AskFolder
+        [AskText.AskTextViewModel.AskFolderAction] = AiFeatureId.AskFolder,
+        ["ai.steps"] = AiFeatureId.TaskSteps
     };
 
     private readonly IAiFeatureReadinessPort? _port;

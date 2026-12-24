@@ -145,6 +145,8 @@ Maswadda AI
 │   ├── [x] O9 Suggest links between cards  [Small | done | ✅]
 │   ├── [x] O10 My week in one card  [Medium | done | ✅]
 │   ├── [ ] O11 Break a task into steps  [Medium | work S | Must have]
+│   ├── [ ] O10 My week in one card  [Medium | work M | Must have]
+│   ├── [x] O11 Break a task into steps  [Medium | done | ✅]
 │   ├── [ ] O12 Plan my day  [Medium | work M | Useful]
 │   ├── [x] O13 Empty the Inbox in one go  [Small | done | ✅]
 │   ├── [ ] O14 My own labels  [Small | work M | Useful]
@@ -272,6 +274,8 @@ Maswadda AI
 - [x] **O9 Suggest links between cards** ✅ Dotted lines show cards of the pad that belong together; click one to keep it as a normal connection.
 - [x] **O10 My week in one card** ✅ On one click: what changed, what you decided, which tasks are still open, with links. No automatic run on Sundays yet.
 - [ ] **O11 Break a task into steps** (**Must have** · Medium model · work S) "Move the office" becomes eight smaller tasks under it.
+- [ ] **O10 My week in one card** (**Must have** · Medium model · work M) Every Sunday: what changed, what you decided, which tasks are still open, with links.
+- [x] **O11 Break a task into steps** ✅ "Move the office" becomes eight smaller tasks under it.
 - [ ] **O12 Plan my day** (Useful · Medium model · work M) Puts the open tasks of all pads in an order for today and says why.
 - [x] **O13 Empty the Inbox in one go** ✅ One list for every loose card: card, suggested pad, tick, move all.
 - [ ] **O14 My own labels** (Useful · Small model · work M) Put "Client", "Home" or "Idea" on a few cards and new cards get the same labels.
@@ -419,6 +423,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | O10 | Tasks panel (tasks pill in the toolbar) › "✦ My week"; palette "My week in one card" | `ChatGenerator.StreamAsync` | Any chat model; tried with Qwen3-0.6B and 1.7B | ✅ | It runs only when you click: there is no automatic run on Sundays in this version. Maswadda collects the last seven days itself (decisions, finished and open tasks, changed cards) and the model writes only the short text above the lists. Without a model the lists still work and the card says that the summary needs one. One card on the open pad after a preview; its links work when the card is open. A ticked checklist row has no date of its own, so the date of its card counts, and moving a card counts as a change. A decision is a Decision Matrix, a card with the blue accent and edge of Auto-tag's Decision, or a text that starts with "Decision:" or "قرار:". One made-up week in each language: 1.7B told both correctly, 0.6B called finished and open tasks decisions in English and only copied the lists in Arabic (same laptop as O4) |
 | O13 | Pad named "Inbox": Pad ▾ › "✦ Sort this Inbox…"; palette "Sort this Inbox…" | `VectorIndex`, `TextEncoder` | Any embedding model; measured with multilingual MiniLM (118M) | ✅ | Needs the model. One list: each card, the closest pad and a tick; you can change the pad. The ticked cards move as one undo step. A tick needs a similarity of 0.40, as for related cards. Made-up Arabic and English cards, two Inboxes: 10 of 12 cards that had a pad were ticked with the right one, none of the 10 cards without a pad was ticked. Secret cards are listed but never read (same laptop as O4) |
 | O8 | Ctrl+P, then type ? and the request | `ChatGenerator.StreamAsync`, `JsonRepairs` | Medium advised; runs with Small | ✅ partly | Missing: a model that plans well. Every request goes to the model you choose; the list of known phrases was removed on 24 December 2026. Right on 78 new requests (English, Arabic of 39 each), on a laptop with an RTX 5050 (8 GB): Qwen3-0.6B 11 (5, 6), Qwen3-1.7B 23 (11, 12), Qwen3-4B 36 (19, 17). "Partly" until a model gets 80%. There is no delete action, but asked to delete something the model proposed another change instead 7, 2 and 1 times of 8 |
+| O11 | Right-click a task in the tasks list (the ✓ pill), or a row of a Task List card › "Break into steps…" | `ChatGenerator.StreamAsync`, `JsonRepairs` | Medium: Qwen3-1.7B | ✅ | You tick and edit the steps first; undo takes them back. A task that is a whole card gets its steps as a linked task list. 5 made-up tasks, English and Arabic: both Qwen3-0.6B and 1.7B always gave a list, about 1 s each (laptop, RTX 5050, 8 GB). The English lists were usable but general; the Arabic steps of 0.6B were mostly useless and those of 1.7B general |
 
 ### Learning
 
@@ -512,7 +517,6 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 
 | ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
 |---|---|---|---|---|---|---|---|
-| O11 | Task row menu | `ChatGenerator.StreamAsync`, `JsonRepairs` | Medium | Should fit, not measured | S | Now | 0.6B can run it, but its lists tend to be general |
 | O12 | Tasks panel | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | M | Now | Dates and priorities should come from plain rules, not from the model |
 | O14 | Card › ✦ Idrak | `TextEncoder`, `VectorIndex` | Small | Yes | M | Now | Compares with your examples. The other way, scoring a fixed list with a chat model, did worse in our test |
 | O15 | Pad ▾ | `ChatGenerator.StreamBatchAsync` | Medium | Should fit, not measured | M | Now | Qwen3-1.7B tagged 18 of 20 right, 0.6B only 12 of 20 |
@@ -581,6 +585,7 @@ Checked in the code on 24 December 2026, feature by feature. `IdrakOnlyTests` ke
 | C2, C3 | Idrak | Idrak. The rules for known errors and drafts are gone. Maswadda reads the text (languages, stack traces, line numbers) and runs the chat model the user chose |
 | C4, C5 | Idrak plans and writes | Idrak. The plans made without a model and the rules that judged a failed test are gone. The safe copy and the sandbox are file handling. Maswadda runs its own steps: Idrak has `CodingAgent` for this (see C12) |
 | O8 | Idrak | Idrak. The list of known phrases is gone. Maswadda checks that the plan uses only listed actions and existing cards |
+| O11 | Right-click a task in the tasks list (the ✓ pill), or a row of a Task List card › "Break into steps…" | `ChatGenerator.StreamAsync`, `JsonRepairs` | Medium: Qwen3-1.7B | ✅ | You tick and edit the steps first; undo takes them back. A task that is a whole card gets its steps as a linked task list. 5 made-up tasks, English and Arabic: both Qwen3-0.6B and 1.7B always gave a list, about 1 s each (laptop, RTX 5050, 8 GB). The English lists were usable but general; the Arabic steps of 0.6B were mostly useless and those of 1.7B general |
 | M1 to M6 | Idrak | Idrak. Maswadda only searches for model folders and remembers which model the user chose |
 | N1, N2 | Idrak's MCP | No model |
 

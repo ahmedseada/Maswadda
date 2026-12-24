@@ -80,6 +80,7 @@ public partial class App : System.Windows.Application
 
             MainWindow window = _serviceProvider.GetRequiredService<MainWindow>();
             MainWindow = window;
+            _serviceProvider.GetRequiredService<Proposals.ProposalHost>().Attach(window);
             window.Show();
 
             MainViewModel mainVm = _serviceProvider.GetRequiredService<MainViewModel>();
@@ -206,6 +207,8 @@ public partial class App : System.Windows.Application
         services.AddSingleton<Maswadda.Application.ClaudeCode.ProjectFileFinder>();
         services.AddSingleton<ClaudeCode.RelatedCardFinder>();
         services.AddSingleton<ClaudeCode.SendToClaudeCodeHost>();
+        services.AddSingleton<Proposals.TaskStepsProposal>();
+        services.AddSingleton<Proposals.ProposalHost>();
 
         services.AddSingleton<NotificationCenterViewModel>();
         services.AddSingleton<INotificationCenter>(sp => sp.GetRequiredService<NotificationCenterViewModel>());
