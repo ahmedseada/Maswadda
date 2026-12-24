@@ -8,23 +8,23 @@ Name a feature by its ID, for example "build S2". An ID is never used again for 
 
 ## Totals
 
-Maswadda has **51 AI features**: 48 done and 3 partly done. **52 more** are worth building, and 11 were tried or removed.
+Maswadda has **48 AI features**: 46 done and 2 partly done. **52 more** are worth building, and 14 were tried or removed.
 
 | Group | Done | Partly | Possible | Checked with a real model |
 |---|---|---|---|---|
 | Writing | 7 | 0 | 6 | 1 |
 | Search | 2 | 0 | 5 | 1 |
 | Voice and audio | 7 | 1 | 7 | 1 |
-| Images and documents | 3 | 1 | 5 | 0 |
+| Images and documents | 3 | 0 | 5 | 0 |
 | Code | 7 | 0 | 5 | 4 |
-| Organizing | 8 | 1 | 6 | 3 |
-| Learning | 4 | 0 | 6 | 0 |
+| Organizing | 6 | 1 | 6 | 5 |
+| Learning | 4 | 0 | 6 | 1 |
 | Chat and research | 2 | 0 | 6 | 0 |
 | Models and settings | 6 | 0 | 3 | 1 |
 | Connections | 2 | 0 | 3 | 0 |
-| **All** | 48 | 3 | 52 | 11 |
+| **All** | 46 | 2 | 52 | 14 |
 
-Of the 51 features, only 11 have a recorded run with a real model. For the other 40 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 11 left out are counted apart, in their own list.
+Of the 48 features, only 14 have a recorded run with a real model. For the other 34 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 14 left out are counted apart, in their own list.
 
 ## Marks
 
@@ -62,7 +62,7 @@ The app's own setting uses other names: its "Tiny" tier goes up to about 1 billi
 | 6 | **O11** Break a task into steps | Medium | S | One click in the task list |
 | 7 | **I7** Ask about a picture | Medium | M | Opens I8, S5 and I9. Needs your yes for picture-reading models |
 
-**On hold, for later:** reading text from pictures (OCR) and PDFs: S4, I3, I8, I9, I10, I11 and N4. The owner must agree before any of them starts. What already works stays in the app.
+**On hold, for later:** reading text from pictures (OCR) and PDFs: S4, I8, I9, I10, I11 and N4. The owner must agree before any of them starts. What already works stays in the app.
 
 ## Feature tree
 
@@ -116,7 +116,6 @@ Maswadda AI
 ├── Images and documents
 │   ├── [x] I1 Read the text in a picture  [Tiny | done | ☑]
 │   ├── [x] I2 Click the text lines in a picture  [Tiny | done | ☑]
-│   ├── [~] I3 Read tick boxes and symbols in a photo  [No model | partly | ☑ | ⏸ on hold]
 │   ├── [x] I6 Suggest a GIF for a card  [Small | done | ☑]
 │   ├── [ ] I7 Ask about a picture  [Medium | work M | Must have]
 │   ├── [ ] I8 Photo of a table to a Table card  [Medium | work M | Must have | ⏸ on hold]
@@ -138,10 +137,8 @@ Maswadda AI
 │   └── [ ] C12 Local coding helper  [Huge | work L | Useful]
 ├── Organizing
 │   ├── [x] O1 Sort and tag cards  [Small | done | ✅]
-│   ├── [x] O2 Organize a pad by topic  [Small | done | ☑]
-│   ├── [x] O3 Table of contents for a pad  [Small | done | ☑]
-│   ├── [x] O4 Find near-duplicate cards  [Small | done | ☑]
-│   ├── [x] O5 Suggest the right pad for a card  [Small | done | ☑]
+│   ├── [x] O4 Find near-duplicate cards  [Small | done | ✅]
+│   ├── [x] O5 Suggest the right pad for a card  [Small | done | ✅]
 │   ├── [x] O6 Mind map from a prompt  [Small | done | ☑]
 │   ├── [x] O7 Read many files in the background  [Tiny | done | ☑]
 │   ├── [~] O8 Ask Maswadda to change the pad  [Medium | partly | ✅]
@@ -153,7 +150,7 @@ Maswadda AI
 │   ├── [ ] O14 My own labels  [Small | work M | Useful]
 │   └── [ ] O15 Title and tag a whole pad at once  [Medium | work M | Useful]
 ├── Learning
-│   ├── [x] L1 Flashcards with spaced repetition  [Small | done | ☑]
+│   ├── [x] L1 Flashcards with spaced repetition  [Small | done | ✅]
 │   ├── [x] L2 Questions written by AI  [Small | done | ☑]
 │   ├── [x] L3 Spoken quiz  [Tiny | done | ☑]
 │   ├── [x] L4 AI judge for answers  [Medium | done | ☑]
@@ -240,7 +237,6 @@ Maswadda AI
 
 - [x] **I1 Read the text in a picture** ☑ Puts the printed Arabic or Latin text of a photo or screenshot on the card.
 - [x] **I2 Click the text lines in a picture** ☑ Draws a box on each line of text, so you can copy just that line.
-- [ ] **I3 Read tick boxes and symbols in a photo** ⏸ **On hold.** ☑ Partly. Finds hand-drawn boxes and says which are ticked. Missing: a trained reader. It names shapes by rules of its own, and makes a task list from them.
 - [x] **I6 Suggest a GIF for a card** ☑ Reads the card and proposes search words for GIPHY.
 - [ ] **I7 Ask about a picture** (**Must have** · Medium model · work M) "What is the total on this receipt?" or "Explain this chart".
 - [ ] **I8 Photo of a table to a Table card** ⏸ **On hold.** (**Must have** · Medium model · work M) Photograph a printed or handwritten table and get rows and columns you can edit.
@@ -266,10 +262,8 @@ Maswadda AI
 ### Organizing
 
 - [x] **O1 Sort and tag cards** ✅ Marks each card as task, decision, risk or idea and colours it.
-- [x] **O2 Organize a pad by topic** ☑ Groups cards that belong together and shows the new layout before anything moves.
-- [x] **O3 Table of contents for a pad** ☑ Adds a tree card that lists the topics and their cards.
-- [x] **O4 Find near-duplicate cards** ☑ Lists cards that say the same thing and merges them if you agree.
-- [x] **O5 Suggest the right pad for a card** ☑ Ranks your pads for a card and moves it in one click; can start by itself in a pad named "Inbox".
+- [x] **O4 Find near-duplicate cards** ✅ Lists cards that say the same thing and merges them if you agree.
+- [x] **O5 Suggest the right pad for a card** ✅ Ranks your pads for a card and moves it in one click; can start by itself in a pad named "Inbox".
 - [x] **O6 Mind map from a prompt** ☑ Describe a topic and get linked cards.
 - [x] **O7 Read many files in the background** ☑ Takes the text out of many pictures and recordings in a queue you can pause.
 - [ ] **O8 Ask Maswadda to change the pad** ✅ Partly. Type "arrange the tasks in a grid", check the preview, run it, undo it. Missing: a model that plans well. The list of known phrases was removed on 24 December 2026, so every request needs a model. On 78 requests it had not seen, half English and half Arabic, the model alone got 11 right with Qwen3-0.6B, 23 with Qwen3-1.7B and 36 with Qwen3-4B.
@@ -283,7 +277,7 @@ Maswadda AI
 
 ### Learning
 
-- [x] **L1 Flashcards with spaced repetition** ☑ Makes cards from questions, terms, tables and outlines, scores your answer by meaning and brings back what you forgot.
+- [x] **L1 Flashcards with spaced repetition** ✅ Makes cards from questions, terms, tables and outlines, marks your answer by meaning and brings back what you forgot.
 - [x] **L2 Questions written by AI** ☑ Writes questions for notes that have none.
 - [x] **L3 Spoken quiz** ☑ Reads the question aloud and listens to your answer.
 - [x] **L4 AI judge for answers** ☑ A second opinion on an answer that is worded differently.
@@ -338,8 +332,11 @@ Maswadda AI
 | X7 | Real tool calls for board commands | Left out | 9 of 68 right against 16 for the present way | Qwen3-8B; see R5 |
 | X8 | Reuse the start of a prompt between actions | Left out | Our prompts are too short: nothing was reused | Long shared instructions |
 | X9 | Text from PDF cards | Removed | Maswadda had its own PDF reader, which repeated what Idrak does | Newer Idrak packages; see I11 and S4 |
+| I3 | Read tick boxes and symbols in a photo | Removed | No model: shape rules of Maswadda's own named the symbols, with made-up scores. Idrak has the classifier but no ready model for it. Cards made with it stay | A model for tick boxes that Idrak can download and load (`RegionClassifier`) |
 | I4 | Cut out the subject of a photo, and "Make a Sticker from This Image" | Removed | No model: a contrast rule of Maswadda's own chose the subject. Idrak has no ready cut-out model. Cards made with it stay | A segmentation model that Idrak can download and load (`ModelSegmenter`) |
 | I5 | Split a screenshot into parts | Removed | No model: rules of Maswadda's own merged and named the panels, with made-up scores. Idrak has no ready detection model. Cards made with it stay | A detection model that Idrak can download and load (`ModelDetector`) |
+| O2 | Organize a pad by topic | Removed | Maswadda's own code sorted the cards into groups. Idrak has none for that. Pads arranged with it stay as they are | Grouping (clustering) in Idrak |
+| O3 | Table of contents for a pad | Removed | It listed the groups of O2. Contents cards made with it are normal tree cards and stay | The same as O2 |
 
 The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper-base.
 
@@ -385,7 +382,6 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 |---|---|---|---|---|---|
 | I1 | Image card › ✦ Idrak › "OCR / Extract Caption (Idrak)" | `TextLineSegmenters.Segment`, `CrnnRecognizer` | Tiny: Qari CRNN (0.8M) | ☑ | The model must be linked by hand in Settings; it has no download |
 | I2 | Open an image card › "Detect OCR Lines" | `TextLineSegmenters.Segment`, `CrnnRecognizer` | Tiny: Qari CRNN | ☑ | Same model as I1 |
-| I3 | Image card › ✦ Idrak › "Photo Tools (no AI model)" ▸ "Classify Handwritten Grid / Checkboxes" | `ConnectedComponents`, `RegionClassifier` | None today | ☑ partly | Missing: a trained reader. It names shapes by rules of its own, not with a model, and makes a task list from them. A label with "unchecked" counts as ticked |
 | I6 | Any card › "React with a GIF…"; toolbar "GIF / Sticker" › "Suggest" | `ChatGenerator.StreamAsync` | Small: Qwen3-0.6B | ☑ | Needs your GIPHY key and a chat model: the word rules that suggested without one were removed on 24 December 2026. The search itself goes online |
 
 ### Code
@@ -405,10 +401,8 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | ID | Where to find it | Idrak API | Model | Status | Good to know |
 |---|---|---|---|---|---|
 | O1 | Any card › ✦ Idrak › "Auto-Classify & Tag (Idrak)" | `ChatGenerator.StreamAsync`, `JsonRepairs` | Small: Qwen3-0.6B | ✅ | Right on 12 of 20 cards with Qwen3-0.6B, 18 of 20 with Qwen3-1.7B. Needs a chat model: the keyword rules that answered without one were removed on 24 December 2026 |
-| O2 | Palette "Organize Pad by Topic…"; AI workbench › "Organize pad…" | `TextEncoder` | Small: MiniLM; group names Qwen3-0.6B | ☑ | The grouping itself is Maswadda's code; Idrak has none |
-| O3 | Palette "Insert Table of Contents (Tree)"; AI workbench › "Table of contents" | `TextEncoder` | Small: MiniLM | ☑ | – |
-| O4 | Palette "Find Near-Duplicate Cards…"; right-click › Organize › "Find Duplicates of This Card…" | `TextEncoder` | Small: MiniLM | ☑ | Needs the MiniLM model, like O2, O3 and O5: the word matching that stood in for it was removed on 24 December 2026 |
-| O5 | Right-click › Organize › "Suggest a Pad for This Card…" | `TextEncoder`, `VectorIndex` | Small: MiniLM | ☑ | – |
+| O4 | Palette "Find Near-Duplicate Cards…"; right-click › Organize › "Find Duplicates of This Card…" | `VectorIndex`, `TextEncoder` | Any embedding model; measured with multilingual MiniLM (118M) | ✅ | Needs the model. Made-up Arabic and English cards: 9 of 10 duplicate pairs found (similarity 0.88) and none wrong; 4 before the change to `VectorIndex`. "Show looser matches" (0.75): 10 of 10, one wrong. The same text always counts (laptop, Core i7-13620H, RTX 5050, 24 GB) |
+| O5 | Right-click › Organize › "Suggest a Pad for This Card…" | `VectorIndex`, `TextEncoder` | Any embedding model; measured with multilingual MiniLM (118M) | ✅ | Needs the model. Each pad counts by its closest card, or its name. Made-up Arabic and English cards, 6 pads: the right pad came first for 16 of 18 cards, the same as before the change to `VectorIndex` (same laptop as O4) |
 | O6 | AI workbench › "Generate Mind Map" | `ChatGenerator.StreamAsync`, `JsonRepairs` | Small: Qwen3-0.6B | ☑ | – |
 | O7 | Select cards › ✦ Idrak › "Extract Text from Selected (Background)"; or Settings › "Enrich dropped batches" | `CrnnRecognizer`, `ISpeechRecognizer` | Tiny: Qari CRNN and Whisper | ☑ | Images and audio only; PDF was removed |
 | O9 | Pad ▾ › "✦ Suggest links", and the palette | `VectorIndex`, `TextEncoder`, `Chunker` | Any embedding model; measured with multilingual MiniLM (118M) | ✅ | At most 12 lines, closest first; pairs already connected, frames and Secret cards are left out. Nothing is saved until you click a line or its ✓, and Undo takes it back. Made-up Arabic and English cards with MiniLM, same cut-off as S3: among 26 cards 14 pairs passed, 13 right (of 16), and the 12 closest were all right; among 16 cards about one project 10 passed, 8 right (of 12). A pad of 50 cards took 0.08 s once the cards were read (laptop, Core i7-13620H, RTX 5050, 24 GB) |
@@ -418,7 +412,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 
 | ID | Where to find it | Idrak API | Model | Status | Good to know |
 |---|---|---|---|---|---|
-| L1 | Right-click › Study & Tour › "Make flashcards", "Quiz me on the selected cards"; palette "Quiz this pad", "Quiz due cards across pads" | `TextEncoder` | Small: MiniLM | ☑ | The review calendar is Maswadda's code |
+| L1 | Right-click › Study & Tour › "Make flashcards", "Quiz me on the selected cards"; palette "Quiz this pad", "Quiz due cards across pads" | `VectorIndex`, `TextEncoder` | Any embedding model; measured with multilingual MiniLM (118M) | ✅ | Without the model, or L4's judge, it shows the right answer and you mark yourself. Made-up questions in Arabic and English: 18 right answers were marked 14 correct, 4 partly; 18 wrong ones 11 wrong, 4 partly, 3 correct (another year, name or number is "close"). "I was wrong" corrects it (laptop, Core i7-13620H, RTX 5050, 24 GB). The review calendar is Maswadda's code |
 | L2 | Quiz panel › "Write questions with AI" | `ChatGenerator.StreamAsync` | Small: Qwen3-0.6B | ☑ | – |
 | L3 | Quiz panel › "Read questions aloud", then the microphone; "🎓 Quiz" in an open card | `ISpeechSynthesizer.SpeakStream`, `AudioPlaybacks`, `LiveTranscriber` | Tiny: MMS voices and Whisper | ☑ | – |
 | L4 | Quiz panel › "AI judge (Standard tier)" | `ChatGenerator.StreamAsync` | Medium: Qwen3-1.7B or larger | ☑ | – |
@@ -578,21 +572,16 @@ Checked in the code on 24 December 2026, feature by feature. `IdrakOnlyTests` ke
 | Features | Run by | Verdict |
 |---|---|---|
 | W1 to W7, O1, O6, O7, R1, R2, L2, L3, L4, I6 | Idrak's chat, speech and reading models | Idrak |
-| S1, S3, O9, C1, C6, C7, V1 to V8 | Idrak | Idrak |
+| S1, S3, O4, O5, O9, L1, C1, C6, C7, V1 to V8 | Idrak | Idrak |
 | I1, I2 | Idrak's line reader | Idrak; the model is linked by hand |
 | C2, C3 | Idrak | Idrak. The rules for known errors and drafts are gone. Maswadda reads the text (languages, stack traces, line numbers) and picks the default model by name |
 | C4, C5 | Idrak plans and writes | Idrak. The plans made without a model and the rules that judged a failed test are gone. The safe copy and the sandbox are file handling. Maswadda runs its own steps: Idrak has `CodingAgent` for this (see C12) |
 | O8 | Idrak | Idrak. The list of known phrases is gone. Maswadda checks that the plan uses only listed actions and existing cards |
 | M1 to M6 | Idrak | Idrak, plus the size tiers. M6 estimates the count when no tokenizer is installed, and says so |
 | N1, N2 | Idrak's MCP | No model |
-| **O2, O3** | Idrak embeds the cards | **Breaks the rule, waits for the owner:** Maswadda's own clustering makes the groups. Idrak has none |
-| **O4, O5** | Idrak embeds the cards | **Breaks the rule, waits for the owner:** Maswadda's own cosine compares them. Idrak has `VectorIndex` |
-| **L1** | Idrak embeds the answers | **Breaks the rule, waits for the owner:** own cosine, and marks on key words alone when the model is missing |
-| **I3** | Maswadda's shape rules | **Breaks the rule, on hold:** Idrak has `RegionClassifier`, but no ready model for it |
 
 ## Built, but out of reach
 
-- The model path behind **I3**: the code can load such a model, but Idrak has no ready one, so it always takes the way without a model.
 - **V8**: its model is not offered for download, only linked by hand.
 - The tool list made for the local model: it is built, but never given to it (see R5).
 

@@ -88,16 +88,7 @@ public sealed partial class IdrakOnlyTests
     /// <summary>
     /// Maswadda's own work where the rule wants Idrak: known cases that wait for the owner. This list may only get shorter.
     /// </summary>
-    private static readonly string[] WaitingForTheOwner =
-    [
-        "Maswadda.Ai.Idrak/IdrakSpatialVisionService.cs ClassifyFramedGlyph",        // I3, on hold: shape rules name the symbols
-        "Maswadda.Application/CanvasIntelligence/SimilarityMath.cs Cosine",          // O2-O5: Idrak has VectorIndex
-        "Maswadda.Application/CanvasIntelligence/SimilarityMath.cs Centroid",        // O2, O5
-        "Maswadda.Application/CanvasIntelligence/VectorClustering.cs Cluster",       // O2, O3: Idrak has no clustering
-        "Maswadda.Application/CanvasIntelligence/VectorClustering.cs Silhouette",    // O2, O3
-        "Maswadda.Application/Study/AnswerScorer.cs CalibrateCosine",                // L1
-        "Maswadda.Application/Study/AnswerScorer.cs Cosine"                          // L1: Idrak has VectorIndex
-    ];
+    private static readonly string[] WaitingForTheOwner = [];
 
     [Fact]
     public void OnlyIdrak_IsReferencedForAi_AndOnlyByItsAdapter()

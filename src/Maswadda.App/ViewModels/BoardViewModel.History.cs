@@ -380,7 +380,7 @@ public sealed partial class BoardViewModel
     }
 
     /// <summary>
-    /// Changes written by others (organiser layouts, near-duplicate merges, auto-file moves) arrive here: the board
+    /// Changes written by others (near-duplicate merges, auto-file moves) arrive here: the board
     /// mirrors them into the open pad. Its own operations update the view themselves and are skipped.
     /// </summary>
     private void OnHistoryChanged(CanvasChangeEvent evt)

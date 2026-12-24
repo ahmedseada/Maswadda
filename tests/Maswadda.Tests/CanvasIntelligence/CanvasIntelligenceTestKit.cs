@@ -55,19 +55,6 @@ internal sealed class UnavailableEmbeddingPort(string reason) : ITextEmbeddingPo
         Task.FromResult(new AiResult<TextEmbeddings>(AiCapabilityStatus.NotConfigured, null, reason));
 }
 
-/// <summary>Chat port double for group naming.</summary>
-internal sealed class FakeLanguagePort(Func<string, AiResult<string>> condense) : ICardLanguagePort
-{
-    public Task<AiResult<string>> TranslateAsync(string text, TranslationTargetLanguage targetLanguage = TranslationTargetLanguage.AutoFlip, CancellationToken ct = default) =>
-        Task.FromResult(AiResult<string>.NotConfigured());
-
-    public Task<AiResult<string>> CondenseTitleAsync(string text, int maxWords = 6, CancellationToken ct = default) =>
-        Task.FromResult(condense(text));
-
-    public Task<AiResult<string>> RewriteWithPresetAsync(string text, CardRewritePreset preset, CancellationToken ct = default) =>
-        Task.FromResult(AiResult<string>.NotConfigured());
-}
-
 /// <summary>Wires repositories, history and the rewriter over in-memory stores.</summary>
 internal sealed class CardGraphFixture : IDisposable
 {

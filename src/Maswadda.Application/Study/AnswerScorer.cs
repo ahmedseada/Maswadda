@@ -1,203 +1,90 @@
-using System.Globalization;
 using Maswadda.Application.Voice;
 
 namespace Maswadda.Application.Study;
 
-/// <summary>How an answer was judged.</summary>
+/// <summary>How an answer was marked.</summary>
 public enum AnswerVerdict
 {
     Incorrect = 0,
     Partial = 1,
-    Correct = 2
+    Correct = 2,
+
+    /// <summary>No model could compare the answer: the user marks it.</summary>
+    Unmarked = 3
 }
 
-/// <summary>An answer's score and why.</summary>
-/// <param name="Score">0–1.</param>
-/// <param name="Verdict">Correct (≥ <see cref="AnswerScorer.CorrectThreshold"/>), partly correct (≥ <see cref="AnswerScorer.PartialThreshold"/>) or not.</param>
-/// <param name="KeywordRecall">Share of the expected answer's key words found in the answer.</param>
-/// <param name="Meaning">Calibrated embedding similarity (0–1), or null when no embedding model could run.</param>
-/// <param name="Matched">Key words found.</param>
-/// <param name="Missed">Key words missing.</param>
+/// <summary>An answer's mark and why.</summary>
+/// <param name="Verdict">The AI judge's mark when it ran, else the one for <paramref name="Similarity"/>.</param>
+/// <param name="Similarity">How close the answer is to the expected one (Idrak's cosine), or null when nothing compared them.</param>
 /// <param name="Explanation">One or two sentences for the user, in the card's language.</param>
 /// <param name="JudgeNote">The AI judge's reason, when it ran.</param>
-public sealed record AnswerScore(
-    double Score,
-    AnswerVerdict Verdict,
-    double KeywordRecall,
-    double? Meaning,
-    IReadOnlyList<string> Matched,
-    IReadOnlyList<string> Missed,
-    string Explanation,
-    string? JudgeNote = null)
-{
-    public int Percent => (int)Math.Round(Score * 100);
-}
+public sealed record AnswerScore(AnswerVerdict Verdict, double? Similarity, string Explanation, string? JudgeNote = null);
 
-/// <summary>
-/// Scores a spoken or typed answer against the expected one (L4.13): meaning similarity from the multilingual MiniLM
-/// embeddings plus key-word overlap (Arabic- and English-aware normalisation, light stemming, typo tolerance), and an
-/// exact match shortcut. Without an embedding model it scores on key words alone.
-/// </summary>
+/// <summary>The mark for an answer (L4.13), from the similarity Idrak found or the AI judge's word; the same text is always right.</summary>
 public static class AnswerScorer
 {
+    /// <summary>Similarity a correct answer needs.</summary>
     public const double CorrectThreshold = 0.75;
+
+    /// <summary>Similarity a partly correct answer needs.</summary>
     public const double PartialThreshold = 0.5;
 
-    /// <summary>Weight of meaning similarity when embeddings ran (the rest is key-word recall).</summary>
-    public const double MeaningWeight = 0.55;
-
-    /// <summary>Cosine similarity at or below this counts as unrelated (0); at or above <see cref="CosineHigh"/> as the same meaning (1).</summary>
-    public const double CosineLow = 0.35;
-
-    public const double CosineHigh = 0.85;
-
-    /// <summary>Scores <paramref name="given"/> against <paramref name="expected"/>.</summary>
     /// <param name="expected">The flashcard's answer.</param>
-    /// <param name="given">What the user said or typed.</param>
-    /// <param name="cosineSimilarity">The embeddings' cosine similarity of the two, or null when it could not be computed.</param>
+    /// <param name="given">What the user said or typed; empty means no answer.</param>
+    /// <param name="similarity">Idrak's similarity of the two, or null when the search model cannot run.</param>
     /// <param name="language">"ar" or "en": the explanation's language.</param>
-    public static AnswerScore Score(string expected, string? given, double? cosineSimilarity, string language)
+    /// <param name="problem">Why there is no similarity.</param>
+    public static AnswerScore Score(string expected, string? given, double? similarity, string language, string? problem = null)
     {
         ArgumentNullException.ThrowIfNull(expected);
         bool arabic = SpokenLanguage.IsArabic(language);
-        string normExpected = StudyText.Normalize(expected);
-        string normGiven = StudyText.Normalize(given);
-
-        if (normGiven.Length == 0)
+        if (string.IsNullOrWhiteSpace(given))
         {
-            return new AnswerScore(0, AnswerVerdict.Incorrect, 0, null, [], StudyText.Keywords(expected), arabic ? "لم تصل إجابة." : "No answer was given.");
+            return new AnswerScore(AnswerVerdict.Incorrect, null, arabic ? "لم تصل إجابة." : "No answer was given.");
         }
 
-        IReadOnlyList<string> expectedKeys = StudyText.Keywords(expected);
-        IReadOnlyList<string> givenKeys = StudyText.Keywords(given);
-        var matched = new List<string>();
-        var missed = new List<string>();
-        foreach (string key in expectedKeys)
+        if (similarity is not { } close)
         {
-            (givenKeys.Any(g => StudyText.FuzzyEquals(key, g)) ? matched : missed).Add(key);
+            string text = arabic
+                ? "لم تُصحَّح إجابتك لأن نموذج البحث لا يعمل. قارنها بالإجابة الصحيحة وصحّحها بنفسك."
+                : "Your answer was not marked, because the search model cannot run. Compare it with the correct answer and mark it yourself.";
+            return new AnswerScore(AnswerVerdict.Unmarked, null, string.IsNullOrWhiteSpace(problem) ? text : $"{text} ({problem.Trim()})");
         }
 
-        double recall = expectedKeys.Count == 0
-            ? (normExpected == normGiven ? 1.0 : 0.0)
-            : matched.Count / (double)expectedKeys.Count;
-
-        double? meaning = cosineSimilarity is { } cos && double.IsFinite(cos) ? CalibrateCosine(cos) : null;
-        double score = meaning is { } m ? (MeaningWeight * m) + ((1 - MeaningWeight) * recall) : recall;
-
-        if (normExpected == normGiven || (expectedKeys.Count > 0 && missed.Count == 0))
-        {
-            // Every key word present (or an exact match) is right, however the meaning model rates the wording.
-            score = Math.Max(score, normExpected == normGiven ? 1.0 : 0.85);
-        }
-
-        score = Math.Clamp(score, 0, 1);
-        AnswerVerdict verdict = Verdict(score);
-        return new AnswerScore(score, verdict, recall, meaning, matched, missed, Explain(verdict, matched, missed, meaning, arabic));
+        bool same = StudyText.Normalize(expected) == StudyText.Normalize(given);
+        AnswerVerdict verdict = same || close >= CorrectThreshold ? AnswerVerdict.Correct
+            : close >= PartialThreshold ? AnswerVerdict.Partial
+            : AnswerVerdict.Incorrect;
+        return new AnswerScore(verdict, close, Explain(verdict, arabic));
     }
 
-    /// <summary>Maps a cosine similarity onto 0–1 between <see cref="CosineLow"/> and <see cref="CosineHigh"/>.</summary>
-    public static double CalibrateCosine(double cosine) =>
-        Math.Clamp((cosine - CosineLow) / (CosineHigh - CosineLow), 0, 1);
-
-    public static AnswerVerdict Verdict(double score) =>
-        score >= CorrectThreshold ? AnswerVerdict.Correct
-        : score >= PartialThreshold ? AnswerVerdict.Partial
-        : AnswerVerdict.Incorrect;
-
-    /// <summary>The SM-2 quality grade (0–5) of a score.</summary>
-    public static int ToQuality(double score) => score switch
-    {
-        >= 0.95 => 5,
-        >= CorrectThreshold => 4,
-        >= 0.6 => 3,
-        >= 0.4 => 2,
-        >= 0.2 => 1,
-        _ => 0
-    };
-
-    /// <summary>Cosine similarity of two vectors (0 when either is empty or zero).</summary>
-    public static double Cosine(IReadOnlyList<float> a, IReadOnlyList<float> b)
-    {
-        ArgumentNullException.ThrowIfNull(a);
-        ArgumentNullException.ThrowIfNull(b);
-        int n = Math.Min(a.Count, b.Count);
-        double dot = 0, na = 0, nb = 0;
-        for (int i = 0; i < n; i++)
-        {
-            dot += a[i] * (double)b[i];
-            na += a[i] * (double)a[i];
-            nb += b[i] * (double)b[i];
-        }
-
-        return na <= 0 || nb <= 0 ? 0 : dot / (Math.Sqrt(na) * Math.Sqrt(nb));
-    }
-
-    /// <summary>Blends the AI judge's verdict into a score: the judge moves the score halfway to its own grade.</summary>
-    public static AnswerScore WithJudge(AnswerScore score, AnswerVerdict judged, string? reason)
+    /// <summary>The AI judge's mark takes the place of the one from the similarity.</summary>
+    public static AnswerScore WithJudge(AnswerScore score, AnswerVerdict judged, string? reason, string language)
     {
         ArgumentNullException.ThrowIfNull(score);
-        double judgeScore = judged switch
+        return score with
         {
-            AnswerVerdict.Correct => 1.0,
-            AnswerVerdict.Partial => 0.6,
-            _ => 0.1
+            Verdict = judged,
+            Explanation = Explain(judged, SpokenLanguage.IsArabic(language)),
+            JudgeNote = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim()
         };
-        double blended = Math.Clamp((score.Score + judgeScore) / 2, 0, 1);
-        return score with { Score = blended, Verdict = Verdict(blended), JudgeNote = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim() };
     }
 
-    private static string Explain(AnswerVerdict verdict, List<string> matched, List<string> missed, double? meaning, bool arabic)
+    /// <summary>The SM-2 quality grade (0–5) of a mark, the same when the user or a model gave it.</summary>
+    public static int ToQuality(AnswerVerdict verdict) => verdict switch
     {
-        var parts = new List<string>();
-        if (arabic)
-        {
-            parts.Add(verdict switch
-            {
-                AnswerVerdict.Correct => "إجابة صحيحة.",
-                AnswerVerdict.Partial => "إجابة صحيحة جزئيًا.",
-                _ => "ليست الإجابة المطلوبة."
-            });
-            if (matched.Count > 0)
-            {
-                parts.Add($"ذكرتَ: {string.Join("، ", matched)}.");
-            }
+        AnswerVerdict.Correct => 4,
+        AnswerVerdict.Partial => 3,
+        AnswerVerdict.Incorrect => 1,
+        _ => throw new ArgumentOutOfRangeException(nameof(verdict), verdict, "An unmarked answer has no grade.")
+    };
 
-            if (missed.Count > 0)
-            {
-                parts.Add($"ينقصك: {string.Join("، ", missed)}.");
-            }
-
-            if (meaning is { } m)
-            {
-                parts.Add($"تطابق المعنى {Math.Round(m * 100).ToString(CultureInfo.InvariantCulture)}٪.");
-            }
-        }
-        else
-        {
-            parts.Add(verdict switch
-            {
-                AnswerVerdict.Correct => "Correct.",
-                AnswerVerdict.Partial => "Partly correct.",
-                _ => "Not quite."
-            });
-            if (matched.Count > 0)
-            {
-                parts.Add($"You mentioned: {string.Join(", ", matched)}.");
-            }
-
-            if (missed.Count > 0)
-            {
-                parts.Add($"Missing: {string.Join(", ", missed)}.");
-            }
-
-            if (meaning is { } m)
-            {
-                parts.Add($"Meaning match {Math.Round(m * 100).ToString(CultureInfo.InvariantCulture)}%.");
-            }
-        }
-
-        return string.Join(' ', parts);
-    }
+    private static string Explain(AnswerVerdict verdict, bool arabic) => verdict switch
+    {
+        AnswerVerdict.Correct => arabic ? "إجابة صحيحة." : "Correct.",
+        AnswerVerdict.Partial => arabic ? "إجابة صحيحة جزئيًا." : "Partly correct.",
+        _ => arabic ? "ليست الإجابة المطلوبة." : "Not quite."
+    };
 }
 
 /// <summary>SM-2 spaced repetition (SuperMemo 2): intervals 1, 6, then × ease; a wrong answer starts the card again.</summary>

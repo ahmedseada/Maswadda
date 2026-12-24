@@ -61,7 +61,7 @@ public static partial class VoicePrompts
 
 /// <summary>
 /// The flashcard deck (L4.13): makes flashcards from cards (structure first, the tiny chat model on request), loads quiz
-/// sessions (a pad, a selection, or cards due across pads), scores answers (embeddings + key words, optional AI judge)
+/// sessions (a pad, a selection, or cards due across pads), marks answers (by Idrak's similarity, optional AI judge)
 /// and schedules reviews with SM-2. Secret cards never enter the deck or reach a model.
 /// </summary>
 public sealed class FlashcardDeckService
@@ -70,6 +70,7 @@ public sealed class FlashcardDeckService
     private readonly IDateTimeProvider _clock;
     private readonly IAiTextAssistant? _chat;
     private readonly ITextEmbeddingPort? _embeddings;
+    private readonly IVectorSearchPort? _vectorSearch;
     private readonly IVoiceStudyReadinessPort? _readiness;
     private readonly ILogger _logger;
 
@@ -78,6 +79,7 @@ public sealed class FlashcardDeckService
         IDateTimeProvider clock,
         IAiTextAssistant? chat = null,
         ITextEmbeddingPort? embeddings = null,
+        IVectorSearchPort? vectorSearch = null,
         IVoiceStudyReadinessPort? readiness = null,
         ILogger<FlashcardDeckService>? logger = null)
     {
@@ -85,6 +87,7 @@ public sealed class FlashcardDeckService
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         _chat = chat;
         _embeddings = embeddings;
+        _vectorSearch = vectorSearch;
         _readiness = readiness;
         _logger = (ILogger?)logger ?? NullLogger.Instance;
     }
@@ -190,28 +193,37 @@ public sealed class FlashcardDeckService
             .ToList();
     }
 
-    /// <summary>Scores an answer: embeddings + key words; the AI judge blends in when asked for and able to run.</summary>
+    /// <summary>
+    /// Marks an answer by its similarity to the right one (Idrak's), or by the AI judge when asked for and able to run.
+    /// When neither can run the answer stays unmarked, with the reason, and the user marks it.
+    /// </summary>
     public async Task<AnswerScore> ScoreAsync(Flashcard card, string? answer, bool useJudge, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(card);
-        double? cosine = null;
-        if (_embeddings is not null && !string.IsNullOrWhiteSpace(answer))
+        double? similarity = null;
+        string? problem = null;
+        if (_embeddings is not null && _vectorSearch is not null && !string.IsNullOrWhiteSpace(answer))
         {
             try
             {
                 AiResult<TextEmbeddings> vectors = await _embeddings.EmbedAsync([card.Answer, answer], ct).ConfigureAwait(false);
-                if (vectors.IsSuccess && vectors.Value!.Vectors.Count == 2)
+                if (vectors.IsSuccess && vectors.Value is { Vectors: [float[] expected, float[] given] })
                 {
-                    cosine = AnswerScorer.Cosine(vectors.Value.Vectors[0], vectors.Value.Vectors[1]);
+                    similarity = _vectorSearch.Index([expected])(given, 1)[0].Score;
+                }
+                else
+                {
+                    problem = vectors.Message;
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _logger.LogWarning(ex, "Answer embedding failed; scoring on key words only.");
+                _logger.LogWarning(ex, "Comparing the answer failed; it stays unmarked.");
+                problem = ex.Message;
             }
         }
 
-        AnswerScore score = AnswerScorer.Score(card.Answer, answer, cosine, card.Language);
+        AnswerScore score = AnswerScorer.Score(card.Answer, answer, similarity, card.Language, problem);
         if (!useJudge || _chat is null || string.IsNullOrWhiteSpace(answer) || (_readiness?.Check(VoiceStudyCapability.AnswerJudge).CanRun == false))
         {
             return score;
@@ -225,12 +237,12 @@ public sealed class FlashcardDeckService
                 ct).ConfigureAwait(false);
             if (reply.IsSuccess && VoicePrompts.ParseJudge(reply.Value) is { } judged)
             {
-                return AnswerScorer.WithJudge(score, judged.Verdict, judged.Reason);
+                return AnswerScorer.WithJudge(score, judged.Verdict, judged.Reason, card.Language);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(ex, "AI judge failed; keeping the embedding and key-word score.");
+            _logger.LogWarning(ex, "AI judge failed; keeping the mark without it.");
         }
 
         return score;

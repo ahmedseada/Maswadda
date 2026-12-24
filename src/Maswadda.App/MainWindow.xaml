@@ -1445,11 +1445,7 @@
                     <!-- Full Settings page: takes the whole content area (the canvas toolbar hides); Back / Esc returns to the board -->
                     <controls:SettingsPage DataContext="{Binding Settings}"/>
 
-                    <!-- K1 canvas intelligence: Organize preview (ghost layout), Inbox auto-file popup, drawer -->
-                    <ci:ClusterPreviewOverlay Plan="{Binding CanvasIntelligence.Organizer.PreviewPlan}"
-                                              PanX="{Binding Board.PanX}"
-                                              PanY="{Binding Board.PanY}"
-                                              Zoom="{Binding Board.Zoom}"/>
+                    <!-- K1 canvas intelligence: Inbox auto-file popup (its drawer is further down) -->
                     <ci:AutoFileSuggestionPopup DataContext="{Binding CanvasIntelligence.InboxPopup}"
                                                 Panel.ZIndex="30"/>
 

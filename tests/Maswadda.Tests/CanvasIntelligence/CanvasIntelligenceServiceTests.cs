@@ -9,122 +9,14 @@ using Xunit;
 
 namespace Maswadda.Tests.CanvasIntelligence;
 
-public sealed class SimilarityAndClusteringTests
+public sealed class VectorSearchTests
 {
     [Fact]
-    public void Cosine_HandlesIdenticalOrthogonalAndMismatchedVectors()
-    {
-        Assert.Equal(1.0, SimilarityMath.Cosine([1f, 2f, 3f], [2f, 4f, 6f]), 6);
-        Assert.Equal(0.0, SimilarityMath.Cosine([1f, 0f], [0f, 1f]), 6);
-        Assert.Equal(0.0, SimilarityMath.Cosine([1f, 0f], [1f, 0f, 0f]));
-        Assert.Equal(0.0, SimilarityMath.Cosine([0f, 0f], [1f, 0f]));
-        float[] long1 = [.. Enumerable.Range(0, 37).Select(i => (float)i)];
-        Assert.Equal(1.0, SimilarityMath.Cosine(long1, long1), 6); // SIMD path plus tail
-    }
-
-    [Fact]
-    public void TopK_AndCentroid_AreOrderedAndNormalised()
+    public void Search_ReturnsTheClosestFirst()
     {
         float[][] candidates = [[0f, 1f], [1f, 0f], [0.9f, 0.1f]];
-        IReadOnlyList<ScoredIndex> top = new IdrakVectorSearch().Search([1f, 0f], candidates, 2);
+        IReadOnlyList<ScoredIndex> top = new IdrakVectorSearch().Index(candidates)([1f, 0f], 2);
         Assert.Equal(new[] { 1, 2 }, top.Select(t => t.Index));
-
-        float[] centroid = SimilarityMath.Centroid([[2f, 0f], [0f, 2f]]);
-        Assert.Equal(1.0, Math.Sqrt(centroid.Sum(v => v * v)), 5);
-        Assert.Equal(centroid[0], centroid[1], 5);
-    }
-
-    [Fact]
-    public void Cluster_SeparatesTwoTopics_WithAutomaticK()
-    {
-        float[][] vectors =
-        [
-            [1f, 0f, 0f], [0.9f, 0.1f, 0f], [0.95f, 0.05f, 0.02f],
-            [0f, 1f, 0f], [0.1f, 0.9f, 0f], [0.05f, 0.95f, 0.03f]
-        ];
-
-        ClusteringResult result = VectorClustering.Cluster(vectors);
-
-        Assert.Equal(2, result.ClusterCount);
-        Assert.Equal(result.Assignments[0], result.Assignments[1]);
-        Assert.Equal(result.Assignments[0], result.Assignments[2]);
-        Assert.Equal(result.Assignments[3], result.Assignments[4]);
-        Assert.NotEqual(result.Assignments[0], result.Assignments[3]);
-        Assert.True(result.Silhouette > 0.5);
-    }
-
-    [Fact]
-    public void Cluster_FindsThreeTopics_AndOrdersClustersBySize()
-    {
-        float[][] vectors =
-        [
-            [1f, 0f, 0f], [0.9f, 0.1f, 0f], [0.95f, 0f, 0.1f], [0.92f, 0.05f, 0.05f],
-            [0f, 1f, 0f], [0.1f, 0.9f, 0f], [0f, 0.95f, 0.1f],
-            [0f, 0f, 1f], [0.05f, 0.1f, 0.9f]
-        ];
-
-        ClusteringResult result = VectorClustering.Cluster(vectors);
-
-        Assert.Equal(3, result.ClusterCount);
-        Assert.All(result.Assignments.Take(4), a => Assert.Equal(0, a)); // largest group is cluster 0
-        Assert.Equal(1, result.Assignments[4]);
-        Assert.Equal(2, result.Assignments[8]);
-    }
-
-    [Fact]
-    public void Cluster_SmallSets_UseTheLinkThreshold_AndFixedKIsHonoured()
-    {
-        Assert.Equal(1, VectorClustering.Cluster([[1f, 0f], [0.95f, 0.05f]]).ClusterCount);
-        Assert.Equal(2, VectorClustering.Cluster([[1f, 0f], [0f, 1f]]).ClusterCount);
-        Assert.Equal(1, VectorClustering.Cluster([[1f, 0f]]).ClusterCount);
-        Assert.Equal(0, VectorClustering.Cluster([]).ClusterCount);
-
-        float[][] six = [[1f, 0f], [0.9f, 0.1f], [0.8f, 0.2f], [0.2f, 0.8f], [0.1f, 0.9f], [0f, 1f]];
-        Assert.Equal(3, VectorClustering.Cluster(six, fixedClusterCount: 3).ClusterCount);
-    }
-
-    [Fact]
-    public void TextFeatures_TokenizeShinglesAndKeywords()
-    {
-        Assert.Equal(new[] { "quantum", "physics", "notes" }, TextFeatures.Tokenize("The Quantum physics notes!"));
-        Assert.Equal(new[] { "مرحبا", "بالعالم" }, TextFeatures.Tokenize("مَرْحَبًا في بالعالم"));
-        Assert.Equal(1.0, TextFeatures.Jaccard(TextFeatures.Shingles("buy milk and eggs"), TextFeatures.Shingles("Buy milk, and eggs")));
-        Assert.Equal(0.0, TextFeatures.Jaccard(TextFeatures.Shingles("buy milk"), TextFeatures.Shingles("quantum field")));
-
-        IReadOnlyList<string> keywords = TextFeatures.TopKeywords(
-            ["quantum electron spin", "quantum photon"],
-            ["quantum electron spin", "quantum photon", "flour sugar oven", "bake bread oven"],
-            2);
-        Assert.Equal("quantum", keywords[0]);
-    }
-
-    [Fact]
-    public void OrganizerLayout_GroupsNeverOverlap()
-    {
-        var groups = new List<IReadOnlyList<(Guid, CanvasRect)>>();
-        for (int g = 0; g < 5; g++)
-        {
-            groups.Add([.. Enumerable.Range(0, g + 2).Select(i => (Guid.NewGuid(), CanvasRect.Create(i * 50, g * 30, 200 + (i * 10), 100 + (g * 5))))]);
-        }
-
-        OrganizerLayoutResult layout = OrganizerLayout.Arrange(groups, 100, 100);
-
-        List<CanvasRect> cards = [.. layout.Positions.Values];
-        for (int i = 0; i < cards.Count; i++)
-        {
-            for (int j = i + 1; j < cards.Count; j++)
-            {
-                Assert.False(cards[i].Intersects(cards[j]), "cards overlap");
-            }
-        }
-
-        for (int i = 0; i < layout.Frames.Count; i++)
-        {
-            for (int j = i + 1; j < layout.Frames.Count; j++)
-            {
-                Assert.False(layout.Frames[i].Intersects(layout.Frames[j]), "groups overlap");
-            }
-        }
     }
 }
 
@@ -148,16 +40,27 @@ public sealed class CardPlainTextTests
 
 public sealed class DuplicateFinderTests
 {
-    [Theory]
-    [InlineData(0.95, 0.10, true)]
-    [InlineData(0.86, 0.35, true)]
-    [InlineData(0.86, 0.10, false)]
-    [InlineData(0.40, 0.65, true)]
-    [InlineData(0.70, 0.25, false)]
-    public void IsNearDuplicate_AppliesTheThresholds(double cosine, double overlap, bool expected)
+    [Fact]
+    public void FindPairs_UsesIdraksSimilarity_AndTheSameTextAlwaysCounts()
     {
-        Assert.Equal(expected, DuplicateFinderService.IsNearDuplicate(cosine, overlap, DuplicateThresholds.Default, out double score));
-        Assert.InRange(score, 0, 1);
+        Guid pad = Guid.NewGuid();
+        CardVector Card(string title, string text, float[] vector) => new(
+            CanvasItem.Create(pad, CanvasItemType.Text, title, CanvasRect.Create(0, 0, 100, 60), StorageMode.Inline, DateTimeOffset.UtcNow, textContent: text), text, vector);
+        var set = new CardVectorSet(string.Empty,
+        [
+            Card("A", "water the plants on Friday", [2f, 0f]),
+            Card("B", "on Friday give the plants water", [0.9f, 0.4359f]),  // 0.90 to A
+            Card("C", "buy new pots for the plants", [0.8f, 0.6f]),         // 0.80 to A
+            Card("D", "Call Mona", [0f, 1f]),
+            Card("E", "call  mona", [0f, -1f]),                              // the same text, whatever its vector
+            Card("F", "Call Omar", [0f, 1f])                                 // two words only: not a duplicate of D
+        ], [], []);
+        string[] Pairs(double similarity) => [.. DuplicateFinderService
+            .FindPairs(new IdrakVectorSearch(), set, pad, similarity, new Dictionary<Guid, string>())
+            .Select(p => string.Concat(new[] { p.Left.Title, p.Right.Title }.Order())).Order()];
+
+        Assert.Equal(["AB", "BC", "DE"], Pairs(DuplicateFinderService.DefaultSimilarity));
+        Assert.Equal(["AB", "AC", "BC", "DE"], Pairs(DuplicateFinderService.LooseSimilarity));
     }
 
     [Fact]
@@ -170,7 +73,7 @@ public sealed class DuplicateFinderTests
         await f.AddCardAsync(pad.Id, "Groceries", "flour sugar butter eggs");
         await f.AddCardAsync(pad.Id, "TODO", "x");
         await f.AddCardAsync(pad.Id, "TODO 2", "y");
-        var service = new DuplicateFinderService(f.Boards, f.Items, f.Index(new FakeEmbeddingPort(TopicVectors.Embed)), f.Rewriter);
+        var service = new DuplicateFinderService(f.Boards, f.Items, f.Index(new FakeEmbeddingPort(TopicVectors.Embed)), f.Rewriter, new IdrakVectorSearch());
 
         DuplicateReport report = await service.FindAsync(pad.Id, DuplicateScope.ThisPad);
 
@@ -187,7 +90,7 @@ public sealed class DuplicateFinderTests
         Board pad = await f.AddBoardAsync("Work");
         await f.AddCardAsync(pad.Id, "Plan", "Ship the beta to ten testers in March");
         await f.AddCardAsync(pad.Id, "Plan (copy)", "Ship the beta to ten testers in March");
-        var service = new DuplicateFinderService(f.Boards, f.Items, f.Index(new UnavailableEmbeddingPort("AI features are off.")), f.Rewriter);
+        var service = new DuplicateFinderService(f.Boards, f.Items, f.Index(new UnavailableEmbeddingPort("AI features are off.")), f.Rewriter, new IdrakVectorSearch());
 
         CardGraphException refusal = await Assert.ThrowsAsync<CardGraphException>(() => service.FindAsync(pad.Id, DuplicateScope.ThisPad));
         Assert.Contains("AI features are off", refusal.Message, StringComparison.Ordinal);
@@ -205,7 +108,7 @@ public sealed class DuplicateFinderTests
         await f.AddCardAsync(a.Id, "Recipe", "flour sugar oven bake bread loaf");
         await f.AddCardAsync(b.Id, "Recipe copy", "flour sugar oven bake bread loaf");
         var port = new FakeEmbeddingPort(TopicVectors.Embed);
-        var service = new DuplicateFinderService(f.Boards, f.Items, f.Index(port), f.Rewriter);
+        var service = new DuplicateFinderService(f.Boards, f.Items, f.Index(port), f.Rewriter, new IdrakVectorSearch());
 
         DuplicateReport local = await service.FindAsync(home.Id, DuplicateScope.ThisPad);
         DuplicateReport wide = await service.FindAsync(home.Id, DuplicateScope.ThisPadAndOtherPads);
@@ -237,7 +140,8 @@ public sealed class AutoFileTests
         Assert.Equal("Physics", ranked[0].BoardTitle);
         Assert.Equal(new[] { c2, c1 }, ranked[0].ClosestCards.Select(c => c.ItemId));
         Assert.True(ranked[0].Score > 0.9);
-        Assert.True(ranked.Count == 1 || ranked[1].Score < ranked[0].Score);
+        Assert.Equal(ranked[0].ClosestCards[0].Similarity, ranked[0].Score);
+        Assert.True(ranked[1].Score < ranked[0].Score);
     }
 
     [Fact]
@@ -280,7 +184,7 @@ public sealed class AutoFileTests
     }
 }
 
-public sealed class OrganizerAndNoModelTests
+public sealed class CardEmbeddingIndexTests
 {
     [Fact]
     public async Task EmbeddingIndex_RefusesWithTheReason_AndCachesVectors()
@@ -303,141 +207,5 @@ public sealed class OrganizerAndNoModelTests
         await index.EmbedAsync([a, b]);
         Assert.Equal(1, port.Calls); // the second pass came from the cache
         Assert.Equal(2, index.CachedVectorCount);
-    }
-
-    [Fact]
-    public async Task Organizer_ProposesWithoutMoving_ApplyMoves_UndoRestores_AndSecretsAreNeverRead()
-    {
-        using var f = new CardGraphFixture();
-        Board pad = await f.AddBoardAsync("Mixed");
-        var cards = new List<CanvasItem>
-        {
-            await f.AddCardAsync(pad.Id, "Quantum", "quantum electron photon", x: 0, y: 0),
-            await f.AddCardAsync(pad.Id, "Cake", "recipe flour sugar oven", x: 260, y: 0),
-            await f.AddCardAsync(pad.Id, "Photons", "photon energy quantum", x: 520, y: 0),
-            await f.AddCardAsync(pad.Id, "Bread", "bake flour oven recipe", x: 0, y: 200),
-            await f.AddCardAsync(pad.Id, "Electrons", "electron physics energy", x: 260, y: 200),
-            await f.AddCardAsync(pad.Id, "Cookies", "sugar bake oven", x: 520, y: 200)
-        };
-        CanvasItem secret = await f.AddCardAsync(pad.Id, "Vault", "quantum recipe secret words", CanvasItemType.Secret, x: 800, y: 0);
-        var port = new FakeEmbeddingPort(TopicVectors.Embed);
-        var organizer = new SpatialOrganizerService(f.Items, f.Index(port), f.Rewriter, f.Clock);
-
-        OrganizerPlan plan = await organizer.ProposeAsync(pad.Id);
-
-        Assert.Equal(3, plan.Groups.Count); // physics, baking, and "Not read" for the secret card
-        Assert.True(plan.Groups[^1].IsUnread);
-        Assert.Contains(secret.Id, plan.Groups[^1].ItemIds);
-        Assert.DoesNotContain(port.SeenTexts, t => t.Contains("secret words", StringComparison.Ordinal));
-        HashSet<Guid> physicsGroup = plan.Groups.First(g => g.ItemIds.Contains(cards[0].Id)).ItemIds.ToHashSet();
-        Assert.Contains(cards[2].Id, physicsGroup);
-        Assert.Contains(cards[4].Id, physicsGroup);
-        Assert.DoesNotContain(cards[1].Id, physicsGroup);
-        Assert.False(f.History.CanUndo); // preview only
-        Assert.Equal(260, (await f.Items.GetByIdAsync(cards[1].Id))!.Bounds.X);
-
-        CardGraphResult applied = await organizer.ApplyAsync(plan, addHeadings: true);
-        Assert.Equal(3, applied.CreatedItemIds.Count); // one heading per group
-        OrganizerPlacement cake = plan.Placements.Single(p => p.ItemId == cards[1].Id);
-        Assert.Equal(cake.To.X, (await f.Items.GetByIdAsync(cards[1].Id))!.Bounds.X);
-
-        await f.History.UndoAsync();
-        Assert.Equal(260, (await f.Items.GetByIdAsync(cards[1].Id))!.Bounds.X);
-        Assert.Equal(7, (await f.Items.GetByBoardIdAsync(pad.Id)).Count);
-    }
-
-    [Fact]
-    public async Task Organizer_WithoutAChatModel_KeepsKeywordLabels_AndWithoutTheSearchModel_Refuses()
-    {
-        using var f = new CardGraphFixture();
-        Board pad = await f.AddBoardAsync("Keyword");
-        await f.AddCardAsync(pad.Id, "Q1", "quantum electron photon spin");
-        await f.AddCardAsync(pad.Id, "Q2", "quantum electron photon energy");
-        await f.AddCardAsync(pad.Id, "Q3", "quantum photon electron levels");
-        await f.AddCardAsync(pad.Id, "R1", "flour sugar oven recipe");
-        await f.AddCardAsync(pad.Id, "R2", "flour sugar oven bread");
-        await f.AddCardAsync(pad.Id, "R3", "flour oven sugar cookies");
-        var organizer = new SpatialOrganizerService(
-            f.Items,
-            f.Index(new FakeEmbeddingPort(TopicVectors.Embed)),
-            f.Rewriter,
-            f.Clock,
-            new FakeLanguagePort(_ => AiResult<string>.NotConfigured()));
-
-        OrganizerPlan plan = await organizer.ProposeAsync(pad.Id);
-        (OrganizerPlan named, string? message) = await organizer.NameGroupsWithModelAsync(plan, new Dictionary<Guid, string>());
-
-        Assert.Equal(2, plan.Groups.Count);
-        Assert.All(plan.Groups, g => Assert.Equal(3, g.ItemIds.Count));
-        Assert.NotNull(message);
-        Assert.StartsWith("Group names use keywords", message, StringComparison.Ordinal);
-        Assert.All(named.Groups, g => Assert.False(g.LabelFromModel));
-        Assert.Contains(plan.Groups, g => g.Label.Contains("Quantum", StringComparison.Ordinal) || g.Label.Contains("Electron", StringComparison.Ordinal) || g.Label.Contains("Photon", StringComparison.Ordinal));
-
-        var withoutModel = new SpatialOrganizerService(f.Items, f.Index(new UnavailableEmbeddingPort("AI features are off.")), f.Rewriter, f.Clock);
-        CardGraphException refusal = await Assert.ThrowsAsync<CardGraphException>(() => withoutModel.ProposeAsync(pad.Id));
-        Assert.Contains("AI features are off", refusal.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Organizer_NamesGroupsWithTheChatModel_WhenItCanRun()
-    {
-        using var f = new CardGraphFixture();
-        Board pad = await f.AddBoardAsync("Named");
-        for (int i = 0; i < 3; i++)
-        {
-            await f.AddCardAsync(pad.Id, $"P{i}", "quantum electron photon");
-            await f.AddCardAsync(pad.Id, $"R{i}", "recipe flour sugar oven");
-        }
-
-        var organizer = new SpatialOrganizerService(f.Items, f.Index(new FakeEmbeddingPort(TopicVectors.Embed)), f.Rewriter, f.Clock,
-            new FakeLanguagePort(prompt => AiResult<string>.Ok(prompt.Contains("quantum", StringComparison.Ordinal) ? "\"Quantum Physics\"" : "Baking")));
-
-        OrganizerPlan plan = await organizer.ProposeAsync(pad.Id);
-        (OrganizerPlan named, string? message) = await organizer.NameGroupsWithModelAsync(plan, new Dictionary<Guid, string>());
-
-        Assert.Null(message);
-        Assert.Contains(named.Groups, g => g.Label == "Quantum Physics" && g.LabelFromModel);
-        Assert.Contains(named.Groups, g => g.Label == "Baking");
-    }
-
-    [Theory]
-    [InlineData("\"quantum physics\"", "Quantum Physics")]
-    [InlineData("Title: Baking basics", "Baking Basics")]
-    [InlineData("flourbutterbake", null)]
-    [InlineData("flour butter bake", null)]
-    [InlineData("الطاقة الكامنة", "الطاقة الكامنة")]
-    [InlineData("  ", null)]
-    public void CleanModelTitle_TidiesOrRejectsChatOutput(string raw, string? expected)
-    {
-        Assert.Equal(expected, SpatialOrganizerService.CleanModelTitle(raw, ["flour", "butter", "bake"]));
-    }
-
-    [Fact]
-    public async Task TableOfContents_IsAFoldableTreeOfGroupsAndCards_AndUndoable()
-    {
-        using var f = new CardGraphFixture();
-        Board pad = await f.AddBoardAsync("Toc");
-        for (int i = 0; i < 3; i++)
-        {
-            await f.AddCardAsync(pad.Id, $"Physics {i}", "quantum electron photon", x: i * 260);
-            await f.AddCardAsync(pad.Id, $"Baking {i}", "recipe flour sugar oven", x: i * 260, y: 200);
-        }
-
-        var organizer = new SpatialOrganizerService(f.Items, f.Index(new FakeEmbeddingPort(TopicVectors.Embed)), f.Rewriter, f.Clock);
-        OrganizerPlan plan = await organizer.ProposeAsync(pad.Id);
-
-        CardGraphResult result = await organizer.CreateTableOfContentsAsync(plan);
-
-        CanvasItem toc = (await f.Items.GetByIdAsync(result.PrimaryItemId!.Value))!;
-        Assert.Equal(CanvasItemType.TreeView, toc.ItemType);
-        string[] lines = toc.TextContent!.Split('\n');
-        Assert.Equal(8, lines.Length); // 2 groups + 6 cards
-        Assert.Equal(2, lines.Count(l => !l.StartsWith("  ", StringComparison.Ordinal)));
-        Assert.Contains("  Physics 0", lines);
-        Assert.True(toc.Bounds.Right < 0); // left of the content
-
-        await f.History.UndoAsync();
-        Assert.Null(await f.Items.GetByIdAsync(toc.Id));
     }
 }

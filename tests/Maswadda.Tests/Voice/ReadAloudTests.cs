@@ -288,6 +288,35 @@ public sealed class ReadAloudTests : IDisposable
     }
 
     [Fact]
+    public async Task Quiz_WithoutTheSearchModel_ShowsTheAnswer_AndTheUserMarksIt()
+    {
+        await using PadWorkspaceHarness pad = await PadWorkspaceHarness.CreateAsync();
+        var store = new SqliteFlashcardStore(new SqliteConnectionFactory(new MaswaddaStorageOptions { DataDirectory = Path.Combine(_root, "Cards") }));
+        await store.UpsertAsync([new Flashcard("k", Guid.NewGuid(), Guid.NewGuid(), "What is the capital of France?", "Paris", "en", FlashcardOrigin.QuestionAnswer)]);
+        using var player = new SpeechPlaybackService(null, pad.Vault, NullLogger<SpeechPlaybackService>.Instance, new FailingReader());
+        var quiz = new FlashcardQuizViewModel(pad.Board, new FlashcardDeckService(store, pad.Clock), player, new SilentInput(), new FakeReadiness(),
+            pad.Main.Notifications, NullLogger<FlashcardQuizViewModel>.Instance);
+        await quiz.OpenAsync(StudyScopeKind.DueAcrossPads);
+        quiz.AnswerText = "Paris";
+
+        await ((Maswadda.App.ViewModels.AsyncRelayCommand)quiz.CheckAnswerCommand).ExecuteAsync(null);
+
+        Assert.True(quiz.IsUnmarked);
+        Assert.Equal("Paris", quiz.CorrectAnswerText);
+        Assert.Contains("mark it yourself", quiz.ExplanationText, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, quiz.NextReviewText);
+        Assert.Null(quiz.Current!.State.DueUtc); // nothing is recorded until the user marks it
+
+        await ((Maswadda.App.ViewModels.AsyncRelayCommand)quiz.MarkCorrectCommand).ExecuteAsync(null);
+
+        Assert.True(quiz.IsCorrect);
+        Assert.Equal(1, quiz.Current!.State.Repetitions);
+        Assert.StartsWith("Next review", quiz.NextReviewText, StringComparison.Ordinal);
+        await ((Maswadda.App.ViewModels.AsyncRelayCommand)quiz.NextCommand).ExecuteAsync(null);
+        Assert.StartsWith("Session done: 1 of 1 correct", quiz.FinishedText, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task WordTimes_AreIdraksAlignment_GroupedIntoWords()
     {
         IdrakPluginBootstrapper.EnsureRegistered();

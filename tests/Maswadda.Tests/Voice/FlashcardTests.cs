@@ -1,3 +1,4 @@
+using Maswadda.Ai.Idrak.Search;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services.Extras;
@@ -141,80 +142,42 @@ public sealed class FlashcardExtractionTests
 public sealed class AnswerScoringTests
 {
     [Fact]
-    public void English_ExactAndParaphrasedAnswers()
+    public void Marks_FollowTheSimilarity_AndTheSameTextIsRight()
     {
-        Assert.Equal(AnswerVerdict.Correct, AnswerScorer.Score("Paris", "paris.", null, "en").Verdict);
-        Assert.Equal(1.0, AnswerScorer.Score("Paris", "Paris", null, "en").Score);
-
-        // All key words present with a typo and plural → correct even without embeddings.
-        AnswerScore typo = AnswerScorer.Score("Rayleigh scattering of sunlight", "rayleigh scatering of the sunlights", null, "en");
-        Assert.Equal(AnswerVerdict.Correct, typo.Verdict);
-        Assert.Empty(typo.Missed);
-
-        // Half the key words, middling meaning → partly correct.
-        AnswerScore partial = AnswerScorer.Score("Rayleigh scattering of sunlight", "scattering", 0.75, "en");
-        Assert.Equal(AnswerVerdict.Partial, partial.Verdict);
-        Assert.Contains("sunlight", partial.Missed);
-        Assert.Contains("Missing:", partial.Explanation, StringComparison.Ordinal);
-
-        // Paraphrase with no shared key words but the same meaning → correct through embeddings.
-        AnswerScore paraphrase = AnswerScorer.Score("the powerhouse of the cell", "it generates energy for cells", 0.93, "en");
-        Assert.True(paraphrase.Score >= AnswerScorer.PartialThreshold);
-
-        // Wrong answer.
-        AnswerScore wrong = AnswerScorer.Score("Paris", "Berlin", 0.30, "en");
+        Assert.Equal(AnswerVerdict.Correct, AnswerScorer.Score("the powerhouse of the cell", "it makes energy for cells", 0.75, "en").Verdict);
+        Assert.Equal(AnswerVerdict.Partial, AnswerScorer.Score("Rayleigh scattering of sunlight", "scattering", 0.5, "en").Verdict);
+        AnswerScore wrong = AnswerScorer.Score("Paris", "Berlin", 0.49, "en");
         Assert.Equal(AnswerVerdict.Incorrect, wrong.Verdict);
+        Assert.Equal(0.49, wrong.Similarity);
         Assert.StartsWith("Not quite.", wrong.Explanation, StringComparison.Ordinal);
+
+        // Letter forms, harakat and digits aside, it is the same text.
+        Assert.Equal(AnswerVerdict.Correct, AnswerScorer.Score("القاهرة", "القاهره", 0.4, "ar").Verdict);
+        Assert.Equal(AnswerVerdict.Correct, AnswerScorer.Score("1945", "١٩٤٥", 0.4, "ar").Verdict);
+        Assert.StartsWith("ليست", AnswerScorer.Score("القاهرة", "الإسكندرية", 0.2, "ar").Explanation, StringComparison.Ordinal);
+        Assert.Equal(AnswerVerdict.Incorrect, AnswerScorer.Score("Paris", "  ", null, "en").Verdict);
     }
 
     [Fact]
-    public void Arabic_FoldsLetterFormsDiacriticsAndClitics()
+    public void WithoutASimilarity_TheAnswerStaysUnmarked_AndSaysWhy()
     {
-        // Hamza/alef, ta marbuta and harakat differences still match.
-        AnswerScore same = AnswerScorer.Score("القاهرة", "القاهره", null, "ar");
-        Assert.Equal(AnswerVerdict.Correct, same.Verdict);
-
-        AnswerScore clitic = AnswerScorer.Score("الطاقة الشمسية", "وبالطاقة الشمسيّة", null, "ar");
-        Assert.Equal(AnswerVerdict.Correct, clitic.Verdict);
-
-        AnswerScore partial = AnswerScorer.Score("التمثيل الضوئي في النبات", "التمثيل", 0.8, "ar");
-        Assert.Equal(AnswerVerdict.Partial, partial.Verdict);
-        Assert.Contains("ينقصك", partial.Explanation, StringComparison.Ordinal);
-
-        AnswerScore wrong = AnswerScorer.Score("القاهرة", "الإسكندرية", 0.2, "ar");
-        Assert.Equal(AnswerVerdict.Incorrect, wrong.Verdict);
-        Assert.StartsWith("ليست", wrong.Explanation, StringComparison.Ordinal);
+        AnswerScore unmarked = AnswerScorer.Score("Paris", "Paris", null, "en", "no model was found");
+        Assert.Equal(AnswerVerdict.Unmarked, unmarked.Verdict);
+        Assert.Contains("mark it yourself. (no model was found)", unmarked.Explanation, StringComparison.Ordinal);
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnswerScorer.ToQuality(unmarked.Verdict));
+        Assert.Contains("بنفسك", AnswerScorer.Score("القاهرة", "القاهرة", null, "ar").Explanation, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void NumbersMustMatchExactly_AndEmptyAnswersScoreZero()
+    public void TheJudgesMark_ReplacesTheOneFromTheSimilarity()
     {
-        Assert.Equal(AnswerVerdict.Incorrect, AnswerScorer.Score("1945", "1946", null, "en").Verdict);
-        Assert.Equal(AnswerVerdict.Correct, AnswerScorer.Score("1945", "١٩٤٥", null, "ar").Verdict);
-        Assert.Equal(0, AnswerScorer.Score("Paris", "  ", 0.9, "en").Score);
-    }
-
-    [Fact]
-    public void Thresholds_CosineCalibration_QualityAndJudgeBlend()
-    {
-        Assert.Equal(AnswerVerdict.Correct, AnswerScorer.Verdict(0.75));
-        Assert.Equal(AnswerVerdict.Partial, AnswerScorer.Verdict(0.5));
-        Assert.Equal(AnswerVerdict.Incorrect, AnswerScorer.Verdict(0.49));
-        Assert.Equal(0, AnswerScorer.CalibrateCosine(0.2));
-        Assert.Equal(1, AnswerScorer.CalibrateCosine(0.9));
-        Assert.Equal(0.5, AnswerScorer.CalibrateCosine(0.6), 3);
-        Assert.Equal(5, AnswerScorer.ToQuality(1.0));
-        Assert.Equal(3, AnswerScorer.ToQuality(0.65));
-        Assert.Equal(0, AnswerScorer.ToQuality(0.1));
-        Assert.Equal(1.0, AnswerScorer.Cosine([1f, 0f], [2f, 0f]), 6);
-
-        AnswerScore weak = AnswerScorer.Score("Paris", "the capital of France", 0.5, "en");
-        AnswerScore judged = AnswerScorer.WithJudge(weak, AnswerVerdict.Correct, "Same city, described");
-        Assert.True(judged.Score > weak.Score);
+        AnswerScore judged = AnswerScorer.WithJudge(AnswerScorer.Score("Paris", "the capital of France", 0.4, "en"), AnswerVerdict.Correct, "Same city, described", "en");
+        Assert.Equal(AnswerVerdict.Correct, judged.Verdict);
+        Assert.Equal("Correct.", judged.Explanation);
         Assert.Equal("Same city, described", judged.JudgeNote);
-
         Assert.Equal((AnswerVerdict.Partial, "missing the year"), VoicePrompts.ParseJudge("PARTIAL - missing the year")!.Value);
         Assert.Null(VoicePrompts.ParseJudge("I think so"));
+        Assert.Equal([1, 3, 4], new[] { AnswerVerdict.Incorrect, AnswerVerdict.Partial, AnswerVerdict.Correct }.Select(AnswerScorer.ToQuality));
     }
 }
 
@@ -431,7 +394,7 @@ public sealed class FlashcardDeckAndStoreTests : IDisposable
     {
         var chat = new ScriptedChat((_, _) => AiResult<string>.Ok("CORRECT - same answer"));
         var blocked = new FakeReadiness(VoiceStudyCapability.QuestionWriter, VoiceStudyCapability.AnswerJudge);
-        var deck = new FlashcardDeckService(_store, _clock, chat, new NoOpTextEmbeddingService(), blocked);
+        var deck = new FlashcardDeckService(_store, _clock, chat, new NoOpTextEmbeddingService(), new IdrakVectorSearch(), blocked);
 
         FlashcardBuildResult result = await deck.BuildAsync([Card(CanvasItemType.Text, "Plain prose without any structure at all.")], true);
         Assert.Equal(0, result.Total);
@@ -439,10 +402,10 @@ public sealed class FlashcardDeckAndStoreTests : IDisposable
         Assert.Empty(chat.Instructions);
 
         var card = new Flashcard("k", _board, Guid.NewGuid(), "Capital of France?", "Paris", "en", FlashcardOrigin.QuestionAnswer);
-        AnswerScore keywordsOnly = await deck.ScoreAsync(card, "paris", useJudge: true);
-        Assert.Null(keywordsOnly.Meaning);           // NoOp embeddings → key words only
-        Assert.Null(keywordsOnly.JudgeNote);         // judge can't run → not asked
-        Assert.Equal(AnswerVerdict.Correct, keywordsOnly.Verdict);
+        AnswerScore unmarked = await deck.ScoreAsync(card, "paris", useJudge: true);
+        Assert.Null(unmarked.Similarity);
+        Assert.Null(unmarked.JudgeNote);             // judge can't run → not asked
+        Assert.Equal(AnswerVerdict.Unmarked, unmarked.Verdict);
         Assert.Empty(chat.Instructions);
     }
 
@@ -450,12 +413,12 @@ public sealed class FlashcardDeckAndStoreTests : IDisposable
     public async Task Score_UsesEmbeddings_AndTheJudgeWhenItCanRun()
     {
         var chat = new ScriptedChat((_, _) => AiResult<string>.Ok("CORRECT - describes the same organelle"));
-        var deck = new FlashcardDeckService(_store, _clock, chat, new FixedEmbeddings(0.9), new FakeReadiness());
+        var deck = new FlashcardDeckService(_store, _clock, chat, new FixedEmbeddings(0.4), new IdrakVectorSearch(), new FakeReadiness());
         var card = new Flashcard("k", _board, Guid.NewGuid(), "Mitochondria", "powerhouse of the cell", "en", FlashcardOrigin.TermDefinition);
 
         AnswerScore score = await deck.ScoreAsync(card, "it makes the cell's energy", useJudge: true);
 
-        Assert.NotNull(score.Meaning);
+        Assert.Equal(0.4, score.Similarity!.Value, 3);
         Assert.Equal("describes the same organelle", score.JudgeNote);
         Assert.Equal(AnswerVerdict.Correct, score.Verdict);
         Assert.Single(chat.Instructions);

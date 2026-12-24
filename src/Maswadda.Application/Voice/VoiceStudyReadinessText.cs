@@ -22,9 +22,9 @@ public static class VoiceStudyReadinessText
         VoiceStudyCapability.ReadAloudArabic or VoiceStudyCapability.ReadAloudEnglish =>
             "The tour still pans and shows each card's text as a caption (silent tour), and quiz questions are shown as text.",
         VoiceStudyCapability.SpeechRecognition => "Type your answers instead.",
-        VoiceStudyCapability.AnswerMeaning => "Answers are scored on key words only.",
+        VoiceStudyCapability.AnswerMeaning => "Answers are not marked: the right answer is shown and you mark your own.",
         VoiceStudyCapability.QuestionWriter => "Flashcards come only from Q/A structure; long cards are shortened instead of summarised.",
-        VoiceStudyCapability.AnswerJudge => "Answers are scored by meaning and key words without the judge.",
+        VoiceStudyCapability.AnswerJudge => "Answers are marked by meaning, without the judge.",
         _ => string.Empty
     };
 }

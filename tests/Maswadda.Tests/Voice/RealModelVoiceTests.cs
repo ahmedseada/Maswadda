@@ -157,8 +157,8 @@ public sealed class RealModelVoiceTests : IDisposable
         var english = new Flashcard("en", Guid.NewGuid(), Guid.NewGuid(), "Why is the sky blue?", "Sunlight is scattered by air molecules (Rayleigh scattering)", "en", FlashcardOrigin.QuestionAnswer);
         AnswerScore right = await deck.ScoreAsync(english, "because air molecules scatter the sunlight", useJudge: false);
         AnswerScore wrong = await deck.ScoreAsync(english, "because the ocean reflects onto it", useJudge: false);
-        Assert.NotNull(right.Meaning);
-        Assert.True(right.Score > wrong.Score, $"right {right.Score:0.00} vs wrong {wrong.Score:0.00}");
+        Assert.NotNull(right.Similarity);
+        Assert.True(right.Similarity > wrong.Similarity, $"right {right.Similarity:0.00} vs wrong {wrong.Similarity:0.00}");
         Assert.NotEqual(AnswerVerdict.Incorrect, right.Verdict);
         Assert.Equal(AnswerVerdict.Incorrect, wrong.Verdict);
 

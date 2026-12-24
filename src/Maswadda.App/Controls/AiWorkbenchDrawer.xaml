@@ -70,7 +70,7 @@
                     </Border>
 
                     <!-- WAVE2-MERGE: E2/B1 — K1 canvas intelligence entry (from CanvasIntelligenceActions, AiWorkbench placement) -->
-                    <TextBlock Text="ORGANIZE, DUPLICATES &amp; AUTO-FILE (LEVEL 3)"
+                    <TextBlock Text="DUPLICATES &amp; AUTO-FILE (LEVEL 3)"
                                Foreground="{DynamicResource AccentBrush}"
                                FontSize="11"
                                FontWeight="Bold"
@@ -82,22 +82,12 @@
                             Padding="12"
                             Margin="0,0,0,14">
                         <StackPanel>
-                            <TextBlock Text="Group cards by topic, merge near-duplicates and file cards to the right pad with the local search model (MiniLM)."
+                            <TextBlock Text="Merge near-duplicates and file cards to the right pad with the local search model."
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        FontSize="11.5"
                                        TextWrapping="Wrap"
                                        Margin="0,0,0,8"/>
                             <WrapPanel>
-                                <Button Content="Organize pad…"
-                                        Tag="organize" Click="OnCanvasIntelligenceClick"
-                                        Style="{StaticResource CustomToolButtonStyle}"
-                                        Padding="10,5" Margin="0,0,6,6"
-                                        ToolTip="Cluster this pad's cards by meaning and preview a tidy layout (Apply / Undo)"/>
-                                <Button Content="Table of contents"
-                                        Tag="toc" Click="OnCanvasIntelligenceClick"
-                                        Style="{StaticResource CustomToolButtonStyle}"
-                                        Padding="10,5" Margin="0,0,6,6"
-                                        ToolTip="Add a foldable TreeView card listing this pad's topic groups and cards"/>
                                 <Button Content="Find duplicates…"
                                         Tag="duplicates" Click="OnCanvasIntelligenceClick"
                                         Style="{StaticResource CustomToolButtonStyle}"

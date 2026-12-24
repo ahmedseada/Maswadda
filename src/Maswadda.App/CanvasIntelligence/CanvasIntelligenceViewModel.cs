@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Maswadda.App.CanvasIntelligence;
 
-/// <summary>What the three panels need from their host drawer.</summary>
+/// <summary>What the two panels need from their host drawer.</summary>
 public interface ICanvasIntelligenceHost
 {
     BoardViewModel Board { get; }
@@ -31,15 +31,14 @@ public interface ICanvasIntelligenceHost
 }
 
 /// <summary>
-/// Drawer hosting the embedding-driven canvas tools: Organize (clusters, preview, TOC), Duplicates (find and merge)
-/// and Auto-file (suggest a pad, move/copy). Owns the shared busy strip, Undo/Redo of the
+/// Drawer hosting the embedding-driven canvas tools: Duplicates (find and merge) and Auto-file (suggest a pad,
+/// move/copy). Owns the shared busy strip, Undo/Redo of the
 /// card-graph history, and the refresh of the open pad after any change.
 /// </summary>
 public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIntelligenceHost, ICardActionProvider, IDisposable
 {
-    public const int OrganizeTab = 0;
-    public const int DuplicatesTab = 1;
-    public const int AutoFileTab = 2;
+    public const int DuplicatesTab = 0;
+    public const int AutoFileTab = 1;
 
     private readonly ICanvasChangeHistory _history;
     private readonly INotificationCenter _notifications;
@@ -59,10 +58,8 @@ public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIn
     public CanvasIntelligenceViewModel(
         BoardViewModel board,
         BoardWorkspaceService workspace,
-        SpatialOrganizerService organizer,
         DuplicateFinderService duplicates,
         AutoFileService autoFile,
-        CardEmbeddingIndex index,
         ICanvasChangeHistory history,
         INotificationCenter notifications,
         IUiDeliveryBus ui,
@@ -80,20 +77,16 @@ public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIn
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _dialog = dialog;
 
-        Organizer = new OrganizerPanelViewModel(this, organizer, index);
         Duplicates = new DuplicatesPanelViewModel(this, duplicates);
         AutoFile = new AutoFilePanelViewModel(this, autoFile, settings);
 
         Action<Exception> onError = ex => ReportFault(ex);
-        OpenOrganizerCommand = new RelayCommand(() => OpenTab(OrganizeTab), onError: onError);
         OpenDuplicatesCommand = new RelayCommand(() => OpenTab(DuplicatesTab), onError: onError);
         OpenAutoFileCommand = new RelayCommand(OpenAutoFileForSelection, onError: onError);
-        OrganizeNowCommand = new AsyncRelayCommand(async () => { OpenTab(OrganizeTab); await Organizer.AnalyzeAsync(); }, onError: onError);
         FindDuplicatesNowCommand = new AsyncRelayCommand(async () => { OpenTab(DuplicatesTab); await Duplicates.ScanAsync(); }, onError: onError);
         AutoFileSelectedNowCommand = new AsyncRelayCommand(() => AutoFileCardAsync(Board.PrimarySelectedItem?.Id), onError: onError);
-        InsertTableOfContentsCommand = new AsyncRelayCommand(async () => { OpenTab(OrganizeTab); await Organizer.InsertTableOfContentsAsync(); }, onError: onError);
         CancelJobCommand = new RelayCommand(() => _jobCts?.Cancel(), () => IsBusy, onError);
-        // One undo system: these run the pad's Ctrl+Z / Ctrl+Y history (organise, merge, auto-file and every card edit).
+        // One undo system: these run the pad's Ctrl+Z / Ctrl+Y history (merge, auto-file and every card edit).
         UndoCommand = new AsyncRelayCommand(() => Board.UndoAsync(), () => _history.CanUndo && !IsBusy, onError);
         RedoCommand = new AsyncRelayCommand(() => Board.RedoAsync(), () => _history.CanRedo && !IsBusy, onError);
 
@@ -114,20 +107,16 @@ public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIn
             actions.Add(action);
         }
     }
-    public OrganizerPanelViewModel Organizer { get; }
     public DuplicatesPanelViewModel Duplicates { get; }
     public AutoFilePanelViewModel AutoFile { get; }
 
     /// <summary>The feature's actions for menus, the palette and Quick Open (see <see cref="CanvasIntelligenceActions"/>).</summary>
     public IReadOnlyList<CanvasIntelligenceAction> Actions { get; }
 
-    public ICommand OpenOrganizerCommand { get; }
     public ICommand OpenDuplicatesCommand { get; }
     public ICommand OpenAutoFileCommand { get; }
-    public ICommand OrganizeNowCommand { get; }
     public ICommand FindDuplicatesNowCommand { get; }
     public ICommand AutoFileSelectedNowCommand { get; }
-    public ICommand InsertTableOfContentsCommand { get; }
     public ICommand CancelJobCommand { get; }
     public ICommand UndoCommand { get; }
     public ICommand RedoCommand { get; }
@@ -139,26 +128,10 @@ public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIn
         get => _selectedTab;
         set
         {
-            if (SetProperty(ref _selectedTab, Math.Clamp(value, 0, 2)))
+            if (SetProperty(ref _selectedTab, Math.Clamp(value, DuplicatesTab, AutoFileTab)))
             {
-                OnPropertyChanged(nameof(IsOrganizeTab));
                 OnPropertyChanged(nameof(IsDuplicatesTab));
                 OnPropertyChanged(nameof(IsAutoFileTab));
-
-                // The ghost layout belongs to the Organize tab: hide it while another tab is in front.
-                Organizer.IsPreviewVisible = _selectedTab == OrganizeTab && Organizer.HasPlan && IsOpen;
-            }
-        }
-    }
-
-    public bool IsOrganizeTab
-    {
-        get => SelectedTab == OrganizeTab;
-        set
-        {
-            if (value)
-            {
-                SelectedTab = OrganizeTab;
             }
         }
     }
@@ -319,16 +292,6 @@ public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIn
         _jobCts?.Cancel();
     }
 
-    protected override void OnClosed()
-    {
-        Organizer.IsPreviewVisible = false;
-    }
-
-    protected override void OnOpened()
-    {
-        Organizer.IsPreviewVisible = Organizer.HasPlan && SelectedTab == OrganizeTab;
-    }
-
     private void OpenAutoFileForSelection()
     {
         OpenTab(AutoFileTab);
@@ -347,7 +310,6 @@ public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIn
 
             // The board mirrors every change into the open pad itself (BoardViewModel.ApplyChangeToView).
             await Task.CompletedTask;
-            Organizer.OnCanvasChanged(evt.Change);
             if (evt.Kind != CanvasChangeKind.Applied)
             {
                 Duplicates.OnCanvasChanged(evt.Change);

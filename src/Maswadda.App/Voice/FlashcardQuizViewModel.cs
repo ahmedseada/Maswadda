@@ -10,7 +10,7 @@ namespace Maswadda.App.Voice;
 
 /// <summary>
 /// The oral flashcard quiz (L4.13): makes flashcards from cards, then asks each question aloud (local TTS), takes the
-/// answer by voice or typing, scores it (meaning + key words, optional AI judge), shows the correct answer and why, and
+/// answer by voice or typing, marks it (by meaning, optional AI judge; the user marks it when no model can), shows the correct answer and why, and
 /// schedules the next review with SM-2. Scopes: this pad, the selected cards, or cards due across pads.
 /// </summary>
 public sealed class FlashcardQuizViewModel : ObservableObject
@@ -182,7 +182,7 @@ public sealed class FlashcardQuizViewModel : ObservableObject
             OnPropertyChanged(nameof(VerdictText));
             OnPropertyChanged(nameof(IsCorrect));
             OnPropertyChanged(nameof(IsPartial));
-            OnPropertyChanged(nameof(IsIncorrect));
+            OnPropertyChanged(nameof(IsUnmarked));
             OnPropertyChanged(nameof(CorrectAnswerText));
             OnPropertyChanged(nameof(ExplanationText));
             OnPropertyChanged(nameof(JudgeNoteText));
@@ -194,13 +194,16 @@ public sealed class FlashcardQuizViewModel : ObservableObject
     public bool HasResult => Result is not null;
     public bool IsCorrect => Result?.Verdict == AnswerVerdict.Correct;
     public bool IsPartial => Result?.Verdict == AnswerVerdict.Partial;
-    public bool IsIncorrect => Result?.Verdict == AnswerVerdict.Incorrect;
+
+    /// <summary>No model could mark the answer: "I was right" / "I was wrong" does.</summary>
+    public bool IsUnmarked => Result?.Verdict == AnswerVerdict.Unmarked;
 
     public string VerdictText => Result is null ? string.Empty : Result.Verdict switch
     {
-        AnswerVerdict.Correct => $"✓ Correct · {Result.Percent}%",
-        AnswerVerdict.Partial => $"◐ Partly correct · {Result.Percent}%",
-        _ => $"✗ Not quite · {Result.Percent}%"
+        AnswerVerdict.Correct => "✓ Correct",
+        AnswerVerdict.Partial => "◐ Partly correct",
+        AnswerVerdict.Unmarked => "Mark it yourself",
+        _ => "✗ Not quite"
     };
 
     public string CorrectAnswerText => Current?.Card.Answer ?? string.Empty;
@@ -268,7 +271,7 @@ public sealed class FlashcardQuizViewModel : ObservableObject
 
     public bool CanUseAiJudge => _readiness.Check(VoiceStudyCapability.AnswerJudge).CanRun;
 
-    public string JudgeTooltip => $"Ask the chat model to grade each answer too (slower; Standard tier). {_readiness.Check(VoiceStudyCapability.AnswerJudge).Tooltip}";
+    public string JudgeTooltip => $"Let the chat model mark each answer (slower; Standard tier). {_readiness.Check(VoiceStudyCapability.AnswerJudge).Tooltip}";
 
     public bool WriteQuestionsWithAi
     {
@@ -285,7 +288,7 @@ public sealed class FlashcardQuizViewModel : ObservableObject
         get
         {
             CapabilityReadiness meaning = _readiness.Check(VoiceStudyCapability.AnswerMeaning);
-            return $"Answers are scored by meaning (embeddings) and key words; ≥{AnswerScorer.CorrectThreshold:P0} counts as correct, ≥{AnswerScorer.PartialThreshold:P0} as partly correct. {meaning.Tooltip}";
+            return $"Answers are marked by meaning: a similarity of {AnswerScorer.CorrectThreshold:P0} counts as correct, {AnswerScorer.PartialThreshold:P0} as partly correct. {meaning.Tooltip}";
         }
     }
 
@@ -417,11 +420,11 @@ public sealed class FlashcardQuizViewModel : ObservableObject
         try
         {
             AnswerScore score = await _deck.ScoreAsync(card.Card, AnswerText, UseAiJudge && CanUseAiJudge).ConfigureAwait(true);
-            await RecordAsync(card, AnswerScorer.ToQuality(score.Score), score.Score).ConfigureAwait(true);
-            _answeredCount++;
-            if (score.Verdict == AnswerVerdict.Correct)
+            if (score.Verdict != AnswerVerdict.Unmarked)
             {
-                _correctCount++;
+                await RecordAsync(card, AnswerScorer.ToQuality(score.Verdict), score.Similarity).ConfigureAwait(true);
+                _answeredCount++;
+                _correctCount += score.Verdict == AnswerVerdict.Correct ? 1 : 0;
             }
 
             Result = score;
@@ -454,9 +457,10 @@ public sealed class FlashcardQuizViewModel : ObservableObject
         }
 
         bool wasCorrect = Result.Verdict == AnswerVerdict.Correct;
+        _answeredCount += IsUnmarked ? 1 : 0;
         // Re-grade from the state before this answer so the override replaces the automatic grade.
         StudyFlashcard original = card with { State = _stateBeforeAnswer ?? card.State };
-        await RecordAsync(original, correct ? 4 : 1, correct ? 1.0 : 0.0).ConfigureAwait(true);
+        await RecordAsync(original, AnswerScorer.ToQuality(correct ? AnswerVerdict.Correct : AnswerVerdict.Incorrect), correct ? 1.0 : 0.0).ConfigureAwait(true);
         if (correct != wasCorrect)
         {
             _correctCount += correct ? 1 : -1;
@@ -464,13 +468,12 @@ public sealed class FlashcardQuizViewModel : ObservableObject
 
         Result = Result with
         {
-            Score = correct ? Math.Max(Result.Score, AnswerScorer.CorrectThreshold) : Math.Min(Result.Score, 0.2),
             Verdict = correct ? AnswerVerdict.Correct : AnswerVerdict.Incorrect,
-            Explanation = (correct ? "Marked correct by you. " : "Marked wrong by you. ") + Result.Explanation
+            Explanation = correct ? "Marked correct by you." : "Marked wrong by you."
         };
     }
 
-    private async Task RecordAsync(StudyFlashcard card, int quality, double score)
+    private async Task RecordAsync(StudyFlashcard card, int quality, double? score)
     {
         FlashcardReviewState next = await _deck.RecordAsync(card, quality, score).ConfigureAwait(true);
         _session[_index] = card with { State = next };

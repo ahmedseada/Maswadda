@@ -138,11 +138,6 @@ public sealed class Level2PresentationTests : IDisposable
         Assert.Contains(boardVm.Items, i => i.Title == "Ink: Whiteboard");
 
         boardVm.SelectItem(imgVm, additive: false); // each workflow selects the card it creates
-        await ((AsyncRelayCommand)boardVm.ClassifyPrimaryImageGridCommand).ExecuteAsync(null);
-        CanvasItemViewModel gridCard = boardVm.Items.Single(i => i.Title == "Grid: Whiteboard");
-        Assert.Equal(CanvasItemType.TaskList, gridCard.ItemType);
-
-        boardVm.SelectItem(imgVm, additive: false); // each workflow selects the card it creates
         await ((AsyncRelayCommand)boardVm.ApplyPrimaryImagePaletteCommand).ExecuteAsync(null);
         Assert.Equal("#7C3AED", imgVm.AccentColor);
 
@@ -397,10 +392,6 @@ public sealed class Level2PresentationTests : IDisposable
 
         public Task<AiResult<byte[]>> IsolateForegroundInkAsync(string imagePath, CancellationToken ct = default) =>
             Task.FromResult(AiResult<byte[]>.Ok([0x89, 0x50, 0x4E, 0x47, 2]));
-
-        public Task<AiResult<IReadOnlyList<ClassifiedGridSymbol>>> ClassifyGridAndSymbolsAsync(string imagePath, CancellationToken ct = default) =>
-            Task.FromResult(AiResult<IReadOnlyList<ClassifiedGridSymbol>>.Ok(
-                [new ClassifiedGridSymbol(1, 10, 10, 24, 24, "Checked Box", 0.91, true, true)]));
 
         public Task<AiResult<BoardPaletteHarmony>> SamplePaletteHarmonyAsync(string imagePath, bool darkSurface = false, CancellationToken ct = default) =>
             Task.FromResult(AiResult<BoardPaletteHarmony>.Ok(new BoardPaletteHarmony("#7C3AED", "#5B21B6", "#F5F3FF", "#DDD6FE", 7.2)));

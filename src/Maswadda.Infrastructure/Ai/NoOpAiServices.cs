@@ -177,9 +177,6 @@ public sealed class NoOpAiServices :
     public Task<AiResult<byte[]>> IsolateForegroundInkAsync(string imagePath, CancellationToken ct = default) =>
         NotConfiguredAsync<byte[]>();
 
-    public Task<AiResult<IReadOnlyList<ClassifiedGridSymbol>>> ClassifyGridAndSymbolsAsync(string imagePath, CancellationToken ct = default) =>
-        NotConfiguredAsync<IReadOnlyList<ClassifiedGridSymbol>>();
-
     public Task<AiResult<BoardPaletteHarmony>> SamplePaletteHarmonyAsync(string imagePath, bool darkSurface = false, CancellationToken ct = default) =>
         NotConfiguredAsync<BoardPaletteHarmony>();
 

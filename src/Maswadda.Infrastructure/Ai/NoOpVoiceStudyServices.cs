@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Maswadda.Infrastructure.Ai;
 
-/// <summary>Embedding fallback when the Idrak layer is not registered: answers are scored on key words only.</summary>
+/// <summary>Embedding fallback when the Idrak layer is not registered: answers are not marked.</summary>
 public sealed class NoOpTextEmbeddingService : ITextEmbeddingPort
 {
     public Task<AiResult<TextEmbeddings>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken ct = default) =>
