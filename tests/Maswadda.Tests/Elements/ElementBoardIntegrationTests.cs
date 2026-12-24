@@ -159,6 +159,8 @@ public sealed class ElementBoardIntegrationTests : IDisposable
         Board pad = await workspace.CreateBoardAsync("Pad");
         string wav = Path.Combine(_tempRoot, "voice.wav");
         string png = Path.Combine(_tempRoot, "photo.png");
+        string pdf = Path.Combine(_tempRoot, "doc.pdf");
+        await File.WriteAllBytesAsync(pdf, [1, 2, 3, 4]);
         await File.WriteAllBytesAsync(wav, [1, 2, 3, 4]);
         await File.WriteAllBytesAsync(png, [1, 2, 3, 4]);
 
@@ -167,6 +169,7 @@ public sealed class ElementBoardIntegrationTests : IDisposable
         await items.SaveAsync(Item(pad.Id, CanvasItemType.BulletList, "List", "a\nb"));
         await items.SaveAsync(Item(pad.Id, CanvasItemType.Audio, "Voice", null, filePath: wav));
         await items.SaveAsync(Item(pad.Id, CanvasItemType.Image, "Photo", null, filePath: png));
+        await items.SaveAsync(Item(pad.Id, CanvasItemType.Pdf, "Doc", null, filePath: pdf));
         await items.SaveAsync(Item(pad.Id, CanvasItemType.FolderShortcut, "Temp", _tempRoot, filePath: _tempRoot));
         board.LoadSnapshot((await workspace.LoadBoardAsync(pad.Id))!);
         ElementActionContext context = board.CreateActionContext();
@@ -193,6 +196,9 @@ public sealed class ElementBoardIntegrationTests : IDisposable
         Assert.Contains("audio.splitSilence", Ids(CanvasItemType.Audio));
         Assert.Contains("card.reveal", Ids(CanvasItemType.Audio));
         Assert.Contains("ai.ocr", Ids(CanvasItemType.Image));
+        Assert.DoesNotContain("ai.ocr", Ids(CanvasItemType.Pdf));
+        Assert.Contains("card.preview", Ids(CanvasItemType.Pdf));
+        Assert.Contains("card.openExternal", Ids(CanvasItemType.Pdf));
 
         ActionDescriptor vision = board.Items.Single(i => i.ItemType == CanvasItemType.Image).GetActions(context).Single(a => a.Id == "image.vision");
         Assert.Equal(7, vision.Children.Count);

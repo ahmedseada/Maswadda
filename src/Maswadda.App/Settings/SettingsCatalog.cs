@@ -307,7 +307,7 @@ public static class SettingsCatalog
         { Section = "Idrak AI", Keywords = ["ai", "idrak", "enable", "llm"] });
         AddAiToggle(list, nameof(AppSettings.EnableVoiceTranscription), "Voice transcription", "Turn voice notes into text.",
             s => s.EnableVoiceTranscription, (s, v) => s with { EnableVoiceTranscription = v }, "Features", "speech", "whisper", "audio");
-        AddAiToggle(list, nameof(AppSettings.EnableImageAndPdfOcr), "Read text from images and PDFs (OCR)", "Extract text from pictures and scanned documents.",
+        AddAiToggle(list, nameof(AppSettings.EnableImageAndPdfOcr), "Read text from images (OCR)", "Extract text from pictures and photos of documents.",
             s => s.EnableImageAndPdfOcr, (s, v) => s with { EnableImageAndPdfOcr = v }, "Features", "ocr", "vision", "scan");
         AddAiToggle(list, nameof(AppSettings.EnableSmartSummariesAndRewrite), "Summaries and rewriting", "Summarize, rewrite, translate and title cards.",
             s => s.EnableSmartSummariesAndRewrite, (s, v) => s with { EnableSmartSummariesAndRewrite = v }, "Features", "summary", "rewrite", "translate");

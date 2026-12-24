@@ -398,9 +398,12 @@ public sealed class MediaContentAdapter : StoredFormatAdapter
     {
     }
 
-    public override string? SourceBlockReason => Type == CanvasItemType.BoardPortal
-        ? "A pad portal points to another pad; it has no content to convert."
-        : "Files and media keep their file. Use OCR or Transcribe to get their text.";
+    public override string? SourceBlockReason => Type switch
+    {
+        CanvasItemType.BoardPortal => "A pad portal points to another pad; it has no content to convert.",
+        CanvasItemType.Pdf => "Files and media keep their file.",
+        _ => "Files and media keep their file. Use OCR or Transcribe to get their text."
+    };
 
     public override string? TargetBlockReason => Type == CanvasItemType.BoardPortal
         ? "Pad portals are made from the elements bar."

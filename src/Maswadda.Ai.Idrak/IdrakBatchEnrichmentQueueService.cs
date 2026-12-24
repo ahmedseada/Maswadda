@@ -10,14 +10,13 @@ namespace Maswadda.Ai.Idrak;
 /// Coalesced background multimodal enrichment queue (L2.21): extracts text from bulk dropped cards one after another
 /// on a single background worker, reporting unified progress through <see cref="IOperationTracker"/>. Every step runs
 /// on tiny, CPU-friendly paths: images through line OCR (<see cref="ISpatialVisionWorkflowPort"/>: projection line
-/// segmentation plus a tiny CRNN reader), PDFs through their native text layer (no model), and audio through a tiny
-/// Whisper (<see cref="ISpatialAudioWorkflowPort"/>). Text cards already carry their text and are skipped.
+/// segmentation plus a tiny CRNN reader), and audio through a tiny Whisper (<see cref="ISpatialAudioWorkflowPort"/>).
+/// Text cards already carry their text and are skipped.
 /// </summary>
 public sealed class IdrakBatchEnrichmentQueueService : IBatchEnrichmentQueuePort, IDisposable
 {
     private readonly ISettingsService _settingsService;
     private readonly ISpatialVisionWorkflowPort _vision;
-    private readonly IVisionOcrPort _pdfText;
     private readonly ISpatialAudioWorkflowPort _audio;
     private readonly IOperationTracker _operations;
     private readonly ILogger<IdrakBatchEnrichmentQueueService> _logger;
@@ -43,7 +42,6 @@ public sealed class IdrakBatchEnrichmentQueueService : IBatchEnrichmentQueuePort
     public IdrakBatchEnrichmentQueueService(
         ISettingsService settingsService,
         ISpatialVisionWorkflowPort vision,
-        IVisionOcrPort pdfText,
         ISpatialAudioWorkflowPort audio,
         IOperationTracker operations,
         ILogger<IdrakBatchEnrichmentQueueService> logger,
@@ -52,7 +50,6 @@ public sealed class IdrakBatchEnrichmentQueueService : IBatchEnrichmentQueuePort
         _ecoMode = ecoMode;
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _vision = vision ?? throw new ArgumentNullException(nameof(vision));
-        _pdfText = pdfText ?? throw new ArgumentNullException(nameof(pdfText));
         _audio = audio ?? throw new ArgumentNullException(nameof(audio));
         _operations = operations ?? throw new ArgumentNullException(nameof(operations));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -331,7 +328,6 @@ public sealed class IdrakBatchEnrichmentQueueService : IBatchEnrichmentQueuePort
         string? extracted = item.ItemType switch
         {
             CanvasItemType.Image => await ReadImageTextAsync(item.FilePath, ct).ConfigureAwait(false),
-            CanvasItemType.Pdf => await ReadPdfTextAsync(item.FilePath, ct).ConfigureAwait(false),
             CanvasItemType.Audio => await ReadAudioTextAsync(item.FilePath, ct).ConfigureAwait(false),
             _ => null
         };
@@ -346,13 +342,6 @@ public sealed class IdrakBatchEnrichmentQueueService : IBatchEnrichmentQueuePort
     {
         AiResult<OcrLineOverlayResult> lines = await _vision.ExtractInteractiveOcrLinesAsync(path, ct).ConfigureAwait(false);
         return lines.IsSuccess ? lines.Value!.FullText : null;
-    }
-
-    private async Task<string?> ReadPdfTextAsync(string path, CancellationToken ct)
-    {
-        // For PDFs the OCR port reads the native text layer (no model involved).
-        AiResult<string> text = await _pdfText.ExtractTextOrDescribeAsync(path, ct).ConfigureAwait(false);
-        return text.IsSuccess ? text.Value : null;
     }
 
     private async Task<string?> ReadAudioTextAsync(string path, CancellationToken ct)

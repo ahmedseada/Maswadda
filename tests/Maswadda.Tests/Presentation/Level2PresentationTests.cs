@@ -174,7 +174,7 @@ public sealed class Level2PresentationTests : IDisposable
         Assert.Contains(boardVm.Items, i => i.TextContent == "First thought finished");
         Assert.Contains(boardVm.Items, i => i.TextContent == "Second thought");
 
-        // L2.21: Dropping 3+ text-bearing files (image, PDF, audio) enqueues them; plain text files are not queued
+        // L2.21: Dropping 3+ files with readable text (image, audio) enqueues them; PDFs and plain text files are not queued
         string t1 = Path.Combine(_tempRoot, "t1.txt");
         string t2 = Path.Combine(_tempRoot, "t2.txt");
         string t3 = Path.Combine(_tempRoot, "t3.txt");
@@ -190,7 +190,11 @@ public sealed class Level2PresentationTests : IDisposable
         await File.WriteAllBytesAsync(d1, [0x89, 0x50, 0x4E, 0x47, 9]);
         await File.WriteAllBytesAsync(d2, [0x25, 0x50, 0x44, 0x46, 9]);
         await File.WriteAllBytesAsync(d3, [0x52, 0x49, 0x46, 0x46, 9]);
+        string d4 = Path.Combine(_tempRoot, "d4.png");
+        await File.WriteAllBytesAsync(d4, [0x89, 0x50, 0x4E, 0x47, 9]);
         await boardVm.ImportFilesAtAsync([d1, d2, d3], 100, 400);
+        Assert.Equal(0, fakeAi.EnqueuedBatchCount);
+        await boardVm.ImportFilesAtAsync([d1, d2, d3, d4], 100, 600);
         Assert.Equal(3, fakeAi.EnqueuedBatchCount);
     }
 

@@ -1,5 +1,3 @@
-using System.IO.Compression;
-using System.Text;
 using System.Text.Json.Nodes;
 using Idrak.Abstraction.Retrieval;
 using Maswadda.Ai.Idrak;
@@ -468,75 +466,6 @@ public sealed class E1OutputCleaningAndOcrTests
         Assert.Equal("Due date: 15 January", lines.Single(l => l.Index == 2).Text);
         Assert.True(lines.Single(l => l.Index == 3).IsRightToLeft);
         Assert.Equal("Invoice 2041\nDue date: 15 January\nفاتورة رقم", OcrLineAssembler.FullText(lines));
-    }
-}
-
-[Trait("Category", "Ai")]
-public sealed class E1PdfTextTests
-{
-    private static byte[] Pdf(params string[] objects)
-    {
-        var sb = new StringBuilder("%PDF-1.7\n");
-        for (int i = 0; i < objects.Length; i++)
-        {
-            sb.Append(i + 1).Append(" 0 obj\n").Append(objects[i]).Append("\nendobj\n");
-        }
-
-        sb.Append("%%EOF");
-        return Encoding.Latin1.GetBytes(sb.ToString());
-    }
-
-    private static string Stream(string content) => $"<< /Length {content.Length} >>\nstream\n{content}\nendstream";
-
-    private static string Flate(string content)
-    {
-        using var ms = new MemoryStream();
-        using (var z = new ZLibStream(ms, CompressionLevel.Optimal, leaveOpen: true))
-        {
-            z.Write(Encoding.Latin1.GetBytes(content));
-        }
-
-        string data = Encoding.Latin1.GetString(ms.ToArray());
-        return $"<< /Length {data.Length} /Filter /FlateDecode >>\nstream\n{data}\nendstream";
-    }
-
-    [Fact]
-    public void LiteralStrings_AreRead()
-    {
-        byte[] pdf = Pdf(Stream("BT /F1 12 Tf (Release checklist) Tj ET"));
-        Assert.Equal("Release checklist", PdfTextExtractor.Extract(pdf));
-    }
-
-    [Fact]
-    public void HexCidStrings_AreDecodedThroughToUnicode_IncludingArabicAndRanges()
-    {
-        const string cmap = "/CIDInit /ProcSet findresource begin begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange "
-            + "2 beginbfchar <0003> <0020> <0010> <0628> endbfchar 1 beginbfrange <0020> <0022> <0041> endbfrange endcmap";
-        byte[] pdf = Pdf(
-            "<< /Type /Page /Resources << /Font << /F1 3 0 R >> >> /Contents 4 0 R >>",
-            Stream(cmap),
-            "<< /Type /Font /Subtype /Type0 /BaseFont /ABC /Encoding /Identity-H /ToUnicode 2 0 R >>",
-            Flate("BT /F1 12 Tf [<00200021> -300 <0022>] TJ ET BT /F1 12 Tf <001000030010> Tj ET"));
-
-        string text = PdfTextExtractor.Extract(pdf);
-
-        Assert.Equal("AB C\nب ب", text);
-    }
-
-    [Fact]
-    public void VisualOrderArabic_IsPutBackInReadingOrder()
-    {
-        Assert.Equal("خطة الربع: نقل خدمة الفوترة", PdfTextExtractor.ToLogicalOrder("ةرتوفلا ةمدخ لقن :عبرلا ةطخ"));
-        Assert.Equal("خطة الربع: نقل خدمة الفوترة", PdfTextExtractor.ToLogicalOrder("خطة الربع: نقل خدمة الفوترة"));
-        Assert.Equal("نقل الخدمة إلى NET 10", PdfTextExtractor.ToLogicalOrder("NET 10 ىلإ ةمدخلا لقن"));
-        Assert.Equal("Quarterly plan", PdfTextExtractor.ToLogicalOrder("Quarterly plan"));
-    }
-
-    [Fact]
-    public void ImageOnlyPdf_HasNoText()
-    {
-        byte[] pdf = Pdf("<< /Type /XObject /Subtype /Image >>", Stream("q 100 0 0 100 0 0 cm /Im1 Do Q"));
-        Assert.Equal(string.Empty, PdfTextExtractor.Extract(pdf));
     }
 }
 

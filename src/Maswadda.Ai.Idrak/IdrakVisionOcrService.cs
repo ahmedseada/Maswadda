@@ -8,8 +8,7 @@ namespace Maswadda.Ai.Idrak;
 
 /// <summary>
 /// Image OCR with the tiny CRNN line reader (Idrak's projection line segmenter + <see cref="CrnnRecognizer"/>, e.g. the
-/// 3 MB Qari crnn-v3.1: Arabic and Latin), never a vision-language model; and PDF text from the PDF's own text layer,
-/// including hex/CID strings through ToUnicode CMaps (<see cref="PdfTextExtractor"/>).
+/// 3 MB Qari crnn-v3.1: Arabic and Latin), never a vision-language model.
 /// </summary>
 public sealed class IdrakVisionOcrService : IdrakAiServiceBase, IVisionOcrPort
 {
@@ -19,29 +18,15 @@ public sealed class IdrakVisionOcrService : IdrakAiServiceBase, IVisionOcrPort
     }
 
     /// <inheritdoc />
-    public Task<AiResult<string>> ExtractTextOrDescribeAsync(string imageOrPdfPath, CancellationToken ct = default)
+    public Task<AiResult<string>> ExtractTextOrDescribeAsync(string imagePath, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(imageOrPdfPath) || !File.Exists(imageOrPdfPath))
+        if (string.IsNullOrWhiteSpace(imagePath) || !File.Exists(imagePath))
         {
-            return Task.FromResult(AiResult<string>.Fail($"File not found: '{imageOrPdfPath}'."));
+            return Task.FromResult(AiResult<string>.Fail($"File not found: '{imagePath}'."));
         }
 
-        string fileName = Path.GetFileName(imageOrPdfPath);
-        return Path.GetExtension(imageOrPdfPath).Equals(".pdf", StringComparison.OrdinalIgnoreCase)
-            ? RunAsync(AiFeatureId.PdfText, fileName, run => ExtractPdfAsync(imageOrPdfPath, fileName, run), ct)
-            : RunAsync(AiFeatureId.ImageOcr, fileName, run => ReadImageAsync(imageOrPdfPath, fileName, run), ct);
-    }
-
-    private static async Task<AiResult<string>> ExtractPdfAsync(string path, string fileName, AiRun run)
-    {
-        byte[] bytes = await File.ReadAllBytesAsync(path, run.Token).ConfigureAwait(false);
-        run.Report(40, "Reading the PDF's text layer");
-        string text = await Task.Run(() => PdfTextExtractor.Extract(bytes, run.Token), run.Token).ConfigureAwait(false);
-        return string.IsNullOrWhiteSpace(text)
-            ? AiResult<string>.Fail(
-                $"'{fileName}' has no text layer: its pages are images (a scan). Maswadda can't turn PDF pages into images yet; "
-                + "save the page as a PNG and use OCR on the image card.")
-            : AiResult<string>.Ok(text);
+        string fileName = Path.GetFileName(imagePath);
+        return RunAsync(AiFeatureId.ImageOcr, fileName, run => ReadImageAsync(imagePath, fileName, run), ct);
     }
 
     private async Task<AiResult<string>> ReadImageAsync(string path, string fileName, AiRun run)

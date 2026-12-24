@@ -22,7 +22,6 @@ public enum AiFeatureId
     TextToSpeech = 14,
     WordAlignment = 15,
     ImageOcr = 16,
-    PdfText = 17,
     HybridSearch = 18,
     CleanAudio = 19,
     BatchEnrichment = 20,
@@ -49,7 +48,7 @@ public enum AiFeatureToggle
     None = 0,
     SmartText = 1,
     VoiceTranscription = 2,
-    ImageAndPdfOcr = 3,
+    ImageOcr = 3,
     LocalSearch = 4,
     BatchEnrichment = 5
 }
@@ -89,11 +88,10 @@ public static class AiFeatureCatalog
         new(AiFeatureId.TimestampedTranscript, "Timestamped transcript and subtitles", AiModelSlot.Speech, AiModelTier.Tiny, AiFeatureToggle.VoiceTranscription, true, null, "Transcript synced to the audio, with SRT/VTT export."),
         new(AiFeatureId.TextToSpeech, "Read aloud (TTS)", AiModelSlot.SpeechSynthesis, AiModelTier.Tiny, AiFeatureToggle.None, true, null, "Speaks a card's text into an audio card."),
         new(AiFeatureId.WordAlignment, "Word highlighting", AiModelSlot.None, AiModelTier.Tiny, AiFeatureToggle.None, true, "even word timing", "Highlights each word of a script as the audio plays."),
-        new(AiFeatureId.ImageOcr, "Read text in images (OCR)", AiModelSlot.LineOcr, AiModelTier.Tiny, AiFeatureToggle.ImageAndPdfOcr, true, null, "Reads Arabic and English text lines in an image."),
-        new(AiFeatureId.PdfText, "PDF text", AiModelSlot.None, AiModelTier.Tiny, AiFeatureToggle.ImageAndPdfOcr, true, null, "Extracts a PDF's text layer."),
+        new(AiFeatureId.ImageOcr, "Read text in images (OCR)", AiModelSlot.LineOcr, AiModelTier.Tiny, AiFeatureToggle.ImageOcr, true, null, "Reads Arabic and English text lines in an image."),
         new(AiFeatureId.HybridSearch, "Search by meaning", AiModelSlot.Embedding, AiModelTier.Tiny, AiFeatureToggle.LocalSearch, false, "keyword search only", "Finds cards by meaning as well as by words, across all pads."),
         new(AiFeatureId.CleanAudio, "Clean audio", AiModelSlot.Denoise, AiModelTier.Tiny, AiFeatureToggle.None, false, "the built-in spectral denoiser", "Removes background noise from a voice note."),
-        new(AiFeatureId.BatchEnrichment, "Background text extraction", AiModelSlot.None, AiModelTier.Tiny, AiFeatureToggle.BatchEnrichment, true, null, "Extracts text from dropped images, PDFs and audio in the background."),
+        new(AiFeatureId.BatchEnrichment, "Background text extraction", AiModelSlot.None, AiModelTier.Tiny, AiFeatureToggle.BatchEnrichment, true, null, "Extracts text from dropped images and audio in the background."),
         new(AiFeatureId.AskMaswadda, "Ask Maswadda", AiModelSlot.Chat, AiModelTier.Tiny, AiFeatureToggle.None, true, null, "Answers questions and plans board commands in plain language."),
         new(AiFeatureId.CodeChecker, "Code checker", AiModelSlot.Chat, AiModelTier.Tiny, AiFeatureToggle.None, false, "rule-based checks", "Explains, diagnoses and validates a coding task, and drafts snippets (Checker panel)."),
     ];
@@ -111,7 +109,7 @@ public static class AiFeatureCatalog
     {
         AiFeatureToggle.SmartText => "Smart summaries & rewrite",
         AiFeatureToggle.VoiceTranscription => "Voice transcription",
-        AiFeatureToggle.ImageAndPdfOcr => "Image & PDF OCR",
+        AiFeatureToggle.ImageOcr => "Image OCR",
         AiFeatureToggle.LocalSearch => "Local search by meaning",
         AiFeatureToggle.BatchEnrichment => "Background text extraction on drop",
         _ => string.Empty
@@ -125,7 +123,7 @@ public static class AiFeatureCatalog
         {
             AiFeatureToggle.SmartText => settings.EnableSmartSummariesAndRewrite,
             AiFeatureToggle.VoiceTranscription => settings.EnableVoiceTranscription,
-            AiFeatureToggle.ImageAndPdfOcr => settings.EnableImageAndPdfOcr,
+            AiFeatureToggle.ImageOcr => settings.EnableImageAndPdfOcr,
             AiFeatureToggle.LocalSearch => settings.EnableLocalRagSearch,
             AiFeatureToggle.BatchEnrichment => settings.EnableBatchDropEnrichment,
             _ => true

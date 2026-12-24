@@ -203,7 +203,7 @@ Element actions: Text `text.stylePreset`, `text.clean` (Clean Text, previewed), 
 sticker PNG), `ai.translate`, `ai.autoTitle`, `ai.rewrite`, `ai.suggestBullets`, `ai.summarize`, `ai.speak`, `ai.fim`;
 Code `code.lineNumbers`, `code.lineNumbers.cycle`, `code.verifySyntax`, `ai.fim`;
 Bullets `bullets.marker` ("Marker ▾", one child per style; the card's own marker button uses the same list);
-Image `ai.ocr`, `image.optimize`, `image.vision` (7 workflows); PDF `ai.ocr`;
+Image `ai.ocr`, `image.optimize`, `image.vision` (7 workflows);
 Audio `audio.transcribe`, `audio.enhance` ("Enhance ▸" presets; Clean voice replaces the old `audio.clean`),
 `audio.trimSilence`, `audio.exportMp3`, `audio.splitSilence`; Portal `portal.open`;
 Folder `folder.openTerminal` (integrated terminal, also the body's "Terminal" button).

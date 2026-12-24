@@ -8,8 +8,8 @@ All Phase 2 AI features plug into `Maswadda.Application.Ports` without altering 
    - Tiny FIM models autocomplete or scaffold scratch code inside Text/Code cards using prefix + suffix context.
 2. **Arabic-Tuned Tiny Whisper Voice Transcription** (`IAudioTranscriptionPort` -> `Idrak.Audio.Plugins` Whisper)
    - Converts recorded `.wav` voice notes into searchable Arabic/English text underneath the card, tuned for clear Arabic recognition.
-3. **Built-In VLM Plugin OCR (Gemma 3 / Qwen 2.5-VL)** (`IVisionOcrPort` -> `Idrak.Vision.Plugins` + `Idrak.Data` PDF)
-   - Extracts Arabic/English text and structured captions from pasted screenshots, images, and PDF pages.
+3. **Built-In VLM Plugin OCR (Gemma 3 / Qwen 2.5-VL)** (`IVisionOcrPort` -> `Idrak.Vision.Plugins`)
+   - Extracts Arabic/English text and structured captions from pasted screenshots and images.
 4. **Smart Bullet Suggestions Box** (`IBulletSuggestionPort` -> `Idrak.Text`)
    - Enter a card/list title and auto-populate suggested bullet items underneath.
 5. **MCP Web Search, Filter & Summarize** (`IMcpToolHubPort` -> `Idrak.Mcp`)

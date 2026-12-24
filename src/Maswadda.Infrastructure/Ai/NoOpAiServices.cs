@@ -45,7 +45,7 @@ public sealed class NoOpAiServices :
     public Task<AiResult<string>> TranscribeAsync(string audioFilePath, CancellationToken ct = default) =>
         NotConfiguredAsync<string>();
 
-    public Task<AiResult<string>> ExtractTextOrDescribeAsync(string imageOrPdfPath, CancellationToken ct = default) =>
+    public Task<AiResult<string>> ExtractTextOrDescribeAsync(string imagePath, CancellationToken ct = default) =>
         NotConfiguredAsync<string>();
 
     public Task IndexBoardAsync(Guid boardId, CancellationToken ct = default) =>

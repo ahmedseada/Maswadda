@@ -54,10 +54,10 @@ public interface IAudioTranscriptionPort
     Task<AiResult<string>> TranscribeAsync(string audioFilePath, CancellationToken ct = default);
 }
 
-/// <summary>Phase 2 Idrak port for OCR and image/PDF understanding.</summary>
+/// <summary>Phase 2 Idrak port for OCR of images.</summary>
 public interface IVisionOcrPort
 {
-    Task<AiResult<string>> ExtractTextOrDescribeAsync(string imageOrPdfPath, CancellationToken ct = default);
+    Task<AiResult<string>> ExtractTextOrDescribeAsync(string imagePath, CancellationToken ct = default);
 }
 
 /// <summary>Phase 2 Idrak port for semantic vector indexing and retrieval per board.</summary>

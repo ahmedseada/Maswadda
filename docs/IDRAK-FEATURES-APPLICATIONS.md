@@ -342,8 +342,8 @@ Idrak AI features
 
 | ID | Feature | What it does | Idrak library / command | Model | Size | Availability | Maswadda today | Benefit to Maswadda |
 |---|---|---|---|---|---|---|---|---|
-| DC1 | PDF content extractor | Text in reading order, images, attachments, form values, bookmarks; encrypted and damaged files | `DocumentFiles`, `IDocument`, `DocumentPage` / `idrak bench documents` (newer branch) | None | S | newer branch | not used (`Ai.Idrak/Core/PdfTextExtractor.cs:14`) | Would replace Maswadda's 632-line PDF reader and fix encrypted files, reading order and embedded images. |
-| DC7 | PDF page renderer | Draws any page to an image at any DPI | `IDocument` (`DrawPage`), `DocumentDrawOptions`, `CoverageDocumentDrawer` / `idrak bench documents` (newer branch) | None | S | newer branch | not used (`Ai.Idrak/IdrakVisionOcrService.cs:43`) | PDF thumbnails on cards, and OCR of scanned PDFs, which Maswadda says it cannot do today. |
+| DC1 | PDF content extractor | Text in reading order, images, attachments, form values, bookmarks; encrypted and damaged files | `DocumentFiles`, `IDocument`, `DocumentPage` / `idrak bench documents` (newer branch) | None | S | newer branch | not used | Text from PDF cards, which Maswadda no longer reads: its own 632-line reader was removed on 24 December 2026. |
+| DC7 | PDF page renderer | Draws any page to an image at any DPI | `IDocument` (`DrawPage`), `DocumentDrawOptions`, `CoverageDocumentDrawer` / `idrak bench documents` (newer branch) | None | S | newer branch | not used | PDF thumbnails on cards, and OCR of scanned PDFs, which Maswadda does not do. |
 | DC6 | Searchable PDF maker for scans | Adds a hidden OCR text layer to a scan | `PdfWriter`, `DocumentTextMode`, `TextLineSegmenters`, `ImageReader` / `idrak predict` (reads lines) | Tiny or Medium | M | newer branch; the OCR half is available now | not used | Save a photographed page as a searchable PDF. |
 | PL4 | Office document reader (Word, Excel, PowerPoint) | Office files in the same document model as PDF | Idrak.Data.Plugins (reserved, no types) | None | M | planned; Idrak.Data.Plugins is an empty reserved package | not used | Text and preview of Office file cards. Wait for Idrak. |
 | DC2 | PDF redaction | Really removes text, drawings and pixels under an area | `IDocumentEditor`, `DocumentRedactions` / `idrak data redact` (newer branch) | None | M | newer branch | not used | Safe sharing of PDF cards. Occasional use. |
@@ -520,7 +520,7 @@ Ranked by benefit for the effort. Sizes are estimates.
 | 7 | Give the local model tools (AG1, AG3, XA1) | M | now | Maswadda has the tools, the MCP servers and the registry. Only the link to the conversation is missing. Tiny models may call tools badly, so test first. |
 | 8 | Optional vision model for hard images (VS5, XV1) | M | now | Reads handwriting and tables, and makes image cards searchable by description. Needs a 1B to 8B model, so offer it above the Tiny tier. |
 | 9 | Words while you speak (AU2) | M | now | `LiveTranscriber` shows text during a phrase, not after the pause. |
-| 10 | Real PDF reading and page images (DC1, DC7) | S | newer branch | Fixes scanned and encrypted PDFs and gives thumbnails. Do it when Maswadda moves to newer Idrak packages. |
+| 10 | Real PDF reading and page images (DC1, DC7) | S | newer branch | Brings back text from PDF cards, reads scanned and encrypted PDFs and gives thumbnails. Do it when Maswadda moves to newer Idrak packages. |
 
 ## 5. Often missed
 
@@ -543,8 +543,8 @@ Things Idrak has that Maswadda writes itself, works around, or leaves unused.
 | `InferenceEngine` | Has its own model host with leases and idle unload | `Ai.Idrak/IdrakModelHost.cs:35` | Yes, but replacing it is large work with small gain |
 | `RetrievalTools.Search` | Not referenced in Maswadda | No use found in `src` | Yes |
 | Speculative decoding | Not referenced in Maswadda | No use found in `src` | Yes |
-| PDF reader | Has its own 632-line PDF text reader | `Ai.Idrak/Core/PdfTextExtractor.cs:14` | No, newer branch |
-| PDF page drawing | Tells the user it cannot turn PDF pages into images | `Ai.Idrak/IdrakVisionOcrService.cs:43` | No, newer branch |
+| PDF reader | Reads no PDF text; its own reader was removed on 24 December 2026 | No PDF reading code is left in `src` | No, newer branch |
+| PDF page drawing | Does not draw or OCR PDF pages; the preview shows the file in WebView2 | `App/Controls/QuickPreviewDrawer.xaml:540` | No, newer branch |
 
 Two of these are deliberate choices, not mistakes: no vision-language models and no T5 models.
 

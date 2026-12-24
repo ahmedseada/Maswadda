@@ -79,7 +79,7 @@ Ranked by benefit for the work. All ten are available now.
 
 Next in line: a shared prompt cache (M), batched tagging of many cards (M), and tagging by scoring a fixed list of tags (M).
 
-After an Idrak package update: read and draw PDFs. It would let Maswadda read scanned PDFs, which it cannot do today.
+After an Idrak package update: read and draw PDFs. Maswadda reads no PDF text today: its own reader was removed on 24 December 2026, because Idrak has one.
 
 A decision for the owner: vision-language models. Maswadda excludes them on purpose (`Maswadda.Ai.Idrak/Core/ModelClassifier.cs:99`). They would bring image questions, handwriting and tables, but `cli.md` starts at Gemma 3 4B, which is heavy for small laptops.
 
@@ -102,7 +102,7 @@ Things that Idrak already does, and that Maswadda rebuilds, works around or leav
 | `ModelHost<T>` with leases, keep-alive and a model limit | Has its own model host. It also handles warm models and a fall back to the CPU, so a swap is not free | `Maswadda.Ai.Idrak/IdrakModelHost.cs:43` |
 | `ConversationBuilder.Tool` and MCP tools in a chat | Asks for JSON text and parses it into board commands | `Maswadda.Application/Ai/Commands/BoardCommandPlanner.cs:66` |
 | `CodingTools` file tools (read, search, edit) | Uses only the command runner | `Maswadda.Ai.Idrak/Mcp/IdrakRepoCommandRunner.cs:43` |
-| PDF text and page drawing with `PdfDocument` and `CoverageDocumentDrawer` (newer branch only) | Has its own PDF text reader and refuses scanned PDFs | `Maswadda.Ai.Idrak/Core/PdfTextExtractor.cs:14`, `Maswadda.Ai.Idrak/IdrakVisionOcrService.cs:42` |
+| PDF text and page drawing with `PdfDocument` and `CoverageDocumentDrawer` (newer branch only) | Reads no PDF text. Its own reader was removed on 24 December 2026; PDF cards still open and preview | No PDF reading code is left in `src` |
 
 Not rebuilt for lack of knowledge: the perspective correction (`Maswadda.Ai.Idrak/PerspectiveRectifier.cs:13`) and the transparent PNG writer (`Maswadda.Ai.Idrak/TransparentPngCodec.cs:10`). Idrak's warp is internal, on the newer branch too, and its image type has no transparency in Maswadda's version. Clustering of cards (`Maswadda.Application/CanvasIntelligence/VectorClustering.cs:11`) has no Idrak equivalent that I found.
 
@@ -456,10 +456,10 @@ The "Command" column gives the `idrak` command. The "Library" column gives the C
 
 | Feature | What it does | Command | Library | Model and memory | Work | Availability | Maswadda | Benefit to Maswadda |
 |---|---|---|---|---|---|---|---|---|
-| Read and draw PDFs | Open, extract text, draw pages; measured by the bench | `bench documents` | `DocumentFormats`, `PdfDocument`, `CoverageDocumentDrawer` | None | M | newer branch only | not used | Scanned PDFs could be drawn and then read by OCR. Maswadda tells users that it cannot do this |
+| Read and draw PDFs | Open, extract text, draw pages; measured by the bench | `bench documents` | `DocumentFormats`, `PdfDocument`, `CoverageDocumentDrawer` | None | M | newer branch only | not used | Text from PDF cards, and OCR of scanned PDFs. Maswadda has no PDF reading now |
 | Write, edit, fill and sign PDFs | Creates PDFs, edits pages, fills forms, signs | `bench documents`, env variables | `DocumentWriters`, `PdfWriter`, `PdfEditor` | None | L | newer branch only | not used | Export a pad as a real PDF with selectable Arabic text |
 | Redact a PDF | Really removes text, drawings and pixels under an area | `data redact` | `PdfRedactor`, `DocumentRedactions` | None | M | newer branch only | not used | Share a PDF card without its private parts |
-| PDF text layout | Lines, content order or tagged order | env variables | `DocumentFiles` | None | S | newer branch only | not used | Better reading order than Maswadda's own PDF reader |
+| PDF text layout | Lines, content order or tagged order | env variables | `DocumentFiles` | None | S | newer branch only | not used | Text of PDF cards in the right reading order |
 
 ### Image generation
 

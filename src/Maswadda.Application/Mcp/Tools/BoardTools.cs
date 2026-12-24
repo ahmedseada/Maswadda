@@ -385,7 +385,7 @@ public sealed class BoardExportTool(
     public override string Description =>
         "Export a board (or some of its cards) as Markdown in connection order, as an agent-ready coding spec gathered " +
         "from its tasks, notes, code, links and media (format 'spec'), or as a PNG image file (returns its path). " +
-        "include_media_text adds OCR of image/PDF cards and transcripts of voice notes (slower; local tiny models).";
+        "include_media_text adds OCR of image cards and transcripts of voice notes (slower; local tiny models).";
 
     protected override TimeSpan Timeout => TimeSpan.FromMinutes(10);
 
@@ -480,7 +480,7 @@ public sealed class BoardExportTool(
         [MaxLength(500)]
         public IReadOnlyList<Guid>? CardIds { get; init; }
 
-        [Description("Add OCR text of image/PDF cards and transcripts of audio cards (up to 12 cards; slower).")]
+        [Description("Add OCR text of image cards and transcripts of audio cards (up to 12 cards; slower).")]
         public bool IncludeMediaText { get; init; }
     }
 }
