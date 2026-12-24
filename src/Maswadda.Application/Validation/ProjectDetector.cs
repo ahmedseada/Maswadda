@@ -190,7 +190,8 @@ public sealed partial class ProjectDetector
         bool hasTests = realTestScript;
         if (realTestScript)
         {
-            hint = testScript!.Contains("vitest", StringComparison.OrdinalIgnoreCase) ? "vitest"
+            hint = testScript!.Trim() == "node --test" ? "node-test" // the same command, with a readable report
+                : testScript.Contains("vitest", StringComparison.OrdinalIgnoreCase) ? "vitest"
                 : testScript.Contains("jest", StringComparison.OrdinalIgnoreCase) && dependencies.Contains("jest-junit") ? "jest-junit"
                 : testScript.Contains("jest", StringComparison.OrdinalIgnoreCase) ? "jest"
                 : null;
@@ -245,11 +246,13 @@ public sealed partial class ProjectDetector
             .Where(v => File.Exists(Path.Combine(v, "pyvenv.cfg")))
             .Select(v => Path.Combine(v, "Scripts", "python.exe"))
             .FirstOrDefault(File.Exists);
-        string what = hasTestFiles ? "pytest" : "compile check, no test files";
-        return new ProjectDetection(ValidationEcosystem.Python, string.Empty, relative,
+        bool unittest = hasTestFiles && marker == "pyproject.toml" && PythonTestRunner.UsesUnittest(File.ReadAllText(Path.Combine(dir, marker)));
+        string runner = unittest ? PythonTestRunner.UnittestHint : "pytest";
+        string what = hasTestFiles ? runner : "compile check, no test files";
+        return new ProjectDetection(ValidationEcosystem.Python, unittest && Directory.Exists(Path.Combine(dir, "tests")) ? "tests" : string.Empty, relative,
             $"{Display(relative, marker ?? "*.py")} (Python: {what}{(venvPython is null ? string.Empty : ", project venv")})", hasTestFiles)
         {
-            TestRunnerHint = hasTestFiles ? "pytest" : null,
+            TestRunnerHint = hasTestFiles ? runner : null,
             PythonExecutable = venvPython
         };
     }

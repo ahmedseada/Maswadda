@@ -74,6 +74,11 @@ public sealed partial class ValidationRunner : IValidationRunner
         // Detect in the user's folder when there is one (finds its venv); the relative layout is identical.
         string detectIn = workspace.Kind != IsolatedWorkspaceKind.Empty && Directory.Exists(workspace.SourceFolder) ? workspace.SourceFolder : workspace.RootPath;
         ProjectDetection detection = _detector.Detect(detectIn, options.Override?.Ecosystem);
+        if (!detection.HasTests && detectIn != workspace.RootPath && _detector.Detect(workspace.RootPath, options.Override?.Ecosystem) is { HasTests: true } staged)
+        {
+            detection = staged with { PythonExecutable = detection.PythonExecutable }; // the first tests exist only in the workspace
+        }
+
         try
         {
             return await RunCoreAsync(workspace, detection, options, workspace.SourceFolder.Length > 0 ? workspace.SourceFolder : workspace.RootPath,
@@ -238,6 +243,13 @@ public sealed partial class ValidationRunner : IValidationRunner
                 break;
             }
 
+            if (run.ExitCode != 0 && RestoreFailedReason(run.Output) is { } restoreProblem)
+            {
+                status = ValidationStatus.CouldNotRun;
+                reason = restoreProblem;
+                break;
+            }
+
             if (step.IsBuild)
             {
                 if (run.ExitCode != 0)
@@ -261,8 +273,8 @@ public sealed partial class ValidationRunner : IValidationRunner
 
             if (detection.Ecosystem == ValidationEcosystem.Python && run.ExitCode == 5 && stepReport.Totals.Total == 0)
             {
-                notes.Add("pytest collected no tests.");
-                continue; // pytest: exit code 5 = no tests collected
+                notes.Add($"{detection.TestRunnerHint ?? "pytest"} collected no tests.");
+                continue; // pytest and unittest: exit code 5 = no tests collected
             }
 
             status = ValidationStatus.Failed;
@@ -335,6 +347,12 @@ public sealed partial class ValidationRunner : IValidationRunner
 
         return OutputDiagnosticsParser.ParseTestOutput(ecosystem, output);
     }
+
+    /// <summary>NuGet could not reach a package source for a package that is not stored on this PC.</summary>
+    private static string? RestoreFailedReason(string output) =>
+        output.Contains("error NU1301", StringComparison.Ordinal)
+            ? "This project needs NuGet packages that are not stored on this PC, and they could not be downloaded. Connect to the internet once and run again; later runs work offline"
+            : null;
 
     private static string? CouldNotRunReason(string output, ValidationStep step)
     {

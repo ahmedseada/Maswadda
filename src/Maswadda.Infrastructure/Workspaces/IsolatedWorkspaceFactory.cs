@@ -104,7 +104,7 @@ public sealed class IsolatedWorkspaceFactory : IIsolatedWorkspaceFactory
         foreach (string dir in Directory.EnumerateDirectories(RootDirectory))
         {
             ct.ThrowIfCancellationRequested();
-            if (!WorkspaceFolder.IsAbandoned(dir))
+            if (!WorkspaceFolder.IsOwned(RootDirectory, dir) || !WorkspaceFolder.IsAbandoned(dir))
             {
                 continue;
             }
@@ -112,7 +112,8 @@ public sealed class IsolatedWorkspaceFactory : IIsolatedWorkspaceFactory
             try
             {
                 WorkspaceManifest? manifest = WorkspaceFolder.ReadManifest(dir);
-                if (manifest is { Kind: "git", Repository: { } repo, Worktree: { } worktree } && Directory.Exists(repo))
+                if (manifest is { Kind: "git", Repository: { } repo, Worktree: { } worktree } && Directory.Exists(repo)
+                    && Path.GetFullPath(worktree).StartsWith(Path.GetFullPath(dir) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 {
                     await RemoveWorktreeAsync(repo, worktree, Path.Combine(dir, "nohooks"), manifest.DeleteBranch ? manifest.Branch : null, ct).ConfigureAwait(false);
                 }

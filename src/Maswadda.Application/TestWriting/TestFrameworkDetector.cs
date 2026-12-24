@@ -167,6 +167,14 @@ public static partial class TestFrameworkDetector
         string productName = Path.GetFileNameWithoutExtension(productProject);
         string newDir = $"tests/{productName}.Tests";
         evidence.Add($"No test project found; a new xUnit project would go in {newDir}/ and reference {productProject}.");
+        IReadOnlyList<string> conventions = DotNetConventions(TestFrameworkKind.XUnit);
+        bool hasNamespace = files.Where(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)).Take(200)
+            .Any(f => Regex.IsMatch(SafeRead(Path.Combine(root, f)), @"^\s*namespace\s+\w", RegexOptions.Multiline));
+        if (!hasNamespace)
+        {
+            conventions = [.. conventions, "The code under test has no namespace: do not add a using line for it"];
+        }
+
         return new TestFrameworkInfo
         {
             Ecosystem = ValidationEcosystem.DotNet,
@@ -176,11 +184,11 @@ public static partial class TestFrameworkDetector
             TestDirectory = newDir,
             TestRoots = [newDir],
             FileNamePattern = "{Name}Tests.cs",
-            Conventions = DotNetConventions(TestFrameworkKind.XUnit),
+            Conventions = conventions,
             Evidence = evidence,
             NewTestProjectPath = $"{newDir}/{productName}.Tests.csproj",
             ProductProjectPath = productProject,
-            PackageName = productName
+            PackageName = hasNamespace ? productName : null
         };
     }
 
@@ -273,7 +281,7 @@ public static partial class TestFrameworkDetector
                 TestFrameworkKind.Vitest => ["import { describe, it, expect } from 'vitest'", "describe('<subject>', () => { it('<behaviour>', () => { expect(x).toBe(y) }) })"],
                 TestFrameworkKind.Jest => ["describe / it / expect globals (no import needed)", "expect(x).toBe(y); expect(() => f()).toThrow()"],
                 TestFrameworkKind.Mocha => ["describe / it with node:assert (assert.strictEqual)"],
-                TestFrameworkKind.NodeTest => ["import test from 'node:test' and assert from 'node:assert/strict'"],
+                TestFrameworkKind.NodeTest => ["import test from 'node:test' and assert from 'node:assert/strict'", "import the code under test by its relative path with the extension, e.g. import { add } from '../calc.js'"],
                 _ => ["describe / it / expect"]
             },
             Evidence = evidence,
@@ -340,9 +348,10 @@ public static partial class TestFrameworkDetector
         bool pytestConfig = files.Any(f => Path.GetFileName(f) is "pytest.ini" or "conftest.py")
             || ContainsAny(root, files, ["pyproject.toml", "setup.cfg", "tox.ini"], ["[tool.pytest", "[tool:pytest", "[pytest]"])
             || ContainsAny(root, files, ["requirements.txt", "requirements-dev.txt", "dev-requirements.txt", "pyproject.toml"], ["pytest"]);
-        bool unittestOnly = !pytestConfig && tests.Count > 0 && tests.Take(5).All(t => SafeRead(Path.Combine(root, t)).Contains("import unittest", StringComparison.Ordinal));
+        bool unittestChosen = files.Contains("pyproject.toml", StringComparer.OrdinalIgnoreCase) && PythonTestRunner.UsesUnittest(SafeRead(Path.Combine(root, "pyproject.toml")));
+        bool unittestOnly = unittestChosen || !pytestConfig && tests.Count > 0 && tests.Take(5).All(t => SafeRead(Path.Combine(root, t)).Contains("import unittest", StringComparison.Ordinal));
         TestFrameworkKind kind = unittestOnly ? TestFrameworkKind.Unittest : TestFrameworkKind.Pytest;
-        evidence.Add(pytestConfig ? "pytest is configured (pytest.ini, conftest.py, pyproject or requirements)."
+        evidence.Add(unittestChosen ? "The project uses unittest, which comes with Python." : pytestConfig ? "pytest is configured (pytest.ini, conftest.py, pyproject or requirements)."
             : unittestOnly ? "Existing tests import unittest and pytest is not configured."
             : "No pytest configuration found; pytest is assumed (it also runs unittest tests).");
         string? example = tests.OrderBy(f => f.Length).FirstOrDefault();
@@ -365,7 +374,7 @@ public static partial class TestFrameworkDetector
             FileNamePattern = "test_{name}.py",
             ExampleTestFile = example,
             Conventions = kind == TestFrameworkKind.Unittest
-                ? ["class TestX(unittest.TestCase) with test_* methods", "self.assertEqual(actual, expected)"]
+                ? ["class TestX(unittest.TestCase) with test_* methods", "self.assertEqual(actual, expected)", "import the module under test by its file name, e.g. from snippet import add"]
                 : ["plain test_* functions with assert", "pytest.raises(ErrorType) for errors", "pytest.mark.parametrize for cases"],
             Evidence = evidence,
             PackageName = package?.Replace('/', '.')

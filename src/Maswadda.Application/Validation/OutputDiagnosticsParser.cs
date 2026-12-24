@@ -72,6 +72,7 @@ public static partial class OutputDiagnosticsParser
         {
             ValidationEcosystem.Rust => ParseCargo(text),
             ValidationEcosystem.Go => ParseGo(text),
+            ValidationEcosystem.Python when PythonTestRunner.IsUnittestOutput(text) => PythonTestRunner.ParseUnittest(text),
             _ => ParseSummaryLines(text)
         };
     }

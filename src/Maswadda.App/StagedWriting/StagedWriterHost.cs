@@ -59,7 +59,8 @@ public sealed class StagedWriterHostFactory(
     IUiDeliveryBus deliveryBus,
     CodeTaskPacketBuilder packetBuilder,
     StagedWriterOpener opener,
-    ICodeCheckModelPort? model = null)
+    ICodeCheckModelPort? model = null,
+    IIsolatedWorkspaceFactory? workspaces = null)
 {
     public StagedWriterHost Attach(Window mainWindow, BoardViewModel board, Action<TerminalSession> revealTerminal) =>
         new(mainWindow, board, revealTerminal, this);
@@ -76,7 +77,7 @@ public sealed class StagedWriterHostFactory(
             ?? _executors.First(e => e.Id == StagedWriterExecutor.ExecutorId);
         var dialog = new DialogViewModel(deliveryBus);
         IStagedExecutorPanelFactory? panel = _panels.FirstOrDefault(p => string.Equals(p.ExecutorId, executor.Id, StringComparison.OrdinalIgnoreCase));
-        var services = new StagedWriterServices(executor, model, launcher, terminals, dialog, notifications, clipboard, shell, new BoardStagedWriterBridge(board), panel);
+        var services = new StagedWriterServices(executor, model, launcher, terminals, dialog, notifications, clipboard, shell, new BoardStagedWriterBridge(board), panel, workspaces);
         var viewModel = new StagedChangesViewModel(services);
         viewModel.TerminalTabOpened += (_, session) => revealTerminal(session);
         return new StagedChangesWindow(viewModel, dialog);
@@ -168,8 +169,20 @@ public sealed class StagedWriterHost : IDisposable
         }
 
         CodeTaskSource? source = card.ItemType == CanvasItemType.Secret ? null : CheckerCardSources.ToSource(card);
-        return new StagedWriterRequest(PacketFor(source is null ? [] : [source], null, card.Id), ExecutorId: executorId);
+        CodeTaskPacket packet = PacketFor(source is null ? [] : [source], null, card.Id);
+        return new StagedWriterRequest(executorId == Maswadda.Application.TestWriting.TestWriterExecutor.ExecutorId ? WithTestGoal(packet) : packet, ExecutorId: executorId);
     }
+
+    /// <summary>A card with only code says nothing about what to test: ask for its behaviour instead of a review of the code.</summary>
+    public static CodeTaskPacket WithTestGoal(CodeTaskPacket packet) =>
+        packet.GoalSource == PacketFieldSource.DraftedByRules && packet.CriteriaSource == PacketFieldSource.DraftedByRules
+            && packet.Errors.Count == 0 && string.IsNullOrWhiteSpace(packet.Notes) && packet.Snippets.Count > 0
+            ? packet with
+            {
+                Goal = $"Test what this {SnippetDraftFolder.DisplayName(packet.Snippets[0].Language)} code does.",
+                AcceptanceCriteria = ["It gives the right result for normal input.", "It handles edge cases such as zero, empty or invalid input."]
+            }
+            : packet;
 
     private CodeTaskPacket PacketFor(IReadOnlyList<CodeTaskSource> sources, string? target, Guid? cardId = null)
     {
@@ -307,6 +320,38 @@ public sealed class BoardStagedWriterBridge(BoardViewModel board) : IStagedWrite
             codeLanguage: "markdown",
             enterEditMode: false);
         return card is not null;
+    }
+
+    public async Task<ResultCardOutcome> AddCodeCardAsync(Guid? sourceCardId, string title, string code, string language, string linkLabel, int index)
+    {
+        if (board.ActiveBoard is null)
+        {
+            return ResultCardOutcome.NotAdded;
+        }
+
+        CanvasItemViewModel? source = sourceCardId is { } id ? board.Items.FirstOrDefault(i => i.Id == id) : null;
+        Point at = source is null ? board.GetViewportCenterWorld() : new Point(source.X + source.Width + 60, source.Y);
+        CanvasItemViewModel? card = await board.CreateElementAtAsync(
+            CanvasItemType.Code,
+            at.X + (index * 40),
+            at.Y + (index * 260),
+            title: title,
+            textContent: code,
+            codeLanguage: language,
+            fontFamily: "Consolas",
+            enterEditMode: false);
+        if (card is null)
+        {
+            return ResultCardOutcome.NotAdded;
+        }
+
+        if (source is null)
+        {
+            return ResultCardOutcome.Added;
+        }
+
+        await board.ConnectCardsAsync(source, card, linkLabel, ConnectionStyle.Dashed);
+        return ResultCardOutcome.AddedAndLinked;
     }
 }
 

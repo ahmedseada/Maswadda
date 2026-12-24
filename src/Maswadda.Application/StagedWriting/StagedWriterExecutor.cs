@@ -71,8 +71,8 @@ public sealed partial class StagedWriterExecutor : StagedCodeTaskExecutorBase
         ArgumentNullException.ThrowIfNull(packet);
         if (string.IsNullOrWhiteSpace(packet.TargetRepoFolder))
         {
-            return new CodeTaskExecutorAvailability(false, "No repository folder is linked to this task.",
-                "Add a Folder card for the repository to the pad (or link a folder in the Checker) and pick it as the target.");
+            return new CodeTaskExecutorAvailability(false, "No folder is chosen for this task.",
+                "Choose a project folder (it need not be a git repository), or add a Folder card to the pad.");
         }
 
         return Directory.Exists(packet.TargetRepoFolder)

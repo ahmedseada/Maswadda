@@ -76,6 +76,12 @@ internal sealed class WorkspaceFolder
         string lockFile = System.IO.Path.Combine(folder, IsolatedWorkspaceFactory.LockFileName);
         if (!File.Exists(lockFile))
         {
+            // The lock is taken before the manifest is written, so a manifest without a lock means the owner is gone.
+            if (File.Exists(System.IO.Path.Combine(folder, IsolatedWorkspaceFactory.ManifestFileName)))
+            {
+                return true;
+            }
+
             // A folder being created right now has no lock for a moment: leave young folders alone.
             try
             {
@@ -115,7 +121,21 @@ internal sealed class WorkspaceFolder
         await DeleteDirectoryAsync(Path, logger).ConfigureAwait(false);
     }
 
-    /// <summary>Deletes a folder tree, clearing read-only flags and retrying while just-killed processes let go.</summary>
+    /// <summary>
+    /// True for a real folder directly under <paramref name="root"/> that carries the app's marker (its manifest). Links and
+    /// junctions, and folders the app did not make, are never cleaned up.
+    /// </summary>
+    public static bool IsOwned(string root, string folder)
+    {
+        string full = System.IO.Path.GetFullPath(folder).TrimEnd('\\', '/');
+        return string.Equals(System.IO.Path.GetDirectoryName(full), System.IO.Path.GetFullPath(root).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)
+            && !IsLink(full)
+            && File.Exists(System.IO.Path.Combine(full, IsolatedWorkspaceFactory.ManifestFileName));
+    }
+
+    private static bool IsLink(string path) => (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+
+    /// <summary>Deletes a folder tree (links inside it are removed, never followed), clearing read-only flags and retrying while just-killed processes let go.</summary>
     public static async Task<bool> DeleteDirectoryAsync(string path, ILogger logger)
     {
         for (int attempt = 0; attempt < 8; attempt++)
@@ -127,6 +147,12 @@ internal sealed class WorkspaceFolder
 
             try
             {
+                if (IsLink(path))
+                {
+                    logger.LogWarning("Not deleting {Path}: it is a link to another folder.", path);
+                    return false;
+                }
+
                 ClearReadOnly(path);
                 Directory.Delete(path, recursive: true);
                 return true;

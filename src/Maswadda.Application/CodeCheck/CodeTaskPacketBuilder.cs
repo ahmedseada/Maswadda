@@ -105,6 +105,11 @@ public sealed class CodeTaskPacketBuilder
 
                         language = CodeLanguageDetector.Detect(source.Text);
                     }
+                    else if (CodeLanguageDetector.Resolve(language, source.Text) is var actual && actual != language)
+                    {
+                        warnings.Add($"The card \"{source.Title ?? "Code"}\" is set to {language}, but its code is {actual}: it is handled as {actual}.");
+                        language = actual;
+                    }
 
                     if (!string.IsNullOrWhiteSpace(source.Text))
                     {
