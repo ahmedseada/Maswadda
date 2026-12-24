@@ -42,7 +42,7 @@ public sealed class IdrakReadAloud : IdrakAiServiceBase, IReadAloudPort
                     // Closing the output stops the sound at once, also while the next piece is being made.
                     using CancellationTokenRegistration stop = ct.Register(() => _ = Task.Run(output.Dispose));
                     var options = new SpeechSynthesisOptions { MaxCharacters = PieceCharacters };
-                    await foreach (AudioData piece in lease.Model.SpeakStream(text.Trim(), options, ct).ConfigureAwait(false))
+                    await foreach (AudioData piece in lease.Model.SpeakStream(SpokenNumbers.KeepDecimals(text.Trim()), options, ct).ConfigureAwait(false))
                     {
                         await output.WriteAsync(piece, ct).ConfigureAwait(false);
                     }

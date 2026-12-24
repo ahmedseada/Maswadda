@@ -112,6 +112,30 @@ public sealed class RealModelVoiceTests : IDisposable
         Assert.True(mp3.IsSuccess, mp3.Message);
     }
 
+    [Theory]
+    [InlineData("en", "The numbers are 7, 8, 9 and 12.", new[] { "7|seven", "8|eight", "9|nine", "12|twelve" })]
+    [InlineData("ar", "لدينا 7 كتب و 9 أقلام.", new[] { "7|سبع", "9|تسع" })]
+    public async Task RealVoices_SayNumbers(string language, string text, string[] heard)
+    {
+        if (string.IsNullOrWhiteSpace(_modelsDir))
+        {
+            return;
+        }
+
+        await using ServiceProvider sp = await BuildAsync();
+        ISettingsService settings = sp.GetRequiredService<ISettingsService>();
+        DiscoveredIdrakModel whisper = sp.GetRequiredService<IdrakModelLocator>().DiscoverInstalledModels().First(m => m.Path.Contains("whisper-base", StringComparison.OrdinalIgnoreCase));
+        await settings.SaveAsync(ModelSlotBindings.With(settings.Current, nameof(Maswadda.Application.Ai.AiModelSlot.Speech), whisper.Path));
+
+        AiResult<SpeechSynthesisResult> spoken = await sp.GetRequiredService<ISpatialAudioWorkflowPort>().SynthesizeSpeechAsync(Guid.NewGuid(), text, language);
+        Assert.True(spoken.IsSuccess, spoken.Message);
+        AiResult<string> transcript = await sp.GetRequiredService<IAudioTranscriptionPort>()
+            .TranscribeAsync(sp.GetRequiredService<IVaultStorageService>().ResolveAbsolutePath(spoken.Value!.VaultRelativePath));
+
+        Assert.True(transcript.IsSuccess, transcript.Message);
+        Assert.All(heard, words => Assert.True(words.Split('|').Any(w => transcript.Value!.Contains(w, StringComparison.OrdinalIgnoreCase)), $"{words} not heard in: {transcript.Value}"));
+    }
+
     [Fact]
     public async Task RealVoices_ReadAloud_InPieces_IntoSilentSpeakers_AlsoWhileAClipIsMade()
     {

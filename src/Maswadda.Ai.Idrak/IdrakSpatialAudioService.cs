@@ -283,7 +283,7 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
         {
             op.Report(25, $"Loading {vitsModel.Name}");
 
-            string spokenText = text.Trim();
+            string spokenText = SpokenNumbers.KeepDecimals(text.Trim());
             (byte[] bytes, long durationMs, int sampleRate) = await Task.Run(() =>
             {
                 using ModelHost<ISpeechSynthesizer>.Lease lease = _voices.Acquire(vitsModel.Path);

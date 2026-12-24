@@ -372,7 +372,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | V3 | Ctrl+Shift+Space while typing (can be changed), or the microphone in card text, card titles and Quick Open | `LiveTranscriber.TranscribeAsync`, `AudioCaptures` | Tiny: Whisper | ☑ | Not recorded as tried with a real microphone |
 | V4 | Ctrl+Shift+Space with no field active; palette "Voice: Speak a Command" | `LiveTranscriber.TranscribeAsync` | Tiny: Whisper | ☑ | Not recorded as tried with a real microphone |
 | V5 | AI workbench › "🎙 Start Live Dictation" | `LiveTranscriber.TranscribeAsync` | Tiny: Whisper | ☑ | – |
-| V6 | Text card › ✦ Idrak › "Speak Card via Neural TTS"; AI workbench › "Speak Card (VITS)" | `ISpeechSynthesizer.Speak` | Tiny: MMS voices (36M) | ☑ | The voices are for non-commercial use only |
+| V6 | Text card › ✦ Idrak › "Speak Card via Neural TTS"; AI workbench › "Speak Card (VITS)" | `ISpeechSynthesizer.Speak`, `ITextPhonemizer` | Tiny: MMS voices (36M) | ☑ | The voices are for non-commercial use only. They have no letters for most digits, so a part given to Idrak writes numbers as words first (Windows' own speller) |
 | V7 | Palette "Play narrated tour"; right-click › Study & Tour › "Start narrated tour here"; voice "start tour" | `ISpeechSynthesizer.Speak`, `Subtitles.Vtt` | Tiny: MMS voices; the one-line summaries use Qwen3-0.6B | ☑ | Waits for each card's whole recording, because Idrak's playback has no pause |
 | V8 | Open an audio card › "Align Words" | `SpeechAlignments.Align` | Tiny: a CTC speech model | ☑ partly | Missing: no such model is in the download list, so link its folder in Settings. Without one the app says so and shows no times |
 

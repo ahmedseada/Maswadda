@@ -18,7 +18,7 @@ public sealed class IdrakVoiceHost : IDisposable
     public IdrakVoiceHost(ISettingsService settings, IReadOnlyList<ISpeechSynthesisFamily>? families = null)
     {
         var options = new SpeechSynthesisLoadOptions { Families = families ?? IdrakFamilies.Synthesis };
-        _host = new(path => SpeechSynthesisModels.Load(path, options), TimeSpan.Zero);
+        _host = new(path => SpokenNumbers.Use(SpeechSynthesisModels.Load(path, options)), TimeSpan.Zero);
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _keepAlive = KeepAlive(settings.Current);
         _settings.SettingsChanged += OnSettingsChanged;
