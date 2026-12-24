@@ -36,7 +36,8 @@ public sealed class AiActionReadiness : IDisposable
         [AskText.AskTextViewModel.AskPageAction] = AiFeatureId.AskPage,
         [AskText.AskTextViewModel.AskFolderAction] = AiFeatureId.AskFolder,
         ["ai.steps"] = AiFeatureId.TaskSteps,
-        ["ai.actionItems"] = AiFeatureId.ActionItems
+        ["ai.actionItems"] = AiFeatureId.ActionItems,
+        ["ai.suggestCards"] = AiFeatureId.SuggestCards
     };
 
     private readonly IAiFeatureReadinessPort? _port;

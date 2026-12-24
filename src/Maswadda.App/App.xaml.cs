@@ -209,6 +209,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<ClaudeCode.SendToClaudeCodeHost>();
         services.AddSingleton<Proposals.TaskStepsProposal>();
         services.AddSingleton<Proposals.ActionItemsProposal>();
+        services.AddSingleton<Proposals.CardSuggestionsProposal>();
         services.AddSingleton<Proposals.ProposalHost>();
 
         services.AddSingleton<NotificationCenterViewModel>();
