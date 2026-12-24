@@ -81,6 +81,7 @@ public partial class App : System.Windows.Application
             MainWindow window = _serviceProvider.GetRequiredService<MainWindow>();
             MainWindow = window;
             _serviceProvider.GetRequiredService<Proposals.ProposalHost>().Attach(window);
+            _serviceProvider.GetRequiredService<CodeHelp.CodeHelpHost>().Attach(window);
             window.Show();
 
             MainViewModel mainVm = _serviceProvider.GetRequiredService<MainViewModel>();
@@ -212,6 +213,8 @@ public partial class App : System.Windows.Application
         services.AddSingleton<Proposals.CardSuggestionsProposal>();
         services.AddSingleton<Proposals.MeetingPageProposal>();
         services.AddSingleton<Proposals.ProposalHost>();
+        services.AddSingleton<CodeHelp.TranslateCode>();
+        services.AddSingleton<CodeHelp.CodeHelpHost>();
 
         services.AddSingleton<NotificationCenterViewModel>();
         services.AddSingleton<INotificationCenter>(sp => sp.GetRequiredService<NotificationCenterViewModel>());

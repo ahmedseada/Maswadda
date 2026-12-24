@@ -1,0 +1,50 @@
+using System.Windows;
+using Maswadda.App.Actions;
+using Maswadda.App.Elements;
+using Maswadda.App.ViewModels;
+using Maswadda.Application.Ports;
+
+namespace Maswadda.App.CodeHelp;
+
+/// <summary>Puts the code helpers in the cards' menus and opens their window.</summary>
+public sealed class CodeHelpHost(BoardViewModel board, IUiDeliveryBus bus, TranslateCode translate)
+{
+    public void Attach(Window mainWindow)
+    {
+        ArgumentNullException.ThrowIfNull(mainWindow);
+        void Open(CodeHelpRequest request) => new CodeHelpWindow(new CodeHelpViewModel(request, bus)) { Owner = mainWindow }.Show();
+
+        board.CardActionProviders.Add(new CodeHelpActions(board, Open, translate));
+    }
+}
+
+/// <summary>The code helpers of a Code card, under Code Tools.</summary>
+public sealed class CodeHelpActions(BoardViewModel board, Action<CodeHelpRequest> open, TranslateCode translate) : ICardActionProvider
+{
+    public void ContributeCardActions(CanvasItemViewModel element, ActionList actions, ElementActionContext context)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(actions);
+        ArgumentNullException.ThrowIfNull(context);
+        if (!context.IsAiEnabled || CodeCard.Of(element) is not { } code)
+        {
+            return;
+        }
+
+        Add(TranslateCode.ActionId, "Translate Code…", 60, "Write this code again in another language, as a linked card (Idrak)", translate.For);
+
+        void Add(string id, string label, int order, string toolTip, Func<CodeElementViewModel, CodeHelpRequest> request) =>
+            actions.Add(
+                id,
+                label,
+                new AsyncRelayCommand(async () =>
+                {
+                    await board.CommitAllEditsAsync(); // the text being typed now is part of the code
+                    open(request(code));
+                }),
+                ActionGroups.Code,
+                order,
+                ActionPlacement.ContextMenu | ActionPlacement.CommandPalette,
+                toolTip: toolTip); // not RequiresAi: that moves an action out of Code Tools
+    }
+}

@@ -277,7 +277,13 @@ public sealed class AiRun
         string name = modelPath is null ? RequireModel().Name : Path.GetFileName(modelPath.TrimEnd('/', '\\'));
         Report(10, $"Loading {name}");
         var progress = new Progress<double>(f => Operation.Report(10 + 30 * f, $"Loading {name} ({f:P0})"));
-        return _owner.HostForRun.LeaseTextAsync(path, progress, Token, _feature.Slot == AiModelSlot.None ? AiModelSlot.Chat : _feature.Slot);
+        AiModelSlot slot = _feature.Slot switch
+        {
+            AiModelSlot.None => AiModelSlot.Chat,
+            AiModelSlot.CodeHelp when Model is { } chosen => ModelRoles.SlotFor(chosen.Role), // the device of the model's own kind, so it is not loaded twice
+            _ => _feature.Slot
+        };
+        return _owner.HostForRun.LeaseTextAsync(path, progress, Token, slot);
     }
 
     public Task<ModelLease<ISpeechRecognizer>> LeaseSpeechAsync()

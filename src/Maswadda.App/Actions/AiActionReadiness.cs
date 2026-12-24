@@ -38,7 +38,8 @@ public sealed class AiActionReadiness : IDisposable
         ["ai.steps"] = AiFeatureId.TaskSteps,
         ["ai.actionItems"] = AiFeatureId.ActionItems,
         ["ai.suggestCards"] = AiFeatureId.SuggestCards,
-        ["ai.meetingPage"] = AiFeatureId.MeetingPage
+        ["ai.meetingPage"] = AiFeatureId.MeetingPage,
+        [CodeHelp.TranslateCode.ActionId] = AiFeatureId.TranslateCode
     };
 
     private readonly IAiFeatureReadinessPort? _port;

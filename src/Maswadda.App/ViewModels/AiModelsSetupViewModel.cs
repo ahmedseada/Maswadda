@@ -123,6 +123,9 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
     public ObservableCollection<DeviceOptionRow> DeviceOptions { get; } = [];
     public ObservableCollection<SlotDeviceRow> SlotDevices { get; } = [];
 
+    /// <summary>The model of the code helpers (<see cref="AiModelSlot.CodeHelp"/>): one row, empty until the models are read.</summary>
+    public ObservableCollection<SlotDeviceRow> CodeHelpModel { get; } = [];
+
     public ICommand RefreshCommand { get; }
     public ICommand DownloadCommand { get; }
     public ICommand DownloadRecommendedCommand { get; }
@@ -248,6 +251,7 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
                     m.IsUsable && !m.IsInUse && m.Slot != AiModelSlot.None));
             }
 
+            RefreshCodeHelpModel();
             RefreshDevices();
             RefreshLoadedModels();
             RefreshSearchStatus(_search?.Status);
@@ -267,6 +271,32 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
             .Select(d => d.MemoryBytes is > 0 ? $"{d.Name} ({AiGuidance.FormatBytes(d.MemoryBytes.Value)})" : d.Name)
             .ToList();
         return gpus.Count == 0 ? ", no GPU detected." : $", GPU: {string.Join("; ", gpus)}.";
+    }
+
+    private void RefreshCodeHelpModel()
+    {
+        List<DeviceOptionRow> options =
+        [
+            new(string.Empty, "The chat model (default)"),
+            .. _setup.GetInstalledModels()
+                .Where(m => m.IsUsable && m.Slot is AiModelSlot.Chat or AiModelSlot.Coder)
+                .Select(m => new DeviceOptionRow(m.Path, string.Join(" · ", new[]
+                {
+                    m.Name,
+                    m.Slot == AiModelSlot.Coder ? "coder" : "chat",
+                    m.Parameters is > 0 ? AiGuidance.FormatParameters(m.Parameters.Value) : string.Empty,
+                    AiGuidance.FormatBytes(m.DiskBytes),
+                    FitText(m.Fit)
+                }.Where(t => t.Length > 0))))
+        ];
+        CodeHelpModel.Clear();
+        CodeHelpModel.Add(new SlotDeviceRow(
+            AiModelSlot.CodeHelp,
+            "Model for code help",
+            options,
+            ModelSlotBindings.TryGetPath(_settings.Current, ModelSlotBindings.CodeHelp) ?? string.Empty,
+            "A bigger model writes better code, but is slower and needs more memory. A coder model without \"Instruct\" in its name may not follow the instructions.",
+            (slot, path) => _settings.SaveAsync(ModelSlotBindings.With(_settings.Current, slot.ToString(), path))));
     }
 
     private void RefreshDevices()

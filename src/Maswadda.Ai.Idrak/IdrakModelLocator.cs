@@ -243,16 +243,16 @@ public sealed class IdrakModelLocator : IDisposable
 
     /// <summary>
     /// The model for <paramref name="slot"/>: the one the user chose while it is installed, whatever its size, else the first
-    /// in the list (smallest first). Whether and how it runs here is Idrak's decision when it loads.
+    /// in the list (smallest first); for <see cref="AiModelSlot.CodeHelp"/> the chat model comes before the first in the list. Whether and how it runs here is Idrak's decision when it loads.
     /// </summary>
     public SlotResolution Resolve(AiModelSlot slot)
     {
-        if (ModelRoles.RoleFor(slot) is not { } role)
+        if (slot == AiModelSlot.None)
         {
             return new SlotResolution(slot, null, []);
         }
 
-        List<DiscoveredIdrakModel> candidates = [.. DiscoverInstalledModels().Where(m => m.Role == role && m.IsUsable)];
+        List<DiscoveredIdrakModel> candidates = [.. DiscoverInstalledModels().Where(m => ModelRoles.Serves(m.Role, slot) && m.IsUsable)];
         return new SlotResolution(slot, ChosenOf(slot, candidates), candidates);
     }
 
@@ -261,6 +261,7 @@ public sealed class IdrakModelLocator : IDisposable
     {
         string? bound = ModelSlotBindings.TryGetPath(_settingsService.Current, slot.ToString());
         return (bound is null ? null : candidates.FirstOrDefault(m => ModelSlotBindings.SamePath(m.Path, bound)))
+            ?? (slot == AiModelSlot.CodeHelp ? FindChatModel() : null)
             ?? candidates.FirstOrDefault();
     }
 

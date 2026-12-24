@@ -73,7 +73,7 @@ public static class RecommendedModels
 
     /// <summary>The model to suggest when <paramref name="slot"/> has none: the starter one.</summary>
     public static RecommendedModel? StarterFor(AiModelSlot slot) =>
-        All.Where(m => m.Slot == slot).OrderByDescending(m => m.InRecommendedSet).FirstOrDefault();
+        All.Where(m => m.Slot == (slot == AiModelSlot.CodeHelp ? AiModelSlot.Chat : slot)).OrderByDescending(m => m.InRecommendedSet).FirstOrDefault();
 
     /// <summary>The Hugging Face repository of a discovered model's name ("owner/name"), for matching a recommendation.</summary>
     public static RecommendedModel? Match(DiscoveredIdrakModel model)

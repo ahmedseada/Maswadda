@@ -35,7 +35,8 @@ internal static class NewCards
         [
             .. cards.Select((card, i) =>
             {
-                CanvasItem item = CanvasItem.Create(source.BoardId, card.Type, card.Title, places[i], StorageMode.Inline, now, textContent: card.Text, zIndex: z + i);
+                CanvasItem item = CanvasItem.Create(source.BoardId, card.Type, card.Title, places[i], StorageMode.Inline, now, textContent: card.Text, zIndex: z + i,
+                    fontFamily: card.CodeLanguage is null ? null : "Consolas", codeLanguage: card.CodeLanguage);
                 if (card.Metadata is not null)
                 {
                     item.SetMetadata(card.Metadata, now);
@@ -77,7 +78,7 @@ internal static class NewCards
 }
 
 /// <summary>What a new card holds.</summary>
-internal sealed record NewCard(CanvasItemType Type, string Title, string Text, string? Metadata = null);
+internal sealed record NewCard(CanvasItemType Type, string Title, string Text, string? Metadata = null, string? CodeLanguage = null);
 
 internal static class AiResultExtensions
 {

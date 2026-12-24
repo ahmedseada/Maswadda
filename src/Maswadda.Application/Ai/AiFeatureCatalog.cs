@@ -40,7 +40,8 @@ public enum AiFeatureId
     TaskSteps = 45,
     ActionItems = 46,
     SuggestCards = 47,
-    MeetingPage = 48
+    MeetingPage = 48,
+    TranslateCode = 60
 }
 
 /// <summary>The kind of model a feature needs (one model per slot).</summary>
@@ -53,7 +54,10 @@ public enum AiModelSlot
     Speech = 4,
     LineOcr = 5,
     Denoise = 6,
-    SpeechSynthesis = 7
+    SpeechSynthesis = 7,
+
+    /// <summary>The features that write or explain code: any chat or coder model, the chat model until the user chooses.</summary>
+    CodeHelp = 8
 }
 
 /// <summary>The settings switch a feature obeys besides <see cref="AppSettings.EnableAiFeatures"/>.</summary>
@@ -121,6 +125,7 @@ public static class AiFeatureCatalog
         new(AiFeatureId.ActionItems, "Find action items", AiModelSlot.Chat, AiFeatureToggle.SmartText, true, null, "Finds who does what by when in a note, to tick and edit."),
         new(AiFeatureId.SuggestCards, "Suggest the right cards", AiModelSlot.Chat, AiFeatureToggle.SmartText, true, null, "Proposes reminder, contact, checklist, table and decision cards for a note."),
         new(AiFeatureId.MeetingPage, "Meeting page", AiModelSlot.Chat, AiFeatureToggle.SmartText, true, null, "Summary, decisions and tasks of a recording. Needs a speech model too."),
+        new(AiFeatureId.TranslateCode, "Translate code", AiModelSlot.CodeHelp, AiFeatureToggle.None, true, null, "Writes a code card again in another programming language, as a linked card."),
     ];
 
     private static readonly Dictionary<AiFeatureId, AiFeatureDescriptor> ById = Descriptors.ToDictionary(d => d.Id);
@@ -162,6 +167,7 @@ public static class AiFeatureCatalog
     {
         AiModelSlot.Chat => "chat",
         AiModelSlot.Coder => "fill-in-the-middle coder",
+        AiModelSlot.CodeHelp => "chat or coder",
         AiModelSlot.Embedding => "text embedding",
         AiModelSlot.Speech => "speech recognition (Whisper)",
         AiModelSlot.LineOcr => "line OCR (CRNN)",

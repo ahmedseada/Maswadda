@@ -23,6 +23,16 @@
             <Setter Property="Padding" Value="8,5"/>
             <Setter Property="Margin" Value="0,0,0,4"/>
         </Style>
+        <DataTemplate x:Key="AiChoiceRow" DataType="{x:Type vm:SlotDeviceRow}">
+            <Grid Margin="0,0,0,4" ToolTip="{Binding Effective}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="170"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Label}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                <ComboBox Grid.Column="1" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" DisplayMemberPath="Label"/>
+            </Grid>
+        </DataTemplate>
     </UserControl.Resources>
 
     <StackPanel>
@@ -157,6 +167,11 @@
             </ItemsControl.ItemTemplate>
         </ItemsControl>
 
+        <!-- The model of the code helpers -->
+        <TextBlock Text="CODE HELP" Style="{StaticResource AiSectionTitle}"/>
+        <TextBlock Text="Used by Translate Code, Improve Code, Diagram from Code and What Changed. Code completion and the Checker keep their own models." Style="{StaticResource AiNote}" Margin="0,0,0,6"/>
+        <ItemsControl ItemsSource="{Binding CodeHelpModel}" ItemTemplate="{StaticResource AiChoiceRow}"/>
+
         <!-- Devices -->
         <TextBlock Text="COMPUTE DEVICES" Style="{StaticResource AiSectionTitle}"/>
         <Grid Margin="0,0,0,6">
@@ -168,20 +183,7 @@
             <ComboBox Grid.Column="1" ItemsSource="{Binding DeviceOptions}" SelectedItem="{Binding GlobalDevice}" DisplayMemberPath="Label"
                       ToolTip="Every device Idrak found. Idrak uses the one you choose; if it is missing or fails to start, the feature stops and says why."/>
         </Grid>
-        <ItemsControl ItemsSource="{Binding SlotDevices}">
-            <ItemsControl.ItemTemplate>
-                <DataTemplate DataType="{x:Type vm:SlotDeviceRow}">
-                    <Grid Margin="0,0,0,4" ToolTip="{Binding Effective}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="170"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="{Binding Label}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                        <ComboBox Grid.Column="1" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" DisplayMemberPath="Label"/>
-                    </Grid>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+        <ItemsControl ItemsSource="{Binding SlotDevices}" ItemTemplate="{StaticResource AiChoiceRow}"/>
         <TextBlock Text="A model that does not fit a GPU whole is split between the GPU and the CPU by Idrak. Splitting one model across several GPUs is not available in this Idrak version."
                    Style="{StaticResource AiNote}"/>
 

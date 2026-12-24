@@ -5,7 +5,11 @@ namespace Maswadda.Ai.Idrak;
 /// <summary>Which kind of model serves which slot. A vision-language model never serves a text slot.</summary>
 public static class ModelRoles
 {
-    /// <summary>The roles a slot is served by.</summary>
+    /// <summary>Whether a model of <paramref name="role"/> can serve <paramref name="slot"/>.</summary>
+    public static bool Serves(IdrakModelRole role, AiModelSlot slot) =>
+        slot == AiModelSlot.CodeHelp ? role is IdrakModelRole.Chat or IdrakModelRole.Coding : RoleFor(slot) == role;
+
+    /// <summary>The one role a slot is served by; null for <see cref="AiModelSlot.CodeHelp"/>, which has two (<see cref="Serves"/>).</summary>
     public static IdrakModelRole? RoleFor(AiModelSlot slot) => slot switch
     {
         AiModelSlot.Chat => IdrakModelRole.Chat,

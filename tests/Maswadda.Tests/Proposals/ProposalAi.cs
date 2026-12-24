@@ -52,8 +52,8 @@ internal sealed class ProposalAi : IAsyncDisposable
         return ai;
     }
 
-    /// <summary>The services with the installed chat model named <paramref name="model"/>, or null when it is not here.</summary>
-    public static async Task<ProposalAi?> CreateRealAsync(string model)
+    /// <summary>The services with the installed model named <paramref name="model"/> chosen for <paramref name="slot"/>, or null when it is not here.</summary>
+    public static async Task<ProposalAi?> CreateRealAsync(string model, AiModelSlot slot = AiModelSlot.Chat)
     {
         if (RealModels is not { } folder)
         {
@@ -62,7 +62,7 @@ internal sealed class ProposalAi : IAsyncDisposable
 
         var ai = new ProposalAi();
         await ai.UseModelsAsync(folder);
-        DiscoveredIdrakModel? found = ai.Get<IdrakModelLocator>().Resolve(AiModelSlot.Chat).Candidates
+        DiscoveredIdrakModel? found = ai.Get<IdrakModelLocator>().Resolve(slot).Candidates
             .FirstOrDefault(m => m.Path.Contains(model, StringComparison.OrdinalIgnoreCase));
         if (found is null)
         {
@@ -71,7 +71,7 @@ internal sealed class ProposalAi : IAsyncDisposable
         }
 
         ISettingsService settings = ai.Get<ISettingsService>();
-        await settings.SaveAsync(ModelSlotBindings.With(settings.Current, nameof(AiModelSlot.Chat), found.Path));
+        await settings.SaveAsync(ModelSlotBindings.With(settings.Current, slot.ToString(), found.Path));
         return ai;
     }
 
