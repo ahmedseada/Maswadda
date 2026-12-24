@@ -1,0 +1,29 @@
+# Maswadda rules
+
+## Idrak does the AI. Maswadda only calls it.
+
+Idrak is the owner's own AI library, and Maswadda uses it as packages. On 23 December 2026 agents added Idrak, then
+wrote their own versions of what it already does: device choice, weight formats, memory-fit checks, JSON repair. That
+wasted the owner's day, and the owner was not told. Do not repeat it.
+
+**Before writing any AI code** (text, search, speech, vision, OCR, documents, model loading, devices, tools, MCP):
+
+1. Look the capability up in `docs/IDRAK-FEATURES-CLI.md` and `docs/IDRAK-FEATURES-APPLICATIONS.md`.
+2. Confirm the type and its options in Idrak's source, at the commit in `IdrakVersion`
+   (`src/Maswadda.Ai.Idrak/Maswadda.Ai.Idrak.csproj`):
+   `git -C D:/Projects/Idrak grep <term> <commit> -- src docs`. Read only: do not edit Idrak or switch its branch.
+3. Tell the owner which Idrak API you will use, before you write the code.
+
+**When Idrak has it,** call it. Maswadda's side is a thin adapter: map the inputs, the result and the errors. Do not
+copy, wrap in new logic, or second-guess Idrak's decisions and defaults.
+
+**When Idrak lacks it, or it seems broken or unsuitable,** stop and ask the owner. Say what you searched for, what is
+missing, and the options. Do not write a replacement in Maswadda, and do not remove an Idrak integration, without the
+owner's yes.
+
+**When you report,** list the Idrak APIs used, any AI logic written in Maswadda and why Idrak could not do it, and
+anything not finished or not tested. If you found an Idrak feature that would help, say so.
+
+**When you hand work to another agent,** put this section in its instructions.
+
+Existing duplicates are listed under "Often missed" in both documents. Do not extend them or copy their pattern.
