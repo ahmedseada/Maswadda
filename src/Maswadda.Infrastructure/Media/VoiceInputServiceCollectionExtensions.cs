@@ -12,7 +12,8 @@ public static class VoiceInputServiceCollectionExtensions
     public static IServiceCollection AddMaswaddaVoiceInput(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        services.TryAddSingleton<IMicrophoneCapturePort, Win32MicrophoneCapture>();
+        // Replaced by Idrak's audio capture in Maswadda.Ai.Idrak.
+        services.TryAddSingleton<IMicrophoneCapturePort, UnavailableMicrophoneCapture>();
 
         // Replaced by the in-memory Whisper transcriber in Maswadda.Ai.Idrak.
         services.TryAddSingleton<ISpeechClipTranscriptionPort, TranscriptionPortClipTranscriber>();

@@ -79,7 +79,7 @@ public static class DependencyInjection
         services.AddSingleton<ILinkPreviewService>(sp => new Web.HttpLinkPreviewService(
             sp.GetRequiredService<MaswaddaStorageOptions>(),
             sp.GetService<ILogger<Web.HttpLinkPreviewService>>()));
-        services.AddSingleton<IAudioRecorderPort, Win32WaveAudioRecorder>();
+        services.AddSingleton<IAudioRecorderPort, WavFileAudioRecorder>();
         services.AddMaswaddaVoiceInput();
 
         // The ONE DPAPI protector (current Windows user): Secret elements and the GIPHY API key both use it.

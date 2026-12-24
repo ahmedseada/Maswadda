@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Maswadda.Application.Ports;
 
 namespace Maswadda.Application.Voice;
 
@@ -17,9 +18,13 @@ public sealed record StitchedTourAudio(PcmAudio Audio, IReadOnlyList<TourChapter
 {
     public TimeSpan Duration => Audio.Duration;
 
-    /// <summary>A WAV file whose cue points mark the chapters.</summary>
-    public byte[] ToWavWithChapters() =>
-        PcmWav.Write(Audio, Chapters.Select(c => new WavCuePoint((int)Math.Round(c.Start.TotalSeconds * Audio.SampleRate), c.Title)).ToList());
+    /// <summary>A WAV file (written by Idrak's encoder through <paramref name="codec"/>) whose cue points mark the chapters.</summary>
+    public byte[] ToWavWithChapters(IPcmAudioCodecPort codec)
+    {
+        ArgumentNullException.ThrowIfNull(codec);
+        return WavCues.Append(codec.EncodeWav(Audio),
+            Chapters.Select(c => new WavCuePoint((int)Math.Round(c.Start.TotalSeconds * Audio.SampleRate), c.Title)).ToList());
+    }
 
     /// <summary>WebVTT chapter track (one cue per card title).</summary>
     public string ToChaptersVtt() => TourAudioStitcher.BuildChaptersVtt(Chapters);
@@ -39,12 +44,14 @@ public static class TourAudioStitcher
     public static readonly TimeSpan DefaultGap = TimeSpan.FromMilliseconds(600);
 
     /// <summary>
-    /// Joins <paramref name="clips"/> in order. Clips at another sample rate are resampled to the first clip's rate (or
-    /// <paramref name="sampleRate"/>); unreadable clips are skipped.
+    /// Joins <paramref name="clips"/> in order, decoded and resampled by Idrak's codecs (<paramref name="codec"/>). Clips at
+    /// another sample rate are resampled to the first clip's rate (or <paramref name="sampleRate"/>); unreadable clips are
+    /// skipped.
     /// </summary>
-    public static StitchedTourAudio Stitch(IReadOnlyList<TourAudioClip> clips, TimeSpan? gap = null, int? sampleRate = null)
+    public static StitchedTourAudio Stitch(IReadOnlyList<TourAudioClip> clips, IPcmAudioCodecPort codec, TimeSpan? gap = null, int? sampleRate = null)
     {
         ArgumentNullException.ThrowIfNull(clips);
+        ArgumentNullException.ThrowIfNull(codec);
         TimeSpan pause = gap ?? DefaultGap;
 
         var decoded = new List<(TourAudioClip Clip, PcmAudio Audio)>(clips.Count);
@@ -52,7 +59,7 @@ public static class TourAudioStitcher
         {
             try
             {
-                decoded.Add((clip, PcmWav.Read(clip.Wav)));
+                decoded.Add((clip, codec.Decode(clip.Wav)));
             }
             catch (InvalidDataException)
             {
@@ -66,7 +73,7 @@ public static class TourAudioStitcher
         var chapters = new List<TourChapter>(decoded.Count);
         for (int i = 0; i < decoded.Count; i++)
         {
-            PcmAudio audio = decoded[i].Audio.SampleRate == rate ? decoded[i].Audio : PcmWav.Resample(decoded[i].Audio, rate);
+            PcmAudio audio = codec.Resample(decoded[i].Audio, rate);
             if (i > 0 && gapSamples > 0)
             {
                 samples.AddRange(new short[gapSamples]);

@@ -27,6 +27,7 @@ public static class IdrakExtrasDependencyInjection
         services.Replace(ServiceDescriptor.Singleton<ILiveAudioCleanupPort>(sp => sp.GetRequiredService<IdrakAudioToolsService>()));
         services.Replace(ServiceDescriptor.Singleton<IAudioClipEditorPort>(sp => sp.GetRequiredService<IdrakAudioToolsService>()));
         services.Replace(ServiceDescriptor.Singleton<ISpectrogramPort, IdrakSpectrogramService>());
+        services.Replace(ServiceDescriptor.Singleton<IPcmAudioCodecPort, IdrakPcmAudioCodec>());
 
         // Images and fonts (S-E1…S-E3)
         services.TryAddSingleton<IdrakImageToolsService>();

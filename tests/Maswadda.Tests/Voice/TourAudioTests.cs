@@ -1,4 +1,5 @@
 using Maswadda.Ai.Idrak;
+using Maswadda.Ai.Idrak.Extras;
 using Maswadda.Ai.Idrak.Voice;
 using Maswadda.App.Voice;
 using Maswadda.Application.Voice;
@@ -9,6 +10,9 @@ namespace Maswadda.Tests.Voice;
 [Trait("Category", "Voice")]
 public sealed class TourAudioTests
 {
+    // Idrak's codecs (AudioCodecs, the wav encoder, Resampler) behind the port the tour export uses.
+    private static readonly IdrakPcmAudioCodec Codec = new();
+
     private static byte[] Tone(double seconds, int rate, short amplitude = 8000, int channels = 1, int bits = 16)
     {
         int frames = (int)(seconds * rate);
@@ -20,7 +24,7 @@ public sealed class TourAudioTests
 
         if (channels == 1 && bits == 16)
         {
-            return PcmWav.Write(new PcmAudio(samples, rate));
+            return Codec.EncodeWav(new PcmAudio(samples, rate));
         }
 
         // Stereo float WAV (what some encoders write) to exercise the reader.
@@ -52,18 +56,18 @@ public sealed class TourAudioTests
     }
 
     [Fact]
-    public void Wav_RoundTrips_AndReadsStereoFloatAsMono()
+    public void IdrakCodec_RoundTripsWav_AndReadsStereoFloatAsMono()
     {
-        PcmAudio mono = PcmWav.Read(Tone(0.5, 16_000));
+        PcmAudio mono = Codec.Decode(Tone(0.5, 16_000));
         Assert.Equal(16_000, mono.SampleRate);
         Assert.Equal(8_000, mono.Samples.Length);
 
-        PcmAudio fromFloat = PcmWav.Read(Tone(0.25, 22_050, channels: 2, bits: 32));
+        PcmAudio fromFloat = Codec.Decode(Tone(0.25, 22_050, channels: 2, bits: 32));
         Assert.Equal(22_050, fromFloat.SampleRate);
         Assert.Equal((int)(0.25 * 22_050), fromFloat.Samples.Length);
         Assert.InRange(fromFloat.Samples.Max(), 7_900, 8_100);
 
-        Assert.Throws<InvalidDataException>(() => PcmWav.Read([1, 2, 3, 4]));
+        Assert.Throws<InvalidDataException>(() => Codec.Decode([1, 2, 3, 4]));
     }
 
     [Fact]
@@ -77,7 +81,7 @@ public sealed class TourAudioTests
             new TourAudioClip("Wrap-up", Tone(2.0, 8_000), "Thanks for listening.")
         };
 
-        StitchedTourAudio stitched = TourAudioStitcher.Stitch(clips, TimeSpan.FromMilliseconds(500));
+        StitchedTourAudio stitched = TourAudioStitcher.Stitch(clips, Codec, TimeSpan.FromMilliseconds(500));
 
         Assert.Equal(16_000, stitched.Audio.SampleRate);
         Assert.Equal(3, stitched.Chapters.Count); // the unreadable clip is left out
@@ -97,17 +101,17 @@ public sealed class TourAudioTests
         [
             new TourAudioClip("One", Tone(0.5, 16_000), "First."),
             new TourAudioClip("Two", Tone(0.5, 16_000), "Second.")
-        ], TimeSpan.FromMilliseconds(250));
+        ], Codec, TimeSpan.FromMilliseconds(250));
 
-        byte[] wav = stitched.ToWavWithChapters();
-        IReadOnlyList<WavCuePoint> cues = PcmWav.ReadCues(wav);
+        byte[] wav = stitched.ToWavWithChapters(Codec);
+        IReadOnlyList<WavCuePoint> cues = WavCues.Read(wav);
 
         Assert.Equal(2, cues.Count);
         Assert.Equal("One", cues[0].Label);
         Assert.Equal(0, cues[0].SampleOffset);
         Assert.Equal("Two", cues[1].Label);
         Assert.Equal(12_000, cues[1].SampleOffset); // 0.75 s × 16 kHz
-        Assert.Equal(stitched.Audio.Samples.Length, PcmWav.Read(wav).Samples.Length);
+        Assert.Equal(stitched.Audio.Samples.Length, Codec.Decode(wav).Samples.Length);   // Idrak reads past the cue chunks
     }
 
     [Fact]
@@ -117,7 +121,7 @@ public sealed class TourAudioTests
         [
             new TourAudioClip("Intro", Tone(1.0, 16_000), "Hello there. Second sentence here."),
             new TourAudioClip("الخاتمة", Tone(1.0, 16_000), "شكرا لكم.")
-        ], TimeSpan.FromMilliseconds(500));
+        ], Codec, TimeSpan.FromMilliseconds(500));
 
         byte[] tag = TourAudioStitcher.BuildId3ChapterTag("Pad tour", stitched.Chapters, TimeSpan.FromMilliseconds(66));
         Assert.Equal("ID3"u8.ToArray(), tag[..3]);

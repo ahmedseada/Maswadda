@@ -93,17 +93,18 @@ public sealed class RealModelVoiceTests : IDisposable
             await vault.DeleteManagedFileAsync(spoken.Value.VaultRelativePath);
         }
 
-        StitchedTourAudio stitched = TourAudioStitcher.Stitch(clips);
+        IPcmAudioCodecPort codec = sp.GetRequiredService<IPcmAudioCodecPort>();
+        StitchedTourAudio stitched = TourAudioStitcher.Stitch(clips, codec);
         Assert.Equal(4, stitched.Chapters.Count);
         Assert.True(stitched.Duration > TimeSpan.FromSeconds(6));
 
         string outDir = Environment.GetEnvironmentVariable("MASWADDA_REAL_MODELS_OUT") ?? Path.Combine(_root, "out");
         Directory.CreateDirectory(outDir);
         string wavPath = Path.Combine(outDir, "sample-tour.wav");
-        await File.WriteAllBytesAsync(wavPath, stitched.ToWavWithChapters());
+        await File.WriteAllBytesAsync(wavPath, stitched.ToWavWithChapters(codec));
         await File.WriteAllTextAsync(Path.Combine(outDir, "sample-tour.chapters.vtt"), stitched.ToChaptersVtt());
         await File.WriteAllTextAsync(Path.Combine(outDir, "sample-tour.vtt"), stitched.ToSubtitlesVtt());
-        Assert.Equal(4, PcmWav.ReadCues(await File.ReadAllBytesAsync(wavPath)).Count);
+        Assert.Equal(4, WavCues.Read(await File.ReadAllBytesAsync(wavPath)).Count);
 
         AiResult<string> mp3 = await sp.GetRequiredService<IAudioProcessingPort>().TranscodeAsync(wavPath, Path.Combine(outDir, "sample-tour-frames.mp3"), AudioExportFormat.Mp3);
         Assert.True(mp3.IsSuccess, mp3.Message);
