@@ -5,6 +5,7 @@
              xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
              xmlns:elements="clr-namespace:Maswadda.App.Elements"
              xmlns:actions="clr-namespace:Maswadda.App.Actions"
+             xmlns:related="clr-namespace:Maswadda.App.RelatedCards"
              x:Name="RootControl"
              AllowDrop="True"
              Focusable="True"
@@ -41,6 +42,26 @@
                     <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
                 </DataTrigger>
             </Style.Triggers>
+        </Style>
+
+        <Style x:Key="SuggestedLinkButtonStyle" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="10">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <DataTemplate x:Key="PopoverSeparatorTemplate">
@@ -257,6 +278,73 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 
+            <!-- Suggested links (Pad ▾ › Suggest links): on screen only, until one is clicked -->
+            <ItemsControl ItemsSource="{Binding LinkSuggestions.Links}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <Canvas/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemContainerStyle>
+                    <Style TargetType="ContentPresenter">
+                        <Setter Property="Visibility">
+                            <Setter.Value>
+                                <MultiBinding Converter="{x:Static elements:FrameMembership.ConnectionVisibilityConverter}">
+                                    <Binding Path="Line.Source.Id"/>
+                                    <Binding Path="Line.Target.Id"/>
+                                    <Binding Path="(elements:FrameMembership.Version)"/>
+                                </MultiBinding>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ItemsControl.ItemContainerStyle>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type related:SuggestedLinkViewModel}">
+                        <Canvas x:Name="SuggestedLink" ToolTip="{Binding ToolTip}">
+                            <Path Stroke="Transparent" StrokeThickness="16" Cursor="Hand">
+                                <Path.InputBindings>
+                                    <MouseBinding MouseAction="LeftClick" Command="{Binding KeepCommand}"/>
+                                </Path.InputBindings>
+                                <Path.Data>
+                                    <PathGeometry>
+                                        <PathFigure StartPoint="{Binding Line.StartPoint}">
+                                            <BezierSegment Point1="{Binding Line.ControlPoint1}" Point2="{Binding Line.ControlPoint2}" Point3="{Binding Line.EndPoint}"/>
+                                        </PathFigure>
+                                    </PathGeometry>
+                                </Path.Data>
+                            </Path>
+                            <Path x:Name="Dots" IsHitTestVisible="False"
+                                  Stroke="{DynamicResource AccentBrush}" StrokeThickness="2.4"
+                                  StrokeDashArray="0.1,3" StrokeDashCap="Round">
+                                <Path.Data>
+                                    <PathGeometry>
+                                        <PathFigure StartPoint="{Binding Line.StartPoint}">
+                                            <BezierSegment Point1="{Binding Line.ControlPoint1}" Point2="{Binding Line.ControlPoint2}" Point3="{Binding Line.EndPoint}"/>
+                                        </PathFigure>
+                                    </PathGeometry>
+                                </Path.Data>
+                            </Path>
+                            <!-- Keep and dismiss: between close cards the line itself is too short to click -->
+                            <Border Canvas.Left="{Binding Line.MidX}" Canvas.Top="{Binding Line.MidY}"
+                                    Margin="-11,0,0,0" Width="44" Height="22" CornerRadius="11"
+                                    Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1">
+                                <UniformGrid Columns="2">
+                                    <Button Content="✓" Command="{Binding KeepCommand}" Style="{StaticResource SuggestedLinkButtonStyle}"
+                                            ToolTip="{Binding ToolTip}" AutomationProperties.Name="Keep this link"/>
+                                    <Button Content="×" Command="{Binding DismissCommand}" Style="{StaticResource SuggestedLinkButtonStyle}"
+                                            ToolTip="Dismiss this suggestion" AutomationProperties.Name="Dismiss this suggestion"/>
+                                </UniformGrid>
+                            </Border>
+                        </Canvas>
+                        <DataTemplate.Triggers>
+                            <Trigger SourceName="SuggestedLink" Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Dots" Property="StrokeThickness" Value="4"/>
+                            </Trigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
             <!-- Spatial cards layer -->
             <ItemsControl ItemsSource="{Binding Items}">
                 <ItemsControl.ItemsPanel>
@@ -388,6 +476,34 @@
                        Foreground="White"
                        FontSize="12"
                        FontWeight="SemiBold"/>
+        </Border>
+
+        <!-- Suggested links: how many, or why there are none -->
+        <Border HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Margin="16,54,16,0"
+                Padding="14,5,6,5"
+                MaxWidth="640"
+                CornerRadius="10"
+                Background="{DynamicResource SurfaceElevatedBrush}"
+                BorderBrush="{DynamicResource BorderStrongBrush}"
+                BorderThickness="1"
+                Visibility="{Binding LinkSuggestions.Message, Converter={StaticResource NullToVisibility}, FallbackValue=Collapsed}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right"
+                        Content="{Binding LinkSuggestions.DismissLabel}"
+                        Command="{Binding LinkSuggestions.DismissAllCommand}"
+                        Style="{StaticResource CustomToolButtonStyle}"
+                        Padding="10,4"
+                        Margin="10,0,0,0"
+                        VerticalAlignment="Center"
+                        ToolTip="Remove the suggested links (Esc)"/>
+                <TextBlock Text="{Binding LinkSuggestions.Message}"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           FontSize="12.5"
+                           TextWrapping="Wrap"
+                           VerticalAlignment="Center"/>
+            </DockPanel>
         </Border>
 
         <!-- Empty board state hint -->

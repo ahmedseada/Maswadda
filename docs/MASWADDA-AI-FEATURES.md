@@ -8,7 +8,7 @@ Name a feature by its ID, for example "build S2". An ID is never used again for 
 
 ## Totals
 
-Maswadda has **52 AI features**: 47 done and 5 partly done. **53 more** are worth building, and 9 were tried or removed.
+Maswadda has **53 AI features**: 48 done and 5 partly done. **52 more** are worth building, and 9 were tried or removed.
 
 | Group | Done | Partly | Possible | Checked with a real model |
 |---|---|---|---|---|
@@ -17,14 +17,14 @@ Maswadda has **52 AI features**: 47 done and 5 partly done. **53 more** are wort
 | Voice and audio | 7 | 1 | 7 | 1 |
 | Images and documents | 3 | 3 | 5 | 0 |
 | Code | 7 | 0 | 5 | 4 |
-| Organizing | 7 | 1 | 7 | 2 |
+| Organizing | 8 | 1 | 6 | 3 |
 | Learning | 4 | 0 | 6 | 0 |
 | Chat and research | 2 | 0 | 6 | 0 |
 | Models and settings | 6 | 0 | 3 | 1 |
 | Connections | 2 | 0 | 3 | 0 |
-| **All** | 47 | 5 | 53 | 10 |
+| **All** | 48 | 5 | 52 | 11 |
 
-Of the 52 features, only 10 have a recorded run with a real model. For the other 42 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 9 left out are counted apart, in their own list.
+Of the 53 features, only 11 have a recorded run with a real model. For the other 42 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 9 left out are counted apart, in their own list.
 
 ## Marks
 
@@ -44,7 +44,7 @@ Of the 52 features, only 10 have a recorded run with a real model. For the other
 |---|---|---|---|
 | No model | No model at all | 1 | Yes |
 | Tiny | Under 100 million parameters. Runs anywhere | 8 | Yes |
-| Small | 0.1 to 1 billion | 5 | Yes |
+| Small | 0.1 to 1 billion | 4 | Yes |
 | Medium | 1 to about 8 billion | 34 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
 | Huge | Over 8 billion | 5 | No. It would run partly in main memory, slowly |
 
@@ -147,7 +147,7 @@ Maswadda AI
 │   ├── [x] O6 Mind map from a prompt  [Small | done | ☑]
 │   ├── [x] O7 Read many files in the background  [Tiny | done | ☑]
 │   ├── [~] O8 Ask Maswadda to change the pad  [No model for known phrases, else Small | partly | ✅]
-│   ├── [ ] O9 Suggest links between cards  [Small | work S | Must have]
+│   ├── [x] O9 Suggest links between cards  [Small | done | ✅]
 │   ├── [ ] O10 My week in one card  [Medium | work M | Must have]
 │   ├── [ ] O11 Break a task into steps  [Medium | work S | Must have]
 │   ├── [ ] O12 Plan my day  [Medium | work M | Useful]
@@ -277,7 +277,7 @@ Maswadda AI
 - [x] **O6 Mind map from a prompt** ☑ Describe a topic and get linked cards.
 - [x] **O7 Read many files in the background** ☑ Takes the text out of many pictures and recordings in a queue you can pause.
 - [ ] **O8 Ask Maswadda to change the pad** ✅ Partly. Type "arrange the tasks in a grid", check the preview, run it, undo it. Missing: a model that plans well. The model part got 3 of 34 requests right with Qwen3-0.6B and 13 of 34 with Qwen3-1.7B. Known phrases work without it.
-- [ ] **O9 Suggest links between cards** (**Must have** · Small model · work S) Dotted lines show cards that belong together; click one to keep it.
+- [x] **O9 Suggest links between cards** ✅ Dotted lines show cards of the pad that belong together; click one to keep it as a normal connection.
 - [ ] **O10 My week in one card** (**Must have** · Medium model · work M) Every Sunday: what changed, what you decided, which tasks are still open, with links.
 - [ ] **O11 Break a task into steps** (**Must have** · Medium model · work S) "Move the office" becomes eight smaller tasks under it.
 - [ ] **O12 Plan my day** (Useful · Medium model · work M) Puts the open tasks of all pads in an order for today and says why.
@@ -366,7 +366,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | ID | Where to find it | Idrak API | Model | Status | Good to know |
 |---|---|---|---|---|---|
 | S1 | Ctrl+P or Ctrl+F (Quick Open). Switch: Settings › AI & Models › "Meaning-based search" | `Chunker`, `RetrievalIndex`, `VectorIndex`, `TextEncoder` | Small: MiniLM (118M) | ☑ | Without the model it searches by words only |
-| S3 | Preview a card › "✦ Related cards"; also the card's ✦ Idrak › "Related Cards", and the palette | `VectorIndex`, `TextEncoder`, `Chunker` | Any embedding model; measured with multilingual MiniLM (118M) | ✅ | Compares only while the list is open. Made-up Arabic and English cards with MiniLM: 21 of 28 related pairs passed the cut-off (similarity 0.40), with 3 wrong ones; loosely related cards are missed. 500 cards: 8.6 s the first time with the model load, then 10 ms (laptop, Core i7-13620H, RTX 5050, 24 GB). The cut-off was chosen with MiniLM: a model that gives unrelated texts a higher similarity lets more cards through, still closest first |
+| S3 | Preview a card › "✦ Related cards"; also the card's ✦ Idrak › "Related Cards", and the palette | `VectorIndex`, `TextEncoder`, `Chunker` | Any embedding model; measured with multilingual MiniLM (118M) | ✅ | Compares only while the list is open. Made-up Arabic and English cards with MiniLM: 21 of 28 related pairs passed the cut-off (similarity 0.40), with 3 wrong ones; loosely related cards are missed. 500 cards: 9 to 12 s the first time with the model load, then 10 to 14 ms; while another program filled the GPU, one run failed and said it was unavailable (laptop, Core i7-13620H, RTX 5050, 24 GB). The cut-off was chosen with MiniLM: a model that gives unrelated texts a higher similarity lets more cards through, still closest first |
 
 ### Voice and audio
 
@@ -415,6 +415,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | O5 | Right-click › Organize › "Suggest a Pad for This Card…" | `TextEncoder`, `VectorIndex` | Small: MiniLM | ☑ | – |
 | O6 | AI workbench › "Generate Mind Map" | `ChatGenerator.StreamAsync`, `JsonRepairs` | Small: Qwen3-0.6B | ☑ | – |
 | O7 | Select cards › ✦ Idrak › "Extract Text from Selected (Background)"; or Settings › "Enrich dropped batches" | `CrnnRecognizer`, `ISpeechRecognizer` | Tiny: Qari CRNN and Whisper | ☑ | Images and audio only; PDF was removed |
+| O9 | Pad ▾ › "✦ Suggest links", and the palette | `VectorIndex`, `TextEncoder`, `Chunker` | Any embedding model; measured with multilingual MiniLM (118M) | ✅ | At most 12 lines, closest first; pairs already connected, frames and Secret cards are left out. Nothing is saved until you click a line or its ✓, and Undo takes it back. Made-up Arabic and English cards with MiniLM, same cut-off as S3: among 26 cards 14 pairs passed, 13 right (of 16), and the 12 closest were all right; among 16 cards about one project 10 passed, 8 right (of 12). A pad of 50 cards took 0.08 s once the cards were read (laptop, Core i7-13620H, RTX 5050, 24 GB) |
 | O8 | Ctrl+P, then type ? and the request | `ChatGenerator.StreamAsync`, `JsonRepairs` | None for known phrases; Small for the rest | ✅ partly | Missing: a model that plans well. The model part got 3 of 34 requests right with Qwen3-0.6B and 13 of 34 with Qwen3-1.7B. Known phrases work without it |
 
 ### Learning
@@ -512,7 +513,6 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 
 | ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
 |---|---|---|---|---|---|---|---|
-| O9 | Pad ▾ | `VectorIndex`, `TextEncoder` | Small | Yes | S | Now | The pad needs a limit, or it fills with lines |
 | O10 | Tasks panel | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | M | Now | The lists need no model; only the text does |
 | O11 | Task row menu | `ChatGenerator.StreamAsync`, `JsonRepairs` | Medium | Should fit, not measured | S | Now | 0.6B can run it, but its lists tend to be general |
 | O12 | Tasks panel | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | M | Now | Dates and priorities should come from plain rules, not from the model |

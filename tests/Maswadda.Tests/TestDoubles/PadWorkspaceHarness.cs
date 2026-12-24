@@ -96,6 +96,10 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
     public async Task<Board> ReloadAsync(Guid boardId) =>
         await Workspace.GetBoardAsync(boardId) ?? throw new InvalidOperationException("Pad vanished.");
 
+    /// <summary>The pad's lines as they are stored now.</summary>
+    public Task<IReadOnlyList<CanvasConnection>> ReloadConnectionsAsync(Guid boardId) =>
+        _services.GetRequiredService<IConnectionRepository>().GetByBoardIdAsync(boardId);
+
     public PadRowViewModel Row(PadSectionViewModel section, Guid boardId) =>
         section.Rows.Single(r => r.Pad.Id == boardId);
 
@@ -184,6 +188,7 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
             NullLogger<MainViewModel>.Instance,
             uiState: _services.GetRequiredService<IUiStateStore>(),
             clipboard: Clipboard,
-            placeholderText: _services.GetService<IPlaceholderTextPort>());
+            placeholderText: _services.GetService<IPlaceholderTextPort>(),
+            linkSuggestions: new App.RelatedCards.LinkSuggestionsViewModel(board, _relatedCards ?? _services.GetRequiredService<IRelatedCardsPort>(), notifications));
     }
 }

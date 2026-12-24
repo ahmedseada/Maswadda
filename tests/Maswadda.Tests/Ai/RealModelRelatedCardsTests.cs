@@ -100,7 +100,8 @@ public sealed class RealModelRelatedCardsTests(ITestOutputHelper output) : IDisp
 
         IRelatedCardsPort port = sp.GetRequiredService<IRelatedCardsPort>();
         var watch = Stopwatch.StartNew();
-        Assert.Equal(RelatedCardsState.Compared, (await port.FindForCardAsync(last.Id)).State);
+        RelatedCardsResult found = await port.FindForCardAsync(last.Id);
+        Assert.True(found.State == RelatedCardsState.Compared, found.Message);
         long first = watch.ElapsedMilliseconds;
         watch.Restart();
         await port.FindForCardAsync(last.Id);

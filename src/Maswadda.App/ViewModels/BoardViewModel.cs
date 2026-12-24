@@ -329,6 +329,15 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     /// <summary>The AI answers being written now (summary, translation, rewrite, thread reply).</summary>
     public AnswerPreviewsViewModel AnswerPreviews { get; }
 
+    private RelatedCards.LinkSuggestionsViewModel? _linkSuggestions;
+
+    /// <summary>The suggested links drawn on the pad (set by the feature; null when it is not registered).</summary>
+    public RelatedCards.LinkSuggestionsViewModel? LinkSuggestions
+    {
+        get => _linkSuggestions;
+        internal set => SetProperty(ref _linkSuggestions, value);
+    }
+
     public ICommand SummarizePrimaryTextCommand { get; }
     public ICommand SuggestBulletsForPrimaryCommand { get; }
     public ICommand FimCompletePrimaryCommand { get; }

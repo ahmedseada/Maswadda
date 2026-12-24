@@ -211,6 +211,12 @@ public sealed partial class MainViewModel
 
         if (Board.ActiveBoard is not null)
         {
+            if (SuggestLinksCommand is not null)
+            {
+                Add("pad.suggestLinks", "Suggest links between this pad's cards", SuggestLinksCommand, "Pads",
+                    "Dotted lines between cards close in meaning; click one to keep it");
+            }
+
             Add("pad.linkFolder", ProjectFolder.HasFolder ? $"Change this pad's project folder… ({ProjectFolder.Name})" : "Link a project folder to this pad…",
                 ProjectFolder.ChooseCommand, "Pads", "The default folder for Claude Code, the code and test writers, the Checker and new terminals");
             if (ProjectFolder.HasFolder)
