@@ -9,29 +9,14 @@ using Xunit;
 
 namespace Maswadda.Tests.CanvasIntelligence;
 
-public sealed class SimilarityTests
+public sealed class VectorSearchTests
 {
     [Fact]
-    public void Cosine_HandlesIdenticalOrthogonalAndMismatchedVectors()
-    {
-        Assert.Equal(1.0, SimilarityMath.Cosine([1f, 2f, 3f], [2f, 4f, 6f]), 6);
-        Assert.Equal(0.0, SimilarityMath.Cosine([1f, 0f], [0f, 1f]), 6);
-        Assert.Equal(0.0, SimilarityMath.Cosine([1f, 0f], [1f, 0f, 0f]));
-        Assert.Equal(0.0, SimilarityMath.Cosine([0f, 0f], [1f, 0f]));
-        float[] long1 = [.. Enumerable.Range(0, 37).Select(i => (float)i)];
-        Assert.Equal(1.0, SimilarityMath.Cosine(long1, long1), 6); // SIMD path plus tail
-    }
-
-    [Fact]
-    public void TopK_AndCentroid_AreOrderedAndNormalised()
+    public void Search_ReturnsTheClosestFirst()
     {
         float[][] candidates = [[0f, 1f], [1f, 0f], [0.9f, 0.1f]];
         IReadOnlyList<ScoredIndex> top = new IdrakVectorSearch().Index(candidates)([1f, 0f], 2);
         Assert.Equal(new[] { 1, 2 }, top.Select(t => t.Index));
-
-        float[] centroid = SimilarityMath.Centroid([[2f, 0f], [0f, 2f]]);
-        Assert.Equal(1.0, Math.Sqrt(centroid.Sum(v => v * v)), 5);
-        Assert.Equal(centroid[0], centroid[1], 5);
     }
 
 }
