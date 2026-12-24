@@ -8,7 +8,7 @@ using Idrak.Text.Generation;
 namespace Maswadda.Ai.Idrak;
 
 /// <summary>
-/// The one way Maswadda generates chat text: an int8 KV cache, the tier's context length, the prompt trimmed with the
+/// The one way Maswadda generates chat text: Idrak's own cache and context, the prompt trimmed with the
 /// model's own tokenizer so prompt and reply fit, and the cache released after each call.
 /// </summary>
 public static class IdrakChat
@@ -37,11 +37,8 @@ public static class IdrakChat
         ArgumentNullException.ThrowIfNull(model);
         int ctx = Math.Max(256, Math.Min(contextLength, model.MaxPositions));
         int reply = Math.Clamp(maxTokens, 16, ctx / 2);
-        string fitted = FitPrompt(model.Tokenizer, system, user, ctx, reply);
-        TextGenerator generator = model.CreateGenerator(IdrakModelHost.CacheFormat, ctx);
-        // Off on purpose: a kept cache holds the whole context while idle (121 MB for Qwen3-0.6B at 2048 tokens), and
-        // consecutive calls share only a short system prompt.
-        generator.KeepCache = false;
+        TextGenerator generator = model.CreateGenerator();
+        string fitted = FitPrompt(generator.Tokenizer, system, user, ctx, reply);
         var options = new GenerationOptions
         {
             Temperature = temperature,
@@ -107,17 +104,12 @@ public static class IdrakChat
 
     /// <summary>
     /// <paramref name="user"/> cut (with the tokenizer, from the end) so that system + user + the reply fit
-    /// <paramref name="contextLength"/> tokens; character-based when there is no tokenizer.
+    /// <paramref name="contextLength"/> tokens. Idrak cuts a long prompt at its start, which would drop the instructions.
     /// </summary>
-    public static string FitPrompt(ITokenizer? tokenizer, string system, string user, int contextLength, int replyTokens)
+    public static string FitPrompt(ITokenizer tokenizer, string system, string user, int contextLength, int replyTokens)
     {
+        ArgumentNullException.ThrowIfNull(tokenizer);
         user ??= string.Empty;
-        if (tokenizer is null)
-        {
-            int maxChars = Math.Max(256, (contextLength - replyTokens) * 3);
-            return user.Length <= maxChars ? user : user[..maxChars] + "\n…[truncated]";
-        }
-
         int budget = contextLength - replyTokens - tokenizer.Encode(system ?? string.Empty).Count - TemplateReserve;
         if (budget <= 16)
         {

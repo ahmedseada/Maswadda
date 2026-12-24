@@ -98,7 +98,7 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
     {
         string name = ShortName(model.Name);
         long weights = IdrakModelLocator.EstimateWeightBytes(model);
-        int context = Ai.Host.ContextLength;
+        int context = IdrakModelHost.ContextLength;
 
         // Idrak's plan, in its own words: the weights' format and memory it chose and, when the layers do not all fit the
         // device, its split (agent Q's test writer shows it).
@@ -135,7 +135,7 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
                 request.UserPrompt,
                 Math.Clamp(request.MaxTokens, 16, 2048),
                 request.Temperature,
-                Ai.Host.ContextLength,
+                IdrakModelHost.ContextLength,
                 ct).ConfigureAwait(false);
             double tokensPerSecond = stats?.TokensPerSecond ?? 0;
             Ai.Telemetry?.RecordGenerationMetrics(tokensPerSecond, name);

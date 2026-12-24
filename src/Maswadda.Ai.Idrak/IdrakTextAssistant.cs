@@ -170,7 +170,7 @@ public sealed partial class IdrakTextAssistant :
                 Snippets = snippets
             };
             IFillInMiddlePrompt prompt = FillInMiddleFormats.Create(format, context);
-            int ctx = Math.Min(Ai.Host.ContextLength, model.MaxPositions);
+            int ctx = Math.Min(IdrakModelHost.ContextLength, model.MaxPositions);
             GenerationOptions options = FillInMiddleFormats.Options(prompt, new GenerationOptions
             {
                 Temperature = 0.2f,
@@ -182,7 +182,7 @@ public sealed partial class IdrakTextAssistant :
             });
 
             run.Report(50, $"Completing ({format})");
-            (string raw, GenerationStats stats) = await GenerateFimAsync(model, ctx, prompt.Text, options, useKeepCache, run.Token).ConfigureAwait(false);
+            (string raw, GenerationStats stats) = await GenerateFimAsync(model, prompt.Text, options, useKeepCache, run.Token).ConfigureAwait(false);
             Ai.Telemetry?.RecordGenerationMetrics(stats.TokensPerSecond, lease.Name);
             string middle = ModelOutputCleaner.CleanFim(raw);
             return string.IsNullOrWhiteSpace(middle)
@@ -326,7 +326,6 @@ public sealed partial class IdrakTextAssistant :
 
     private async Task<(string Text, GenerationStats Stats)> GenerateFimAsync(
         PretrainedModel model,
-        int ctx,
         string prompt,
         GenerationOptions options,
         bool keepCache,
@@ -334,7 +333,7 @@ public sealed partial class IdrakTextAssistant :
     {
         if (!keepCache)
         {
-            return await IdrakFim.GenerateOnceAsync(model, ctx, prompt, options, ct).ConfigureAwait(false);
+            return await IdrakFim.GenerateOnceAsync(model, prompt, options, ct).ConfigureAwait(false);
         }
 
         // One kept generator per loaded coder: consecutive completions in the same card reuse the prompt's common prefix.
@@ -344,8 +343,7 @@ public sealed partial class IdrakTextAssistant :
             if (_fimGenerator is null || !ReferenceEquals(_fimModel, model))
             {
                 _fimGenerator?.ReleaseCache();
-                _fimGenerator = model.CreateGenerator(IdrakModelHost.CacheFormat, ctx);
-                _fimGenerator.KeepCache = true;
+                _fimGenerator = model.CreateGenerator();
                 _fimModel = model;
             }
 

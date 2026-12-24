@@ -44,7 +44,7 @@ public sealed class IdrakTokenCounterService : ITokenCounterPort, IDisposable
     {
         ResolveInBackgroundWhenDue();
         ResolvedTokenizer current = _current;
-        int limit = Math.Min(_host.ContextLength, current.ModelMax);
+        int limit = Math.Min(IdrakModelHost.ContextLength, current.ModelMax);
         if (texts is null || texts.Count == 0)
         {
             return new TokenBudgetEstimate(0, limit, current.Tokenizer is not null, current.ModelName);

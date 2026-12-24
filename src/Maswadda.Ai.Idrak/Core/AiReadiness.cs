@@ -202,7 +202,7 @@ public sealed class IdrakFeatureReadinessService : IAiFeatureReadinessPort, IDis
             return IdrakLoadPlan.Unknown("Idrak plans memory for language models only.");
         }
 
-        int context = contextTokens ?? ModelTierPolicy.Limits(_settings.Current.ModelTier).ContextLength;
+        int context = contextTokens ?? IdrakModelHost.ContextLength;
         try
         {
             return IdrakLoadPlanner.Plan(model, IdrakDeviceResolver.ToDevice(DeviceFor(model)), context);

@@ -36,14 +36,12 @@ public static class IdrakFim
     /// <summary>Runs one FIM generation on a transient generator (its cache released afterwards).</summary>
     public static async Task<(string Text, GenerationStats Stats)> GenerateOnceAsync(
         PretrainedModel model,
-        int contextLength,
         string prompt,
         GenerationOptions options,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(model);
-        TextGenerator transient = model.CreateGenerator(IdrakModelHost.CacheFormat, contextLength);
-        transient.KeepCache = false;
+        TextGenerator transient = model.CreateGenerator();
         try
         {
             var (text, _, stats) = await transient.GenerateAsync(prompt, options, ct).ConfigureAwait(false);

@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Idrak.Abstraction.Generation;
 using Idrak.Models;
+using Idrak.Text;
 using Idrak.Text.Retrieval;
 using Idrak.Text.Retrieval.Abstractions;
 using Maswadda.Application.Ai;
@@ -32,9 +33,9 @@ public sealed class IdrakCitedAnswerService(IdrakAiContext ai) : IdrakAiServiceB
         {
             using ModelLease<PretrainedModel> lease = await run.LeaseTextAsync().ConfigureAwait(false);
             run.Report(50, "Answering");
-            int context = Math.Min(Ai.Host.ContextLength, lease.Model.MaxPositions);
+            int context = Math.Min(IdrakModelHost.ContextLength, lease.Model.MaxPositions);
             int share = (context - ReplyTokens - PromptReserve) / sources.Count;
-            AnswerSource[] fitted = [.. sources.Select(s => s with { Text = IdrakChat.FitPrompt(lease.Model.Tokenizer, string.Empty, s.Text, share, 0) })];
+            AnswerSource[] fitted = [.. sources.Select(s => s with { Text = IdrakChat.FitPrompt(lease.Model.CreateGenerator().Tokenizer, string.Empty, s.Text, share, 0) })];
             RagAnswer answer = await AskAsync(new GuardedChat(this, lease), question, fitted, run.Token).ConfigureAwait(false);
             return string.IsNullOrWhiteSpace(answer.Text)
                 ? AiResult<string>.Fail("The model returned an empty answer.")

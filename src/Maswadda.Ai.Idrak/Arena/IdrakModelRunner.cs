@@ -90,7 +90,7 @@ public sealed class IdrakModelRunner : IdrakAiServiceBase, IModelRunner
             PretrainedModel model = lease.Model;
             var clock = Stopwatch.StartNew();
             (string text, GenerationStats? stats, _) = await IdrakChat.GenerateAsync(
-                model, systemPrompt, userPrompt, options.MaxTokens, options.Temperature, Ai.Host.ContextLength, ct).ConfigureAwait(false);
+                model, systemPrompt, userPrompt, options.MaxTokens, options.Temperature, IdrakModelHost.ContextLength, ct).ConfigureAwait(false);
             clock.Stop();
             Ai.Telemetry?.RecordGenerationMetrics(stats?.TokensPerSecond ?? 0, lease.Name);
             return new ModelRunOutput(text, clock.Elapsed, load.Elapsed, stats?.TokensPerSecond, stats?.GeneratedTokens,
@@ -104,14 +104,14 @@ public sealed class IdrakModelRunner : IdrakAiServiceBase, IModelRunner
             using ModelLease<PretrainedModel> lease = await Ai.Host.LeaseTextAsync(modelId, null, ct, AiModelSlot.Coder).ConfigureAwait(false);
             load.Stop();
             PretrainedModel model = lease.Model;
-            int ctx = Math.Min(Ai.Host.ContextLength, model.MaxPositions);
+            int ctx = Math.Min(IdrakModelHost.ContextLength, model.MaxPositions);
             var clock = Stopwatch.StartNew();
             string text;
             GenerationStats? stats;
             if (IdrakFim.Prompt(model, prefix, suffix) is { } prompt)
             {
                 (string raw, GenerationStats fimStats) = await IdrakFim.GenerateOnceAsync(
-                    model, ctx, prompt.Text, IdrakFim.Options(prompt, options.Temperature, options.MaxTokens, ctx), ct).ConfigureAwait(false);
+                    model, prompt.Text, IdrakFim.Options(prompt, options.Temperature, options.MaxTokens, ctx), ct).ConfigureAwait(false);
                 text = ModelOutputCleaner.CleanFim(raw);
                 stats = fimStats;
             }

@@ -199,7 +199,7 @@ public abstract class IdrakAiServiceBase
         IProgress<string>? preview = null)
     {
         (string text, GenerationStats? stats, string? doneReason) = await IdrakChat
-            .GenerateAsync(model, system, user, maxTokens, temperature, Ai.Host.ContextLength, ct, repeatPenalty: repeatPenalty, repeatStop: RepeatStop, preview: preview)
+            .GenerateAsync(model, system, user, maxTokens, temperature, IdrakModelHost.ContextLength, ct, repeatPenalty: repeatPenalty, repeatStop: RepeatStop, preview: preview)
             .ConfigureAwait(false);
         if (stats is not null)
         {

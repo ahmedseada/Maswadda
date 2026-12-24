@@ -37,7 +37,7 @@ public sealed class ModelLease<T> : IDisposable where T : class
 /// <summary>
 /// Every Idrak model Maswadda loads but the voices (<see cref="IdrakVoiceHost"/>), held by Idrak's
 /// <see cref="ModelHost{TModel}"/>: one load per model, leases, keep-alive, idle unload. Maswadda maps its settings to it:
-/// the slot's device, the tier's context, and the keep-alive (<see cref="KeepAlive"/>). A load
+/// the slot's device and the keep-alive (<see cref="KeepAlive"/>). A load
 /// Idrak refuses fails with Idrak's reason: Maswadda never tries another device. After an unload Idrak's pooled blocks are returned (<see cref="ReleaseMemory"/>).
 /// </summary>
 public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
@@ -104,22 +104,18 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
     /// <summary>The number of loaded models (voices apart).</summary>
     public int LoadedCount => _host.Loaded.Count;
 
-    /// <summary>Tokens a generation may use at the current tier.</summary>
-    public int ContextLength => ModelTierPolicy.Limits(_settingsService.Current.ModelTier).ContextLength;
-
-    /// <summary>The KV-cache format generators use: int8 (a quarter of float32's memory, Arabic quality unchanged in tests).</summary>
-    public static KeyValueFormat CacheFormat => KeyValueFormat.Int8;
+    /// <summary>Tokens a generation may use: the context Idrak chooses a model's weights for (<see cref="AutoWeights.DefaultContext"/>).</summary>
+    public static int ContextLength => AutoWeights.DefaultContext;
 
     /// <summary>
-    /// The options a decoder is loaded with on <paramref name="device"/> at <paramref name="contextLength"/>: Idrak chooses
-    /// the weights' format (<see cref="PretrainedOptions.AutoWeights"/>: the largest that fits the device's free memory with
-    /// the key/value room of the context, as the idrak CLI loads without -w), the run's element type and the layers'
-    /// placement (its defaults); Maswadda only caps the positions to the tier's context.
+    /// The options a decoder is loaded with on <paramref name="device"/>: Idrak chooses the weights' format
+    /// (<see cref="PretrainedOptions.AutoWeights"/>, as the idrak CLI loads without -w), the context, the run's element type
+    /// and the layers' placement.
     /// </summary>
-    public static PretrainedOptions TextOptions(Device device, int contextLength)
+    public static PretrainedOptions TextOptions(Device device)
     {
         ArgumentNullException.ThrowIfNull(device);
-        return new PretrainedOptions { Device = device, MaxPositions = contextLength, AutoWeights = true, AutoWeightsContext = contextLength };
+        return new PretrainedOptions { Device = device, AutoWeights = true };
     }
 
     /// <summary>Leases the decoder at <paramref name="modelPath"/> for one call, on <paramref name="slot"/>'s device.</summary>
@@ -213,7 +209,7 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
         string fullPath = Path.GetFullPath(modelPath);
         bool isTiny = WeightBytes(fullPath) <= WarmPinMaxDiskBytes;
         Device on = cpuOnly ? Device.Cpu : IdrakDeviceResolver.ToDevice(_deviceResolver.ChooseFor(slot));
-        return await AcquireAsync<T>($"{role}|{fullPath}|{on}|{ContextLength}".ToUpperInvariant(), new ModelRequest(fullPath, role, on, isTiny, () => loader(fullPath, on)), ct).ConfigureAwait(false);
+        return await AcquireAsync<T>($"{role}|{fullPath}|{on}".ToUpperInvariant(), new ModelRequest(fullPath, role, on, isTiny, () => loader(fullPath, on)), ct).ConfigureAwait(false);
     }
 
     private async Task<ModelLease<T>> AcquireAsync<T>(string key, ModelRequest request, CancellationToken ct) where T : class
@@ -328,7 +324,7 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
 
     private PretrainedModel LoadText(string path, Device device, IProgress<double>? progress)
     {
-        PretrainedOptions options = TextOptions(device, ContextLength) with
+        PretrainedOptions options = TextOptions(device) with
         {
             Progress = progress is null ? null : new Progress<PretrainedLoadProgress>(p => progress.Report(p.Fraction))
         };
@@ -345,7 +341,7 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
 
     private static ISpeechRecognizer LoadSpeech(string path, Device device)
     {
-        return SpeechModels.Load(path, new SpeechModelOptions { Device = device, Cache = KeyValueFormat.Int8 });
+        return SpeechModels.Load(path, new SpeechModelOptions { Device = device });
     }
 
     private static PretrainedEncoderModel LoadEncoder(string path, Device device)

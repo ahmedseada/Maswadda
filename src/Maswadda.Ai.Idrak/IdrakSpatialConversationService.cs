@@ -84,17 +84,16 @@ public sealed class IdrakSpatialConversationService : IdrakAiServiceBase, ISpati
         {
             using ModelLease<PretrainedModel> lease = await run.LeaseTextAsync().ConfigureAwait(false);
             PretrainedModel model = lease.Model;
-            int ctx = Math.Min(Ai.Host.ContextLength, model.MaxPositions);
+            int ctx = Math.Min(IdrakModelHost.ContextLength, model.MaxPositions);
             await _branchGate.WaitAsync(run.Token).ConfigureAwait(false);
             try
             {
                 // One kept generator per loaded model: sibling branches share their ancestor turns, so the KV cache of the
-                // common prefix is reused and only each new branch's tokens are processed (L2.03). Int8 KV, tier context.
+                // common prefix is reused and only each new branch's tokens are processed (L2.03).
                 if (_branchGenerator is null || !ReferenceEquals(_branchModel, model))
                 {
                     _branchGenerator?.ReleaseCache();
-                    _branchGenerator = model.CreateGenerator(IdrakModelHost.CacheFormat, ctx);
-                    _branchGenerator.KeepCache = true;
+                    _branchGenerator = model.CreateGenerator();
                     _branchModel = model;
                 }
 

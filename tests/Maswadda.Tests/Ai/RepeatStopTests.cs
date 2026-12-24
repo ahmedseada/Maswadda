@@ -122,7 +122,7 @@ public sealed class RepeatStopTests(ITestOutputHelper output) : IDisposable
     public async Task ATemplateThatOpensTheReasoningItself_IsNotPreviewed(bool opens)
     {
         using PretrainedModel model = await FindModelAsync(loops: false);
-        var chat = new ChatGenerator(model.CreateGenerator(IdrakModelHost.CacheFormat, Context), opens ? new OpenReasoning() : new ChatMLTemplate());
+        var chat = new ChatGenerator(model.CreateGenerator(), opens ? new OpenReasoning() : new ChatMLTemplate());
 
         Assert.Equal(opens, IdrakChat.StartsInReasoning(chat, new ChatRequest([new ChatMessage("user", User)], Think: false)));
     }
@@ -140,7 +140,7 @@ public sealed class RepeatStopTests(ITestOutputHelper output) : IDisposable
 
         IdrakPluginBootstrapper.EnsureRegistered();
         using PretrainedModel model = PretrainedModel.Load(Directory.EnumerateFiles(folder, "config.json", SearchOption.AllDirectories).Select(Path.GetDirectoryName).First()!,
-            IdrakModelHost.TextOptions(Device.Cpu, Context));
+            IdrakModelHost.TextOptions(Device.Cpu));
         foreach (int repeatStop in new[] { 0, 4 })
         {
             (string text, GenerationStats? stats, string? reason) = await IdrakChat.GenerateAsync(

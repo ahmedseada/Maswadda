@@ -13,11 +13,11 @@ public sealed class TextLoadOptionsTests(ITestOutputHelper output)
     [Fact]
     public void TextOptions_LeaveTheWeightsFormatAndPlacementToIdrak()
     {
-        PretrainedOptions options = IdrakModelHost.TextOptions(Device.Cpu, 2048);
+        PretrainedOptions options = IdrakModelHost.TextOptions(Device.Cpu);
 
         Assert.True(options.AutoWeights);
-        Assert.Equal(2048, options.AutoWeightsContext);
-        Assert.Equal(2048, options.MaxPositions);
+        Assert.Null(options.AutoWeightsContext);
+        Assert.Null(options.MaxPositions);
         Assert.False(options.Int8 || options.Int4 || options.BFloat16);
         Assert.Null(options.PackedFormatName);
         Assert.Null(options.WeightPlacement);
@@ -63,7 +63,7 @@ public sealed class TextLoadOptionsTests(ITestOutputHelper output)
         }
 
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        using PretrainedModel model = PretrainedModel.Load(path, IdrakModelHost.TextOptions(gpu, 2048));
+        using PretrainedModel model = PretrainedModel.Load(path, IdrakModelHost.TextOptions(gpu));
         TimeSpan load = clock.Elapsed;
         output.WriteLine($"load {load.TotalSeconds:0.0} s on {gpu}; placement: {model.Placement}; weights: {model.Weights}");
         Assert.NotNull(model.Placement);
