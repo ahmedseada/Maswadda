@@ -386,7 +386,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | I1 | Image card › ✦ Idrak › "OCR / Extract Caption (Idrak)" | `TextLineSegmenters.Segment`, `CrnnRecognizer` | Tiny: Qari CRNN (0.8M) | ☑ | The model must be linked by hand in Settings; it has no download |
 | I2 | Open an image card › "Detect OCR Lines" | `TextLineSegmenters.Segment`, `CrnnRecognizer` | Tiny: Qari CRNN | ☑ | Same model as I1 |
 | I3 | Image card › ✦ Idrak › "Image Spatial Workflows (Idrak)" ▸ "Classify Handwritten Grid / Checkboxes" | `ConnectedComponents`, `RegionClassifier` | None today | ☑ partly | Missing: a trained reader. It guesses from shapes, and it does not make a task list |
-| I6 | Any card › "React with a GIF…"; toolbar "GIF / Sticker" › "Suggest" | `ChatGenerator.StreamAsync` | Small: Qwen3-0.6B | ☑ | Needs your GIPHY key. The search itself goes online |
+| I6 | Any card › "React with a GIF…"; toolbar "GIF / Sticker" › "Suggest" | `ChatGenerator.StreamAsync` | Small: Qwen3-0.6B | ☑ | Needs your GIPHY key and a chat model: the word rules that suggested without one were removed on 24 December 2026. The search itself goes online |
 
 ### Code
 

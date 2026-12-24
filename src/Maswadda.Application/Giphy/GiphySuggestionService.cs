@@ -10,13 +10,13 @@ namespace Maswadda.Application.Giphy;
 /// <summary>Short GIPHY search phrases and a mood proposed for some cards or a typed description.</summary>
 /// <param name="Phrases">2–3 phrases of at most four words; the only text that is ever sent to GIPHY.</param>
 /// <param name="Mood">One mood word, when one was found.</param>
-/// <param name="FromModel">True when the local model produced it, false for the keyword fallback.</param>
-/// <param name="Notice">Where the suggestion came from and, for the fallback, why the model was not used.</param>
+/// <param name="FromModel">True when the local model produced it; false when there is no suggestion.</param>
+/// <param name="Notice">Where the suggestion came from, or why there is none.</param>
 public sealed record GiphySuggestion(IReadOnlyList<string> Phrases, string? Mood, bool FromModel, string? Notice);
 
 /// <summary>
-/// Proposes GIF search phrases with the local tiny text model (through <see cref="IAiTextAssistant"/>), falling back to
-/// <see cref="GiphyKeywordExtractor"/> when AI is off, no model is installed or the reply cannot be used. Card text only
+/// Proposes GIF search phrases with the local tiny text model (through <see cref="IAiTextAssistant"/>). When AI is off,
+/// no model is installed or the reply cannot be used, it suggests nothing and says why. Card text only
 /// goes to the local model; GIPHY receives nothing but the resulting short phrase.
 /// </summary>
 public sealed class GiphySuggestionService
@@ -33,13 +33,10 @@ public sealed class GiphySuggestionService
     public const string ModelNotice = "Suggested by the local text model on this PC.";
 
     public const string AiOffNotice =
-        "AI features are off (Settings → AI), so keywords were picked without a model. Turn AI on for smarter suggestions.";
+        "Suggestions use AI, which is off. Turn it on in Settings → AI & Models, or type your own search.";
 
     public const string NoModelNotice =
-        "No local text model is installed, so keywords were picked without a model (works on any PC). " +
-        "Add a tiny chat model (about 1B parameters, runs on CPU) in Settings → AI for smarter suggestions.";
-
-    public const string KeywordOnlyNotice = "Keywords picked without a model.";
+        "Suggestions need a chat model, and none is installed. Download one in Settings → AI & Models, or type your own search.";
 
     private readonly IAiTextAssistant? _textAssistant;
     private readonly ISettingsService? _settings;
@@ -72,17 +69,17 @@ public sealed class GiphySuggestionService
         string combined = Combine(texts);
         if (combined.Length == 0)
         {
-            return new GiphySuggestion(["trending reaction"], null, false, "Select cards or type a few words to get suggestions.");
+            return None("Select cards or type a few words to get suggestions.");
         }
 
         if (_textAssistant is null)
         {
-            return GiphyKeywordExtractor.Extract(combined, KeywordOnlyNotice);
+            return None(NoModelNotice);
         }
 
         if (!IsModelEnabled)
         {
-            return GiphyKeywordExtractor.Extract(combined, AiOffNotice);
+            return None(AiOffNotice);
         }
 
         try
@@ -96,10 +93,10 @@ public sealed class GiphySuggestionService
             string notice = reply.Status switch
             {
                 AiCapabilityStatus.NotConfigured => NoModelNotice,
-                AiCapabilityStatus.Failed => $"The local model could not help ({Shorten(reply.Message)}), so keywords were picked without a model.",
-                _ => "The local model's reply was not usable, so keywords were picked without a model."
+                AiCapabilityStatus.Failed => $"The local model could not help ({Shorten(reply.Message)}). Try again, or type your own search.",
+                _ => "The local model's reply was not usable. Try again, or type your own search."
             };
-            return GiphyKeywordExtractor.Extract(combined, notice);
+            return None(notice);
         }
         catch (OperationCanceledException)
         {
@@ -107,10 +104,12 @@ public sealed class GiphySuggestionService
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "GIF suggestion via the local model failed; using keyword extraction.");
-            return GiphyKeywordExtractor.Extract(combined, $"The local model failed ({Shorten(ex.Message)}), so keywords were picked without a model.");
+            _logger.LogWarning(ex, "GIF suggestion via the local model failed.");
+            return None($"The local model failed ({Shorten(ex.Message)}). Try again, or type your own search.");
         }
     }
+
+    private static GiphySuggestion None(string why) => new([], null, FromModel: false, why);
 
     internal static string Combine(IReadOnlyList<string> texts)
     {
@@ -147,6 +146,7 @@ public sealed class GiphySuggestionService
 /// <summary>Parses and sanitizes a model reply into search phrases (tolerant of small models' formatting).</summary>
 public static partial class GiphySuggestionParser
 {
+    public const int MaxPhrases = 3;
     public const int MaxWordsPerPhrase = 4;
     public const int MaxPhraseLength = 40;
 
@@ -232,7 +232,7 @@ public static partial class GiphySuggestionParser
                 result.Add(clean);
             }
 
-            if (result.Count == GiphyKeywordExtractor.MaxPhrases)
+            if (result.Count == MaxPhrases)
             {
                 break;
             }

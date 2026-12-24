@@ -405,10 +405,10 @@ public sealed class GiphyPickerViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Tooltip of the Suggest button: says whether a model will run or the no-model fallback is used.</summary>
+    /// <summary>Tooltip of the Suggest button: says whether the model can run.</summary>
     public string SuggestToolTip => _suggestions.IsModelEnabled
         ? "Suggest 2–3 search phrases and a mood with the local text model (runs on this PC). " + GiphyMessages.PrivacyNote
-        : "Suggest search phrases from keywords (no model needed; turn AI on in Settings for model suggestions). " + GiphyMessages.PrivacyNote;
+        : GiphySuggestionService.AiOffNotice;
 
     public string PrivacyNote => GiphyMessages.PrivacyNote;
 

@@ -66,7 +66,7 @@ public sealed class GiphySuggestionTests
     }
 
     [Fact]
-    public async Task NoModelInstalled_FallsBackToKeywords_AndSaysWhy()
+    public async Task NoModelInstalled_SuggestsNothing_AndSaysWhy()
     {
         var assistant = new FakeTextAssistant(AiResult<string>.NotConfigured("Idrak (no local chat/text model found)"));
         var service = new GiphySuggestionService(assistant, AiOn());
@@ -75,10 +75,8 @@ public sealed class GiphySuggestionTests
 
         Assert.False(s.FromModel);
         Assert.Equal(GiphySuggestionService.NoModelNotice, s.Notice);
-        Assert.Equal("celebrating", s.Mood);
-        Assert.Contains("celebration", s.Phrases);
-        Assert.InRange(s.Phrases.Count, 2, 3);
-        Assert.All(s.Phrases, p => Assert.True(p.Length <= GiphySuggestionParser.MaxPhraseLength));
+        Assert.Empty(s.Phrases);
+        Assert.Null(s.Mood);
     }
 
     [Fact]
@@ -96,7 +94,7 @@ public sealed class GiphySuggestionTests
     }
 
     [Fact]
-    public async Task UnusableModelReply_FallsBackToKeywords()
+    public async Task UnusableModelReply_SuggestsNothing()
     {
         var assistant = new FakeTextAssistant(AiResult<string>.Ok("   "));
         var service = new GiphySuggestionService(assistant, AiOn());
@@ -104,38 +102,8 @@ public sealed class GiphySuggestionTests
         GiphySuggestion s = await service.SuggestAsync(["so tired after this monday deadline"]);
 
         Assert.False(s.FromModel);
-        Assert.NotEmpty(s.Phrases);
+        Assert.Empty(s.Phrases);
         Assert.Contains("not usable", s.Notice);
-    }
-
-    [Fact]
-    public void Keywords_FindMoodAndTopicInEnglish()
-    {
-        GiphySuggestion s = GiphyKeywordExtractor.Extract("lol that meeting was hilarious 😂 the meeting about budgets");
-
-        Assert.Equal("laughing", s.Mood);
-        Assert.Equal("laughing", s.Phrases[0]);
-        Assert.Contains(s.Phrases, p => p.Contains("meeting"));
-        Assert.DoesNotContain(s.Phrases, p => p is "the" or "that" or "was");
-    }
-
-    [Fact]
-    public void Keywords_WorkForArabic()
-    {
-        GiphySuggestion s = GiphyKeywordExtractor.Extract("مبروك على النجاح في المشروع الجديد");
-
-        Assert.Equal("celebrating", s.Mood);
-        Assert.Contains("celebration", s.Phrases);
-        Assert.DoesNotContain(s.Phrases, p => p == "على" || p == "في");
-    }
-
-    [Fact]
-    public void Keywords_AlwaysReturnSomething()
-    {
-        GiphySuggestion s = GiphyKeywordExtractor.Extract("a an the");
-
-        Assert.Equal(["reaction"], s.Phrases);
-        Assert.Null(s.Mood);
     }
 
     [Fact]
