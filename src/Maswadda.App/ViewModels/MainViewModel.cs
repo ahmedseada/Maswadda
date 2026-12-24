@@ -380,7 +380,7 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
     public string AiStatusBadge => !_settingsService.Current.EnableAiFeatures
         ? "Idrak AI (Off)"
         : _aiCapabilities.IsConfigured
-            ? $"{_aiCapabilities.ProviderName} AI"
+            ? _aiCapabilities.ProviderName
             : "Idrak AI";
 
     public string TelemetryBadgeText

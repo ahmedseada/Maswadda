@@ -58,6 +58,18 @@ public sealed class LinkSuggestionsTests
     }
 
     [Fact]
+    public void TheDotsAndButtons_AreDrawnOverTheCards()
+    {
+        string canvas = File.ReadAllText(RepoPaths.File("src/Maswadda.App/Controls/SpatialCanvasControl.xaml"));
+
+        int cards = canvas.IndexOf("<ItemsControl ItemsSource=\"{Binding Items}\">", StringComparison.Ordinal);
+        Assert.True(cards > 0);
+        Assert.True(canvas.IndexOf("StrokeDashArray=\"0.1,3\"", StringComparison.Ordinal) > cards);
+        Assert.True(canvas.IndexOf("Keep this link", StringComparison.Ordinal) > cards);
+        Assert.InRange(canvas.IndexOf("Command=\"{Binding KeepCommand}\"", StringComparison.Ordinal), 0, cards); // the line itself: a click on a card stays the card's
+    }
+
+    [Fact]
     public async Task ConnectedAndDismissedPairs_AreNotSuggested_AndTheNumberIsLimited()
     {
         (PadWorkspaceHarness h, FakeRelatedCards port, List<CanvasItemViewModel> cards) = await OpenPadAsync(7);
