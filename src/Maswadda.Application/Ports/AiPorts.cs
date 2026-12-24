@@ -37,6 +37,11 @@ public interface IAiCapabilities
 public interface IAiTextAssistant
 {
     Task<AiResult<string>> SummarizeAsync(IReadOnlyList<string> texts, CancellationToken ct = default);
+
+    /// <summary>The same summary; <paramref name="preview"/> gets the text so far while it is written (empty: starting again).</summary>
+    Task<AiResult<string>> SummarizeAsync(IReadOnlyList<string> texts, IProgress<string>? preview, CancellationToken ct = default) =>
+        SummarizeAsync(texts, ct);
+
     Task<AiResult<string>> RewriteAsync(string text, string instruction, CancellationToken ct = default);
 
     /// <summary>Free-form generation with the pad persona applied (L3.26); used by Ask Maswadda (S-D2).</summary>

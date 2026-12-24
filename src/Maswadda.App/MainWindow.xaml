@@ -1509,6 +1509,10 @@
                     <voice:VoiceExperiencesHost DataContext="{Binding Voice}"
                                                 Panel.ZIndex="25"/>
 
+                    <!-- AI answers while they are written, with Cancel -->
+                    <controls:AnswerPreviewHost DataContext="{Binding Board.AnswerPreviews}"
+                                                Panel.ZIndex="24"/>
+
                     <controls:QuickPreviewDrawer DataContext="{Binding Preview}"
                                                  Panel.ZIndex="20"/>
 

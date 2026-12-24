@@ -1,3 +1,4 @@
+using System.Text;
 using Idrak.Abstraction.Generation;
 using Idrak.Generation;
 using Idrak.Models;
@@ -18,6 +19,7 @@ public static class IdrakChat
     /// <summary>
     /// Generates one reply to <paramref name="system"/> + <paramref name="user"/>, with Idrak's reason for its end ("stop",
     /// "length", or "repetition" when <paramref name="repeatStop"/>, <see cref="GenerationOptions.RepeatStop"/>, ended a loop).
+    /// <paramref name="preview"/> gets the answer so far as Idrak streams it; the returned text is the one to keep.
     /// </summary>
     public static async Task<(string Text, GenerationStats? Stats, string? DoneReason)> GenerateAsync(
         PretrainedModel model,
@@ -29,7 +31,8 @@ public static class IdrakChat
         CancellationToken ct,
         IReadOnlyList<string>? stop = null,
         float repeatPenalty = 1.05f,
-        int repeatStop = 0)
+        int repeatStop = 0,
+        IProgress<string>? preview = null)
     {
         ArgumentNullException.ThrowIfNull(model);
         int ctx = Math.Max(256, Math.Min(contextLength, model.MaxPositions));
@@ -57,16 +60,48 @@ public static class IdrakChat
             {
                 var chat = new ChatGenerator(generator, model.ChatTemplate);
                 var request = new ChatRequest([new ChatMessage("system", system), new ChatMessage("user", fitted)], Think: false, Options: options);
-                ChatChunk response = await chat.ChatAsync(request, ct).ConfigureAwait(false);
-                return (StripThinking(response.Message?.Content ?? string.Empty), response.Stats, response.DoneReason);
+                IProgress<string>? shown = StartsInReasoning(chat, request) ? null : preview;
+                var answer = new StringBuilder();
+                ChatChunk? response = null;
+                await foreach (ChatChunk chunk in chat.StreamAsync(request, ct).ConfigureAwait(false))
+                {
+                    response = chunk;
+                    Show(shown, answer, chunk.Delta.Content);
+                }
+
+                return (StripThinking(response?.Message?.Content ?? string.Empty), response?.Stats, response?.DoneReason);
             }
 
-            var (text, doneReason, stats) = await generator.GenerateAsync($"{system}\n\n{fitted}\n\nResponse:\n", options, ct).ConfigureAwait(false);
-            return (StripThinking(text), stats, doneReason);
+            var text = new StringBuilder();
+            GenerationChunk? last = null;
+            await foreach (GenerationChunk chunk in generator.StreamAsync($"{system}\n\n{fitted}\n\nResponse:\n", options, ct).ConfigureAwait(false))
+            {
+                last = chunk;
+                Show(preview, text, chunk.Text);
+            }
+
+            return (StripThinking(text.ToString()), last?.Stats, last?.DoneReason);
         }
         finally
         {
             generator.ReleaseCache();
+        }
+    }
+
+    /// <summary>
+    /// True when the template itself opens the reasoning block at the end of the prompt. Idrak splits reasoning from the
+    /// answer only when the reply opens the block, so such a reply is not previewed.
+    /// </summary>
+    public static bool StartsInReasoning(ChatGenerator chat, ChatRequest request) =>
+        chat.RenderPrompt(request).TrimEnd().EndsWith(chat.Template.ThinkTags.Open, StringComparison.Ordinal);
+
+    /// <summary>Adds a streamed piece of the answer and shows the answer so far.</summary>
+    internal static void Show(IProgress<string>? preview, StringBuilder answer, string piece)
+    {
+        answer.Append(piece);
+        if (piece.Length > 0)
+        {
+            preview?.Report(StripThinking(answer.ToString()));
         }
     }
 

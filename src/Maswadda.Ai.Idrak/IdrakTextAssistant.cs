@@ -82,7 +82,11 @@ public sealed partial class IdrakTextAssistant :
     }
 
     /// <inheritdoc />
-    public Task<AiResult<string>> SummarizeAsync(IReadOnlyList<string> texts, CancellationToken ct = default)
+    public Task<AiResult<string>> SummarizeAsync(IReadOnlyList<string> texts, CancellationToken ct = default) =>
+        SummarizeAsync(texts, preview: null, ct);
+
+    /// <inheritdoc />
+    public Task<AiResult<string>> SummarizeAsync(IReadOnlyList<string> texts, IProgress<string>? preview, CancellationToken ct = default)
     {
         string combined = string.Join(Environment.NewLine + Environment.NewLine, (texts ?? []).Where(t => !string.IsNullOrWhiteSpace(t)));
         if (string.IsNullOrWhiteSpace(combined))
@@ -97,7 +101,8 @@ public sealed partial class IdrakTextAssistant :
                 $"Summarize the following notes clearly as concise bullet points:\n\n{combined}",
                 maxTokens: 512,
                 temperature: 0.25f,
-                referenceText: combined).ConfigureAwait(false);
+                referenceText: combined,
+                preview: preview).ConfigureAwait(false);
             return NonEmpty(reply, "The model returned an empty summary.");
         }, ct);
     }
@@ -210,7 +215,11 @@ public sealed partial class IdrakTextAssistant :
     }
 
     /// <inheritdoc />
-    public Task<AiResult<string>> TranslateAsync(string text, TranslationTargetLanguage targetLanguage = TranslationTargetLanguage.AutoFlip, CancellationToken ct = default)
+    public Task<AiResult<string>> TranslateAsync(string text, TranslationTargetLanguage targetLanguage = TranslationTargetLanguage.AutoFlip, CancellationToken ct = default) =>
+        TranslateAsync(text, targetLanguage, preview: null, ct);
+
+    /// <inheritdoc />
+    public Task<AiResult<string>> TranslateAsync(string text, TranslationTargetLanguage targetLanguage, IProgress<string>? preview, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -229,7 +238,7 @@ public sealed partial class IdrakTextAssistant :
             string system = toArabic
                 ? "You are a precise bilingual translator. Translate the user's text into clear, natural Modern Standard Arabic. Return ONLY the Arabic translation with no commentary."
                 : "You are a precise bilingual translator. Translate the user's text into clear, natural English. Return ONLY the English translation with no commentary.";
-            string reply = await run.ChatAsync(system, text, maxTokens: 768, temperature: 0.2f, expectedScript: toArabic ? "Arabic" : "Latin").ConfigureAwait(false);
+            string reply = await run.ChatAsync(system, text, maxTokens: 768, temperature: 0.2f, expectedScript: toArabic ? "Arabic" : "Latin", preview: preview).ConfigureAwait(false);
             return NonEmpty(reply, "The translation came back empty.");
         }, ct);
     }
@@ -257,7 +266,11 @@ public sealed partial class IdrakTextAssistant :
     }
 
     /// <inheritdoc />
-    public Task<AiResult<string>> RewriteWithPresetAsync(string text, CardRewritePreset preset, CancellationToken ct = default)
+    public Task<AiResult<string>> RewriteWithPresetAsync(string text, CardRewritePreset preset, CancellationToken ct = default) =>
+        RewriteWithPresetAsync(text, preset, preview: null, ct);
+
+    /// <inheritdoc />
+    public Task<AiResult<string>> RewriteWithPresetAsync(string text, CardRewritePreset preset, IProgress<string>? preview, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -281,7 +294,8 @@ public sealed partial class IdrakTextAssistant :
                 maxTokens: 768,
                 temperature: 0.25f,
                 referenceText: expectedScript is null ? text : null,
-                expectedScript: expectedScript).ConfigureAwait(false);
+                expectedScript: expectedScript,
+                preview: preview).ConfigureAwait(false);
             return NonEmpty(reply, "The model returned an empty rewrite.");
         }, ct);
     }

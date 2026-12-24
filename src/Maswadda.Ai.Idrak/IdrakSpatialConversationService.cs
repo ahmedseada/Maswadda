@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json.Nodes;
 using Idrak.Abstraction.Generation;
 using Idrak.Generation;
@@ -63,6 +64,15 @@ public sealed class IdrakSpatialConversationService : IdrakAiServiceBase, ISpati
         IReadOnlyList<ConversationTurnInput> ancestorHistory,
         string prompt,
         bool enableThinking = true,
+        CancellationToken ct = default) =>
+        GenerateBranchedReplyAsync(ancestorHistory, prompt, enableThinking, preview: null, ct);
+
+    /// <inheritdoc />
+    public Task<AiResult<BranchedReplyResult>> GenerateBranchedReplyAsync(
+        IReadOnlyList<ConversationTurnInput> ancestorHistory,
+        string prompt,
+        bool enableThinking,
+        IProgress<string>? preview,
         CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(prompt))
@@ -108,7 +118,19 @@ public sealed class IdrakSpatialConversationService : IdrakAiServiceBase, ISpati
                     .Options(new GenerationOptions { Temperature = 0.35f, TopK = 25, TopP = 0.92f, NumPredict = 512, NumCtx = ctx })
                     .Build();
 
-                ConversationReply reply = await conversation.SendAsync(prompt.Trim(), run.Token).ConfigureAwait(false);
+                IAsyncEnumerable<ChatDelta> pieces = conversation.StreamAsync(prompt.Trim(), run.Token);
+                if (IdrakChat.StartsInReasoning(chat, new ChatRequest([.. conversation.Messages], Think: enableThinking)))
+                {
+                    preview = null;
+                }
+
+                var written = new StringBuilder();
+                await foreach (ChatDelta piece in pieces.ConfigureAwait(false))
+                {
+                    IdrakChat.Show(preview, written, piece.Content);
+                }
+
+                ConversationReply reply = conversation.LastReply!;
                 double tokPerSec = reply.Stats?.TokensPerSecond ?? 0.0;
                 if (reply.Stats is not null)
                 {
