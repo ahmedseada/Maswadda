@@ -76,6 +76,10 @@
                         <RadioButton Style="{StaticResource CiTab}" Content="Auto-file"
                                      IsChecked="{Binding IsAutoFileTab, Mode=TwoWay}"
                                      ToolTip="Suggest the best pad for the selected card and move or copy it"/>
+                        <RadioButton Style="{StaticResource CiTab}" Content="Sort Inbox"
+                                     IsChecked="{Binding IsSortInboxTab, Mode=TwoWay}"
+                                     Visibility="{Binding IsInboxOpen, Converter={StaticResource BoolToVisibility}}"
+                                     ToolTip="One list with a pad for every card of this Inbox; the ticked cards move together"/>
                     </StackPanel>
                     <!-- Shared busy strip -->
                     <Border Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}"
@@ -249,6 +253,10 @@
                         </ItemsControl>
                     </StackPanel>
                 </ScrollViewer>
+
+                <!-- SORT INBOX -->
+                <ci:SortInboxView DataContext="{Binding SortInbox}"
+                                  Visibility="{Binding DataContext.IsSortInboxTab, RelativeSource={RelativeSource AncestorType=Grid}, Converter={StaticResource BoolToVisibility}}"/>
             </Grid>
         </controls:DrawerFrame.BodyContent>
 

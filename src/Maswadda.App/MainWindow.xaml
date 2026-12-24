@@ -1132,6 +1132,13 @@
                                                                     ToolTip="Dotted lines between cards of this pad that are close in meaning. Click a line to keep it; nothing is saved before that"/>
                                                             <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,8,0,8"/>
                                                         </StackPanel>
+                                                        <StackPanel Visibility="{Binding IsInboxPadOpen, Converter={StaticResource BoolToVisibility}}">
+                                                            <Button Content="✦ Sort this Inbox…" Command="{Binding SortInboxCommand}"
+                                                                    Style="{StaticResource CustomToolButtonStyle}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                                    HorizontalAlignment="Left" MinHeight="28"
+                                                                    ToolTip="One list with the best pad for every card here. Tick the cards to move them together; nothing moves before that"/>
+                                                            <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,8,0,8"/>
+                                                        </StackPanel>
                                                         <folders:PadProjectFolderSection DataContext="{Binding ProjectFolder}"/>
                                                         <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,8,0,8"/>
                                                         <DockPanel Margin="0,0,0,8">

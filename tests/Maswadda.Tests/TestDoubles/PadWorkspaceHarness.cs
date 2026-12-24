@@ -42,6 +42,7 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
     public SynchronousUiDeliveryBus Bus { get; }
     public IBoardRepository Boards { get; }
     public ICanvasItemRepository Items => _services.GetRequiredService<ICanvasItemRepository>();
+    public IConnectionRepository Connections => _services.GetRequiredService<IConnectionRepository>();
     public BoardWorkspaceService Workspace { get; }
     public MainViewModel Main { get; private set; } = null!;
     public BoardViewModel Board => Main.Board;

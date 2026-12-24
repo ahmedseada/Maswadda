@@ -1,4 +1,5 @@
 using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Windows.Input;
 using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
@@ -12,7 +13,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Maswadda.App.CanvasIntelligence;
 
-/// <summary>What the two panels need from their host drawer.</summary>
+/// <summary>What the panels need from their host drawer.</summary>
 public interface ICanvasIntelligenceHost
 {
     BoardViewModel Board { get; }
@@ -31,14 +32,15 @@ public interface ICanvasIntelligenceHost
 }
 
 /// <summary>
-/// Drawer hosting the embedding-driven canvas tools: Duplicates (find and merge) and Auto-file (suggest a pad,
-/// move/copy). Owns the shared busy strip, Undo/Redo of the
+/// Drawer hosting the embedding-driven canvas tools: Duplicates (find and merge), Auto-file (suggest a pad,
+/// move/copy) and, on an Inbox pad, Sort Inbox (all its cards at once). Owns the shared busy strip, Undo/Redo of the
 /// card-graph history, and the refresh of the open pad after any change.
 /// </summary>
 public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIntelligenceHost, ICardActionProvider, IDisposable
 {
     public const int DuplicatesTab = 0;
     public const int AutoFileTab = 1;
+    public const int SortInboxTab = 2;
 
     private readonly ICanvasChangeHistory _history;
     private readonly INotificationCenter _notifications;
@@ -79,12 +81,14 @@ public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIn
 
         Duplicates = new DuplicatesPanelViewModel(this, duplicates);
         AutoFile = new AutoFilePanelViewModel(this, autoFile, settings);
+        SortInbox = new SortInboxPanelViewModel(this, autoFile);
 
         Action<Exception> onError = ex => ReportFault(ex);
         OpenDuplicatesCommand = new RelayCommand(() => OpenTab(DuplicatesTab), onError: onError);
         OpenAutoFileCommand = new RelayCommand(OpenAutoFileForSelection, onError: onError);
         FindDuplicatesNowCommand = new AsyncRelayCommand(async () => { OpenTab(DuplicatesTab); await Duplicates.ScanAsync(); }, onError: onError);
         AutoFileSelectedNowCommand = new AsyncRelayCommand(() => AutoFileCardAsync(Board.PrimarySelectedItem?.Id), onError: onError);
+        SortInboxCommand = new AsyncRelayCommand(SortInboxAsync, () => IsInboxOpen, onError);
         CancelJobCommand = new RelayCommand(() => _jobCts?.Cancel(), () => IsBusy, onError);
         // One undo system: these run the pad's Ctrl+Z / Ctrl+Y history (merge, auto-file and every card edit).
         UndoCommand = new AsyncRelayCommand(() => Board.UndoAsync(), () => _history.CanUndo && !IsBusy, onError);
@@ -94,6 +98,7 @@ public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIn
 
         _history.Changed += OnHistoryChanged;
         Board.Items.CollectionChanged += OnBoardItemsChanged;
+        Board.PropertyChanged += OnBoardPropertyChanged;
         Board.CardActionProviders.Add(this); // card context menu: auto-file and near-duplicates of the card
     }
 
@@ -109,6 +114,7 @@ public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIn
     }
     public DuplicatesPanelViewModel Duplicates { get; }
     public AutoFilePanelViewModel AutoFile { get; }
+    public SortInboxPanelViewModel SortInbox { get; }
 
     /// <summary>The feature's actions for menus, the palette and Quick Open (see <see cref="CanvasIntelligenceActions"/>).</summary>
     public IReadOnlyList<CanvasIntelligenceAction> Actions { get; }
@@ -117,21 +123,29 @@ public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIn
     public ICommand OpenAutoFileCommand { get; }
     public ICommand FindDuplicatesNowCommand { get; }
     public ICommand AutoFileSelectedNowCommand { get; }
+
+    /// <summary>"Sort this Inbox…": opens the Inbox tab and suggests a pad for every card.</summary>
+    public ICommand SortInboxCommand { get; }
+
     public ICommand CancelJobCommand { get; }
     public ICommand UndoCommand { get; }
     public ICommand RedoCommand { get; }
 
     public Guid? ActiveBoardId => Board.ActiveBoard?.Id;
 
+    /// <summary>The open pad is the Inbox (named "Inbox"), so its cards can be sorted together.</summary>
+    public bool IsInboxOpen => AutoFilePanelViewModel.IsInboxPad(Board.ActiveBoard?.Title);
+
     public int SelectedTab
     {
         get => _selectedTab;
         set
         {
-            if (SetProperty(ref _selectedTab, Math.Clamp(value, DuplicatesTab, AutoFileTab)))
+            if (SetProperty(ref _selectedTab, Math.Clamp(value, DuplicatesTab, SortInboxTab)))
             {
                 OnPropertyChanged(nameof(IsDuplicatesTab));
                 OnPropertyChanged(nameof(IsAutoFileTab));
+                OnPropertyChanged(nameof(IsSortInboxTab));
             }
         }
     }
@@ -156,6 +170,18 @@ public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIn
             if (value)
             {
                 SelectedTab = AutoFileTab;
+            }
+        }
+    }
+
+    public bool IsSortInboxTab
+    {
+        get => SelectedTab == SortInboxTab;
+        set
+        {
+            if (value)
+            {
+                SelectedTab = SortInboxTab;
             }
         }
     }
@@ -196,6 +222,7 @@ public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIn
     /// <summary>Opens the drawer on one tab.</summary>
     public void OpenTab(int tab)
     {
+        OnPropertyChanged(nameof(IsInboxOpen)); // a rename does not say so itself
         SelectedTab = tab;
         Open();
         _logger.LogDebug("Canvas intelligence drawer opened on tab {Tab}.", tab);
@@ -209,6 +236,13 @@ public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIn
         {
             await AutoFile.SuggestForAsync(id);
         }
+    }
+
+    /// <summary>Entry point for "Sort this Inbox…".</summary>
+    public async Task SortInboxAsync()
+    {
+        OpenTab(SortInboxTab);
+        await SortInbox.SuggestAsync();
     }
 
     /// <summary>Entry point for "Find duplicates of this card": scans this pad and the others, focused on the card.</summary>
@@ -289,6 +323,7 @@ public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIn
 
         _history.Changed -= OnHistoryChanged;
         Board.Items.CollectionChanged -= OnBoardItemsChanged;
+        Board.PropertyChanged -= OnBoardPropertyChanged;
         _jobCts?.Cancel();
     }
 
@@ -315,6 +350,16 @@ public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIn
                 Duplicates.OnCanvasChanged(evt.Change);
             }
         });
+
+    private void OnBoardPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(BoardViewModel.ActiveBoard))
+        {
+            SortInbox.Reset(); // the list belongs to the pad it was made for
+            OnPropertyChanged(nameof(IsInboxOpen));
+            NotifyCommands(SortInboxCommand);
+        }
+    }
 
     private void OnBoardItemsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {

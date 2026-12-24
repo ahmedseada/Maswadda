@@ -39,6 +39,9 @@ public interface ICardGraphRewriter
     /// </summary>
     Task<CardGraphResult> TransferAsync(CardTransferRequest request, CancellationToken ct = default);
 
+    /// <summary>Several <see cref="TransferAsync"/> requests, each to its own pad, as one undo step named <paramref name="description"/>.</summary>
+    Task<CardGraphResult> TransferManyAsync(IReadOnlyList<CardTransferRequest> requests, string description, CancellationToken ct = default);
+
     /// <summary>Applies any batch of card upserts/deletions and line additions/removals as one undo step.</summary>
     Task<CardGraphResult> ApplyAsync(CardGraphEdit edit, CancellationToken ct = default);
 }

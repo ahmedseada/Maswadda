@@ -218,6 +218,11 @@ public sealed partial class MainViewModel
                     "Dotted lines between cards close in meaning; click one to keep it");
             }
 
+            if (IsInboxPadOpen)
+            {
+                Add("pad.sortInbox", "Sort this Inbox…", SortInboxCommand, "Pads", "One list with a pad for every card here; the ticked cards move together");
+            }
+
             Add("pad.linkFolder", ProjectFolder.HasFolder ? $"Change this pad's project folder… ({ProjectFolder.Name})" : "Link a project folder to this pad…",
                 ProjectFolder.ChooseCommand, "Pads", "The default folder for Claude Code, the code and test writers, the Checker and new terminals");
             if (ProjectFolder.HasFolder)

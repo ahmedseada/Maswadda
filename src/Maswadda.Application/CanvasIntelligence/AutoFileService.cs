@@ -27,6 +27,18 @@ public sealed record AutoFileResult(
     IReadOnlyList<AutoFileSuggestion> Suggestions,
     string? Message);
 
+/// <summary>A card of the Inbox with the pad it fits best.</summary>
+/// <param name="Suggestion">The closest pad, or null when the card was not compared or nothing is close.</param>
+/// <param name="IsClear">Close enough (<see cref="AutoFileService.ClearMatch"/>) to propose the move.</param>
+/// <param name="Message">Why there is no suggestion.</param>
+public sealed record InboxCard(Guid ItemId, string Title, AutoFileSuggestion? Suggestion, bool IsClear, string? Message);
+
+/// <summary>The cards of an Inbox pad with their suggestions, and every pad they can go to.</summary>
+public sealed record InboxSortResult(IReadOnlyList<InboxCard> Cards, IReadOnlyList<(Guid BoardId, string Title)> Pads, string? Message);
+
+/// <summary>One card and the pad it goes to.</summary>
+public sealed record InboxMove(Guid ItemId, Guid BoardId);
+
 /// <summary>One pad's vectors used for ranking.</summary>
 public sealed record AutoFileCandidate(
     Guid BoardId,
@@ -40,6 +52,12 @@ public sealed record AutoFileCandidate(
 /// </summary>
 public sealed class AutoFileService
 {
+    /// <summary>
+    /// Similarity (Idrak's cosine) that makes a pad a clear match: the measured cut-off of related cards. Only the tick
+    /// depends on it, not the order or what is shown.
+    /// </summary>
+    public const double ClearMatch = 0.40;
+
     private readonly IBoardRepository _boards;
     private readonly ICanvasItemRepository _items;
     private readonly CardEmbeddingIndex _index;
@@ -101,6 +119,57 @@ public sealed class AutoFileService
         return SuggestCoreAsync(null, text.Trim(), excludeBoardId, maxSuggestions, progress, ct);
     }
 
+    /// <summary>The best pad for every card of an Inbox pad (O13); frames and portals are not cards to file.</summary>
+    public async Task<InboxSortResult> SuggestForPadAsync(Guid boardId, IProgress<EmbeddingProgress>? progress = null, CancellationToken ct = default)
+    {
+        List<CanvasItem> cards = (await _items.GetByBoardIdAsync(boardId, ct).ConfigureAwait(false))
+            .Where(i => i.ItemType is not (CanvasItemType.BoardPortal or CanvasItemType.Frame))
+            .OrderBy(i => i.Bounds.Y).ThenBy(i => i.Bounds.X)
+            .ToList();
+        IReadOnlyList<Board> boards = (await _boards.GetAllAsync(ct).ConfigureAwait(false)).Where(b => b.Id != boardId).ToList();
+        List<(Guid, string)> pads = [.. boards.Select(b => (b.Id, b.Title)).OrderBy(b => b.Title, StringComparer.CurrentCultureIgnoreCase)];
+        if (cards.Count == 0 || boards.Count == 0)
+        {
+            return new InboxSortResult([], pads, cards.Count == 0 ? "This Inbox has no cards to sort." : "There is no other pad to move cards to. Create a pad first.");
+        }
+
+        var texts = cards.Select(card => (Card: card, Text: card.ItemType == CanvasItemType.Secret ? null : _index.IndexTextOf(card))).ToList();
+        List<string> readable = [.. texts.Where(t => t.Text is not null).Select(t => t.Text!)];
+        var vectors = new Queue<float[]>();
+        Func<float[], int, IReadOnlyList<AutoFileSuggestion>> rank = (_, _) => [];
+        if (readable.Count > 0)
+        {
+            (_, IReadOnlyList<float[]> queries, IReadOnlyList<AutoFileCandidate> candidates) = await LoadAsync(boards, readable, progress, ct).ConfigureAwait(false);
+            vectors = new Queue<float[]>(queries);
+            rank = Ranker(_vectorSearch, candidates);
+        }
+
+        return new InboxSortResult([.. texts.Select(t => Suggest(t.Card, t.Text))], pads, null);
+
+        InboxCard Suggest(CanvasItem card, string? text)
+        {
+            if (text is null)
+            {
+                return new InboxCard(card.Id, card.Title, null, false, card.ItemType == CanvasItemType.Secret
+                    ? "Secret cards are never read. Choose a pad yourself."
+                    : "No text to compare. Choose a pad yourself.");
+            }
+
+            AutoFileSuggestion? best = rank(vectors.Dequeue(), 1).FirstOrDefault();
+            return new InboxCard(card.Id, card.Title, best, best?.Score >= ClearMatch, best is null ? "No pad is close to this card." : null);
+        }
+    }
+
+    /// <summary>Moves every card to its pad, as one undo step.</summary>
+    public Task<CardGraphResult> FileManyAsync(IReadOnlyList<InboxMove> moves, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(moves);
+        return _rewriter.TransferManyAsync(
+            [.. moves.GroupBy(m => m.BoardId).Select(pad => new CardTransferRequest([.. pad.Select(m => m.ItemId)], pad.Key, Copy: false))],
+            moves.Count == 1 ? "Sort 1 Inbox card" : $"Sort {moves.Count} Inbox cards",
+            ct);
+    }
+
     /// <summary>Moves or copies the card to the chosen pad (one undo step).</summary>
     public Task<CardGraphResult> FileAsync(Guid itemId, Guid targetBoardId, bool copy, CancellationToken ct = default) =>
         _rewriter.TransferAsync(new CardTransferRequest([itemId], targetBoardId, copy), ct);
@@ -115,6 +184,12 @@ public sealed class AutoFileService
         ArgumentNullException.ThrowIfNull(vectorSearch);
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(candidates);
+        return Ranker(vectorSearch, candidates)(query, maxSuggestions);
+    }
+
+    /// <summary><see cref="Rank"/> for many cards over one index of the same pads.</summary>
+    private static Func<float[], int, IReadOnlyList<AutoFileSuggestion>> Ranker(IVectorSearchPort vectorSearch, IReadOnlyList<AutoFileCandidate> candidates)
+    {
         var vectors = new List<float[]>();
         var owners = new List<(AutoFileCandidate Pad, int Card)>(); // Card is -1 for the pad's name
         foreach (AutoFileCandidate candidate in candidates)
@@ -132,7 +207,8 @@ public sealed class AutoFileService
             }
         }
 
-        return vectorSearch.Index(vectors)(query, vectors.Count)
+        var search = vectorSearch.Index(vectors);
+        return (query, maxSuggestions) => search(query, vectors.Count)
             .TakeWhile(hit => hit.Score > 0)
             .GroupBy(hit => owners[hit.Index].Pad)
             .Take(Math.Max(1, maxSuggestions))
@@ -164,6 +240,19 @@ public sealed class AutoFileService
                 "There is no other pad to file it to. Create a pad first.");
         }
 
+        (string status, IReadOnlyList<float[]> queries, IReadOnlyList<AutoFileCandidate> candidates) = await LoadAsync(boards, [text], progress, ct).ConfigureAwait(false);
+        IReadOnlyList<AutoFileSuggestion> ranked = Rank(_vectorSearch, queries[0], candidates, maxSuggestions);
+        string? message = ranked.Count == 0 ? "No pad shares enough with this card." : null;
+        return new AutoFileResult(status, item?.Id, title, excludeBoardId, ranked, message);
+    }
+
+    /// <summary>The vectors of the texts to file, and of every pad's name and cards.</summary>
+    private async Task<(string Status, IReadOnlyList<float[]> Queries, IReadOnlyList<AutoFileCandidate> Candidates)> LoadAsync(
+        IReadOnlyList<Board> boards,
+        IReadOnlyList<string> queries,
+        IProgress<EmbeddingProgress>? progress,
+        CancellationToken ct)
+    {
         var allItems = new List<CanvasItem>();
         foreach (Board board in boards)
         {
@@ -171,10 +260,9 @@ public sealed class AutoFileService
                 .Where(i => i.ItemType != CanvasItemType.BoardPortal));
         }
 
-        // One embedding pass for the query, every candidate card and every pad name keeps the vectors comparable.
-        List<string> extras = [text, .. boards.Select(b => string.IsNullOrWhiteSpace(b.Description) ? b.Title : $"{b.Title}\n{b.Description}")];
+        // One embedding pass for the queries, every candidate card and every pad name keeps the vectors comparable.
+        List<string> extras = [.. queries, .. boards.Select(b => string.IsNullOrWhiteSpace(b.Description) ? b.Title : $"{b.Title}\n{b.Description}")];
         CardVectorSet set = await _index.EmbedAsync(allItems, extras, progress, ct).ConfigureAwait(false);
-        float[] query = set.ExtraVectors[0];
 
         var byBoard = set.Cards.GroupBy(c => c.Item.BoardId).ToDictionary(g => g.Key, g => g.ToList());
         var candidates = new List<AutoFileCandidate>(boards.Count);
@@ -184,13 +272,11 @@ public sealed class AutoFileService
             candidates.Add(new AutoFileCandidate(
                 boards[b].Id,
                 boards[b].Title,
-                set.ExtraVectors[b + 1],
+                set.ExtraVectors[queries.Count + b],
                 [.. cards.Select(c => (c.Item.Id, c.Item.Title, c.Vector))]));
         }
 
-        IReadOnlyList<AutoFileSuggestion> ranked = Rank(_vectorSearch, query, candidates, maxSuggestions);
-        string? message = ranked.Count == 0 ? "No pad shares enough with this card." : null;
-        return new AutoFileResult(set.StatusMessage, item?.Id, title, excludeBoardId, ranked, message);
+        return (set.StatusMessage, [.. set.ExtraVectors.Take(queries.Count)], candidates);
     }
 
     private static string Shorten(string text)

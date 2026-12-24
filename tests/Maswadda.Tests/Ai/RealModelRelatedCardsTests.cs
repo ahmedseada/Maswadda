@@ -25,7 +25,7 @@ namespace Maswadda.Tests.Ai;
 [Collection("RealEmbedding")]
 public sealed class RealModelRelatedCardsTests(ITestOutputHelper output) : IDisposable
 {
-    private static readonly (char Topic, string Title, string Text)[] Cards =
+    internal static readonly (char Topic, string Title, string Text)[] Cards =
     [
         ('a', "Supplier invoices", "Pay the March invoices from the two printing suppliers before the 15th."),
         ('a', "فواتير الموردين", "سداد فواتير شهر مارس لشركات الطباعة قبل منتصف الشهر."),
@@ -56,7 +56,7 @@ public sealed class RealModelRelatedCardsTests(ITestOutputHelper output) : IDisp
     ];
 
     /// <summary>A second set, kept apart from choosing the cut-off: one work project, so even unrelated cards share its words, and longer cards.</summary>
-    private static readonly (char Topic, string Title, string Text)[] ProjectCards =
+    internal static readonly (char Topic, string Title, string Text)[] ProjectCards =
     [
         ('a', "Checkout crash", "The mobile checkout crashes when the coupon field is empty. Stack trace points at the price calculator. Reproduced on Android 14 and on the staging build from Monday."),
         ('a', "Coupon validation", "Empty or expired coupon codes must show a message and must not break the total. Add unit tests for the price calculator."),

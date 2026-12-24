@@ -232,6 +232,7 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
                 if (e.PropertyName == nameof(PadOptionsViewModel.IsOpen) && PadOptions.IsOpen)
                 {
                     ProjectFolder.Refresh();
+                    OnPropertyChanged(nameof(IsInboxPadOpen));
                 }
             };
         }
@@ -239,6 +240,15 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         _arenaLauncher = arenaLauncher;
         CanvasIntelligence = canvasIntelligence;
         CanvasIntelligence?.AttachNavigation(ShowPadAsync);
+        SortInboxCommand = new RelayCommand(() =>
+        {
+            if (PadOptions is not null)
+            {
+                PadOptions.IsOpen = false;
+            }
+
+            CanvasIntelligence?.SortInboxCommand.Execute(null);
+        }, onError: ex => ReportFault("Sort Inbox", ex));
         if (Preview.Related is { } related)
         {
             related.AttachShell(id => Boards.FirstOrDefault(b => b.Id == id)?.Title, (padId, cardId) =>
@@ -363,6 +373,11 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
 
     /// <summary>Pad ▾ › "Suggest links" (null when the feature is not registered).</summary>
     public ICommand? SuggestLinksCommand { get; }
+
+    /// <summary>"Sort this Inbox…" in Pad ▾, offered only on a pad named "Inbox".</summary>
+    public ICommand SortInboxCommand { get; }
+
+    public bool IsInboxPadOpen => CanvasIntelligence?.IsInboxOpen == true;
 
     /// <summary>Per-pad AI persona (Pad ▾ › AI persona…) and its editor (L3.26); null when not wired (tests).</summary>
     public AiPersonaViewModel? Persona { get; }

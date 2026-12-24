@@ -146,7 +146,7 @@ Maswadda AI
 │   ├── [ ] O10 My week in one card  [Medium | work M | Must have]
 │   ├── [ ] O11 Break a task into steps  [Medium | work S | Must have]
 │   ├── [ ] O12 Plan my day  [Medium | work M | Useful]
-│   ├── [ ] O13 Empty the Inbox in one go  [Small | work S | Useful]
+│   ├── [x] O13 Empty the Inbox in one go  [Small | done | ✅]
 │   ├── [ ] O14 My own labels  [Small | work M | Useful]
 │   └── [ ] O15 Title and tag a whole pad at once  [Medium | work M | Useful]
 ├── Learning
@@ -271,7 +271,7 @@ Maswadda AI
 - [ ] **O10 My week in one card** (**Must have** · Medium model · work M) Every Sunday: what changed, what you decided, which tasks are still open, with links.
 - [ ] **O11 Break a task into steps** (**Must have** · Medium model · work S) "Move the office" becomes eight smaller tasks under it.
 - [ ] **O12 Plan my day** (Useful · Medium model · work M) Puts the open tasks of all pads in an order for today and says why.
-- [ ] **O13 Empty the Inbox in one go** (Useful · Small model · work S) Thirty loose cards, one list: card, suggested pad, tick, move all.
+- [x] **O13 Empty the Inbox in one go** ✅ One list for every loose card: card, suggested pad, tick, move all.
 - [ ] **O14 My own labels** (Useful · Small model · work M) Put "Client", "Home" or "Idea" on a few cards and new cards get the same labels.
 - [ ] **O15 Title and tag a whole pad at once** (Useful · Medium model · work M) All untitled cards get a title and a tag in one pass, shown as one list to approve.
 
@@ -408,6 +408,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | O6 | AI workbench › "Generate Mind Map" | `ChatGenerator.StreamAsync`, `JsonRepairs` | Small: Qwen3-0.6B | ☑ | – |
 | O7 | Select cards › ✦ Idrak › "Extract Text from Selected (Background)"; or Settings › "Enrich dropped batches" | `CrnnRecognizer`, `ISpeechRecognizer` | Tiny: Qari CRNN and Whisper | ☑ | Images and audio only; PDF was removed |
 | O9 | Pad ▾ › "✦ Suggest links", and the palette | `VectorIndex`, `TextEncoder`, `Chunker` | Any embedding model; measured with multilingual MiniLM (118M) | ✅ | At most 12 lines, closest first; pairs already connected, frames and Secret cards are left out. Nothing is saved until you click a line or its ✓, and Undo takes it back. Made-up Arabic and English cards with MiniLM, same cut-off as S3: among 26 cards 14 pairs passed, 13 right (of 16), and the 12 closest were all right; among 16 cards about one project 10 passed, 8 right (of 12). A pad of 50 cards took 0.08 s once the cards were read (laptop, Core i7-13620H, RTX 5050, 24 GB) |
+| O13 | Pad named "Inbox": Pad ▾ › "✦ Sort this Inbox…"; palette "Sort this Inbox…" | `VectorIndex`, `TextEncoder` | Any embedding model; measured with multilingual MiniLM (118M) | ✅ | Needs the model. One list: each card, the closest pad and a tick; you can change the pad. The ticked cards move as one undo step. A tick needs a similarity of 0.40, as for related cards. Made-up Arabic and English cards, two Inboxes: 10 of 12 cards that had a pad were ticked with the right one, none of the 10 cards without a pad was ticked. Secret cards are listed but never read (same laptop as O4) |
 | O8 | Ctrl+P, then type ? and the request | `ChatGenerator.StreamAsync`, `JsonRepairs` | Medium advised; runs with Small | ✅ partly | Missing: a model that plans well. Every request goes to the model you choose; the list of known phrases was removed on 24 December 2026. Right on 78 new requests (English, Arabic of 39 each), on a laptop with an RTX 5050 (8 GB): Qwen3-0.6B 11 (5, 6), Qwen3-1.7B 23 (11, 12), Qwen3-4B 36 (19, 17). "Partly" until a model gets 80%. There is no delete action, but asked to delete something the model proposed another change instead 7, 2 and 1 times of 8 |
 
 ### Learning
@@ -507,7 +508,6 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 | O10 | Tasks panel | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | M | Now | The lists need no model; only the text does |
 | O11 | Task row menu | `ChatGenerator.StreamAsync`, `JsonRepairs` | Medium | Should fit, not measured | S | Now | 0.6B can run it, but its lists tend to be general |
 | O12 | Tasks panel | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | M | Now | Dates and priorities should come from plain rules, not from the model |
-| O13 | Pad named "Inbox" | `VectorIndex`, `TextEncoder` | Small | Yes | S | Now | Today O5 does one card at a time |
 | O14 | Card › ✦ Idrak | `TextEncoder`, `VectorIndex` | Small | Yes | M | Now | Compares with your examples. The other way, scoring a fixed list with a chat model, did worse in our test |
 | O15 | Pad ▾ | `ChatGenerator.StreamBatchAsync` | Medium | Should fit, not measured | M | Now | Qwen3-1.7B tagged 18 of 20 right, 0.6B only 12 of 20 |
 

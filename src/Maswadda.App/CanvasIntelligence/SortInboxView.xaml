@@ -1,0 +1,55 @@
+<UserControl x:Class="Maswadda.App.CanvasIntelligence.SortInboxView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ci="clr-namespace:Maswadda.App.CanvasIntelligence">
+
+    <!-- The Ci* styles are the drawer's own (CanvasIntelligencePanel). -->
+    <DockPanel Margin="14">
+        <TextBlock DockPanel.Dock="Top" Text="{Binding StatusText}" Style="{DynamicResource CiSectionText}"/>
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+            <Button Content="{Binding MoveLabel}"
+                    Command="{Binding MoveCommand}"
+                    Style="{DynamicResource CiPrimaryButton}"
+                    ToolTip="Move every ticked card to the pad chosen beside it, as one Undo step. Lines to cards that stay here are removed; Undo restores them"/>
+            <Button Content="Suggest again"
+                    Command="{Binding SuggestCommand}"
+                    Style="{DynamicResource CiButton}"
+                    ToolTip="Compare every card of this Inbox with your other pads again"/>
+        </WrapPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding Cards}" Focusable="False" AutomationProperties.Name="Inbox cards">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type ci:InboxCardViewModel}">
+                        <Border Style="{DynamicResource CiCard}" Padding="10,8" Margin="0,0,0,6">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="170"/>
+                                </Grid.ColumnDefinitions>
+                                <CheckBox Grid.Column="0" IsChecked="{Binding IsTicked}" IsEnabled="{Binding CanTick}"
+                                          VerticalAlignment="Center" Margin="0,0,10,0"
+                                          AutomationProperties.Name="{Binding Title, StringFormat='Move {0}'}"/>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                                    <Button Command="{Binding ShowCommand}" Cursor="Hand" HorizontalAlignment="Left" ToolTip="Show the card on the pad">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12.5"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+                                    <TextBlock Text="{Binding ReasonText}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                </StackPanel>
+                                <ComboBox Grid.Column="2" ItemsSource="{Binding Pads}" SelectedItem="{Binding SelectedPad}" DisplayMemberPath="Title"
+                                          VerticalAlignment="Center" Padding="6,3"
+                                          AutomationProperties.Name="{Binding Title, StringFormat='Pad for {0}'}"
+                                          ToolTip="The pad the card moves to. Choosing one ticks the card"/>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>
