@@ -164,7 +164,7 @@ public sealed record AppSettings
     /// </summary>
     public string? AiSlotDevices { get; init; }
 
-    /// <summary>CPU threads AI may use: 0 means automatic (all logical cores but one, so the app stays responsive).</summary>
+    /// <summary>CPU threads AI may use: 0 leaves it to Idrak.</summary>
     public int AiMaxCpuThreads { get; init; }
 
     /// <summary>

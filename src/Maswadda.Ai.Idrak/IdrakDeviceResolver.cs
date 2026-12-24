@@ -10,11 +10,14 @@ namespace Maswadda.Ai.Idrak;
 /// Turns the device settings (<see cref="AppSettings.AiDevice"/>, per-slot <see cref="AppSettings.AiSlotDevices"/>) into
 /// Idrak devices (L1.13). Every device Idrak exposes can be chosen (the CPU, each CUDA, Vulkan or HIP device), each model
 /// slot on its own device; Auto is Idrak's own default. The device goes to Idrak as chosen: one that is missing or fails to
-/// start is reported in Idrak's words, never replaced. Also applies the AI CPU-thread cap (<see cref="AppSettings.AiMaxCpuThreads"/>;
-/// automatic: every logical core but one) to <see cref="ComputeResources.MaxCpuThreads"/>.
+/// start is reported in Idrak's words, never replaced. Also passes the user's AI
+/// thread count (<see cref="AppSettings.AiMaxCpuThreads"/>; 0 leaves Idrak's own) to <see cref="ComputeResources.MaxCpuThreads"/>.
 /// </summary>
 public sealed class IdrakDeviceResolver : IComputeDeviceCatalogPort, IDisposable
 {
+    // Idrak's own thread count, read before a setting changes it.
+    private static readonly int IdrakThreads = ComputeResources.MaxCpuThreads;
+
     private readonly ISettingsService _settingsService;
     private readonly IComputeDeviceSource _devices;
     private readonly ILogger<IdrakDeviceResolver> _logger;
@@ -39,14 +42,6 @@ public sealed class IdrakDeviceResolver : IComputeDeviceCatalogPort, IDisposable
     }
 
     private void OnEcoChanged(EcoModeStatus status) => ApplyThreadCap(_settingsService.Current);
-
-    /// <summary>The CPU threads AI uses for <paramref name="settings"/>: the setting, or every logical core but one.</summary>
-    public static int ThreadsFor(AppSettings settings)
-    {
-        ArgumentNullException.ThrowIfNull(settings);
-        int cores = Environment.ProcessorCount;
-        return settings.AiMaxCpuThreads > 0 ? Math.Min(settings.AiMaxCpuThreads, cores) : Math.Max(1, cores - 1);
-    }
 
     /// <inheritdoc />
     public IReadOnlyList<DetectedComputeDevice> GetDetectedDevices() => _devices.List();
@@ -106,7 +101,7 @@ public sealed class IdrakDeviceResolver : IComputeDeviceCatalogPort, IDisposable
     {
         try
         {
-            int threads = ThreadsFor(settings);
+            int threads = settings.AiMaxCpuThreads > 0 ? settings.AiMaxCpuThreads : IdrakThreads;
             if (_ecoMode?.Current is { Enabled: true, CpuThreads: > 0 } eco)
             {
                 threads = Math.Min(threads, eco.CpuThreads);              // eco mode's cap wins while it is on

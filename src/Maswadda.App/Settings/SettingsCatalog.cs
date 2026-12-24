@@ -368,7 +368,7 @@ public static class SettingsCatalog
         list.Add(new NumberSettingDescriptor(
             nameof(AppSettings.AiMaxCpuThreads), SettingCategory.AiModels,
             "CPU threads for AI",
-            "0 = automatic: all logical cores but one, so the app stays responsive. Choose the device for each model in the AI models panel above.",
+            "0 = Idrak decides. Choose the device for each model in the AI models panel above.",
             new NumberRange(0, 256, WholeNumber: true, Unit: "threads"),
             s => s.AiMaxCpuThreads, (s, v) => s with { AiMaxCpuThreads = (int)v })
         { Section = "Compute devices", EnabledWhen = AiOn, Keywords = ["threads", "cpu", "cores", "device", "compute", "performance"] });

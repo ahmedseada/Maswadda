@@ -59,7 +59,7 @@ rows for `PreferredIdrakDevice`, `TextModelDevice`, `VisionModelDevice`, `Speech
 Settings rows still needed on the page: `EnableAiFeatures`, the feature switches (`EnableSmartSummariesAndRewrite`,
 `EnableVoiceTranscription`, `EnableImageAndPdfOcr`, `EnableLocalRagSearch`, `EnableBatchDropEnrichment`,
 `EnableSearchIndexUpdates`), `KeepTinyModelsWarm` (opt-in), `HeavyModelIdleMinutes`, `AiMaxCpuThreads` (0 = automatic:
-all cores but one), `IdrakModelsDirectory` (an optional extra folder; Idrak's caches are always searched).
+Idrak's own), `IdrakModelsDirectory` (an optional extra folder; Idrak's caches are always searched).
 Save settings with `_settingsService.Current with { … }` so the control's settings survive a page save.
 
 ## 4. Results are reviewed before they reach a card (rule 8)
