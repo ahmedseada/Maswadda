@@ -180,7 +180,6 @@ public sealed record AppSettings
 
     /// <summary>Keep the search index in step with card edits (visible and pausable; it never changes content).</summary>
     public bool EnableSearchIndexUpdates { get; init; } = true;
-    // Stored but not used: voice input runs on Idrak's own live transcription defaults (1 s step, 0.6 s pause).
     public double LiveDictationStepSeconds { get; init; } = 1.0;
     public double LiveDictationSilenceSeconds { get; init; } = 1.2;
     public double SilenceSplitMinSilenceSeconds { get; init; } = 0.6;

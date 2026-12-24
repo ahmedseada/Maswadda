@@ -10,8 +10,8 @@ using Microsoft.Extensions.Logging;
 namespace Maswadda.Ai.Idrak.Voice;
 
 /// <summary>
-/// Voice input's live transcription through Idrak's <see cref="LiveTranscriber"/> with its default
-/// <see cref="LiveTranscriptionOptions"/>: Idrak finds the pauses, decides when to read the sound again, which words are
+/// Voice input's live transcription through Idrak's <see cref="LiveTranscriber"/>, with the user's
+/// update interval and pause (<see cref="Options"/>): Idrak finds the pauses, decides when to read the sound again, which words are
 /// settled, and what text the next phrase is prompted with. This leases the tier's Whisper model for the whole session,
 /// hands the microphone's blocks over as <see cref="AudioData"/> and maps the updates and the errors. Speech never leaves
 /// the machine.
@@ -48,7 +48,7 @@ public sealed class IdrakLiveTranscriber : IdrakAiServiceBase, ILiveTranscriptio
         }
 
         await using IAsyncEnumerator<LiveTranscriptionUpdate> updates =
-            LeaseAndTranscribeAsync(model, pcm16Blocks, sampleRate, channels, language, ct).GetAsyncEnumerator(ct);
+            LeaseAndTranscribeAsync(model, Settings, pcm16Blocks, sampleRate, channels, language, ct).GetAsyncEnumerator(ct);
         while (true)
         {
             bool more;
@@ -75,6 +75,7 @@ public sealed class IdrakLiveTranscriber : IdrakAiServiceBase, ILiveTranscriptio
     public static async IAsyncEnumerable<LiveTranscriptionUpdate> TranscribeAsync(
         ISpeechRecognizer recognizer,
         string modelName,
+        AppSettings settings,
         IAsyncEnumerable<byte[]> pcm16Blocks,
         int sampleRate,
         int channels,
@@ -96,24 +97,11 @@ public sealed class IdrakLiveTranscriber : IdrakAiServiceBase, ILiveTranscriptio
                 $"The installed speech model ({modelName}) cannot transcribe {(code == "ar" ? "Arabic" : "English")}. Choose Auto, or install the multilingual whisper-tiny or whisper-base.");
         }
 
-        var options = new LiveTranscriptionOptions
-        {
-            Transcription = new TranscriptionOptions
-            {
-                Language = code,
-                Task = "transcribe",
-                Timestamps = false,
-                Beams = 1,
-                BFloat16 = recognizer.Device.IsGpu,
-                Prompt = code == "ar" ? ArabicPrompt : null
-            }
-        };
-
         var listener = new LanguageListener(recognizer);
         string settled = string.Empty;
         double start = 0;
         await foreach (LiveTranscript update in LiveTranscriber
-            .TranscribeAsync(listener, AsAudio(pcm16Blocks, sampleRate, channels, ct), options, ct)
+            .TranscribeAsync(listener, AsAudio(pcm16Blocks, sampleRate, channels, ct), Options(settings, code, recognizer.Device.IsGpu), ct)
             .ConfigureAwait(false))
         {
             if (update.Start != start)
@@ -133,8 +121,30 @@ public sealed class IdrakLiveTranscriber : IdrakAiServiceBase, ILiveTranscriptio
         }
     }
 
+    /// <summary>The user's update interval and pause, and how Maswadda transcribes; the rest is Idrak's default.</summary>
+    public static LiveTranscriptionOptions Options(AppSettings settings, string? languageCode, bool onGpu)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return new LiveTranscriptionOptions
+        {
+            StepSeconds = Math.Clamp(settings.LiveDictationStepSeconds, 0.3, 5.0),
+            SilenceSeconds = Math.Clamp(settings.LiveDictationSilenceSeconds, 0.3, 5.0),
+            MinSpeechSeconds = 0.2, // a spoken "No" has about 0.26 s of loud sound, under Idrak's default of 0.3
+            Transcription = new TranscriptionOptions
+            {
+                Language = languageCode,
+                Task = "transcribe",
+                Timestamps = false,
+                Beams = 1,
+                BFloat16 = onGpu,
+                Prompt = languageCode == "ar" ? ArabicPrompt : null
+            }
+        };
+    }
+
     private async IAsyncEnumerable<LiveTranscriptionUpdate> LeaseAndTranscribeAsync(
         DiscoveredIdrakModel model,
+        AppSettings settings,
         IAsyncEnumerable<byte[]> pcm16Blocks,
         int sampleRate,
         int channels,
@@ -143,7 +153,7 @@ public sealed class IdrakLiveTranscriber : IdrakAiServiceBase, ILiveTranscriptio
     {
         IdrakPluginBootstrapper.EnsureRegistered(Logger);
         using ModelLease<ISpeechRecognizer> lease = await Ai.Host.LeaseSpeechAsync(model.Path, ct).ConfigureAwait(false);
-        await foreach (LiveTranscriptionUpdate update in TranscribeAsync(lease.Model, model.Name, pcm16Blocks, sampleRate, channels, language, ct).ConfigureAwait(false))
+        await foreach (LiveTranscriptionUpdate update in TranscribeAsync(lease.Model, model.Name, settings, pcm16Blocks, sampleRate, channels, language, ct).ConfigureAwait(false))
         {
             yield return update;
         }

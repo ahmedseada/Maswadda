@@ -12,6 +12,7 @@ namespace Maswadda.Tests.Voice;
 public sealed class IdrakLiveTranscriberTests
 {
     private const int Rate = 16_000;
+    private static readonly AppSettings Pause08 = AppSettings.Default with { LiveDictationSilenceSeconds = 0.8 };
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(20);
 
     [Fact]
@@ -97,14 +98,67 @@ public sealed class IdrakLiveTranscriberTests
         Assert.Contains("cannot transcribe Arabic", refused.Message);
     }
 
-    private static IAsyncEnumerable<LiveTranscriptionUpdate> Read(ISpeechRecognizer recognizer, Channel<byte[]> sound, VoiceLanguage language, CancellationToken ct = default) =>
-        IdrakLiveTranscriber.TranscribeAsync(recognizer, "test", sound.Reader.ReadAllAsync(CancellationToken.None), Rate, 1, language, ct);
+    [Theory]
+    [InlineData(0.8, 2)]
+    [InlineData(1.2, 1)] // the default: a 1 s pause does not end the phrase
+    public async Task ThePauseSetting_DecidesWhereAPhraseEnds(double pause, int phrases)
+    {
+        var recognizer = new ScriptedRecognizer((_, _) => ("hello", "en"));
+        Channel<byte[]> sound = Sound((1.0, 0.3), (1.0, 0), (1.0, 0.3));
+        sound.Writer.Complete();
 
-    private static async Task<List<LiveTranscriptionUpdate>> ReadAllAsync(ISpeechRecognizer recognizer, Channel<byte[]> sound, VoiceLanguage language)
+        List<LiveTranscriptionUpdate> updates = await ReadAllAsync(recognizer, sound, VoiceLanguage.Auto, AppSettings.Default with { LiveDictationSilenceSeconds = pause });
+
+        Assert.Equal(phrases, updates.Count(u => u.Ended));
+    }
+
+    [Fact]
+    public async Task TheIntervalSetting_DecidesHowSoonTheTextAppears()
+    {
+        var recognizer = new ScriptedRecognizer((_, _) => ("hello", "en"));
+        Channel<byte[]> sound = Sound((0.7, 0.3)); // the microphone stays open: under the default 1 s step, over 0.5 s
+        await using IAsyncEnumerator<LiveTranscriptionUpdate> updates =
+            Read(recognizer, sound, VoiceLanguage.Auto, settings: AppSettings.Default with { LiveDictationStepSeconds = 0.5 }).GetAsyncEnumerator();
+
+        Assert.True(await updates.MoveNextAsync().AsTask().WaitAsync(Limit));
+        Assert.Equal("hello", updates.Current.Text);
+        Assert.False(updates.Current.Ended);
+        sound.Writer.Complete();
+    }
+
+    [Theory]
+    [InlineData(1.5, 2.0, 1.5, 2.0)]
+    [InlineData(0.1, 0.1, 0.3, 0.3)]
+    [InlineData(9.0, 9.0, 5.0, 5.0)]
+    public void TheSettings_ReachIdrakWithinTheirLimits_AndTheRestIsItsDefault(double step, double pause, double expectedStep, double expectedPause)
+    {
+        LiveTranscriptionOptions options = IdrakLiveTranscriber.Options(
+            AppSettings.Default with { LiveDictationStepSeconds = step, LiveDictationSilenceSeconds = pause }, "en", onGpu: false);
+
+        options.Check();
+        Assert.Equal(
+            new LiveTranscriptionOptions { StepSeconds = expectedStep, SilenceSeconds = expectedPause, MinSpeechSeconds = 0.2, Transcription = options.Transcription },
+            options);
+    }
+
+    [Fact]
+    public async Task AShortWord_IsTranscribed()
+    {
+        var recognizer = new ScriptedRecognizer((_, _) => ("No.", "en"));
+        Channel<byte[]> sound = Sound((0.5, 0), (0.26, 0.3), (1.0, 0));
+        sound.Writer.Complete();
+
+        Assert.Equal("No.", Assert.Single(await ReadAllAsync(recognizer, sound, VoiceLanguage.Auto), u => u.Ended).Text);
+    }
+
+    private static IAsyncEnumerable<LiveTranscriptionUpdate> Read(ISpeechRecognizer recognizer, Channel<byte[]> sound, VoiceLanguage language, CancellationToken ct = default, AppSettings? settings = null) =>
+        IdrakLiveTranscriber.TranscribeAsync(recognizer, "test", settings ?? Pause08, sound.Reader.ReadAllAsync(CancellationToken.None), Rate, 1, language, ct);
+
+    private static async Task<List<LiveTranscriptionUpdate>> ReadAllAsync(ISpeechRecognizer recognizer, Channel<byte[]> sound, VoiceLanguage language, AppSettings? settings = null)
     {
         using var limit = new CancellationTokenSource(Limit);
         var updates = new List<LiveTranscriptionUpdate>();
-        await foreach (LiveTranscriptionUpdate update in Read(recognizer, sound, language, limit.Token))
+        await foreach (LiveTranscriptionUpdate update in Read(recognizer, sound, language, limit.Token, settings))
         {
             updates.Add(update);
         }

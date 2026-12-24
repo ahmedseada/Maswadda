@@ -514,7 +514,7 @@ public sealed class VoiceInputTests : IDisposable
         await using ServiceProvider sp = services.BuildServiceProvider();
         await sp.InitializeMaswaddaStorageAsync();
         ISettingsService settings = sp.GetRequiredService<ISettingsService>();
-        await settings.SaveAsync(AppSettings.Default with { EnableAiFeatures = true, IdrakModelsDirectory = models });
+        await settings.SaveAsync(AppSettings.Default with { EnableAiFeatures = true, IdrakModelsDirectory = models, LiveDictationSilenceSeconds = 0.8 });
 
         ILiveTranscriptionPort transcriber = sp.GetRequiredService<ILiveTranscriptionPort>();
         Assert.IsType<IdrakLiveTranscriber>(transcriber);
@@ -711,7 +711,7 @@ public sealed class VoiceInputTests : IDisposable
                 > 0.2f => ("first thought", "en"),
                 _ => ("Thank you.", "en") // a silence hallucination, which the cleanup drops
             });
-            return IdrakLiveTranscriber.TranscribeAsync(recognizer, "test", pcm16Blocks, sampleRate, channels, language, ct);
+            return IdrakLiveTranscriber.TranscribeAsync(recognizer, "test", AppSettings.Default with { LiveDictationSilenceSeconds = 0.8 }, pcm16Blocks, sampleRate, channels, language, ct);
         }
     }
 

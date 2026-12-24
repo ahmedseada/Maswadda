@@ -354,6 +354,20 @@ public static class SettingsCatalog
         { Section = "Compute devices", EnabledWhen = AiOn, Keywords = ["threads", "cpu", "cores", "device", "compute", "performance"] });
 
         list.Add(new NumberSettingDescriptor(
+            nameof(AppSettings.LiveDictationStepSeconds), SettingCategory.AiModels,
+            "Live dictation update interval",
+            "How often live dictation transcribes what you have said so far.",
+            new NumberRange(0.3, 5, Unit: "s", Decimals: 1),
+            s => s.LiveDictationStepSeconds, (s, v) => s with { LiveDictationStepSeconds = v })
+        { Section = "Voice", EnabledWhen = AiOn, Keywords = ["dictation", "live", "step", "interval"] });
+        list.Add(new NumberSettingDescriptor(
+            nameof(AppSettings.LiveDictationSilenceSeconds), SettingCategory.AiModels,
+            "Pause that starts a new dictation card",
+            "Silence longer than this during live dictation starts a new card.",
+            new NumberRange(0.3, 5, Unit: "s", Decimals: 1),
+            s => s.LiveDictationSilenceSeconds, (s, v) => s with { LiveDictationSilenceSeconds = v })
+        { Section = "Voice", EnabledWhen = AiOn, Keywords = ["dictation", "silence", "pause", "branch"] });
+        list.Add(new NumberSettingDescriptor(
             nameof(AppSettings.SilenceSplitMinSilenceSeconds), SettingCategory.AiModels,
             "Pause that splits a recording",
             "\"Split at silences\" cuts an audio card wherever the silence is at least this long.",
