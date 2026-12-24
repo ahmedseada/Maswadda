@@ -1,3 +1,4 @@
+using Idrak.Abstraction;
 using Idrak.Abstraction.Data;
 using Idrak.Audio;
 using Idrak.Audio.Abstractions;
@@ -7,8 +8,8 @@ using Microsoft.Extensions.Logging;
 namespace Maswadda.Ai.Idrak.Extras;
 
 /// <summary>
-/// Spectrogram view (S-B3): the recording's mel power spectra (<see cref="Stft.PowerOnHost"/> through
-/// <see cref="MelFilterbank"/>) drawn as a heat map PNG, time left to right, low frequencies at the bottom.
+/// Spectrogram view (S-B3): the recording's log-mel features (<see cref="LogMelFeatures"/>) drawn as a heat map PNG,
+/// time left to right, low frequencies at the bottom.
 /// </summary>
 public sealed class IdrakSpectrogramService : ISpectrogramPort
 {
@@ -56,61 +57,38 @@ public sealed class IdrakSpectrogramService : ISpectrogramPort
         rate = Math.Min(rate, audio.SampleRate);
         float topFrequency = (float)Math.Min(request.MaxFrequency, rate / 2.0);
         AudioData resampled = IdrakAudioFiles.Resample(audio, rate);
-        ReadOnlySpan<float> samples = resampled.Channel(0);
 
-        int hop = Math.Max(WindowSize / 4, (int)Math.Ceiling(samples.Length / (double)maxColumns));
-        var features = new AudioFeatureOptions
+        int hop = Math.Max(WindowSize / 4, (int)Math.Ceiling(resampled.Length / (double)maxColumns));
+        var features = new LogMelFeatures(new AudioFeatureOptions
         {
             SampleRate = rate,
             WindowSize = WindowSize,
             HopSize = hop,
             Mels = bands,
-            MinFrequency = 0,
             MaxFrequency = topFrequency,
-            Center = true,
             PadSeconds = null,
-            DynamicRange = null,
+            DynamicRange = (float)(range / 10), // in log10 units
             Normalize = null,
-        };
-
-        int frames = Math.Max(1, Stft.FramesFor(samples.Length, features));
-        int bins = features.Bins;
-        float[] power = new float[frames * bins];
-        if (samples.Length > 0)
+        });
+        if (features.FramesFor(resampled.Length) == 0)
         {
-            Stft.PowerOnHost(samples, features, power);
+            throw new NotSupportedException("The recording is too short for a spectrogram.");
         }
 
+        using Tensor mel = features.Extract(resampled, Device.Cpu); // [frames, bands]
         token.ThrowIfCancellationRequested();
-        float[] filterbank = MelFilterbank.Build(features); // [bins, mels]
-        double[] decibels = new double[frames * bands];
-        double loudest = double.NegativeInfinity;
-        for (int f = 0; f < frames; f++)
-        {
-            int row = f * bins;
-            for (int m = 0; m < bands; m++)
-            {
-                double energy = 0;
-                for (int b = 0; b < bins; b++)
-                {
-                    energy += power[row + b] * filterbank[(b * bands) + m];
-                }
+        float[] levels = mel.ToArray();
+        float loudest = levels.Max();
 
-                double db = 10 * Math.Log10(Math.Max(energy, 1e-12));
-                decibels[(f * bands) + m] = db;
-                loudest = Math.Max(loudest, db);
-            }
-        }
-
-        int width = frames;
+        int width = levels.Length / bands;
         int height = bands;
         float[] pixels = new float[3 * width * height];
         int plane = width * height;
-        for (int f = 0; f < frames; f++)
+        for (int f = 0; f < width; f++)
         {
             for (int m = 0; m < bands; m++)
             {
-                double level = Math.Clamp((decibels[(f * bands) + m] - (loudest - range)) / range, 0, 1);
+                double level = Math.Clamp(1 + ((levels[(f * bands) + m] - loudest) * 10 / range), 0, 1);
                 (float r, float g, float b) = HeatPalette(level);
                 int y = height - 1 - m;
                 int at = (y * width) + f;
