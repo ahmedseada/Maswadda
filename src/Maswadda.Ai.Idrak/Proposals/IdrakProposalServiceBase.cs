@@ -47,8 +47,24 @@ public abstract class IdrakProposalServiceBase(IdrakAiContext ai) : IdrakAiServi
         return found;
     }
 
+    /// <summary>Asks about the text part by part, with progress for the window and the progress list.</summary>
+    protected static async Task ForEachPartAsync(AiRun run, ProposalChat chat, string text, string system, int maxTokens, IProgress<string>? progress, Func<string, Task> ask)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(ask);
+        IReadOnlyList<string> parts = PartsOf(chat, text, system, maxTokens);
+        for (int i = 0; i < parts.Count; i++)
+        {
+            run.Token.ThrowIfCancellationRequested();
+            string step = parts.Count == 1 ? "Reading…" : $"Reading part {i + 1} of {parts.Count}…";
+            run.Report(45 + (50.0 * i / parts.Count), step);
+            progress?.Report(step);
+            await ask(parts[i]).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>The text whole when it fits one question, else the parts Idrak splits it into.</summary>
-    protected static IReadOnlyList<string> PartsOf(ProposalChat chat, string text, string system, int maxTokens)
+    private static IReadOnlyList<string> PartsOf(ProposalChat chat, string text, string system, int maxTokens)
     {
         ArgumentNullException.ThrowIfNull(chat);
         ArgumentNullException.ThrowIfNull(text);

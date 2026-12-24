@@ -37,7 +37,8 @@ public enum AiFeatureId
     AskPdf = 31,
     AskPage = 32,
     AskFolder = 33,
-    TaskSteps = 45
+    TaskSteps = 45,
+    ActionItems = 46
 }
 
 /// <summary>The kind of model a feature needs (one model per slot).</summary>
@@ -115,6 +116,7 @@ public static class AiFeatureCatalog
         new(AiFeatureId.AskPage, "Ask a web page", AiModelSlot.Chat, AiFeatureToggle.None, true, null, "Answers a question about the page of a link card, from the page's text."),
         new(AiFeatureId.AskFolder, "Ask a folder", AiModelSlot.Chat, AiFeatureToggle.None, true, null, "Answers a question about the files of a folder card, with file names and lines."),
         new(AiFeatureId.TaskSteps, "Break a task into steps", AiModelSlot.Chat, AiFeatureToggle.SmartText, true, null, "Proposes the steps of a task, to tick and edit."),
+        new(AiFeatureId.ActionItems, "Find action items", AiModelSlot.Chat, AiFeatureToggle.SmartText, true, null, "Finds who does what by when in a note, to tick and edit."),
     ];
 
     private static readonly Dictionary<AiFeatureId, AiFeatureDescriptor> ById = Descriptors.ToDictionary(d => d.Id);

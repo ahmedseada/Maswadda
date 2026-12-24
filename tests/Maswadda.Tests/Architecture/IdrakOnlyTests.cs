@@ -86,7 +86,8 @@ public sealed partial class IdrakOnlyTests
         [AiFeatureId.AskPdf] = typeof(ILongTextAnswerPort),
         [AiFeatureId.AskPage] = typeof(ILongTextAnswerPort),
         [AiFeatureId.AskFolder] = typeof(ILongTextAnswerPort),
-        [AiFeatureId.TaskSteps] = typeof(ITaskStepsPort)
+        [AiFeatureId.TaskSteps] = typeof(ITaskStepsPort),
+        [AiFeatureId.ActionItems] = typeof(IActionItemsPort)
     };
 
     /// <summary>Features that still do something without their model, and why that is no stand-in for it.</summary>
