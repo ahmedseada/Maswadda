@@ -24,6 +24,10 @@ owner's yes.
 **When you report,** list the Idrak APIs used, any AI logic written in Maswadda and why Idrak could not do it, and
 anything not finished or not tested. If you found an Idrak feature that would help, say so.
 
+**When you add, change or remove an AI feature,** update `docs/MASWADDA-AI-FEATURES.md` in the same commit: its box, its
+details and the totals. Tick a box only when the user can reach the feature in the app, and say whether it was checked
+with a real model or only by tests. Name features by their ID from that list.
+
 **When you hand work to another agent,** put this section in its instructions.
 
 Existing duplicates are listed under "Often missed" in both documents. Do not extend them or copy their pattern.
