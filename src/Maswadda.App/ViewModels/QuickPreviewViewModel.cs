@@ -911,7 +911,7 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
         using IOperationHandle? op = _operations?.Begin("Timestamped Whisper Scrubber", Title);
         AiResult<IReadOnlyList<TimestampedTranscriptSegment>> result = await Task.Run(() => _spatialAudio.TranscribeWithTimestampsAsync(path)).ConfigureAwait(false);
         IReadOnlyList<double> waveform = result.IsSuccess
-            ? await Task.Run(() => AudioSpectrumBuilder.BuildSpectrum(path, ScrubberWaveformBarCount)).ConfigureAwait(false)
+            ? await Task.Run(() => AudioSpectrumBuilder.BuildSpectrum(_elementTools?.AudioCodec, path, ScrubberWaveformBarCount)).ConfigureAwait(false)
             : [];
 
         await _deliveryBus.RunOnUiAsync(() =>

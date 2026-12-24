@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Input;
+using Maswadda.Ai.Idrak.Extras;
 using Maswadda.App.Actions;
 using Maswadda.App.Behaviors;
 using Maswadda.App.Elements;
@@ -8,6 +9,7 @@ using Maswadda.Application.Elements;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
+using Maswadda.Application.Voice;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 using Maswadda.Domain.ValueObjects;
@@ -366,6 +368,28 @@ public sealed class ElementContentTests : IDisposable
     }
 
     // ------------------------------------------------------------------ Audio: Enhance replaces Clean audio
+
+    [Fact]
+    public async Task AudioCard_ShowsTheDecodedWaveform_AndNoInventedBarsForAFormatIdrakCannotRead()
+    {
+        var codec = new IdrakPcmAudioCodec();
+        string wav = Path.Combine(_tempRoot, "note.wav");
+        File.WriteAllBytes(wav, codec.EncodeWav(new PcmAudio([.. Enumerable.Range(0, 8000).Select(i => (short)(i % 2 == 0 ? i : -i))], 8000)));
+        string m4a = Path.Combine(_tempRoot, "note.m4a");
+        File.WriteAllBytes(m4a, new byte[4096]);
+        var tools = new ElementTools(audioCodec: codec);
+
+        using AudioElementViewModel readable = Create<AudioElementViewModel>(CanvasItemType.Audio, null, tools, filePath: wav);
+        using AudioElementViewModel unreadable = Create<AudioElementViewModel>(CanvasItemType.Audio, null, tools, filePath: m4a);
+        for (int i = 0; i < 200 && readable.SpectrumBars.Count == 0; i++)
+        {
+            await Task.Delay(20);
+        }
+
+        Assert.Equal(32, readable.SpectrumBars.Count);
+        Assert.True(readable.SpectrumBars[^1].Height > readable.SpectrumBars[0].Height);
+        Assert.Empty(unreadable.SpectrumBars);
+    }
 
     [Fact]
     public void Audio_HasOneCleanUpEntry_EnhanceWithPresets_AndNoSeparateCleanAudio()

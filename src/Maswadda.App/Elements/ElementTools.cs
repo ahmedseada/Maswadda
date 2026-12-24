@@ -24,7 +24,8 @@ public sealed class ElementTools
         IAudioClipEditorPort? audioClipEditor = null,
         ISpectrogramPort? spectrogram = null,
         IImageSmartInvertPort? imageInvert = null,
-        IFontPreviewPort? fontPreview = null)
+        IFontPreviewPort? fontPreview = null,
+        IPcmAudioCodecPort? audioCodec = null)
     {
         Settings = settings;
         Dialogs = dialogs;
@@ -38,6 +39,7 @@ public sealed class ElementTools
         Spectrogram = spectrogram;
         ImageInvert = imageInvert;
         FontPreview = fontPreview;
+        AudioCodec = audioCodec;
     }
 
     public ISettingsService? Settings { get; }
@@ -65,6 +67,9 @@ public sealed class ElementTools
     public IImageSmartInvertPort? ImageInvert { get; }
 
     public IFontPreviewPort? FontPreview { get; }
+
+    /// <summary>Decodes sound files for the waveform bars.</summary>
+    public IPcmAudioCodecPort? AudioCodec { get; }
 
     /// <summary>Asks the user to approve a result; true when there is no dialog service (headless tests).</summary>
     public Task<bool> ConfirmAsync(string title, string message, string confirmLabel, string cancelLabel = "Discard") =>

@@ -247,13 +247,17 @@ public interface IFontPreviewPort
 
 /// <summary>
 /// Sound files as mono 16-bit PCM (<see cref="PcmAudio"/>): decoded, encoded and resampled by Idrak's audio codecs
-/// (Maswadda.Ai.Idrak), for the narrated tour's export.
+/// (Maswadda.Ai.Idrak), for the narrated tour's export and the waveform bars.
 /// </summary>
 public interface IPcmAudioCodecPort
 {
     /// <summary>The sound in <paramref name="file"/> (any format Idrak decodes), its channels mixed to mono, as 16-bit samples.</summary>
     /// <exception cref="InvalidDataException">The bytes are not a sound file Idrak reads, or it is damaged.</exception>
     PcmAudio Decode(byte[] file);
+
+    /// <summary>As <see cref="Decode"/>, for a file on disk.</summary>
+    /// <exception cref="InvalidDataException">Idrak has no codec for the file's extension, or the file is damaged or too long to decode whole.</exception>
+    PcmAudio DecodeFile(string path);
 
     /// <summary>A mono 16-bit PCM WAV file of <paramref name="audio"/>.</summary>
     byte[] EncodeWav(PcmAudio audio);
