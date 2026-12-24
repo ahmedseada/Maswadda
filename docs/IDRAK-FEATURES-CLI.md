@@ -41,7 +41,7 @@ A few rows are not commands. They are library features or gaps that `cli.md` or 
 
 ## Totals
 
-170 features: 125 available now, 36 need another package, 5 on the newer branch only, 4 planned or unverified. Maswadda uses 35, partly uses 28 and does not use 107. Work: 109 S, 32 M, 29 L.
+170 features: 125 available now, 36 need another package, 5 on the newer branch only, 4 planned or unverified. Maswadda uses 36, partly uses 28 and does not use 106. Work: 109 S, 32 M, 29 L.
 
 | Category | Features | Used | Partly used | Not used |
 |---|---|---|---|---|
@@ -51,7 +51,7 @@ A few rows are not commands. They are library features or gaps that `cli.md` or 
 | Vision | 8 | 0 | 4 | 4 |
 | OCR and documents | 7 | 1 | 0 | 6 |
 | Image generation | 2 | 1 | 0 | 1 |
-| Audio and speech | 25 | 10 | 6 | 9 |
+| Audio and speech | 25 | 11 | 6 | 8 |
 | Video | 1 | 0 | 0 | 1 |
 | Training and fine-tuning | 27 | 0 | 0 | 27 |
 | Data preparation and synthetic data | 12 | 2 | 0 | 10 |
@@ -66,13 +66,13 @@ Ranked by benefit for the work. All ten are available now.
 
 | # | Feature | Work | Why |
 |---|---|---|---|
-| 1 | Better transcription of hard recordings | S | Set the no-speech check, the temperature fallback and a names hint on calls that already exist. It targets invented and repeated text, the most visible speech errors. |
+| 1 | Better transcription of hard recordings (partly done) | S | The no-speech check is on since 24 December 2026, so silence is left out. The temperature fallback and a names hint were tested and left out: see their rows below. |
 | 2 | Show answers as they are written | S | Every chat feature waits for the full reply today. Streaming makes small and slow models feel much faster. |
 | 3 | Ask your notes, with citations | M | The search index and the chat model are already there, and web research already answers with `Rag.For`. Over the cards it would give links back to them. |
-| 4 | Transcribe Arabic speech to English | S | One option on the existing call: `Task = "translate"`. |
+| 4 | Transcribe Arabic speech to English | S | Tested on 24 December 2026 and left out: whisper-tiny and whisper-base invent the English. Test it again with whisper-small. |
 | 5 | Stop repeated text early (done) | S | `RepeatStop` ends a stuck reply at once, in every shared chat action. |
 | 6 | Find the right passage in long cards | S | Done: Idrak's chunker splits every card, so text at the end of a long card is found. |
-| 7 | Clean the sound before transcribing files | S | The pipeline is already used for dictation and for enhancing audio. Files go to Whisper without it. |
+| 7 | Clean the sound before transcribing files | S | Tested on 24 December 2026 and left out: the cleaned sound gave more wrong words. |
 | 8 | Start read-aloud sooner (done for the quiz) | S | `SpeakStream` gives the sound piece by piece. The narrated tour still waits for each card's whole recording: it needs pause, which Idrak's playback does not have. |
 | 9 | Let the model use tools | M | A chat could call MCP servers by real tool calls. For board commands this was tested with Qwen3-0.6B and 1.7B and was worse than repaired JSON, so it needs a stronger model. |
 | 10 | Live transcription | M | Done: dictation, voice commands and live cards run on Idrak's `LiveTranscriber`. |
@@ -89,7 +89,7 @@ Things that Idrak already does, and that Maswadda rebuilds, works around or leav
 
 | What Idrak has | What Maswadda does | Evidence |
 |---|---|---|
-| `TranscriptionOptions.NoSpeechThreshold` and `TemperatureFallback`, both off by default | Never sets them, so silence can become invented text | `Maswadda.Ai.Idrak/IdrakAudioTranscriptionService.cs:40` |
+| `TranscriptionOptions.TemperatureFallback`, off by default | Off on purpose: on noisy Arabic it gave more wrong words, and it cannot be combined with the log-probability threshold that the no-speech check needs here | `Maswadda.Ai.Idrak/IdrakAudioTranscriptionService.cs:71` |
 | `TextGenerator.KeepCache` and `SharePrefix` reuse the start of a prompt | Off on purpose for one-off calls: a kept cache would hold about 121 MB while idle (Qwen3-0.6B, 2,048 tokens). Maswadda's system prompts are short (19 to 53 tokens measured), so `SharePrefix`, which shares whole pages of 64 tokens, reused nothing | `Maswadda.Ai.Idrak/Core/IdrakChat.cs:41`, `Maswadda.Ai.Idrak/Core/IdrakFim.cs:46` |
 | `ChatGenerator.StreamAsync` | Always waits for the full answer | `Maswadda.Ai.Idrak/Core/IdrakChat.cs:60` |
 | `Rag.For(...)` with citations | Answers web research with it, but has no question-answering over cards | `Maswadda.Ai.Idrak/IdrakCitedAnswerService.cs:47` |
@@ -185,11 +185,11 @@ Idrak (docs/cli.md)
 │   │   ├── Transcribe a recording  [S | available now | used]
 │   │   ├── Subtitles  [S | available now | used]
 │   │   ├── Translate speech to English  [S | available now | not used]
-│   │   ├── Fallback for hard recordings  [S | available now | not used]
+│   │   ├── Fallback for hard recordings  [S | available now | partly used]
 │   │   ├── Names and spelling hint  [S | available now | partly used]
 │   │   ├── Beam search and long recordings  [S | available now | partly used]
 │   │   ├── Live transcription  [M | available now | used]
-│   │   ├── Microphone capture  [S | available now | partly used]
+│   │   ├── Microphone capture  [S | available now | used]
 │   │   └── Clean before transcribing  [S | available now | not used]
 │   ├── Text to speech
 │   │   ├── Read text aloud  [S | available now | used]
@@ -470,23 +470,23 @@ The "Command" column gives the `idrak` command. The "Library" column gives the C
 
 | Feature | What it does | Command | Library | Model and memory | Work | Availability | Maswadda | Benefit to Maswadda |
 |---|---|---|---|---|---|---|---|---|
-| Transcribe a recording | Whisper and IdrakAudio; detects the language; text or JSON | `transcribe` | `SpeechModels.Load`, `ISpeechRecognizer.Transcribe` | whisper-small is about 967 MB, whisper-base about 295 MB (Maswadda's list) | S | available now | used (`Maswadda.Ai.Idrak/IdrakAudioTranscriptionService.cs:51`) | Already used |
-| Subtitles | Timed segments as SRT or WebVTT | `transcribe --format srt or vtt` | `Subtitles.Srt`, `Subtitles.Vtt` | As transcribe | S | available now | used (`Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:246`, `Maswadda.Ai.Idrak/Extras/IdrakSubtitleWriter.cs:16`) | Already used for recordings and the narrated tour |
-| Translate speech to English | Arabic speech to English text in one step | `transcribe --task translate` | `TranscriptionOptions.Task` | A multilingual Whisper | S | available now | not used | A "Transcribe to English" button. One option value on the existing call |
-| Fallback for hard recordings | Tries again at higher temperatures when the text looks wrong; best-of; thresholds | `transcribe` | `TranscriptionOptions.TemperatureFallback`, `TranscriptionOptions.BestOf`, `TranscriptionOptions.NoSpeechThreshold` | None | S | available now | not used | Fewer repeated or invented sentences in noisy notes. Maswadda uses the defaults: in this version the fallback list is empty and the no-speech check is off |
-| Names and spelling hint | A prompt that teaches names and terms | `transcribe --prompt` | `TranscriptionOptions.Prompt` | None | S | available now | partly used (`Maswadda.Ai.Idrak/IdrakAudioTranscriptionService.cs:47`) | Only a fixed Arabic sentence is sent. Pad titles and names would improve spelling |
-| Beam search and long recordings | Beams, chunk length, overlap, batch of chunks | `transcribe` | `TranscriptionOptions.Beams`, `TranscriptionOptions.ChunkSeconds`, `TranscriptionOptions.MaxBatch` | More memory | S | available now | partly used (`Maswadda.Ai.Idrak/IdrakAudioTranscriptionService.cs:45`) | Beams is fixed at 1. A "more accurate" switch is easy |
+| Transcribe a recording | Whisper and IdrakAudio; detects the language; text or JSON | `transcribe` | `SpeechModels.Load`, `ISpeechRecognizer.Transcribe` | whisper-small is about 967 MB, whisper-base about 295 MB (Maswadda's list) | S | available now | used (`Maswadda.Ai.Idrak/IdrakAudioTranscriptionService.cs:43`) | Already used |
+| Subtitles | Timed segments as SRT or WebVTT | `transcribe --format srt or vtt` | `Subtitles.Srt`, `Subtitles.Vtt` | As transcribe | S | available now | used (`Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:247`, `Maswadda.Ai.Idrak/Extras/IdrakSubtitleWriter.cs:16`) | Already used for recordings and the narrated tour |
+| Translate speech to English | Arabic speech to English text in one step | `transcribe --task translate` | `TranscriptionOptions.Task` | A multilingual Whisper | S | available now | not used | Tested on 24 December 2026 with synthetic Arabic speech: whisper-tiny and whisper-base wrote unrelated English for all but short greetings, also with 5 beams. whisper-small was not tested |
+| Fallback for hard recordings | Tries again at higher temperatures when the text looks wrong; best-of; thresholds | `transcribe` | `TranscriptionOptions.TemperatureFallback`, `TranscriptionOptions.BestOf`, `TranscriptionOptions.NoSpeechThreshold` | None | S | available now | partly used (`Maswadda.Ai.Idrak/IdrakAudioTranscriptionService.cs:71`) | The no-speech check is on. Of 16 samples of silence and noise, whisper-tiny wrote text for 2 and whisper-base for none; before, both wrote text for all 16. The fallback and best-of are off: they made noisy Arabic worse |
+| Names and spelling hint | A prompt that teaches names and terms | `transcribe --prompt` | `TranscriptionOptions.Prompt` | None | S | available now | partly used (`Maswadda.Ai.Idrak/IdrakAudioTranscriptionService.cs:70`) | Only a fixed Arabic sentence is sent. Pad and card titles were tested: names in them were spelled much better (72 wrong words of 90 fell to 26 with whisper-base), but whisper-tiny wrote the hint into noise, and it sometimes started loops. Left out |
+| Beam search and long recordings | Beams, chunk length, overlap, batch of chunks | `transcribe` | `TranscriptionOptions.Beams`, `TranscriptionOptions.ChunkSeconds`, `TranscriptionOptions.MaxBatch` | More memory | S | available now | partly used (`Maswadda.Ai.Idrak/IdrakAudioTranscriptionService.cs:68`) | Beams is fixed at 1. A "more accurate" switch is easy |
 | Live transcription | Microphone text that settles as you speak, with a stable and a changing part | `transcribe --live` | `LiveTranscriber.TranscribeAsync`, `LiveTranscriptionOptions` | As transcribe | M | available now | used (`Maswadda.Ai.Idrak/Voice/IdrakLiveTranscriber.cs`) | Already used, with the user's update interval and pause from Settings. The settled and the changing words are shown as one text |
-| Microphone capture | Lists input devices and records | `transcribe --live --list-inputs` | `AudioCaptures.ForThisMachine`, `IAudioCapture` | None | S | available now | partly used (`Maswadda.Ai.Idrak/Voice/IdrakMicrophoneCapture.cs`) | A microphone picker. Maswadda records through Idrak but opens only the default device |
-| Clean before transcribing | Runs an audio pipeline first | `transcribe --audio-clean`, env variables | `AudioPipeline.Parse` | None | S | available now | not used | Better text from noisy voice notes. Dictation has cleanup; file transcription does not |
+| Microphone capture | Lists input devices and records | `transcribe --live --list-inputs` | `AudioCaptures.ForThisMachine`, `IAudioCapture` | None | S | available now | used (`Maswadda.Ai.Idrak/Voice/IdrakMicrophoneCapture.cs`) | Already used, with a microphone choice in Settings › General › Audio |
+| Clean before transcribing | Runs an audio pipeline first | `transcribe --audio-clean`, env variables | `AudioPipeline.Parse` | None | S | available now | not used | Tested on 24 December 2026 with the dictation cleanup: wrong words rose from 167 to 177 of 420 (whisper-tiny) and from 124 to 142 (whisper-base) |
 
 #### Text to speech
 
 | Feature | What it does | Command | Library | Model and memory | Work | Availability | Maswadda | Benefit to Maswadda |
 |---|---|---|---|---|---|---|---|---|
-| Read text aloud | VITS and MMS voices, English and Arabic; WAV or MP3 | `speak` | `SpeechSynthesisModels.Load`, `ISpeechSynthesizer.Speak` | MMS voice is about 145 MB (Maswadda's note). Not documented in cli.md | S | available now | used (`Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:296`, `Maswadda.Ai.Idrak/Voice/IdrakReadAloud.cs:43`) | Already used |
+| Read text aloud | VITS and MMS voices, English and Arabic; WAV or MP3 | `speak` | `SpeechSynthesisModels.Load`, `ISpeechSynthesizer.Speak` | MMS voice is about 145 MB (Maswadda's note). Not documented in cli.md | S | available now | used (`Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:294`, `Maswadda.Ai.Idrak/Voice/IdrakReadAloud.cs:43`) | Already used |
 | Speak long text in pieces | Splits long text and gives sound piece by piece | `speak --split` | `VoicedSynthesizer.SpeakStream`, `SpeechSynthesisOptions.MaxCharacters` | None | S | available now | partly used (`Maswadda.Ai.Idrak/Voice/IdrakReadAloud.cs:43`) | The quiz speaks piece by piece. The narrated tour and voice cards need the whole sound as a file |
-| Voice settings | Speaker, rate, noise and seed | `speak --rate --noise` | `SpeechSynthesisOptions.Voice`, `SpeechSynthesisOptions.NoiseScale` | None | S | available now | partly used (`Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:298`) | Only the rate is offered. Models with many speakers could offer a voice list |
+| Voice settings | Speaker, rate, noise and seed | `speak --rate --noise` | `SpeechSynthesisOptions.Voice`, `SpeechSynthesisOptions.NoiseScale` | None | S | available now | partly used (`Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:296`) | Only the rate is offered. Models with many speakers could offer a voice list |
 | Phonemizer | espeak-ng turns text into phonemes for some voices | `speak`, env variables | `EspeakNgPhonemizer` | espeak-ng program | S | available now | partly used (`Maswadda.Ai.Idrak/Extras/IdrakDeviceFitServices.cs:448`) | Only its presence is checked by AI Doctor |
 
 #### Personal voices
@@ -513,7 +513,7 @@ The "Command" column gives the `idrak` command. The "Library" column gives the C
 | Feature | What it does | Command | Library | Model and memory | Work | Availability | Maswadda | Benefit to Maswadda |
 |---|---|---|---|---|---|---|---|---|
 | Convert and split recordings | Resample, split on silence, clean, write a manifest | `data audio` | `AudioSplitters.Get`, `Resampler.Resample` | None | S | available now | used (`Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:77`) | Already used to split long recordings |
-| Align words to sound | Exact time of each word with a CTC model | `data audio --align` | `SpeechAlignments.Align`, `CtcAlignment.Viterbi` | A CTC speech model; no ready one is named | M | available now | used (`Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:445`) | Maswadda only groups Idrak's label times into words. Without a CTC model, word times are estimates |
+| Align words to sound | Exact time of each word with a CTC model | `data audio --align` | `SpeechAlignments.Align`, `CtcAlignment.Viterbi` | A CTC speech model; no ready one is named | M | available now | used (`Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:443`) | Maswadda only groups Idrak's label times into words. Without a CTC model, word times are estimates |
 | Log-mel features | Spectrogram features as .npy | `data mel` | `AudioFeatureExtractors.Create`, `LogMelFeatures` | None | S | available now | used (`Maswadda.Ai.Idrak/Extras/IdrakSpectrogramService.cs:62`) | Already used for the spectrogram view |
 
 ### Video
@@ -723,7 +723,7 @@ If you follow `cli.md` with a tool built from Maswadda's version, these parts do
 
 ## Not confirmed
 
-- No speed, quality or memory claim was measured. The benefits are judgements from reading the code.
+- No speed, quality or memory claim was measured, except where a row gives a test. The benefits are judgements from reading the code.
 - `cli.md` gives almost no model sizes or memory needs.
 - Option checks were text searches of the command-line source. They show that an option exists, not that it works the same way.
 - No ready model was confirmed for: re-ranking in Arabic, word alignment (CTC), questions about sound, or image classification, detection and segmentation. Idrak has the code, but a model must be found or trained.
