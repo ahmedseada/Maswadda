@@ -209,6 +209,7 @@ Audio `audio.transcribe`, `audio.enhance` ("Enhance ▸" presets; Clean voice re
 Folder `folder.openTerminal` (integrated terminal, also the body's "Terminal" button).
 Feature action on every card with text, and on a selection: `claudeCode.send` ("Send to Claude Code…", context menu and
 palette, `ClaudeCode/`): types the cards' text into Claude Code in a chosen project folder, never Enter; Secret cards are left out.
+Feature action on cards the Checker can read, and on a selection: `checker.check` ("Check…", context menu and palette, `Checker/`).
 
 Long-running element actions (Enhance, Trim silence, Copy as image) run through the card's `Job` (`ElementJob`): the
 body shows what runs and a Cancel button (`Elements/ElementJob.xaml`, host it with `<ContentPresenter Content="{Binding Job}"/>`),

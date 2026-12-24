@@ -3,6 +3,8 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
+using Maswadda.App.Actions;
+using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.CodeCheck;
 using Maswadda.Application.Ports;
@@ -59,15 +61,17 @@ public sealed record CheckerTierOption(AiModelTier Tier, string Label, string To
 /// runs only when the user starts it, with visible progress and Cancel.
 /// </summary>
 /// <remarks>
-/// WAVE2-MERGE entry points (only the toolbar toggle is wired on this branch):
-/// - Card popover / context menu "Check…" (agent B1 through F's action descriptors): execute <see cref="OpenForSelectionCommand"/>.
+/// Entry points: the toolbar toggle, "Check…" on cards (<see cref="ContributeCardActions"/>) and the command palette
+/// (<see cref="CommandEntries"/>).
+/// WAVE2-MERGE, still to wire:
 /// - AI workbench (agent E2's panel): a "Task checker" button executing <see cref="DrawerViewModelBase.OpenDrawerCommand"/>.
-/// - Quick Open command (agent B1): "Check code / errors…" executing <see cref="DrawerViewModelBase.ToggleDrawerCommand"/>.
 /// - Agent P's staged multi-file writer: list <see cref="CodeTaskExecutorRegistry.AvailableFor"/> here and drive a
 ///   <see cref="CodeTaskExecutionSession"/> (plan → approve → step → diff → approve → apply) from <see cref="CurrentPacket"/>.
 /// </remarks>
-public sealed class CheckerViewModel : DrawerViewModelBase, IDisposable
+public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider, IDisposable
 {
+    public const string CheckActionId = "checker.check";
+
     public static readonly IReadOnlyList<string> SnippetLanguageOptions =
         ["auto", "csharp", "python", "javascript", "typescript", "java", "rust", "json", "yaml"];
 
@@ -173,6 +177,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, IDisposable
 
         _board.PropertyChanged += OnBoardPropertyChanged;
         _board.Items.CollectionChanged += OnBoardItemsChanged;
+        _board.CardActionProviders.Add(this);
     }
 
     public IReadOnlyList<CheckerTierOption> TierOptions { get; }
@@ -210,7 +215,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, IDisposable
     public ICommand RemoveFolderCommand { get; }
     public ICommand RefreshReadinessCommand { get; }
 
-    /// <summary>Opens the panel on the selected cards and builds their packet (for the card popover/context "Check…").</summary>
+    /// <summary>Opens the panel on the selected cards and builds their packet.</summary>
     public ICommand OpenForSelectionCommand { get; }
 
     // ---------- Input ----------
@@ -551,6 +556,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, IDisposable
     {
         _board.PropertyChanged -= OnBoardPropertyChanged;
         _board.Items.CollectionChanged -= OnBoardItemsChanged;
+        _board.CardActionProviders.Remove(this);
         _cts?.Cancel();
         _cts?.Dispose();
     }
@@ -563,9 +569,55 @@ public sealed class CheckerViewModel : DrawerViewModelBase, IDisposable
 
     // ---------- Actions ----------
 
+    /// <summary>"Check…" on cards the checker can read. On a card of a selection it takes the whole selection.</summary>
+    public void ContributeCardActions(CanvasItemViewModel element, ActionList actions, ElementActionContext context)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(actions);
+        IReadOnlyList<CanvasItemViewModel> cards = element.IsSelected ? _board.GetSelectedItems() : [element];
+        if (!CheckerCardSources.ToSources(cards).Any(s => s.Kind == CodeTaskSourceKind.File || !string.IsNullOrWhiteSpace(s.Text)))
+        {
+            return;
+        }
+
+        actions.Add(
+            CheckActionId,
+            "Check…",
+            new AsyncRelayCommand(() => CheckCardAsync(element), onError: ReportFault),
+            ActionGroups.Element,
+            88,
+            ActionPlacement.ContextMenu | ActionPlacement.CommandPalette,
+            toolTip: "Open the Checker with this card, or all selected cards, to explain, diagnose or validate it");
+    }
+
+    /// <summary>The Checker's command palette entry (added through MainViewModel.CommandEntryProviders).</summary>
+    public IEnumerable<QuickOpenEntry> CommandEntries() =>
+    [
+        new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Open the Checker", "Explain, diagnose or validate code, errors and tasks", null, Open)
+        {
+            Group = QuickOpenViewModel.CommandsGroup
+        }
+    ];
+
+    private async Task CheckCardAsync(CanvasItemViewModel card)
+    {
+        if (!card.IsSelected)
+        {
+            _board.SelectItem(card, additive: false);
+        }
+
+        await OpenForSelectionAsync();
+    }
+
     private async Task OpenForSelectionAsync()
     {
         IsOpen = true;
+        if (IsBusy)
+        {
+            _notifications.Publish("Checker", "A check is already running. Cancel it or wait, then choose Check… again.", ToastSeverity.Warning, NotificationCategory.Feature);
+            return;
+        }
+
         RefreshBoardInputs();
         if (_selectedCardCount > 0)
         {

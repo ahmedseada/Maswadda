@@ -47,6 +47,7 @@ public partial class MainWindow : Window
         DataContext = viewModel;
         CheckerPanel.DataContext = checker;
         CheckerToggleButton.DataContext = checker;
+        viewModel.CommandEntryProviders.Add(checker.CommandEntries);
         _terminalHost = new TerminalPanelHost(this, terminal, TerminalPanel, TerminalRow, TerminalSplitter, TerminalToggleButton);
         _terminalHost.FolderNotFound += (_, path) =>
             _viewModel.Notifications.Publish("Open in Terminal", $"Folder not found: {path}", ToastSeverity.Warning);

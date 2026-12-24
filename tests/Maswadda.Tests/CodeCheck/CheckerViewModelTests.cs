@@ -1,3 +1,4 @@
+using Maswadda.App.Actions;
 using Maswadda.App.Checker;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.CodeCheck;
@@ -147,6 +148,81 @@ public sealed class CheckerViewModelTests : IDisposable
         Assert.Contains(board.Connections, c => c.Source.Id == codeCard.Id && c.Target.Id == fixCard.Id && c.Label == "Fix");
         Assert.False(vm.HasProposal);
         Assert.Equal(codeCard.TextContent, board.Items.Single(i => i.Id == codeCard.Id).TextContent);
+    }
+
+    [Theory]
+    [InlineData(CanvasItemType.Code, "var x = 1;", true)]
+    [InlineData(CanvasItemType.Text, "It crashes", true)]
+    [InlineData(CanvasItemType.TaskList, "[ ] one", true)]
+    [InlineData(CanvasItemType.Code, "", false)]
+    [InlineData(CanvasItemType.Text, "", false)]
+    [InlineData(CanvasItemType.Image, null, false)]
+    [InlineData(CanvasItemType.Secret, null, false)]
+    public async Task Check_IsOfferedOnCardsTheCheckerCanRead_AndGoesWithThePanel(CanvasItemType type, string? text, bool offered)
+    {
+        await using ElementBoardHarness harness = await ElementBoardHarness.CreateAsync();
+        await harness.OpenPadAsync(pad => Card(pad, type, "Card", text, 0));
+        CheckerViewModel vm = CreateChecker(harness.Board);
+
+        ActionDescriptor? action = CheckAction(harness.Board, harness.Board.Items.Single());
+        Assert.Equal(offered, action is not null);
+        Assert.True(action is null || action.Placement == (ActionPlacement.ContextMenu | ActionPlacement.CommandPalette));
+
+        vm.Dispose();
+        Assert.Null(CheckAction(harness.Board, harness.Board.Items.Single()));
+    }
+
+    [Fact]
+    public async Task Check_OpensThePanelWithTheSelection_OrWithAnUnselectedCardAlone()
+    {
+        await using ElementBoardHarness harness = await ElementBoardHarness.CreateAsync();
+        await harness.OpenPadAsync(
+            pad => Card(pad, CanvasItemType.Code, "A", "int a;", 0),
+            pad => Card(pad, CanvasItemType.Code, "B", "int b;", 400),
+            pad => Card(pad, CanvasItemType.Code, "C", "int c;", 800));
+        BoardViewModel board = harness.Board;
+        CanvasItemViewModel Named(string title) => board.Items.Single(i => i.Title == title);
+        using CheckerViewModel vm = CreateChecker(board);
+        board.SelectItem(Named("A"), additive: false);
+        board.SelectItem(Named("B"), additive: true);
+
+        await ((AsyncRelayCommand)CheckAction(board, Named("B"))!.Command!).ExecuteAsync(null);
+        Assert.True(vm.IsOpen);
+        Assert.True(vm.IsTextAndSelection);
+        Assert.Equal(["A", "B"], vm.Packet!.Snippets.Select(s => s.Title));
+        Assert.False(vm.HasResult); // it only prepares; the user picks what to run
+
+        await ((AsyncRelayCommand)CheckAction(board, Named("C"))!.Command!).ExecuteAsync(null);
+        Assert.Equal(["C"], board.GetSelectedItems().Select(c => c.Title));
+        Assert.Equal(["C"], vm.Packet!.Snippets.Select(s => s.Title));
+    }
+
+    [Fact]
+    public async Task PaletteEntry_OpensThePanel()
+    {
+        await using ElementBoardHarness harness = await ElementBoardHarness.CreateAsync();
+        using CheckerViewModel vm = CreateChecker(harness.Board);
+
+        QuickOpenEntry entry = Assert.Single(vm.CommandEntries());
+        Assert.Equal("Open the Checker", entry.Title);
+        entry.ExecuteAction();
+
+        Assert.True(vm.IsOpen);
+    }
+
+    private static ActionDescriptor? CheckAction(BoardViewModel board, CanvasItemViewModel card) =>
+        card.GetActions(board.CreateActionContext()).SingleOrDefault(a => a.Id == CheckerViewModel.CheckActionId);
+
+    private static CanvasItem Card(Guid pad, CanvasItemType type, string title, string? text, double x) =>
+        CanvasItem.Create(pad, type, title, CanvasRect.Create(x, 0, 320, 200), StorageMode.Inline, DateTimeOffset.UtcNow, textContent: text);
+
+    private CheckerViewModel CreateChecker(BoardViewModel board)
+    {
+        var model = new FakeCodeModel(analyzeCanRun: false, reply: string.Empty);
+        return new CheckerViewModel(
+            board, new CodeTaskPacketBuilder(new LinkedFolderFileReader()), new CodeTaskChecker(model), new CodeTaskGoalDrafter(null),
+            new SnippetWriter(model, new SnippetSyntaxChecker(new BasicCodeSyntaxVerifier())), _clipboard, new RecordingNotificationCenter(),
+            NullLogger<CheckerViewModel>.Instance);
     }
 
     private sealed class InlineBus : IUiDeliveryBus
