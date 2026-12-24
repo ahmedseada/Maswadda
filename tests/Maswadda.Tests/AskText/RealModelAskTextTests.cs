@@ -50,6 +50,30 @@ public sealed class RealModelAskTextTests(ITestOutputHelper output) : IDisposabl
         ]);
     }
 
+    /// <summary>A made-up page of about 5,000 words: the facts are far apart, between text about other things.</summary>
+    [Theory]
+    [InlineData("Qwen3-0.6B")]
+    [InlineData("Qwen3-1.7B")]
+    public async Task AskAWebPage(string modelName)
+    {
+        string[] facts =
+        [
+            "The museum opens at 9:30 and closes at 18:00, except on Mondays, when it is closed.",
+            "The harbour was built in 1887 by the engineer Lina Mansour.",
+            "يصل القطار السريع إلى المدينة في 47 دقيقة من المطار.",
+            "The old lighthouse is 62 metres high and can be visited in summer."
+        ];
+        string page = string.Join(' ', Enumerable.Range(0, 40).Select(i =>
+            $"Section {i + 1}. {(i % 10 == 5 ? facts[i / 10] : string.Empty)} {string.Join(' ', Enumerable.Repeat($"Street {i + 1} has shops, trees and a small square where people meet in the evening.", 8))}"));
+        await RunAsync(modelName, AiFeatureId.AskPage, [new("city.example", page, LongTextPlace.Passage)],
+        [
+            new("When does the museum open?", "9:30", "city.example"),
+            new("Who built the harbour?", "Mansour", "city.example"),
+            new("كم دقيقة يستغرق القطار من المطار؟", "47", "city.example"),
+            new("How high is the lighthouse?", "62", "city.example")
+        ]);
+    }
+
     private static async Task<PdfText> ReadContractAsync()
     {
         using var helper = new PdfTextTests();
@@ -97,7 +121,7 @@ public sealed class RealModelAskTextTests(ITestOutputHelper output) : IDisposabl
         output.WriteLine($"{modelName}: {right} of {cases.Count} right, {cited} cite the right place, {watch.Elapsed.TotalSeconds:0} s");
         if (modelName != "Qwen3-0.6B")
         {
-            Assert.True(right >= cases.Count - 2, $"{right} of {cases.Count} right");
+            Assert.True(right >= cases.Count - 1 - (cases.Count / 6), $"{right} of {cases.Count} right");
         }
     }
 

@@ -18,13 +18,15 @@ public sealed record AskTextSource(LongTextSource Source, ICommand OpenCommand)
 }
 
 /// <summary>
-/// Reads and asks what a card holds: "Read text" and "Ask this PDF…" on a PDF card. The panel (question, answer, sources) is
-/// over the canvas, or in the card's preview while that is open. Nothing reaches the pad before the user asks for it.
+/// Reads and asks what a card holds: a PDF or a web page. The panel (question, answer, sources) is over the canvas, or in the
+/// card's preview while that is open. Nothing reaches the pad before the user asks for it.
 /// </summary>
 public sealed partial class AskTextViewModel : ObservableObject, ICardActionProvider
 {
     private readonly IPdfTextPort _pdfText;
     private readonly ILongTextAnswerPort _answers;
+    private readonly WebPageText _webPages;
+    private readonly IAiTextAssistant _assistant;
     private readonly IUiDeliveryBus _bus;
     private BoardViewModel? _board;
     private QuickPreviewViewModel? _preview;
@@ -38,10 +40,12 @@ public sealed partial class AskTextViewModel : ObservableObject, ICardActionProv
     private string? _answer;
     private string? _message;
 
-    public AskTextViewModel(IPdfTextPort pdfText, ILongTextAnswerPort answers, IUiDeliveryBus bus)
+    public AskTextViewModel(IPdfTextPort pdfText, ILongTextAnswerPort answers, WebPageText webPages, IAiTextAssistant assistant, IUiDeliveryBus bus)
     {
-        (_pdfText, _answers, _bus) = (pdfText, answers, bus);
-        AskCommand = new AsyncRelayCommand(AskAsync, () => CanAsk);
+        (_pdfText, _answers, _webPages, _assistant, _bus) = (pdfText, answers, webPages, assistant, bus);
+        AskCommand = new AsyncRelayCommand(
+            () => CanAsk ? RunAsync(Question.Trim(), (text, live, ct) => _answers.AskAsync(_subject!.Feature, text.Parts, _asked, live, ct)) : Task.CompletedTask,
+            () => CanAsk);
         AskPreviewedCommand = new RelayCommand(() => OpenFor(_previewed));
         AddAsCardCommand = new AsyncRelayCommand(AddAsCardAsync, () => HasAnswer);
         CloseCommand = new RelayCommand(Close);
@@ -73,7 +77,7 @@ public sealed partial class AskTextViewModel : ObservableObject, ICardActionProv
     /// <summary>Whether the card in the preview can be asked.</summary>
     public bool CanAskPreviewed => _previewed is not null && !ShowInPreview && SubjectFor(_previewed) is not null;
 
-    public string AskPreviewedLabel => "✦ Ask This PDF…";
+    public string AskPreviewedLabel => _previewed is LinkElementViewModel ? "✦ Ask This Page…" : "✦ Ask This PDF…";
 
     public string Title => _subject is null ? string.Empty : $"Ask “\u2068{_subject.Name}\u2069”";
 
@@ -133,6 +137,8 @@ public sealed partial class AskTextViewModel : ObservableObject, ICardActionProv
     /// <summary>The passages the answer cites; the ones it was given when it cites none.</summary>
     public IReadOnlyList<AskTextSource> Sources { get; private set; } = [];
 
+    public bool HasSources => Sources.Count > 0;
+
     public string SourcesHeading => Sources.Any(s => s.Source.IsCited) ? "Sources" : "The answer names no source. These passages were read:";
 
     private bool CanAsk => IsOpen && Live is null && !string.IsNullOrWhiteSpace(Question);
@@ -163,9 +169,14 @@ public sealed partial class AskTextViewModel : ObservableObject, ICardActionProv
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(actions);
-        if (element is PdfElementViewModel pdf)
+        switch (element)
         {
-            AddPdfActions(pdf, actions);
+            case PdfElementViewModel pdf:
+                AddPdfActions(pdf, actions);
+                break;
+            case LinkElementViewModel link:
+                AddPageActions(link, actions);
+                break;
         }
     }
 
@@ -180,6 +191,7 @@ public sealed partial class AskTextViewModel : ObservableObject, ICardActionProv
     private Subject? SubjectFor(CanvasItemViewModel? card) => card switch
     {
         PdfElementViewModel pdf => new Subject(pdf, AiFeatureId.AskPdf, pdf.Title, (progress, ct) => LoadPdfAsync(pdf, progress, ct)),
+        LinkElementViewModel link => new Subject(link, AiFeatureId.AskPage, link.Title, (progress, ct) => LoadPageAsync(link, progress, ct)),
         _ => null
     };
 
@@ -227,6 +239,7 @@ public sealed partial class AskTextViewModel : ObservableObject, ICardActionProv
         OnPropertyChanged(nameof(ShowOnCanvas));
         OnPropertyChanged(nameof(ShowInPreview));
         OnPropertyChanged(nameof(CanAskPreviewed));
+        OnPropertyChanged(nameof(AskPreviewedLabel));
         OnPropertyChanged(nameof(Title));
         AskCommand.NotifyCanExecuteChanged();
     }
@@ -237,18 +250,15 @@ public sealed partial class AskTextViewModel : ObservableObject, ICardActionProv
         Message = message;
         Sources = sources;
         OnPropertyChanged(nameof(Sources));
+        OnPropertyChanged(nameof(HasSources));
         OnPropertyChanged(nameof(SourcesHeading));
     }
 
-    private async Task AskAsync()
+    /// <summary>Reads the card's text if this is the first run, and shows what <paramref name="answerFrom"/> makes of it.</summary>
+    private async Task RunAsync(string asked, Func<AskedText, IProgress<string>, CancellationToken, Task<AiResult<LongTextAnswer>>> answerFrom)
     {
-        if (!CanAsk)
-        {
-            return;
-        }
-
         Subject subject = _subject!;
-        _asked = Question.Trim();
+        _asked = asked;
         Show(null, null, []);
         using var running = new CancellationTokenSource();
         _running = running;
@@ -257,7 +267,8 @@ public sealed partial class AskTextViewModel : ObservableObject, ICardActionProv
         AiResult<LongTextAnswer> result;
         try
         {
-            result = await AnswerAsync(subject, live, running.Token);
+            AiResult<AskedText> loaded = await LoadAsync(subject, live, running.Token);
+            result = loaded.Value is { } read ? await answerFrom(read, live, running.Token) : AiResult<LongTextAnswer>.Fail(loaded.Message ?? AiGuidance.Unavailable);
         }
         catch (OperationCanceledException)
         {
@@ -289,21 +300,17 @@ public sealed partial class AskTextViewModel : ObservableObject, ICardActionProv
             [.. shown.Select(s => new AskTextSource(s, new RelayCommand(() => text.Open(s), onError: ex => _board!.ReportFault("Open source", ex))))]);
     }
 
-    private async Task<AiResult<LongTextAnswer>> AnswerAsync(Subject subject, IProgress<string> live, CancellationToken ct)
+    private async Task<AiResult<AskedText>> LoadAsync(Subject subject, IProgress<string> live, CancellationToken ct)
     {
-        if (_text is null)
+        if (_text is not null)
         {
-            AiResult<AskedText> loaded = await subject.LoadAsync(live, ct);
-            ct.ThrowIfCancellationRequested();
-            if (loaded.Value is null)
-            {
-                return AiResult<LongTextAnswer>.Fail(loaded.Message ?? AiGuidance.Unavailable);
-            }
-
-            _text = loaded.Value;
+            return AiResult<AskedText>.Ok(_text);
         }
 
-        return await _answers.AskAsync(subject.Feature, _text.Parts, _asked, live, ct);
+        AiResult<AskedText> loaded = await subject.LoadAsync(live, ct);
+        ct.ThrowIfCancellationRequested();
+        _text = loaded.Value;
+        return loaded;
     }
 
     private async Task AddAsCardAsync()

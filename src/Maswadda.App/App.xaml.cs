@@ -221,6 +221,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<Maswadda.Application.Elements.ICardPlainTextPort>(_ => new ElementPlainTextPort(ElementRegistry.Default));
         services.AddSingleton<ElementTools>();
         services.AddSingleton<RelatedCards.RelatedCardsViewModel>();
+        services.AddSingleton<Maswadda.Application.Documents.WebPageText>();
         services.AddSingleton<AskText.AskTextViewModel>();
         services.AddSingleton<QuickPreviewViewModel>();
         services.AddSingleton<BoardViewModel>();

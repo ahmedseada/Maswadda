@@ -165,6 +165,8 @@ Maswadda AI
 │   ├── [x] R2 Web research with sources  [Small | done | ☑]
 │   ├── [x] R3 Chat beside the pad  [Small | done | ✅]
 │   ├── [ ] R4 Ask a web page  [Medium | work S | Must have]
+│   ├── [ ] R3 Chat beside the pad  [Medium | work M | Must have]
+│   ├── [x] R4 Ask a web page  [Small | done | ✅]
 │   ├── [ ] R5 Let the local model use tools  [Medium | work M | Useful]
 │   ├── [ ] R6 Research into a comparison  [Medium | work M | Useful]
 │   ├── [ ] R7 Deep research  [Huge | work L | Good to have]
@@ -294,6 +296,8 @@ Maswadda AI
 - [x] **R2 Web research with sources** ☑ Finds pages, reads them, writes a summary with [1] marks and drops link cards.
 - [x] **R3 Chat beside the pad** ✅ Select cards, ask, keep talking, and put an answer on the pad by a button or by dragging it there.
 - [ ] **R4 Ask a web page** (**Must have** · Medium model · work S) A Link card gets "Summarize" and "Ask", using the text of the page.
+- [ ] **R3 Chat beside the pad** (**Must have** · Medium model · work M) Select cards, ask, keep talking, and drag an answer onto the pad.
+- [x] **R4 Ask a web page** ✅ A Link card gets "Summarize Page" and "Ask This Page…"; the answer comes from the text of the page and can become a linked card.
 - [ ] **R5 Let the local model use tools** (Useful · Medium model · work M) "Find my open tasks about the shop and put them in a table" — it searches, then makes the card, and asks before each change.
 - [ ] **R6 Research into a comparison** (Useful · Medium model · work M) "Compare three NAS boxes" fills a decision matrix, with the source of each cell.
 - [ ] **R7 Deep research** (Good to have · Huge model · work L) Works for an hour, reads many pages, follows new questions, writes a sourced report.
@@ -432,6 +436,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | R1 | Any card › ✦ Idrak › "Branch AI Thread + Reasoning Trace" | `Conversation.StreamAsync` | Small: Qwen3-0.6B | ☑ | – |
 | R2 | AI workbench › MCP panel › "Search", then "Read & summarize" | `WebTools.Fetch`, `Rag.For` | Small: Qwen3-0.6B | ☑ | Goes online. The answer appears only when finished |
 | R3 | "Chat" in the top bar; palette "Chat about this pad" | `Conversation.StreamAsync`, `ChatGenerator` | Any chat model; measured with Qwen3-0.6B and 1.7B | ✅ | One conversation per pad, kept until the app closes. It says when the cards or the conversation are too long for the model: cards may fill half of its context. Four made-up questions, two of them follow-ups: 4 of 4 right with Qwen3-0.6B, with 1.7B, and with 1.7B thinking; Qwen3-0.6B answered the Arabic question in English. First words after 0.1 to 4 s (up to 19 s with thinking); now and then Idrak's pass over the prompt takes 13 to 18 s, cause not found (laptop, Core i7-13620H, RTX 5050, 24 GB) |
+| R4 | Link card › ✦ Idrak › "Summarize Page" and "Ask This Page…"; "Ask" is also in its preview | `WebTools.Fetch`, `Chunker`, `RetrievalIndex`, `Rag.For`, `ChatGenerator.StreamAsync` | Any chat model; an embedding model finds passages by meaning too | ✅ | Goes online, only when you ask. Public pages only; pages that need a login, or that are built by scripts, cannot be read, and it says so. A long page is searched whole for a question, but a summary may cover only its first part. A made-up page of 5,000 words: Qwen3-0.6B and Qwen3-1.7B both answered 4 of 4 questions with the right passage, in 0.2 to 2.3 s after the first; Qwen3-1.7B answered an Arabic question in English. The summary was checked only by tests (laptop, Core i7-13620H, RTX 5050, 24 GB) |
 
 ### Models and settings
 
@@ -526,7 +531,6 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 
 | ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
 |---|---|---|---|---|---|---|---|
-| R4 | Link card › ✦ Idrak | `WebTools.Fetch`, `Rag.For` | Medium | Should fit, not measured | S | Now | Pages that need a login will not work |
 | R5 | Chat panel | `Conversation.Tools`, `McpTools`, `RetrievalTools.Search` | Medium | Should fit, not measured | M | Now | Tested for O8: real tool calls got 3 of 34 right (0.6B) and 6 of 34 (1.7B). Test with 8B before building |
 | R6 | AI workbench | `WebTools.Fetch`, `Rag.For`, `JsonRepairs` | Medium | Should fit, not measured | M | Now | Empty cells must stay empty, not guessed |
 | R7 | AI workbench | `WebTools.Fetch`, `RetrievalIndex`, `Conversation` | Huge | No | L | Now | Could run on GPU and main memory together, slowly |

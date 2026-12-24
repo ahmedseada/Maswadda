@@ -115,7 +115,7 @@ public interface IMcpClientHub : IMcpToolHubPort
     /// <summary>Searches the web with the chosen search tool (Settings: McpWebSearchTool), or the built-in one.</summary>
     Task<AiResult<IReadOnlyList<WebSearchHit>>> SearchWebAsync(string query, int maxResults, CancellationToken ct = default);
 
-    /// <summary>Fetches a page as plain text with the built-in web_fetch tool.</summary>
+    /// <summary>Fetches a page as plain text with Idrak's web_fetch (up to 400,000 characters).</summary>
     Task<AiResult<string>> FetchPageAsync(string url, CancellationToken ct = default);
 }
 

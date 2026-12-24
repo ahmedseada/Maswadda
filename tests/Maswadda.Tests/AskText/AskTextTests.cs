@@ -13,6 +13,8 @@ using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 using Maswadda.Infrastructure;
 using Maswadda.Infrastructure.Configuration;
+using Maswadda.Tests.CodeCheck;
+using Maswadda.Tests.Mcp;
 using Maswadda.Tests.TestDoubles;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -189,7 +191,10 @@ public sealed class AskTextTests
     }
 
     internal static AskTextViewModel Panel(IPdfTextPort pdf, ILongTextAnswerPort? answers = null) =>
-        new(pdf, answers ?? new ScriptedAnswers(), new SynchronousUiDeliveryBus());
+        Panel(pdf, answers ?? new ScriptedAnswers(), new FakeHub());
+
+    internal static AskTextViewModel Panel(IPdfTextPort pdf, ILongTextAnswerPort answers, IMcpClientHub hub, IAiTextAssistant? assistant = null) =>
+        new(pdf, answers, new WebPageText(hub), assistant ?? new FakeTextAssistant(null), new SynchronousUiDeliveryBus());
 
     internal static async Task<PadWorkspaceHarness> StartAsync(IPdfTextPort pdf, ILongTextAnswerPort answers) => await StartAsync(Panel(pdf, answers));
 

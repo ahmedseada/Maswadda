@@ -31,7 +31,9 @@ public sealed class AiActionReadiness : IDisposable
         ["ai.ocr"] = AiFeatureId.ImageOcr,
         ["audio.transcribe"] = AiFeatureId.Transcribe,
         [AskText.AskTextViewModel.ReadPdfAction] = AiFeatureId.PdfText,
-        [AskText.AskTextViewModel.AskPdfAction] = AiFeatureId.AskPdf
+        [AskText.AskTextViewModel.AskPdfAction] = AiFeatureId.AskPdf,
+        [AskText.AskTextViewModel.SummarizePageAction] = AiFeatureId.Summarize,
+        [AskText.AskTextViewModel.AskPageAction] = AiFeatureId.AskPage
     };
 
     private readonly IAiFeatureReadinessPort? _port;

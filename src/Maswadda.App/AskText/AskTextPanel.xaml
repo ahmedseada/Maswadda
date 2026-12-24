@@ -81,7 +81,8 @@
                 <TextBlock Text="{Binding SourcesHeading}"
                            Foreground="{DynamicResource TextMutedBrush}"
                            FontSize="11.5"
-                           Margin="0,8,0,2"/>
+                           Margin="0,8,0,2"
+                           Visibility="{Binding HasSources, Converter={StaticResource BoolToVisibility}}"/>
                 <ItemsControl ItemsSource="{Binding Sources}" Focusable="False">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>

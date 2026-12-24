@@ -72,6 +72,7 @@ public sealed class IdrakMcpToolHubService : IMcpClientHub, IAsyncDisposable, ID
     private readonly IMcpServerConnector _connector;
     private readonly HttpClient _http;
     private readonly ToolRegistry _builtins;
+    private readonly ToolRegistry _pages;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<string, Connection> _connections = new(StringComparer.OrdinalIgnoreCase);
     private readonly LinkedList<McpHubCall> _calls = new();
@@ -97,6 +98,10 @@ public sealed class IdrakMcpToolHubService : IMcpClientHub, IAsyncDisposable, ID
         _builtins = ToolRegistry.Create()
             .Add(WebTools.Fetch(_http, WebUrlPolicy.IsPublicHttpUrl, maxCharacters: 12_000))
             .Add(CreateWebSearchTool())
+            .Timeout(TimeSpan.FromSeconds(40))
+            .Build();
+        _pages = ToolRegistry.Create()
+            .Add(WebTools.Fetch(_http, WebUrlPolicy.IsPublicHttpUrl, maxCharacters: 400_000))
             .Timeout(TimeSpan.FromSeconds(40))
             .Build();
         _settings.SettingsChanged += OnSettingsChanged;
@@ -218,11 +223,16 @@ public sealed class IdrakMcpToolHubService : IMcpClientHub, IAsyncDisposable, ID
 
     public Task<AiResult<string>> CallToolAsync(string qualifiedName, JsonObject arguments, CancellationToken ct = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
         arguments ??= [];
+        return TrackCallAsync(qualifiedName, arguments, token => CallCoreAsync(qualifiedName, arguments, token), ct);
+    }
+
+    private Task<AiResult<string>> TrackCallAsync(string qualifiedName, JsonObject arguments, Func<CancellationToken, Task<AiResult<string>>> call, CancellationToken ct)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         string details = arguments.ToJsonString();
         return TrackAsync($"call {qualifiedName}", details.Length > 160 ? details[..160] + "…" : details,
-            token => CallCoreAsync(qualifiedName, arguments, token), r => r.IsSuccess ? null : r.Message ?? "failed",
+            call, r => r.IsSuccess ? null : r.Message ?? "failed",
             () => AiResult<string>.Fail($"{qualifiedName} was cancelled from the activity log."), ct);
     }
 
@@ -236,8 +246,7 @@ public sealed class IdrakMcpToolHubService : IMcpClientHub, IAsyncDisposable, ID
         arguments ??= [];
         if (_builtins.Definitions.Any(d => d.Name == qualifiedName))
         {
-            ToolResult builtin = await _builtins.InvokeAsync(new ToolCall(qualifiedName, arguments), ct).ConfigureAwait(false);
-            return builtin.Succeeded ? AiResult<string>.Ok(builtin.Content) : AiResult<string>.Fail(builtin.Error ?? builtin.Content);
+            return await InvokeAsync(_builtins, qualifiedName, arguments, ct).ConfigureAwait(false);
         }
 
         int split = qualifiedName.IndexOf(':', StringComparison.Ordinal);
@@ -321,8 +330,18 @@ public sealed class IdrakMcpToolHubService : IMcpClientHub, IAsyncDisposable, ID
             : AiResult<IReadOnlyList<WebSearchHit>>.Fail($"The search tool '{tool}' returned no links for '{query.Trim()}'.");
     }
 
-    public Task<AiResult<string>> FetchPageAsync(string url, CancellationToken ct = default) =>
-        CallToolAsync(IMcpClientHub.WebFetchTool, new JsonObject { ["url"] = url }, ct);
+    /// <remarks>The whole page: the tool a model calls (<c>_builtins</c>) is cut short, because its result is read at once.</remarks>
+    public Task<AiResult<string>> FetchPageAsync(string url, CancellationToken ct = default)
+    {
+        var arguments = new JsonObject { ["url"] = url };
+        return TrackCallAsync(IMcpClientHub.WebFetchTool, arguments, token => InvokeAsync(_pages, IMcpClientHub.WebFetchTool, arguments, token), ct);
+    }
+
+    private static async Task<AiResult<string>> InvokeAsync(ToolRegistry tools, string name, JsonObject arguments, CancellationToken ct)
+    {
+        ToolResult result = await tools.InvokeAsync(new ToolCall(name, arguments), ct).ConfigureAwait(false);
+        return result.Succeeded ? AiResult<string>.Ok(result.Content) : AiResult<string>.Fail(result.Error ?? result.Content);
+    }
 
     /// <inheritdoc />
     public async Task<AiResult<string>> SearchWebAndSummarizeAsync(string query, CancellationToken ct = default)
