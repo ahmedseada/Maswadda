@@ -499,7 +499,7 @@
                                                 Padding="8,3" FontSize="11" Margin="6,0,0,0"/>
                                         <TextBox Text="{Binding AlignmentScriptInput, UpdateSourceTrigger=PropertyChanged}"
                                                  Style="{StaticResource ModernSearchBoxStyle}"
-                                                 ToolTip="Paste script text for forced word-level audio alignment (L2.19)"
+                                                 ToolTip="Paste the words that are spoken; each one lights up as the recording plays. Needs a CTC speech model (Settings → AI &amp; Models)"
                                                  FontSize="11.5" Padding="6,3"/>
                                     </DockPanel>
 

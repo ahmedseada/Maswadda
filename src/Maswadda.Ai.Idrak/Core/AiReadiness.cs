@@ -242,7 +242,16 @@ public sealed class IdrakFeatureReadinessService : IAiFeatureReadinessPort, IDis
         DiscoveredIdrakModel? chat = feature.Slot == AiModelSlot.Coder && resolution?.Chosen is null
             ? _locator.Resolve(AiModelSlot.Chat, settings.ModelTier, Fit).Chosen
             : null;
-        return AiReadinessEvaluator.Evaluate(feature, settings, resolution, chat, DeviceFor, m => PlanFor(m));
+        AiFeatureReadiness readiness = AiReadinessEvaluator.Evaluate(feature, settings, resolution, chat, DeviceFor, m => PlanFor(m));
+        if (feature.Id != AiFeatureId.WordAlignment || !readiness.CanRun)
+        {
+            return readiness;
+        }
+
+        // CTC speech models have no slot of their own (none is offered for download), so this one is looked up directly.
+        return _locator.FindCtcSpeechModel() is { } ctc
+            ? readiness with { ModelName = ctc.Name, Message = $"{feature.DisplayName} is ready with {ctc.Name}." }
+            : readiness with { State = AiReadinessState.ModelMissing, Message = AiGuidance.WordAlignmentNeedsModel };
     }
 
     private void OnModelsChanged() => ReadinessChanged?.Invoke();

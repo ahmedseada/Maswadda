@@ -348,52 +348,29 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
                 return AiResult<IReadOnlyList<AlignedScriptWord>>.Fail($"Unsupported audio format '{Path.GetExtension(audioFilePath)}'.");
             }
 
-            // 1. Try Idrak's CTC alignment if a CTC speech model is installed.
-            DiscoveredIdrakModel? ctcModelInfo = Settings.EnableAiFeatures
-                ? Ai.Locator.FindCtcSpeechModel()
-                : null;
-            if (ctcModelInfo is not null)
+            if (!Settings.EnableAiFeatures)
             {
-                IReadOnlyList<AlignedScriptWord>? ctcAligned = await Task.Run(
-                    () => TryAlignWithCtcModel(ctcModelInfo.Path, audioFilePath, words, ct), ct).ConfigureAwait(false);
-                if (ctcAligned is { Count: > 0 })
-                {
-                    op.Complete($"CTC aligned {ctcAligned.Count} word(s)");
-                    return AiResult<IReadOnlyList<AlignedScriptWord>>.Ok(ctcAligned);
-                }
+                op.Fail("AI is off");
+                return AiResult<IReadOnlyList<AlignedScriptWord>>.NotConfigured(AiGuidance.AiOff(AiFeatureCatalog.Get(AiFeatureId.WordAlignment).DisplayName));
             }
 
-            // 2. Fall back to Whisper timed segments if Whisper model is installed.
-            if (Ai.Readiness.Check(AiFeatureId.TimestampedTranscript).CanRun)
+            // Only Idrak's CTC alignment gives word times; without such a model there is nothing to show.
+            if (Ai.Locator.FindCtcSpeechModel() is not { } ctcModel)
             {
-                AiResult<IReadOnlyList<TimestampedTranscriptSegment>> whisperResult =
-                    await TranscribeWithTimestampsAsync(audioFilePath, ct).ConfigureAwait(false);
-                if (whisperResult.IsSuccess && whisperResult.Value!.Count > 0)
-                {
-                    var spans = whisperResult.Value.Select(s => (s.StartSeconds, s.EndSeconds)).ToList();
-                    IReadOnlyList<AlignedScriptWord> timed = DistributeWordsAcrossSpans(words, spans, confidence: 0.85);
-                    op.Complete($"Whisper aligned {timed.Count} word(s)");
-                    return AiResult<IReadOnlyList<AlignedScriptWord>>.Ok(timed);
-                }
+                op.Fail("No CTC speech model");
+                return AiResult<IReadOnlyList<AlignedScriptWord>>.NotConfigured(AiGuidance.WordAlignmentNeedsModel);
             }
 
-            // 3. Pure-.NET silence-island energy alignment (deterministic even without external weights).
-            IReadOnlyList<AlignedScriptWord> heuristic = await Task.Run(() =>
+            IReadOnlyList<AlignedScriptWord>? aligned = await Task.Run(
+                () => TryAlignWithCtcModel(ctcModel.Path, audioFilePath, words, ct), ct).ConfigureAwait(false);
+            if (aligned is not { Count: > 0 })
             {
-                AudioData decoded = AudioCodecs.Decode(audioFilePath);
-                IReadOnlyList<AudioPiece> pieces = AudioSplitters.Get(AudioSplitters.Silence).Split(
-                    decoded,
-                    new AudioSplitOptions { MinSilenceSeconds = 0.25, MinSeconds = 0.1, PadSeconds = 0.02 });
+                op.Fail("The script does not fit the recording");
+                return AiResult<IReadOnlyList<AlignedScriptWord>>.Fail($"{ctcModel.Name} could not match this script to the recording. Check that the text is what is said, in a language the model knows.");
+            }
 
-                var spans = pieces.Count > 0
-                    ? pieces.Select(p => ((double)p.Start / decoded.SampleRate, (double)p.End / decoded.SampleRate)).ToList()
-                    : [(0.0, Math.Max(0.5, decoded.Duration.TotalSeconds))];
-
-                return DistributeWordsAcrossSpans(words, spans, confidence: 0.65);
-            }, ct).ConfigureAwait(false);
-
-            op.Complete($"Aligned {heuristic.Count} word(s)");
-            return AiResult<IReadOnlyList<AlignedScriptWord>>.Ok(heuristic);
+            op.Complete($"Aligned {aligned.Count} word(s)");
+            return AiResult<IReadOnlyList<AlignedScriptWord>>.Ok(aligned);
         }
         catch (OperationCanceledException)
         {
@@ -422,7 +399,7 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Logger.LogDebug(ex, "CTC alignment model fallback triggered.");
+            Logger.LogWarning(ex, "The CTC speech model at {Path} could not align {Audio}.", modelPath, audioFilePath);
             return null;
         }
     }
@@ -485,47 +462,5 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
         }
 
         return aligned;
-    }
-
-    private static IReadOnlyList<AlignedScriptWord> DistributeWordsAcrossSpans(
-        string[] words,
-        IReadOnlyList<(double Start, double End)> spans,
-        double confidence)
-    {
-        double totalActive = spans.Sum(s => Math.Max(0.05, s.End - s.Start));
-        int[] charCounts = words.Select(w => Math.Max(1, w.Length)).ToArray();
-        double totalChars = charCounts.Sum();
-
-        var results = new List<AlignedScriptWord>(words.Length);
-        int spanIdx = 0;
-        double spanCursor = spans[0].Start;
-
-        for (int i = 0; i < words.Length; i++)
-        {
-            double wordDuration = totalActive * (charCounts[i] / totalChars);
-            double start = spanCursor;
-            double remaining = wordDuration;
-
-            while (remaining > 1e-6 && spanIdx < spans.Count)
-            {
-                double avail = Math.Max(0.0, spans[spanIdx].End - spanCursor);
-                if (avail >= remaining || spanIdx == spans.Count - 1)
-                {
-                    spanCursor = Math.Min(spans[spanIdx].End, spanCursor + remaining);
-                    remaining = 0;
-                }
-                else
-                {
-                    remaining -= avail;
-                    spanIdx++;
-                    spanCursor = spans[spanIdx].Start;
-                }
-            }
-
-            double end = Math.Max(start + 0.05, spanCursor);
-            results.Add(new AlignedScriptWord(i, words[i], start, end, confidence));
-        }
-
-        return results;
     }
 }

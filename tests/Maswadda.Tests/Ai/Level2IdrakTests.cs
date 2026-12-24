@@ -7,6 +7,7 @@ using Idrak.Audio.Abstractions;
 using Idrak.Audio.Plugins.Vits;
 using Idrak.Imaging;
 using Maswadda.Ai.Idrak;
+using Maswadda.Application.Ai;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Enums;
@@ -276,13 +277,14 @@ public sealed class Level2IdrakTests : IDisposable
         Assert.StartsWith("WEBVTT", vtt.Value!.Content);
         Assert.Contains("00:00:01.800 --> 00:00:02.600", vtt.Value.Content);
 
-        // L2.19: Forced audio-to-script word alignment
+        // L2.19: without a CTC speech model no word times are made up
         AiResult<IReadOnlyList<AlignedScriptWord>> aligned = await audio.AlignAudioToScriptAsync(
             wavPath,
             "Hello world this is Maswadda audio test");
-        Assert.True(aligned.IsSuccess, aligned.Message);
-        Assert.Equal(7, aligned.Value!.Count);
-        Assert.True(aligned.Value[^1].EndSeconds > aligned.Value[0].StartSeconds);
+        Assert.Equal(AiCapabilityStatus.NotConfigured, aligned.Status);
+        Assert.Null(aligned.Value);
+        AiFeatureReadiness highlighting = sp.GetRequiredService<IAiFeatureReadinessPort>().Check(AiFeatureId.WordAlignment);
+        Assert.False(highlighting.CanRun);
 
         // L2.18: UromanArabicRomanizer registered + graceful NotConfigured when VITS weights absent
         IdrakPluginBootstrapper.EnsureRegistered();

@@ -10,6 +10,10 @@ namespace Maswadda.Application.Ai;
 /// </summary>
 public static class AiGuidance
 {
+    /// <summary>Said when a script cannot be timed because no CTC speech model is installed.</summary>
+    public const string WordAlignmentNeedsModel =
+        "Word highlighting needs a CTC speech model, and none is installed. Whisper cannot do it. Use \"Link folder\" in Settings → AI & Models to add one that Idrak can load.";
+
     /// <summary>Where the AI settings and model downloads live.</summary>
     public const string SettingsPath = "Settings → AI & Models";
 

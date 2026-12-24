@@ -88,7 +88,7 @@ public static class AiFeatureCatalog
         new(AiFeatureId.LiveDictation, "Live dictation", AiModelSlot.Speech, AiModelTier.Tiny, AiFeatureToggle.VoiceTranscription, true, null, "Types what you say as you speak."),
         new(AiFeatureId.TimestampedTranscript, "Timestamped transcript and subtitles", AiModelSlot.Speech, AiModelTier.Tiny, AiFeatureToggle.VoiceTranscription, true, null, "Transcript synced to the audio, with SRT/VTT export."),
         new(AiFeatureId.TextToSpeech, "Read aloud (TTS)", AiModelSlot.SpeechSynthesis, AiModelTier.Tiny, AiFeatureToggle.None, true, null, "Speaks a card's text into an audio card."),
-        new(AiFeatureId.WordAlignment, "Word highlighting", AiModelSlot.None, AiModelTier.Tiny, AiFeatureToggle.None, true, "even word timing", "Highlights each word of a script as the audio plays."),
+        new(AiFeatureId.WordAlignment, "Word highlighting", AiModelSlot.None, AiModelTier.Tiny, AiFeatureToggle.None, true, null, "Highlights each word of a script as the audio plays. Needs a CTC speech model."),
         new(AiFeatureId.ImageOcr, "Read text in images (OCR)", AiModelSlot.LineOcr, AiModelTier.Tiny, AiFeatureToggle.ImageOcr, true, null, "Reads Arabic and English text lines in an image."),
         new(AiFeatureId.HybridSearch, "Search by meaning", AiModelSlot.Embedding, AiModelTier.Tiny, AiFeatureToggle.LocalSearch, false, "keyword search only", "Finds cards by meaning as well as by words, across all pads."),
         new(AiFeatureId.RelatedCards, "Related cards", AiModelSlot.Embedding, AiModelTier.Tiny, AiFeatureToggle.LocalSearch, true, null, "Finds the cards closest in meaning to a card or a text."),

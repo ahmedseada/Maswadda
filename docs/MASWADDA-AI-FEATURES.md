@@ -228,7 +228,7 @@ Maswadda AI
 - [x] **V5 Dictate straight into cards** ☑ Talk freely; each pause starts a new card.
 - [x] **V6 Speak a card** ☑ Makes an audio card that reads the note aloud.
 - [x] **V7 Narrated tour of a pad** ☑ Reads the pad card by card while the view moves; can shorten long cards and export one MP3 or WAV with chapters.
-- [ ] **V8 Follow the words of a script** ☑ Partly. Lights up each word of a pasted script while the recording plays. Missing: no such model is in the download list, so the times are normally an even guess.
+- [ ] **V8 Follow the words of a script** ☑ Partly. Lights up each word of a pasted script while the recording plays. Missing: no such model is in the download list, so you must link one yourself. Without it the app says so; the guessed word times were removed on 24 December 2026.
 - [ ] **V9 Meeting page from a recording** (**Must have** · Medium model · work M) A one-hour recording becomes a pad: summary, decisions, tasks, and each item plays its moment.
 - [ ] **V10 Read the selection aloud now** (Useful · Tiny model · work S) Select a paragraph and hear it at once, without making an audio card.
 - [ ] **V11 Chapters for long recordings** (Useful · Medium model · work M) A lecture gets named chapters: "Introduction", "Second law", "Exercises".
@@ -377,7 +377,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | V5 | AI workbench › "🎙 Start Live Dictation" | `LiveTranscriber.TranscribeAsync` | Tiny: Whisper | ☑ | – |
 | V6 | Text card › ✦ Idrak › "Speak Card via Neural TTS"; AI workbench › "Speak Card (VITS)" | `ISpeechSynthesizer.Speak` | Tiny: MMS voices (36M) | ☑ | The voices are for non-commercial use only |
 | V7 | Palette "Play narrated tour"; right-click › Study & Tour › "Start narrated tour here"; voice "start tour" | `ISpeechSynthesizer.Speak`, `Subtitles.Vtt` | Tiny: MMS voices; the one-line summaries use Qwen3-0.6B | ☑ | Waits for each card's whole recording, because Idrak's playback has no pause |
-| V8 | Open an audio card › "Align Words" | `SpeechAlignments.Align` | Tiny: a CTC speech model | ☑ partly | Missing: no such model is in the download list, so the times are normally an even guess |
+| V8 | Open an audio card › "Align Words" | `SpeechAlignments.Align` | Tiny: a CTC speech model | ☑ partly | Missing: no such model is in the download list, so link its folder in Settings. Without one the app says so and shows no times |
 
 ### Images and documents
 
@@ -578,7 +578,7 @@ These use Idrak, but they are plain calculation, so they are not counted above.
 ## Built, but out of reach
 
 - The model path behind **I3**: the code can load such a model, but Idrak has no ready one, so it always takes the way without a model.
-- The exact word times of **V8**: the model is not offered for download.
+- **V8**: its model is not offered for download, only linked by hand.
 - The tool list made for the local model: it is built, but never given to it (see R5).
 
 ## More ideas
