@@ -9,6 +9,7 @@ using Maswadda.Application.CardGraph;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
+using Maswadda.Application.Voice;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 using Maswadda.Domain.ValueObjects;
@@ -3290,7 +3291,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
 
         using IOperationHandle op = _operations.Begin("Synthesizing Neural TTS (VITS)", sourceCard?.Title ?? "Text Card");
         AiResult<SpeechSynthesisResult> result = await Task.Run(() =>
-            _spatialAudio.SynthesizeSpeechAsync(ActiveBoard.Id, text, _settings.Current.DefaultRtlText ? "ar" : null))
+            _spatialAudio.SynthesizeSpeechAsync(ActiveBoard.Id, text, SpokenLanguage.Detect(text)))
             .ConfigureAwait(false);
 
         CanvasItemViewModel? createdVm = null;
