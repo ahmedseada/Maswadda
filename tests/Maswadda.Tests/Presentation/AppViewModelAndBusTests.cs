@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.Windows;
+using Maswadda.Ai.Idrak;
+using Maswadda.Ai.Idrak.Extras;
 using Maswadda.App.Elements;
 using Maswadda.App.Services;
 using Maswadda.App.Settings;
@@ -350,9 +352,8 @@ public sealed class AppViewModelAndBusTests : IDisposable
     [Fact]
     public void AudioSpectrumBuilder_ExtractsRealWaveAmplitudesAndHandlesMissingFile()
     {
-        IReadOnlyList<double> fallback = AudioSpectrumBuilder.BuildSpectrum(Path.Combine(_tempRoot, "does-not-exist.wav"), 24);
-        Assert.Equal(24, fallback.Count);
-        Assert.All(fallback, h => Assert.InRange(h, 5.0, 28.0));
+        var codec = new IdrakPcmAudioCodec();
+        Assert.Empty(AudioSpectrumBuilder.BuildSpectrum(codec, Path.Combine(_tempRoot, "does-not-exist.wav"), 24));
 
         string wavPath = Path.Combine(_tempRoot, "tone.wav");
         using (FileStream fs = File.Create(wavPath))
@@ -386,11 +387,31 @@ public sealed class AppViewModelAndBusTests : IDisposable
             }
         }
 
-        IReadOnlyList<double> realBars = AudioSpectrumBuilder.BuildSpectrum(wavPath, 16);
+        IReadOnlyList<double> realBars = AudioSpectrumBuilder.BuildSpectrum(codec, wavPath, 16);
         Assert.Equal(16, realBars.Count);
         double firstQuarterAvg = realBars.Take(4).Average();
         double lastQuarterAvg = realBars.Skip(12).Average();
         Assert.True(lastQuarterAvg > firstQuarterAvg, $"Expected loud end bars ({lastQuarterAvg}) > quiet start bars ({firstQuarterAvg}).");
+        Assert.All(realBars, h => Assert.InRange(h, 5.0, 34.0));
+
+        // An MP3 of the same sound shows the same shape: it is decoded, not guessed from its bytes.
+        string mp3Path = Path.Combine(_tempRoot, "tone.mp3");
+        IdrakAudio.Save(mp3Path, IdrakAudio.Decode(wavPath));
+        IReadOnlyList<double> mp3Bars = AudioSpectrumBuilder.BuildSpectrum(codec, mp3Path, 16);
+        Assert.Equal(16, mp3Bars.Count);
+        Assert.True(mp3Bars.Skip(12).Average() > mp3Bars.Take(4).Average() + 5);
+    }
+
+    [Theory]
+    [InlineData("clip.m4a")]
+    [InlineData("damaged.wav")]
+    public void AudioSpectrumBuilder_ShowsNoBars_WhenIdrakCannotDecodeTheFile(string name)
+    {
+        string path = Path.Combine(_tempRoot, name);
+        File.WriteAllBytes(path, [.. Enumerable.Range(0, 4096).Select(i => (byte)(i * 37))]);
+
+        Assert.Empty(AudioSpectrumBuilder.BuildSpectrum(new IdrakPcmAudioCodec(), path, 16));
+        Assert.Empty(AudioSpectrumBuilder.BuildSpectrum(null, path, 16));
     }
 
     [Fact]

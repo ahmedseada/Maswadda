@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using Maswadda.Application.Ports;
 
@@ -27,10 +26,18 @@ public sealed record StitchedTourAudio(PcmAudio Audio, IReadOnlyList<TourChapter
     }
 
     /// <summary>WebVTT chapter track (one cue per card title).</summary>
-    public string ToChaptersVtt() => TourAudioStitcher.BuildChaptersVtt(Chapters);
+    public string ToChaptersVtt(ISubtitleWriterPort writer)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        return writer.Vtt([.. Chapters.Select(c => new SubtitleCue(c.Start, c.End, TourAudioStitcher.OneLine(c.Title)))]);
+    }
 
     /// <summary>WebVTT subtitles: each chapter's sentences spread over its duration.</summary>
-    public string ToSubtitlesVtt() => TourAudioStitcher.BuildSubtitlesVtt(Chapters);
+    public string ToSubtitlesVtt(ISubtitleWriterPort writer)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        return writer.Vtt(TourAudioStitcher.SubtitleCues(Chapters));
+    }
 }
 
 /// <summary>
@@ -88,26 +95,11 @@ public static class TourAudioStitcher
         return new StitchedTourAudio(new PcmAudio([.. samples], rate), chapters);
     }
 
-    /// <summary>WebVTT chapter cues: "Chapter n: title" from each start to its end.</summary>
-    public static string BuildChaptersVtt(IReadOnlyList<TourChapter> chapters)
+    /// <summary>The subtitles: each chapter's sentences, timed in proportion to their length within the chapter.</summary>
+    public static IReadOnlyList<SubtitleCue> SubtitleCues(IReadOnlyList<TourChapter> chapters)
     {
         ArgumentNullException.ThrowIfNull(chapters);
-        var sb = new StringBuilder("WEBVTT\n\n");
-        foreach (TourChapter chapter in chapters)
-        {
-            sb.Append(chapter.Index + 1).Append('\n')
-                .Append(Timestamp(chapter.Start)).Append(" --> ").Append(Timestamp(chapter.End)).Append('\n')
-                .Append(OneLine(chapter.Title)).Append("\n\n");
-        }
-
-        return sb.ToString();
-    }
-
-    /// <summary>WebVTT subtitles: each chapter's sentences, timed in proportion to their length within the chapter.</summary>
-    public static string BuildSubtitlesVtt(IReadOnlyList<TourChapter> chapters)
-    {
-        ArgumentNullException.ThrowIfNull(chapters);
-        var sb = new StringBuilder("WEBVTT\n\n");
+        var cues = new List<SubtitleCue>();
         foreach (TourChapter chapter in chapters)
         {
             List<string> sentences = SplitSentences(chapter.SpokenText);
@@ -122,14 +114,12 @@ public static class TourAudioStitcher
             foreach (string sentence in sentences)
             {
                 double length = total <= 0 ? span / sentences.Count : span * sentence.Length / total;
-                sb.Append(Timestamp(TimeSpan.FromSeconds(cursor))).Append(" --> ")
-                    .Append(Timestamp(TimeSpan.FromSeconds(cursor + length))).Append('\n')
-                    .Append(sentence).Append("\n\n");
+                cues.Add(new SubtitleCue(TimeSpan.FromSeconds(cursor), TimeSpan.FromSeconds(cursor + length), sentence));
                 cursor += length;
             }
         }
 
-        return sb.ToString();
+        return cues;
     }
 
     /// <summary>
@@ -244,12 +234,6 @@ public static class TourAudioStitcher
         return sentences;
     }
 
-    public static string Timestamp(TimeSpan time)
-    {
-        long ms = (long)Math.Round(Math.Max(0, time.TotalMilliseconds));
-        return string.Create(CultureInfo.InvariantCulture, $"{ms / 3_600_000:00}:{ms / 60_000 % 60:00}:{ms / 1000 % 60:00}.{ms % 1000:000}");
-    }
-
     private static void AddSentence(List<string> sentences, StringBuilder current)
     {
         string s = OneLine(current.ToString());
@@ -261,7 +245,7 @@ public static class TourAudioStitcher
         current.Clear();
     }
 
-    private static string OneLine(string text) => string.Join(' ', text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)).Trim();
+    internal static string OneLine(string text) => string.Join(' ', text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)).Trim();
 
     private static string ChapterId(TourChapter chapter) => $"ch{chapter.Index + 1}";
 

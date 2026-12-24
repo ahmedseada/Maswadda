@@ -7,7 +7,7 @@ using Maswadda.Application.Voice;
 namespace Maswadda.Ai.Idrak.Extras;
 
 /// <summary>
-/// Mono 16-bit PCM over Idrak's audio codecs (the narrated tour's export): <see cref="AudioCodecs.Decode(ReadOnlySpan{byte})"/>
+/// Mono 16-bit PCM over Idrak's audio codecs (the narrated tour's export, the waveform bars): <see cref="AudioCodecs.Decode(ReadOnlySpan{byte})"/>
 /// (WAV, FLAC, MP3), the "wav" <see cref="AudioEncoders">encoder</see> and <see cref="Resampler"/>. Only the types are
 /// translated here: 16-bit samples to and from Idrak's <see cref="AudioData"/>.
 /// </summary>
@@ -28,6 +28,24 @@ public sealed class IdrakPcmAudioCodec : IPcmAudioCodecPort
         }
 
         return ToPcm(audio);
+    }
+
+    /// <inheritdoc />
+    public PcmAudio DecodeFile(string path)
+    {
+        try
+        {
+            if (AudioCodecs.CanDecode(path) && AudioCodecs.ReadInfo(path) is { } info && info.Samples * Math.Max(1, info.Channels) > IdrakSpectrogramService.MaxSamples)
+            {
+                throw new InvalidDataException("The recording is too long to decode whole.");
+            }
+
+            return ToPcm(IdrakAudio.ToMono(IdrakAudio.Decode(path)));
+        }
+        catch (NotSupportedException e)
+        {
+            throw new InvalidDataException(e.Message, e);
+        }
     }
 
     /// <inheritdoc />

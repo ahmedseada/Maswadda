@@ -1,4 +1,5 @@
 using System.Text;
+using Maswadda.Ai.Idrak.Search;
 using Maswadda.App.StagedWriting;
 using Maswadda.App.Terminal;
 using Maswadda.App.TestWriting;
@@ -114,7 +115,7 @@ public sealed class TestWriterExecutorTests : IDisposable
     private static CodeTaskExecutionRequest Request(CodeTaskPacket packet, AiModelTier tier = AiModelTier.Large) =>
         new(packet, null, ClaudeCodePromptRenderer.Render(packet), tier);
 
-    private TestWriterExecutor Executor(IValidationRunner? runner = null) => new(_repo.CreateWorkspaces(), _model, runner ?? _runner);
+    private TestWriterExecutor Executor(IValidationRunner? runner = null) => new(_repo.CreateWorkspaces(), new SymbolFileIndexFactory(new IdrakKeywordSearch()), _model, runner ?? _runner);
 
     private static (string, string, string?, string?)[] Passed(params string[] names) =>
         names.Select(n => ("Calc.Tests.CalculatorTests." + n, "Passed", (string?)null, (string?)null)).ToArray();

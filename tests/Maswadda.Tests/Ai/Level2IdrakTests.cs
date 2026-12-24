@@ -170,6 +170,38 @@ public sealed class Level2IdrakTests : IDisposable
     }
 
     [Fact]
+    public async Task IdrakBoardRasterizerService_DrawsCardBorderStripeAndArrow()
+    {
+        await using ServiceProvider sp = await BuildInitializedProviderAsync();
+        IBoardRasterExportPort rasterizer = sp.GetRequiredService<IBoardRasterExportPort>();
+
+        async Task<ImageData> DrawAsync(bool dashed)
+        {
+            AiResult<byte[]> png = await rasterizer.RasterizeBoardAsync(
+                [new(string.Empty, string.Empty, 0, 0, 200, 100, "#00FF00", "#FF0000", "#FFFFFF", IsRtl: false)],
+                [new(200, 50, 500, 50, null, dashed)],
+                new BoardRasterExportOptions(Width: 800, Height: 600, Dpi: 96));
+            Assert.True(png.IsSuccess, png.Message);
+            return ImageCodecs.Decode(png.Value!);
+        }
+
+        ImageData solid = await DrawAsync(dashed: false);
+        int plane = solid.Width * solid.Height;
+        int Count(ImageData image, Func<float, float, float, bool> color) =>
+            Enumerable.Range(0, plane).Count(i => color(image.Pixels[i], image.Pixels[plane + i], image.Pixels[(2 * plane) + i]));
+        int red = Count(solid, (r, g, b) => r > 0.8f && g < 0.2f && b < 0.2f);
+        int green = Count(solid, (r, g, b) => g > 0.8f && r < 0.2f && b < 0.2f);
+        int ink = Count(solid, (r, g, b) => Math.Abs(r - 0.28f) < 0.05f && Math.Abs(g - 0.35f) < 0.05f && Math.Abs(b - 0.48f) < 0.05f);
+
+        // A thin border and a stripe, not a filled card; the dashed arrow has roughly half the solid one's ink.
+        Assert.InRange(red, 300, 6000);
+        Assert.InRange(green, 300, 6000);
+        Assert.True(ink > 200, $"The arrow has only {ink} pixels.");
+        int dashedInk = Count(await DrawAsync(dashed: true), (r, g, b) => Math.Abs(r - 0.28f) < 0.05f && Math.Abs(g - 0.35f) < 0.05f && Math.Abs(b - 0.48f) < 0.05f);
+        Assert.InRange(dashedInk, ink * 0.35, ink * 0.75);
+    }
+
+    [Fact]
     public async Task IdrakBoardRasterizerService_RendersArabicBidiAndStudySheetPaperStyles()
     {
         await using ServiceProvider sp = await BuildInitializedProviderAsync();

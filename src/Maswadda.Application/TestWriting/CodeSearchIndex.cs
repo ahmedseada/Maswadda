@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Maswadda.Application.Ports;
 
 namespace Maswadda.Application.TestWriting;
 
@@ -11,10 +12,6 @@ public sealed record CodeSymbol(string Name, string Kind, int Line, string Signa
 /// <summary>
 /// Code-aware search over one repository (read-only): ranks files for a task's text.
 /// </summary>
-/// <remarks>
-/// WAVE2-MERGE: agent E1's hybrid search port (L3.08, BM25 + embeddings) should implement this interface (or replace it)
-/// when it is on main; <see cref="SymbolFileIndex"/> is the minimal model-free fallback.
-/// </remarks>
 public interface ICodeSearchIndex
 {
     /// <summary>The files most relevant to <paramref name="query"/>, best first.</summary>
@@ -31,14 +28,14 @@ public interface ICodeSearchIndexFactory
 }
 
 /// <summary>Default factory: the model-free <see cref="SymbolFileIndex"/>.</summary>
-public sealed class SymbolFileIndexFactory : ICodeSearchIndexFactory
+public sealed class SymbolFileIndexFactory(IKeywordSearchPort keywords) : ICodeSearchIndexFactory
 {
-    public ICodeSearchIndex Create(string root, CancellationToken ct = default) => SymbolFileIndex.Build(root, ct);
+    public ICodeSearchIndex Create(string root, CancellationToken ct = default) => SymbolFileIndex.Build(root, keywords, ct);
 }
 
 /// <summary>
-/// Minimal code-aware index: source files, their declared symbols (by language-aware patterns) and identifier counts.
-/// A query scores files by symbol names (strongest), path segments and identifier occurrences. Nothing is written.
+/// Minimal code-aware index: source files and their declared symbols (by language-aware patterns), ranked by
+/// <see cref="IKeywordSearchPort"/> over the files' identifiers. Nothing is written.
 /// </summary>
 public sealed partial class SymbolFileIndex : ICodeSearchIndex
 {
@@ -58,18 +55,24 @@ public sealed partial class SymbolFileIndex : ICodeSearchIndex
     };
 
     private readonly Dictionary<string, Entry> _entries;
+    private readonly IReadOnlyList<Entry> _ranked;
+    private readonly Func<string, int, IReadOnlyList<ScoredIndex>> _search;
 
-    private SymbolFileIndex(Dictionary<string, Entry> entries)
+    private SymbolFileIndex(IReadOnlyList<Entry> entries, Func<string, int, IReadOnlyList<ScoredIndex>> search)
     {
-        _entries = entries;
+        _entries = entries.ToDictionary(e => e.Path, StringComparer.OrdinalIgnoreCase);
+        _ranked = entries;
+        _search = search;
     }
 
     /// <summary>Indexed files ('/'-separated, relative).</summary>
     public IReadOnlyCollection<string> Files => _entries.Keys;
 
-    public static SymbolFileIndex Build(string root, CancellationToken ct = default)
+    public static SymbolFileIndex Build(string root, IKeywordSearchPort keywords, CancellationToken ct = default)
     {
-        var entries = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
+        ArgumentNullException.ThrowIfNull(keywords);
+        var entries = new List<Entry>();
+        var texts = new List<string>();
         foreach (string relative in TestFrameworkDetector.ListFiles(root))
         {
             ct.ThrowIfCancellationRequested();
@@ -89,10 +92,11 @@ public sealed partial class SymbolFileIndex : ICodeSearchIndex
                 continue;
             }
 
-            entries[relative] = new Entry(relative, ExtractSymbols(relative, text), CountIdentifiers(text), LooksLikeTest(relative));
+            entries.Add(new Entry(relative, ExtractSymbols(relative, text), LooksLikeTest(relative)));
+            texts.Add(SearchText(text));
         }
 
-        return new SymbolFileIndex(entries);
+        return new SymbolFileIndex(entries, keywords.Index(texts));
     }
 
     public Task<IReadOnlyList<CodeSearchHit>> SearchAsync(string query, int maxResults, CancellationToken ct = default)
@@ -103,41 +107,15 @@ public sealed partial class SymbolFileIndex : ICodeSearchIndex
             return Task.FromResult<IReadOnlyList<CodeSearchHit>>([]);
         }
 
-        var hits = new List<CodeSearchHit>();
-        foreach (Entry entry in _entries.Values)
+        List<CodeSearchHit> top = [];
+        foreach (ScoredIndex hit in _search(string.Join(' ', terms), Math.Max(1, maxResults)))
         {
-            ct.ThrowIfCancellationRequested();
-            double score = 0;
-            var matched = new List<string>();
-            foreach (CodeSymbol symbol in entry.Symbols)
-            {
-                HashSet<string> parts = Terms(symbol.Name);
-                int overlap = parts.Count(terms.Contains);
-                if (overlap > 0)
-                {
-                    score += 5.0 * overlap / Math.Max(1, parts.Count) + (terms.Contains(symbol.Name.ToLowerInvariant()) ? 4 : 0);
-                    matched.Add(symbol.Name);
-                }
-            }
-
-            HashSet<string> pathTerms = Terms(entry.Path.Replace('/', ' ').Replace('.', ' '));
-            score += 3.0 * pathTerms.Count(terms.Contains);
-            foreach (string term in terms)
-            {
-                if (entry.Identifiers.TryGetValue(term, out int count))
-                {
-                    score += Math.Log(1 + count);
-                }
-            }
-
-            if (score > 0)
-            {
-                hits.Add(new CodeSearchHit(entry.Path, Math.Round(score, 2), matched.Distinct(StringComparer.Ordinal).Take(8).ToList(), entry.IsTest));
-            }
+            Entry entry = _ranked[hit.Index];
+            List<string> matched = [.. entry.Symbols.Select(s => s.Name).Where(n => Terms(n).Any(terms.Contains)).Distinct(StringComparer.Ordinal).Take(8)];
+            top.Add(new CodeSearchHit(entry.Path, Math.Round(hit.Score, 2), matched, entry.IsTest));
         }
 
-        IReadOnlyList<CodeSearchHit> top = hits.OrderByDescending(h => h.Score).ThenBy(h => h.RelativePath, StringComparer.OrdinalIgnoreCase).Take(Math.Max(1, maxResults)).ToList();
-        return Task.FromResult(top);
+        return Task.FromResult<IReadOnlyList<CodeSearchHit>>(top);
     }
 
     public IReadOnlyList<CodeSymbol> SymbolsOf(string relativePath) =>
@@ -211,24 +189,8 @@ public sealed partial class SymbolFileIndex : ICodeSearchIndex
         return symbols;
     }
 
-    private static Dictionary<string, int> CountIdentifiers(string text)
-    {
-        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (Match word in Word().Matches(text))
-        {
-            foreach (string term in Terms(word.Value))
-            {
-                counts[term] = counts.TryGetValue(term, out int c) ? c + 1 : 1;
-            }
-
-            if (counts.Count > 5000)
-            {
-                break;
-            }
-        }
-
-        return counts;
-    }
+    /// <summary>The text BM25 reads: each identifier as its <see cref="Terms"/>, since BM25 splits words only at punctuation.</summary>
+    private static string SearchText(string text) => string.Join(' ', Word().Matches(text).SelectMany(w => Terms(w.Value)));
 
     private static bool LooksLikeTest(string path)
     {
@@ -240,7 +202,7 @@ public sealed partial class SymbolFileIndex : ICodeSearchIndex
             || path.Split('/').Any(p => p.Equals("tests", StringComparison.OrdinalIgnoreCase) || p.Equals("__tests__", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".Tests", StringComparison.OrdinalIgnoreCase));
     }
 
-    private sealed record Entry(string Path, IReadOnlyList<CodeSymbol> Symbols, Dictionary<string, int> Identifiers, bool IsTest);
+    private sealed record Entry(string Path, IReadOnlyList<CodeSymbol> Symbols, bool IsTest);
 
     [GeneratedRegex(@"[A-Za-z_][A-Za-z0-9_]*")]
     private static partial Regex Word();

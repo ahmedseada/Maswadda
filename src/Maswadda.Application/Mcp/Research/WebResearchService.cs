@@ -18,8 +18,8 @@ public sealed record WebResearchCluster(Guid BoardId, Guid SummaryCardId, IReadO
 
 /// <summary>
 /// MCP web research (L3.19): the query goes through the hub's web search tool, the top pages through web_fetch, a
-/// local tiny model summarizes them (an extractive digest when no model is set up), and the result becomes a Markdown
-/// summary card connected to Link cards placed in a ring around it.
+/// local tiny model answers from them with citations (<see cref="ICitedAnswerPort"/>; an extractive digest when no model
+/// is set up), and the result becomes a Markdown summary card connected to Link cards placed in a ring around it.
 /// </summary>
 public sealed partial class WebResearchService
 {
@@ -29,20 +29,20 @@ public sealed partial class WebResearchService
     private readonly IMcpClientHub _hub;
     private readonly McpBoardService _boards;
     private readonly ISettingsService _settings;
-    private readonly IAiTextAssistant? _assistant;
+    private readonly ICitedAnswerPort? _answers;
     private readonly IOperationTracker? _operations;
 
     public WebResearchService(
         IMcpClientHub hub,
         McpBoardService boards,
         ISettingsService settings,
-        IAiTextAssistant? assistant = null,
+        ICitedAnswerPort? answers = null,
         IOperationTracker? operations = null)
     {
         _hub = hub ?? throw new ArgumentNullException(nameof(hub));
         _boards = boards ?? throw new ArgumentNullException(nameof(boards));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
-        _assistant = assistant;
+        _answers = answers;
         _operations = operations;
     }
 
@@ -155,14 +155,13 @@ public sealed partial class WebResearchService
 
     private async Task<(string Summary, bool ByModel)> SummarizeAsync(string query, IReadOnlyList<WebResearchSource> sources, CancellationToken ct)
     {
-        if (_assistant is not null)
+        if (_answers is not null)
         {
-            List<string> texts = [$"Question: {query}\nAnswer it from these web sources, citing them as [1], [2]..."];
-            texts.AddRange(sources.Select((s, i) => $"[{i + 1}] {s.Title} ({s.Url})\n{s.Excerpt ?? s.Snippet ?? string.Empty}"));
-            AiResult<string> summary = await _assistant.SummarizeAsync(texts, ct).ConfigureAwait(false);
-            if (summary.IsSuccess && !string.IsNullOrWhiteSpace(summary.Value))
+            AiResult<string> answer = await _answers.AnswerAsync(
+                query, [.. sources.Select(s => new AnswerSource($"{s.Title}, {s.Url}", s.Excerpt ?? s.Snippet ?? string.Empty))], ct).ConfigureAwait(false);
+            if (answer.IsSuccess && !string.IsNullOrWhiteSpace(answer.Value))
             {
-                return (summary.Value.Trim(), true);
+                return (answer.Value.Trim(), true);
             }
         }
 

@@ -94,6 +94,9 @@ public sealed class IdrakBoardRasterizerService : IBoardRasterExportPort
             ApplyPaperStyle(r, g, b, width, height, options.PaperStyle, options.Seed);
         }
 
+        // How much of each pixel the shape or text being drawn covers.
+        float[] coverage = new float[plane];
+
         // Draw edges behind cards.
         (float edgeR, float edgeG, float edgeB) = options.DarkTheme ? (0.58f, 0.65f, 0.78f) : (0.28f, 0.35f, 0.48f);
         foreach (BoardRasterEdge edge in edges)
@@ -103,19 +106,17 @@ public sealed class IdrakBoardRasterizerService : IBoardRasterExportPort
             float y1 = (float)((edge.Y1 - minY) * scale + padY);
             float x2 = (float)((edge.X2 - minX) * scale + padX);
             float y2 = (float)((edge.Y2 - minY) * scale + padY);
-            DrawLine(r, g, b, width, height, x1, y1, x2, y2, Math.Max(1.5f, 1.8f * (float)scale), edgeR, edgeG, edgeB, edge.IsDashed);
-            DrawArrowHead(r, g, b, width, height, x1, y1, x2, y2, edgeR, edgeG, edgeB);
+            DrawShape(r, g, b, width, height, rasterizer, coverage, Arrow(x1, y1, x2, y2, Math.Max(1.5f, 1.8f * (float)scale), edge.IsDashed), edgeR, edgeG, edgeB);
 
             if (!string.IsNullOrWhiteSpace(edge.Label) && primaryFont is not null)
             {
                 float lx = (x1 + x2) * 0.5f - 45f;
                 float ly = (y1 + y2) * 0.5f - 10f;
-                DrawTextBlock(r, g, b, width, height, rasterizer, primaryFont, fallbacks, edge.Label!, 11f * dpiScale, 120f, lx, ly, edgeR, edgeG, edgeB, rightToLeft: null);
+                DrawTextBlock(r, g, b, width, height, rasterizer, primaryFont, fallbacks, edge.Label!, 11f * dpiScale, 120f, lx, ly, edgeR, edgeG, edgeB, rightToLeft: null, coverage);
             }
         }
 
         // Draw each card + UAX #9 shaped Arabic/Latin text.
-        float[] glyphCoverage = new float[plane];
         foreach (BoardRasterCard card in cards)
         {
             ct.ThrowIfCancellationRequested();
@@ -132,9 +133,9 @@ public sealed class IdrakBoardRasterizerService : IBoardRasterExportPort
                 : (0.10f, 0.13f, 0.19f);
 
             // Card fill & border + left/top accent stripe.
-            FillRect(r, g, b, width, height, cx, cy, cw, ch, cardR, cardG, cardB, alpha: 0.95f);
-            StrokeRect(r, g, b, width, height, cx, cy, cw, ch, Math.Max(1.5f, 1.5f * (float)scale), borderR, borderG, borderB);
-            FillRect(r, g, b, width, height, cx, cy, cw, Math.Max(4f, 5f * (float)scale), accentR, accentG, accentB, alpha: 1f);
+            DrawShape(r, g, b, width, height, rasterizer, coverage, Rect(cx, cy, cw, ch), cardR, cardG, cardB, alpha: 0.95f);
+            DrawShape(r, g, b, width, height, rasterizer, coverage, Border(cx, cy, cw, ch, Math.Max(1.5f, 1.5f * (float)scale)), borderR, borderG, borderB);
+            DrawShape(r, g, b, width, height, rasterizer, coverage, Rect(cx, cy, cw, Math.Max(4f, 5f * (float)scale)), accentR, accentG, accentB);
 
             if (primaryFont is not null)
             {
@@ -147,7 +148,7 @@ public sealed class IdrakBoardRasterizerService : IBoardRasterExportPort
                 float bodyOffsetY = DrawTextBlock(
                     r, g, b, width, height, rasterizer, primaryFont, fallbacks,
                     card.Title, titleSize, innerW, cx + pad, cy + pad + 4f,
-                    textR, textG, textB, rtlTitle, glyphCoverage);
+                    textR, textG, textB, rtlTitle, coverage);
 
                 if (!string.IsNullOrWhiteSpace(card.Body))
                 {
@@ -155,7 +156,7 @@ public sealed class IdrakBoardRasterizerService : IBoardRasterExportPort
                     _ = DrawTextBlock(
                         r, g, b, width, height, rasterizer, primaryFont, fallbacks,
                         card.Body, bodySize, innerW, cx + pad, cy + pad + 8f + bodyOffsetY,
-                        textR, textG, textB, rtlBody, glyphCoverage, maxHeight: Math.Max(18f, ch - bodyOffsetY - pad * 2));
+                        textR, textG, textB, rtlBody, coverage, maxHeight: Math.Max(18f, ch - bodyOffsetY - pad * 2));
                 }
             }
         }
@@ -166,7 +167,7 @@ public sealed class IdrakBoardRasterizerService : IBoardRasterExportPort
             (float hr, float hg, float hb) = options.DarkTheme ? (0.85f, 0.9f, 0.98f) : (0.12f, 0.16f, 0.24f);
             bool? rtlHeader = ContainsArabic(options.HeaderTitle) ? true : null;
             DrawTextBlock(r, g, b, width, height, rasterizer, primaryFont, fallbacks,
-                options.HeaderTitle!, 18f * dpiScale, width - 64f, 32f, 18f, hr, hg, hb, rtlHeader, glyphCoverage);
+                options.HeaderTitle!, 18f * dpiScale, width - 64f, 32f, 18f, hr, hg, hb, rtlHeader, coverage);
         }
 
         float[] planes = new float[3 * plane];
@@ -232,7 +233,7 @@ public sealed class IdrakBoardRasterizerService : IBoardRasterExportPort
         float inkG,
         float inkB,
         bool? rightToLeft,
-        float[]? reusableCoverage = null,
+        float[] coverage,
         float maxHeight = float.PositiveInfinity)
     {
         var style = new TextStyle(primaryFont, fontSize)
@@ -245,7 +246,6 @@ public sealed class IdrakBoardRasterizerService : IBoardRasterExportPort
         TextAlignment align = rightToLeft == true ? TextAlignment.Start : TextAlignment.Left;
         TextBlock block = TextLayout.Layout(text, style, maxWidth, align, rightToLeft);
 
-        float[] coverage = reusableCoverage ?? new float[canvasW * canvasH];
         Array.Clear(coverage);
 
         foreach (TextLine line in block.Lines)
@@ -271,24 +271,7 @@ public sealed class IdrakBoardRasterizerService : IBoardRasterExportPort
         int yStart = Math.Max(0, (int)MathF.Floor(originY) - 2);
         int yEnd = Math.Min(canvasH, (int)MathF.Ceiling(originY + Math.Min(block.Height + 6, maxHeight + 6)));
 
-        for (int y = yStart; y < yEnd; y++)
-        {
-            int rowOffset = y * canvasW;
-            for (int x = xStart; x < xEnd; x++)
-            {
-                float a = Math.Clamp(coverage[rowOffset + x], 0f, 1f);
-                if (a <= 0.001f)
-                {
-                    continue;
-                }
-
-                int idx = rowOffset + x;
-                r[idx] = r[idx] * (1f - a) + inkR * a;
-                g[idx] = g[idx] * (1f - a) + inkG * a;
-                b[idx] = b[idx] * (1f - a) + inkB * a;
-            }
-        }
-
+        Composite(r, g, b, canvasW, coverage, xStart, yStart, xEnd, yEnd, inkR, inkG, inkB);
         return block.Height;
     }
 
@@ -403,84 +386,110 @@ public sealed class IdrakBoardRasterizerService : IBoardRasterExportPort
         return fallback;
     }
 
-    private static void FillRect(float[] r, float[] g, float[] b, int w, int h, float rx, float ry, float rw, float rh, float cr, float cg, float cb, float alpha)
+    /// <summary>A rectangle.</summary>
+    private static GlyphOutline Rect(float x, float y, float w, float h) =>
+        Outline([[(x, y), (x + w, y), (x + w, y + h), (x, y + h)]]);
+
+    /// <summary>A rectangle's border: the inner contour runs the other way, so the middle stays empty.</summary>
+    private static GlyphOutline Border(float x, float y, float w, float h, float stroke) =>
+        Outline(
+        [
+            [(x, y), (x + w, y), (x + w, y + h), (x, y + h)],
+            [(x + stroke, y + stroke), (x + stroke, y + h - stroke), (x + w - stroke, y + h - stroke), (x + w - stroke, y + stroke)]
+        ]);
+
+    /// <summary>A connection: its line (10 px dashes when dashed) and the two strokes of its arrow head.</summary>
+    private static GlyphOutline Arrow(float x1, float y1, float x2, float y2, float thickness, bool dashed)
     {
-        int x0 = Math.Clamp((int)MathF.Floor(rx), 0, w);
-        int y0 = Math.Clamp((int)MathF.Floor(ry), 0, h);
-        int x1 = Math.Clamp((int)MathF.Ceiling(rx + rw), 0, w);
-        int y1 = Math.Clamp((int)MathF.Ceiling(ry + rh), 0, h);
+        const float dash = 10f;
+        const float headSize = 9f;
+        const float headSpread = 0.45f;
+        var contours = new List<(float X, float Y)[]>();
+        float length = MathF.Sqrt(((x2 - x1) * (x2 - x1)) + ((y2 - y1) * (y2 - y1)));
+        if (length < 1f)
+        {
+            return GlyphOutline.Empty;
+        }
+
+        float ux = (x2 - x1) / length;
+        float uy = (y2 - y1) / length;
+        for (float from = 0; from < length; from += dashed ? dash * 2 : length)
+        {
+            float to = dashed ? Math.Min(from + dash, length) : length;
+            contours.Add(Segment(x1 + (ux * from), y1 + (uy * from), x1 + (ux * to), y1 + (uy * to), thickness));
+        }
+
+        float angle = MathF.Atan2(uy, ux);
+        foreach (float side in (float[])[angle - headSpread, angle + headSpread])
+        {
+            contours.Add(Segment(x2, y2, x2 - (headSize * MathF.Cos(side)), y2 - (headSize * MathF.Sin(side)), 2f));
+        }
+
+        return Outline(contours);
+    }
+
+    private static (float X, float Y)[] Segment(float x1, float y1, float x2, float y2, float thickness)
+    {
+        float length = MathF.Sqrt(((x2 - x1) * (x2 - x1)) + ((y2 - y1) * (y2 - y1)));
+        float nx = -(y2 - y1) / length * thickness * 0.5f;
+        float ny = (x2 - x1) / length * thickness * 0.5f;
+        return [(x1 + nx, y1 + ny), (x2 + nx, y2 + ny), (x2 - nx, y2 - ny), (x1 - nx, y1 - ny)];
+    }
+
+    /// <summary>Closed polygons in pixels as an Idrak outline (whose y axis points up).</summary>
+    private static GlyphOutline Outline(IReadOnlyList<(float X, float Y)[]> contours)
+    {
+        var verbs = new List<OutlineVerb>();
+        var points = new List<float>();
+        foreach ((float X, float Y)[] contour in contours)
+        {
+            for (int i = 0; i < contour.Length; i++)
+            {
+                verbs.Add(i == 0 ? OutlineVerb.Move : OutlineVerb.Line);
+                points.Add(contour[i].X);
+                points.Add(-contour[i].Y);
+            }
+
+            verbs.Add(OutlineVerb.Close);
+        }
+
+        return new GlyphOutline([.. verbs], [.. points]);
+    }
+
+    /// <summary>Fills <paramref name="shape"/> (in pixels) with a colour, through Idrak's rasterizer.</summary>
+    private static void DrawShape(float[] r, float[] g, float[] b, int w, int h, IOutlineRasterizer rasterizer, float[] coverage, GlyphOutline shape, float cr, float cg, float cb, float alpha = 1f)
+    {
+        (float minX, float minY, float maxX, float maxY) = shape.Bounds();
+        int x0 = Math.Clamp((int)MathF.Floor(minX), 0, w);
+        int x1 = Math.Clamp((int)MathF.Ceiling(maxX), 0, w);
+        int y0 = Math.Clamp((int)MathF.Floor(-maxY), 0, h);
+        int y1 = Math.Clamp((int)MathF.Ceiling(-minY), 0, h);
         for (int y = y0; y < y1; y++)
         {
-            int row = y * w;
-            for (int x = x0; x < x1; x++)
-            {
-                int idx = row + x;
-                r[idx] = r[idx] * (1f - alpha) + cr * alpha;
-                g[idx] = g[idx] * (1f - alpha) + cg * alpha;
-                b[idx] = b[idx] * (1f - alpha) + cb * alpha;
-            }
-        }
-    }
-
-    private static void StrokeRect(float[] r, float[] g, float[] b, int w, int h, float rx, float ry, float rw, float rh, float stroke, float cr, float cg, float cb)
-    {
-        FillRect(r, g, b, w, h, rx, ry, rw, stroke, cr, cg, cb, 1f);
-        FillRect(r, g, b, w, h, rx, ry + rh - stroke, rw, stroke, cr, cg, cb, 1f);
-        FillRect(r, g, b, w, h, rx, ry, stroke, rh, cr, cg, cb, 1f);
-        FillRect(r, g, b, w, h, rx + rw - stroke, ry, stroke, rh, cr, cg, cb, 1f);
-    }
-
-    private static void DrawLine(float[] r, float[] g, float[] b, int w, int h, float x1, float y1, float x2, float y2, float thickness, float cr, float cg, float cb, bool dashed)
-    {
-        float dx = x2 - x1;
-        float dy = y2 - y1;
-        float len = MathF.Sqrt(dx * dx + dy * dy);
-        if (len < 1f)
-        {
-            return;
+            Array.Clear(coverage, (y * w) + x0, x1 - x0);
         }
 
-        int steps = (int)MathF.Ceiling(len);
-        int rad = Math.Max(0, (int)MathF.Round(thickness * 0.5f));
-        for (int s = 0; s <= steps; s++)
-        {
-            if (dashed && (s / 10) % 2 == 1)
-            {
-                continue;
-            }
+        rasterizer.Fill(shape, 1f, 0f, 0f, coverage, w, h);
+        Composite(r, g, b, w, coverage, x0, y0, x1, y1, cr, cg, cb, alpha);
+    }
 
-            float t = (float)s / steps;
-            int px = (int)MathF.Round(x1 + dx * t);
-            int py = (int)MathF.Round(y1 + dy * t);
-            for (int oy = -rad; oy <= rad; oy++)
+    /// <summary>Lays a colour over the planes by the coverage of the pixels [x0, x1) × [y0, y1).</summary>
+    private static void Composite(float[] r, float[] g, float[] b, int w, float[] coverage, int x0, int y0, int x1, int y1, float cr, float cg, float cb, float alpha = 1f)
+    {
+        for (int y = y0; y < y1; y++)
+        {
+            for (int idx = (y * w) + x0; idx < (y * w) + x1; idx++)
             {
-                int yy = py + oy;
-                if ((uint)yy >= (uint)h)
+                float a = Math.Clamp(coverage[idx], 0f, 1f) * alpha;
+                if (a <= 0.001f)
                 {
                     continue;
                 }
 
-                for (int ox = -rad; ox <= rad; ox++)
-                {
-                    int xx = px + ox;
-                    if ((uint)xx < (uint)w)
-                    {
-                        int idx = yy * w + xx;
-                        r[idx] = cr;
-                        g[idx] = cg;
-                        b[idx] = cb;
-                    }
-                }
+                r[idx] = (r[idx] * (1f - a)) + (cr * a);
+                g[idx] = (g[idx] * (1f - a)) + (cg * a);
+                b[idx] = (b[idx] * (1f - a)) + (cb * a);
             }
         }
-    }
-
-    private static void DrawArrowHead(float[] r, float[] g, float[] b, int w, int h, float x1, float y1, float x2, float y2, float cr, float cg, float cb)
-    {
-        float angle = MathF.Atan2(y2 - y1, x2 - x1);
-        const float size = 9f;
-        const float spread = 0.45f;
-        DrawLine(r, g, b, w, h, x2, y2, x2 - size * MathF.Cos(angle - spread), y2 - size * MathF.Sin(angle - spread), 2f, cr, cg, cb, dashed: false);
-        DrawLine(r, g, b, w, h, x2, y2, x2 - size * MathF.Cos(angle + spread), y2 - size * MathF.Sin(angle + spread), 2f, cr, cg, cb, dashed: false);
     }
 }

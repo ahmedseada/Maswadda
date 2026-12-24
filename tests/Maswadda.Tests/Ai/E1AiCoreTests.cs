@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Idrak.Abstraction.Generation;
 using Idrak.Abstraction.Retrieval;
 using Maswadda.Ai.Idrak;
 using Maswadda.Ai.Idrak.Search;
@@ -424,10 +425,17 @@ public sealed class E1OutputCleaningAndOcrTests
     }
 
     [Fact]
-    public void Fim_CutsAtEndTokens_AndKeepsIndentation()
+    public void Fim_StopsAtTheFormatsEndTokens()
     {
-        Assert.Equal("    return a + b;", ModelOutputCleaner.CleanFim("    return a + b;<|endoftext|>public static int Sub"));
-        Assert.Equal("x++;", ModelOutputCleaner.CleanFim("<think>plan the loop</think>x++;<|fim_pad|><|fim_pad|>"));
+        var prompt = new FillInMiddlePrompt(string.Empty, [], ["<|endoftext|>", "<|fim_pad|>"], [], 0, 0);
+        Assert.Equal(["<|endoftext|>", "<|fim_pad|>"], IdrakFim.Options(prompt, 0f, 32, 2048).Stop);
+    }
+
+    [Fact]
+    public void Fim_RemovesReasoningAndFences_AndKeepsIndentation()
+    {
+        Assert.Equal("    return a + b;", ModelOutputCleaner.CleanFim("    return a + b;"));
+        Assert.Equal("x++;", ModelOutputCleaner.CleanFim("<think>plan the loop</think>x++;"));
         Assert.Equal("if (x) {", ModelOutputCleaner.CleanFim("```csharp\nif (x) {"));
         Assert.Equal(string.Empty, ModelOutputCleaner.CleanFim("<think>never closed"));
     }

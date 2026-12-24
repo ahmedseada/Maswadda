@@ -131,14 +131,16 @@ public sealed class TourAudioTests
         Assert.Equal(66, chapters[0].Start.TotalMilliseconds);
         Assert.Equal(1566, chapters[1].Start.TotalMilliseconds);
 
-        string chaptersVtt = stitched.ToChaptersVtt();
+        string chaptersVtt = stitched.ToChaptersVtt(new IdrakSubtitleWriter());
         Assert.StartsWith("WEBVTT", chaptersVtt, StringComparison.Ordinal);
         Assert.Contains("00:00:01.500 --> 00:00:02.500\nالخاتمة", chaptersVtt, StringComparison.Ordinal);
 
-        string subtitles = stitched.ToSubtitlesVtt();
+        string subtitles = stitched.ToSubtitlesVtt(new IdrakSubtitleWriter());
         Assert.Contains("Hello there.", subtitles, StringComparison.Ordinal);
         Assert.Contains("Second sentence here.", subtitles, StringComparison.Ordinal);
         Assert.Contains("00:00:00.000 --> ", subtitles, StringComparison.Ordinal);
+        Assert.Equal(3, subtitles.Split(" --> ").Length - 1);
+        Assert.Contains("00:00:01.500 --> 00:00:02.500\nشكرا لكم.", subtitles, StringComparison.Ordinal);
     }
 
     [Fact]

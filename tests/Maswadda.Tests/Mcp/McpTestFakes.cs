@@ -118,7 +118,7 @@ internal sealed class FakeConfirmationPrompt(bool answer) : IMcpConfirmationProm
     }
 }
 
-internal sealed class FakeMediaPorts : IVisionOcrPort, IAudioTranscriptionPort, ISpatialConversationPort, IAiTextAssistant
+internal sealed class FakeMediaPorts : IVisionOcrPort, IAudioTranscriptionPort, ISpatialConversationPort, IAiTextAssistant, ICitedAnswerPort
 {
     public string OcrText { get; set; } = "مرحبا OCR text";
     public string Transcript { get; set; } = "voice note transcript";
@@ -144,6 +144,12 @@ internal sealed class FakeMediaPorts : IVisionOcrPort, IAudioTranscriptionPort, 
     {
         Prompts.Add(string.Join("\n", texts));
         return Task.FromResult(SummarizeWorks ? AiResult<string>.Ok($"summary of {texts.Count} texts") : AiResult<string>.NotConfigured());
+    }
+
+    public Task<AiResult<string>> AnswerAsync(string question, IReadOnlyList<AnswerSource> sources, CancellationToken ct = default)
+    {
+        Prompts.Add($"{question}|{string.Join("|", sources.Select(s => s.Label))}");
+        return Task.FromResult(SummarizeWorks ? AiResult<string>.Ok($"answer from {sources.Count} sources [1]") : AiResult<string>.NotConfigured());
     }
 
     public Task<AiResult<string>> RewriteAsync(string text, string instruction, CancellationToken ct = default) =>

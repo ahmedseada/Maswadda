@@ -97,13 +97,8 @@ public sealed class AudioElementViewModel : FileElementViewModel
 
     protected override void LoadElementData()
     {
-        if (SpectrumBars.Count == 0)
+        if (_spectrumCts is null)
         {
-            foreach (double height in AudioSpectrumBuilder.BuildSpectrum(null, AudioSpectrumBuilder.DefaultBarCount))
-            {
-                SpectrumBars.Add(new SpectrumBarViewModel(height));
-            }
-
             StartAsyncSpectrumLoad();
         }
     }
@@ -401,7 +396,7 @@ public sealed class AudioElementViewModel : FileElementViewModel
 
         _ = Task.Run(async () =>
         {
-            IReadOnlyList<double> bars = AudioSpectrumBuilder.BuildSpectrum(path, AudioSpectrumBuilder.DefaultBarCount);
+            IReadOnlyList<double> bars = AudioSpectrumBuilder.BuildSpectrum(Tools?.AudioCodec, path, AudioSpectrumBuilder.DefaultBarCount);
             if (ct.IsCancellationRequested || IsDisposed)
             {
                 return;

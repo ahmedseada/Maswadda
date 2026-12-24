@@ -103,8 +103,8 @@ public sealed class RealModelVoiceTests : IDisposable
         Directory.CreateDirectory(outDir);
         string wavPath = Path.Combine(outDir, "sample-tour.wav");
         await File.WriteAllBytesAsync(wavPath, stitched.ToWavWithChapters(codec));
-        await File.WriteAllTextAsync(Path.Combine(outDir, "sample-tour.chapters.vtt"), stitched.ToChaptersVtt());
-        await File.WriteAllTextAsync(Path.Combine(outDir, "sample-tour.vtt"), stitched.ToSubtitlesVtt());
+        await File.WriteAllTextAsync(Path.Combine(outDir, "sample-tour.chapters.vtt"), stitched.ToChaptersVtt(sp.GetRequiredService<ISubtitleWriterPort>()));
+        await File.WriteAllTextAsync(Path.Combine(outDir, "sample-tour.vtt"), stitched.ToSubtitlesVtt(sp.GetRequiredService<ISubtitleWriterPort>()));
         Assert.Equal(4, WavCues.Read(await File.ReadAllBytesAsync(wavPath)).Count);
 
         AiResult<string> mp3 = await sp.GetRequiredService<IAudioProcessingPort>().TranscodeAsync(wavPath, Path.Combine(outDir, "sample-tour-frames.mp3"), AudioExportFormat.Mp3);
