@@ -179,14 +179,14 @@ public sealed class TestWriterExecutorTests : IDisposable
         Assert.False(File.Exists(_repo.PathOf(TestFile)));
         session.ApproveStep();
 
-        // 4. Run (only on the user's click): C1 passes, C2's test crashes in its own code (test bug).
+        // 4. Run (only on the user's click): C1 passes, C2's test fails.
         _runner.Runs.Enqueue([.. Passed("Add_ReturnsSum"), DivideCrashesInTest]);
         await session.RunNextStepAsync();
         Assert.NotNull(session.PendingResult!.Validation);
         TestVerdict first = executor.StateFor(request)!.Verdict!;
         Assert.Equal(CriterionVerdictKind.CoveredPassing, first.Criteria[0].Kind);
-        Assert.Equal(CriterionVerdictKind.NotVerified, first.Criteria[1].Kind);
-        Assert.Equal(FailureCause.TestBug, Assert.Single(first.FixableByTests).Cause);
+        Assert.Equal(CriterionVerdictKind.Failing, first.Criteria[1].Kind);
+        Assert.Single(first.Failures);
 
         // 5. Fix the TESTS on request: a diff, not run yet, not approvable until run.
         await session.RedoStepAsync(TestWriterExecutor.FixTestsCommand);
@@ -256,7 +256,7 @@ public sealed class TestWriterExecutorTests : IDisposable
     }
 
     [Fact]
-    public async Task FailuresThatShowTheCodeIsWrong_AreNotFixed_AndGiveAFailingVerdict()
+    public async Task AFailedTest_GivesAFailingVerdict_AndOnlyTheModelDecidesWhatToFix()
     {
         TestWriterExecutor executor = Executor();
         CodeTaskExecutionRequest request = Request(Packet());
@@ -271,11 +271,13 @@ public sealed class TestWriterExecutorTests : IDisposable
             ("Calc.Tests.CalculatorTests.Divide_ByZero_Throws", "Failed", "Assert.Throws() Failure: No exception was thrown", null)]);
         await session.RunNextStepAsync();
         int requestsBefore = _model.Requests.Count;
+        _model.Replies.Enqueue(TestsV1);
 
         await session.RedoStepAsync(TestWriterExecutor.FixTestsCommand);
 
-        Assert.Equal(requestsBefore, _model.Requests.Count);                                        // no model call: nothing to fix in the tests
-        Assert.Contains("the code doesn't meet the task", session.PendingResult!.Summary, StringComparison.Ordinal);
+        Assert.Equal(requestsBefore + 1, _model.Requests.Count);
+        Assert.Contains("keep its expectation unchanged", _model.Requests[^1].SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("No exception was thrown", _model.Requests[^1].UserPrompt, StringComparison.Ordinal);
         TestVerdict verdict = executor.StateFor(request)!.Verdict!;
         Assert.Equal(CriterionVerdictKind.Failing, verdict.Criteria[1].Kind);
         Assert.Contains("No exception was thrown", verdict.Criteria[1].Evidence[0], StringComparison.Ordinal);
@@ -353,7 +355,7 @@ public sealed class TestWriterExecutorTests : IDisposable
     }
 
     [Fact]
-    public async Task CantRun_FallsBackToAModelFreePlan_AndExplainsTheFix()
+    public async Task CantRun_PlansNoTests_SaysWhatIsMissing_AndTakesATypedPlan()
     {
         _model.CanRun = false;
         TestWriterExecutor executor = Executor();
@@ -365,8 +367,12 @@ public sealed class TestWriterExecutorTests : IDisposable
         Assert.Empty(_model.Requests);
         Assert.Contains(session.Plan!.Risks, r => r.Contains("Can't run", StringComparison.Ordinal));
         TestWriterSnapshot state = executor.StateFor(request)!;
-        Assert.Equal(2, state.Plan.Cases.Count);                                                      // one per criterion
-        Assert.All(state.Plan.Cases, c => Assert.Equal(TestFile, c.FilePath));                        // named after Calculator
+        Assert.Empty(state.Plan.Cases);
+        Assert.Equal(2, state.Plan.Criteria.Count);
+        Assert.DoesNotContain(session.Plan.Steps, s => s.Kind == CodeTaskStepKind.WriteFile);
+
+        await session.PlanAsync(TestWriterExecutor.EditedPlanPrefix + "\nC1: a\n  - Add_ReturnsSum @ " + TestFile + ": typed\n");
+        Assert.Equal("Add_ReturnsSum", Assert.Single(executor.StateFor(request)!.Plan.Cases).Name);
         session.ApprovePlan();
         await session.RunNextStepAsync();
         Assert.False(session.PendingResult!.Succeeded);
@@ -420,11 +426,11 @@ public sealed class TestWriterExecutorTests : IDisposable
         await ((AsyncRelayCommand)vm.RunStepCommand).ExecuteAsync();
 
         Assert.True(panel.HasVerdict);
-        Assert.Equal(["✔", "⚠"], panel.Verdicts.Select(v => v.Glyph));
+        Assert.Equal(["✔", "✖"], panel.Verdicts.Select(v => v.Glyph));
         Assert.True(panel.IsRunStageAwaiting);
         Assert.True(panel.FixTestsCommand.CanExecute(null));
         Assert.False(panel.DiscardFixCommand.CanExecute(null));
-        Assert.Contains("test bug", panel.Failures.Single().Cause, StringComparison.Ordinal);
+        Assert.Contains("NullReference", panel.Failures.Single().Message, StringComparison.Ordinal);
         Assert.Contains("Runs: 1", panel.IterationSummary, StringComparison.Ordinal);
         Assert.Equal("Tests", panel.RecordTitlePrefix);
         Assert.Contains("## Verdict per acceptance criterion", panel.RecordAppendix, StringComparison.Ordinal);

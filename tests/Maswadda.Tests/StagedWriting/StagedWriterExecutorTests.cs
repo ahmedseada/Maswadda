@@ -105,7 +105,7 @@ public sealed class StagedWriterExecutorTests : IDisposable
     }
 
     [Fact]
-    public async Task Plan_WithoutAModel_UsesTheTasksFiles_AndFeedbackEditsWork()
+    public async Task Plan_WithoutAModel_ProposesNoFileSteps_AndTypedEditsWork()
     {
         _model.CanRun = false;
         var executor = new StagedWriterExecutor(_repo.CreateWorkspaces(), _model);
@@ -115,10 +115,10 @@ public sealed class StagedWriterExecutorTests : IDisposable
         };
 
         CodeTaskPlan plan = await executor.PlanAsync(Request(packet), null, null, CancellationToken.None);
-        CodeTaskPlan revised = await executor.PlanAsync(Request(packet), "add docs/notes.md: explain it\ndrop src/Calc.cs", null, CancellationToken.None);
+        CodeTaskPlan revised = await executor.PlanAsync(Request(packet), "add docs/notes.md: explain it", null, CancellationToken.None);
 
         Assert.Empty(_model.Requests);
-        Assert.Equal(new[] { "src/Calc.cs" }, plan.Steps[0].TargetFiles);
+        Assert.DoesNotContain(plan.Steps, s => s.Kind is CodeTaskStepKind.WriteFile or CodeTaskStepKind.EditFile or CodeTaskStepKind.DeleteFile);
         Assert.Equal(CodeTaskStepKind.Review, plan.Steps[^1].Kind);
         Assert.Contains(plan.Risks, r => r.Contains("Can't run", StringComparison.Ordinal));
         CodeTaskPlanStep only = Assert.Single(revised.Steps, s => s.Kind is CodeTaskStepKind.WriteFile or CodeTaskStepKind.EditFile);

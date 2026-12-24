@@ -168,84 +168,14 @@ public static partial class TestPlanText
     private static partial Regex CaseLine();
 }
 
-/// <summary>Model-free plans and plan repairs.</summary>
-public static partial class TestPlanBuilder
+/// <summary>Makes a plan's test names valid in the framework's language. It adds, drops and judges nothing.</summary>
+public static partial class TestPlanNames
 {
-    /// <summary>
-    /// A plan without a model: one test per testable criterion, named from the criterion, in one test file named after
-    /// the most relevant code file (or the task).
-    /// </summary>
-    public static TestPlan Default(IReadOnlyList<string> criteria, TestFrameworkInfo framework, string? subject)
-    {
-        ArgumentNullException.ThrowIfNull(framework);
-        string file = framework.SuggestFilePath(string.IsNullOrWhiteSpace(subject) ? "Task" : subject);
-        var planCriteria = new List<TestPlanCriterion>();
-        var cases = new List<TestPlanCase>();
-        for (int i = 0; i < criteria.Count; i++)
-        {
-            int number = i + 1;
-            string text = criteria[i].Trim();
-            string? why = NotTestableReason(text);
-            planCriteria.Add(new TestPlanCriterion(number, text, why is null, why));
-            if (why is null)
-            {
-                cases.Add(new TestPlanCase(TestName(text, framework, number), "Checks: " + text, file, [number]));
-            }
-        }
-
-        return new TestPlan(planCriteria, cases);
-    }
-
-    /// <summary>
-    /// Repairs a model's plan: criteria it left without a case get a default case (or stay not testable), paths that
-    /// are not test files are dropped with a note.
-    /// </summary>
-    public static TestPlan Complete(TestPlan plan, TestFrameworkInfo framework, TestPathPolicy policy, string? subject, List<string> notes)
-    {
-        var cases = new List<TestPlanCase>();
-        foreach (TestPlanCase testCase in plan.Cases)
-        {
-            if (policy.Explain(testCase.FilePath) is { } refused)
-            {
-                notes.Add("Refused: " + refused);
-                continue;
-            }
-
-            cases.Add(testCase);
-        }
-
-        string file = cases.FirstOrDefault()?.FilePath ?? framework.SuggestFilePath(string.IsNullOrWhiteSpace(subject) ? "Task" : subject);
-
-        // A model may call a checkable criterion "not testable"; only criteria that need a person's judgement stay so.
-        var criteria = plan.Criteria.ToList();
-        for (int i = 0; i < criteria.Count; i++)
-        {
-            TestPlanCriterion criterion = criteria[i];
-            if (!criterion.IsTestable && NotTestableReason(criterion.Text) is null)
-            {
-                criteria[i] = criterion with { IsTestable = true, NotTestableReason = null };
-                notes.Add($"The model marked {criterion.Label} not testable ({criterion.NotTestableReason}), but it can be checked by a test, so one was added. Remove it in the plan text if you agree with the model.");
-            }
-        }
-
-        plan = plan with { Criteria = criteria };
-        foreach (TestPlanCriterion criterion in plan.Criteria.Where(c => c.IsTestable))
-        {
-            if (!cases.Any(c => c.Criteria.Contains(criterion.Number)))
-            {
-                cases.Add(new TestPlanCase(TestName(criterion.Text, framework, criterion.Number), "Checks: " + criterion.Text, file, [criterion.Number]));
-                notes.Add($"{criterion.Label} had no test; a default one was added in {file}.");
-            }
-        }
-
-        return plan with { Cases = cases };
-    }
-
     /// <summary>
     /// Test names that are not valid identifiers in the framework's language (e.g. "Add(2, 3)" from a small model) are
     /// rewritten in the framework's style; each rewrite is noted. JavaScript/TypeScript titles may be free text.
     /// </summary>
-    public static TestPlan NormalizeNames(TestPlan plan, TestFrameworkInfo framework, List<string> notes)
+    public static TestPlan Normalize(TestPlan plan, TestFrameworkInfo framework, List<string> notes)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(framework);
@@ -277,17 +207,10 @@ public static partial class TestPlanBuilder
         return plan with { Cases = cases };
     }
 
-    /// <summary>Why a criterion cannot be checked by an automated test (visual, subjective or manual), or null.</summary>
-    public static string? NotTestableReason(string criterion)
+    /// <summary>A name in the framework's style made of the given words, e.g. Returns_sum_for_two_numbers / test_returns_sum.</summary>
+    private static string TestName(string text, TestFrameworkInfo framework, int number)
     {
-        Match match = SubjectiveWords().Match(criterion);
-        return match.Success ? $"\"{match.Value}\" needs a person's judgement, not an automated test." : null;
-    }
-
-    /// <summary>A test name in the framework's style built from a criterion, e.g. Returns_sum_for_two_numbers / test_returns_sum.</summary>
-    public static string TestName(string criterion, TestFrameworkInfo framework, int number)
-    {
-        string[] words = Words().Matches(criterion).Select(m => m.Value).Where(w => w.Length > 0).Take(8).ToArray();
+        string[] words = Words().Matches(text).Select(m => m.Value).Where(w => w.Length > 0).Take(8).ToArray();
         if (words.Length == 0)
         {
             words = ["criterion", number.ToString(CultureInfo.InvariantCulture)];
@@ -310,7 +233,4 @@ public static partial class TestPlanBuilder
 
     [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]*$")]
     private static partial Regex Identifier();
-
-    [GeneratedRegex(@"\b(looks? (?:good|nice|clean|right)|beautiful|intuitive|user[- ]friendly|feels?|pleasant|appealing|elegant|easy to use|visually)\b", RegexOptions.IgnoreCase)]
-    private static partial Regex SubjectiveWords();
 }

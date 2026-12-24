@@ -117,7 +117,7 @@ public static class TestWriterPrompts
         TestWriterAnalysis analysis,
         string filePath,
         string currentContent,
-        IReadOnlyList<FailureDiagnosis> failures,
+        IReadOnlyList<TestRunFailure> failures,
         string? instruction)
     {
         TestFrameworkInfo fw = analysis.Framework;
@@ -130,9 +130,9 @@ public static class TestWriterPrompts
         var user = new StringBuilder();
         user.Append("Task: ").AppendLine(string.IsNullOrWhiteSpace(task.Goal) ? "(no goal written)" : task.Goal.Trim());
         user.AppendLine("Failures to fix:");
-        foreach (FailureDiagnosis failure in failures.Take(8))
+        foreach (TestRunFailure failure in failures.Take(8))
         {
-            user.Append("- ").Append(failure.TestName).Append(" (").Append(TestVerdict.CauseLabel(failure.Cause)).Append("): ").AppendLine(Cap(failure.Message.Replace('\n', ' '), 400));
+            user.Append("- ").Append(failure.TestName).Append(": ").AppendLine(Cap(failure.Message.Replace('\n', ' '), 400));
         }
 
         user.AppendLine();

@@ -106,22 +106,17 @@ public sealed partial class StagedWriterExecutor : StagedCodeTaskExecutorBase
                 plan = [.. StagedPlanParser.Parse(value.Text)];
                 if (plan.Count == 0)
                 {
-                    risks.Add($"{value.ModelName} gave no usable file list; the plan below comes from the files the task references.");
+                    risks.Add($"{value.ModelName} gave no usable file list, so the plan has no file steps. Propose again, choose another model, or add files yourself with Revise plan.");
                 }
             }
             else
             {
-                risks.Add("The local model failed: " + (reply.Message ?? "no reply") + " The plan below comes from the files the task references.");
+                risks.Add("The local model failed: " + (reply.Message ?? "no reply") + " The plan has no file steps.");
             }
         }
         else
         {
-            risks.Add((readiness?.StatusLine ?? "No local model is set up.") + " The plan comes from the files the task references; Claude Code can write the rest in the review step.");
-        }
-
-        if (plan.Count == 0)
-        {
-            plan = [.. FromPacket(request.Packet)];
+            risks.Add((readiness?.StatusLine ?? "No local model is set up.") + " Without a model no file steps are proposed: add files yourself with Revise plan, or let Claude Code write the change in the review step.");
         }
 
         plan = [.. ApplyFeedbackEdits(plan, feedback)];
@@ -174,16 +169,6 @@ public sealed partial class StagedWriterExecutor : StagedCodeTaskExecutorBase
         progress?.Report(new CodeTaskProgress("Plan ready.", 100));
         return new CodeTaskPlan(summary, steps, risks);
     }
-
-    /// <summary>Files the packet references (resolved excerpts), as modify steps: the model-free plan.</summary>
-    public static IReadOnlyList<PlannedFileChange> FromPacket(CodeTaskPacket packet) =>
-        packet.Files
-            .Where(f => f.IsResolved && f.RelativePath is not null)
-            .Select(f => StagedPlanParser.NormalizePath(f.RelativePath))
-            .Where(path => path is not null)
-            .Select(path => new PlannedFileChange(path!, PlannedChangeAction.Modify, "Referenced by the task."))
-            .DistinctBy(p => p.RelativePath, StringComparer.OrdinalIgnoreCase)
-            .ToList();
 
     /// <summary>
     /// Plan edits typed as feedback, one per line: "add path" / "create path", "edit path" / "modify path", "delete path",

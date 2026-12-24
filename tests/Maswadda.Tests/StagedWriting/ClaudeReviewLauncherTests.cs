@@ -98,7 +98,7 @@ public sealed class ClaudeReviewLauncherTests
         repo.Commit();
         var factory = new ScriptedPtyFactory();
         using var terminals = new TerminalSessionService(new ShellProfileCatalog(new PowerShellOnlyEnvironment()), factory, _ => null);
-        var model = new QueuedCodeModel { CanRun = false };   // no model: plan from the task's files, Claude Code writes
+        var model = new QueuedCodeModel { CanRun = false };   // no model: no file steps, Claude Code writes
         var executor = new StagedWriterExecutor(repo.CreateWorkspaces(), model);
         var clipboard = new FakeClipboardPort();
         var services = new StagedWriterServices(
