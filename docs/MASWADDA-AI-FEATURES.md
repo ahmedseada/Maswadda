@@ -8,23 +8,23 @@ Name a feature by its ID, for example "build S2". An ID is never used again for 
 
 ## Totals
 
-Maswadda has **49 AI features**: 46 done and 3 partly done. **54 more** are worth building, and 11 were tried or removed.
+Maswadda has **51 AI features**: 48 done and 3 partly done. **52 more** are worth building, and 11 were tried or removed.
 
 | Group | Done | Partly | Possible | Checked with a real model |
 |---|---|---|---|---|
 | Writing | 7 | 0 | 6 | 1 |
-| Search | 1 | 0 | 6 | 0 |
+| Search | 2 | 0 | 5 | 1 |
 | Voice and audio | 7 | 1 | 7 | 1 |
 | Images and documents | 3 | 1 | 5 | 0 |
 | Code | 7 | 0 | 5 | 4 |
-| Organizing | 7 | 1 | 7 | 2 |
+| Organizing | 8 | 1 | 6 | 3 |
 | Learning | 4 | 0 | 6 | 0 |
 | Chat and research | 2 | 0 | 6 | 0 |
 | Models and settings | 6 | 0 | 3 | 1 |
 | Connections | 2 | 0 | 3 | 0 |
-| **All** | 46 | 3 | 54 | 9 |
+| **All** | 48 | 3 | 52 | 11 |
 
-Of the 49 features, only 9 have a recorded run with a real model. For the other 40 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 11 left out are counted apart, in their own list.
+Of the 51 features, only 11 have a recorded run with a real model. For the other 40 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 11 left out are counted apart, in their own list.
 
 ## Marks
 
@@ -44,7 +44,7 @@ Of the 49 features, only 9 have a recorded run with a real model. For the other 
 |---|---|---|---|
 | No model | No model at all | 1 | Yes |
 | Tiny | Under 100 million parameters. Runs anywhere | 8 | Yes |
-| Small | 0.1 to 1 billion | 6 | Yes |
+| Small | 0.1 to 1 billion | 4 | Yes |
 | Medium | 1 to about 8 billion | 34 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
 | Huge | Over 8 billion | 5 | No. It would run partly in main memory, slowly |
 
@@ -55,13 +55,12 @@ The app's own setting uses other names: its "Tiny" tier goes up to about 1 billi
 | # | Feature | Model | Work | Why |
 |---|---|---|---|---|
 | 1 | **S2** Ask my pads | Medium | M | Your notes start to answer. The index and the citations are already in place |
-| 2 | **S3** Related cards | Small | S | Useful on every pad, fast, no chat model |
-| 3 | **W9** Action items with person and date | Medium | M | The step from notes to work, every day |
-| 4 | **R3** Chat beside the pad | Medium | M | The missing place to talk about a pad; S2 and R5 build on it |
-| 5 | **V9** Meeting page from a recording | Medium | M | Voice notes become something you can act on |
-| 6 | **R4** Ask a web page | Medium | S | Small work, and link cards become useful |
-| 7 | **O11** Break a task into steps | Medium | S | One click in the task list |
-| 8 | **I7** Ask about a picture | Medium | M | Opens I8, S5 and I9. Needs your yes for picture-reading models |
+| 2 | **W9** Action items with person and date | Medium | M | The step from notes to work, every day |
+| 3 | **R3** Chat beside the pad | Medium | M | The missing place to talk about a pad; S2 and R5 build on it |
+| 4 | **V9** Meeting page from a recording | Medium | M | Voice notes become something you can act on |
+| 5 | **R4** Ask a web page | Medium | S | Small work, and link cards become useful |
+| 6 | **O11** Break a task into steps | Medium | S | One click in the task list |
+| 7 | **I7** Ask about a picture | Medium | M | Opens I8, S5 and I9. Needs your yes for picture-reading models |
 
 **On hold, for later:** reading text from pictures (OCR) and PDFs: S4, I3, I8, I9, I10, I11 and N4. The owner must agree before any of them starts. What already works stays in the app.
 
@@ -93,7 +92,7 @@ Maswadda AI
 ├── Search
 │   ├── [x] S1 Search by meaning  [Small | done | ☑]
 │   ├── [ ] S2 Ask my pads  [Medium | work M | Must have]
-│   ├── [ ] S3 Related cards  [Small | work S | Must have]
+│   ├── [x] S3 Related cards  [Small | done | ✅]
 │   ├── [ ] S4 Ask a PDF card  [Medium | work L | Must have | needs newer Idrak | ⏸ on hold]
 │   ├── [ ] S5 Find a picture by what it shows  [Medium | work M | Useful]
 │   ├── [ ] S6 Find a spoken sentence  [Tiny | work M | Useful]
@@ -146,7 +145,7 @@ Maswadda AI
 │   ├── [x] O6 Mind map from a prompt  [Small | done | ☑]
 │   ├── [x] O7 Read many files in the background  [Tiny | done | ☑]
 │   ├── [~] O8 Ask Maswadda to change the pad  [No model for known phrases, else Small | partly | ✅]
-│   ├── [ ] O9 Suggest links between cards  [Small | work S | Must have]
+│   ├── [x] O9 Suggest links between cards  [Small | done | ✅]
 │   ├── [ ] O10 My week in one card  [Medium | work M | Must have]
 │   ├── [ ] O11 Break a task into steps  [Medium | work S | Must have]
 │   ├── [ ] O12 Plan my day  [Medium | work M | Useful]
@@ -213,7 +212,7 @@ Maswadda AI
 
 - [x] **S1 Search by meaning** ☑ Finds a card on any pad even when you use other words, in Arabic or English.
 - [ ] **S2 Ask my pads** (**Must have** · Medium model · work M) "What did we decide about hosting?" gives a short answer with links to the cards it came from.
-- [ ] **S3 Related cards** (**Must have** · Small model · work S) Click a card about invoices and see the five closest cards from all pads, some from months ago.
+- [x] **S3 Related cards** ✅ Open a card and see the five closest cards from all pads, in Arabic or English; click one to go to it.
 - [ ] **S4 Ask a PDF card** ⏸ **On hold.** (**Must have** · Medium model · work L · needs newer Idrak) "What is the notice period in this contract?" with the page number.
 - [ ] **S5 Find a picture by what it shows** (Useful · Medium model · work M) Search "whiteboard with a blue diagram" and find the photo, because each picture got a one-line description.
 - [ ] **S6 Find a spoken sentence** (Useful · Tiny model · work M) Search a word and jump to the second in the recording where it was said.
@@ -274,7 +273,7 @@ Maswadda AI
 - [x] **O6 Mind map from a prompt** ☑ Describe a topic and get linked cards.
 - [x] **O7 Read many files in the background** ☑ Takes the text out of many pictures and recordings in a queue you can pause.
 - [ ] **O8 Ask Maswadda to change the pad** ✅ Partly. Type "arrange the tasks in a grid", check the preview, run it, undo it. Missing: a model that plans well. The model part got 3 of 34 requests right with Qwen3-0.6B and 13 of 34 with Qwen3-1.7B. Known phrases work without it.
-- [ ] **O9 Suggest links between cards** (**Must have** · Small model · work S) Dotted lines show cards that belong together; click one to keep it.
+- [x] **O9 Suggest links between cards** ✅ Dotted lines show cards of the pad that belong together; click one to keep it as a normal connection.
 - [ ] **O10 My week in one card** (**Must have** · Medium model · work M) Every Sunday: what changed, what you decided, which tasks are still open, with links.
 - [ ] **O11 Break a task into steps** (**Must have** · Medium model · work S) "Move the office" becomes eight smaller tasks under it.
 - [ ] **O12 Plan my day** (Useful · Medium model · work M) Puts the open tasks of all pads in an order for today and says why.
@@ -365,6 +364,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | ID | Where to find it | Idrak API | Model | Status | Good to know |
 |---|---|---|---|---|---|
 | S1 | Ctrl+P or Ctrl+F (Quick Open). Switch: Settings › AI & Models › "Meaning-based search" | `Chunker`, `RetrievalIndex`, `VectorIndex`, `TextEncoder` | Small: MiniLM (118M) | ☑ | Without the model it searches by words only |
+| S3 | Preview a card › "✦ Related cards"; also the card's ✦ Idrak › "Related Cards", and the palette | `VectorIndex`, `TextEncoder`, `Chunker` | Any embedding model; measured with multilingual MiniLM (118M) | ✅ | Compares only while the list is open. Made-up Arabic and English cards with MiniLM: 21 of 28 related pairs passed the cut-off (similarity 0.40), with 3 wrong ones; loosely related cards are missed. 500 cards: 9 to 12 s the first time with the model load, then 10 to 14 ms; while another program filled the GPU, one run failed and said it was unavailable (laptop, Core i7-13620H, RTX 5050, 24 GB). The cut-off was chosen with MiniLM: a model that gives unrelated texts a higher similarity lets more cards through, still closest first |
 
 ### Voice and audio
 
@@ -411,6 +411,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | O5 | Right-click › Organize › "Suggest a Pad for This Card…" | `TextEncoder`, `VectorIndex` | Small: MiniLM | ☑ | – |
 | O6 | AI workbench › "Generate Mind Map" | `ChatGenerator.StreamAsync`, `JsonRepairs` | Small: Qwen3-0.6B | ☑ | – |
 | O7 | Select cards › ✦ Idrak › "Extract Text from Selected (Background)"; or Settings › "Enrich dropped batches" | `CrnnRecognizer`, `ISpeechRecognizer` | Tiny: Qari CRNN and Whisper | ☑ | Images and audio only; PDF was removed |
+| O9 | Pad ▾ › "✦ Suggest links", and the palette | `VectorIndex`, `TextEncoder`, `Chunker` | Any embedding model; measured with multilingual MiniLM (118M) | ✅ | At most 12 lines, closest first; pairs already connected, frames and Secret cards are left out. Nothing is saved until you click a line or its ✓, and Undo takes it back. Made-up Arabic and English cards with MiniLM, same cut-off as S3: among 26 cards 14 pairs passed, 13 right (of 16), and the 12 closest were all right; among 16 cards about one project 10 passed, 8 right (of 12). A pad of 50 cards took 0.08 s once the cards were read (laptop, Core i7-13620H, RTX 5050, 24 GB) |
 | O8 | Ctrl+P, then type ? and the request | `ChatGenerator.StreamAsync`, `JsonRepairs` | None for known phrases; Small for the rest | ✅ partly | Missing: a model that plans well. The model part got 3 of 34 requests right with Qwen3-0.6B and 13 of 34 with Qwen3-1.7B. Known phrases work without it |
 
 ### Learning
@@ -467,7 +468,6 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 | ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
 |---|---|---|---|---|---|---|---|
 | S2 | Quick Open and a chat panel | `Rag.For`, `RetrievalIndex`, `RagPipeline.StreamAsync` | Medium | Should fit, not measured | M | Now | The search index already exists. Qwen3-0.6B can run it, but a short pad answer is safer with 1.7B or 8B |
-| S3 | A small list in the open card | `VectorIndex`, `TextEncoder` | Small | Yes | S | Now | Uses the index that S1 already keeps. No chat model |
 | S4 | Open PDF card | `Rag.For`, plus Idrak's newer PDF reader | Medium | Should fit, not measured | L | Needs newer Idrak | The PDF reader is only on Idrak's newer branch |
 | S5 | Quick Open | `ImageReader`, `RetrievalIndex` | Medium | Should fit, not measured | M | Now | Maswadda refuses picture-reading models today; needs your yes. About one picture at a time, in the background |
 | S6 | Quick Open | `ISpeechRecognizer.Transcribe`, `RetrievalIndex` | Tiny | Yes | M | Now | Only as good as the transcript: many Arabic words were wrong with whisper-tiny and whisper-base |
@@ -509,7 +509,6 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 
 | ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
 |---|---|---|---|---|---|---|---|
-| O9 | Pad ▾ | `VectorIndex`, `TextEncoder` | Small | Yes | S | Now | The pad needs a limit, or it fills with lines |
 | O10 | Tasks panel | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | M | Now | The lists need no model; only the text does |
 | O11 | Task row menu | `ChatGenerator.StreamAsync`, `JsonRepairs` | Medium | Should fit, not measured | S | Now | 0.6B can run it, but its lists tend to be general |
 | O12 | Tasks panel | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | M | Now | Dates and priorities should come from plain rules, not from the model |
@@ -579,7 +578,7 @@ Checked in the code on 24 December 2026, feature by feature. `IdrakOnlyTests` ke
 | Features | Run by | Verdict |
 |---|---|---|
 | W1 to W7, O1, O6, O7, R1, R2, L2, L3, L4, I6 | Idrak's chat, speech and reading models | Idrak |
-| S1, C1, C6, C7, V1 to V8 | Idrak | Idrak |
+| S1, S3, O9, C1, C6, C7, V1 to V8 | Idrak | Idrak |
 | I1, I2 | Idrak's line reader | Idrak; the model is linked by hand |
 | C2, C3 | Idrak | Idrak, plus rules for known errors and drafts, shown as made without a model |
 | C4, C5 | Idrak writes the text | Idrak. The plan, the safe copy and the sandbox are file handling, not AI |

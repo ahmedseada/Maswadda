@@ -194,6 +194,7 @@ public sealed class SearchPassagesAndSavedIndexTests : IDisposable
 
 /// <summary>Opt-in: search by meaning with the real local model (see <c>RealModelVoiceTests</c>).</summary>
 [Trait("Category", "RealModels")]
+[Collection("RealEmbedding")] // one at a time: two copies of the model at once can run out of memory
 public sealed class RealModelSearchTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"MaswaddaRealSearch_{Guid.NewGuid():N}");

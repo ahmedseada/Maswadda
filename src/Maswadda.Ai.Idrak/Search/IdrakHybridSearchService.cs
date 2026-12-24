@@ -248,7 +248,7 @@ public sealed class IdrakHybridSearchService : IdrakAiServiceBase, IHybridSearch
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {
             Logger.LogWarning(ex, "Cards could not be compared by meaning.");
-            return result([], RelatedCardsState.Unavailable, $"Cards could not be compared by meaning ({ex.Message}).");
+            return result([], RelatedCardsState.Unavailable, AiGuidance.Failed("Related cards", ex));
         }
         finally
         {

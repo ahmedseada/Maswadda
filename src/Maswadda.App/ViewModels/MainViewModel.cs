@@ -190,7 +190,8 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         AiPersonaViewModel? persona = null,
         ModelArenaLauncher? arenaLauncher = null,
         CanvasIntelligenceViewModel? canvasIntelligence = null,
-        IPlaceholderTextPort? placeholderText = null)
+        IPlaceholderTextPort? placeholderText = null,
+        RelatedCards.LinkSuggestionsViewModel? linkSuggestions = null)
     {
         Voice = voice;
         if (Voice is not null)
@@ -236,6 +237,29 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         _arenaLauncher = arenaLauncher;
         CanvasIntelligence = canvasIntelligence;
         CanvasIntelligence?.AttachNavigation(ShowPadAsync);
+        if (Preview.Related is { } related)
+        {
+            related.AttachShell(id => Boards.FirstOrDefault(b => b.Id == id)?.Title, (padId, cardId) =>
+            {
+                Preview.Close();
+                return OpenCardSafeAsync(padId, cardId);
+            });
+            Board.CardActionProviders.Add(related);
+        }
+
+        if (linkSuggestions is not null)
+        {
+            SuggestLinksCommand = new RelayCommand(() =>
+            {
+                if (PadOptions is not null)
+                {
+                    PadOptions.IsOpen = false;
+                }
+
+                linkSuggestions.SuggestCommand.Execute(null);
+            }, onError: ex => ReportFault("Suggest Links", ex));
+            EscapeHandlers.Add(linkSuggestions.CloseOnEscape);
+        }
 
         // Card context menu: "Move to pad ▸" lists the pads (K1's card actions come through ICardActionProvider).
         Board.PadDirectory = () => Boards.Select(b => new PadChoice(b.Id, b.Title)).ToList();
@@ -331,6 +355,9 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
 
     /// <summary>Organize / Duplicates / Auto-file drawer (null in tests that do not wire it).</summary>
     public CanvasIntelligenceViewModel? CanvasIntelligence { get; }
+
+    /// <summary>Pad ▾ › "Suggest links" (null when the feature is not registered).</summary>
+    public ICommand? SuggestLinksCommand { get; }
 
     /// <summary>Per-pad AI persona (Pad ▾ › AI persona…) and its editor (L3.26); null when not wired (tests).</summary>
     public AiPersonaViewModel? Persona { get; }

@@ -4,7 +4,7 @@ namespace Maswadda.Application.Ports;
 
 /// <summary>A card close in meaning to another card or to a text.</summary>
 /// <param name="Snippet">A short excerpt of its closest passage.</param>
-/// <param name="Score">Similarity of the closest passages: 1 is the same text, and 0 is unrelated.</param>
+/// <param name="Score">Similarity of the closest passages (1 is the same text). Compare it only with scores of the same model.</param>
 public sealed record RelatedCard(Guid BoardId, Guid ItemId, CanvasItemType ItemType, string Title, string Snippet, double Score);
 
 /// <summary>Two cards of one pad that are close in meaning.</summary>
