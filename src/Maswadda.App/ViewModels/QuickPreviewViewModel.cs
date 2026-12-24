@@ -569,7 +569,38 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
         }
     }
 
+    /// <summary>Where <see cref="PlayFrom"/> starts, until the player has the file open.</summary>
+    public double? StartAtSeconds { get; private set; }
+
+    /// <summary>Opens the recording and plays it from <paramref name="seconds"/>.</summary>
+    public void PlayFrom(CanvasItemViewModel item, double seconds)
+    {
+        if (IsOpen && ReferenceEquals(CurrentItem, item) && IsMediaPlaying)
+        {
+            MediaPositionSeconds = seconds;
+            MediaSeekRequested?.Invoke(this, seconds);
+            return;
+        }
+
+        StartAtSeconds = seconds;
+        Show(item);
+    }
+
+    /// <summary>The player has the file open: gives the start once.</summary>
+    public double? TakeStart()
+    {
+        double? start = StartAtSeconds;
+        StartAtSeconds = null;
+        return start;
+    }
+
     public void Open(CanvasItemViewModel item)
+    {
+        StartAtSeconds = null;
+        Show(item);
+    }
+
+    private void Show(CanvasItemViewModel item)
     {
         ArgumentNullException.ThrowIfNull(item);
 
@@ -618,6 +649,7 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
     public void Close()
     {
         CancelPendingImageLoad();
+        StartAtSeconds = null;
         IsOpen = false;
         IsMediaPlaying = false;
         PreviewImage = null;

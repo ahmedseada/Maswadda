@@ -598,10 +598,17 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
             return null;
         }
 
-        Board created = await _workspace.CreateBoardAsync(name.Trim());
+        Board created = await AddPadAsync(name.Trim());
+        return new ElementBoardChoice(created.Id, created.Title);
+    }
+
+    /// <summary>A new pad in the sidebar; the open pad stays open.</summary>
+    internal async Task<Board> AddPadAsync(string name)
+    {
+        Board created = await _workspace.CreateBoardAsync(name);
         Boards.Add(new BoardListItemViewModel(created));
         RebuildSidebarGroups();
-        return new ElementBoardChoice(created.Id, created.Title);
+        return created;
     }
 
     private async Task PasteAtCenterAsync()

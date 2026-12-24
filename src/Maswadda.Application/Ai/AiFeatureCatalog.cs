@@ -39,7 +39,8 @@ public enum AiFeatureId
     AskFolder = 33,
     TaskSteps = 45,
     ActionItems = 46,
-    SuggestCards = 47
+    SuggestCards = 47,
+    MeetingPage = 48
 }
 
 /// <summary>The kind of model a feature needs (one model per slot).</summary>
@@ -119,6 +120,7 @@ public static class AiFeatureCatalog
         new(AiFeatureId.TaskSteps, "Break a task into steps", AiModelSlot.Chat, AiFeatureToggle.SmartText, true, null, "Proposes the steps of a task, to tick and edit."),
         new(AiFeatureId.ActionItems, "Find action items", AiModelSlot.Chat, AiFeatureToggle.SmartText, true, null, "Finds who does what by when in a note, to tick and edit."),
         new(AiFeatureId.SuggestCards, "Suggest the right cards", AiModelSlot.Chat, AiFeatureToggle.SmartText, true, null, "Proposes reminder, contact, checklist, table and decision cards for a note."),
+        new(AiFeatureId.MeetingPage, "Meeting page", AiModelSlot.Chat, AiFeatureToggle.SmartText, true, null, "Summary, decisions and tasks of a recording. Needs a speech model too."),
     ];
 
     private static readonly Dictionary<AiFeatureId, AiFeatureDescriptor> ById = Descriptors.ToDictionary(d => d.Id);

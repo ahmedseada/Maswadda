@@ -69,6 +69,7 @@ public static class DependencyInjection
         services.TryAddSingleton<ITaskStepsPort, IdrakTaskStepsService>();
         services.TryAddSingleton<IActionItemsPort, IdrakActionItemsService>();
         services.TryAddSingleton<ICardSuggestionsPort, IdrakCardSuggestionsService>();
+        services.TryAddSingleton<IMeetingPagePort, IdrakMeetingPageService>();
         services.Replace(ServiceDescriptor.Singleton<ITokenCounterPort, IdrakTokenCounterService>());
         services.Replace(ServiceDescriptor.Singleton<ICardClassifierPort, IdrakCardClassifierService>());
 

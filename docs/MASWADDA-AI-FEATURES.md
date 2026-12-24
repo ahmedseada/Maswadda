@@ -83,12 +83,9 @@ Maswadda AI
 │   ├── [x] W5 Suggest bullets for a topic  [Small | done | ☑]
 │   ├── [x] W6 Watch the answer being written  [Same as the action | done | ☑]
 │   ├── [x] W7 An AI persona for each pad  [Small | done | ✅]
-│   ├── [ ] W8 Turn a note into the right card  [Medium | work M | Must have]
-│   ├── [ ] W9 Action items with person and date  [Medium | work M | Must have]
 │   ├── [x] W10 Correct my writing  [Medium | done | ✅]
 │   ├── [x] W8 Turn a note into the right card  [Medium | done | ✅]
 │   ├── [x] W9 Action items with person and date  [Medium | done | ✅]
-│   ├── [ ] W10 Correct my writing  [Medium | work S | Useful]
 │   ├── [ ] W11 Write a message from my notes  [Medium | work S | Useful]
 │   ├── [ ] W12 Translate a whole pad  [Medium | work M | Useful]
 │   └── [ ] W13 Write a report from a pad  [Huge | work L | Useful]
@@ -109,8 +106,8 @@ Maswadda AI
 │   ├── [x] V6 Speak a card  [Tiny | done | ☑]
 │   ├── [x] V7 Narrated tour of a pad  [Tiny | done | ☑]
 │   ├── [~] V8 Follow the words of a script  [Tiny | partly | ☑]
-│   ├── [ ] V9 Meeting page from a recording  [Medium | work M | Must have]
 │   ├── [x] V10 Read the selection aloud now  [Tiny | done | ✅]
+│   ├── [x] V9 Meeting page from a recording  [Medium | done | ✅]
 │   ├── [ ] V11 Chapters for long recordings  [Medium | work M | Useful]
 │   ├── [ ] V12 Mark doubtful sentences  [Tiny | work S | Useful]
 │   ├── [ ] V13 Skip the silences  [No model | work S | Good to have]
@@ -147,8 +144,6 @@ Maswadda AI
 │   ├── [~] O8 Ask Maswadda to change the pad  [Medium | partly | ✅]
 │   ├── [x] O9 Suggest links between cards  [Small | done | ✅]
 │   ├── [x] O10 My week in one card  [Medium | done | ✅]
-│   ├── [ ] O11 Break a task into steps  [Medium | work S | Must have]
-│   ├── [ ] O10 My week in one card  [Medium | work M | Must have]
 │   ├── [x] O11 Break a task into steps  [Medium | done | ✅]
 │   ├── [ ] O12 Plan my day  [Medium | work M | Useful]
 │   ├── [x] O13 Empty the Inbox in one go  [Small | done | ✅]
@@ -169,8 +164,6 @@ Maswadda AI
 │   ├── [x] R1 Continue a thread from a card  [Small | done | ☑]
 │   ├── [x] R2 Web research with sources  [Small | done | ☑]
 │   ├── [x] R3 Chat beside the pad  [Small | done | ✅]
-│   ├── [ ] R4 Ask a web page  [Medium | work S | Must have]
-│   ├── [ ] R3 Chat beside the pad  [Medium | work M | Must have]
 │   ├── [x] R4 Ask a web page  [Small | done | ✅]
 │   ├── [ ] R5 Let the local model use tools  [Medium | work M | Useful]
 │   ├── [ ] R6 Research into a comparison  [Medium | work M | Useful]
@@ -205,12 +198,9 @@ Maswadda AI
 - [x] **W5 Suggest bullets for a topic** ☑ Type a topic, get a bullet list, drop it on the pad.
 - [x] **W6 Watch the answer being written** ☑ Summaries, rewrites, translations and thread replies appear word by word, with Cancel. Nothing is saved before you accept it.
 - [x] **W7 An AI persona for each pad** ✅ One pad answers as a teacher, another in formal Arabic. Five ready personas, or write your own.
-- [ ] **W8 Turn a note into the right card** (**Must have** · Medium model · work M) "Call Sara Sunday at 5, 0100…" becomes a Reminder and a Contact; "A is cheaper but slower than B" becomes a decision matrix. You approve first.
-- [ ] **W9 Action items with person and date** (**Must have** · Medium model · work M) From messy meeting notes: "Omar sends the invoice by Thursday" becomes a task with a name, a date and a reminder.
 - [x] **W10 Correct my writing** ✅ Fixes spelling and grammar in Arabic or English and shows every change, so you accept it knowingly.
 - [x] **W8 Turn a note into the right card** ✅ "Call Sara Sunday at 5, 0100…" becomes a Reminder and a Contact; "A is cheaper but slower than B" becomes a decision matrix. You approve first.
 - [x] **W9 Action items with person and date** ✅ From messy meeting notes: "Omar sends the invoice by Thursday" becomes a task with a name, a date and a reminder.
-- [ ] **W10 Correct my writing** (Useful · Medium model · work S) Fixes spelling and grammar in Arabic or English and shows every change in a Text diff card, so you accept it knowingly.
 - [ ] **W11 Write a message from my notes** (Useful · Medium model · work S) Select five cards and get a client email, a status update or a formal Arabic letter.
 - [ ] **W12 Translate a whole pad** (Useful · Medium model · work M) Makes a second pad in the other language with the same layout, and keeps names and terms the same on every card.
 - [ ] **W13 Write a report from a pad** (Useful · Huge model · work L) 40 research cards become a structured report, section by section, with a link back to the card behind each part.
@@ -235,8 +225,8 @@ Maswadda AI
 - [x] **V6 Speak a card** ☑ Makes an audio card that reads the note aloud.
 - [x] **V7 Narrated tour of a pad** ☑ Reads the pad card by card while the view moves; can shorten long cards and export one MP3 or WAV with chapters.
 - [ ] **V8 Follow the words of a script** ☑ Partly. Lights up each word of a pasted script while the recording plays. Missing: no such model is in the download list, so you must link one yourself. Without it the app says so; the guessed word times were removed on 24 December 2026.
-- [ ] **V9 Meeting page from a recording** (**Must have** · Medium model · work M) A one-hour recording becomes a pad: summary, decisions, tasks, and each item plays its moment.
 - [x] **V10 Read the selection aloud now** ✅ Select a paragraph and hear it at once, without making an audio card.
+- [x] **V9 Meeting page from a recording** ✅ A one-hour recording becomes a pad: summary, decisions, tasks, and each item plays its moment.
 - [ ] **V11 Chapters for long recordings** (Useful · Medium model · work M) A lecture gets named chapters: "Introduction", "Second law", "Exercises".
 - [ ] **V12 Mark doubtful sentences** (Useful · Tiny model · work S) Sentences that the transcriber was unsure about are underlined; click to hear and fix them.
 - [ ] **V13 Skip the silences** (Good to have · No model · work S) Plays a slow lecture without its long pauses.
@@ -279,8 +269,6 @@ Maswadda AI
 - [ ] **O8 Ask Maswadda to change the pad** ✅ Partly. Type "arrange the tasks in a grid", check the preview, run it, undo it. Missing: a model that plans well. The list of known phrases was removed on 24 December 2026, so every request needs a model. On 78 requests it had not seen, half English and half Arabic, the model alone got 11 right with Qwen3-0.6B, 23 with Qwen3-1.7B and 36 with Qwen3-4B.
 - [x] **O9 Suggest links between cards** ✅ Dotted lines show cards of the pad that belong together; click one to keep it as a normal connection.
 - [x] **O10 My week in one card** ✅ On one click: what changed, what you decided, which tasks are still open, with links. No automatic run on Sundays yet.
-- [ ] **O11 Break a task into steps** (**Must have** · Medium model · work S) "Move the office" becomes eight smaller tasks under it.
-- [ ] **O10 My week in one card** (**Must have** · Medium model · work M) Every Sunday: what changed, what you decided, which tasks are still open, with links.
 - [x] **O11 Break a task into steps** ✅ "Move the office" becomes eight smaller tasks under it.
 - [ ] **O12 Plan my day** (Useful · Medium model · work M) Puts the open tasks of all pads in an order for today and says why.
 - [x] **O13 Empty the Inbox in one go** ✅ One list for every loose card: card, suggested pad, tick, move all.
@@ -305,8 +293,6 @@ Maswadda AI
 - [x] **R1 Continue a thread from a card** ☑ Ask a follow-up in a linked card; the reasoning goes in its own folded card.
 - [x] **R2 Web research with sources** ☑ Finds pages, reads them, writes a summary with [1] marks and drops link cards.
 - [x] **R3 Chat beside the pad** ✅ Select cards, ask, keep talking, and put an answer on the pad by a button or by dragging it there.
-- [ ] **R4 Ask a web page** (**Must have** · Medium model · work S) A Link card gets "Summarize" and "Ask", using the text of the page.
-- [ ] **R3 Chat beside the pad** (**Must have** · Medium model · work M) Select cards, ask, keep talking, and drag an answer onto the pad.
 - [x] **R4 Ask a web page** ✅ A Link card gets "Summarize Page" and "Ask This Page…"; the answer comes from the text of the page and can become a linked card.
 - [ ] **R5 Let the local model use tools** (Useful · Medium model · work M) "Find my open tasks about the shop and put them in a table" — it searches, then makes the card, and asks before each change.
 - [ ] **R6 Research into a comparison** (Useful · Medium model · work M) "Compare three NAS boxes" fills a decision matrix, with the source of each cell.
@@ -395,6 +381,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | V7 | Palette "Play narrated tour"; right-click › Study & Tour › "Start narrated tour here"; voice "start tour" | `ISpeechSynthesizer.Speak`, `Subtitles.Vtt` | Tiny: MMS voices; the one-line summaries use Qwen3-0.6B | ☑ | Waits for each card's whole recording, because Idrak's playback has no pause |
 | V8 | Open an audio card › "Align Words" | `SpeechAlignments.Align` | Tiny: a CTC speech model | ☑ partly | Missing: no such model is in the download list, so link its folder in Settings. Without one the app says so and shows no times |
 | V10 | Text card › ✦ Idrak › "Read Aloud"; Ctrl+Shift+U (also in the palette) for every card that can be read; the same command stops it | `ISpeechSynthesizer.SpeakStream`, `AudioPlaybacks` | Tiny: MMS voices (36M) | ✅ | Reads the selected text, or the whole card when nothing is selected, in the voice of the text's language. A long list or table is read only up to its first rows, as in the tour. Secret cards are never read. Run with the real Arabic and English voices without a speaker, not heard by a person |
+| V9 | Audio card › ✦ Idrak › "Meeting Page… (Idrak)" | `ISpeechRecognizer.Transcribe`, `ChatGenerator.StreamAsync`, `JsonRepairs`, `Chunker` | Medium: whisper-small + Qwen3-1.7B or bigger | ✅ | You tick and edit the summary, decisions and tasks first; they become linked cards beside the recording, or on a new pad with a copy of it. A line keeps its time, and "Play from 12:34" on the row plays it. A name or date that was not said near the task is dropped. One made-up meeting of 20 s per language, spoken by the MMS voices and heard by whisper-base: English, Qwen3-1.7B wrote 5 of the 7 lines, all with times, one name misheard; Qwen3-0.6B wrote 3, one of them wrong; Arabic gave 3 lines with either model, often without times, because whisper-base hears no sentence ends and mishears names. 2 to 4 s after the transcript (laptop, RTX 5050, 8 GB). An hour-long recording is not measured |
 
 ### Images and documents
 
@@ -494,7 +481,6 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 
 | ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
 |---|---|---|---|---|---|---|---|
-| V9 | Audio card › ✦ Idrak | `ISpeechRecognizer.Transcribe`, `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | M | Now | Use whisper-small and an 8B chat model; both must take turns on 8 GB |
 | V11 | Open audio card | `TextEncoder`, `ChatGenerator` | Medium | Should fit, not measured | M | Now | Finding the breaks needs only MiniLM; the names need a chat model |
 | V12 | Transcript | `TranscriptSegment` | Tiny | Yes | S | Now | Idrak gives one score per sentence, not per word |
 | V13 | Audio player | `AudioSplitters` | No model | Yes | S | Now | – |

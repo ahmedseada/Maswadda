@@ -292,7 +292,7 @@ public partial class QuickPreviewDrawer : UserControl
             }
 
             PreviewMediaElement.Source = new Uri(filePath, UriKind.Absolute);
-            if (_viewModel?.ShouldAutoPlayMedia == true)
+            if (_viewModel is { ShouldAutoPlayMedia: true } or { StartAtSeconds: not null })
             {
                 PreviewMediaElement.Play();
                 _viewModel.IsMediaPlaying = true;
@@ -408,6 +408,11 @@ public partial class QuickPreviewDrawer : UserControl
             if (_viewModel is not null && PreviewMediaElement.NaturalDuration.HasTimeSpan)
             {
                 _viewModel.MediaDurationSeconds = PreviewMediaElement.NaturalDuration.TimeSpan.TotalSeconds;
+            }
+
+            if (_viewModel?.TakeStart() is { } start)
+            {
+                PreviewMediaElement.Position = TimeSpan.FromSeconds(start);
             }
         }
         catch
