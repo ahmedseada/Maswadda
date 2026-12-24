@@ -8,7 +8,7 @@ Name a feature by its ID, for example "build S2". An ID is never used again for 
 
 ## Totals
 
-Maswadda has **63 AI features**: 61 done and 2 partly done. **37 more** are worth building, and 14 were tried or removed.
+Maswadda has **63 AI features**: 61 done and 2 partly done. **38 more** are worth building, and 14 were tried or removed.
 
 | Group | Done | Partly | Possible | Checked with a real model |
 |---|---|---|---|---|
@@ -16,13 +16,13 @@ Maswadda has **63 AI features**: 61 done and 2 partly done. **37 more** are wort
 | Search | 4 | 0 | 3 | 3 |
 | Voice and audio | 9 | 1 | 5 | 3 |
 | Images and documents | 4 | 0 | 4 | 0 |
-| Code | 8 | 0 | 4 | 5 |
+| Code | 8 | 0 | 5 | 5 |
 | Organizing | 9 | 1 | 3 | 8 |
 | Learning | 5 | 0 | 5 | 2 |
 | Chat and research | 4 | 0 | 4 | 2 |
 | Models and settings | 6 | 0 | 3 | 1 |
 | Connections | 2 | 0 | 3 | 0 |
-| **All** | 61 | 2 | 37 | 28 |
+| **All** | 61 | 2 | 38 | 28 |
 
 Of the 63 features, 28 have a recorded run with a real model. For the other 35 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 14 left out are counted apart, in their own list.
 
@@ -45,7 +45,7 @@ Of the 63 features, 28 have a recorded run with a real model. For the other 35 t
 | No model | No model at all | 1 | Yes |
 | Tiny | Under 100 million parameters. Runs anywhere | 6 | Yes |
 | Small | 0.1 to 1 billion | 3 | Yes |
-| Medium | 1 to about 8 billion | 22 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
+| Medium | 1 to about 8 billion | 23 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
 | Huge | Over 8 billion | 5 | No. It would run partly in main memory, slowly |
 
 The app has no size setting: the user chooses any installed model, and Idrak decides how it runs.
@@ -133,7 +133,8 @@ Maswadda AI
 │   ├── [ ] C9 What did Claude Code change?  [Medium | work S | Useful]
 │   ├── [ ] C10 Translate code to another language  [Medium | work S | Useful]
 │   ├── [ ] C11 Diagram from code  [Medium | work S | Good to have]
-│   └── [ ] C12 Local coding helper  [Huge | work L | Useful]
+│   ├── [ ] C12 Local coding helper  [Huge | work L | Useful]
+│   └── [ ] C14 Improve this code  [Medium | work S | Useful]
 ├── Organizing
 │   ├── [x] O1 Sort and tag cards  [Small | done | ✅]
 │   ├── [x] O4 Find near-duplicate cards  [Small | done | ✅]
@@ -257,6 +258,7 @@ Maswadda AI
 - [ ] **C10 Translate code to another language** (Useful · Medium model · work S) A C# helper becomes TypeScript in a linked card.
 - [ ] **C11 Diagram from code** (Good to have · Medium model · work S) A class or a flow becomes a Mermaid card.
 - [ ] **C12 Local coding helper** (Useful · Huge model · work L) Gives a task to a model on your PC that reads, edits and tests the project folder, with no internet.
+- [ ] **C14 Improve this code** (Useful · Medium model · work S) A code card gets a cleaner version, with doc comments if you want them; you see every change before you take it.
 
 ### Organizing
 
@@ -502,7 +504,8 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 | C9 | Folder card | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | S | Now | The changes come from git; the 7B coder would write the text |
 | C10 | Code card › Code Tools | `ChatGenerator.StreamAsync` | Medium | Yes, model measured | S | Now | Run C5 on the result; it may look right and be wrong |
 | C11 | Code card › Convert | `ChatGenerator.StreamAsync` | Medium | Yes, model measured | S | Now | Broken diagrams will happen, so preview first |
-| C12 | "Write Code for This Task…" window | `CodingAgent`, `WritePolicies` | Huge | No | L | Now | A 7B runs on your GPU but is likely too weak for several files. For now Claude Code does this better |
+| C12 | "Write Code for This Task…" window | `CodingAgent`, `WritePolicies` | Huge | No | L | Now | Tried on 24 December 2026 with Idrak's own `idrak agent` command on a tiny C# project (3 jobs, one run each; laptop, RTX 5050, 8 GB): Qwen2.5-Coder-7B and Qwen3-1.7B did 0 of 3. The 7B deleted an existing test and the 1.7B said its tests passed when it had written nothing, so Maswadda must run the tests itself. Wait for a stronger model that passes |
+| C14 | Code card › Code Tools | `ChatGenerator.StreamAsync` | Medium | Yes, model measured | S | Now | It may change what the code does, so show the difference and keep the original |
 
 ### Organizing
 
