@@ -66,22 +66,6 @@ public sealed class E1IntegrationMergeTests
     }
 
     [Fact]
-    public async Task ImporterTierGate_FollowsTheTierChosenInSettings()
-    {
-        var settings = new FakeSettingsService(AppSettings.Default);
-        var policy = new AiTierModelPolicy(settings);
-        var threeB = new ModelDownloadCandidate("Qwen/Qwen2.5-3B-Instruct", 3_090_000_000, 6_170_000_000, "safetensors", null);
-
-        Assert.Equal("Tiny", policy.TierName);
-        Assert.False(ModelDownloadGate.Evaluate(threeB, policy, 64L << 30).Allowed);
-
-        await settings.SaveAsync(AppSettings.Default with { ModelTier = AiModelTier.Standard });
-        Assert.Equal("Standard", policy.TierName);
-        Assert.True(ModelDownloadGate.Evaluate(threeB, policy, 64L << 30).Allowed);
-        Assert.Null(new AiTierModelPolicy(new FakeSettingsService(AppSettings.Default with { ModelTier = AiModelTier.Large })).MaxParameters);
-    }
-
-    [Fact]
     public void SettingsPage_AiAndModels_HasE1sRows_AndNoLegacyDeviceOrDraftRows()
     {
         string[] gone =

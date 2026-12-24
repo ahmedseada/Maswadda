@@ -161,37 +161,6 @@ public sealed class McpImportAndResearchTests
     }
 
     [Fact]
-    public void ModelGate_FollowsTheTierAndWarnsAboutMemory()
-    {
-        var tiny = new TinyModelTierPolicy();
-        var qwen = new ModelDownloadCandidate("Qwen/Qwen3-0.6B", 751_632_384, 1_503_300_328, "safetensors", null);
-        var big = new ModelDownloadCandidate("org/big-GGUF", 8_030_261_248, 4_900_000_000, "gguf", "big.Q4_K_M.gguf");
-
-        ModelDownloadVerdict ok = ModelDownloadGate.Evaluate(qwen, tiny, 32L << 30);
-        ModelDownloadVerdict tooBig = ModelDownloadGate.Evaluate(big, tiny, 32L << 30);
-        ModelDownloadVerdict unknown = ModelDownloadGate.Evaluate(qwen with { ParameterCount = null, DownloadBytes = null }, tiny, null);
-        ModelDownloadVerdict lowMemory = ModelDownloadGate.Evaluate(qwen, tiny, 1L << 30);
-        ModelDownloadVerdict largeTier = ModelDownloadGate.Evaluate(big, new LargeTier(), 32L << 30);
-
-        Assert.True(ok.Allowed);
-        Assert.Contains("751.6M parameters", ok.SizeText);
-        Assert.Null(ok.HardwareWarning);
-        Assert.False(tooBig.Allowed);
-        Assert.Contains("larger model tier", tooBig.Reason);
-        Assert.False(unknown.Allowed);
-        Assert.True(lowMemory.Allowed);
-        Assert.Contains("not run here", lowMemory.HardwareWarning);
-        Assert.True(largeTier.Allowed);
-    }
-
-    private sealed class LargeTier : IModelTierPolicy
-    {
-        public string TierName => "Large";
-        public long? MaxParameters => 14_000_000_000;
-        public long? MaxDownloadBytes => null;
-    }
-
-    [Fact]
     public async Task Importer_FetchesOnlyThePlannedRequests_AndPlacesConnectedCardsOnApply()
     {
         var context = new McpTestContext();

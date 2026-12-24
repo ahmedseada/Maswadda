@@ -85,37 +85,9 @@ public sealed class IdrakExtrasApplicationTests
         Assert.NotEmpty(TemplateContextBuilder.VariableHelp);
     }
 
-    // ---- S-F1 model fit ----
-
     [Fact]
-    public void ModelFitRules_JudgeTinyTooLargeAndTooBig()
+    public void ModelFitRules_WriteSizes()
     {
-        var laptop = new DeviceMemoryBudget("CPU", 8L << 30, IsGpu: false);
-
-        // Qwen2.5-0.5B Q4: ~400 MB, 24 layers, 2 KV heads of 64.
-        var tiny = new ModelSizeFacts(400L << 20, 494_000_000, 24, 2, 64, 32768);
-        Assert.Equal(2L * 24 * 2 * 64 * 4096 * 4, ModelFitRules.KeyValueCacheBytes(tiny, 4096, 4));
-        ModelFitAssessment a = ModelFitRules.Judge("qwen", "p", "Chat", tiny, laptop, 4096);
-        Assert.Equal(ModelFitVerdict.Tiny, a.Verdict);
-        Assert.StartsWith("Tiny", a.Reason);
-
-        // A 3B model in Q4 fits in RAM but breaks the tiny rule.
-        var mid = new ModelSizeFacts(1800L << 20, 3_000_000_000, 36, 2, 128, 32768);
-        Assert.Equal(ModelFitVerdict.TooLargeForTinyRule, ModelFitRules.Judge("3b", "p", "Chat", mid, laptop, 4096).Verdict);
-
-        // A 7B model in bf16 does not fit at all.
-        var big = new ModelSizeFacts(14L << 30, 7_000_000_000, 28, 4, 128, 32768);
-        ModelFitAssessment b = ModelFitRules.Judge("7b", "p", "Chat", big, laptop, 4096);
-        Assert.Equal(ModelFitVerdict.TooBig, b.Verdict);
-        Assert.Contains("weights alone", b.Suggestion);
-
-        // A context-heavy case is rescued by the int8 cache suggestion.
-        var longContext = new ModelSizeFacts(400L << 20, 494_000_000, 24, 8, 128, 131072);
-        ModelFitAssessment c = ModelFitRules.Judge("ctx", "p", "Chat", longContext, laptop, 131072);
-        Assert.Equal(ModelFitVerdict.TooBig, c.Verdict);
-        Assert.NotNull(c.Suggestion);
-
-        Assert.Equal(ModelFitVerdict.Unknown, ModelFitRules.Judge("x", "p", "Chat", new ModelSizeFacts(0, null, null, null, null, null), laptop, 4096).Verdict);
         Assert.Equal("1.5 GB", ModelFitRules.FormatBytes(1536L << 20));
         Assert.Equal("494M", ModelFitRules.FormatCount(494_000_000));
         Assert.Equal("1.5B", ModelFitRules.FormatCount(1_500_000_000));

@@ -133,7 +133,7 @@ public sealed class IdrakAiModelSetupService : IAiModelSetupPort, IDisposable
         using IOperationHandle op = _operations.Begin($"Downloading {model.DisplayName}", model.Source, 0);
         try
         {
-            AiResult<string> result = await _downloader.DownloadAsync(model.Repository!, model.Key, CurrentTier, progress, op, ct).ConfigureAwait(false);
+            AiResult<string> result = await _downloader.DownloadAsync(model.Repository!, model.Key, progress, op, ct).ConfigureAwait(false);
             if (result.IsSuccess)
             {
                 op.Complete(result.Message);

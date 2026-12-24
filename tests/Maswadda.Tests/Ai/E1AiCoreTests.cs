@@ -199,17 +199,6 @@ public sealed class E1ModelPolicyTests : IDisposable
             Directory.Delete(Path.GetDirectoryName(outside)!, recursive: true);
         }
     }
-
-    [Fact]
-    public void TierLimits_AreSharedWithTheModelFitRules()
-    {
-        Assert.Equal(AiTierLimits.TinyMaxDecoderParameters, ModelFitRules.TinyMaxParameters);
-        Assert.Equal(AiTierLimits.Tiny.MaxDecoderParameters, ModelTierPolicy.Limits(AiModelTier.Tiny).MaxDecoderParameters);
-        var facts = new ModelSizeFacts(3_000_000_000, 1_500_000_000, null, null, null, null);
-        var laptop = new DeviceMemoryBudget("CPU", 64L << 30, false);
-        Assert.Equal(ModelFitVerdict.TooLargeForTinyRule, ModelFitRules.Judge("m", "p", "Chat", facts, laptop, 2048).Verdict);
-        Assert.Equal(ModelFitVerdict.Tiny, ModelFitRules.Judge("m", "p", "Chat", facts, laptop, 2048, AiModelTier.Standard).Verdict);
-    }
 }
 
 [Trait("Category", "Ai")]

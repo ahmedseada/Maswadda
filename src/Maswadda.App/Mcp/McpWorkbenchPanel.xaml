@@ -409,14 +409,8 @@
                         BorderThickness="0,1,0,0"
                         Padding="0,8,0,0">
                     <StackPanel>
-                        <TextBlock Text="Model download (size gate follows your model tier)" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" Margin="0,0,0,4"/>
-                        <TextBlock Text="{Binding ModelVerdictText}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" TextWrapping="Wrap"/>
-                        <TextBlock Text="{Binding ModelWarningText}"
-                                   Visibility="{Binding ModelWarningText, Converter={StaticResource NullToVisibility}}"
-                                   Foreground="{DynamicResource WarningBrush}"
-                                   FontSize="11.5"
-                                   TextWrapping="Wrap"
-                                   Margin="0,4,0,0"/>
+                        <TextBlock Text="Model download" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" Margin="0,0,0,4"/>
+                        <TextBlock Text="{Binding ModelSizeText}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" TextWrapping="Wrap"/>
                         <DockPanel LastChildFill="True" Margin="0,6,0,0">
                             <Button DockPanel.Dock="Left"
                                     Content="Download model"

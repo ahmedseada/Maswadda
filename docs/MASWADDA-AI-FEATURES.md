@@ -428,7 +428,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 
 | ID | Where to find it | Idrak API | Model | Status | Good to know |
 |---|---|---|---|---|---|
-| M1 | Settings › AI & Models; AI workbench › "Fetch Model" | `PretrainedModel`, `SpeechModels` | None | ☑ | – |
+| M1 | Settings › AI & Models; AI workbench › "Fetch Model" | `HuggingFaceModels.DownloadFolderAsync`, `HuggingFace.DownloadFileAsync` | None | ☑ | – |
 | M2 | Settings › AI & Models › Compute devices | `Device.Parse`, `PretrainedModel.Load`, `WeightPlacements`, `ComputeResources.MaxCpuThreads` | None | ✅ | Qwen2.5-Coder-7B (a 4-bit file) fits whole on your 8 GB GPU: 23 tokens a second, 58 s to load |
 | M3 | Settings › "Run AI Doctor"; the feature list in AI & Models | `ComputeResources`, `AutoWeights` | None | ☑ | – |
 | M4 | Settings › "Compare models…"; palette "Model Arena: Compare Local Models"; AI workbench › "Open Arena" | `CreateGenerator`, `ChatGenerator`, `ISpeechRecognizer`, `TuningMetrics` | Any two models | ☑ | – |

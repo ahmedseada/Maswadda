@@ -29,7 +29,7 @@ public sealed class McpChatMessage
 }
 
 /// <summary>
-/// maswadda_model: Maswadda's already-loaded local models (tiny by default, per the model tier in Settings) for
+/// maswadda_model: Maswadda's already-loaded local models for
 /// generate, chat, summarize, rewrite and embed, through the existing text-assistant, conversation and embedding ports.
 /// </summary>
 public sealed class ModelTool(
@@ -43,7 +43,7 @@ public sealed class ModelTool(
     public override string Description =>
         "Use Maswadda's local language models (shared with the app, so nothing is loaded twice): mode generate " +
         "(prompt), chat (messages, optional think), summarize (texts or prompt), rewrite (prompt + instruction) or " +
-        "embed (texts → vectors). Models follow the model tier chosen in Maswadda (tiny by default).";
+        "embed (texts → vectors). Uses the models chosen in Maswadda.";
 
     protected override TimeSpan Timeout => TimeSpan.FromMinutes(5);
 

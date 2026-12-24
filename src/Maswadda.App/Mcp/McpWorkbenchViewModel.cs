@@ -34,7 +34,7 @@ public sealed record McpHubCallRow(Guid Id, string What, string Details, string 
 /// <summary>
 /// The MCP panel of the AI workbench: Maswadda's own server (start/stop, status, client config), the external client
 /// hub with diagnostics and tool calls, web research into a summary + Link cluster, and the importer with the
-/// tier-gated model download.
+/// model download.
 /// </summary>
 public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
 {
@@ -48,7 +48,6 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
     private readonly WebResearchService _research;
     private readonly RemoteImportService _importer;
     private readonly McpBoardService _boards;
-    private readonly IModelTierPolicy _tier;
     private readonly IClipboardPort _clipboard;
     private readonly IUiDeliveryBus _bus;
     private readonly INotificationCenter _notifications;
@@ -72,7 +71,6 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
     private string _importUrl = string.Empty;
     private string _importStatus = string.Empty;
     private ImportedDocument? _importPreview;
-    private ModelDownloadVerdict? _verdict;
     private double _downloadProgress;
     private bool _isDownloading;
     private string _activityText = string.Empty;
@@ -86,7 +84,6 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
         WebResearchService research,
         RemoteImportService importer,
         McpBoardService boards,
-        IModelTierPolicy tier,
         McpBoardSync boardSync,
         IClipboardPort clipboard,
         IUiDeliveryBus bus,
@@ -108,7 +105,6 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
         _research = research;
         _importer = importer;
         _boards = boards;
-        _tier = tier;
         _clipboard = clipboard;
         _bus = bus;
         _notifications = notifications;
@@ -342,11 +338,16 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
 
     public bool HasModelCandidate => _importPreview?.Model is not null;
 
-    public string ModelVerdictText => _verdict is null ? string.Empty : $"{_verdict.SizeText}\n{_verdict.Reason}";
+    public string ModelSizeText => _importPreview?.Model is not { } model
+        ? string.Empty
+        : string.Join(" • ", new[]
+        {
+            model.ParameterCount is { } count ? $"{ImportParsers.FormatParameters(count)} parameters" : null,
+            model.DownloadBytes is { } bytes ? ImportParsers.FormatBytes(bytes) : "size unknown",
+            model.ChosenFile ?? model.Format
+        }.OfType<string>());
 
-    public string? ModelWarningText => _verdict?.HardwareWarning;
-
-    public bool CanDownloadModel => _verdict?.Allowed == true && !_isDownloading && _modelCatalog is not null;
+    public bool CanDownloadModel => HasModelCandidate && !_isDownloading && _modelCatalog is not null;
 
     public double DownloadProgress
     {
@@ -743,7 +744,6 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
     private async Task PreviewImportAsync()
     {
         _importPreview = null;
-        _verdict = null;
         NotifyImport();
         if (!ImportSource.TryParse(ImportUrl, out ImportSource? source, out string? error))
         {
@@ -755,11 +755,6 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
         try
         {
             _importPreview = await _importer.FetchAsync(source);
-            if (_importPreview.Model is { } model)
-            {
-                _verdict = ModelDownloadGate.Evaluate(model, _tier, AvailableMemory());
-            }
-
             ImportStatus = "Preview ready. Apply places the cards on the open board; Discard drops them.";
         }
         catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or HttpRequestException or TaskCanceledException)
@@ -784,14 +779,13 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
     private void DiscardImport()
     {
         _importPreview = null;
-        _verdict = null;
         ImportStatus = string.Empty;
         NotifyImport();
     }
 
     private async Task DownloadModelAsync()
     {
-        if (_importPreview?.Model is not { } model || _verdict?.Allowed != true || _modelCatalog is null)
+        if (_importPreview?.Model is not { } model || _modelCatalog is null)
         {
             return;
         }
@@ -801,7 +795,7 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
         ImportStatus = $"Downloading {model.RepoId}…";
         try
         {
-            AiResult<string> result = await _modelCatalog.FetchModelAsync(model.RepoId);
+            AiResult<string> result = await _modelCatalog.FetchModelAsync(model.ChosenFile is { } file ? $"{model.RepoId}/{file}" : model.RepoId);
             ImportStatus = result.IsSuccess ? $"Downloaded to {result.Value}" : $"Download failed: {result.Message}";
             DownloadProgress = result.IsSuccess ? 100 : DownloadProgress;
         }
@@ -943,8 +937,7 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ImportPreviewText));
         OnPropertyChanged(nameof(ImportCardsText));
         OnPropertyChanged(nameof(HasModelCandidate));
-        OnPropertyChanged(nameof(ModelVerdictText));
-        OnPropertyChanged(nameof(ModelWarningText));
+        OnPropertyChanged(nameof(ModelSizeText));
         OnPropertyChanged(nameof(CanDownloadModel));
         NotifyCommands(ApplyImportCommand, DiscardImportCommand, DownloadModelCommand);
     }
@@ -962,12 +955,6 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
         {
             target.Add(item);
         }
-    }
-
-    private static long? AvailableMemory()
-    {
-        long total = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
-        return total > 0 ? total : null;
     }
 
     private static bool LooksLikeJson(string text) => text.TrimStart().StartsWith('{') || text.TrimStart().StartsWith('[');
