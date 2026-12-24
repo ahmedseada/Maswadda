@@ -106,7 +106,7 @@ public sealed partial class MainViewModel
 
             if (!ReferenceEquals(value, _selectedBoard))
             {
-                _ = NavigateSafeAsync(value.Id);
+                _ = ShowPadSafeAsync(value.Id);
             }
         }
     }
@@ -161,7 +161,7 @@ public sealed partial class MainViewModel
     {
         CreateBoardCommand = PadCommand(_ => CreatePadAsync(null), "Create Pad");
         CreatePadInFolderCommand = PadCommand(p => CreatePadAsync(p as BoardFolderViewModel), "Create Pad");
-        OpenBoardCommand = PadCommand(p => ResolvePad(p) is { } pad ? OpenPadFromSidebarAsync(pad.Id) : Task.CompletedTask, "Open Pad");
+        OpenBoardCommand = PadCommand(p => ResolvePad(p) is { } pad ? ShowPadAsync(pad.Id) : Task.CompletedTask, "Open Pad");
         StartRenameBoardCommand = new RelayCommand(p => StartRenamePad(ResolveRow(p)), onError: ex => ReportFault("Rename Pad", ex));
         CommitRenameBoardCommand = PadCommand(p => CommitRenamePadAsync(ResolveRow(p)), "Rename Pad");
         CancelRenameBoardCommand = new RelayCommand(p => CancelRenamePad(ResolveRow(p)), onError: ex => ReportFault("Rename Pad", ex));
@@ -317,7 +317,8 @@ public sealed partial class MainViewModel
     // ---------------------------------------------------------------- open pads and history
 
     /// <summary>
-    /// The one entry point for opening a pad (sidebar, Quick Open, search, portals, history).
+    /// The one entry point for opening a pad. Everything that opens a pad for the user (sidebar, Quick Open, search, a new
+    /// pad) comes through <see cref="ShowPadAsync"/>, which never replaces the pad of a tab; portals use <see cref="FollowPortalAsync"/>.
     /// With <paramref name="inNewTab"/> the pad gets its own open instance (or the existing one is activated);
     /// otherwise the active instance switches to it and records the previous pad in its history.
     /// </summary>
@@ -337,8 +338,13 @@ public sealed partial class MainViewModel
         inNewTab |= tab is { IsPinned: true } && tab.PadId != padId;
         if (inNewTab || tab is null)
         {
-            if (inNewTab && OpenPads.FirstOrDefault(t => t.PadId == padId) is { } existing)
+            if (inNewTab && FindTab(padId) is { } existing)
             {
+                if (ReferenceEquals(existing, tab) && Board.ActiveBoard?.Id == padId)
+                {
+                    return; // already shown
+                }
+
                 await ActivateOpenPadAsync(existing);
                 return;
             }
@@ -367,11 +373,11 @@ public sealed partial class MainViewModel
         await LoadActiveOpenPadAsync(pushed);
     }
 
-    /// <summary>Kept for existing callers (Quick Open, search, portals): opens in the active instance.</summary>
+    /// <summary>Opens a pad in the active tab, with Back to the pad it showed.</summary>
     public Task NavigateToBoardAsync(Guid boardId, bool pushHistory = true) =>
         OpenPadAsync(boardId, inNewTab: false, recordHistory: pushHistory);
 
-    public Task SwitchBoardSafeAsync(Guid boardId) => NavigateSafeAsync(boardId);
+    public Task SwitchBoardSafeAsync(Guid boardId) => ShowPadSafeAsync(boardId);
 
     /// <summary>Makes an open pad the active one and shows it.</summary>
     public async Task ActivateOpenPadAsync(OpenPadViewModel openPad)
@@ -391,11 +397,11 @@ public sealed partial class MainViewModel
     /// </summary>
     public Task CloseOpenPadAsync(OpenPadViewModel openPad) => CloseTabsAsync(openPad, PadTabCloseKind.Close);
 
-    private async Task NavigateSafeAsync(Guid boardId)
+    private async Task ShowPadSafeAsync(Guid boardId)
     {
         try
         {
-            await OpenPadAsync(boardId);
+            await ShowPadAsync(boardId);
         }
         catch (Exception ex)
         {
@@ -612,7 +618,7 @@ public sealed partial class MainViewModel
             await SetGroupCollapsedAsync(UngroupedSection, false);
         }
 
-        await OpenPadAsync(created.Id);
+        await ShowPadAsync(created.Id);
         if (IsSidebarOpen && FindPad(created.Id) is { } pad)
         {
             StartRenamePad(ResolveRow(pad));
@@ -1091,7 +1097,7 @@ public sealed partial class MainViewModel
 
         int start = withOpenTasks.FindIndex(b => b.Id == CurrentPadId) + 1;
         BoardListItemViewModel next = withOpenTasks[start % withOpenTasks.Count];
-        await OpenPadAsync(next.Id);
+        await ShowPadAsync(next.Id);
     }
 
     // ---------------------------------------------------------------- drag and drop

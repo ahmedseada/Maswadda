@@ -223,7 +223,7 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         PadOptions = padOptions;
         _arenaLauncher = arenaLauncher;
         CanvasIntelligence = canvasIntelligence;
-        CanvasIntelligence?.AttachNavigation(id => NavigateToBoardAsync(id, pushHistory: true));
+        CanvasIntelligence?.AttachNavigation(ShowPadAsync);
 
         // Card context menu: "Move to pad ▸" lists the pads (K1's card actions come through ICardActionProvider).
         Board.PadDirectory = () => Boards.Select(b => new PadChoice(b.Id, b.Title)).ToList();
@@ -245,7 +245,7 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         ToggleSidebarCommand = new RelayCommand(() => IsSidebarOpen = !IsSidebarOpen, onError: ex => ReportFault("Toggle Sidebar", ex));
         OpenLogsFolderCommand = new RelayCommand(OpenLogsFolder, onError: ex => ReportFault("Open Logs", ex));
 
-        Board.NavigateToBoardRequested += (_, targetBoardId) => _ = NavigateSafeAsync(targetBoardId);
+        Board.NavigateToBoardRequested += (_, targetBoardId) => _ = FollowPortalAsync(targetBoardId);
         Board.CreationServices = this;
         Board.BoardTitleResolver = id => Boards.FirstOrDefault(b => b.Id == id)?.Title;
 
@@ -836,7 +836,7 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
                 Settings.Close();
                 if (Board.ActiveBoard?.Id != target.BoardId)
                 {
-                    await NavigateToBoardAsync(target.BoardId, pushHistory: true);
+                    await ShowPadAsync(target.BoardId);
                 }
 
                 Board.CenterOnItem(target.ItemId);

@@ -335,7 +335,7 @@ public sealed partial class MainViewModel
     {
         try
         {
-            await OpenPadAsync(padId);
+            await ShowPadAsync(padId);
         }
         catch (Exception ex)
         {
@@ -349,7 +349,7 @@ public sealed partial class MainViewModel
         {
             if (CurrentPadId != card.BoardId)
             {
-                await OpenPadAsync(card.BoardId);
+                await ShowPadAsync(card.BoardId);
             }
 
             Board.CenterOnItem(card.Id);

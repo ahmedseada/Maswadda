@@ -37,7 +37,7 @@ public static class NewTabGesture
         }
     }
 
-    /// <summary>Ctrl+click: handled on press, so the element's own click (open in the current tab) never runs.</summary>
+    /// <summary>Ctrl+click: handled on press, so the element's own click never runs.</summary>
     private static void OnPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if ((Keyboard.Modifiers & ModifierKeys.Control) != 0 && TryRun(sender, e))

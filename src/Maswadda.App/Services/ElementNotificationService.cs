@@ -114,7 +114,7 @@ public sealed class ElementNotificationService : IElementNotificationService
 
             if (board.ActiveBoard?.Id != boardId)
             {
-                await main.OpenPadAsync(boardId);
+                await main.ShowPadAsync(boardId);
             }
 
             board.CenterOnItem(itemId);

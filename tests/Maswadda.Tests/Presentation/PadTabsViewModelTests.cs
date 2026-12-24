@@ -287,7 +287,7 @@ public sealed class PadTabsViewModelTests
     }
 
     [Fact]
-    public async Task Sidebar_ClickFocusesAnOpenTab_CtrlClickOpensANewTab_PinnedTabsKeepTheirPad()
+    public async Task Sidebar_ClickOpensANewTab_OrGoesToTheTabThatAlreadyShowsThePad()
     {
         await using PadWorkspaceHarness h = await PadWorkspaceHarness.CreateAsync();
         Board a = await h.CreatePadAsync("A");
@@ -299,24 +299,57 @@ public sealed class PadTabsViewModelTests
         await vm.OpenPadAsync(a.Id, recordHistory: false);
 
         await Run(vm.OpenBoardCommand, h.Row(vm.UngroupedSection, b.Id));
-        Assert.Equal(["B"], Strip(vm));                    // a plain click opens the pad in the current tab
-        Assert.Equal([a.Id], vm.BackHistory);
+        Assert.Equal(["A", "B"], Strip(vm));               // a plain click opens a new tab; A stays open
+        Assert.Equal("B", vm.ActiveOpenPad!.Pad.Title);
+        Assert.Equal(b.Id, h.Board.ActiveBoard!.Id);
 
         await Run(vm.OpenBoardInNewTabCommand, h.Row(vm.UngroupedSection, c.Id));
-        Assert.Equal(["B", "C"], Strip(vm));
+        Assert.Equal(["A", "B", "C"], Strip(vm));
         await Run(vm.OpenBoardCommand, h.Row(vm.UngroupedSection, b.Id));
-        Assert.Equal(["B", "C"], Strip(vm));               // already open: its tab is focused, no duplicate
+        Assert.Equal(["A", "B", "C"], Strip(vm));          // already open: its tab is focused, no duplicate
         Assert.Equal("B", vm.ActiveOpenPad!.Pad.Title);
-        Assert.False(Pad(vm, "A").IsOpenInTab);
+        Assert.True(Pad(vm, "A").IsOpenInTab);
+        Assert.False(Pad(vm, "D").IsOpenInTab);
         Assert.True(Pad(vm, "B").IsOpenInTab);
         Assert.True(Pad(vm, "C").IsOpenInTab);
 
         vm.ToggleTabPin(vm.ActiveOpenPad);
         await vm.OpenPadAsync(d.Id);                       // from a pinned tab: a new tab, the pinned one keeps B
-        Assert.Equal(["B*", "D", "C"], Strip(vm));
+        Assert.Equal(["B*", "D", "A", "C"], Strip(vm));
         Assert.Equal("D", vm.ActiveOpenPad!.Pad.Title);
 
         Assert.Equal("Open in new tab", vm.GetPadMenu(h.Row(vm.UngroupedSection, a.Id))[0].Label);
+    }
+
+    [Fact]
+    public async Task ANewPad_OpensInItsOwnTab()
+    {
+        await using PadWorkspaceHarness h = await PadWorkspaceHarness.CreateAsync();
+        MainViewModel vm = await OpenTabsAsync(h, "A", "B");
+
+        await Run(vm.CreateBoardCommand, null);
+
+        Assert.Equal(3, vm.OpenPads.Count);
+        Assert.Equal(["A", "B"], Titles(vm).Take(2));
+        Assert.Same(vm.OpenPads[2], vm.ActiveOpenPad);
+    }
+
+    [Fact]
+    public async Task APortal_GoesToTheOpenTab_OrOpensInThisTabWithBack()
+    {
+        await using PadWorkspaceHarness h = await PadWorkspaceHarness.CreateAsync();
+        Board c = await h.CreatePadAsync("C");
+        MainViewModel vm = await OpenTabsAsync(h, "A", "B");
+        Guid a = Tab(vm, "A").PadId;
+
+        await vm.FollowPortalAsync(a);
+        Assert.Equal(["A", "B"], Strip(vm));
+        Assert.Equal("A", vm.ActiveOpenPad!.Pad.Title);
+        Assert.Equal(a, h.Board.ActiveBoard!.Id);
+
+        await vm.FollowPortalAsync(c.Id);
+        Assert.Equal(["C", "B"], Strip(vm));
+        Assert.Equal([a], vm.BackHistory);
     }
 
     [Fact]

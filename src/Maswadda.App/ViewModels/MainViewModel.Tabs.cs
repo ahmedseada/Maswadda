@@ -101,14 +101,28 @@ public sealed partial class MainViewModel
 
     // ---------------------------------------------------------------- opening
 
+    /// <summary>Goes to the tab that already shows the pad, otherwise opens the pad in a new tab.</summary>
+    public Task ShowPadAsync(Guid padId) => OpenPadAsync(padId, inNewTab: true);
+
     /// <summary>
-    /// Sidebar / rail click: focuses the tab that already shows the pad, otherwise opens it in the active tab
-    /// (a pinned active tab keeps its pad, so the pad opens in a new tab instead).
+    /// A portal card works like a link: it goes to the tab that already shows the pad, otherwise it opens the pad in this
+    /// tab, so Back returns to the pad with the portal.
     /// </summary>
-    public Task OpenPadFromSidebarAsync(Guid padId) =>
-        OpenPads.FirstOrDefault(t => t.PadId == padId) is { } open
-            ? ActivateOpenPadAsync(open)
-            : OpenPadAsync(padId);
+    public async Task FollowPortalAsync(Guid padId)
+    {
+        try
+        {
+            await OpenPadAsync(padId, inNewTab: FindTab(padId) is not null);
+        }
+        catch (Exception ex)
+        {
+            ReportFault("Open Pad", ex);
+        }
+    }
+
+    /// <summary>The tab that shows a pad: the active one first, when several do.</summary>
+    private OpenPadViewModel? FindTab(Guid padId) =>
+        ActiveOpenPad is { } active && active.PadId == padId ? active : OpenPads.FirstOrDefault(t => t.PadId == padId);
 
     /// <summary>Where a brand-new tab goes: right after the active tab, but never inside the pinned zone.</summary>
     private int NewTabIndex()
