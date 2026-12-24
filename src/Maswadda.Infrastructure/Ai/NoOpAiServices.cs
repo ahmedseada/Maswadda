@@ -266,7 +266,7 @@ public sealed class NoOpAiServices :
     public IReadOnlyList<AiFeatureReadiness> CheckAll() => [.. AiFeatureCatalog.All.Select(f => Check(f.Id))];
 
     public MachineProfileInfo GetMachineProfile() =>
-        new(Environment.ProcessorCount, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes, 0, null, null, "CPU", Environment.ProcessorCount);
+        new(Environment.ProcessorCount, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes, 0, "CPU", Environment.ProcessorCount);
 
     public IReadOnlyList<string> GetSearchFolders() => [];
 

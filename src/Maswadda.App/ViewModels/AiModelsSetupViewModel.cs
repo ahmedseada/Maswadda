@@ -185,7 +185,7 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
             MachineProfileInfo machine = _setup.GetMachineProfile();
             MachineSummary = $"This machine: {machine.LogicalCores} logical cores (AI uses {machine.AiCpuThreads}), "
                 + $"{AiGuidance.FormatBytes(machine.TotalRamBytes)} RAM ({AiGuidance.FormatBytes(machine.AvailableRamBytes)} free)"
-                + (machine.GpuName is null ? ", no GPU detected." : $", GPU {machine.GpuName} ({AiGuidance.FormatBytes(machine.GpuMemoryBytes ?? 0)}).");
+                + GpuText(machine.Devices ?? []);
             IReadOnlyList<string> folders = _setup.GetSearchFolders();
             SearchFoldersText = folders.Count == 0 ? "No model folder found yet." : "Model folders searched: " + string.Join("; ", folders);
 
@@ -256,6 +256,17 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
         {
             _refreshing = false;
         }
+    }
+
+    /// <summary>Every GPU Idrak can use, each once (Idrak lists a card again for every driver that reaches it).</summary>
+    private static string GpuText(IReadOnlyList<DetectedComputeDevice> devices)
+    {
+        List<string> gpus = devices
+            .Where(d => d.IsAvailable && d.Id.Contains(':', StringComparison.Ordinal))
+            .DistinctBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(d => d.MemoryBytes is > 0 ? $"{d.Name} ({AiGuidance.FormatBytes(d.MemoryBytes.Value)})" : d.Name)
+            .ToList();
+        return gpus.Count == 0 ? ", no GPU detected." : $", GPU: {string.Join("; ", gpus)}.";
     }
 
     private void RefreshDevices()

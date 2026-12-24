@@ -1,12 +1,16 @@
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Maswadda.App.ViewModels;
+using Maswadda.Application.Models;
+using Maswadda.Application.Ports;
+using Maswadda.Tests.TestDoubles;
 using Xunit;
 
 namespace Maswadda.Tests.Presentation;
 
-/// <summary>The AI settings page: closed lists show the item's name.</summary>
+/// <summary>The AI settings page: closed lists show the item's name, and the machine line names every GPU.</summary>
 [Trait("Category", "Presentation")]
 public sealed class AiSettingsScreenTests
 {
@@ -45,6 +49,27 @@ public sealed class AiSettingsScreenTests
         Assert.Equal("Use the global choice", shown);
     }
 
+    [Fact]
+    public async Task ThisMachine_NamesEveryGpuOnce()
+    {
+        await using PadWorkspaceHarness h = await PadWorkspaceHarness.CreateAsync();
+        const long Gb = 1L << 30;
+        IAiModelSetupPort setup = DispatchProxy.Create<IAiModelSetupPort, SetupProxy>();
+        ((SetupProxy)(object)setup).Machine = new MachineProfileInfo(8, 32 * Gb, 16 * Gb, "CPU", 4,
+        [
+            new DetectedComputeDevice("cpu", "cpu", "CPU", "CPU", 32 * Gb, true),
+            new DetectedComputeDevice("cuda:0", "cuda", "CUDA", "Card A", 8 * Gb, true),
+            new DetectedComputeDevice("vulkan:0", "vulkan", "Vulkan", "Card B", 16 * Gb, true),
+            new DetectedComputeDevice("vulkan:1", "vulkan", "Vulkan", "Card A", 8 * Gb, true),
+            new DetectedComputeDevice("hip", "hip", "HIP", "HIP", null, false, "no driver")
+        ]);
+        using var vm = new AiModelsSetupViewModel(setup, h.Settings, h.Bus, h.Main.Notifications);
+
+        vm.Refresh();
+
+        Assert.EndsWith("GPU: Card A (8 GB); Card B (16 GB).", vm.MachineSummary, StringComparison.Ordinal);
+    }
+
     private static IEnumerable<string> Texts(DependencyObject root)
     {
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
@@ -60,5 +85,21 @@ public sealed class AiSettingsScreenTests
                 yield return inner;
             }
         }
+    }
+
+    /// <summary>Answers the machine and devices; every list is empty.</summary>
+    public class SetupProxy : DispatchProxy
+    {
+        public MachineProfileInfo Machine { get; set; } = null!;
+
+        protected override object? Invoke(MethodInfo? method, object?[]? args) => method!.Name switch
+        {
+            nameof(IAiModelSetupPort.GetMachineProfile) => Machine,
+            nameof(IAiModelSetupPort.GetDevices) => Machine.Devices,
+            _ when method.ReturnType == typeof(string) => "auto",
+            _ when method.ReturnType.IsGenericType && method.ReturnType.GetGenericTypeDefinition() == typeof(IReadOnlyList<>) =>
+                Array.CreateInstance(method.ReturnType.GetGenericArguments()[0], 0),
+            _ => null
+        };
     }
 }

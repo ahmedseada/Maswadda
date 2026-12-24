@@ -27,16 +27,10 @@ public sealed class MachineProfileProvider : IMachineProfileProvider
         long total = info.TotalAvailableMemoryBytes;
         long available = Math.Max(0, total - info.MemoryLoadBytes);
         IReadOnlyList<DetectedComputeDevice> devices = includeDevices ? _devices.GetDetectedDevices() : [];
-        DetectedComputeDevice? gpu = devices
-            .Where(d => d.IsAvailable && DeviceSelector.IsGpu(d) && d.MemoryBytes is > 0)
-            .OrderByDescending(d => d.MemoryBytes)
-            .FirstOrDefault();
         return new MachineProfileInfo(
             Environment.ProcessorCount,
             total,
             available,
-            gpu?.Name,
-            gpu?.MemoryBytes,
             _devices.ChooseFor(AiModelSlot.Chat).Describe(),
             ComputeResources.MaxCpuThreads,
             devices);

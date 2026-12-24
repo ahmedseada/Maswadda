@@ -73,8 +73,6 @@ public sealed record MachineProfileInfo(
     int LogicalCores,
     long TotalRamBytes,
     long AvailableRamBytes,
-    string? GpuName,
-    long? GpuMemoryBytes,
     string ComputeDevice,
     int AiCpuThreads,
     IReadOnlyList<DetectedComputeDevice>? Devices = null);
