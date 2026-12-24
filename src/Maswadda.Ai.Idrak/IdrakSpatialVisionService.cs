@@ -17,7 +17,6 @@ namespace Maswadda.Ai.Idrak;
 /// Real Idrak Level 2 Spatial Vision &amp; Imaging workflows (L2.04–L2.11):
 /// interactive line-by-line OCR overlay (projection line segmenter + the tiny CRNN line reader, <see cref="CrnnLineOcr"/>),
 /// perspective/skew rectifier, foreground ink isolator (<see cref="Foreground"/> + <see cref="ConnectedComponents"/>),
-/// handwritten grid/symbol batch classifier (<see cref="RegionClassifier"/> + <see cref="ContentFrame.Extract"/>),
 /// image-driven contrast-safe palette harmony (<see cref="ChannelStatistics"/>),
 /// and scan shadow cleanup &amp; normalizer (<see cref="ImageTransforms"/> + <see cref="PillowImageOps"/>).
 /// </summary>
@@ -216,88 +215,6 @@ public sealed partial class IdrakSpatialVisionService : IdrakAiServiceBase, ISpa
     }
 
     /// <inheritdoc />
-    public async Task<AiResult<IReadOnlyList<ClassifiedGridSymbol>>> ClassifyGridAndSymbolsAsync(
-        string imagePath,
-        CancellationToken ct = default)
-    {
-        if (!TryValidateImagePath(imagePath, out string? error))
-        {
-            return AiResult<IReadOnlyList<ClassifiedGridSymbol>>.Fail(error!);
-        }
-
-        using IOperationHandle op = Ai.Operations.Begin("Classify Grid & Symbols", Path.GetFileName(imagePath), 10);
-        try
-        {
-            IdrakPluginBootstrapper.EnsureRegistered(Logger);
-            IReadOnlyList<ClassifiedGridSymbol> items = await Task.Run(() =>
-            {
-                ImageData image = ImageCodecs.Decode(imagePath);
-                DiscoveredIdrakModel? clsModel = FindLoadableImageModel(Ai.Locator.FindClassifierModel);
-
-                if (clsModel is not null)
-                {
-                    using ImageModel loaded = ImageModels.Load(clsModel.Path);
-                    using RegionClassifier classifier = RegionClassifier.For(loaded).Build();
-                    RegionPredictions predictions = classifier.Classify(image, new ComponentProposer(Connectivity.Eight, minArea: 12));
-                    var list = new List<ClassifiedGridSymbol>(predictions.Count);
-                    for (int i = 0; i < predictions.Count; i++)
-                    {
-                        PixelBox b = predictions.Boxes[i];
-                        string lbl = predictions.Label(i);
-                        bool isCheck = lbl.Contains("check", StringComparison.OrdinalIgnoreCase)
-                            || lbl.Contains("box", StringComparison.OrdinalIgnoreCase);
-                        bool isChecked = lbl.Contains("checked", StringComparison.OrdinalIgnoreCase)
-                            || lbl.Contains("done", StringComparison.OrdinalIgnoreCase)
-                            || lbl == "✓";
-                        list.Add(new ClassifiedGridSymbol(i + 1, b.X, b.Y, b.Width, b.Height, lbl, predictions.Confidence(i), isCheck, isChecked));
-                    }
-
-                    return (IReadOnlyList<ClassifiedGridSymbol>)list;
-                }
-
-                // Pure-.NET zero-allocation ContentFrame.Extract pipeline + geometric symbol classifier.
-                ForegroundImage fg = Foreground.Extract(image, Polarity.Auto);
-                RegionMap map = ConnectedComponents.Find(fg, Connectivity.Eight, minArea: 10);
-                const int FrameSize = 28;
-                float[] frameBuffer = new float[FrameSize * FrameSize];
-                var symbols = new List<ClassifiedGridSymbol>(Math.Min(64, map.Regions.Count));
-
-                foreach (Region region in map.Regions.Take(64))
-                {
-                    ContentFrame.Extract(fg, region.Box, frameBuffer, FrameSize, border: 2);
-                    (string label, double conf, bool isCheckbox, bool isChecked) = ClassifyFramedGlyph(region.Box, frameBuffer, FrameSize);
-                    symbols.Add(new ClassifiedGridSymbol(
-                        symbols.Count + 1,
-                        region.Box.X,
-                        region.Box.Y,
-                        region.Box.Width,
-                        region.Box.Height,
-                        label,
-                        conf,
-                        isCheckbox,
-                        isChecked));
-                }
-
-                return (IReadOnlyList<ClassifiedGridSymbol>)symbols;
-            }, ct).ConfigureAwait(false);
-
-            op.Complete($"Classified {items.Count} symbol(s)");
-            return AiResult<IReadOnlyList<ClassifiedGridSymbol>>.Ok(items);
-        }
-        catch (OperationCanceledException)
-        {
-            op.Fail("Classification cancelled");
-            return AiResult<IReadOnlyList<ClassifiedGridSymbol>>.Fail("Grid classification was cancelled.");
-        }
-        catch (Exception ex)
-        {
-            Logger.LogWarning(ex, "ClassifyGridAndSymbolsAsync failed for {Path}.", imagePath);
-            op.Fail(ex.Message, ex);
-            return AiResult<IReadOnlyList<ClassifiedGridSymbol>>.Fail($"Grid classification failed: {ex.Message}");
-        }
-    }
-
-    /// <inheritdoc />
     public async Task<AiResult<BoardPaletteHarmony>> SamplePaletteHarmonyAsync(
         string imagePath,
         bool darkSurface = false,
@@ -384,75 +301,6 @@ public sealed partial class IdrakSpatialVisionService : IdrakAiServiceBase, ISpa
             op.Fail(ex.Message, ex);
             return AiResult<byte[]>.Fail($"Scan normalization failed: {ex.Message}");
         }
-    }
-
-    /// <summary>
-    /// The model <paramref name="finder"/> picks, only when AI is on and an Idrak image-model family is registered for its
-    /// architecture. Idrak registers none for classifiers (only Idrak.Vision.Plugins' CRNN line
-    /// reader), so that workflow uses its pure-.NET path unless an app or plug-in registers such a family.
-    /// </summary>
-    private DiscoveredIdrakModel? FindLoadableImageModel(Func<DiscoveredIdrakModel?> finder)
-    {
-        if (!Settings.EnableAiFeatures)
-        {
-            return null;
-        }
-
-        DiscoveredIdrakModel? model = finder();
-        return model?.Architecture is { } arch && ImageModelFamilies.Find(arch) is not null ? model : null;
-    }
-
-    private static (string Label, double Confidence, bool IsCheckbox, bool IsChecked) ClassifyFramedGlyph(
-        PixelBox box,
-        ReadOnlySpan<float> frame28,
-        int size)
-    {
-        // Measure perimeter border density vs interior fill inside the 28x28 ContentFrame output.
-        double borderInk = 0;
-        int borderCount = 0;
-        double centerInk = 0;
-        int centerCount = 0;
-
-        for (int y = 2; y < size - 2; y++)
-        {
-            for (int x = 2; x < size - 2; x++)
-            {
-                float v = frame28[y * size + x];
-                bool isBorderBand = x <= 5 || x >= size - 6 || y <= 5 || y >= size - 6;
-                if (isBorderBand)
-                {
-                    borderInk += v;
-                    borderCount++;
-                }
-                else if (x >= 9 && x <= size - 10 && y >= 9 && y <= size - 10)
-                {
-                    centerInk += v;
-                    centerCount++;
-                }
-            }
-        }
-
-        double borderRatio = borderCount > 0 ? borderInk / borderCount : 0;
-        double centerRatio = centerCount > 0 ? centerInk / centerCount : 0;
-        double aspect = (double)box.Width / Math.Max(1, box.Height);
-
-        if (aspect is >= 0.72 and <= 1.35 && borderRatio >= 0.35)
-        {
-            bool isChecked = centerRatio >= 0.22;
-            return (isChecked ? "Checked Box [✓]" : "Empty Checkbox [ ]", 0.86, true, isChecked);
-        }
-
-        if (aspect > 2.4 && box.Height <= 16)
-        {
-            return ("Horizontal Rule / Connector", 0.80, false, false);
-        }
-
-        if (centerRatio >= 0.25 && borderRatio < 0.28)
-        {
-            return ("Filled Mark / Digit", 0.78, false, false);
-        }
-
-        return ("Handwritten Symbol", 0.72, false, false);
     }
 
     private static BoardPaletteHarmony ComputeContrastSafeHarmony(ImageData sample, bool darkSurface)

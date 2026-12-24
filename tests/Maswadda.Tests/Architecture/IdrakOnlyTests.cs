@@ -91,7 +91,6 @@ public sealed partial class IdrakOnlyTests
     /// </summary>
     private static readonly string[] WaitingForTheOwner =
     [
-        "Maswadda.Ai.Idrak/IdrakSpatialVisionService.cs ClassifyFramedGlyph",        // I3, on hold: shape rules name the symbols
         "Maswadda.Application/CanvasIntelligence/SimilarityMath.cs Cosine",          // O2-O5: Idrak has VectorIndex
         "Maswadda.Application/CanvasIntelligence/SimilarityMath.cs Centroid",        // O2, O5
         "Maswadda.Application/CanvasIntelligence/VectorClustering.cs Cluster",       // O2, O3: Idrak has no clustering

@@ -127,7 +127,6 @@ public sealed class Level2ApplicationAndInfraTests : IDisposable
         Assert.Equal(AiCapabilityStatus.NotConfigured, (await vision.ExtractInteractiveOcrLinesAsync("a.png")).Status);
         Assert.Equal(AiCapabilityStatus.NotConfigured, (await vision.RectifyPerspectiveAsync("a.png")).Status);
         Assert.Equal(AiCapabilityStatus.NotConfigured, (await vision.IsolateForegroundInkAsync("a.png")).Status);
-        Assert.Equal(AiCapabilityStatus.NotConfigured, (await vision.ClassifyGridAndSymbolsAsync("a.png")).Status);
         Assert.Equal(AiCapabilityStatus.NotConfigured, (await vision.SamplePaletteHarmonyAsync("a.png")).Status);
         Assert.Equal(AiCapabilityStatus.NotConfigured, (await vision.NormalizeScanLightingAsync("a.png")).Status);
         Assert.Equal(AiCapabilityStatus.NotConfigured, (await raster.RasterizeBoardAsync([], [], new BoardRasterExportOptions())).Status);

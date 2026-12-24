@@ -201,7 +201,7 @@ public sealed class ElementBoardIntegrationTests : IDisposable
         Assert.Contains("card.openExternal", Ids(CanvasItemType.Pdf));
 
         ActionDescriptor vision = board.Items.Single(i => i.ItemType == CanvasItemType.Image).GetActions(context).Single(a => a.Id == "image.vision");
-        Assert.Equal(5, vision.Children.Count);
+        Assert.Equal(4, vision.Children.Count);
         Assert.True(vision.RequiresAi);
 
         // Folders exist on disk as directories, so open/reveal are offered and the primary action opens the folder.
