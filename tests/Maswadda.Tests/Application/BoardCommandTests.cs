@@ -29,7 +29,7 @@ public sealed class BoardCommandTests
     [Fact]
     public void Validator_ReadsTheJsonIdrakRepairedFromAModelReply()
     {
-        string raw = "Sure! ```json\n{'steps':[{'action':'format.color','target':'code','args':{'color':'Red'}}],}\n```";
+        string raw = "Sure! ```json\n{'steps':[{'action':'format.color','target':{'scope':'all','type':'code'},'args':{'color':'Red'}}],}\n```";
 
         // What the text assistant hands over for an ExpectJson request: Idrak's repair of the reply; Maswadda only validates it.
         string repaired = Idrak.Text.Abstractions.JsonRepairs.Parse(raw, Idrak.Text.Abstractions.JsonRepairs.Lenient)!.Json!.ToJsonString();
@@ -47,24 +47,28 @@ public sealed class BoardCommandTests
     [InlineData("pad.remove")]
     [InlineData("shell.exec")]
     [InlineData("settings_change")]
-    public void Validator_RejectsUnsafeActions(string action)
+    [InlineData("card.explode")]
+    public void Validator_RejectsActionsThatAreNotListed(string action)
     {
         BoardCommandValidation result = BoardCommandValidator.ValidateJson(
             "{\"steps\":[{\"action\":\"" + action + "\",\"target\":{\"scope\":\"all\"}}]}");
 
         Assert.False(result.IsValid);
-        Assert.True(result.IsUnsafe);
-        Assert.Contains("not allowed", result.Errors[0]);
+        Assert.True(result.HasUnlistedAction);
+        Assert.Contains("is not an action", result.Errors[0]);
     }
 
     [Theory]
-    [InlineData("""{"steps":[{"action":"card.explode","target":{"scope":"all"}}]}""", "not an action")]
     [InlineData("""{"steps":[{"action":"card.move","args":{"direction":"left"}}]}""", "no target")]
     [InlineData("""{"steps":[{"action":"card.move","target":{"scope":"all"},"args":{"direction":"sideways"}}]}""", "not a valid direction")]
     [InlineData("""{"steps":[{"action":"card.move","target":{"scope":"all"},"args":{"direction":"left","distance":99999}}]}""", "from 10 to 4000")]
-    [InlineData("""{"steps":[{"action":"format.color","target":{"scope":"all"},"args":{"color":"sparkly"}}]}""", "not a colour")]
+    [InlineData("""{"steps":[{"action":"format.color","target":{"scope":"all"},"args":{"color":"sparkly"}}]}""", "not a listed colour")]
     [InlineData("""{"steps":[{"action":"card.fold","target":{"scope":"nearby"}}]}""", "Unknown target scope")]
     [InlineData("""{"steps":[{"action":"card.fold","target":{"scope":"all","type":"spaceship"}}]}""", "Unknown card type")]
+    [InlineData("""{"steps":[{"action":"card.fold","target":{"type":"code"}}]}""", "has no scope")]
+    [InlineData("""{"steps":[{"action":"card.fold","target":"tasks"}]}""", "must be an object")]
+    [InlineData("""{"steps":[{"action":"card.fold","target":{"scope":"all","title":"risk"}}]}""", "Unknown target field")]
+    [InlineData("""{"steps":[{"action":"card.fold","target":{"scope":"all","filter":"finished"}}]}""", "Unknown target filter")]
     [InlineData("""{"steps":[{"action":"pad.folder.create","args":{}}]}""", "“name” is required")]
     [InlineData("""{"steps":[]}""", "no steps")]
     [InlineData("""[1,2]""", "must be a JSON object")]
@@ -73,7 +77,7 @@ public sealed class BoardCommandTests
         BoardCommandValidation result = BoardCommandValidator.ValidateJson(json);
 
         Assert.False(result.IsValid);
-        Assert.False(result.IsUnsafe);
+        Assert.False(result.HasUnlistedAction);
         Assert.Contains(result.Errors, e => e.Contains(expectedError, StringComparison.Ordinal));
     }
 
@@ -99,124 +103,34 @@ public sealed class BoardCommandTests
         Assert.False(BoardCommandValidator.Validate(new JsonObject { ["steps"] = steps }).IsValid);
     }
 
-    // ---------- Grammar fallback ----------
-
-    [Theory]
-    [InlineData("move all tasks to the right", BoardCommandCatalog.Move, "direction=right", BoardCommandScope.All, null, BoardCommandTaskFilter.Tasks)]
-    [InlineData("Please move the selected cards up by 100 px", BoardCommandCatalog.Move, "distance=100", BoardCommandScope.Selected, null, BoardCommandTaskFilter.None)]
-    [InlineData("shift code cards 300px left", BoardCommandCatalog.Move, "distance=300", BoardCommandScope.All, CanvasItemType.Code, BoardCommandTaskFilter.None)]
-    [InlineData("colour the selected cards red", BoardCommandCatalog.Color, "color=red", BoardCommandScope.Selected, null, BoardCommandTaskFilter.None)]
-    [InlineData("color all notes #1e90ff", BoardCommandCatalog.Color, "color=#1E90FF", BoardCommandScope.All, CanvasItemType.Text, BoardCommandTaskFilter.None)]
-    [InlineData("set the border of the selected cards to blue", BoardCommandCatalog.Color, "part=border", BoardCommandScope.Selected, null, BoardCommandTaskFilter.None)]
-    [InlineData("reset the colour of all cards", BoardCommandCatalog.Color, "color=none", BoardCommandScope.All, null, BoardCommandTaskFilter.None)]
-    [InlineData("fold all code cards", BoardCommandCatalog.Fold, "state=fold", BoardCommandScope.All, CanvasItemType.Code, BoardCommandTaskFilter.None)]
-    [InlineData("expand everything", BoardCommandCatalog.Fold, "state=unfold", BoardCommandScope.All, null, BoardCommandTaskFilter.None)]
-    [InlineData("mark the selected cards as done", BoardCommandCatalog.Task, "state=done", BoardCommandScope.Selected, null, BoardCommandTaskFilter.None)]
-    [InlineData("mark all images as tasks", BoardCommandCatalog.Task, "state=task", BoardCommandScope.All, CanvasItemType.Image, BoardCommandTaskFilter.None)]
-    [InlineData("make all images tasks", BoardCommandCatalog.Task, "state=task", BoardCommandScope.All, CanvasItemType.Image, BoardCommandTaskFilter.None)]
-    [InlineData("complete all open tasks", BoardCommandCatalog.Task, "state=done", BoardCommandScope.All, null, BoardCommandTaskFilter.OpenTasks)]
-    [InlineData("arrange the selected cards in a grid", BoardCommandCatalog.Arrange, "layout=grid", BoardCommandScope.Selected, null, BoardCommandTaskFilter.None)]
-    [InlineData("line up all notes vertically", BoardCommandCatalog.Arrange, "layout=column", BoardCommandScope.All, CanvasItemType.Text, BoardCommandTaskFilter.None)]
-    [InlineData("link the selected cards", BoardCommandCatalog.Connect, "mode=chain", BoardCommandScope.Selected, null, BoardCommandTaskFilter.None)]
-    [InlineData("connect the selected cards to the first one", BoardCommandCatalog.Connect, "mode=hub", BoardCommandScope.Selected, null, BoardCommandTaskFilter.None)]
-    [InlineData("create a task list from this note", BoardCommandCatalog.ToTaskList, null, BoardCommandScope.Selected, null, BoardCommandTaskFilter.None)]
-    [InlineData("turn the note into a checklist", BoardCommandCatalog.ToTaskList, null, BoardCommandScope.Selected, CanvasItemType.Text, BoardCommandTaskFilter.None)]
-    public void Grammar_CoversCommonPhrasings(
-        string request,
-        string action,
-        string? arg,
-        BoardCommandScope scope,
-        CanvasItemType? type,
-        BoardCommandTaskFilter filter)
-    {
-        BoardCommandStep step = Assert.Single(ParseValid(request));
-
-        Assert.Equal(action, step.Action);
-        Assert.NotNull(step.Target);
-        Assert.Equal(scope, step.Target.Scope);
-        Assert.Equal(type, step.Target.ItemType);
-        Assert.Equal(filter, step.Target.TaskFilter);
-        if (arg is not null)
-        {
-            string[] kv = arg.Split('=');
-            Assert.Equal(kv[1], step.Args.GetString(kv[0]));
-        }
-    }
-
-    [Fact]
-    public void Grammar_ParsesFolderAndCardCreation()
-    {
-        BoardCommandStep folder = Assert.Single(ParseValid("make a folder called \"Research\" with pads Physics, Notes and Ideas"));
-        Assert.Equal(BoardCommandCatalog.CreateFolder, folder.Action);
-        Assert.Equal("Research", folder.Args.GetString("name"));
-        Assert.Equal(new[] { "Physics", "Notes", "Ideas" }, folder.Args.GetList("pads"));
-
-        BoardCommandStep current = Assert.Single(ParseValid("create a folder named Archive with this pad"));
-        Assert.Equal(new[] { "current" }, current.Args.GetList("pads"));
-
-        BoardCommandStep card = Assert.Single(ParseValid("add a task list called Groceries: milk, eggs and bread"));
-        Assert.Equal(BoardCommandCatalog.Create, card.Action);
-        Assert.Equal("tasklist", card.Args.GetString("type"));
-        Assert.Equal("Groceries", card.Args.GetString("title"));
-        Assert.Equal("milk\neggs\nbread", card.Args.GetString("text"));
-    }
-
-    [Fact]
-    public void Grammar_ChainsClauses_AndThemRefersToThePreviousCards()
-    {
-        IReadOnlyList<BoardCommandStep> steps = ParseValid("fold all code cards and colour them blue");
-
-        Assert.Equal(2, steps.Count);
-        Assert.Equal(BoardCommandCatalog.Fold, steps[0].Action);
-        Assert.Equal(BoardCommandCatalog.Color, steps[1].Action);
-        Assert.Equal(steps[0].Target, steps[1].Target);
-    }
-
-    [Theory]
-    [InlineData("delete all tasks")]
-    [InlineData("remove the selected cards")]
-    [InlineData("please wipe everything")]
-    public void Grammar_RefusesDestructiveRequests(string request)
-    {
-        BoardCommandGrammarResult result = BoardCommandGrammar.Parse(request);
-
-        Assert.Equal(BoardCommandGrammarStatus.Refused, result.Status);
-    }
-
-    [Fact]
-    public void Grammar_AsksInsteadOfGuessing()
-    {
-        Assert.Equal(BoardCommandGrammarStatus.NeedsClarification, BoardCommandGrammar.Parse("make a folder called Research with these pads").Status);
-        Assert.Equal(BoardCommandGrammarStatus.NoMatch, BoardCommandGrammar.Parse("colour all risks red").Status);
-        Assert.Equal(BoardCommandGrammarStatus.NoMatch, BoardCommandGrammar.Parse("move cards right").Status);
-        Assert.Equal(BoardCommandGrammarStatus.NoMatch, BoardCommandGrammar.Parse("write me a poem").Status);
-    }
-
     // ---------- Planner ----------
 
-    [Fact]
-    public async Task Planner_UsesGrammarWithoutCallingTheModel()
+    [Theory]
+    [InlineData("fold all code cards")]
+    [InlineData("delete all tasks")]
+    [InlineData("لوّن كل الصور بالأزرق")]
+    public async Task Planner_SendsEveryRequestToTheModel_AndDecidesNothingItself(string request)
     {
-        var model = new FakeTextAssistant(canRun: true, reply: "{}");
-        var planner = new BoardCommandPlanner(model);
+        var model = new FakeTextAssistant(canRun: true, reply: """{"clarify":"From the model"}""");
 
-        BoardCommandOutcome outcome = await planner.PlanAsync("fold all code cards", Board().CaptureState());
+        BoardCommandOutcome outcome = await new BoardCommandPlanner(model).PlanAsync(request, Board().CaptureState());
 
-        Assert.Equal(BoardCommandOutcomeKind.Plan, outcome.Kind);
-        Assert.Equal(BoardCommandPlanSource.Grammar, outcome.Plan!.Source);
-        Assert.Equal(0, model.Calls);
+        Assert.Contains($"Request: {request}", Assert.Single(model.Requests).Prompt);
+        Assert.Equal("From the model", outcome.Message);
     }
 
     [Fact]
-    public async Task Planner_WithoutModel_ClarifiesWithGrammarNote()
+    public async Task Planner_WithoutAModel_PlansNothing_AndSaysWhatIsMissing()
     {
-        var planner = new BoardCommandPlanner(new FakeTextAssistant(canRun: false, reply: null));
+        var model = new FakeTextAssistant(canRun: false, reply: null);
 
-        BoardCommandOutcome outcome = await planner.PlanAsync("colour all risks red", Board().CaptureState());
+        BoardCommandOutcome outcome = await new BoardCommandPlanner(model).PlanAsync("fold all code cards", Board().CaptureState());
 
-        Assert.Equal(BoardCommandOutcomeKind.Clarify, outcome.Kind);
-        Assert.Contains("built-in grammar", outcome.Note);
-        Assert.NotEmpty(outcome.Suggestions);
+        Assert.Equal(BoardCommandOutcomeKind.NoModel, outcome.Kind);
+        Assert.Null(outcome.Plan);
+        Assert.Contains("No tiny chat model found.", outcome.Message);
+        Assert.Empty(outcome.Suggestions);
+        Assert.Empty(model.Requests);
     }
 
     [Fact]
@@ -229,8 +143,7 @@ public sealed class BoardCommandTests
         BoardCommandOutcome outcome = await planner.PlanAsync("colour all risks red", Board().CaptureState());
 
         Assert.Equal(BoardCommandOutcomeKind.Plan, outcome.Kind);
-        Assert.Equal(BoardCommandPlanSource.Model, outcome.Plan!.Source);
-        Assert.Equal("risk", outcome.Plan.Steps[0].Target!.TitleContains);
+        Assert.Equal("risk", outcome.Plan!.Steps[0].Target!.TitleContains);
         AiTextRequest sent = Assert.Single(model.Requests);
         Assert.True(sent.ExpectJson);
         Assert.False(sent.UsePadPersona);
@@ -242,7 +155,8 @@ public sealed class BoardCommandTests
     [Theory]
     [InlineData("""{"steps":[{"action":"card.delete","target":{"scope":"all"}}]}""", BoardCommandOutcomeKind.Rejected)]
     [InlineData("""{"clarify":"Which cards are risks?"}""", BoardCommandOutcomeKind.Clarify)]
-    [InlineData("""{"steps":[{"action":"card.teleport","target":{"scope":"all"}}]}""", BoardCommandOutcomeKind.Clarify)]
+    [InlineData("""{"steps":[{"action":"card.teleport","target":{"scope":"all"}}]}""", BoardCommandOutcomeKind.Rejected)]
+    [InlineData("""{"clarify":"I can't delete cards.","steps":[{"action":"card.fold","target":{"scope":"all"}}]}""", BoardCommandOutcomeKind.Clarify)]
     [InlineData("I am not sure what you mean.", BoardCommandOutcomeKind.Clarify)]
     public async Task Planner_NeverRunsUnsafeOrUnknownModelPlans(string reply, BoardCommandOutcomeKind expected)
     {
@@ -260,7 +174,7 @@ public sealed class BoardCommandTests
     public void Preview_ListsExactlyWhatChanges_AndSkipsNoOps()
     {
         FakeSurface board = Board();
-        BoardCommandPlan plan = PlanFor("fold all code cards");
+        BoardCommandPlan plan = PlanOf(FoldCode);
 
         BoardCommandPreview preview = BoardCommandPreviewBuilder.Build(plan, board.CaptureState()!);
 
@@ -277,7 +191,9 @@ public sealed class BoardCommandTests
     public void Preview_ColourUsesSoftBackgroundTint_AndChainedStepsSeeEarlierChanges()
     {
         FakeSurface board = Board();
-        BoardCommandPlan plan = PlanFor("move all tasks to the right then colour them red");
+        BoardCommandPlan plan = PlanOf(
+            """{"action":"card.move","target":{"scope":"all","filter":"tasks"},"args":{"direction":"right"}}""",
+            """{"action":"format.color","target":{"scope":"all","filter":"tasks"},"args":{"color":"red"}}""");
 
         BoardCommandPreview preview = BoardCommandPreviewBuilder.Build(plan, board.CaptureState()!);
 
@@ -294,9 +210,9 @@ public sealed class BoardCommandTests
     {
         FakeSurface board = Board(selectNothing: true);
 
-        BoardCommandPreview noSelection = BoardCommandPreviewBuilder.Build(PlanFor("colour the selected cards red"), board.CaptureState()!);
-        BoardCommandPreview unknownPad = BoardCommandPreviewBuilder.Build(PlanFor("make a folder called Lab with pads Chemistry"), board.CaptureState()!);
-        BoardCommandPreview noVideos = BoardCommandPreviewBuilder.Build(PlanFor("fold all videos"), board.CaptureState()!);
+        BoardCommandPreview noSelection = BoardCommandPreviewBuilder.Build(PlanOf(ColourSelectedBlue), board.CaptureState()!);
+        BoardCommandPreview unknownPad = BoardCommandPreviewBuilder.Build(PlanOf("""{"action":"pad.folder.create","args":{"name":"Lab","pads":["Chemistry"]}}"""), board.CaptureState()!);
+        BoardCommandPreview noVideos = BoardCommandPreviewBuilder.Build(PlanOf("""{"action":"card.fold","target":{"scope":"all","type":"video"}}"""), board.CaptureState()!);
 
         Assert.False(noSelection.CanRun);
         Assert.Contains("No cards are selected", noSelection.Problems[0]);
@@ -311,7 +227,7 @@ public sealed class BoardCommandTests
         FakeSurface board = Board();
         board.Select("Shopping");
 
-        BoardCommandPreview preview = BoardCommandPreviewBuilder.Build(PlanFor("create a task list from this note"), board.CaptureState()!);
+        BoardCommandPreview preview = BoardCommandPreviewBuilder.Build(PlanOf(TaskListFromSelected), board.CaptureState()!);
 
         CreateItemOperation create = Assert.IsType<CreateItemOperation>(preview.Operations[0]);
         Assert.Equal(CanvasItemType.TaskList, create.Type);
@@ -335,7 +251,7 @@ public sealed class BoardCommandTests
         FakeSurface board = Board();
         board.Select("Shopping");
         BoardCommandBoardState before = board.CaptureState()!;
-        BoardCommandPlan plan = PlanFor("colour the selected cards blue then create a task list from this note");
+        BoardCommandPlan plan = PlanOf(ColourSelectedBlue, TaskListFromSelected);
         BoardCommandPreview preview = BoardCommandPreviewBuilder.Build(plan, before);
 
         BoardCommandRunResult result = await new BoardCommandExecutor().ExecuteAsync(preview, board);
@@ -361,7 +277,7 @@ public sealed class BoardCommandTests
         FakeSurface board = Board();
         Guid oldFolder = board.Folders[0].Id;
         BoardCommandPreview preview = BoardCommandPreviewBuilder.Build(
-            PlanFor("make a folder called Research with pads Physics and this pad"), board.CaptureState()!);
+            PlanOf("""{"action":"pad.folder.create","args":{"name":"Research","pads":["Physics","current"]}}"""), board.CaptureState()!);
 
         BoardCommandRunResult result = await new BoardCommandExecutor().ExecuteAsync(preview, board);
 
@@ -384,7 +300,7 @@ public sealed class BoardCommandTests
         board.FailConnect = true;
         BoardCommandBoardState before = board.CaptureState()!;
         BoardCommandPreview preview = BoardCommandPreviewBuilder.Build(
-            PlanFor("colour the selected cards blue then create a task list from this note"), before);
+            PlanOf(ColourSelectedBlue, TaskListFromSelected), before);
 
         BoardCommandRunResult result = await new BoardCommandExecutor().ExecuteAsync(preview, board);
 
@@ -397,7 +313,7 @@ public sealed class BoardCommandTests
     public async Task Executor_RefusesAPreviewOfAnotherPad()
     {
         FakeSurface board = Board();
-        BoardCommandPreview preview = BoardCommandPreviewBuilder.Build(PlanFor("fold all code cards"), board.CaptureState()!);
+        BoardCommandPreview preview = BoardCommandPreviewBuilder.Build(PlanOf(FoldCode), board.CaptureState()!);
         board.BoardId = Guid.NewGuid();
 
         BoardCommandRunResult result = await new BoardCommandExecutor().ExecuteAsync(preview, board);
@@ -423,17 +339,17 @@ public sealed class BoardCommandTests
 
     // ---------- Helpers ----------
 
-    private static IReadOnlyList<BoardCommandStep> ParseValid(string request)
-    {
-        BoardCommandGrammarResult grammar = BoardCommandGrammar.Parse(request);
-        Assert.Equal(BoardCommandGrammarStatus.Matched, grammar.Status);
-        BoardCommandValidation validation = BoardCommandValidator.Validate(grammar.Plan!);
-        Assert.True(validation.IsValid, string.Join("; ", validation.Errors));
-        return validation.Steps;
-    }
+    private const string FoldCode = """{"action":"card.fold","target":{"scope":"all","type":"code"}}""";
+    private const string ColourSelectedBlue = """{"action":"format.color","target":{"scope":"selected"},"args":{"color":"blue"}}""";
+    private const string TaskListFromSelected = """{"action":"card.to_tasklist","target":{"scope":"selected"}}""";
 
-    private static BoardCommandPlan PlanFor(string request) =>
-        new(request, ParseValid(request), BoardCommandPlanSource.Grammar);
+    /// <summary>The plan a model's reply with these steps becomes.</summary>
+    private static BoardCommandPlan PlanOf(params string[] steps)
+    {
+        BoardCommandValidation validation = BoardCommandValidator.ValidateJson("{\"steps\":[" + string.Join(',', steps) + "]}");
+        Assert.True(validation.IsValid, string.Join("; ", validation.Errors));
+        return new BoardCommandPlan("request", validation.Steps);
+    }
 
     private static BoardCommandItemState Item(
         string title,

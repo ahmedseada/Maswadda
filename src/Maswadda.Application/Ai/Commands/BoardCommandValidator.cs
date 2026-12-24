@@ -10,14 +10,14 @@ public sealed record BoardCommandValidation(
     IReadOnlyList<BoardCommandStep> Steps,
     string? Clarification,
     IReadOnlyList<string> Errors,
-    bool IsUnsafe)
+    bool HasUnlistedAction)
 {
     public bool IsValid => Errors.Count == 0 && Clarification is null && Steps.Count > 0;
 }
 
 /// <summary>
-/// The single gate every plan passes, whether it came from the grammar or the model: JSON shape, allowed actions only,
-/// typed and range-checked arguments, and a valid target. Destructive or unknown actions are rejected.
+/// The gate every model plan passes: JSON shape, only actions on the list (none of them deletes), typed and range-checked
+/// arguments, and a target in the prompt's own words. What the model left out or said differently is an error, never filled in.
 /// </summary>
 /// <remarks>
 /// Plan JSON: <c>{"steps":[{"action":"card.move","target":{"scope":"all","type":"code","filter":"tasks",
@@ -40,7 +40,7 @@ public static partial class BoardCommandValidator
     {
         JsonNode? root = string.IsNullOrWhiteSpace(raw) ? null : TryParse(raw);
         return root is null
-            ? new BoardCommandValidation([], null, ["The reply was not a JSON command plan."], IsUnsafe: false)
+            ? new BoardCommandValidation([], null, ["The reply was not a JSON command plan."], HasUnlistedAction: false)
             : Validate(root);
     }
 
@@ -60,11 +60,14 @@ public static partial class BoardCommandValidator
             steps = [obj.DeepClone()];
         }
 
+        if (!string.IsNullOrWhiteSpace(clarify))
+        {
+            return new BoardCommandValidation([], clarify.Trim(), [], HasUnlistedAction: false);
+        }
+
         if (steps is null || steps.Count == 0)
         {
-            return clarify is not null
-                ? new BoardCommandValidation([], clarify.Trim(), [], IsUnsafe: false)
-                : Fail("The plan has no steps.");
+            return Fail("The plan has no steps.");
         }
 
         if (steps.Count > BoardCommandCatalog.MaxSteps)
@@ -74,7 +77,7 @@ public static partial class BoardCommandValidator
 
         List<BoardCommandStep> validated = [];
         List<string> errors = [];
-        bool unsafeAction = false;
+        bool unlisted = false;
         foreach (JsonNode? stepNode in steps)
         {
             if (stepNode is not JsonObject stepObj)
@@ -93,16 +96,8 @@ public static partial class BoardCommandValidator
             BoardCommandActionSpec? spec = BoardCommandCatalog.Find(action);
             if (spec is null)
             {
-                if (BoardCommandCatalog.IsForbiddenAction(action))
-                {
-                    unsafeAction = true;
-                    errors.Add($"“{action}” is not allowed: Ask Maswadda never deletes, runs programs, or changes settings.");
-                }
-                else
-                {
-                    errors.Add($"“{action}” is not an action Ask Maswadda knows.");
-                }
-
+                unlisted = true;
+                errors.Add($"“{action}” is not an action Ask Maswadda has.");
                 continue;
             }
 
@@ -123,7 +118,7 @@ public static partial class BoardCommandValidator
             }
         }
 
-        return new BoardCommandValidation(errors.Count == 0 ? validated : [], null, errors, unsafeAction);
+        return new BoardCommandValidation(errors.Count == 0 ? validated : [], null, errors, unlisted);
     }
 
     private static JsonNode? TryParse(string json)
@@ -146,15 +141,16 @@ public static partial class BoardCommandValidator
             return null;
         }
 
-        if (node is JsonValue)
-        {
-            string? word = ReadScalar(node);
-            return ParseTargetWord(word, errors);
-        }
-
         if (node is not JsonObject obj)
         {
             errors.Add("The target must be an object.");
+            return null;
+        }
+
+        // A narrowing that is not read would reach more cards than the model meant.
+        if (obj.Select(p => p.Key).FirstOrDefault(k => k is not ("scope" or "type" or "filter" or "titleContains")) is { } unknown)
+        {
+            errors.Add($"Unknown target field “{unknown}”.");
             return null;
         }
 
@@ -162,12 +158,15 @@ public static partial class BoardCommandValidator
         BoardCommandScope scope;
         switch (scopeText)
         {
-            case null or "" or "selected" or "selection" or "these" or "this" or "current":
+            case "selected":
                 scope = BoardCommandScope.Selected;
                 break;
-            case "all" or "every" or "everything" or "board" or "pad":
+            case "all":
                 scope = BoardCommandScope.All;
                 break;
+            case null or "":
+                errors.Add("Which cards? The target has no scope.");
+                return null;
             default:
                 errors.Add($"Unknown target scope “{scopeText}” (use selected or all).");
                 return null;
@@ -175,36 +174,26 @@ public static partial class BoardCommandValidator
 
         CanvasItemType? type = null;
         string? typeText = ReadString(obj, "type");
-        if (!string.IsNullOrWhiteSpace(typeText) && !IsAnyWord(typeText))
+        if (!string.IsNullOrWhiteSpace(typeText))
         {
-            type = BoardCommandCatalog.ParseItemType(typeText);
-            if (type is null)
+            if (!BoardCommandCatalog.TargetTypes.TryGetValue(typeText.Trim(), out CanvasItemType known))
             {
                 errors.Add($"Unknown card type “{typeText}”.");
                 return null;
             }
+
+            type = known;
         }
 
         BoardCommandTaskFilter filter = BoardCommandTaskFilter.None;
-        string? filterText = ReadString(obj, "filter")?.Trim().ToLowerInvariant().Replace(" ", "_").Replace("-", "_");
-        if (!string.IsNullOrWhiteSpace(filterText) && filterText != "none")
+        string? filterText = ReadString(obj, "filter");
+        if (!string.IsNullOrWhiteSpace(filterText) && !BoardCommandCatalog.TargetFilters.TryGetValue(filterText.Trim(), out filter))
         {
-            filter = filterText switch
-            {
-                "tasks" or "task" => BoardCommandTaskFilter.Tasks,
-                "open_tasks" or "open" or "todo" or "not_done" or "undone" => BoardCommandTaskFilter.OpenTasks,
-                "done_tasks" or "done" or "completed" or "finished" => BoardCommandTaskFilter.DoneTasks,
-                "not_tasks" or "non_tasks" => BoardCommandTaskFilter.NotTasks,
-                _ => (BoardCommandTaskFilter)(-1)
-            };
-            if ((int)filter < 0)
-            {
-                errors.Add($"Unknown target filter “{filterText}”.");
-                return null;
-            }
+            errors.Add($"Unknown target filter “{filterText}”.");
+            return null;
         }
 
-        string? contains = ReadString(obj, "titleContains") ?? ReadString(obj, "title_contains") ?? ReadString(obj, "title");
+        string? contains = ReadString(obj, "titleContains");
         if (contains is not null && contains.Trim().Length > 80)
         {
             errors.Add("The title filter is too long.");
@@ -212,29 +201,6 @@ public static partial class BoardCommandValidator
         }
 
         return new BoardCommandTarget(scope, type, filter, string.IsNullOrWhiteSpace(contains) ? null : contains.Trim());
-    }
-
-    private static BoardCommandTarget? ParseTargetWord(string? word, List<string> errors)
-    {
-        string w = (word ?? string.Empty).Trim().ToLowerInvariant();
-        switch (w)
-        {
-            case "selected" or "selection" or "these" or "this":
-                return BoardCommandTarget.Selection;
-            case "all" or "everything":
-                return new BoardCommandTarget(BoardCommandScope.All);
-            case "tasks":
-                return new BoardCommandTarget(BoardCommandScope.All, TaskFilter: BoardCommandTaskFilter.Tasks);
-        }
-
-        CanvasItemType? type = BoardCommandCatalog.ParseItemType(w);
-        if (type is not null)
-        {
-            return new BoardCommandTarget(BoardCommandScope.All, type);
-        }
-
-        errors.Add($"Unknown target “{word}”.");
-        return null;
     }
 
     private static BoardCommandArgs? ParseArgs(BoardCommandActionSpec spec, JsonObject? argsObj, List<string> errors)
@@ -311,7 +277,7 @@ public static partial class BoardCommandValidator
                     string? color = BoardCommandColors.Normalize(ReadScalar(node));
                     if (color is null)
                     {
-                        errors.Add($"{spec.Label}: “{ReadScalar(node)}” is not a colour I know (try red, blue, green… or #RRGGBB).");
+                        errors.Add($"{spec.Label}: “{ReadScalar(node)}” is not a listed colour ({arg.Description}).");
                     }
                     else
                     {
@@ -343,9 +309,6 @@ public static partial class BoardCommandValidator
         return errors.Count == errorsBefore ? args : null;
     }
 
-    private static bool IsAnyWord(string text) =>
-        text.Trim().ToLowerInvariant() is "any" or "all" or "card" or "cards" or "*";
-
     private static string? ReadString(JsonObject obj, string name) =>
         obj.TryGetPropertyValue(name, out JsonNode? node) ? ReadScalar(node) : null;
 
@@ -366,5 +329,5 @@ public static partial class BoardCommandValidator
         };
     }
 
-    private static BoardCommandValidation Fail(string error) => new([], null, [error], IsUnsafe: false);
+    private static BoardCommandValidation Fail(string error) => new([], null, [error], HasUnlistedAction: false);
 }

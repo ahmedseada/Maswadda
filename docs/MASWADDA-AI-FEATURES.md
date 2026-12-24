@@ -144,7 +144,7 @@ Maswadda AI
 │   ├── [x] O5 Suggest the right pad for a card  [Small | done | ☑]
 │   ├── [x] O6 Mind map from a prompt  [Small | done | ☑]
 │   ├── [x] O7 Read many files in the background  [Tiny | done | ☑]
-│   ├── [~] O8 Ask Maswadda to change the pad  [No model for known phrases, else Small | partly | ✅]
+│   ├── [~] O8 Ask Maswadda to change the pad  [Medium | partly | ✅]
 │   ├── [x] O9 Suggest links between cards  [Small | done | ✅]
 │   ├── [ ] O10 My week in one card  [Medium | work M | Must have]
 │   ├── [ ] O11 Break a task into steps  [Medium | work S | Must have]
@@ -272,7 +272,7 @@ Maswadda AI
 - [x] **O5 Suggest the right pad for a card** ☑ Ranks your pads for a card and moves it in one click; can start by itself in a pad named "Inbox".
 - [x] **O6 Mind map from a prompt** ☑ Describe a topic and get linked cards.
 - [x] **O7 Read many files in the background** ☑ Takes the text out of many pictures and recordings in a queue you can pause.
-- [ ] **O8 Ask Maswadda to change the pad** ✅ Partly. Type "arrange the tasks in a grid", check the preview, run it, undo it. Missing: a model that plans well. The model part got 3 of 34 requests right with Qwen3-0.6B and 13 of 34 with Qwen3-1.7B. Known phrases work without it.
+- [ ] **O8 Ask Maswadda to change the pad** ✅ Partly. Type "arrange the tasks in a grid", check the preview, run it, undo it. Missing: a model that plans well. The list of known phrases was removed on 24 December 2026, so every request needs a model. On 78 requests it had not seen, half English and half Arabic, the model alone got 11 right with Qwen3-0.6B, 23 with Qwen3-1.7B and 36 with Qwen3-4B.
 - [x] **O9 Suggest links between cards** ✅ Dotted lines show cards of the pad that belong together; click one to keep it as a normal connection.
 - [ ] **O10 My week in one card** (**Must have** · Medium model · work M) Every Sunday: what changed, what you decided, which tasks are still open, with links.
 - [ ] **O11 Break a task into steps** (**Must have** · Medium model · work S) "Move the office" becomes eight smaller tasks under it.
@@ -412,7 +412,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | O6 | AI workbench › "Generate Mind Map" | `ChatGenerator.StreamAsync`, `JsonRepairs` | Small: Qwen3-0.6B | ☑ | – |
 | O7 | Select cards › ✦ Idrak › "Extract Text from Selected (Background)"; or Settings › "Enrich dropped batches" | `CrnnRecognizer`, `ISpeechRecognizer` | Tiny: Qari CRNN and Whisper | ☑ | Images and audio only; PDF was removed |
 | O9 | Pad ▾ › "✦ Suggest links", and the palette | `VectorIndex`, `TextEncoder`, `Chunker` | Any embedding model; measured with multilingual MiniLM (118M) | ✅ | At most 12 lines, closest first; pairs already connected, frames and Secret cards are left out. Nothing is saved until you click a line or its ✓, and Undo takes it back. Made-up Arabic and English cards with MiniLM, same cut-off as S3: among 26 cards 14 pairs passed, 13 right (of 16), and the 12 closest were all right; among 16 cards about one project 10 passed, 8 right (of 12). A pad of 50 cards took 0.08 s once the cards were read (laptop, Core i7-13620H, RTX 5050, 24 GB) |
-| O8 | Ctrl+P, then type ? and the request | `ChatGenerator.StreamAsync`, `JsonRepairs` | None for known phrases; Small for the rest | ✅ partly | Missing: a model that plans well. The model part got 3 of 34 requests right with Qwen3-0.6B and 13 of 34 with Qwen3-1.7B. Known phrases work without it |
+| O8 | Ctrl+P, then type ? and the request | `ChatGenerator.StreamAsync`, `JsonRepairs` | Medium advised; runs with Small | ✅ partly | Missing: a model that plans well. Every request goes to the model you choose; the list of known phrases was removed on 24 December 2026. Right on 78 new requests (English, Arabic of 39 each), on a laptop with an RTX 5050 (8 GB): Qwen3-0.6B 11 (5, 6), Qwen3-1.7B 23 (11, 12), Qwen3-4B 36 (19, 17). "Partly" until a model gets 80%. There is no delete action, but asked to delete something the model proposed another change instead 7, 2 and 1 times of 8 |
 
 ### Learning
 
@@ -582,7 +582,7 @@ Checked in the code on 24 December 2026, feature by feature. `IdrakOnlyTests` ke
 | I1, I2 | Idrak's line reader | Idrak; the model is linked by hand |
 | C2, C3 | Idrak | Idrak. The rules for known errors and drafts are gone. Maswadda reads the text (languages, stack traces, line numbers) and picks the default model by name |
 | C4, C5 | Idrak plans and writes | Idrak. The plans made without a model and the rules that judged a failed test are gone. The safe copy and the sandbox are file handling. Maswadda runs its own steps: Idrak has `CodingAgent` for this (see C12) |
-| O8 | Idrak | Idrak, plus a fixed list of known phrases that needs no model |
+| O8 | Idrak | Idrak. The list of known phrases is gone. Maswadda checks that the plan uses only listed actions and existing cards |
 | M1 to M6 | Idrak | Idrak, plus the size tiers. M6 estimates the count when no tokenizer is installed, and says so |
 | N1, N2 | Idrak's MCP | No model |
 | **O2, O3** | Idrak embeds the cards | **Breaks the rule, waits for the owner:** Maswadda's own clustering makes the groups. Idrak has none |

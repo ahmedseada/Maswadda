@@ -62,7 +62,7 @@ public sealed partial class IdrakTextAssistant :
             string reply;
             if (request.ExpectJson)
             {
-                using ModelLease<PretrainedModel> lease = await run.LeaseTextAsync().ConfigureAwait(false);
+                using ModelLease<PretrainedModel> lease = await run.LeaseTextAsync(request.ModelPath).ConfigureAwait(false);
                 run.Report(50, "Generating");
                 reply = await GenerateAsync(lease.Model, lease.Name, prompt.SystemPrompt, prompt.UserPrompt, maxTokens, temperature, run.Token).ConfigureAwait(false);
                 IdrakPluginBootstrapper.EnsureRegistered(Logger);
@@ -74,11 +74,11 @@ public sealed partial class IdrakTextAssistant :
             else
             {
                 reply = await run.ChatAsync(prompt.SystemPrompt, prompt.UserPrompt, maxTokens, temperature,
-                    referenceText: request.Prompt, expectedScript: prompt.ExpectedScript, personaKind: null).ConfigureAwait(false);
+                    referenceText: request.Prompt, expectedScript: prompt.ExpectedScript, personaKind: null, modelPath: request.ModelPath).ConfigureAwait(false);
             }
 
             return NonEmpty(reply, "The model returned an empty reply.");
-        }, ct);
+        }, ct, hasOwnModel: request.ModelPath is not null);
     }
 
     /// <inheritdoc />

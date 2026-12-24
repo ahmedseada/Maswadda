@@ -1,0 +1,19 @@
+<UserControl x:Class="Maswadda.App.Controls.Ai.ChatModelChoice"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Which installed chat model a feature uses this time. DataContext: ChatModelChoiceViewModel. -->
+    <DockPanel Visibility="{Binding HasChoice, Converter={StaticResource BoolToVisibility}}">
+        <TextBlock DockPanel.Dock="Left"
+                   Text="Model"
+                   FontSize="12"
+                   VerticalAlignment="Center"
+                   Foreground="{DynamicResource TextSecondaryBrush}"
+                   Margin="0,0,8,0"/>
+        <ComboBox ItemsSource="{Binding Options}"
+                  SelectedItem="{Binding Selected}"
+                  DisplayMemberPath="Label"
+                  ToolTip="{Binding Selected.Detail}"
+                  AutomationProperties.Name="Model for this request"
+                  Padding="8,4"/>
+    </DockPanel>
+</UserControl>

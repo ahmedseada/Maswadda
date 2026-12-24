@@ -71,13 +71,15 @@ public abstract class IdrakAiServiceBase
     /// <summary>
     /// Runs <paramref name="body"/> for <paramref name="feature"/> after the readiness gate, with progress tracking under
     /// the feature's name, cancellation and error mapping. The run's <see cref="AiRun.Model"/> is the tier policy's model
-    /// (null when the feature needs none or runs with its fallback).
+    /// (null when the feature needs none or runs with its fallback). With <paramref name="hasOwnModel"/> the user chose an
+    /// installed model for this run, so the tier's own model may be missing or too big; AI must still be on.
     /// </summary>
-    protected async Task<AiResult<T>> RunAsync<T>(AiFeatureId feature, string? detail, Func<AiRun, Task<AiResult<T>>> body, CancellationToken ct)
+    protected async Task<AiResult<T>> RunAsync<T>(AiFeatureId feature, string? detail, Func<AiRun, Task<AiResult<T>>> body, CancellationToken ct, bool hasOwnModel = false)
     {
         ArgumentNullException.ThrowIfNull(body);
         AiFeatureReadiness readiness = Ai.Readiness.Check(feature);
-        if (!readiness.CanRun)
+        bool onlyTheModel = readiness.State is AiReadinessState.ModelMissing or AiReadinessState.ModelTooBigForTier or AiReadinessState.NotEnoughMemory;
+        if (!readiness.CanRun && !(hasOwnModel && onlyTheModel))
         {
             return NotReady<T>(readiness);
         }
@@ -245,13 +247,17 @@ public sealed class AiRun
 
     public void Report(double percent, string detail) => Operation.Report(percent, detail);
 
-    /// <summary>Leases the run's decoder on its slot's device, reporting the load between 10% and 40%.</summary>
-    public Task<ModelLease<PretrainedModel>> LeaseTextAsync()
+    /// <summary>
+    /// Leases the run's decoder on its slot's device, reporting the load between 10% and 40%. <paramref name="modelPath"/> is
+    /// an installed model the user chose for this one run instead of the tier policy's.
+    /// </summary>
+    public Task<ModelLease<PretrainedModel>> LeaseTextAsync(string? modelPath = null)
     {
-        DiscoveredIdrakModel model = RequireModel();
-        Report(10, $"Loading {model.Name}");
-        var progress = new Progress<double>(f => Operation.Report(10 + 30 * f, $"Loading {model.Name} ({f:P0})"));
-        return _owner.HostForRun.LeaseTextAsync(model.Path, progress, Token, _feature.Slot == AiModelSlot.None ? AiModelSlot.Chat : _feature.Slot);
+        string path = modelPath ?? RequireModel().Path;
+        string name = modelPath is null ? RequireModel().Name : Path.GetFileName(modelPath.TrimEnd('/', '\\'));
+        Report(10, $"Loading {name}");
+        var progress = new Progress<double>(f => Operation.Report(10 + 30 * f, $"Loading {name} ({f:P0})"));
+        return _owner.HostForRun.LeaseTextAsync(path, progress, Token, _feature.Slot == AiModelSlot.None ? AiModelSlot.Chat : _feature.Slot);
     }
 
     public Task<ModelLease<ISpeechRecognizer>> LeaseSpeechAsync()
@@ -287,9 +293,10 @@ public sealed class AiRun
         string? referenceText = null,
         string? expectedScript = null,
         AiPromptKind? personaKind = AiPromptKind.Prose,
-        IProgress<string>? preview = null)
+        IProgress<string>? preview = null,
+        string? modelPath = null)
     {
-        using ModelLease<PretrainedModel> lease = await LeaseTextAsync().ConfigureAwait(false);
+        using ModelLease<PretrainedModel> lease = await LeaseTextAsync(modelPath).ConfigureAwait(false);
         Report(50, "Generating");
         return await _owner.GenerateGuardedAsync(lease.Model, lease.Name, system, user, referenceText, expectedScript, maxTokens, temperature, Token, personaKind, preview).ConfigureAwait(false);
     }

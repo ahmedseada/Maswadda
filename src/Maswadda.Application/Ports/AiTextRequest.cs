@@ -30,6 +30,12 @@ public sealed record AiTextRequest(string Prompt)
     /// <summary>The reply must be JSON; the adapter repairs malformed JSON before returning it.</summary>
     public bool ExpectJson { get; init; }
 
+    /// <summary>
+    /// An installed chat model chosen for this one request (its folder or .gguf path); null uses the model chosen in
+    /// Settings. Any size: Idrak decides how it runs on this machine.
+    /// </summary>
+    public string? ModelPath { get; init; }
+
     public int MaxTokens { get; init; } = 512;
 
     public float Temperature { get; init; } = 0.3f;
