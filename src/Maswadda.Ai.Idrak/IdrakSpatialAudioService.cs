@@ -95,7 +95,7 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
             {
                 ct.ThrowIfCancellationRequested();
                 AudioPiece piece = pieces[i];
-                AudioData slice = SliceAudio(decoded, piece);
+                AudioData slice = decoded.Slice(piece.Start, piece.Length);
                 using var ms = new MemoryStream();
                 wavEncoder.Encode(slice, ms, encodeOptions);
                 byte[] wavBytes = ms.ToArray();
@@ -567,20 +567,6 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
         }
 
         return results;
-    }
-
-    private static AudioData SliceAudio(AudioData source, AudioPiece piece)
-    {
-        int start = Math.Clamp(piece.Start, 0, Math.Max(0, source.Length - 1));
-        int length = Math.Clamp(piece.Length, 1, source.Length - start);
-        float[] src = source.Samples;
-        float[] dst = new float[source.Channels * length];
-        for (int c = 0; c < source.Channels; c++)
-        {
-            Array.Copy(src, (c * source.Length) + start, dst, c * length, length);
-        }
-
-        return new AudioData(dst, source.Channels, source.SampleRate);
     }
 
     private static float[] ExtractMono(AudioData audio)
