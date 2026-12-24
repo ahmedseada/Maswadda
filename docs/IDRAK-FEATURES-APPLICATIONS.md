@@ -33,8 +33,8 @@ This document lists every AI capability described in Idrak's `docs/applications.
 | Availability | Features | | Maswadda today | Features |
 |---|---|---|---|---|
 | available now | 101 | | used | 30 |
-| needs another package | 30 | | partly used | 23 |
-| newer branch | 12 | | not used | 99 |
+| needs another package | 30 | | partly used | 24 |
+| newer branch | 12 | | not used | 98 |
 | planned | 9 | |  |  |
 
 ## 2. Feature tree
@@ -211,7 +211,7 @@ Idrak AI features
 │   │   ├── Embedding API (SV4) [M, needs Idrak.AspNetCore, not used]
 │   │   └── Own ASP.NET Core app with the engine (SV5) [L, needs Idrak.AspNetCore, not used]
 │   └── In-process
-│       ├── Inference engine (XE1) [M, now, not used]
+│       ├── Inference engine (XE1) [M, now, partly used]
 │       ├── ONNX model serving (SV6) [M, needs Idrak.Onnx.Runtime, not used]
 │       └── Guaranteed JSON by schema (SV7) [M, planned, not used]
 ├── Cluster and distributed
@@ -275,7 +275,7 @@ Idrak AI features
 | TX1 | Local chat assistant | Private chat, streamed, with history, files and images in a message | `PretrainedModelExtensions`, `ChatGenerator`, `Conversation` / `idrak chat` | Small to Medium | M | now | partly used (`Ai.Idrak/IdrakSpatialConversationService.cs:104`) | "Continue the thread" uses `Conversation` but shows the reply only when it is finished. A streamed chat panel over a pad would feel much faster. |
 | TX5 | Model comparison workbench | Same prompt on two models or settings, side by side | `ChatGenerator`, `PretrainedModel` / `idrak compare` | Small to Medium | S | now | used (`Ai.Idrak/Arena/IdrakModelRunner.cs:16`) | Already covered by the Model Arena. |
 | TX9 | Faster chat with a draft model (speculative decoding) | A small model drafts tokens, the large one checks them; same answers, more speed | `GenerationOptions` (`Draft`, `DraftTokens`), `IDraftModel`, `SpeculativeDecoding` / API only | Small to Large (two sizes of one family) | S | now | not used | Qwen3-0.6B could draft for Qwen3-8B; both are already in Maswadda's model list. Helps only the Standard and Large tiers. |
-| TX6 | Large-model chat on a modest machine | Splits layers between GPU and CPU; keeps cold MoE experts in host memory | `PretrainedOptions` (`WeightPlacement`, `ExpertPlacement`), `ModelMemory` / `idrak memory`, `idrak run`, `idrak serve` | Medium to Large | S | now; expert offload on CUDA and HIP only | partly used (`Ai.Idrak/IdrakModelHost.cs:108`) | Layer split is used (Idrak decides). Mixture-of-experts offload is not offered; useful only on big machines. |
+| TX6 | Large-model chat on a modest machine | Splits layers between GPU and CPU; keeps cold MoE experts in host memory | `PretrainedOptions` (`WeightPlacement`, `ExpertPlacement`), `ModelMemory` / `idrak memory`, `idrak run`, `idrak serve` | Medium to Large | S | now; expert offload on CUDA and HIP only | partly used (`Ai.Idrak/IdrakModelHost.cs:122`) | Layer split is used (Idrak decides). Mixture-of-experts offload is not offered; useful only on big machines. |
 | XT1 | Reasoning split and think switch | Separates reasoning, answer and tool calls while streaming | `ChatGenerator`, `ChatRequest` / `idrak chat --think` | same as chat | S | now | partly used (`Ai.Idrak/IdrakSpatialConversationService.cs:108`) | Used for thread replies. Other features turn thinking off and strip the tags themselves. |
 | XT2 | Prefix cache reuse and compact KV caches | Reuses the shared start of a prompt; int8, float16 or bfloat16 caches | `TextGenerator` (`KeepCache`), `KeyValueLayouts`, `KeyValuePages` / `idrak chat` | none extra | S | now | partly used (`Ai.Idrak/IdrakSpatialConversationService.cs:87`) | Compact caches are used everywhere. Prefix reuse is on for branch replies and code completion only. One-off calls (`Ai.Idrak/Core/IdrakChat.cs:41`, `Ai.Idrak/Core/IdrakFim.cs:46`) release the cache on purpose: it would hold about 121 MB while idle (Qwen3-0.6B, 2,048 tokens). |
 | TX2 | Batch content generator | Answers many prompts at once in one decoding batch | `ChatGenerator` (`StreamBatch`), `TextGenerator` (`GenerateBatch`) / `idrak batch` | Small to Medium | M | now | not used | Tag, title or summarise a whole pad in one pass instead of one card at a time. |
@@ -318,7 +318,7 @@ Idrak AI features
 | ID | Feature | What it does | Idrak library / command | Model | Size | Availability | Maswadda today | Benefit to Maswadda |
 |---|---|---|---|---|---|---|---|---|
 | CD3 | Code completion (fill-in-the-middle) | Fills code between a prefix and a suffix | `FillInMiddleFormats`, `TextGenerator` / API only | Small to Medium | S | now | used (`Ai.Idrak/Core/IdrakFim.cs:15`) | In use in code cards. |
-| CD1 | Repository coding agent | Reads, searches, edits and tests code inside one folder | `CodingAgent`, `CodingTools`, `WritePolicies`, `ProcessCommandSandbox` / `idrak agent` | Medium to Large | M | now | partly used (`Ai.Idrak/Mcp/IdrakRepoCommandRunner.cs:12`) | Only the command rules are used. The staged writer and test writer are Maswadda's own. `CodingAgent` could be a third executor. |
+| CD1 | Repository coding agent | Reads, searches, edits and tests code inside one folder | `CodingAgent`, `CodingTools`, `WritePolicies`, `ProcessCommandSandbox` / `idrak agent` | Medium to Large | M | now | partly used (`Ai.Idrak/Mcp/IdrakRepoCommandRunner.cs:12`) | Only the command rules are used. Maswadda's own sandbox runs the commands, because `ProcessCommandSandbox` has weaker limits (see "Command sandbox" in the command-line document). The staged writer and test writer are Maswadda's own. `CodingAgent` could be a third executor. |
 | CD2 | Sandboxed build fixer | Runs the agent in a Docker or Podman container; keeps the fix only if tests pass | `ContainerSandbox`, `CodingVerifier`, `CodingAgent` / `idrak agent --sandbox container` | Medium to Large | L | needs Idrak.Reinforcement.Plugins | not used | Small benefit: Maswadda already has its own sandbox and isolated workspaces. |
 | CD4 | Coding benchmark runner | Scores a model on coding tasks with hidden tests | `CodingSuite`, `CodingTask`, `CodingVerifier` / `idrak data code` (makes the tasks) | Medium to Large | L | needs Idrak.Reinforcement.Plugins | not used | Would give the Arena a real "does the code pass" score. Developer use only. |
 | CD5 | Code dataset builder | Turns a repository into training text and proven tasks | `CodeExtractor`, `CSharpTaskFamilies` / `idrak data code` | None | M | now; proving the tasks needs Idrak.Reinforcement.Plugins | not used | No direct benefit in the app. |
@@ -448,7 +448,7 @@ Idrak AI features
 | SV3 | Browser chat page | A web chat page over the local server | `MapCompletionsApi` / `idrak ui` | Small to Medium | S | needs Idrak.Cli | not used | None: Maswadda is the user interface. |
 | SV4 | Embedding API | Text to vectors over HTTP | `CompletionsApiOptions`, `TextEncoder`, `IEmbedder` / `idrak embed` | Tiny to Small | M | needs Idrak.AspNetCore; in-process embeddings are available and used | not used | None. Embeddings already run in the app and over MCP. |
 | SV5 | Own ASP.NET Core app with the engine | Models inside any web application | `MapGenerate`, `InferenceEngineBuilder` / `idrak new webapi` | Tiny to Medium | L | needs Idrak.AspNetCore | not used | None. |
-| XE1 | Inference engine | Hosts named models: load on first use, keep-alive, leases, batching, queue limits | `InferenceEngine`, `EngineHosting`, `KeepAlive` / `idrak serve` | none extra | M | now | not used (`Ai.Idrak/IdrakModelHost.cs:35`) | Maswadda has its own model host with leases and idle unload. Idrak's engine adds batching and queue limits. |
+| XE1 | Inference engine | Hosts named models: load on first use, keep-alive, leases, batching, queue limits | `InferenceEngine`, `EngineHosting`, `ModelHost`, `KeepAlive` / `idrak serve` | none extra | M | now | partly used (`Ai.Idrak/IdrakModelHost.cs:93`) | Loading, leases, keep-alive and idle unload are Idrak's `ModelHost`. The engine's batching and queue limits are not used. |
 | SV6 | ONNX model serving | Runs ONNX models from other tools | `OnnxModule`, `OnnxImport`, `Predictor` / `idrak onnx check` | Tiny to Small | M | needs Idrak.Onnx.Runtime; Idrak's own import works now, for one input and one output | not used | A ready ONNX background remover or detector could fill the VS2 and VS3 gap, if it has one input and one output. |
 | SV7 | Guaranteed JSON by schema | Limits decoding to valid JSON | not built / `idrak run --schema` (checks afterwards) | Small to Medium | M | planned; constrained decoding is not built in Idrak | not used | Would make mind maps, tags and commands reliable on tiny models. Worth asking Idrak for. |
 
@@ -474,7 +474,7 @@ Idrak AI features
 | MB5 | Field recorder with live cleanup | Cleans sound while recording | `AudioProcessFeature`, `WaveformView` / API only | None to Tiny | L | needs Idrak.Maui | not used | Only with a phone app. |
 | MB6 | Desktop AI workbench | Windows app with every lab and an `idrak` terminal | `TerminalFeature`, `IdrakCommands` / API only | Tiny to Medium | L | needs Idrak.Maui + Idrak.Cli.Commands | not used | None: Maswadda is WPF. `IdrakCommands.Run` alone could run `idrak` commands inside a terminal card. |
 | PL5 | iPhone and Mac app | Models on Apple hardware | Idrak.CoreML (reserved, no types) | Small to Medium | L | planned; no Metal device, no iOS target, empty Idrak.CoreML | not used | None. |
-| PL7 | Shared application starter kit | Common settings, model hosting and downloads for every app | Idrak.Extensions (reserved, no types) | None | M | planned; Idrak.Extensions is an empty reserved package | not used | Could one day replace Maswadda's model host and downloader. |
+| PL7 | Shared application starter kit | Common settings, model hosting and downloads for every app | Idrak.Extensions (reserved, no types) | None | M | planned; Idrak.Extensions is an empty reserved package | not used | Could one day replace Maswadda's downloader. |
 
 ### 3.16 Devices, speed and models
 
@@ -490,7 +490,7 @@ Idrak AI features
 | PF5 | Custom kernel kit | Your own GPU code in C# | `CudaKernel`, `VulkanKernel`, `GcnKernel` / `idrak kernels`, `idrak kernels dump` | None | L | now | not used | None. |
 | PF7 | Android device bring-up | Prepares a phone to run `idrak` | `IdrakCommands` / `idrak setup android`, `idrak report` | None | M | needs Idrak.Cli.Commands | not used | None. |
 | IX3 | Model cache manager | Finds, downloads, checks and removes models | `HuggingFaceModels`, `Downloader`, `ModelSource` / `idrak pull`, `idrak list`, `idrak search`, `idrak alias set` | None | S | now | used (`Ai.Idrak/Core/IdrakModelDownloader.cs:90`) | In use. Hub search is not offered to the user. |
-| IX2 | Model format converter | GGUF to Hugging Face, merges adapters, re-encodes weights | `GgufModel`, `PretrainedOptions`, `PretrainedModel` (`SaveHuggingFace`) / `idrak convert`, `idrak merge` | Small to Large | S | now | partly used (`Ai.Idrak/IdrakModelHost.cs:109`) | GGUF loading and automatic weight formats are used. Converting files on disk is not needed. |
+| IX2 | Model format converter | GGUF to Hugging Face, merges adapters, re-encodes weights | `GgufModel`, `PretrainedOptions`, `PretrainedModel` (`SaveHuggingFace`) / `idrak convert`, `idrak merge` | Small to Large | S | now | partly used (`Ai.Idrak/IdrakModelHost.cs:122`) | GGUF loading and automatic weight formats are used. Converting files on disk is not needed. |
 | IX1 | ONNX converter | Moves models to and from ONNX | `OnnxExport`, `OnnxImport` / `idrak onnx import`, `idrak onnx export`, `idrak onnx check` | Tiny to Small | M | now; comparing with ONNX Runtime needs Idrak.Onnx.Runtime | not used | A route to small vision models. Export: none. |
 | IX4 | Deployment packager | One `.ikm` file per model | `ModelPackage` / `idrak package` | Tiny to Small | S | now | not used | Only if Maswadda ships its own small trained model. |
 | IX5 | Checkpoint diff | Compares two checkpoints | `SafeTensorsReader`, `GgufFile` / `idrak diff` | Small to Medium | S | now | not used | None. |
@@ -537,7 +537,6 @@ Things Idrak has that Maswadda writes itself, works around, or leaves unused.
 | Whisper beam search and speech translation | Always uses one beam, and only the "transcribe" task | `Ai.Idrak/IdrakAudioTranscriptionService.cs:45`; `Ai.Idrak/IdrakSpatialAudioService.cs:171` | Yes |
 | Vision-language models | Refuses them everywhere, by design | `Ai.Idrak/Core/ModelClassifier.cs:99` | Yes, needs a policy decision |
 | T5 and mT5 models | Refuses them, by design | `Ai.Idrak/Core/ModelClassifier.cs:124` | Yes, needs a quality test |
-| `InferenceEngine` | Has its own model host with leases and idle unload | `Ai.Idrak/IdrakModelHost.cs:35` | Yes, but replacing it is large work with small gain |
 | `RetrievalTools.Search` | Not referenced in Maswadda | No use found in `src` | Yes |
 | Speculative decoding | Not referenced in Maswadda | No use found in `src` | Yes |
 | PDF reader | Reads no PDF text; its own reader was removed on 24 December 2026 | No PDF reading code is left in `src` | No, newer branch |

@@ -219,14 +219,13 @@ public interface IHardwareTelemetryPort
     void RecordGenerationMetrics(double tokensPerSecond, string? modelName = null);
 }
 
-/// <summary>Information about a currently cached model lease (L1.15).</summary>
+/// <summary>A loaded model or voice (L1.15). ExpiresAt: when it unloads if unused; null while it is in use or kept loaded.</summary>
 public sealed record LoadedModelLeaseInfo(
     string Key,
     string Name,
     string Role,
     bool IsPinnedWarm,
     DateTimeOffset LoadedAt,
-    DateTimeOffset LastUsedAt,
     DateTimeOffset? ExpiresAt);
 
 /// <summary>Port managing model leases, warm pinning, and idle unloading (L1.15).</summary>

@@ -41,7 +41,7 @@ A few rows are not commands. They are library features or gaps that `cli.md` or 
 
 ## Totals
 
-170 features: 125 available now, 36 need another package, 5 on the newer branch only, 4 planned or unverified. Maswadda uses 34, partly uses 29 and does not use 107. Work: 109 S, 32 M, 29 L.
+170 features: 125 available now, 36 need another package, 5 on the newer branch only, 4 planned or unverified. Maswadda uses 35, partly uses 28 and does not use 107. Work: 109 S, 32 M, 29 L.
 
 | Category | Features | Used | Partly used | Not used |
 |---|---|---|---|---|
@@ -56,7 +56,7 @@ A few rows are not commands. They are library features or gaps that `cli.md` or 
 | Training and fine-tuning | 27 | 0 | 0 | 27 |
 | Data preparation and synthetic data | 12 | 2 | 0 | 10 |
 | Models, quantisation and formats | 16 | 4 | 2 | 10 |
-| Serving, agents and MCP | 11 | 2 | 3 | 6 |
+| Serving, agents and MCP | 11 | 3 | 2 | 6 |
 | Devices and performance | 15 | 2 | 4 | 9 |
 | Evaluation and design | 8 | 1 | 1 | 6 |
 
@@ -94,7 +94,6 @@ Things that Idrak already does, and that Maswadda rebuilds, works around or leav
 | `ChatGenerator.StreamAsync` | Always waits for the full answer | `Maswadda.Ai.Idrak/Core/IdrakChat.cs:60` |
 | `Rag.For(...)` with citations | Answers web research with it, but has no question-answering over cards | `Maswadda.Ai.Idrak/IdrakCitedAnswerService.cs:47` |
 | `AudioPlaybacks` (Windows playback) and `SpeakStream` | The quiz uses both. The narrated tour writes a WAV file, then plays it with `MediaPlayer`, because `IAudioOutput` has no pause and resume | `Maswadda.App/Voice/SpeechPlaybackService.cs:218` |
-| `ModelHost<T>` with leases, keep-alive and a model limit | Has its own model host for everything but voices, which use `ModelHost<T>` (`Maswadda.Ai.Idrak/Voice/IdrakVoiceHost.cs:16`). It also handles warm models and a fall back to the CPU, so a swap is not free | `Maswadda.Ai.Idrak/IdrakModelHost.cs:43` |
 | `ConversationBuilder.Tool` and MCP tools in a chat | Asks for JSON text and parses it into board commands | `Maswadda.Application/Ai/Commands/BoardCommandPlanner.cs:66` |
 | `CodingTools` file tools (read, search, edit) | Uses only the command runner | `Maswadda.Ai.Idrak/Mcp/IdrakRepoCommandRunner.cs:43` |
 | PDF text and page drawing with `PdfDocument` and `CoverageDocumentDrawer` (newer branch only) | Reads no PDF text. Its own reader was removed on 24 December 2026; PDF cards still open and preview | No PDF reading code is left in `src` |
@@ -290,7 +289,7 @@ Idrak (docs/cli.md)
 │   │   ├── Manage a running server  [S | needs Idrak.Cli | not used]
 │   │   ├── API keys  [S | needs Idrak.Cli | not used]
 │   │   ├── Call and check a server  [S | needs Idrak.Cli | not used]
-│   │   └── Keep models loaded, then unload  [S | available now | partly used]
+│   │   └── Keep models loaded, then unload  [S | available now | used]
 │   └── Tools for models
 │       ├── Tools in a chat  [M | available now | not used]
 │       ├── MCP tools in a chat  [M | available now | partly used]
@@ -406,7 +405,7 @@ The "Command" column gives the `idrak` command. The "Library" column gives the C
 | Fill-in-the-middle completion | Completes code at the caret | library only; not a cli.md command | `FillInMiddleFormats.Create` | Qwen2.5-Coder-0.5B, about 1 GB to download (Maswadda's list) | S | available now | used (`Maswadda.Ai.Idrak/IdrakTextAssistant.cs:167`) | Already used in code cards |
 | Coding agent | Reads, searches, edits files and runs commands in a folder, up to 40 rounds | `agent` | `CodingAgent`, `AgentOptions` | A chat model that calls tools | L | available now | not used | Run a coding card against a repo with approvals. Quality with tiny models is a risk |
 | Coding tools | list_files, read_file, search, edit_file, write_file, run_command | `agent` | `CodingTools.All`, `CodingTools.Registry` | None | M | available now | partly used (`Maswadda.Ai.Idrak/Mcp/IdrakRepoCommandRunner.cs:36`) | Only run_command is used. The file tools are ready for the code checker and MCP |
-| Command sandbox | Process or container sandbox, allowed programs, limits | `agent --sandbox` | `CommandSandboxes.Process`, `ICommandSandbox` | None | S | available now | used (`Maswadda.Ai.Idrak/Mcp/IdrakRepoCommandRunner.cs:57`) | Maswadda plugs its own sandbox into Idrak's contract |
+| Command sandbox | Process or container sandbox, allowed programs, limits | `agent --sandbox` | `CommandSandboxes.Process`, `ICommandSandbox` | None | S | available now | used (`Maswadda.Ai.Idrak/Mcp/IdrakRepoCommandRunner.cs:57`) | Maswadda plugs its own sandbox (`Maswadda.App/Validation/ProcessSandboxedCommandRunner.cs:20`) into Idrak's contract. Kept after a comparison on 24 December 2026: Idrak's process sandbox checks no arguments, passes every inherited variable on (secrets too), accepts a program from a relative or tested folder on the PATH, and does not stop leftover child processes after a normal exit or when the app closes |
 | Container sandbox | Runs commands inside a container | `agent --sandbox container` | `ContainerSandbox` | A container engine | M | needs Idrak.Reinforcement.Plugins | not used | Stronger isolation, but users need a container engine |
 | Coding languages | Rules for C#, TypeScript, Angular and Python projects | `agent`, env variables | `CodingLanguages`, `CSharpLanguagePlugin` | None | S | available now | partly used (`Maswadda.Ai.Idrak/Mcp/IdrakRepoCommandRunner.cs:36`) | Reached through the coding tools only |
 | Write approvals | Ask, allow or refuse each write | `agent` | `WritePolicies`, `AskingWritePolicy` | None | S | available now | not used | Needed if Maswadda ever lets a model edit files |
@@ -631,8 +630,8 @@ The "Command" column gives the `idrak` command. The "Library" column gives the C
 |---|---|---|---|---|---|---|---|---|
 | Merge an adapter | LoRA or DoRA into the base model | `merge` | `PretrainedOptions.MergeAdapter`, `PretrainedModel.SaveHuggingFace` | The model's size | S | available now | not used | Only after tuning |
 | Convert GGUF to a folder | To Hugging Face layout; no GGUF writer | `convert` | `PretrainedModel.SaveHuggingFace` | The model's size | S | available now | not used | None |
-| Smaller weights | int8, int4 or bf16 weights at load | `chat -w`, `run -w`, env variables | `PackedWeightFormats`, `PretrainedOptions.AutoWeights` | About one byte a weight for int8, half for int4 | S | available now | used (`Maswadda.Ai.Idrak/IdrakModelHost.cs:116`) | Idrak picks the format by itself. The branch renames the choices (q4_k, q8_0) |
-| Smaller cache | float32, float16, int8 or bfloat16 key and value cache | `chat --kv`, `run --kv`, env variables | `KeyValueFormat.Int8` | int8 is about a quarter of float32 | S | available now | used (`Maswadda.Ai.Idrak/IdrakModelHost.cs:105`) | Already used everywhere |
+| Smaller weights | int8, int4 or bf16 weights at load | `chat -w`, `run -w`, env variables | `PackedWeightFormats`, `PretrainedOptions.AutoWeights` | About one byte a weight for int8, half for int4 | S | available now | used (`Maswadda.Ai.Idrak/IdrakModelHost.cs:122`) | Idrak picks the format by itself. The branch renames the choices (q4_k, q8_0) |
+| Smaller cache | float32, float16, int8 or bfloat16 key and value cache | `chat --kv`, `run --kv`, env variables | `KeyValueFormat.Int8` | int8 is about a quarter of float32 | S | available now | used (`Maswadda.Ai.Idrak/IdrakModelHost.cs:111`) | Already used everywhere |
 | ONNX import and export | To and from ONNX | `onnx import`, `onnx export` | `OnnxImport.Load`, `OnnxExport.For` | The model's size | M | available now | not used | Would open small ONNX models, if their operations are supported. Not verified for any model |
 | ONNX check | Compares Idrak with ONNX Runtime | `onnx check` | `OnnxModule` | The model's size | S | needs Idrak.Onnx.Runtime | not used | Only with ONNX import |
 
@@ -644,10 +643,10 @@ The "Command" column gives the `idrak` command. The "Library" column gives the C
 |---|---|---|---|---|---|---|---|---|
 | Local model server | Chat API and OpenAI-style API on one port; images, keys, metrics | `serve` | `IdrakEndpointExtensions`, `ChatApiOptions` | The models served | L | needs Idrak.AspNetCore | not used | Other apps could use Maswadda's loaded model. Embeddings and JSON-schema output are not served |
 | Web chat page | A small chat page in the browser | `ui` | none in the library | As serve | M | needs Idrak.Cli | not used | None: Maswadda has its own window |
-| Manage a running server | Loaded models, load, unload, stop | `server ps`, `server load`, `server unload`, `server stop` | none in the library | None | S | needs Idrak.Cli | not used | None. Maswadda has its own model host |
+| Manage a running server | Loaded models, load, unload, stop | `server ps`, `server load`, `server unload`, `server stop` | none in the library | None | S | needs Idrak.Cli | not used | None. Settings already list and unload the loaded models |
 | API keys | Makes, lists and removes server keys | `server keys add`, `server keys list`, `server keys rm` | none in the library | None | S | needs Idrak.Cli | not used | Only with a model server |
 | Call and check a server | Sends a request; checks reachability and speed | `api`, `ping` | none in the library | None | S | needs Idrak.Cli | not used | None |
-| Keep models loaded, then unload | Keep-alive with leases and a limit of loaded models | `serve --keep-alive` | `ModelHost`, `KeepAlive` | The loaded models | S | available now | partly used (`Maswadda.Ai.Idrak/Voice/IdrakVoiceHost.cs:16`) | Voices use it. Other models use Maswadda's own host (IdrakModelHost.cs:43), which does the same work |
+| Keep models loaded, then unload | Keep-alive with leases and a limit of loaded models | `serve --keep-alive` | `ModelHost`, `KeepAlive` | The loaded models | S | available now | used (`Maswadda.Ai.Idrak/IdrakModelHost.cs:93`, `Maswadda.Ai.Idrak/Voice/IdrakVoiceHost.cs:16`) | Every model and voice is held by it since 24 December 2026. Maswadda maps its settings to the keep-alive and adds what Idrak lacks: the CPU when a GPU load fails, and a notice when a model unloads. No limit of loaded models is set |
 
 #### Tools for models
 
