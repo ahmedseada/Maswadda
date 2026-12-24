@@ -1,0 +1,538 @@
+# Maswadda's AI features: what it has, and what it could have
+
+**Keep this list true.** Whoever adds, finishes, changes or removes an AI feature updates its box, its row and the totals here, in the same commit.
+
+Name a feature by its ID, for example "build S2". An ID is never used again for something else. Checked against the code on 24 December 2026.
+
+## Totals
+
+Maswadda has **51 AI features**: 46 done and 5 partly done. **59 more** are worth building, and 9 were tried or removed.
+
+| Group | Done | Partly | Possible | Checked with a real model |
+|---|---|---|---|---|
+| Writing | 7 | 0 | 7 | 1 |
+| Search | 1 | 0 | 6 | 0 |
+| Voice and audio | 7 | 1 | 8 | 1 |
+| Images and documents | 3 | 3 | 6 | 0 |
+| Code | 6 | 0 | 6 | 3 |
+| Organizing | 7 | 1 | 7 | 2 |
+| Learning | 4 | 0 | 6 | 0 |
+| Chat and research | 2 | 0 | 6 | 0 |
+| Models and settings | 6 | 0 | 4 | 1 |
+| Connections | 3 | 0 | 3 | 0 |
+| **All** | 46 | 5 | 59 | 8 |
+
+Of the 51 features, only 8 have a recorded run with a real model. For the other 43 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 9 left out are counted apart, in their own list.
+
+## Marks
+
+| Mark | Meaning |
+|---|---|
+| `[x]` | Done: you can reach it in the app |
+| `[ ]` | Not built, or only partly (then it says what is missing) |
+| ✅ | A run with a real model is recorded in the project. It does not mean the answers are always good |
+| ☑ | Built, checked only by tests |
+| **Must have**, Useful, Good to have | How much it would help |
+| S, M, L | Work: small, medium, large |
+
+**Model size, and your 8 GB GPU**
+
+| Size | Meaning | Possible features | Fits your GPU? |
+|---|---|---|---|
+| No model | No model at all | 3 | Yes |
+| Tiny | Under 100 million parameters. Runs anywhere | 9 | Yes |
+| Small | 0.1 to 1 billion | 7 | Yes |
+| Medium | 1 to about 8 billion | 35 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
+| Huge | Over 8 billion | 5 | No. It would run partly in main memory, slowly |
+
+The app's own setting uses other names: its "Tiny" tier goes up to about 1 billion, so it includes Qwen3-0.6B, which is "Small" here.
+
+## Best next
+
+| # | Feature | Model | Work | Why |
+|---|---|---|---|---|
+| 1 | **S2** Ask my pads | Medium | M | Your notes start to answer. The index and the citations are already in place |
+| 2 | **M7** Best setup for this PC | No model | S | Everything else gets better on your GPU, for little work |
+| 3 | **S3** Related cards | Small | S | Useful on every pad, fast, no chat model |
+| 4 | **C7** A better prompt for Claude Code | Small | S | You already send tasks to Claude Code; this makes each one better |
+| 5 | **W9** Action items with person and date | Medium | M | The step from notes to work, every day |
+| 6 | **R3** Chat beside the pad | Medium | M | The missing place to talk about a pad; S2 and R5 build on it |
+| 7 | **V9** Meeting page from a recording | Medium | M | Voice notes become something you can act on |
+| 8 | **R4** Ask a web page | Medium | S | Small work, and link cards become useful |
+| 9 | **O11** Break a task into steps | Medium | S | One click in the task list |
+| 10 | **I7** Ask about a picture | Medium | M | Opens I8, S5 and I9. Needs your yes for picture-reading models |
+
+After newer Idrak packages arrive, I11 (text from PDF cards) belongs at the top.
+
+## Feature tree
+
+```
+Maswadda AI
+├─ Writing
+│  ├─ has:   W1 Summarize a card, W2 Rewrite a card, W3 Translate Arabic and English,
+│  │         W4 Give a card a title, W5 Suggest bullets for a topic, W6 Watch the answer being written,
+│  │         W7 An AI persona for each pad
+│  └─ could: W8 Turn a note into the right card, W9 Action items with person and date,
+│            W10 Correct my writing, W11 Write a message from my notes, W12 Translate a whole pad,
+│            W13 Write a report from a pad, W14 Reminder from a date in a note
+├─ Search
+│  ├─ has:   S1 Search by meaning
+│  └─ could: S2 Ask my pads, S3 Related cards, S4 Ask a PDF card, S5 Find a picture by what it shows,
+│            S6 Find a spoken sentence, S7 Notes that disagree
+├─ Voice and audio
+│  ├─ has:   V1 Turn a voice note into text, V2 Subtitles and a clickable transcript,
+│  │         V3 Dictate into any field, V4 Voice commands, V5 Dictate straight into cards,
+│  │         V6 Speak a card, V7 Narrated tour of a pad, V8 Follow the words of a script (partly)
+│  └─ could: V9 Meeting page from a recording, V10 Read the selection aloud now,
+│            V11 Chapters for long recordings, V12 Mark doubtful sentences, V13 Skip the silences,
+│            V14 Talk with Maswadda, V15 My own voice for tours, V16 Who said what
+├─ Images and documents
+│  ├─ has:   I1 Read the text in a picture, I2 Click the text lines in a picture,
+│  │         I3 Read tick boxes and symbols in a photo (partly),
+│  │         I4 Cut out the subject of a photo (partly), I5 Split a screenshot into parts (partly),
+│  │         I6 Suggest a GIF for a card
+│  └─ could: I7 Ask about a picture, I8 Photo of a table to a Table card, I9 Whiteboard photo to cards,
+│            I10 Error screenshot to an answer, I11 Text from PDF cards, scans too,
+│            I12 Draw a picture from words
+├─ Code
+│  ├─ has:   C1 Complete code at the cursor, C2 Checker: explain, diagnose, validate,
+│  │         C3 Checker: draft a goal, write a snippet, C4 Write code for a task,
+│  │         C5 Write and run tests for a task, C6 Turn mixed cards into code or a prompt
+│  └─ could: C7 A better prompt for Claude Code, C8 Ask the project folder,
+│            C9 What did Claude Code change?, C10 Translate code to another language,
+│            C11 Diagram from code, C12 Local coding helper
+├─ Organizing
+│  ├─ has:   O1 Sort and tag cards, O2 Organize a pad by topic, O3 Table of contents for a pad,
+│  │         O4 Find near-duplicate cards, O5 Suggest the right pad for a card,
+│  │         O6 Mind map from a prompt, O7 Read many files in the background,
+│  │         O8 Ask Maswadda to change the pad (partly)
+│  └─ could: O9 Suggest links between cards, O10 My week in one card, O11 Break a task into steps,
+│            O12 Plan my day, O13 Empty the Inbox in one go, O14 My own labels,
+│            O15 Title and tag a whole pad at once
+├─ Learning
+│  ├─ has:   L1 Flashcards with spaced repetition, L2 Questions written by AI, L3 Spoken quiz,
+│  │         L4 AI judge for answers
+│  └─ could: L5 Explain it more simply, L6 Lecture to flashcards, L7 Practice exam,
+│            L8 Word list with sound, L9 Pronunciation practice, L10 A tutor that asks back
+├─ Chat and research
+│  ├─ has:   R1 Continue a thread from a card, R2 Web research with sources
+│  └─ could: R3 Chat beside the pad, R4 Ask a web page, R5 Let the local model use tools,
+│            R6 Research into a comparison, R7 Deep research, R8 Challenge my decision
+├─ Models and settings
+│  ├─ has:   M1 Get and manage models, M2 Choose the device for each model,
+│  │         M3 AI Doctor and "can it run here", M4 Model Arena, M5 Keep AI light,
+│  │         M6 See if the selection fits the model
+│  └─ could: M7 Best setup for this PC, M8 Faster answers from big models,
+│            M9 Run a model bigger than the GPU, M10 Learn my writing style
+└─ Connections
+   ├─ has:   N1 Maswadda as tools for Claude Code, N2 Use other MCP servers, N3 Send to Claude Code
+   └─ could: N4 Watch a folder, N5 Share the model with other apps, N6 Phone companion
+```
+
+## Checklist
+
+### Writing
+
+- [x] **W1 Summarize a card** ☑ A long note becomes a short summary in a new card linked to it.
+- [x] **W2 Rewrite a card** ☑ Turns a note into formal Arabic, short bullets, a table or a checklist.
+- [x] **W3 Translate Arabic and English** ☑ Translates a note and turns its reading direction around.
+- [x] **W4 Give a card a title** ☑ Writes a title of 4 to 6 words.
+- [x] **W5 Suggest bullets for a topic** ☑ Type a topic, get a bullet list, drop it on the pad.
+- [x] **W6 Watch the answer being written** ☑ Summaries, rewrites, translations and thread replies appear word by word, with Cancel. Nothing is saved before you accept it.
+- [x] **W7 An AI persona for each pad** ✅ One pad answers as a teacher, another in formal Arabic. Five ready personas, or write your own.
+- [ ] **W8 Turn a note into the right card** (**Must have** · Medium model · work M) "Call Sara Sunday at 5, 0100…" becomes a Reminder and a Contact; "A is cheaper but slower than B" becomes a decision matrix. You approve first.
+- [ ] **W9 Action items with person and date** (**Must have** · Medium model · work M) From messy meeting notes: "Omar sends the invoice by Thursday" becomes a task with a name, a date and a reminder.
+- [ ] **W10 Correct my writing** (Useful · Medium model · work S) Fixes spelling and grammar in Arabic or English and shows every change in a Text diff card, so you accept it knowingly.
+- [ ] **W11 Write a message from my notes** (Useful · Medium model · work S) Select five cards and get a client email, a status update or a formal Arabic letter.
+- [ ] **W12 Translate a whole pad** (Useful · Medium model · work M) Makes a second pad in the other language with the same layout, and keeps names and terms the same on every card.
+- [ ] **W13 Write a report from a pad** (Useful · Huge model · work L) 40 research cards become a structured report, section by section, with a link back to the card behind each part.
+- [ ] **W14 Reminder from a date in a note** (Useful · No model · work S · not in Idrak, needs the owner's decision) You type "الخميس القادم" or "next Thursday 3pm" and a small button offers a reminder.
+
+### Search
+
+- [x] **S1 Search by meaning** ☑ Finds a card on any pad even when you use other words, in Arabic or English.
+- [ ] **S2 Ask my pads** (**Must have** · Medium model · work M) "What did we decide about hosting?" gives a short answer with links to the cards it came from.
+- [ ] **S3 Related cards** (**Must have** · Small model · work S) Click a card about invoices and see the five closest cards from all pads, some from months ago.
+- [ ] **S4 Ask a PDF card** (**Must have** · Medium model · work L · needs newer Idrak) "What is the notice period in this contract?" with the page number.
+- [ ] **S5 Find a picture by what it shows** (Useful · Medium model · work M) Search "whiteboard with a blue diagram" and find the photo, because each picture got a one-line description.
+- [ ] **S6 Find a spoken sentence** (Useful · Tiny model · work M) Search a word and jump to the second in the recording where it was said.
+- [ ] **S7 Notes that disagree** (Good to have · Medium model · work M) "Budget is 40k" on one pad and "50k" on another are shown side by side.
+
+### Voice and audio
+
+- [x] **V1 Turn a voice note into text** ✅ Transcribes a recording in Arabic or English.
+- [x] **V2 Subtitles and a clickable transcript** ☑ Shows each sentence with its time; click to jump, search inside it, save .SRT or .VTT.
+- [x] **V3 Dictate into any field** ☑ Speak and the words land at the cursor.
+- [x] **V4 Voice commands** ☑ Say "new note" or "ملاحظة جديدة"; answer "Run this?" with yes or نعم.
+- [x] **V5 Dictate straight into cards** ☑ Talk freely; each pause starts a new card.
+- [x] **V6 Speak a card** ☑ Makes an audio card that reads the note aloud.
+- [x] **V7 Narrated tour of a pad** ☑ Reads the pad card by card while the view moves; can shorten long cards and export one MP3 or WAV with chapters.
+- [ ] **V8 Follow the words of a script** ☑ Partly. Lights up each word of a pasted script while the recording plays. Missing: no such model is in the download list, so the times are normally an even guess.
+- [ ] **V9 Meeting page from a recording** (**Must have** · Medium model · work M) A one-hour recording becomes a pad: summary, decisions, tasks, and each item plays its moment.
+- [ ] **V10 Read the selection aloud now** (Useful · Tiny model · work S) Select a paragraph and hear it at once, without making an audio card.
+- [ ] **V11 Chapters for long recordings** (Useful · Medium model · work M) A lecture gets named chapters: "Introduction", "Second law", "Exercises".
+- [ ] **V12 Mark doubtful sentences** (Useful · Tiny model · work S) Sentences that the transcriber was unsure about are underlined; click to hear and fix them.
+- [ ] **V13 Skip the silences** (Good to have · No model · work S) Plays a slow lecture without its long pauses.
+- [ ] **V14 Talk with Maswadda** (Good to have · Medium model · work M) Ask aloud, hear the answer, hands free while you cook or drive.
+- [ ] **V15 My own voice for tours** (Good to have · Tiny model · work L) Record a few clips and tours speak in your voice. Only with the speaker's recorded consent.
+- [ ] **V16 Who said what** (Useful · Tiny model · work L · not in Idrak, needs the owner's decision) A meeting transcript with "Speaker 1" and "Speaker 2".
+
+### Images and documents
+
+- [x] **I1 Read the text in a picture** ☑ Puts the printed Arabic or Latin text of a photo or screenshot on the card.
+- [x] **I2 Click the text lines in a picture** ☑ Draws a box on each line of text, so you can copy just that line.
+- [ ] **I3 Read tick boxes and symbols in a photo** ☑ Partly. Finds hand-drawn boxes and says which are ticked. Missing: a trained reader. It guesses from shapes, and it does not make a task list.
+- [ ] **I4 Cut out the subject of a photo** ☑ Partly. Saves the main object with a clear background. Missing: Idrak has no ready cut-out model, so it uses contrast only. Expect trouble with busy photos.
+- [ ] **I5 Split a screenshot into parts** ☑ Partly. Cuts a screenshot into one image card per panel. Missing: a detection model. It uses edges only.
+- [x] **I6 Suggest a GIF for a card** ☑ Reads the card and proposes search words for GIPHY.
+- [ ] **I7 Ask about a picture** (**Must have** · Medium model · work M) "What is the total on this receipt?" or "Explain this chart".
+- [ ] **I8 Photo of a table to a Table card** (**Must have** · Medium model · work M) Photograph a printed or handwritten table and get rows and columns you can edit.
+- [ ] **I9 Whiteboard photo to cards** (Useful · Medium model · work L) Sticky notes and boxes on a photo become cards in the same places, joined by the same arrows.
+- [ ] **I10 Error screenshot to an answer** (Useful · Small model · work S) Paste a screenshot of an error; Maswadda reads it and opens the Checker with it.
+- [ ] **I11 Text from PDF cards, scans too** (**Must have** · Tiny model · work M · needs newer Idrak) PDFs become searchable and can be summarised; scanned pages are read like photos.
+- [ ] **I12 Draw a picture from words** (Good to have · Medium model · work L · not in Idrak, needs the owner's decision) "A simple icon of a lighthouse" for a pad cover.
+
+### Code
+
+- [x] **C1 Complete code at the cursor** ☑ Fills the gap between the code before and after the cursor; also works in text cards.
+- [x] **C2 Checker: explain, diagnose, validate** ✅ Explains code, finds the cause of a stack trace, or checks a task against its criteria. Never changes code.
+- [x] **C3 Checker: draft a goal, write a snippet** ✅ Drafts the goal and acceptance criteria, then writes one small fix as a new Code card.
+- [x] **C4 Write code for a task** ☑ Plans a change, writes it in a safe copy, shows each difference, then you apply or discard.
+- [x] **C5 Write and run tests for a task** ✅ Plans tests per criterion, writes them, runs them in a sandbox and gives a verdict. Works without a repository, in a draft folder.
+- [x] **C6 Turn mixed cards into code or a prompt** ☑ Reads your notes, pictures and recordings together and writes code or a prompt for a coding agent.
+- [ ] **C7 A better prompt for Claude Code** (**Must have** · Small model · work S) Before sending, Maswadda adds the related cards and the files that matter, and warns when the text gets too long.
+- [ ] **C8 Ask the project folder** (**Must have** · Medium model · work M) "Where do we check the licence?" answers with file names and line numbers.
+- [ ] **C9 What did Claude Code change?** (Useful · Medium model · work S) After a session, the folder's changes become a plain summary card, and a commit message you can copy.
+- [ ] **C10 Translate code to another language** (Useful · Medium model · work S) A C# helper becomes TypeScript in a linked card.
+- [ ] **C11 Diagram from code** (Good to have · Medium model · work S) A class or a flow becomes a Mermaid card.
+- [ ] **C12 Local coding helper** (Useful · Huge model · work L) Gives a task to a model on your PC that reads, edits and tests the project folder, with no internet.
+
+### Organizing
+
+- [x] **O1 Sort and tag cards** ✅ Marks each card as task, decision, risk or idea and colours it.
+- [x] **O2 Organize a pad by topic** ☑ Groups cards that belong together and shows the new layout before anything moves.
+- [x] **O3 Table of contents for a pad** ☑ Adds a tree card that lists the topics and their cards.
+- [x] **O4 Find near-duplicate cards** ☑ Lists cards that say the same thing and merges them if you agree.
+- [x] **O5 Suggest the right pad for a card** ☑ Ranks your pads for a card and moves it in one click; can start by itself in a pad named "Inbox".
+- [x] **O6 Mind map from a prompt** ☑ Describe a topic and get linked cards.
+- [x] **O7 Read many files in the background** ☑ Takes the text out of many pictures and recordings in a queue you can pause.
+- [ ] **O8 Ask Maswadda to change the pad** ✅ Partly. Type "arrange the tasks in a grid", check the preview, run it, undo it. Missing: a model that plans well. The model part got 3 of 34 requests right with Qwen3-0.6B and 13 of 34 with Qwen3-1.7B. Known phrases work without it.
+- [ ] **O9 Suggest links between cards** (**Must have** · Small model · work S) Dotted lines show cards that belong together; click one to keep it.
+- [ ] **O10 My week in one card** (**Must have** · Medium model · work M) Every Sunday: what changed, what you decided, which tasks are still open, with links.
+- [ ] **O11 Break a task into steps** (**Must have** · Medium model · work S) "Move the office" becomes eight smaller tasks under it.
+- [ ] **O12 Plan my day** (Useful · Medium model · work M) Puts the open tasks of all pads in an order for today and says why.
+- [ ] **O13 Empty the Inbox in one go** (Useful · Small model · work S) Thirty loose cards, one list: card, suggested pad, tick, move all.
+- [ ] **O14 My own labels** (Useful · Small model · work M) Put "Client", "Home" or "Idea" on a few cards and new cards get the same labels.
+- [ ] **O15 Title and tag a whole pad at once** (Useful · Medium model · work M) All untitled cards get a title and a tag in one pass, shown as one list to approve.
+
+### Learning
+
+- [x] **L1 Flashcards with spaced repetition** ☑ Makes cards from questions, terms, tables and outlines, scores your answer by meaning and brings back what you forgot.
+- [x] **L2 Questions written by AI** ☑ Writes questions for notes that have none.
+- [x] **L3 Spoken quiz** ☑ Reads the question aloud and listens to your answer.
+- [x] **L4 AI judge for answers** ☑ A second opinion on an answer that is worded differently.
+- [ ] **L5 Explain it more simply** (Useful · Medium model · work S) "Explain this for a 12-year-old, with an example", in Arabic or English.
+- [ ] **L6 Lecture to flashcards** (Useful · Medium model · work S) A recording or a photo of a page becomes notes and then flashcards.
+- [ ] **L7 Practice exam** (Useful · Medium model · work M) Ten multiple-choice questions from a pad, with a score and the card behind each answer.
+- [ ] **L8 Word list with sound** (Useful · Medium model · work M) A text becomes Arabic–English word cards with an example and a spoken voice.
+- [ ] **L9 Pronunciation practice** (Good to have · Tiny model · work M) Read a sentence aloud and see which words were not understood.
+- [ ] **L10 A tutor that asks back** (Good to have · Huge model · work M) Talks through a topic with questions instead of answers and remembers what you missed.
+
+### Chat and research
+
+- [x] **R1 Continue a thread from a card** ☑ Ask a follow-up in a linked card; the reasoning goes in its own folded card.
+- [x] **R2 Web research with sources** ☑ Finds pages, reads them, writes a summary with [1] marks and drops link cards.
+- [ ] **R3 Chat beside the pad** (**Must have** · Medium model · work M) Select cards, ask, keep talking, and drag an answer onto the pad.
+- [ ] **R4 Ask a web page** (**Must have** · Medium model · work S) A Link card gets "Summarize" and "Ask", using the text of the page.
+- [ ] **R5 Let the local model use tools** (Useful · Medium model · work M) "Find my open tasks about the shop and put them in a table" — it searches, then makes the card, and asks before each change.
+- [ ] **R6 Research into a comparison** (Useful · Medium model · work M) "Compare three NAS boxes" fills a decision matrix, with the source of each cell.
+- [ ] **R7 Deep research** (Good to have · Huge model · work L) Works for an hour, reads many pages, follows new questions, writes a sourced report.
+- [ ] **R8 Challenge my decision** (Good to have · Medium model · work S) Reads a decision matrix and lists what you forgot and what would change the result.
+
+### Models and settings
+
+- [x] **M1 Get and manage models** ☑ Recommended models by size, download, link a folder, remove.
+- [x] **M2 Choose the device for each model** ✅ Runs a model on the CPU, the GPU or both, and goes back to the CPU if the GPU fails.
+- [x] **M3 AI Doctor and "can it run here"** ☑ Says why a feature cannot run and how to fix it.
+- [x] **M4 Model Arena** ☑ Compares models on your own cards: side by side, blind vote, scores.
+- [x] **M5 Keep AI light** ☑ Unloads idle models; Eco mode limits threads and memory and waits on battery.
+- [x] **M6 See if the selection fits the model** ☑ Shows how many tokens the selected cards take.
+- [ ] **M7 Best setup for this PC** (**Must have** · No model · work S) One button: "You have 8 GB, use Qwen3-8B and Qwen2.5-Coder-7B", with the download size, instead of the small defaults.
+- [ ] **M8 Faster answers from big models** (Useful · Medium model · work S) The small Qwen drafts and the 8B checks: the same answer, sooner.
+- [ ] **M9 Run a model bigger than the GPU** (Good to have · Huge model · work M) Loads a 30B model partly in main memory for a task you leave running.
+- [ ] **M10 Learn my writing style** (Good to have · Small model · work L) Trains a small add-on from notes you choose, so rewrites sound like you. All on your PC.
+
+### Connections
+
+- [x] **N1 Maswadda as tools for Claude Code** ☑ Claude Code or an editor can read pads, search, add and link cards, read pictures and transcribe audio: 12 tools.
+- [x] **N2 Use other MCP servers** ☑ Connect an MCP server and run its tools yourself, then drop the result as a card.
+- [x] **N3 Send to Claude Code** ☑ Starts Claude Code in a project folder with the card, the selected cards or one task typed in; you press Enter.
+- [ ] **N4 Watch a folder** (Useful · Tiny model · work M) New photos, recordings and screenshots become cards with their text already read.
+- [ ] **N5 Share the model with other apps** (Good to have · Medium model · work M · needs Idrak.AspNetCore) Editors and scripts on this PC use the model that Maswadda already loaded.
+- [ ] **N6 Phone companion** (Good to have · Tiny model · work L · needs Idrak.Maui) Record a thought on an Android phone; it arrives as a card with its text.
+
+## Tried and left out, or removed
+
+| ID | Feature |  | Why | What would change the answer |
+|---|---|---|---|---|
+| X1 | Continue writing | Left out | Qwen3-0.6B gave a usable sentence for 4 of 5 English notes and 1 of 5 Arabic notes | Try again with Qwen3-8B |
+| X2 | Arabic speech straight to English text | Left out | whisper-tiny and whisper-base wrote unrelated English | Try whisper-small, or transcribe first and then use W3 |
+| X3 | Teach the transcriber names from the pad | Left out | Names got much better with whisper-base (72 wrong words of 90 fell to 26), but whisper-tiny wrote the hint into noise, and it sometimes looped | Use it only with whisper-small or larger, after a test |
+| X4 | Clean the sound before transcribing a file | Left out | More wrong words: 167 to 177 of 420 (tiny), 124 to 142 (base) | A better cleaner. A bigger Whisper will likely help more |
+| X5 | Try again when a recording is hard | Left out | The retry made noisy Arabic worse | A larger Whisper |
+| X6 | Tag cards by scoring a fixed list | Left out | 8 of 20 right against 12 with O1 (0.6B); 15 against 18 (1.7B) | A larger or trained model |
+| X7 | Real tool calls for board commands | Left out | 9 of 68 right against 16 for the present way | Qwen3-8B; see R5 |
+| X8 | Reuse the start of a prompt between actions | Left out | Our prompts are too short: nothing was reused | Long shared instructions |
+| X9 | Text from PDF cards | Removed | Maswadda had its own PDF reader, which repeated what Idrak does | Newer Idrak packages; see I11 and S4 |
+
+The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper-base.
+
+## Details: what Maswadda has
+
+"✦ Idrak" is the menu in the bar over a selected card. It shows only while AI is on: Settings › AI & Models › "Turn on AI features". The AI workbench opens from the ✨ button in the toolbar. Most card actions are also in the palette (Ctrl+Shift+P) as "Card: …".
+
+### Writing
+
+| ID | Where to find it | Idrak API | Model | Status | Good to know |
+|---|---|---|---|---|---|
+| W1 | Card › ✦ Idrak › "Summarize to Linked Card (Idrak)" | `ChatGenerator.StreamAsync` | Small: Qwen3-0.6B | ☑ | – |
+| W2 | Text card › ✦ Idrak › "Rewrite As (Idrak)" ▸ Formal Arabic, Executive Bullets, Markdown Table, Action Checklist | `ChatGenerator.StreamAsync` | Small: Qwen3-0.6B | ☑ | – |
+| W3 | Text card › ✦ Idrak › "Translate Arabic ↔ English (Idrak)" | `ChatGenerator.StreamAsync` | Small: Qwen3-0.6B | ☑ | – |
+| W4 | Text card › ✦ Idrak › "Condense Auto-Title (Idrak)" | `ChatGenerator.StreamAsync` | Small: Qwen3-0.6B | ☑ | – |
+| W5 | AI workbench › "Suggest Bullets", then "Drop Bullet Card" | `ChatGenerator.StreamAsync`, `JsonRepairs` | Small: Qwen3-0.6B | ☑ | – |
+| W6 | Opens by itself with W1, W2, W3 and R1 | `ChatGenerator.StreamAsync`, `GenerationOptions.RepeatStop` | Same as the action | ☑ | R2 and C6 still wait for the whole answer |
+| W7 | Pad ▾ › "AI persona…"; palette "AI persona for this pad…" | `ChatGenerator.StreamAsync` (a system prompt) | Small: Qwen3-0.6B | ✅ | One live test passed with Qwen3-0.6B |
+
+### Search
+
+| ID | Where to find it | Idrak API | Model | Status | Good to know |
+|---|---|---|---|---|---|
+| S1 | Ctrl+P or Ctrl+F (Quick Open). Switch: Settings › AI & Models › "Meaning-based search" | `Chunker`, `RetrievalIndex`, `VectorIndex`, `TextEncoder` | Small: MiniLM (118M) | ☑ | Without the model it searches by words only |
+
+### Voice and audio
+
+| ID | Where to find it | Idrak API | Model | Status | Good to know |
+|---|---|---|---|---|---|
+| V1 | Audio card › ✦ Idrak › "Transcribe Voice Note (Idrak)" | `ISpeechRecognizer.Transcribe`, `TranscriptionOptions` | Tiny: whisper-tiny or whisper-base | ✅ | On silence and noise it invented text in 2 of 16 samples (tiny) and 0 of 16 (base); before, in all 16. It still gets many words wrong: 167 of 420 (tiny) and 124 of 420 (base) in our test |
+| V2 | Open an audio or video card › "Transcript Scrubber", "Find" (Ctrl+F), "Save Subs" | `ISpeechRecognizer.Transcribe`, `Subtitles.Srt`, `Subtitles.Vtt` | Tiny: Whisper | ☑ | Search inside the transcript needs no model |
+| V3 | Ctrl+Shift+Space while typing (can be changed), or the microphone in card text, card titles and Quick Open | `LiveTranscriber.TranscribeAsync`, `AudioCaptures` | Tiny: Whisper | ☑ | Not recorded as tried with a real microphone |
+| V4 | Ctrl+Shift+Space with no field active; palette "Voice: Speak a Command" | `LiveTranscriber.TranscribeAsync` | Tiny: Whisper | ☑ | Not recorded as tried with a real microphone |
+| V5 | AI workbench › "🎙 Start Live Dictation" | `LiveTranscriber.TranscribeAsync` | Tiny: Whisper | ☑ | – |
+| V6 | Text card › ✦ Idrak › "Speak Card via Neural TTS"; AI workbench › "Speak Card (VITS)" | `ISpeechSynthesizer.Speak` | Tiny: MMS voices (36M) | ☑ | The voices are for non-commercial use only |
+| V7 | Palette "Play narrated tour"; right-click › Study & Tour › "Start narrated tour here"; voice "start tour" | `ISpeechSynthesizer.Speak`, `Subtitles.Vtt` | Tiny: MMS voices; the one-line summaries use Qwen3-0.6B | ☑ | Waits for each card's whole recording, because Idrak's playback has no pause |
+| V8 | Open an audio card › "Align Words" | `SpeechAlignments.Align` | Tiny: a CTC speech model | ☑ partly | Missing: no such model is in the download list, so the times are normally an even guess |
+
+### Images and documents
+
+| ID | Where to find it | Idrak API | Model | Status | Good to know |
+|---|---|---|---|---|---|
+| I1 | Image card › ✦ Idrak › "OCR / Extract Caption (Idrak)" | `TextLineSegmenters.Segment`, `CrnnRecognizer` | Tiny: Qari CRNN (0.8M) | ☑ | The model must be linked by hand in Settings; it has no download |
+| I2 | Open an image card › "Detect OCR Lines" | `TextLineSegmenters.Segment`, `CrnnRecognizer` | Tiny: Qari CRNN | ☑ | Same model as I1 |
+| I3 | Image card › ✦ Idrak › "Image Spatial Workflows (Idrak)" ▸ "Classify Handwritten Grid / Checkboxes" | `ConnectedComponents`, `RegionClassifier` | None today | ☑ partly | Missing: a trained reader. It guesses from shapes, and it does not make a task list |
+| I4 | Image card › ✦ Idrak › "Image Spatial Workflows (Idrak)" ▸ "Subject Cutout Mask PNG" | `Foreground` | None today | ☑ partly | Missing: Idrak has no ready cut-out model, so it uses contrast only. Expect trouble with busy photos |
+| I5 | Image card › ✦ Idrak › "Image Spatial Workflows (Idrak)" ▸ "Split Screenshot into UI Regions" | `ConnectedComponents` | None today | ☑ partly | Missing: a detection model. It uses edges only |
+| I6 | Any card › "React with a GIF…"; toolbar "GIF / Sticker" › "Suggest" | `ChatGenerator.StreamAsync` | Small: Qwen3-0.6B | ☑ | Needs your GIPHY key. The search itself goes online |
+
+### Code
+
+| ID | Where to find it | Idrak API | Model | Status | Good to know |
+|---|---|---|---|---|---|
+| C1 | Ctrl+Space, or card › ✦ Idrak › "Fill-in-the-Middle Complete" | `FillInMiddleFormats`, `TextGenerator` | Small: Qwen2.5-Coder-0.5B | ☑ | – |
+| C2 | Checker button in the toolbar; right-click › Code Tools › "Check…"; palette "Open the Checker" | `ChatGenerator.StreamAsync` | Small: Qwen2.5-Coder-0.5B; better on Standard | ✅ | Run with the real 0.5B and 0.6B models and corrected after it. The rule-based part works with no model |
+| C3 | Checker › "Draft goal & criteria (tiny model)", "Write snippet" | `ChatGenerator.StreamAsync` | Small: Qwen2.5-Coder-0.5B | ✅ | Fine for one function, not for several files |
+| C4 | Right-click › Code Tools › "Write Code for This Task…" | `ChatGenerator.StreamAsync`, `CodingTools.ListFiles` | Medium advised: Qwen2.5-Coder-7B | ☑ | The steps and the safe copy are Maswadda's own code |
+| C5 | Right-click › Code Tools › "Write & Run Tests for This Task…" | `ChatGenerator.StreamAsync` | Medium advised: Qwen2.5-Coder-7B | ✅ | Run once with a real 7B model on the GPU. Draft folders (Python, Node, .NET) were only tested with scripted answers |
+| C6 | AI workbench › "Convert Selected (or All) Cards" | `ChatGenerator.StreamAsync` | Small: Qwen2.5-Coder-0.5B, with I1 and V1 | ☑ | – |
+
+### Organizing
+
+| ID | Where to find it | Idrak API | Model | Status | Good to know |
+|---|---|---|---|---|---|
+| O1 | Any card › ✦ Idrak › "Auto-Classify & Tag (Idrak)" | `ChatGenerator.StreamAsync`, `JsonRepairs` | Small: Qwen3-0.6B | ✅ | Right on 12 of 20 cards with Qwen3-0.6B, 18 of 20 with Qwen3-1.7B |
+| O2 | Palette "Organize Pad by Topic…"; AI workbench › "Organize pad…" | `TextEncoder` | Small: MiniLM; group names Qwen3-0.6B | ☑ | The grouping itself is Maswadda's code; Idrak has none |
+| O3 | Palette "Insert Table of Contents (Tree)"; AI workbench › "Table of contents" | `TextEncoder` | Small: MiniLM | ☑ | – |
+| O4 | Palette "Find Near-Duplicate Cards…"; right-click › Organize › "Find Duplicates of This Card…" | `TextEncoder` | Small: MiniLM | ☑ | Can also run on words only |
+| O5 | Right-click › Organize › "Suggest a Pad for This Card…" | `TextEncoder`, `VectorIndex` | Small: MiniLM | ☑ | – |
+| O6 | AI workbench › "Generate Mind Map" | `ChatGenerator.StreamAsync`, `JsonRepairs` | Small: Qwen3-0.6B | ☑ | – |
+| O7 | Select cards › ✦ Idrak › "Extract Text from Selected (Background)"; or Settings › "Enrich dropped batches" | `CrnnRecognizer`, `ISpeechRecognizer` | Tiny: Qari CRNN and Whisper | ☑ | Images and audio only; PDF was removed |
+| O8 | Ctrl+P, then type ? and the request | `ChatGenerator.StreamAsync`, `JsonRepairs` | None for known phrases; Small for the rest | ✅ partly | Missing: a model that plans well. The model part got 3 of 34 requests right with Qwen3-0.6B and 13 of 34 with Qwen3-1.7B. Known phrases work without it |
+
+### Learning
+
+| ID | Where to find it | Idrak API | Model | Status | Good to know |
+|---|---|---|---|---|---|
+| L1 | Right-click › Study & Tour › "Make flashcards", "Quiz me on the selected cards"; palette "Quiz this pad", "Quiz due cards across pads" | `TextEncoder` | Small: MiniLM | ☑ | The review calendar is Maswadda's code |
+| L2 | Quiz panel › "Write questions with AI" | `ChatGenerator.StreamAsync` | Small: Qwen3-0.6B | ☑ | – |
+| L3 | Quiz panel › "Read questions aloud", then the microphone; "🎓 Quiz" in an open card | `ISpeechSynthesizer.SpeakStream`, `AudioPlaybacks`, `LiveTranscriber` | Tiny: MMS voices and Whisper | ☑ | – |
+| L4 | Quiz panel › "AI judge (Standard tier)" | `ChatGenerator.StreamAsync` | Medium: Qwen3-1.7B or larger | ☑ | – |
+
+### Chat and research
+
+| ID | Where to find it | Idrak API | Model | Status | Good to know |
+|---|---|---|---|---|---|
+| R1 | Any card › ✦ Idrak › "Branch AI Thread + Reasoning Trace" | `Conversation.StreamAsync` | Small: Qwen3-0.6B | ☑ | – |
+| R2 | AI workbench › MCP panel › "Search", then "Read & summarize" | `WebTools.Fetch`, `Rag.For` | Small: Qwen3-0.6B | ☑ | Goes online. The answer appears only when finished |
+
+### Models and settings
+
+| ID | Where to find it | Idrak API | Model | Status | Good to know |
+|---|---|---|---|---|---|
+| M1 | Settings › AI & Models; AI workbench › "Fetch Model" | `PretrainedModel`, `SpeechModels` | None | ☑ | – |
+| M2 | Settings › AI & Models › Compute devices | `PretrainedModel.Load`, `WeightPlacements` | None | ✅ | Qwen2.5-Coder-7B (a 4-bit file) fits whole on your 8 GB GPU: 23 tokens a second, 58 s to load |
+| M3 | Settings › "Run AI Doctor"; the feature list in AI & Models | `ComputeResources`, `AutoWeights` | None | ☑ | – |
+| M4 | Settings › "Compare models…"; palette "Model Arena: Compare Local Models"; AI workbench › "Open Arena" | `ChatGenerator`, `ISpeechRecognizer`, `TuningMetrics` | Any two models | ☑ | – |
+| M5 | Settings › AI & Models (Models) and Settings › Eco mode | `ModelHost`, `ComputeResources` | None | ☑ | – |
+| M6 | The "tok" badge on the canvas when cards are selected | `PretrainedTokenizers` | None (only the word list of a model) | ☑ | – |
+
+### Connections
+
+| ID | Where to find it | Idrak API | Model | Status | Good to know |
+|---|---|---|---|---|---|
+| N1 | AI workbench › MCP panel › "Copy Claude Code config"; Settings › MCP | `McpHost` | None; the tools use I1, V1 and S1 | ☑ | – |
+| N2 | AI workbench › MCP panel › "Add server", "Run tool" | `McpTools`, `ToolRegistry` | None | ☑ | The local model cannot use these tools yet: see R5 |
+| N3 | Right-click › Code Tools › "Send to Claude Code…"; the icon or menu of one task: "Send this task to Claude Code…" | Not Idrak: it opens your own Claude Code | None in Maswadda | ☑ | The start of the real Claude Code was not recorded as tried |
+
+## Details: what Maswadda could have
+
+Nothing here is built, and no quality is promised. "Now" means that the parts are in the Idrak packages that Maswadda already uses.
+
+### Writing
+
+| ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
+|---|---|---|---|---|---|---|---|
+| W8 | Right-click › Convert | `ChatGenerator.StreamAsync`, `JsonRepairs` | Medium | Should fit, not measured | M | Now | Qwen3-0.6B was weak at structured answers (O1, O8), so start at 1.7B |
+| W9 | Text card › ✦ Idrak | `ChatGenerator.StreamAsync`, `JsonRepairs` | Medium | Should fit, not measured | M | Now | More than today's Action Checklist, which only rewrites the text |
+| W10 | Text card › ✦ Idrak | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | S | Now | Small models were clearly weaker in Arabic. Compare 1.7B and 8B in the Arena first |
+| W11 | Selection › ✦ Idrak | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | S | Now | – |
+| W12 | Pad ▾ | `ChatGenerator.StreamBatchAsync` | Medium | Should fit, not measured | M | Now | Quality for long Arabic text is not measured |
+| W13 | Export ▾ | `ChatGenerator.StreamAsync`, `RetrievalIndex` | Huge | No | L | Now | An 8B model could draft single sections; a good long text needs more than your GPU holds |
+| W14 | Inside the text card | None: date rules would be plain code in Maswadda | No model | Yes | S | Not in Idrak, needs the owner's decision | No AI at all, instant |
+
+### Search
+
+| ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
+|---|---|---|---|---|---|---|---|
+| S2 | Quick Open and a chat panel | `Rag.For`, `RetrievalIndex`, `RagPipeline.StreamAsync` | Medium | Should fit, not measured | M | Now | The search index already exists. Qwen3-0.6B can run it, but a short pad answer is safer with 1.7B or 8B |
+| S3 | A small list in the open card | `VectorIndex`, `TextEncoder` | Small | Yes | S | Now | Uses the index that S1 already keeps. No chat model |
+| S4 | Open PDF card | `Rag.For`, plus Idrak's newer PDF reader | Medium | Should fit, not measured | L | Needs newer Idrak | The PDF reader is only on Idrak's newer branch |
+| S5 | Quick Open | `ImageReader`, `RetrievalIndex` | Medium | Should fit, not measured | M | Now | Maswadda refuses picture-reading models today; needs your yes. About one picture at a time, in the background |
+| S6 | Quick Open | `ISpeechRecognizer.Transcribe`, `RetrievalIndex` | Tiny | Yes | M | Now | Only as good as the transcript: many Arabic words were wrong with whisper-tiny and whisper-base |
+| S7 | AI workbench | `VectorIndex`, `ChatGenerator` | Medium | Should fit, not measured | M | Now | Not tested. Expect false alarms |
+
+### Voice and audio
+
+| ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
+|---|---|---|---|---|---|---|---|
+| V9 | Audio card › ✦ Idrak | `ISpeechRecognizer.Transcribe`, `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | M | Now | Use whisper-small and an 8B chat model; both must take turns on 8 GB |
+| V10 | Text card, and a shortcut | `ISpeechSynthesizer.SpeakStream`, `AudioPlaybacks` | Tiny | Yes | S | Now | The quiz already does this |
+| V11 | Open audio card | `TextEncoder`, `ChatGenerator` | Medium | Should fit, not measured | M | Now | Finding the breaks needs only MiniLM; the names need a chat model |
+| V12 | Transcript | `TranscriptSegment` | Tiny | Yes | S | Now | Idrak gives one score per sentence, not per word |
+| V13 | Audio player | `AudioSplitters` | No model | Yes | S | Now | – |
+| V14 | Voice hotkey | `LiveTranscriber`, `Rag.For`, `ISpeechSynthesizer.SpeakStream` | Medium | Should fit, not measured | M | Now | Build S2 first |
+| V15 | Settings › Voice | `FolderVoiceStore`, `VoiceConsent` | Tiny | Should fit, not measured | L | Now | Not tested, in Arabic least of all |
+| V16 | Transcript | None found | Tiny | Should fit, not measured | L | Not in Idrak, needs the owner's decision | Needs a new part in Idrak |
+
+### Images and documents
+
+| ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
+|---|---|---|---|---|---|---|---|
+| I7 | Image card › ✦ Idrak | `ChatImages`, `ImageReader` | Medium | Should fit, not measured | M | Now | Gemma 3 4B or Qwen2.5-VL. Maswadda refuses these models by design today; needs your yes |
+| I8 | Image card › Convert | `ImageReader`, `JsonRepairs` | Medium | Should fit, not measured | M | Now | Same models as I7. Handwritten Arabic is not measured |
+| I9 | Image card › Convert | `ImageReader`, `ConnectedComponents` | Medium | Should fit, not measured | L | Now | Hard. Positions will need fixing by hand |
+| I10 | Image card › Code Tools | `CrnnRecognizer`, `ChatGenerator` | Small | Yes | S | Now | Joins I1 and C2. Small dark text may be misread |
+| I11 | PDF card › ✦ Idrak | Idrak's newer PDF reader, `CrnnRecognizer` | Tiny | Yes | M | Needs newer Idrak | Normal PDFs need no model |
+| I12 | Toolbar | None: Idrak's image generation package is empty | Medium | Unknown | L | Not in Idrak, needs the owner's decision | – |
+
+### Code
+
+| ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
+|---|---|---|---|---|---|---|---|
+| C7 | "Send to Claude Code…" window | `VectorIndex`, `TextEncoder`, `PretrainedTokenizers` | Small | Yes | S | Now | No chat model is needed to pick the cards |
+| C8 | A pad with a Folder card | `Rag.For`, `Chunker`, `RetrievalIndex` | Medium | Should fit, not measured | M | Now | Finding the place works with MiniLM; explaining it needs a coder model |
+| C9 | Folder card | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | S | Now | The changes come from git; the 7B coder would write the text |
+| C10 | Code card › Code Tools | `ChatGenerator.StreamAsync` | Medium | Yes, model measured | S | Now | Run C5 on the result; it may look right and be wrong |
+| C11 | Code card › Convert | `ChatGenerator.StreamAsync` | Medium | Yes, model measured | S | Now | Broken diagrams will happen, so preview first |
+| C12 | "Write Code for This Task…" window | `CodingAgent`, `WritePolicies` | Huge | No | L | Now | A 7B runs on your GPU but is likely too weak for several files. For now Claude Code does this better |
+
+### Organizing
+
+| ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
+|---|---|---|---|---|---|---|---|
+| O9 | Pad ▾ | `VectorIndex`, `TextEncoder` | Small | Yes | S | Now | The pad needs a limit, or it fills with lines |
+| O10 | Tasks panel | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | M | Now | The lists need no model; only the text does |
+| O11 | Task row menu | `ChatGenerator.StreamAsync`, `JsonRepairs` | Medium | Should fit, not measured | S | Now | 0.6B can run it, but its lists tend to be general |
+| O12 | Tasks panel | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | M | Now | Dates and priorities should come from plain rules, not from the model |
+| O13 | Pad named "Inbox" | `VectorIndex`, `TextEncoder` | Small | Yes | S | Now | Today O5 does one card at a time |
+| O14 | Card › ✦ Idrak | `TextEncoder`, `VectorIndex` | Small | Yes | M | Now | Compares with your examples. The other way, scoring a fixed list with a chat model, did worse in our test |
+| O15 | Pad ▾ | `ChatGenerator.StreamBatchAsync` | Medium | Should fit, not measured | M | Now | Qwen3-1.7B tagged 18 of 20 right, 0.6B only 12 of 20 |
+
+### Learning
+
+| ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
+|---|---|---|---|---|---|---|---|
+| L5 | Text card › ✦ Idrak | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | S | Now | Small models invent examples |
+| L6 | Audio or image card › Study & Tour | `ISpeechRecognizer`, `ChatGenerator` | Medium | Should fit, not measured | S | Now | Mistakes in the transcript end up in the cards, so check them |
+| L7 | Quiz panel | `ChatGenerator.StreamAsync`, `JsonRepairs` | Medium | Should fit, not measured | M | Now | Wrong options that are too easy are the usual weakness |
+| L8 | Text card › Study & Tour | `ChatGenerator`, `ISpeechSynthesizer.SpeakStream` | Medium | Should fit, not measured | M | Now | – |
+| L9 | Quiz panel | `ISpeechRecognizer`, `TuningMetrics` | Tiny | Yes | M | Now | Whisper's own mistakes would look like yours; needs whisper-small or larger |
+| L10 | Chat panel | `Conversation.StreamAsync` | Huge | No | M | Now | An 8B could be tried first |
+
+### Chat and research
+
+| ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
+|---|---|---|---|---|---|---|---|
+| R3 | A side panel | `Conversation.StreamAsync`, `ChatGenerator` | Medium | Should fit, not measured | M | Now | Today each reply is a new card (R1) |
+| R4 | Link card › ✦ Idrak | `WebTools.Fetch`, `Rag.For` | Medium | Should fit, not measured | S | Now | Pages that need a login will not work |
+| R5 | Chat panel | `Conversation.Tools`, `McpTools`, `RetrievalTools.Search` | Medium | Should fit, not measured | M | Now | Tested for O8: real tool calls got 3 of 34 right (0.6B) and 6 of 34 (1.7B). Test with 8B before building |
+| R6 | AI workbench | `WebTools.Fetch`, `Rag.For`, `JsonRepairs` | Medium | Should fit, not measured | M | Now | Empty cells must stay empty, not guessed |
+| R7 | AI workbench | `WebTools.Fetch`, `RetrievalIndex`, `Conversation` | Huge | No | L | Now | Could run on GPU and main memory together, slowly |
+| R8 | Decision matrix card | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | S | Now | Better with a bigger model |
+
+### Models and settings
+
+| ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
+|---|---|---|---|---|---|---|---|
+| M7 | Settings › AI & Models | `AutoWeights`, `WeightPlacements` | No model | Yes | S | Now | The biggest gain for quality. The downloads are large: about 16 GB each |
+| M8 | Settings › AI & Models | `SpeculativeDecoding`, `GenerationOptions.Draft` | Medium | Should fit, not measured | S | Now | Not measured, and both must fit in 8 GB |
+| M9 | Settings › AI & Models | `ExpertPlacements`, `WeightPlacements` | Huge | No | M | Now | Needs a lot of main memory and is slow. Not tested |
+| M10 | Settings › AI & Models | `FineTuner` | Small | Should fit, not measured | L | Now | Needs a few hundred good examples; a style, not knowledge |
+
+### Connections
+
+| ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
+|---|---|---|---|---|---|---|---|
+| N4 | Folder card | `CrnnRecognizer`, `ISpeechRecognizer` | Tiny | Yes | M | Now | Uses the queue of O7 |
+| N5 | Settings › MCP | `MapCompletionsApi` | Medium | Should fit, not measured | M | Needs Idrak.AspNetCore | – |
+| N6 | A separate app | `TranscribeFeature` | Tiny | No | L | Needs Idrak.Maui | How the cards travel to the PC is not decided |
+
+## Helpers without an AI model
+
+These use Idrak, but they are plain calculation, so they are not counted above.
+
+| Helper | Where | Idrak API |
+|---|---|---|
+| Clean up a recording | Audio card › Tools ▾ › "Enhance ▸": Clean voice, Podcast, Lecture, Phone call, Hum removal, Repair | `AudioPipeline` |
+| Clean the microphone while recording | Settings › Audio › "Clean up the microphone while recording" | `AudioPipeline` |
+| Trim, split or convert a recording | Audio card: "Trim Silence", "Split by Silence into Cards", "Export as MP3... (Idrak.Audio)" | `AudioSplitters` |
+| Spectrogram | Open audio card › "Spectrogram" | `AudioCodecs` |
+| Flatten, clean or shrink a photo | Image card › "Image Spatial Workflows (Idrak)" (deskew, ink, palette, lighting) and "Optimize Vault Image Size (Idrak)" | `PillowImageOps`, `Foreground` |
+| Check syntax, repair JSON, fill a template | Code card › Tools ▾ › "Check C# Syntax", "Repair JSON", "Render Template" | `JsonRepairs`, `JinjaTemplate`; C# is checked by Microsoft's compiler |
+| Forgiving search for Arabic and typing mistakes | Quick Open and transcripts | `TextMatchers` |
+
+## Not Idrak, and why
+
+- **N3** starts your own Claude Code. Maswadda only prepares the text.
+- **O2 to O5**: the grouping and duplicate rules are Maswadda's code, because Idrak has none. The meaning of each card comes from Idrak.
+- **C4 and C5**: the plan, the safe copy and the sandbox are Maswadda's code. Idrak writes the text and lists the files.
+- **I6** searches GIPHY, an online service, with words that you choose.
+- The C# syntax check uses Microsoft's compiler.
+
+## Built, but out of reach
+
+- The model paths behind **I3, I4 and I5**: the code can load such a model, but Idrak has no ready one, so they always take the way without a model.
+- The exact word times of **V8**: the model is not offered for download.
+- The tool list made for the local model: it is built, but never given to it (see R5).
+
+## More ideas
+
+Idrak can do more than this. Training models from scratch, clusters, reinforcement learning and web hosting were left out, because they do not help someone who keeps notes. For what the library offers, see [IDRAK-FEATURES-APPLICATIONS.md](IDRAK-FEATURES-APPLICATIONS.md) and [IDRAK-FEATURES-CLI.md](IDRAK-FEATURES-CLI.md).
