@@ -21,6 +21,7 @@ public static class IdrakChat
     /// "length", or "repetition" when <paramref name="repeatStop"/>, <see cref="GenerationOptions.RepeatStop"/>, ended a loop).
     /// <paramref name="preview"/> gets the answer so far as Idrak streams it; the returned text is the one to keep.
     /// <paramref name="think"/> is <see cref="ChatRequest.Think"/>: the reasoning counts in <paramref name="maxTokens"/> and is not returned.
+    /// <paramref name="prefillChunk"/> is <see cref="GenerationOptions.PrefillChunk"/>; 0 leaves it to Idrak.
     /// </summary>
     public static async Task<(string Text, GenerationStats? Stats, string? DoneReason)> GenerateAsync(
         PretrainedModel model,
@@ -34,7 +35,8 @@ public static class IdrakChat
         float repeatPenalty = 1.05f,
         int repeatStop = 0,
         IProgress<string>? preview = null,
-        bool think = false)
+        bool think = false,
+        int prefillChunk = 0)
     {
         ArgumentNullException.ThrowIfNull(model);
         int ctx = Math.Max(256, Math.Min(contextLength, model.MaxPositions));
@@ -50,6 +52,7 @@ public static class IdrakChat
             RepeatStop = repeatStop,
             NumPredict = reply,
             NumCtx = ctx,
+            PrefillChunk = prefillChunk,
             Stop = stop ?? []
         };
 

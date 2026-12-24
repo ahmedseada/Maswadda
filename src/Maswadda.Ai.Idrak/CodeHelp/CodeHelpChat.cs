@@ -18,7 +18,8 @@ public abstract class CodeHelpChat : IDisposable
     public abstract int CountTokens(string text);
 
     /// <summary>One answer and Idrak's reason for its end ("stop", "length").</summary>
-    public abstract Task<(string Text, string? DoneReason)> AskAsync(string system, string user, int maxTokens, IProgress<string>? preview);
+    /// <param name="prefillChunk">Idrak's <c>GenerationOptions.PrefillChunk</c>; 0 leaves it to Idrak.</param>
+    public abstract Task<(string Text, string? DoneReason)> AskAsync(string system, string user, int maxTokens, IProgress<string>? preview, int prefillChunk = 0);
 
     public void Dispose()
     {
@@ -46,10 +47,10 @@ internal sealed class LeasedCodeHelpChat(ModelLease<PretrainedModel> lease, Idra
 
     public override int CountTokens(string text) => _tokenizer.Encode(text).Count;
 
-    public override async Task<(string Text, string? DoneReason)> AskAsync(string system, string user, int maxTokens, IProgress<string>? preview)
+    public override async Task<(string Text, string? DoneReason)> AskAsync(string system, string user, int maxTokens, IProgress<string>? preview, int prefillChunk = 0)
     {
         (string text, var stats, string? reason) = await IdrakChat
-            .GenerateAsync(lease.Model, system, user, maxTokens, Temperature, IdrakModelHost.ContextLength, ct, preview: preview)
+            .GenerateAsync(lease.Model, system, user, maxTokens, Temperature, IdrakModelHost.ContextLength, ct, preview: preview, prefillChunk: prefillChunk)
             .ConfigureAwait(false);
         if (stats is not null)
         {

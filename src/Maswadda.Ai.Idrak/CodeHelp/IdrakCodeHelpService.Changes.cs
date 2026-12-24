@@ -16,6 +16,12 @@ public partial class IdrakCodeHelpService
 
     private const int CommitTokens = 256;
 
+    /// <summary>
+    /// Idrak reads the question in pieces of this many tokens. Its own choice filled an 8 GB GPU on a long change: Qwen3-8B
+    /// finished 0 of 6 runs and Qwen2.5-Coder-7B 3 of 6; with 256 both finished 3 of 3, no slower.
+    /// </summary>
+    private const int PrefillChunk = 256;
+
     private const string AboutOneFile =
         "You tell the owner of a project what changed in one file. In the change, a line that starts with + was added and a line that starts with - was removed; other lines are there to find the place. "
         + "Say in one or two short sentences of plain English what is different now, for a reader who does not see the lines: name the function, the value or the text that changed, and do not mention the signs + and -. "
@@ -80,7 +86,7 @@ public partial class IdrakCodeHelpService
         {
             string fence = StagedWriterPrompts.Fence(parts[i]);
             string user = $"{about}{(parts.Count == 1 ? string.Empty : " (one part of a long change)")}:\n{fence}\n{parts[i]}\n{fence}\n\n{task}";
-            (string text, string? reason) = await chat.AskAsync(system, user, SentenceTokens, Shown(preview, said.ToString())).ConfigureAwait(false);
+            (string text, string? reason) = await chat.AskAsync(system, user, SentenceTokens, Shown(preview, said.ToString()), PrefillChunk).ConfigureAwait(false);
             said.Append(OneLine(text)).Append(reason == "length" ? "… " : " ");
         }
 
@@ -106,7 +112,7 @@ public partial class IdrakCodeHelpService
             used++;
         }
 
-        (string text, string? reason) = await chat.AskAsync(AboutCommit, $"{list}\nWrite one commit message for all of this. Do not repeat the list.", CommitTokens, preview).ConfigureAwait(false);
+        (string text, string? reason) = await chat.AskAsync(AboutCommit, $"{list}\nWrite one commit message for all of this. Do not repeat the list.", CommitTokens, preview, PrefillChunk).ConfigureAwait(false);
         string message = StagedWriterPrompts.ExtractCode(text).Trim();
         return reason == "length" ? $"{message}…" : message;
     }

@@ -143,6 +143,8 @@ public sealed class WhatChangedTests : IDisposable
 
         ChangeSummary summary = (await new ScriptedCodeHelp(ai.Context, chat).SummarizeChangesAsync(new FolderChanges([new FileChange("a.txt", FileChangeKind.Modified, change)], []))).Value!;
 
+        Assert.All(chat.PrefillChunks, chunk => Assert.Equal(256, chunk)); // Idrak's own choice filled an 8 GB GPU here
+
         Assert.Equal("One. Two. Three. Four.", summary.Files[0].Text);
         Assert.Contains("+line 1\n+line 2\n", chat.Questions[0].User, StringComparison.Ordinal);
         Assert.Contains("only the first 4 of", Assert.Single(summary.LeftOut), StringComparison.Ordinal);

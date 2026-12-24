@@ -14,6 +14,8 @@ internal sealed class ScriptedCodeHelp(IdrakAiContext ai, ScriptedCodeHelp.Chat 
 
         public List<(string System, string User)> Questions { get; } = [];
 
+        public List<int> PrefillChunks { get; } = [];
+
         public string DoneReason { get; init; } = "stop";
 
         public bool Template { get; init; } = true;
@@ -28,9 +30,10 @@ internal sealed class ScriptedCodeHelp(IdrakAiContext ai, ScriptedCodeHelp.Chat 
 
         public override int CountTokens(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 
-        public override Task<(string Text, string? DoneReason)> AskAsync(string system, string user, int maxTokens, IProgress<string>? preview)
+        public override Task<(string Text, string? DoneReason)> AskAsync(string system, string user, int maxTokens, IProgress<string>? preview, int prefillChunk = 0)
         {
             Questions.Add((system, user));
+            PrefillChunks.Add(prefillChunk);
             string answer = _answers.Dequeue();
             preview?.Report(answer);
             return Task.FromResult<(string, string?)>((answer, DoneReason));
