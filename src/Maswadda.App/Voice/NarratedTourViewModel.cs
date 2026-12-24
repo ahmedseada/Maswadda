@@ -62,6 +62,7 @@ public sealed class NarratedTourViewModel : ObservableObject, IDisposable
     private readonly IAiTextAssistant? _chat;
     private readonly IAudioProcessingPort? _audioProcessing;
     private readonly IPcmAudioCodecPort? _audioCodec;
+    private readonly ISubtitleWriterPort? _subtitles;
     private readonly INotificationCenter _notifications;
     private readonly ILogger<NarratedTourViewModel> _logger;
     private readonly CameraAnimator _camera;
@@ -99,7 +100,8 @@ public sealed class NarratedTourViewModel : ObservableObject, IDisposable
         ILogger<NarratedTourViewModel> logger,
         IAiTextAssistant? chat = null,
         IAudioProcessingPort? audioProcessing = null,
-        IPcmAudioCodecPort? audioCodec = null)
+        IPcmAudioCodecPort? audioCodec = null,
+        ISubtitleWriterPort? subtitles = null)
     {
         _board = board ?? throw new ArgumentNullException(nameof(board));
         _player = player ?? throw new ArgumentNullException(nameof(player));
@@ -109,6 +111,7 @@ public sealed class NarratedTourViewModel : ObservableObject, IDisposable
         _chat = chat;
         _audioProcessing = audioProcessing;
         _audioCodec = audioCodec;
+        _subtitles = subtitles;
         _camera = new CameraAnimator(board);
 
         SpeedOptions = [new("0.75×", 0.75f), new("1×", 1.0f), new("1.25×", 1.25f), new("1.5×", 1.5f), new("2×", 2.0f)];
@@ -763,9 +766,9 @@ public sealed class NarratedTourViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (_audioCodec is null)
+        if (_audioCodec is null || _subtitles is null)
         {
-            _notifications.Publish("Export narrated tour", "Exporting the tour needs Idrak's audio codecs, which this build does not have.", ToastSeverity.Warning, NotificationCategory.Feature);
+            _notifications.Publish("Export narrated tour", "Exporting the tour needs Idrak's audio tools, which this build does not have.", ToastSeverity.Warning, NotificationCategory.Feature);
             return;
         }
 
@@ -827,8 +830,8 @@ public sealed class NarratedTourViewModel : ObservableObject, IDisposable
             }
 
             string stem = Path.Combine(Path.GetDirectoryName(path) ?? string.Empty, Path.GetFileNameWithoutExtension(path));
-            await File.WriteAllTextAsync(stem + ".chapters.vtt", stitched.ToChaptersVtt()).ConfigureAwait(true);
-            await File.WriteAllTextAsync(stem + ".vtt", stitched.ToSubtitlesVtt()).ConfigureAwait(true);
+            await File.WriteAllTextAsync(stem + ".chapters.vtt", stitched.ToChaptersVtt(_subtitles)).ConfigureAwait(true);
+            await File.WriteAllTextAsync(stem + ".vtt", stitched.ToSubtitlesVtt(_subtitles)).ConfigureAwait(true);
 
             string skipped = silent.Count == 0 ? string.Empty : $" {silent.Count} card(s) had no voice and were left out.";
             _notifications.Publish(
