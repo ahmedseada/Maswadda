@@ -534,7 +534,10 @@ public sealed class ValidationPanelViewModel : DrawerViewModelBase, ICardActionP
     }
 
     /// <summary>Creates (failures) or refreshes (re-run) the linked "Test results" card next to the source card.</summary>
-    private async Task<Guid?> UpsertResultCardAsync(Guid sourceId, Guid? existingId, string sourceTitle, ValidationResult result)
+    private Task<Guid?> UpsertResultCardAsync(Guid sourceId, Guid? existingId, string sourceTitle, ValidationResult result) =>
+        _board.RunAsOneStepAsync($"Test results of “{sourceTitle}”", () => SaveResultCardAsync(sourceId, existingId, sourceTitle, result));
+
+    private async Task<Guid?> SaveResultCardAsync(Guid sourceId, Guid? existingId, string sourceTitle, ValidationResult result)
     {
         CanvasItemViewModel? source = _board.Items.FirstOrDefault(i => i.Id == sourceId);
         CanvasItemViewModel? existing = existingId is { } e ? _board.Items.FirstOrDefault(i => i.Id == e) : null;

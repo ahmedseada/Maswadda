@@ -57,9 +57,13 @@ public sealed partial class BoardViewModel
             durationMs: durationMs,
             zIndex: GetNextZIndex());
 
-        await _selectionService.SaveMovedItemsAsync([card]);
-        CanvasItemViewModel vm = AddItemViewModel(card);
-        await AddConnectionAsync(source, vm, linkLabel, ConnectionStyle.Curved);
+        CanvasItemViewModel vm = await RunAsOneStepAsync($"Add “{title}”", async () =>
+        {
+            await _selectionService.SaveMovedItemsAsync([card]);
+            CanvasItemViewModel added = AddItemViewModel(card);
+            await AddConnectionAsync(source, added, linkLabel, ConnectionStyle.Curved);
+            return added;
+        });
         SelectItem(vm, additive: false);
         return vm;
     }

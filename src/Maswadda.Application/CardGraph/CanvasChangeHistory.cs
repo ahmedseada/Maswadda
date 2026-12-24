@@ -310,7 +310,9 @@ public sealed class CanvasChangeHistory : ICanvasChangeHistory
             .Where(IsVaultFile)
             .Select(i => i.FilePath!)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return inactive.Where(i => IsVaultFile(i) && !stillUsed.Contains(i.FilePath!)).ToList();
+        // An original picture that a card replaced is never deleted: only the files of cards that left the pad are.
+        HashSet<(Guid Id, Guid BoardId)> replaced = undone ? [] : active.Select(i => (i.Id, i.BoardId)).ToHashSet();
+        return inactive.Where(i => IsVaultFile(i) && !stillUsed.Contains(i.FilePath!) && !replaced.Contains((i.Id, i.BoardId))).ToList();
     }
 
     private static bool IsVaultFile(CanvasItem item) =>

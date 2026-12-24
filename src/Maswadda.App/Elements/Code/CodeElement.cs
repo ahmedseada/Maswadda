@@ -546,22 +546,32 @@ public sealed class CodeElementViewModel : CanvasItemViewModel
         }
         else
         {
-            output = await board.CreateElementAtAsync(
-                CanvasItemType.Code,
-                X + Width + 48,
-                Y,
-                title: $"{Title} (rendered)",
-                textContent: rendered.Output,
-                codeLanguage: "markdown",
-                enterEditMode: false,
-                size: new System.Windows.Size(Math.Max(Width, 320), Math.Max(Height, 240)));
+            var size = new System.Windows.Size(Math.Max(Width, 320), Math.Max(Height, 240));
+            System.Windows.Point at = board.FreeSpot(X + Width + 48, Y, size.Width, size.Height);
+            output = await board.RunAsOneStepAsync($"Render “{Title}”", async () =>
+            {
+                CanvasItemViewModel? added = await board.CreateElementAtAsync(
+                    CanvasItemType.Code,
+                    at.X,
+                    at.Y,
+                    title: $"{Title} (rendered)",
+                    textContent: rendered.Output,
+                    codeLanguage: "markdown",
+                    enterEditMode: false,
+                    size: size);
+                if (added is not null)
+                {
+                    await board.ConnectCardsAsync(this, added, "rendered");
+                    await UpdateMetadataAsync(m => m.WithText(TemplateOutputKey, added.Id.ToString("D")));
+                }
+
+                return added;
+            });
             if (output is null)
             {
                 return;
             }
 
-            await board.ConnectCardsAsync(this, output, "rendered");
-            await UpdateMetadataAsync(m => m.WithText(TemplateOutputKey, output.Id.ToString("D")));
             Host?.SelectElement(this);
         }
 

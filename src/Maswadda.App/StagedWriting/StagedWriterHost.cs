@@ -332,7 +332,10 @@ public sealed class BoardStagedWriterBridge(BoardViewModel board) : IStagedWrite
         return card is not null;
     }
 
-    public async Task<ResultCardOutcome> AddCodeCardAsync(Guid? sourceCardId, string title, string code, string language, string linkLabel, int index)
+    public Task<ResultCardOutcome> AddCodeCardAsync(Guid? sourceCardId, string title, string code, string language, string linkLabel, int index) =>
+        board.RunAsOneStepAsync($"Add “{title}”", () => AddLinkedCodeCardAsync(sourceCardId, title, code, language, linkLabel, index));
+
+    private async Task<ResultCardOutcome> AddLinkedCodeCardAsync(Guid? sourceCardId, string title, string code, string language, string linkLabel, int index)
     {
         if (board.ActiveBoard is null)
         {

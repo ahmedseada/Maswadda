@@ -60,13 +60,17 @@ public sealed class QrCodeElementDefinition : ElementDefinition, ICardActionProv
         });
     }
 
-    private async Task CreateFromLinkAsync(BoardViewModel board, LinkElementViewModel link, Uri url)
+    private Task CreateFromLinkAsync(BoardViewModel board, LinkElementViewModel link, Uri url) =>
+        board.RunAsOneStepAsync($"QR code of “{link.Title}”", () => AddLinkedCodeAsync(board, link, url));
+
+    private async Task AddLinkedCodeAsync(BoardViewModel board, LinkElementViewModel link, Uri url)
     {
         QrCodeElementCore core = QrCodeElementCore.FromLink(url.AbsoluteUri, link.Id);
+        Point at = board.FreeSpot(link.X + link.Width + 44, link.Y, DefaultSize.Width, DefaultSize.Height);
         CanvasItemViewModel? card = await board.CreateElementAtAsync(
             Type,
-            link.X + link.Width + 44,
-            link.Y,
+            at.X,
+            at.Y,
             title: string.IsNullOrWhiteSpace(link.Title) ? "QR Code" : $"QR: {link.Title}",
             textContent: core.Save(),
             enterEditMode: false,

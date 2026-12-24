@@ -679,17 +679,26 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
         _placingCards = true;
         try
         {
-            // Not selected: placing a result must not change the selection the packet was built from.
-            card = await _board.CreateTextNoteWithContentAsync(
-                at.X, at.Y, CodeTaskMarkdown.RenderResultTitle(_result), CodeTaskMarkdown.RenderResultMarkdown(_result, packet), select: false);
+            card = await _board.RunAsOneStepAsync("Add a Checker result", async () =>
+            {
+                // Not selected: placing a result must not change the selection the packet was built from.
+                CanvasItemViewModel? added = await _board.CreateTextNoteWithContentAsync(
+                    at.X, at.Y, CodeTaskMarkdown.RenderResultTitle(_result), CodeTaskMarkdown.RenderResultMarkdown(_result, packet), select: false);
+                if (added is null)
+                {
+                    return null;
+                }
+
+                foreach (CanvasItemViewModel source in sources)
+                {
+                    await _board.AddConnectionAsync(source, added, CheckerText.ModeLabel(_result.Mode), ConnectionStyle.Dashed);
+                }
+
+                return added;
+            });
             if (card is null)
             {
                 return;
-            }
-
-            foreach (CanvasItemViewModel source in sources)
-            {
-                await _board.AddConnectionAsync(source, card, CheckerText.ModeLabel(_result.Mode), ConnectionStyle.Dashed);
             }
         }
         finally
@@ -786,23 +795,32 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
         _placingCards = true;
         try
         {
-            card = await _board.CreateElementAtAsync(
-                CanvasItemType.Code,
-                at.X,
-                at.Y,
-                title: proposal.Title,
-                textContent: proposal.Code,
-                codeLanguage: proposal.Language,
-                fontFamily: "Consolas",
-                enterEditMode: false);
+            card = await _board.RunAsOneStepAsync($"Add “{proposal.Title}”", async () =>
+            {
+                CanvasItemViewModel? added = await _board.CreateElementAtAsync(
+                    CanvasItemType.Code,
+                    at.X,
+                    at.Y,
+                    title: proposal.Title,
+                    textContent: proposal.Code,
+                    codeLanguage: proposal.Language,
+                    fontFamily: "Consolas",
+                    enterEditMode: false);
+                if (added is null)
+                {
+                    return null;
+                }
+
+                foreach (CanvasItemViewModel source in sources)
+                {
+                    await _board.AddConnectionAsync(source, added, proposal.IsFix ? "Fix" : "Snippet", ConnectionStyle.Dashed);
+                }
+
+                return added;
+            });
             if (card is null)
             {
                 return;
-            }
-
-            foreach (CanvasItemViewModel source in sources)
-            {
-                await _board.AddConnectionAsync(source, card, proposal.IsFix ? "Fix" : "Snippet", ConnectionStyle.Dashed);
             }
         }
         finally

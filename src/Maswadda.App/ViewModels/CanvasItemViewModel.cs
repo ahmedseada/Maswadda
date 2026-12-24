@@ -1417,9 +1417,14 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
     public void RefreshFromModel(CanvasItem updated)
     {
         ArgumentNullException.ThrowIfNull(updated);
+        bool otherFile = !string.Equals(_model.FilePath, updated.FilePath, StringComparison.OrdinalIgnoreCase);
         _model = updated;
         RefreshFromModel();
-        if (LoadsThumbnail && ThumbnailSource is null && ImageLoadError is null)
+        if (otherFile)
+        {
+            ReloadThumbnail();
+        }
+        else if (LoadsThumbnail && ThumbnailSource is null && ImageLoadError is null)
         {
             StartThumbnailLoad();
         }

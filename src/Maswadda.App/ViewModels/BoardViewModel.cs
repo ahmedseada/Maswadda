@@ -580,8 +580,9 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
 
     /// <summary>
     /// Where a new card of this size goes: at the wanted place, or straight below the cards that are already there.
+    /// An open frame holds cards, so it doesn't take the place, unless <paramref name="avoidFrames"/>.
     /// </summary>
-    public Point FreeSpot(double x, double y, double width, double height)
+    public Point FreeSpot(double x, double y, double width, double height, bool avoidFrames = false)
     {
         const double Gap = 28;
         x = SnapCoordinate(x);
@@ -590,6 +591,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         {
             var wanted = new Rect(x, y, width, height);
             List<CanvasItemViewModel> covered = Items
+                .Where(i => avoidFrames || i is not FrameElementViewModel || i.IsCollapsed)
                 .Where(i => i.X < wanted.Right && i.X + i.Width > wanted.Left && i.Y < wanted.Bottom && i.Y + i.EffectiveHeight > wanted.Top)
                 .ToList();
             if (covered.Count == 0)
@@ -2100,17 +2102,20 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
                 }
 
                 Point at = FreeSpotBeside(source, CanvasItemType.Text, gap: 40);
-                CanvasItemViewModel? summaryCard = await CreateTextNoteWithContentAsync(
-                    at.X,
-                    at.Y,
-                    $"Summary: {source.Title}",
-                    result.Value!.Trim());
-
-                if (summaryCard is not null && ActiveBoard is not null)
+                await RunAsOneStepAsync($"Summarize “{source.Title}”", async () =>
                 {
-                    CanvasConnection conn = await _capture.ConnectItemsAsync(ActiveBoard.Id, source.Id, summaryCard.Id);
-                    Connections.Add(new ConnectionViewModel(conn, source, summaryCard));
-                }
+                    CanvasItemViewModel? summaryCard = await CreateTextNoteWithContentAsync(
+                        at.X,
+                        at.Y,
+                        $"Summary: {source.Title}",
+                        result.Value!.Trim());
+
+                    if (summaryCard is not null && ActiveBoard is not null)
+                    {
+                        CanvasConnection conn = await _capture.ConnectItemsAsync(ActiveBoard.Id, source.Id, summaryCard.Id);
+                        Connections.Add(new ConnectionViewModel(conn, source, summaryCard));
+                    }
+                });
 
                 op.Complete("Summary card created");
                 _notifications.Publish("Summary Ready", "Created linked summary card.", ToastSeverity.Success, NotificationCategory.Feature);
@@ -2520,7 +2525,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             {
                 ImageCompactionResult info = result.Value!;
                 item.Model.ConvertToVaultManaged(info.NewVaultRelativePath, info.CompactedBytes, _clock.UtcNow);
-                await _selectionService.SaveMovedItemsAsync([item.Model]);
+                await SaveCardsAsync($"Optimize “{item.Title}”", [item.Model]);
                 item.RefreshFromModel();
                 item.ReloadThumbnail();
                 RefreshSelectionCommandStates();
@@ -2954,19 +2959,38 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     // =========================================================================
 
     /// <summary>Materializes a Prompt-to-Spatial-Mind-Map graph into positioned cards + labeled edges (L2.01).</summary>
-    public async Task<IReadOnlyList<CanvasItemViewModel>> MaterializeMindMapAsync(
+    public Task<IReadOnlyList<CanvasItemViewModel>> MaterializeMindMapAsync(
         MindMapGraphResult graph,
         double centerX,
         double centerY)
     {
         ArgumentNullException.ThrowIfNull(graph);
-        if (ActiveBoard is null || graph.Nodes.Count == 0)
-        {
-            return [];
-        }
+        return ActiveBoard is null || graph.Nodes.Count == 0
+            ? Task.FromResult<IReadOnlyList<CanvasItemViewModel>>([])
+            : RunAsOneStepAsync("Add a mind map", () => AddMindMapAsync(ActiveBoard, graph, centerX, centerY));
+    }
+
+    private async Task<IReadOnlyList<CanvasItemViewModel>> AddMindMapAsync(Board board, MindMapGraphResult graph, double centerX, double centerY)
+    {
 
         IReadOnlyDictionary<string, PositionedMindMapNode> layout =
             SpatialGraphService.ComputeMindMapLayout(centerX - 130, centerY - 75, graph.Nodes, graph.Edges);
+
+        // The whole map moves together, below the cards that are already where it would go.
+        List<(PositionedMindMapNode Node, double Width, double Height)> places = layout.Values
+            .Select(n => (n, FileTypeClassifier.GetDefaultSize(MindMapItemType(n.Spec))))
+            .Select(n => (n.n, n.Item2.Width, n.Item2.Height))
+            .ToList();
+        double left = SnapCoordinate(places.Min(p => p.Node.X));
+        double top = SnapCoordinate(places.Min(p => p.Node.Y));
+        double step = ActiveGridSize; // cards snap one by one, up to half a step off
+        Point free = FreeSpot(
+            left,
+            top,
+            places.Max(p => p.Node.X + p.Width) - left + step,
+            places.Max(p => p.Node.Y + p.Height) - top + step,
+            avoidFrames: true);
+        double shiftY = free.Y - top;
 
         var createdByKey = new Dictionary<string, CanvasItemViewModel>(StringComparer.OrdinalIgnoreCase);
         var createdList = new List<CanvasItemViewModel>(graph.Nodes.Count);
@@ -2974,16 +2998,14 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         foreach (MindMapNodeSpec spec in graph.Nodes)
         {
             PositionedMindMapNode placed = layout[spec.Key];
-            CanvasItemType itemType = Enum.TryParse(spec.ItemTypeHint, ignoreCase: true, out CanvasItemType parsedType)
-                ? parsedType
-                : CanvasItemType.Text;
+            CanvasItemType itemType = MindMapItemType(spec);
             (double w, double h) = FileTypeClassifier.GetDefaultSize(itemType);
 
             CanvasItem entity = CanvasItem.Create(
-                ActiveBoard.Id,
+                board.Id,
                 itemType,
                 spec.Title,
-                CanvasRect.Create(SnapCoordinate(placed.X), SnapCoordinate(placed.Y), w, h),
+                CanvasRect.Create(SnapCoordinate(placed.X), SnapCoordinate(placed.Y + shiftY), w, h),
                 StorageMode.Inline,
                 _clock.UtcNow,
                 textContent: spec.Content,
@@ -3016,8 +3038,16 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         PrimarySelectedItem = createdList.FirstOrDefault();
         OnPropertyChanged(nameof(HasSelection));
         ((AsyncRelayCommand)DeleteSelectedCommand).NotifyCanExecuteChanged();
+        if (shiftY > 0)
+        {
+            FitSelection(); // the map is not where the user is looking
+        }
+
         return createdList;
     }
+
+    private static CanvasItemType MindMapItemType(MindMapNodeSpec node) =>
+        Enum.TryParse(node.ItemTypeHint, ignoreCase: true, out CanvasItemType type) ? type : CanvasItemType.Text;
 
     /// <summary>
     /// Branches a conversation from <paramref name="source"/> by traversing its ancestor CanvasConnection DAG chain (L2.03)
@@ -3071,38 +3101,41 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
 
             BranchedReplyResult reply = result.Value!;
             Point replyAt = FreeSpotBeside(source, CanvasItemType.Text, gap: 60);
-            CanvasItemViewModel? replyCard = await CreateTextNoteWithContentAsync(
-                replyAt.X,
-                replyAt.Y,
-                $"AI Reply: {source.Title}",
-                reply.Answer,
-                select: true);
-
-            if (replyCard is not null)
+            await RunAsOneStepAsync($"AI reply to “{source.Title}”", async () =>
             {
-                await AddConnectionAsync(source, replyCard, "Branch", ConnectionStyle.Curved);
+                CanvasItemViewModel? replyCard = await CreateTextNoteWithContentAsync(
+                    replyAt.X,
+                    replyAt.Y,
+                    $"AI Reply: {source.Title}",
+                    reply.Answer,
+                    select: true);
 
-                if (enableThink && !string.IsNullOrWhiteSpace(reply.ReasoningTrace))
+                if (replyCard is not null)
                 {
-                    Point reasoningAt = FreeSpot(replyCard.X, replyCard.Y + replyCard.Height + 28, 240, 120);
-                    CanvasItem reasoningEntity = CanvasItem.Create(
-                        ActiveBoard.Id,
-                        CanvasItemType.Text,
-                        "Reasoning Trace",
-                        CanvasRect.Create(reasoningAt.X, reasoningAt.Y, 240, 120),
-                        StorageMode.Inline,
-                        _clock.UtcNow,
-                        textContent: reply.ReasoningTrace,
-                        zIndex: GetNextZIndex(),
-                        accentColor: "#64748B",
-                        isMinimal: true,
-                        isCollapsed: true);
+                    await AddConnectionAsync(source, replyCard, "Branch", ConnectionStyle.Curved);
 
-                    await _selectionService.SaveMovedItemsAsync([reasoningEntity]);
-                    CanvasItemViewModel reasoningVm = AddItemViewModel(reasoningEntity);
-                    await AddConnectionAsync(replyCard, reasoningVm, "Reasoning", ConnectionStyle.Dashed);
+                    if (enableThink && !string.IsNullOrWhiteSpace(reply.ReasoningTrace))
+                    {
+                        Point reasoningAt = FreeSpot(replyCard.X, replyCard.Y + replyCard.Height + 28, 240, 120);
+                        CanvasItem reasoningEntity = CanvasItem.Create(
+                            ActiveBoard.Id,
+                            CanvasItemType.Text,
+                            "Reasoning Trace",
+                            CanvasRect.Create(reasoningAt.X, reasoningAt.Y, 240, 120),
+                            StorageMode.Inline,
+                            _clock.UtcNow,
+                            textContent: reply.ReasoningTrace,
+                            zIndex: GetNextZIndex(),
+                            accentColor: "#64748B",
+                            isMinimal: true,
+                            isCollapsed: true);
+
+                        await _selectionService.SaveMovedItemsAsync([reasoningEntity]);
+                        CanvasItemViewModel reasoningVm = AddItemViewModel(reasoningEntity);
+                        await AddConnectionAsync(replyCard, reasoningVm, "Reasoning", ConnectionStyle.Dashed);
+                    }
                 }
-            }
+            });
 
             op.Complete("Branch reply created");
             _notifications.Publish(
@@ -3225,7 +3258,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
                 modified.Add(target.Model);
             }
 
-            await _selectionService.SaveMovedItemsAsync(modified);
+            await SaveCardsAsync($"Palette for {modified.Count} card(s)", modified); // one undo step
             op.Complete($"Applied to {modified.Count} card(s)");
             _notifications.Publish(
                 "Palette Harmony Applied",
@@ -3263,31 +3296,34 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
                 return;
             }
 
-            CanvasItemViewModel prev = item;
-            (double w, double h) = FileTypeClassifier.GetDefaultSize(CanvasItemType.Audio);
-            for (int i = 0; i < result.Value.Count; i++)
+            await RunAsOneStepAsync($"Split “{item.Title}”", async () =>
             {
-                SplitAudioSegmentResult seg = result.Value[i];
-                Point at = FreeSpot(prev.X + prev.Width + 36, item.Y, w, h);
-                CanvasItem clip = CanvasItem.Create(
-                    ActiveBoard.Id,
-                    CanvasItemType.Audio,
-                    $"{item.Title} • Part {seg.Index}",
-                    CanvasRect.Create(at.X, at.Y, w, h),
-                    StorageMode.VaultManaged,
-                    _clock.UtcNow,
-                    filePath: seg.VaultRelativePath,
-                    originalFileName: Path.GetFileName(seg.VaultRelativePath),
-                    mimeType: "audio/wav",
-                    fileSizeBytes: seg.FileSizeBytes,
-                    durationMs: (long)Math.Round(seg.DurationSeconds * 1000.0),
-                    zIndex: GetNextZIndex());
+                CanvasItemViewModel prev = item;
+                (double w, double h) = FileTypeClassifier.GetDefaultSize(CanvasItemType.Audio);
+                for (int i = 0; i < result.Value.Count; i++)
+                {
+                    SplitAudioSegmentResult seg = result.Value[i];
+                    Point at = FreeSpot(prev.X + prev.Width + 36, item.Y, w, h);
+                    CanvasItem clip = CanvasItem.Create(
+                        ActiveBoard.Id,
+                        CanvasItemType.Audio,
+                        $"{item.Title} • Part {seg.Index}",
+                        CanvasRect.Create(at.X, at.Y, w, h),
+                        StorageMode.VaultManaged,
+                        _clock.UtcNow,
+                        filePath: seg.VaultRelativePath,
+                        originalFileName: Path.GetFileName(seg.VaultRelativePath),
+                        mimeType: "audio/wav",
+                        fileSizeBytes: seg.FileSizeBytes,
+                        durationMs: (long)Math.Round(seg.DurationSeconds * 1000.0),
+                        zIndex: GetNextZIndex());
 
-                await _selectionService.SaveMovedItemsAsync([clip]);
-                CanvasItemViewModel clipVm = AddItemViewModel(clip);
-                await AddConnectionAsync(prev, clipVm, $"#{seg.Index}", ConnectionStyle.Curved);
-                prev = clipVm;
-            }
+                    await _selectionService.SaveMovedItemsAsync([clip]);
+                    CanvasItemViewModel clipVm = AddItemViewModel(clip);
+                    await AddConnectionAsync(prev, clipVm, $"#{seg.Index}", ConnectionStyle.Curved);
+                    prev = clipVm;
+                }
+            });
 
             op.Complete($"Split into {result.Value.Count} clip(s)");
             _notifications.Publish("Audio Split", $"Created {result.Value.Count} sequential Audio cards.", ToastSeverity.Success, NotificationCategory.Feature);
@@ -3440,7 +3476,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
 
                 vm.Model.UpdateText(evt.ExtractedText, _clock.UtcNow);
                 vm.RefreshFromModel();
-                await _selectionService.SaveMovedItemsAsync([vm.Model]);
+                await SaveCardsAsync($"Text of “{vm.Title}”", [vm.Model]);
             }
             catch (Exception ex)
             {
@@ -3474,7 +3510,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
 
             string relPath = await _vault.SaveBytesAsync(ActiveBoard.Id, ".png", result.Value!);
             item.Model.ConvertToVaultManaged(relPath, result.Value!.LongLength, _clock.UtcNow);
-            await _selectionService.SaveMovedItemsAsync([item.Model]);
+            await SaveCardsAsync($"{actionLabel} “{item.Title}”", [item.Model]);
             item.RefreshFromModel();
             item.ReloadThumbnail();
             RefreshSelectionCommandStates();
@@ -3515,9 +3551,13 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
                 fileSizeBytes: result.Value!.LongLength,
                 zIndex: GetNextZIndex());
 
-            await _selectionService.SaveMovedItemsAsync([child]);
-            CanvasItemViewModel childVm = AddItemViewModel(child);
-            await AddConnectionAsync(source, childVm, edgeLabel, ConnectionStyle.Curved);
+            CanvasItemViewModel childVm = await RunAsOneStepAsync($"Add “{title}”", async () =>
+            {
+                await _selectionService.SaveMovedItemsAsync([child]);
+                CanvasItemViewModel card = AddItemViewModel(child);
+                await AddConnectionAsync(source, card, edgeLabel, ConnectionStyle.Curved);
+                return card;
+            });
             SelectItem(childVm, additive: false);
             op.Complete($"{edgeLabel} created");
             _notifications.Publish(featureName, $"Created linked {edgeLabel} card.", ToastSeverity.Success, NotificationCategory.Feature);

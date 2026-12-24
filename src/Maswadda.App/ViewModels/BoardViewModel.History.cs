@@ -236,6 +236,14 @@ public sealed partial class BoardViewModel
         return result;
     }
 
+    /// <summary><see cref="RunAsOneStepAsync{T}"/> for work without a result.</summary>
+    public Task RunAsOneStepAsync(string description, Func<Task> work) =>
+        RunAsOneStepAsync(description, async () =>
+        {
+            await work();
+            return true;
+        });
+
     /// <summary>Value copies of every card and line on the open pad (before/after snapshots of multi-step operations).</summary>
     public (IReadOnlyList<CanvasItem> Items, IReadOnlyList<CanvasConnection> Lines) CaptureGraphSnapshot() =>
         (Items.Select(i => CanvasItemCopy.Clone(i.Model)).ToList(), Connections.Select(c => CanvasItemCopy.Clone(c.Model)).ToList());

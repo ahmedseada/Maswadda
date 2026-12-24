@@ -359,7 +359,7 @@ public sealed class Level2PresentationTests : IDisposable
         public Task<long> StopRecordingAsync(CancellationToken ct = default) => Task.FromResult(0L);
     }
 
-    private sealed class FakeLevel2AiDouble :
+    internal sealed class FakeLevel2AiDouble :
         IAiCapabilities,
         ISpatialConversationPort,
         ISpatialVisionWorkflowPort,

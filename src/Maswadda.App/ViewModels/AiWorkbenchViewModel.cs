@@ -778,11 +778,14 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
                         Point at = previousCard is not null
                             ? _board.FreeSpotBeside(previousCard, CanvasItemType.Text)
                             : new Point(center.X - 130, center.Y - 75);
-                        currentCard = await _board.CreateTextNoteWithContentAsync(at.X, at.Y, $"Dictation #{segmentCount}", string.Empty);
-                        if (previousCard is not null && currentCard is not null)
+                        await _board.RunAsOneStepAsync($"Dictation #{segmentCount}", async () =>
                         {
-                            await _board.ConnectCardsAsync(previousCard, currentCard, "Next", ConnectionStyle.Curved);
-                        }
+                            currentCard = await _board.CreateTextNoteWithContentAsync(at.X, at.Y, $"Dictation #{segmentCount}", string.Empty);
+                            if (previousCard is not null && currentCard is not null)
+                            {
+                                await _board.ConnectCardsAsync(previousCard, currentCard, "Next", ConnectionStyle.Curved);
+                            }
+                        });
                     }
 
                     if (!string.IsNullOrWhiteSpace(update.CommittedText))

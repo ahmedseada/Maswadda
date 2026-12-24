@@ -152,7 +152,7 @@ public sealed class GiphyPickerLauncher
 
         CanvasItemViewModel? reactTo = e.Context.ReactToItemId is { } id ? _board.Items.FirstOrDefault(i => i.Id == id) : null;
         Point center = reactTo is not null
-            ? new Point(reactTo.X + reactTo.Width + ReactionGap + (width / 2.0), reactTo.Y + (height / 2.0))
+            ? _board.FreeSpot(reactTo.X + reactTo.Width + ReactionGap, reactTo.Y, width, height) + new Vector(width / 2.0, height / 2.0)
             : _board.GetViewportCenterWorld();
 
         using IOperationHandle op = _operations.Begin($"Saving {GiphyMediaKinds.DisplayName(item.Kind)} into the vault", item.DisplayTitle);
@@ -172,11 +172,14 @@ public sealed class GiphyPickerLauncher
             return;
         }
 
-        CanvasItemViewModel card = _board.AddSavedItem(result.Value!);
-        if (reactTo is not null)
+        await _board.RunAsOneStepAsync($"Add “{item.DisplayTitle}”", async () =>
         {
-            await _board.ConnectCardsAsync(reactTo, card, "reaction");
-        }
+            CanvasItemViewModel card = _board.AddSavedItem(result.Value!);
+            if (reactTo is not null)
+            {
+                await _board.ConnectCardsAsync(reactTo, card, "reaction");
+            }
+        });
 
         op.Complete("Saved");
         _picker.IsInserting = false;
