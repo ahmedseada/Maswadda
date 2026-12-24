@@ -6,6 +6,7 @@ using Maswadda.Application.Ai;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
+using Maswadda.Domain.Enums;
 using Microsoft.Extensions.Logging;
 
 namespace Maswadda.Ai.Idrak.Search;
@@ -17,9 +18,10 @@ namespace Maswadda.Ai.Idrak.Search;
 /// <see cref="RetrievalIndex"/>. The index loads every card once, then follows saves and deletes through
 /// <see cref="SearchIndexChangeFeed"/>. The passages and their vectors are kept in <see cref="SearchIndexLocation"/>'s file,
 /// which follows every change shortly after it. Without an embedder (none installed, AI or "search by meaning" off) it searches by
-/// keywords only and the result's notice says why and how to fix it.
+/// keywords only and the result's notice says why and how to fix it. The same passages and vectors answer
+/// <see cref="IRelatedCardsPort"/>, which has no keyword fallback.
 /// </summary>
-public sealed class IdrakHybridSearchService : IdrakAiServiceBase, IHybridSearchPort, ISemanticSearchPort, IDisposable
+public sealed class IdrakHybridSearchService : IdrakAiServiceBase, IHybridSearchPort, IRelatedCardsPort, ISemanticSearchPort, IDisposable
 {
     private readonly IBoardRepository _boards;
     private readonly ICanvasItemRepository _items;
@@ -31,6 +33,7 @@ public sealed class IdrakHybridSearchService : IdrakAiServiceBase, IHybridSearch
     private readonly HybridSearchIndex _index;
     private readonly CancellationTokenSource _stop = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly Lock _pendingLock = new();
     private readonly Dictionary<Guid, CanvasItem> _pendingSaves = [];
     private readonly HashSet<Guid> _pendingDeletes = [];
     private Task? _loading;
@@ -83,7 +86,7 @@ public sealed class IdrakHybridSearchService : IdrakAiServiceBase, IHybridSearch
         }
         finally
         {
-            _gate.Release();
+            ReleaseGate();
         }
     }
 
@@ -96,7 +99,7 @@ public sealed class IdrakHybridSearchService : IdrakAiServiceBase, IHybridSearch
         }
 
         await EnsureLoadedAsync(ct).ConfigureAwait(false);
-        (IEmbedder? embedder, string? embedderId, string? modelName, string? notice) = ResolveEmbedder();
+        (IEmbedder? embedder, string? embedderId, string? modelName, string? notice) = ResolveEmbedder(AiFeatureId.HybridSearch);
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -131,9 +134,33 @@ public sealed class IdrakHybridSearchService : IdrakAiServiceBase, IHybridSearch
         }
         finally
         {
-            _gate.Release();
+            ReleaseGate();
         }
     }
+
+    /// <inheritdoc />
+    public Task<RelatedCardsResult> FindForCardAsync(Guid itemId, int top = 5, Guid? boardId = null, CancellationToken ct = default) =>
+        CompareAsync(
+            (embedder, id) => _index.RelatedAsync(itemId, top, boardId, embedder, id, ct),
+            () => _index.Contains(itemId),
+            (cards, state, message) => new RelatedCardsResult(cards, state, message),
+            ct);
+
+    /// <inheritdoc />
+    public Task<RelatedCardsResult> FindForTextAsync(string text, int top = 5, Guid? boardId = null, CancellationToken ct = default) =>
+        CompareAsync(
+            (embedder, id) => _index.RelatedAsync(text, top, boardId, embedder, id, ct),
+            () => !string.IsNullOrWhiteSpace(text),
+            (cards, state, message) => new RelatedCardsResult(cards, state, message),
+            ct);
+
+    /// <inheritdoc />
+    public Task<RelatedPairsResult> FindPairsAsync(Guid boardId, int top = 20, CancellationToken ct = default) =>
+        CompareAsync(
+            (embedder, id) => _index.RelatedPairsAsync(boardId, top, embedder, id, ct),
+            () => _index.Boards.Contains(boardId),
+            (pairs, state, message) => new RelatedPairsResult(pairs, state, message),
+            ct);
 
     /// <inheritdoc />
     public async Task RebuildAsync(CancellationToken ct = default)
@@ -145,7 +172,7 @@ public sealed class IdrakHybridSearchService : IdrakAiServiceBase, IHybridSearch
         }
         finally
         {
-            _gate.Release();
+            ReleaseGate();
         }
 
         await EnsureLoadedAsync(ct).ConfigureAwait(false);
@@ -171,7 +198,7 @@ public sealed class IdrakHybridSearchService : IdrakAiServiceBase, IHybridSearch
         }
         finally
         {
-            _gate.Release();
+            ReleaseGate();
         }
     }
 
@@ -182,14 +209,73 @@ public sealed class IdrakHybridSearchService : IdrakAiServiceBase, IHybridSearch
         return [.. result.Hits.Select(h => h.ItemId)];
     }
 
+    // Runs one comparison over the kept vectors; there is no keyword fallback, so it says why when the embedder cannot run.
+    private Task<TResult> CompareAsync<TItem, TResult>(
+        Func<IEmbedder, string?, Task<IReadOnlyList<TItem>>> compare,
+        Func<bool> hasText,
+        Func<IReadOnlyList<TItem>, RelatedCardsState, string?, TResult> result,
+        CancellationToken ct) => Task.Run(async () =>
+    {
+        (IEmbedder? embedder, string? embedderId, _, string? reason) = ResolveEmbedder(AiFeatureId.RelatedCards);
+        if (embedder is null)
+        {
+            return result([], RelatedCardsState.Unavailable, reason);
+        }
+
+        await EnsureLoadedAsync(ct).ConfigureAwait(false);
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await DropDeletedBoardsAsync(ct).ConfigureAwait(false);
+            if (IndexingPaused)
+            {
+                RemovePendingSecretsLocked();
+            }
+            else
+            {
+                ApplyPendingLocked();
+            }
+
+            if (!hasText())
+            {
+                return result([], RelatedCardsState.NothingToCompare, null);
+            }
+
+            IReadOnlyList<TItem> found = await compare(embedder, embedderId).ConfigureAwait(false);
+            SaveSoonLocked();
+            return result(found, RelatedCardsState.Compared, null);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            Logger.LogWarning(ex, "Cards could not be compared by meaning.");
+            return result([], RelatedCardsState.Unavailable, $"Cards could not be compared by meaning ({ex.Message}).");
+        }
+        finally
+        {
+            ReleaseGate();
+        }
+    }, ct);
+
+    // Paused updates may wait, but a card that became Secret may not stay readable. Caller holds _gate.
+    private void RemovePendingSecretsLocked()
+    {
+        List<Guid> secrets;
+        lock (_pendingLock)
+        {
+            secrets = [.. _pendingSaves.Values.Where(i => i.ItemType == CanvasItemType.Secret).Select(i => i.Id)];
+        }
+
+        secrets.ForEach(id => _index.Remove(id));
+    }
+
     private SearchDocument ToDocument(CanvasItem item) =>
         new(item.Id, item.BoardId, item.ItemType, item.Title ?? string.Empty, SearchableText.For(item, _elementText));
 
     // The embedder when search by meaning can run here, else null and the readiness message as the notice.
-    private (IEmbedder? Embedder, string? Id, string? ModelName, string? Notice) ResolveEmbedder()
+    private (IEmbedder? Embedder, string? Id, string? ModelName, string? Notice) ResolveEmbedder(AiFeatureId feature)
     {
-        AiFeatureReadiness readiness = Ai.Readiness.Check(AiFeatureId.HybridSearch);
-        if (readiness.State != AiReadinessState.Ready || Ai.Readiness.ResolveModel(AiFeatureId.HybridSearch) is not { } model)
+        AiFeatureReadiness readiness = Ai.Readiness.Check(feature);
+        if (readiness.State != AiReadinessState.Ready || Ai.Readiness.ResolveModel(feature) is not { } model)
         {
             return (null, null, null, readiness.Message);
         }
@@ -233,7 +319,7 @@ public sealed class IdrakHybridSearchService : IdrakAiServiceBase, IHybridSearch
             }
             finally
             {
-                _gate.Release();
+                ReleaseGate();
             }
         }
         catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
@@ -258,15 +344,14 @@ public sealed class IdrakHybridSearchService : IdrakAiServiceBase, IHybridSearch
 
     private Task EnsureLoadedAsync(CancellationToken ct)
     {
+        // Loading serves every caller, so the one that started it cannot cancel it for the others.
         Task? loading = _loading;
-        if (loading is { IsFaulted: false, IsCanceled: false })
+        if (loading is null or { IsFaulted: true } or { IsCanceled: true })
         {
-            return loading;
+            _loading = loading = LoadAllAsync(_stop.Token);
         }
 
-        loading = LoadAllAsync(ct);
-        _loading = loading;
-        return loading;
+        return loading.WaitAsync(ct);
     }
 
     private async Task LoadAllAsync(CancellationToken ct)
@@ -290,7 +375,7 @@ public sealed class IdrakHybridSearchService : IdrakAiServiceBase, IHybridSearch
         }
         finally
         {
-            _gate.Release();
+            ReleaseGate();
         }
 
         SetStatus(_status with { IndexedCards = _index.Count, IsBuilding = false });
@@ -313,60 +398,81 @@ public sealed class IdrakHybridSearchService : IdrakAiServiceBase, IHybridSearch
 
     private void OnItemsSaved(IReadOnlyList<CanvasItem> items)
     {
-        _gate.Wait();
-        try
+        lock (_pendingLock)
         {
             foreach (CanvasItem item in items)
             {
                 _pendingDeletes.Remove(item.Id);
                 _pendingSaves[item.Id] = item;
             }
+        }
 
-            if (!IndexingPaused)
-            {
-                ApplyPendingLocked();
-            }
-            else
-            {
-                SetStatus(_status with { IsPaused = true, PendingChanges = PendingCount() });
-            }
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        OnPendingChanged();
     }
 
     private void OnItemsDeleted(IReadOnlyList<Guid> ids)
     {
-        _gate.Wait();
-        try
+        lock (_pendingLock)
         {
             foreach (Guid id in ids)
             {
                 _pendingSaves.Remove(id);
                 _pendingDeletes.Add(id);
             }
+        }
 
-            if (!IndexingPaused)
+        OnPendingChanged();
+    }
+
+    private void OnPendingChanged()
+    {
+        if (IndexingPaused)
+        {
+            SetStatus(_status with { IsPaused = true, PendingChanges = PendingCount() });
+        }
+        else if (_gate.Wait(0))
+        {
+            try
             {
                 ApplyPendingLocked();
             }
-            else
+            finally
             {
-                SetStatus(_status with { IsPaused = true, PendingChanges = PendingCount() });
+                ReleaseGate();
             }
         }
-        finally
+    }
+
+    // Card changes wait for a search that is still reading cards rather than hold up the save; they are applied when it ends.
+    private void ReleaseGate()
+    {
+        _gate.Release();
+        while (!_disposed && !IndexingPaused && PendingCount() > 0 && _gate.Wait(0))
         {
-            _gate.Release();
+            try
+            {
+                ApplyPendingLocked();
+            }
+            finally
+            {
+                _gate.Release();
+            }
         }
     }
 
     // Applies waiting card changes (in-memory only: embeddings are computed at the next search). Caller holds _gate.
     private void ApplyPendingLocked()
     {
-        if (PendingCount() == 0)
+        List<CanvasItem> saves;
+        List<Guid> deletes;
+        lock (_pendingLock)
+        {
+            (saves, deletes) = ([.. _pendingSaves.Values], [.. _pendingDeletes]);
+            _pendingSaves.Clear();
+            _pendingDeletes.Clear();
+        }
+
+        if (saves.Count + deletes.Count == 0)
         {
             if (_status.IsPaused)
             {
@@ -377,23 +483,27 @@ public sealed class IdrakHybridSearchService : IdrakAiServiceBase, IHybridSearch
         }
 
         SetStatus(_status with { IsBuilding = true });
-        foreach (CanvasItem item in _pendingSaves.Values)
+        foreach (CanvasItem item in saves)
         {
             _index.Upsert(ToDocument(item));
         }
 
-        foreach (Guid id in _pendingDeletes)
+        foreach (Guid id in deletes)
         {
             _index.Remove(id);
         }
 
-        _pendingSaves.Clear();
-        _pendingDeletes.Clear();
         SaveSoonLocked();
         SetStatus(_status with { IndexedCards = _index.Count, IsBuilding = false, IsPaused = IndexingPaused, PendingChanges = 0 });
     }
 
-    private int PendingCount() => _pendingSaves.Count + _pendingDeletes.Count;
+    private int PendingCount()
+    {
+        lock (_pendingLock)
+        {
+            return _pendingSaves.Count + _pendingDeletes.Count;
+        }
+    }
 
     private void SetStatus(HybridSearchStatus status)
     {
@@ -415,6 +525,7 @@ public sealed class IdrakHybridSearchService : IdrakAiServiceBase, IHybridSearch
         _stop.Cancel();
         if (_saveWaiting && _gate.Wait(SaveDelay))
         {
+            ApplyPendingLocked();
             SaveLocked();
             _gate.Release();
         }

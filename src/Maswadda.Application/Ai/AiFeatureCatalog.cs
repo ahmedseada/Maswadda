@@ -26,7 +26,8 @@ public enum AiFeatureId
     CleanAudio = 19,
     BatchEnrichment = 20,
     AskMaswadda = 21,
-    CodeChecker = 22
+    CodeChecker = 22,
+    RelatedCards = 23
 }
 
 /// <summary>The kind of model a feature needs (one model per slot is resolved by the tier policy).</summary>
@@ -90,6 +91,7 @@ public static class AiFeatureCatalog
         new(AiFeatureId.WordAlignment, "Word highlighting", AiModelSlot.None, AiModelTier.Tiny, AiFeatureToggle.None, true, "even word timing", "Highlights each word of a script as the audio plays."),
         new(AiFeatureId.ImageOcr, "Read text in images (OCR)", AiModelSlot.LineOcr, AiModelTier.Tiny, AiFeatureToggle.ImageOcr, true, null, "Reads Arabic and English text lines in an image."),
         new(AiFeatureId.HybridSearch, "Search by meaning", AiModelSlot.Embedding, AiModelTier.Tiny, AiFeatureToggle.LocalSearch, false, "keyword search only", "Finds cards by meaning as well as by words, across all pads."),
+        new(AiFeatureId.RelatedCards, "Related cards", AiModelSlot.Embedding, AiModelTier.Tiny, AiFeatureToggle.LocalSearch, true, null, "Finds the cards closest in meaning to a card or a text."),
         new(AiFeatureId.CleanAudio, "Clean audio", AiModelSlot.Denoise, AiModelTier.Tiny, AiFeatureToggle.None, false, "the built-in spectral denoiser", "Removes background noise from a voice note."),
         new(AiFeatureId.BatchEnrichment, "Background text extraction", AiModelSlot.None, AiModelTier.Tiny, AiFeatureToggle.BatchEnrichment, true, null, "Extracts text from dropped images and audio in the background."),
         new(AiFeatureId.AskMaswadda, "Ask Maswadda", AiModelSlot.Chat, AiModelTier.Tiny, AiFeatureToggle.None, true, null, "Answers questions and plans board commands in plain language."),

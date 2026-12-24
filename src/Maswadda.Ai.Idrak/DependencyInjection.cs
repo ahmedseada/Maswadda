@@ -88,6 +88,7 @@ public static class DependencyInjection
         services.TryAddSingleton<IdrakHybridSearchService>();
         services.Replace(ServiceDescriptor.Singleton<IHybridSearchPort>(sp => sp.GetRequiredService<IdrakHybridSearchService>()));
         services.Replace(ServiceDescriptor.Singleton<ISemanticSearchPort>(sp => sp.GetRequiredService<IdrakHybridSearchService>()));
+        services.Replace(ServiceDescriptor.Singleton<IRelatedCardsPort>(sp => sp.GetRequiredService<IdrakHybridSearchService>()));
 
         // Level 2 Interactive Spatial Canvas Workflows (L2.01-L2.21)
         services.Replace(ServiceDescriptor.Singleton<ISpatialConversationPort, IdrakSpatialConversationService>());

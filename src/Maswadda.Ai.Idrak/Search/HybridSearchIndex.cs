@@ -31,6 +31,12 @@ public sealed class HybridSearchIndex(SearchIndexFile? file = null, int passageW
     /// <summary>Cosine similarity a vector-only hit needs (a paraphrase MiniLM puts unrelated text well below it).</summary>
     public const double VectorOnlyFloor = 0.25;
 
+    /// <summary>
+    /// Similarity a related card needs, measured with the multilingual MiniLM on 42 made-up English and Arabic cards
+    /// (<c>RealModelRelatedCardsTests</c>): 0.40 finds 21 of 28 related pairs with 3 wrong ones; 0.30 finds 24 with 13 wrong.
+    /// </summary>
+    public const double RelatedFloor = 0.40;
+
     private readonly Dictionary<Guid, SearchDocument> _documents = [];
     private readonly Dictionary<string, float[]> _vectors = new(StringComparer.Ordinal);
     private string? _vectorModel;
@@ -118,11 +124,7 @@ public sealed class HybridSearchIndex(SearchIndexFile? file = null, int passageW
             return new HybridSearchResult([], mode, notice);
         }
 
-        string? id = embedder is null ? null : embedderId ?? "embedder";
-        if (_index is null || !string.Equals(_indexEmbedder, id, StringComparison.Ordinal))
-        {
-            await RebuildAsync(embedder, id, ct).ConfigureAwait(false);
-        }
+        await EnsureBuiltAsync(embedder, embedderId, ct).ConfigureAwait(false);
 
         // Every match is read: other boards' cards and further passages of a card already found are skipped below.
         int all = _index!.Chunks.Count;
@@ -165,6 +167,94 @@ public sealed class HybridSearchIndex(SearchIndexFile? file = null, int passageW
         }
 
         return new HybridSearchResult(results, mode, notice);
+    }
+
+    /// <summary>The <paramref name="top"/> cards closest to an indexed card, by their closest passages; empty for a card not in the index.</summary>
+    public async Task<IReadOnlyList<RelatedCard>> RelatedAsync(Guid itemId, int top, Guid? boardId, IEmbedder embedder, string? embedderId, CancellationToken ct)
+    {
+        if (!_documents.ContainsKey(itemId))
+        {
+            return [];
+        }
+
+        await EnsureBuiltAsync(embedder, embedderId, ct).ConfigureAwait(false);
+        return Closest(PassagesOf(itemId), Comparable(boardId), itemId, top, ct);
+    }
+
+    /// <summary>The <paramref name="top"/> cards closest to a text, by their closest passages.</summary>
+    public async Task<IReadOnlyList<RelatedCard>> RelatedAsync(string text, int top, Guid? boardId, IEmbedder embedder, string? embedderId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(text) || _documents.Count == 0)
+        {
+            return [];
+        }
+
+        await EnsureBuiltAsync(embedder, embedderId, ct).ConfigureAwait(false);
+        IReadOnlyList<Chunk> passages = Chunker.Split([new Document("text", text)], ChunkUnit.Words, passageWords, passageOverlap);
+        float[][] vectors = await embedder.EmbedAsync([.. passages.Select(p => p.Text)], ct).ConfigureAwait(false);
+        return Closest(vectors, Comparable(boardId), null, top, ct);
+    }
+
+    /// <summary>The <paramref name="top"/> closest pairs of cards on one pad, by their closest passages.</summary>
+    public async Task<IReadOnlyList<RelatedPair>> RelatedPairsAsync(Guid boardId, int top, IEmbedder embedder, string? embedderId, CancellationToken ct)
+    {
+        await EnsureBuiltAsync(embedder, embedderId, ct).ConfigureAwait(false);
+        List<Chunk> candidates = Comparable(boardId);
+        var pairs = new Dictionary<(Guid, Guid), double>();
+        foreach (Guid id in candidates.Select(DocumentOf).Distinct())
+        {
+            foreach (RelatedCard other in Closest(PassagesOf(id), candidates, id, int.MaxValue, ct))
+            {
+                (Guid, Guid) pair = id.CompareTo(other.ItemId) < 0 ? (id, other.ItemId) : (other.ItemId, id);
+                pairs[pair] = other.Score;
+            }
+        }
+
+        return [.. pairs.OrderByDescending(p => p.Value).ThenBy(p => p.Key).Take(top).Select(p => new RelatedPair(p.Key.Item1, p.Key.Item2, p.Value))];
+    }
+
+    private static Guid DocumentOf(Chunk passage) => Guid.Parse(passage.DocumentId);
+
+    private float[][] PassagesOf(Guid itemId)
+    {
+        string id = itemId.ToString("D");
+        return [.. Passages().Where(p => p.DocumentId == id).Select(p => _vectors[p.Text])];
+    }
+
+    // Frames and pad links hold a name, not a content.
+    private List<Chunk> Comparable(Guid? boardId) =>
+        [.. Passages().Where(p => _documents[DocumentOf(p)] is var d && (boardId is null || d.BoardId == boardId)
+            && d.ItemType is not (CanvasItemType.Frame or CanvasItemType.SectionHeader or CanvasItemType.BoardPortal))];
+
+    // Compares the vectors the index already holds, with Idrak's exact search: each card once, for its best passage.
+    private List<RelatedCard> Closest(IReadOnlyList<float[]> queries, IReadOnlyList<Chunk> candidates, Guid? except, int top, CancellationToken ct)
+    {
+        if (queries.Count == 0 || candidates.Count == 0 || top <= 0)
+        {
+            return [];
+        }
+
+        var vectors = new VectorIndex(queries[0].Length, VectorMetric.Cosine);
+        vectors.AddRange(candidates.Select(c => _vectors[c.Text]));
+        var best = new Dictionary<Guid, (double Score, Chunk Passage)>();
+        foreach (float[] query in queries)
+        {
+            ct.ThrowIfCancellationRequested();
+            foreach (SearchHit hit in vectors.Search(query, candidates.Count).TakeWhile(h => h.Score >= RelatedFloor))
+            {
+                Guid id = DocumentOf(candidates[hit.Id]);
+                if (id != except && (!best.TryGetValue(id, out (double Score, Chunk Passage) known) || hit.Score > known.Score))
+                {
+                    best[id] = (hit.Score, candidates[hit.Id]);
+                }
+            }
+        }
+
+        return [.. best.OrderByDescending(b => b.Value.Score).ThenBy(b => b.Key).Take(top).Select(b =>
+        {
+            SearchDocument d = _documents[b.Key];
+            return new RelatedCard(d.BoardId, d.ItemId, d.ItemType, d.Title, Snippet(b.Value.Passage.Text, string.Empty), b.Value.Score);
+        })];
     }
 
     /// <summary>
@@ -218,6 +308,15 @@ public sealed class HybridSearchIndex(SearchIndexFile? file = null, int passageW
         for (int i = 0; i < saved.Passages.Count; i++)
         {
             _vectors[saved.Passages[i].Text] = saved.Vectors[i];
+        }
+    }
+
+    private async Task EnsureBuiltAsync(IEmbedder? embedder, string? embedderId, CancellationToken ct)
+    {
+        string? id = embedder is null ? null : embedderId ?? "embedder";
+        if (_index is null || !string.Equals(_indexEmbedder, id, StringComparison.Ordinal))
+        {
+            await RebuildAsync(embedder, id, ct).ConfigureAwait(false);
         }
     }
 

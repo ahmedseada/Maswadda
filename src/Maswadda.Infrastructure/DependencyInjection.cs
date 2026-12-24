@@ -127,6 +127,7 @@ public static class DependencyInjection
         services.AddSingleton<IAiFeatureReadinessPort>(sp => sp.GetRequiredService<NoOpAiServices>());
         services.AddSingleton<IAiModelSetupPort>(sp => sp.GetRequiredService<NoOpAiServices>());
         services.AddSingleton<IHybridSearchPort, RepositoryKeywordSearch>();
+        services.AddSingleton<IRelatedCardsPort, NoOpRelatedCards>();
         services.AddSingleton(new SearchIndexLocation(Path.Combine(resolvedOptions.DataDirectory, "search-index.idx")));
         services.AddSingleton<ITokenCounterPort, HeuristicTokenCounterService>();
         services.AddSingleton<ICodeSyntaxVerifierPort, BasicCodeSyntaxVerifier>();
