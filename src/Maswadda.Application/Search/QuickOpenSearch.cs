@@ -1,3 +1,4 @@
+using Maswadda.Application.Documents;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Enums;
 
@@ -25,7 +26,12 @@ public sealed record SearchableCard(
     bool IsOnOpenPad);
 
 /// <summary>A card that matched: lower <see cref="Score"/> is better; the hits point into the title and body for highlighting.</summary>
-public sealed record CardSearchHit(SearchableCard Card, int Score, TextSearchHit? TitleHit, TextSearchHit? BodyHit);
+public sealed record CardSearchHit(SearchableCard Card, int Score, TextSearchHit? TitleHit, TextSearchHit? BodyHit)
+{
+    /// <summary>Where in the card the match is ("page 3" of a PDF), or null.</summary>
+    public string? Place { get; init; } =
+        BodyHit is not null && Card.ItemType == CanvasItemType.Pdf ? PdfCardText.LabelAt(Card.Body, BodyHit.Start) : null;
+}
 
 /// <summary>
 /// Finds cards for Quick Open. The default is <see cref="KeywordCardSearchProvider"/> (Arabic-aware, typo-tolerant
@@ -217,7 +223,7 @@ public sealed class HybridCardSearchProvider : ICardSearchProvider
                 continue;
             }
 
-            merged.Add(new CardSearchHit(card, MeaningOnlyBaseScore + rank, null, null));
+            merged.Add(new CardSearchHit(card, MeaningOnlyBaseScore + rank, null, null) { Place = hit.Place });
         }
 
         return merged;

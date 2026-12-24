@@ -29,7 +29,8 @@ public sealed class AiActionReadiness : IDisposable
         ["ai.fim"] = AiFeatureId.CodeCompletion,
         ["ai.branch"] = AiFeatureId.BranchReply,
         ["ai.ocr"] = AiFeatureId.ImageOcr,
-        ["audio.transcribe"] = AiFeatureId.Transcribe
+        ["audio.transcribe"] = AiFeatureId.Transcribe,
+        [AskText.AskTextViewModel.ReadPdfAction] = AiFeatureId.PdfText
     };
 
     private readonly IAiFeatureReadinessPort? _port;

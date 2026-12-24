@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Maswadda.Application.Documents;
 using Maswadda.Application.Elements;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
@@ -31,6 +32,7 @@ public static class SearchableText
             Append(sb, elements?.PlainTextOf(item) ?? PlainText(item.TextContent));
         }
 
+        Append(sb, PdfCardText.SearchText(item));
         if (!string.IsNullOrWhiteSpace(item.OriginalFileName) && !string.Equals(item.OriginalFileName, item.Title, StringComparison.OrdinalIgnoreCase))
         {
             Append(sb, item.OriginalFileName);

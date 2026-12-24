@@ -148,7 +148,8 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
         ISpatialAudioWorkflowPort? spatialAudio = null,
         IOperationTracker? operations = null,
         ElementTools? elementTools = null,
-        RelatedCards.RelatedCardsViewModel? related = null)
+        RelatedCards.RelatedCardsViewModel? related = null,
+        AskText.AskTextViewModel? askText = null)
     {
         _resolver = resolver;
         _shellLauncher = shellLauncher;
@@ -163,6 +164,7 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
         _elementTools = elementTools;
         Related = related;
         Related?.AttachPreview(Open);
+        AskText = askText;
         InitializeAudioTools();
 
         CloseCommand = new RelayCommand(Close, onError: ex => _notifications.ReportCrash("Close Preview", ex));
@@ -270,6 +272,9 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
 
     /// <summary>The cards closest to the previewed one, or null when the feature is not registered.</summary>
     public RelatedCards.RelatedCardsViewModel? Related { get; }
+
+    /// <summary>Reading and asking a PDF, a web page or a folder, or null when the feature is not registered.</summary>
+    public AskText.AskTextViewModel? AskText { get; }
 
     public CanvasItemViewModel? CurrentItem
     {

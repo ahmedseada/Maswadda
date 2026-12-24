@@ -65,6 +65,7 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
     private IAskPadsPort? _askPads;
     private IPadChatPort? _padChat;
     private ITokenCounterPort? _tokens;
+    private App.AskText.AskTextViewModel? _askText;
 
     public static async Task<PadWorkspaceHarness> CreateAsync(
         Func<IBoardRepository, IBoardRepository>? wrapBoards = null,
@@ -78,7 +79,8 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
         IAiTextAssistant? textAssistant = null,
         IAskPadsPort? askPads = null,
         IPadChatPort? padChat = null,
-        ITokenCounterPort? tokens = null)
+        ITokenCounterPort? tokens = null,
+        App.AskText.AskTextViewModel? askText = null)
     {
         string root = Path.Combine(Path.GetTempPath(), $"MaswaddaPadTests_{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
@@ -102,7 +104,8 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
             _textAssistant = textAssistant,
             _askPads = askPads,
             _padChat = padChat,
-            _tokens = tokens
+            _tokens = tokens,
+            _askText = askText
         };
         harness.Main = harness.BuildMainViewModel();
         return harness;
@@ -179,7 +182,7 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
 
         var notifications = new NotificationCenterViewModel(Bus, Clipboard, Clock, settings, NullLogger<NotificationCenterViewModel>.Instance);
         var preview = new QuickPreviewViewModel(new QuickPreviewResolver(vault), Shell, settings, Bus, notifications, NullLogger<QuickPreviewViewModel>.Instance,
-            related: new App.RelatedCards.RelatedCardsViewModel(_relatedCards ?? _services.GetRequiredService<IRelatedCardsPort>()));
+            related: new App.RelatedCards.RelatedCardsViewModel(_relatedCards ?? _services.GetRequiredService<IRelatedCardsPort>()), askText: _askText);
         var capture = new ItemCaptureService(items, connections, vault, Clipboard, Clock, NullLogger<ItemCaptureService>.Instance, ops);
         var selection = new SpatialSelectionService(items, connections, vault, Clock, ops);
         // As in the app: the ONE undo history and the shared card-graph rewriter, the clipboard and the Arabic text tools.

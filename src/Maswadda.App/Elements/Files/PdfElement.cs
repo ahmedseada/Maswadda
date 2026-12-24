@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows.Media;
 using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
+using Maswadda.Application.Documents;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 
@@ -37,6 +38,14 @@ public sealed class PdfElementViewModel : FileElementViewModel
 
     /// <summary>The preview shows the document in WebView2.</summary>
     public override bool UsesSpecializedPreview => true;
+
+    /// <summary>The text kept with the card ("Read text"), page by page; empty when it was not read.</summary>
+    public IReadOnlyList<PdfPageText> Pages => PdfCardText.Read(Metadata);
+
+    /// <summary>Keeps <paramref name="pages"/> with the card, as one undo step.</summary>
+    public Task KeepPagesAsync(IReadOnlyList<PdfPageText> pages) => UpdateMetadataAsync(m => PdfCardText.With(m, pages));
+
+    public override string SearchText => string.Join('\n', new[] { base.SearchText, PdfCardText.SearchText(Pages) }.Where(s => s.Length > 0));
 
     protected override bool LoadsThumbnail => true;
 

@@ -263,6 +263,8 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
             Board.CardActionProviders.Add(related);
         }
 
+        Preview.AskText?.Attach(Board);
+
         if (linkSuggestions is not null)
         {
             SuggestLinksCommand = new RelayCommand(() =>

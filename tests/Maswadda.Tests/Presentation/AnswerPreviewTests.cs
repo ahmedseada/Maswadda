@@ -228,7 +228,7 @@ public sealed class AnswerPreviewTests
             IReadOnlyList<ConversationTurnInput> ancestorHistory, string prompt, bool enableThinking = true, CancellationToken ct = default) => throw new NotSupportedException();
     }
 
-    private sealed class DiscardDialogs : IDialogService
+    internal sealed class DiscardDialogs : IDialogService
     {
         public Task<bool> ConfirmAsync(string title, string message, string confirmLabel = "Confirm", string cancelLabel = "Cancel", DialogTone tone = DialogTone.Warning) =>
             Task.FromResult(false);

@@ -5,6 +5,7 @@ using Maswadda.App.Elements;
 using Maswadda.App.Services;
 using Maswadda.App.Settings;
 using Maswadda.Application.CardGraph;
+using Maswadda.Application.Documents;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Search;
@@ -358,7 +359,7 @@ public sealed partial class MainViewModel
     internal static SearchableCard ToSearchableCard(CanvasItem item, string padTitle)
     {
         string? text = DefaultCardPlainTextProvider.Instance.GetPlainText(item);
-        string body = string.Join('\n', new[] { text, item.OriginalFileName }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        string body = string.Join('\n', new[] { text, PdfCardText.SearchText(item), item.OriginalFileName }.Where(s => !string.IsNullOrWhiteSpace(s)));
         string badge = ElementRegistry.Default.Find(item.ItemType)?.BadgeText ?? item.ItemType.ToString().ToUpperInvariant();
         return new SearchableCard(item.Id, item.BoardId, padTitle, item.Title, body, badge, item.ItemType, item.UpdatedAt, IsOnOpenPad: false);
     }

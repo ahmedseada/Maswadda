@@ -664,7 +664,7 @@ public sealed class QuickOpenViewModel : ObservableObject
             Group = group,
             TitleMatch = TextHighlight.Of(card.Title, hit.TitleHit),
             Snippet = hit.BodyHit is not null ? TextHighlight.Snippet(body, hit.BodyHit) : TextHighlight.Snippet(body, null, 40),
-            Detail = card.IsOnOpenPad ? "this pad" : card.BoardTitle
+            Detail = (hit.Place is null ? string.Empty : hit.Place + " · ") + (card.IsOnOpenPad ? "this pad" : card.BoardTitle)
         };
     }
 

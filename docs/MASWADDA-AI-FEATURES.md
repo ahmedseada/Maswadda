@@ -121,7 +121,7 @@ Maswadda AI
 │   ├── [ ] I8 Photo of a table to a Table card  [Medium | work M | Must have | ⏸ on hold]
 │   ├── [ ] I9 Whiteboard photo to cards  [Medium | work L | Useful | ⏸ on hold]
 │   ├── [ ] I10 Error screenshot to an answer  [Small | work S | Useful | ⏸ on hold]
-│   └── [ ] I11 Text from PDF cards, scans too  [Tiny | work M | Must have]
+│   └── [x] I11 Text from PDF cards, scans too  [Tiny | done | ☑]
 ├── Code
 │   ├── [x] C1 Complete code at the cursor  [Small | done | ☑]
 │   ├── [x] C2 Checker: explain, diagnose, validate  [Small | done | ✅]
@@ -242,7 +242,7 @@ Maswadda AI
 - [ ] **I8 Photo of a table to a Table card** ⏸ **On hold.** (**Must have** · Medium model · work M) Photograph a printed or handwritten table and get rows and columns you can edit.
 - [ ] **I9 Whiteboard photo to cards** ⏸ **On hold.** (Useful · Medium model · work L) Sticky notes and boxes on a photo become cards in the same places, joined by the same arrows.
 - [ ] **I10 Error screenshot to an answer** ⏸ **On hold.** (Useful · Small model · work S) Paste a screenshot of an error; Maswadda reads it and opens the Checker with it.
-- [ ] **I11 Text from PDF cards, scans too** (**Must have** · Tiny model · work M) PDFs become searchable and can be summarised; scanned pages are read like photos.
+- [x] **I11 Text from PDF cards, scans too** ☑ Read every page of a PDF card and keep the text with it: search finds it and names the page. Pages without text are read like photos.
 
 ### Code
 
@@ -386,6 +386,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | I1 | Image card › ✦ Idrak › "OCR / Extract Caption (Idrak)" | `TextLineSegmenters.Segment`, `CrnnRecognizer` | Tiny: Qari CRNN (0.8M) | ☑ | The model must be linked by hand in Settings; it has no download |
 | I2 | Open an image card › "Detect OCR Lines" | `TextLineSegmenters.Segment`, `CrnnRecognizer` | Tiny: Qari CRNN | ☑ | Same model as I1 |
 | I6 | Any card › "React with a GIF…"; toolbar "GIF / Sticker" › "Suggest" | `ChatGenerator.StreamAsync` | Small: Qwen3-0.6B | ☑ | Needs your GIPHY key and a chat model: the word rules that suggested without one were removed on 24 December 2026. The search itself goes online |
+| I11 | PDF card › ✦ Idrak › "Read Text" | `DocumentFiles.Open`, `IDocument.ReadPage`, `IDocument.DrawPage`, `CrnnRecognizer` | None for pages with text; Tiny: Qari CRNN (0.8M) for pages that are pictures | ☑ | You see the text before it is kept, and Undo takes it away. English and Arabic pages were read correctly by Idrak in the tests; reading a scanned page was not tried with a real model. Without that model the pages with text are still kept. A file with a password must be saved without it first |
 
 ### Code
 
@@ -491,7 +492,6 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 | I8 | Image card › Convert | `ImageReader`, `JsonRepairs` | Medium | Should fit, not measured | M | Now | Same models as I7. Handwritten Arabic is not measured |
 | I9 | Image card › Convert | `ImageReader`, `ConnectedComponents` | Medium | Should fit, not measured | L | Now | Hard. Positions will need fixing by hand |
 | I10 | Image card › Code Tools | `CrnnRecognizer`, `ChatGenerator` | Small | Yes | S | Now | Joins I1 and C2. Small dark text may be misread |
-| I11 | PDF card › ✦ Idrak | `DocumentFiles.Open`, `IDocument.ReadPage`, `IDocument.DrawPage`, `CrnnRecognizer` | Tiny | Yes | M | Now | Normal PDFs need no model. Idrak read an English and Arabic PDF made by Edge correctly |
 
 ### Code
 

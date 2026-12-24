@@ -3,6 +3,7 @@ using System.Xml.Linq;
 using Maswadda.Ai.Idrak;
 using Maswadda.Application.Ai;
 using Maswadda.Application.CodeCheck;
+using Maswadda.Application.Documents;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
 using Maswadda.Infrastructure;
@@ -79,7 +80,8 @@ public sealed partial class IdrakOnlyTests
         [AiFeatureId.ExplainSimply] = typeof(IWritingHelpPort),
         [AiFeatureId.WeekSummary] = typeof(IWeekSummaryPort),
         [AiFeatureId.AskPads] = typeof(IAskPadsPort),
-        [AiFeatureId.PadChat] = typeof(IPadChatPort)
+        [AiFeatureId.PadChat] = typeof(IPadChatPort),
+        [AiFeatureId.PdfText] = typeof(IPdfTextPort)
     };
 
     /// <summary>Features that still do something without their model, and why that is no stand-in for it.</summary>

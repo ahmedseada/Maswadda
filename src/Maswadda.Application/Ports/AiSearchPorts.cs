@@ -28,6 +28,8 @@ public sealed record HybridSearchHit(
 {
     /// <summary>The whole passage that was found, when the search keeps passages.</summary>
     public string Passage { get; init; } = string.Empty;
+    /// <summary>Where in the card the match is ("page 3" of a PDF), or null.</summary>
+    public string? Place { get; init; }
 }
 
 /// <summary>The hits, how the search ran, and a notice for the UI (e.g. "keyword search only: …"), or null.</summary>

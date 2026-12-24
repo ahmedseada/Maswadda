@@ -2,6 +2,7 @@ using System.Globalization;
 using Idrak.Abstraction.Retrieval;
 using Idrak.Text.Retrieval;
 using Idrak.Text.Retrieval.Abstractions;
+using Maswadda.Application.Documents;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Enums;
 
@@ -164,7 +165,8 @@ public sealed class HybridSearchIndex(SearchIndexFile? file = null, int passageW
             results.Add(new HybridSearchHit(doc.BoardId, doc.ItemId, doc.ItemType, doc.Title, Snippet(hit.Chunk.Text, query), hit.Score,
                 hit.KeywordRank, hit.VectorRank)
             {
-                Passage = hit.Chunk.Text
+                Passage = hit.Chunk.Text,
+                Place = doc.ItemType == CanvasItemType.Pdf ? PageOf(hit.Chunk, query) : null
             });
             if (results.Count >= top)
             {
@@ -360,6 +362,20 @@ public sealed class HybridSearchIndex(SearchIndexFile? file = null, int passageW
         }
     }
 
+    // The page of a PDF a passage was found on: the last page mark before the match (the middle of the passage when it was
+    // found by meaning), in the passage or in one before it.
+    private string? PageOf(Chunk passage, string query)
+    {
+        int match = FirstMatch(passage.Text, query);
+        string? page = PdfCardText.LabelAt(passage.Text, match >= 0 ? match : passage.Text.Length / 2);
+        for (int i = passage.Id - 1; page is null && i >= 0 && _index!.Chunks[i].DocumentId == passage.DocumentId; i--)
+        {
+            page = PdfCardText.LabelAt(_index.Chunks[i].Text, int.MaxValue);
+        }
+
+        return page;
+    }
+
     private static string FullText(SearchDocument d) =>
         string.IsNullOrWhiteSpace(d.Title) || d.Text.StartsWith(d.Title, StringComparison.Ordinal) ? d.Text : d.Title + "\n" + d.Text;
 
@@ -391,16 +407,7 @@ public sealed class HybridSearchIndex(SearchIndexFile? file = null, int passageW
             return flat;
         }
 
-        int at = -1;
-        foreach (string word in query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length >= 2))
-        {
-            at = flat.IndexOf(word, StringComparison.OrdinalIgnoreCase);
-            if (at >= 0)
-            {
-                break;
-            }
-        }
-
+        int at = FirstMatch(flat, query);
         if (at < 0)
         {
             return flat[..137] + "…";
@@ -410,6 +417,10 @@ public sealed class HybridSearchIndex(SearchIndexFile? file = null, int passageW
         int length = Math.Min(140, flat.Length - start);
         return (start > 0 ? "…" : string.Empty) + flat.Substring(start, length) + (start + length < flat.Length ? "…" : string.Empty);
     }
+
+    private static int FirstMatch(string text, string query) =>
+        query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length >= 2)
+            .Select(w => text.IndexOf(w, StringComparison.OrdinalIgnoreCase)).FirstOrDefault(i => i >= 0, -1);
 
     // Returns cached vectors for texts already embedded by the same model and embeds only the rest.
     private sealed class CachingEmbedder(IEmbedder inner, Dictionary<string, float[]> cache) : IEmbedder

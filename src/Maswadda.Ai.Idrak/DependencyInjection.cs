@@ -117,6 +117,8 @@ public static class DependencyInjection
         // Staged writer: the repository's file list for its plan prompt, through Idrak's coding tools.
         services.TryAddSingleton<IRepoFileList, IdrakRepoFileList>();
 
+        services.TryAddSingleton<Maswadda.Application.Documents.IPdfTextPort, IdrakPdfTextService>();
+
         return services;
     }
 
