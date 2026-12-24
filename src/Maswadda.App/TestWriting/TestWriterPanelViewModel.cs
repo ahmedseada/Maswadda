@@ -72,7 +72,7 @@ public sealed class TestWriterPanelViewModel : ObservableObject, IStagedExecutor
 
     /// <summary>The model that writes the tests, and where Idrak would put it.</summary>
     public string? DescribeReadiness(AiModelReadiness? readiness) => readiness?.StatusLine is not { } line
-        ? "No local AI is set up: the plan comes from the task's criteria, and you or Claude Code write the tests."
+        ? "No local AI is set up, so no tests are planned: write the plan yourself, or let Claude Code write the tests."
         : readiness!.Placement is { } placement ? $"{line}{Environment.NewLine}{placement.Summary}" : line;
 
     public string RecordTitlePrefix => "Tests";
