@@ -205,13 +205,13 @@ public sealed class ImageElementViewModel : FileElementViewModel
         }
         actions.Add("image.optimize", "Optimize Vault Image Size (Idrak)", b.CompactPrimaryImageCommand, ActionGroups.Ai, 10, Everywhere,
             toolTip: "Compact image to optimized JPEG in vault (Idrak.Imaging)");
-        actions.Add(new ActionDescriptor("image.vision", "Image Spatial Workflows (Idrak)")
+        actions.Add(new ActionDescriptor("image.vision", "Photo Tools (no AI model)")
         {
             Group = ActionGroups.Ai,
             Order = 20,
             Placement = Everywhere,
             RequiresAi = true,
-            ToolTip = "Level 2 Spatial Vision Workflows (L2.05–L2.11)",
+            ToolTip = "Calculated from the picture itself; no model is used",
             Children =
             [
                 new ActionDescriptor("image.vision.deskew", "Flatten Photo / Deskew", b.RectifyPrimaryImageCommand),

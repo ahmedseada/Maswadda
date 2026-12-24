@@ -241,7 +241,7 @@ Maswadda AI
 
 - [x] **I1 Read the text in a picture** ☑ Puts the printed Arabic or Latin text of a photo or screenshot on the card.
 - [x] **I2 Click the text lines in a picture** ☑ Draws a box on each line of text, so you can copy just that line.
-- [ ] **I3 Read tick boxes and symbols in a photo** ⏸ **On hold.** ☑ Partly. Finds hand-drawn boxes and says which are ticked. Missing: a trained reader. It guesses from shapes, and it does not make a task list.
+- [ ] **I3 Read tick boxes and symbols in a photo** ⏸ **On hold.** ☑ Partly. Finds hand-drawn boxes and says which are ticked. Missing: a trained reader. It names shapes by rules of its own, and makes a task list from them.
 - [x] **I6 Suggest a GIF for a card** ☑ Reads the card and proposes search words for GIPHY.
 - [ ] **I7 Ask about a picture** (**Must have** · Medium model · work M) "What is the total on this receipt?" or "Explain this chart".
 - [ ] **I8 Photo of a table to a Table card** ⏸ **On hold.** (**Must have** · Medium model · work M) Photograph a printed or handwritten table and get rows and columns you can edit.
@@ -385,7 +385,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 |---|---|---|---|---|---|
 | I1 | Image card › ✦ Idrak › "OCR / Extract Caption (Idrak)" | `TextLineSegmenters.Segment`, `CrnnRecognizer` | Tiny: Qari CRNN (0.8M) | ☑ | The model must be linked by hand in Settings; it has no download |
 | I2 | Open an image card › "Detect OCR Lines" | `TextLineSegmenters.Segment`, `CrnnRecognizer` | Tiny: Qari CRNN | ☑ | Same model as I1 |
-| I3 | Image card › ✦ Idrak › "Image Spatial Workflows (Idrak)" ▸ "Classify Handwritten Grid / Checkboxes" | `ConnectedComponents`, `RegionClassifier` | None today | ☑ partly | Missing: a trained reader. It guesses from shapes, and it does not make a task list |
+| I3 | Image card › ✦ Idrak › "Photo Tools (no AI model)" ▸ "Classify Handwritten Grid / Checkboxes" | `ConnectedComponents`, `RegionClassifier` | None today | ☑ partly | Missing: a trained reader. It names shapes by rules of its own, not with a model, and makes a task list from them. A label with "unchecked" counts as ticked |
 | I6 | Any card › "React with a GIF…"; toolbar "GIF / Sticker" › "Suggest" | `ChatGenerator.StreamAsync` | Small: Qwen3-0.6B | ☑ | Needs your GIPHY key and a chat model: the word rules that suggested without one were removed on 24 December 2026. The search itself goes online |
 
 ### Code
@@ -565,15 +565,31 @@ These use Idrak, but they are plain calculation, so they are not counted above.
 | Clean the microphone while recording | Settings › Audio › "Clean up the microphone while recording" | `AudioPipeline` |
 | Trim, split or convert a recording | Audio card: "Trim Silence", "Split by Silence into Cards", "Export as MP3... (Idrak.Audio)" | `AudioSplitters` |
 | Spectrogram | Open audio card › "Spectrogram" | `AudioCodecs` |
-| Flatten, clean or shrink a photo | Image card › "Image Spatial Workflows (Idrak)" (deskew, ink, palette, lighting) and "Optimize Vault Image Size (Idrak)" | `PillowImageOps`, `Foreground` |
+| Flatten, clean or shrink a photo | Image card › "Photo Tools (no AI model)" (deskew, ink, palette, lighting) and "Optimize Vault Image Size (Idrak)" | `PillowImageOps`, `Foreground` |
 | Repair JSON, fill a template | Code card › Tools ▾ › "Repair JSON", "Render Template" | `JsonRepairs`, `JinjaTemplate` |
 | Forgiving search for Arabic and typing mistakes | Quick Open and transcripts | `TextMatchers` |
 
-## Partly Idrak: being checked
+## Idrak check
 
-- **O2 to O5**: the grouping and duplicate rules are Maswadda's code, because Idrak has none. The meaning of each card comes from Idrak.
-- **C4 and C5**: the plan, the safe copy and the sandbox are Maswadda's code. Idrak writes the text and lists the files.
-- **I6** searches GIPHY, an online service, with words that you choose.
+Checked in the code on 24 December 2026, feature by feature. `IdrakOnlyTests` keeps the parts that code can check.
+
+- **Downloaded:** every model comes through Idrak (`HuggingFace.DownloadFileAsync`, `HuggingFaceModels.DownloadFolderAsync`). Only the models of I1, I2 and the voice cleaner are linked by hand.
+- **Controlled:** Idrak loads, unloads and places every model (`ModelHost`, `AutoWeights`, `WeightPlacements`, `DeviceListing`). On top of that Maswadda has its own size tiers, a retry on the processor, processor thread limits, and its own search for model folders.
+
+| Features | Run by | Verdict |
+|---|---|---|
+| W1 to W7, O1, O6, O7, R1, R2, L2, L3, L4, I6 | Idrak's chat, speech and reading models | Idrak |
+| S1, C1, C6, C7, V1 to V8 | Idrak | Idrak |
+| I1, I2 | Idrak's line reader | Idrak; the model is linked by hand |
+| C2, C3 | Idrak | Idrak, plus rules for known errors and drafts, shown as made without a model |
+| C4, C5 | Idrak writes the text | Idrak. The plan, the safe copy and the sandbox are file handling, not AI |
+| O8 | Idrak | Idrak, plus a fixed list of known phrases that needs no model |
+| M1 to M6 | Idrak | Idrak, plus the size tiers. M6 estimates the count when no tokenizer is installed, and says so |
+| N1, N2 | Idrak's MCP | No model |
+| **O2, O3** | Idrak embeds the cards | **Breaks the rule, waits for the owner:** Maswadda's own clustering makes the groups. Idrak has none |
+| **O4, O5** | Idrak embeds the cards | **Breaks the rule, waits for the owner:** Maswadda's own cosine compares them. Idrak has `VectorIndex` |
+| **L1** | Idrak embeds the answers | **Breaks the rule, waits for the owner:** own cosine, and marks on key words alone when the model is missing |
+| **I3** | Maswadda's shape rules | **Breaks the rule, on hold:** Idrak has `RegionClassifier`, but no ready model for it |
 
 ## Built, but out of reach
 
