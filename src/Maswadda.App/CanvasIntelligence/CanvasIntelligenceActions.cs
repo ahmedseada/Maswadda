@@ -27,7 +27,7 @@ public enum CanvasIntelligencePlacement
 /// <param name="Command">Command to run (card actions take the card id as parameter or use the selection).</param>
 /// <param name="Placement">Where it belongs.</param>
 /// <param name="Group">Menu group (F's ActionGroups.Ai).</param>
-/// <param name="RequiresAi">Uses Idrak models when available (still works with keyword matching).</param>
+/// <param name="RequiresAi">Uses the local embedding model through Idrak, and needs it.</param>
 public sealed record CanvasIntelligenceAction(
     string Id,
     string Label,

@@ -82,7 +82,7 @@
                             Padding="12"
                             Margin="0,0,0,14">
                         <StackPanel>
-                            <TextBlock Text="Group cards by topic, merge near-duplicates and file cards to the right pad with the local MiniLM embedder (keyword matching when it can't run)."
+                            <TextBlock Text="Group cards by topic, merge near-duplicates and file cards to the right pad with the local search model (MiniLM)."
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        FontSize="11.5"
                                        TextWrapping="Wrap"

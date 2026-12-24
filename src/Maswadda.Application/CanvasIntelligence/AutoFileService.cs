@@ -22,7 +22,6 @@ public sealed record AutoFileSuggestion(
 
 /// <summary>Suggestions for one card (or a pasted text).</summary>
 public sealed record AutoFileResult(
-    SimilarityMode Mode,
     string StatusMessage,
     Guid? ItemId,
     string ItemTitle,
@@ -69,25 +68,24 @@ public sealed class AutoFileService
         Guid itemId,
         int maxSuggestions = 5,
         IProgress<EmbeddingProgress>? progress = null,
-        SimilarityMode? forceMode = null,
         CancellationToken ct = default)
     {
         CanvasItem item = await _items.GetByIdAsync(itemId, ct).ConfigureAwait(false)
             ?? throw new CardGraphException("That card no longer exists.");
         if (item.ItemType == CanvasItemType.Secret)
         {
-            return new AutoFileResult(SimilarityMode.Keyword, string.Empty, item.Id, item.Title, item.BoardId, [],
+            return new AutoFileResult(string.Empty, item.Id, item.Title, item.BoardId, [],
                 "Secret cards are never read, so they can't be matched to a pad. Move it by hand.");
         }
 
         string? text = _index.IndexTextOf(item);
         if (text is null)
         {
-            return new AutoFileResult(SimilarityMode.Keyword, string.Empty, item.Id, item.Title, item.BoardId, [],
+            return new AutoFileResult(string.Empty, item.Id, item.Title, item.BoardId, [],
                 "This card has no text to compare. Add a title, caption or OCR text first.");
         }
 
-        return await SuggestCoreAsync(item, text, item.BoardId, maxSuggestions, progress, forceMode, ct).ConfigureAwait(false);
+        return await SuggestCoreAsync(item, text, item.BoardId, maxSuggestions, progress, ct).ConfigureAwait(false);
     }
 
     /// <summary>Suggests pads for a text that is not a card yet (e.g. clipboard content).</summary>
@@ -100,10 +98,10 @@ public sealed class AutoFileService
     {
         if (string.IsNullOrWhiteSpace(text))
         {
-            return Task.FromResult(new AutoFileResult(SimilarityMode.Keyword, string.Empty, null, string.Empty, excludeBoardId, [], "There is no text to compare."));
+            return Task.FromResult(new AutoFileResult(string.Empty, null, string.Empty, excludeBoardId, [], "There is no text to compare."));
         }
 
-        return SuggestCoreAsync(null, text.Trim(), excludeBoardId, maxSuggestions, progress, null, ct);
+        return SuggestCoreAsync(null, text.Trim(), excludeBoardId, maxSuggestions, progress, ct);
     }
 
     /// <summary>Moves or copies the card to the chosen pad (one undo step).</summary>
@@ -161,7 +159,6 @@ public sealed class AutoFileService
         Guid? excludeBoardId,
         int maxSuggestions,
         IProgress<EmbeddingProgress>? progress,
-        SimilarityMode? forceMode,
         CancellationToken ct)
     {
         IReadOnlyList<Board> boards = (await _boards.GetAllAsync(ct).ConfigureAwait(false))
@@ -170,7 +167,7 @@ public sealed class AutoFileService
         string title = item?.Title ?? Shorten(text);
         if (boards.Count == 0)
         {
-            return new AutoFileResult(SimilarityMode.Keyword, string.Empty, item?.Id, title, excludeBoardId, [],
+            return new AutoFileResult(string.Empty, item?.Id, title, excludeBoardId, [],
                 "There is no other pad to file it to. Create a pad first.");
         }
 
@@ -183,7 +180,7 @@ public sealed class AutoFileService
 
         // One embedding pass for the query, every candidate card and every pad name keeps the vectors comparable.
         List<string> extras = [text, .. boards.Select(b => string.IsNullOrWhiteSpace(b.Description) ? b.Title : $"{b.Title}\n{b.Description}")];
-        CardVectorSet set = await _index.EmbedAsync(allItems, extras, progress, forceMode, ct).ConfigureAwait(false);
+        CardVectorSet set = await _index.EmbedAsync(allItems, extras, progress, ct).ConfigureAwait(false);
         float[] query = set.ExtraVectors[0];
 
         var byBoard = set.Cards.GroupBy(c => c.Item.BoardId).ToDictionary(g => g.Key, g => g.ToList());
@@ -200,7 +197,7 @@ public sealed class AutoFileService
 
         IReadOnlyList<AutoFileSuggestion> ranked = Rank(_vectorSearch, query, candidates, maxSuggestions);
         string? message = ranked.Count == 0 ? "No pad shares enough with this card." : null;
-        return new AutoFileResult(set.Mode, set.StatusMessage, item?.Id, title, excludeBoardId, ranked, message);
+        return new AutoFileResult(set.StatusMessage, item?.Id, title, excludeBoardId, ranked, message);
     }
 
     private static string Shorten(string text)

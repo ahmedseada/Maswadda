@@ -160,7 +160,7 @@ public sealed class OrganizerPanelViewModel : ObservableObject
 
         return _host.RunAsync("Organizing pad", async (progress, ct) =>
         {
-            OrganizerPlan plan = await _organizer.ProposeAsync(boardId, progress, _host.ForcedMode, ct);
+            OrganizerPlan plan = await _organizer.ProposeAsync(boardId, progress, ct);
             SetPlan(plan);
             StatusText = $"{plan.Groups.Count} group(s) proposed for {plan.Placements.Count} card(s). The dashed outlines on the canvas show where each card would go.";
 
@@ -202,7 +202,7 @@ public sealed class OrganizerPanelViewModel : ObservableObject
         {
             OrganizerPlan plan = _plan is { } existing && existing.BoardId == boardId
                 ? existing
-                : await _organizer.ProposeAsync(boardId, progress, _host.ForcedMode, ct);
+                : await _organizer.ProposeAsync(boardId, progress, ct);
             if (_plan is null)
             {
                 SetPlan(plan);

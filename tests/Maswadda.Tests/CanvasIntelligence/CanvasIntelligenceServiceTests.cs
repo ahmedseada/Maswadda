@@ -96,9 +96,6 @@ public sealed class SimilarityAndClusteringTests
             ["quantum electron spin", "quantum photon", "flour sugar oven", "bake bread oven"],
             2);
         Assert.Equal("quantum", keywords[0]);
-
-        Assert.True(SimilarityMath.Cosine(TextFeatures.KeywordVector("quantum electron"), TextFeatures.KeywordVector("electron quantum spin")) > 0.5);
-        Assert.True(SimilarityMath.Cosine(TextFeatures.KeywordVector("quantum electron"), TextFeatures.KeywordVector("flour sugar")) < 0.1);
     }
 
     [Fact]
@@ -152,22 +149,19 @@ public sealed class CardPlainTextTests
 public sealed class DuplicateFinderTests
 {
     [Theory]
-    [InlineData(0.95, 0.10, SimilarityMode.Semantic, true)]
-    [InlineData(0.86, 0.35, SimilarityMode.Semantic, true)]
-    [InlineData(0.86, 0.10, SimilarityMode.Semantic, false)]
-    [InlineData(0.40, 0.65, SimilarityMode.Semantic, true)]
-    [InlineData(0.70, 0.25, SimilarityMode.Semantic, false)]
-    [InlineData(0.90, 0.20, SimilarityMode.Keyword, false)]
-    [InlineData(0.30, 0.55, SimilarityMode.Keyword, true)]
-    [InlineData(0.85, 0.32, SimilarityMode.Keyword, true)]
-    public void IsNearDuplicate_AppliesTheThresholds(double cosine, double overlap, SimilarityMode mode, bool expected)
+    [InlineData(0.95, 0.10, true)]
+    [InlineData(0.86, 0.35, true)]
+    [InlineData(0.86, 0.10, false)]
+    [InlineData(0.40, 0.65, true)]
+    [InlineData(0.70, 0.25, false)]
+    public void IsNearDuplicate_AppliesTheThresholds(double cosine, double overlap, bool expected)
     {
-        Assert.Equal(expected, DuplicateFinderService.IsNearDuplicate(cosine, overlap, mode, DuplicateThresholds.Default, out double score));
+        Assert.Equal(expected, DuplicateFinderService.IsNearDuplicate(cosine, overlap, DuplicateThresholds.Default, out double score));
         Assert.InRange(score, 0, 1);
     }
 
     [Fact]
-    public async Task Find_InKeywordMode_ReportsWhy_AndPairsCopiedNotes_IgnoringShortNonIdenticalCards()
+    public async Task Find_PairsCopiedNotes_IgnoringShortNonIdenticalCards()
     {
         using var f = new CardGraphFixture();
         Board pad = await f.AddBoardAsync("Work");
@@ -176,16 +170,27 @@ public sealed class DuplicateFinderTests
         await f.AddCardAsync(pad.Id, "Groceries", "flour sugar butter eggs");
         await f.AddCardAsync(pad.Id, "TODO", "x");
         await f.AddCardAsync(pad.Id, "TODO 2", "y");
-        var service = new DuplicateFinderService(f.Boards, f.Items, f.Index(new UnavailableEmbeddingPort("AI features are off.")), f.Rewriter);
+        var service = new DuplicateFinderService(f.Boards, f.Items, f.Index(new FakeEmbeddingPort(TopicVectors.Embed)), f.Rewriter);
 
         DuplicateReport report = await service.FindAsync(pad.Id, DuplicateScope.ThisPad);
 
-        Assert.Equal(SimilarityMode.Keyword, report.Mode);
-        Assert.Contains("AI features are off", report.StatusMessage, StringComparison.Ordinal);
         DuplicatePair pair = Assert.Single(report.Pairs);
         Assert.StartsWith("Release plan", pair.Left.Title, StringComparison.Ordinal);
         Assert.True(pair.CanMerge);
         Assert.False(f.History.CanUndo); // finding never changes anything
+    }
+
+    [Fact]
+    public async Task Find_WithoutTheModel_SaysWhy_InsteadOfComparingWords()
+    {
+        using var f = new CardGraphFixture();
+        Board pad = await f.AddBoardAsync("Work");
+        await f.AddCardAsync(pad.Id, "Plan", "Ship the beta to ten testers in March");
+        await f.AddCardAsync(pad.Id, "Plan (copy)", "Ship the beta to ten testers in March");
+        var service = new DuplicateFinderService(f.Boards, f.Items, f.Index(new UnavailableEmbeddingPort("AI features are off.")), f.Rewriter);
+
+        CardGraphException refusal = await Assert.ThrowsAsync<CardGraphException>(() => service.FindAsync(pad.Id, DuplicateScope.ThisPad));
+        Assert.Contains("AI features are off", refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -206,7 +211,6 @@ public sealed class DuplicateFinderTests
         DuplicateReport wide = await service.FindAsync(home.Id, DuplicateScope.ThisPadAndOtherPads);
 
         Assert.Empty(local.Pairs);
-        Assert.Equal(SimilarityMode.Semantic, wide.Mode);
         DuplicatePair pair = Assert.Single(wide.Pairs); // the A↔B recipe pair is out of scope
         Assert.True(pair.IsCrossPad);
         Assert.Contains(mine.Id, new[] { pair.Left.ItemId, pair.Right.ItemId });
@@ -262,7 +266,6 @@ public sealed class AutoFileTests
         AutoFileResult result = await service.SuggestForItemAsync(card.Id);
         AutoFileResult secretResult = await service.SuggestForItemAsync(secret.Id);
 
-        Assert.Equal(SimilarityMode.Semantic, result.Mode);
         Assert.Equal("Physics", result.Suggestions[0].BoardTitle);
         Assert.DoesNotContain(result.Suggestions, s => s.BoardId == inbox.Id);
         Assert.Equal("Quantum", result.Suggestions[0].ClosestCards[0].Title);
@@ -280,27 +283,24 @@ public sealed class AutoFileTests
 public sealed class OrganizerAndNoModelTests
 {
     [Fact]
-    public async Task EmbeddingIndex_FallsBackToKeywords_WithTheReason_AndCachesSemanticVectors()
+    public async Task EmbeddingIndex_RefusesWithTheReason_AndCachesVectors()
     {
         using var f = new CardGraphFixture();
         Board pad = await f.AddBoardAsync("P");
         CanvasItem a = await f.AddCardAsync(pad.Id, "A", "quantum electron");
         CanvasItem b = await f.AddCardAsync(pad.Id, "B", "flour sugar");
 
-        CardVectorSet unwired = await f.Index().EmbedAsync([a, b]);
-        Assert.Equal(SimilarityMode.Keyword, unwired.Mode);
-        Assert.Contains("no embedding model is wired", unwired.StatusMessage, StringComparison.Ordinal);
+        CardGraphException unwired = await Assert.ThrowsAsync<CardGraphException>(() => f.Index().EmbedAsync([a, b]));
+        Assert.Contains("not part of this build", unwired.Message, StringComparison.Ordinal);
 
-        CardVectorSet unavailable = await f.Index(new UnavailableEmbeddingPort("no embedding model was found in C:\\models.")).EmbedAsync([a, b]);
-        Assert.Equal(SimilarityMode.Keyword, unavailable.Mode);
-        Assert.Contains("no embedding model was found", unavailable.StatusMessage, StringComparison.Ordinal);
+        CardGraphException unavailable = await Assert.ThrowsAsync<CardGraphException>(
+            () => f.Index(new UnavailableEmbeddingPort("no embedding model was found in C:\\models.")).EmbedAsync([a, b]));
+        Assert.Contains("no embedding model was found", unavailable.Message, StringComparison.Ordinal);
 
         var port = new FakeEmbeddingPort(TopicVectors.Embed);
         CardEmbeddingIndex index = f.Index(port);
-        CardVectorSet first = await index.EmbedAsync([a, b]);
-        CardVectorSet second = await index.EmbedAsync([a, b]);
-        Assert.Equal(SimilarityMode.Semantic, first.Mode);
-        Assert.Equal(SimilarityMode.Semantic, second.Mode);
+        await index.EmbedAsync([a, b]);
+        await index.EmbedAsync([a, b]);
         Assert.Equal(1, port.Calls); // the second pass came from the cache
         Assert.Equal(2, index.CachedVectorCount);
     }
@@ -325,7 +325,6 @@ public sealed class OrganizerAndNoModelTests
 
         OrganizerPlan plan = await organizer.ProposeAsync(pad.Id);
 
-        Assert.Equal(SimilarityMode.Semantic, plan.Mode);
         Assert.Equal(3, plan.Groups.Count); // physics, baking, and "Not read" for the secret card
         Assert.True(plan.Groups[^1].IsUnread);
         Assert.Contains(secret.Id, plan.Groups[^1].ItemIds);
@@ -348,7 +347,7 @@ public sealed class OrganizerAndNoModelTests
     }
 
     [Fact]
-    public async Task Organizer_WithoutAnyModel_StillGroupsBySharedWords_AndKeepsKeywordLabels()
+    public async Task Organizer_WithoutAChatModel_KeepsKeywordLabels_AndWithoutTheSearchModel_Refuses()
     {
         using var f = new CardGraphFixture();
         Board pad = await f.AddBoardAsync("Keyword");
@@ -360,7 +359,7 @@ public sealed class OrganizerAndNoModelTests
         await f.AddCardAsync(pad.Id, "R3", "flour oven sugar cookies");
         var organizer = new SpatialOrganizerService(
             f.Items,
-            f.Index(new UnavailableEmbeddingPort("AI features are off.")),
+            f.Index(new FakeEmbeddingPort(TopicVectors.Embed)),
             f.Rewriter,
             f.Clock,
             new FakeLanguagePort(_ => AiResult<string>.NotConfigured()));
@@ -368,14 +367,16 @@ public sealed class OrganizerAndNoModelTests
         OrganizerPlan plan = await organizer.ProposeAsync(pad.Id);
         (OrganizerPlan named, string? message) = await organizer.NameGroupsWithModelAsync(plan, new Dictionary<Guid, string>());
 
-        Assert.Equal(SimilarityMode.Keyword, plan.Mode);
-        Assert.Contains("AI features are off", plan.StatusMessage, StringComparison.Ordinal);
         Assert.Equal(2, plan.Groups.Count);
         Assert.All(plan.Groups, g => Assert.Equal(3, g.ItemIds.Count));
         Assert.NotNull(message);
         Assert.StartsWith("Group names use keywords", message, StringComparison.Ordinal);
         Assert.All(named.Groups, g => Assert.False(g.LabelFromModel));
         Assert.Contains(plan.Groups, g => g.Label.Contains("Quantum", StringComparison.Ordinal) || g.Label.Contains("Electron", StringComparison.Ordinal) || g.Label.Contains("Photon", StringComparison.Ordinal));
+
+        var withoutModel = new SpatialOrganizerService(f.Items, f.Index(new UnavailableEmbeddingPort("AI features are off.")), f.Rewriter, f.Clock);
+        CardGraphException refusal = await Assert.ThrowsAsync<CardGraphException>(() => withoutModel.ProposeAsync(pad.Id));
+        Assert.Contains("AI features are off", refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]

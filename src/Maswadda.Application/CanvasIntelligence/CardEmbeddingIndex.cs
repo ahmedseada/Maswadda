@@ -5,25 +5,14 @@ using Maswadda.Domain.Entities;
 
 namespace Maswadda.Application.CanvasIntelligence;
 
-/// <summary>How card similarity was measured.</summary>
-public enum SimilarityMode
-{
-    /// <summary>Meaning-based, with the local embedding model (multilingual MiniLM, Tiny tier, CPU).</summary>
-    Semantic = 0,
-
-    /// <summary>Shared-word matching; used when the embedding model cannot run on this machine.</summary>
-    Keyword = 1
-}
-
 /// <summary>A readable card with its plain text and vector.</summary>
 public sealed record CardVector(CanvasItem Item, string Text, float[] Vector);
 
 /// <summary>
-/// Vectors for a set of cards, all measured the same way. <see cref="Skipped"/> holds cards that were not read
+/// Vectors for a set of cards, all from the local embedding model. <see cref="Skipped"/> holds cards that were not read
 /// (Secret cards, or cards without any text).
 /// </summary>
 public sealed record CardVectorSet(
-    SimilarityMode Mode,
     string StatusMessage,
     IReadOnlyList<CardVector> Cards,
     IReadOnlyList<CanvasItem> Skipped,
@@ -35,8 +24,8 @@ public readonly record struct EmbeddingProgress(int Done, int Total, string Mess
 /// <summary>
 /// The shared embedding cache behind the organiser, the duplicate finder and auto-file. Embeds each card's plain text
 /// (never raw JSON, never Secret cards) through <see cref="ITextEmbeddingPort"/>, caches vectors by text so unchanged
-/// cards are not embedded twice, and falls back to keyword vectors — with a clear reason — when the model cannot run.
-/// Every call returns vectors measured one way only, so they are always comparable.
+/// cards are not embedded twice, and refuses with a clear reason (<see cref="CardGraphException"/>) when the model cannot
+/// run: nothing else stands in for it.
 /// </summary>
 public sealed class CardEmbeddingIndex
 {
@@ -71,12 +60,12 @@ public sealed class CardEmbeddingIndex
         return text.Length > MaxTextChars ? text[..MaxTextChars] : text;
     }
 
-    /// <summary>Embeds <paramref name="items"/> plus optional extra texts (e.g. pad names) in one consistent mode.</summary>
+    /// <summary>Embeds <paramref name="items"/> plus optional extra texts (e.g. pad names) with the local embedding model.</summary>
+    /// <exception cref="CardGraphException">The model cannot run; the message says why.</exception>
     public async Task<CardVectorSet> EmbedAsync(
         IReadOnlyList<CanvasItem> items,
         IReadOnlyList<string>? extraTexts = null,
         IProgress<EmbeddingProgress>? progress = null,
-        SimilarityMode? forceMode = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(items);
@@ -96,7 +85,7 @@ public sealed class CardEmbeddingIndex
         }
 
         List<string> texts = [.. readable.Select(r => r.Text), .. (extraTexts ?? []).Select(t => t ?? string.Empty)];
-        (SimilarityMode mode, string status, float[][] vectors) = await EmbedTextsAsync(texts, progress, forceMode, ct).ConfigureAwait(false);
+        float[][] vectors = await EmbedTextsAsync(texts, progress, ct).ConfigureAwait(false);
 
         var cards = new List<CardVector>(readable.Count);
         for (int i = 0; i < readable.Count; i++)
@@ -105,7 +94,7 @@ public sealed class CardEmbeddingIndex
         }
 
         float[][] extras = vectors[readable.Count..];
-        return new CardVectorSet(mode, status, cards, skipped, extras);
+        return new CardVectorSet("Compared by meaning with the local embedding model.", cards, skipped, extras);
     }
 
     /// <summary>Forgets every cached vector (e.g. after switching embedding models).</summary>
@@ -115,41 +104,19 @@ public sealed class CardEmbeddingIndex
         _cacheDimensions = 0;
     }
 
-    private async Task<(SimilarityMode Mode, string Status, float[][] Vectors)> EmbedTextsAsync(
-        IReadOnlyList<string> texts,
-        IProgress<EmbeddingProgress>? progress,
-        SimilarityMode? forceMode,
-        CancellationToken ct)
+    private async Task<float[][]> EmbedTextsAsync(IReadOnlyList<string> texts, IProgress<EmbeddingProgress>? progress, CancellationToken ct)
     {
-        string status;
-        if (forceMode == SimilarityMode.Keyword)
+        if (_embeddings is null)
         {
-            status = "Keyword matching (chosen in this panel).";
-        }
-        else if (_embeddings is null)
-        {
-            status = "Keyword matching: no embedding model is wired into this build.";
-        }
-        else
-        {
-            (float[][]? semantic, string? failure) = await TryEmbedSemanticAsync(texts, progress, ct).ConfigureAwait(false);
-            if (semantic is not null)
-            {
-                return (SimilarityMode.Semantic, "Semantic matching with the local embedding model (Tiny tier; a CPU is enough).", semantic);
-            }
-
-            status = $"Keyword matching: {failure}";
+            throw NeedsModel("it is not part of this build.");
         }
 
-        var vectors = new float[texts.Count][];
-        for (int i = 0; i < texts.Count; i++)
-        {
-            vectors[i] = TextFeatures.KeywordVector(texts[i]);
-        }
-
-        progress?.Report(new EmbeddingProgress(texts.Count, texts.Count, "Compared shared words"));
-        return (SimilarityMode.Keyword, status, vectors);
+        (float[][]? vectors, string? failure) = await TryEmbedSemanticAsync(texts, progress, ct).ConfigureAwait(false);
+        return vectors ?? throw NeedsModel(failure!);
     }
+
+    private static CardGraphException NeedsModel(string reason) =>
+        new($"Cards are compared with the search model, and it cannot run: {reason}");
 
     private async Task<(float[][]? Vectors, string? Failure)> TryEmbedSemanticAsync(
         IReadOnlyList<string> texts,

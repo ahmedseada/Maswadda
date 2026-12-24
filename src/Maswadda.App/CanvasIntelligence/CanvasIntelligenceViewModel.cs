@@ -19,9 +19,6 @@ public interface ICanvasIntelligenceHost
 
     Guid? ActiveBoardId { get; }
 
-    /// <summary>Keyword matching forced by the user (weak machines), or null to use the model when it can run.</summary>
-    SimilarityMode? ForcedMode { get; }
-
     /// <summary>Runs a cancellable job with the shared busy/progress strip; refusals become toasts.</summary>
     Task RunAsync(string label, Func<IProgress<EmbeddingProgress>, CancellationToken, Task> work);
 
@@ -35,7 +32,7 @@ public interface ICanvasIntelligenceHost
 
 /// <summary>
 /// Drawer hosting the embedding-driven canvas tools: Organize (clusters, preview, TOC), Duplicates (find and merge)
-/// and Auto-file (suggest a pad, move/copy). Owns the shared busy strip, the keyword-only switch, Undo/Redo of the
+/// and Auto-file (suggest a pad, move/copy). Owns the shared busy strip, Undo/Redo of the
 /// card-graph history, and the refresh of the open pad after any change.
 /// </summary>
 public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIntelligenceHost, ICardActionProvider, IDisposable
@@ -57,7 +54,6 @@ public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIn
     private bool _isBusy;
     private string _busyText = string.Empty;
     private double _busyPercent;
-    private bool _useKeywordMatchingOnly;
     private int _disposed;
 
     public CanvasIntelligenceViewModel(
@@ -138,8 +134,6 @@ public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIn
 
     public Guid? ActiveBoardId => Board.ActiveBoard?.Id;
 
-    public SimilarityMode? ForcedMode => UseKeywordMatchingOnly ? SimilarityMode.Keyword : null;
-
     public int SelectedTab
     {
         get => _selectedTab;
@@ -191,13 +185,6 @@ public sealed class CanvasIntelligenceViewModel : DrawerViewModelBase, ICanvasIn
                 SelectedTab = AutoFileTab;
             }
         }
-    }
-
-    /// <summary>Skip the embedding model and compare shared words only (fast on any machine).</summary>
-    public bool UseKeywordMatchingOnly
-    {
-        get => _useKeywordMatchingOnly;
-        set => SetProperty(ref _useKeywordMatchingOnly, value);
     }
 
     public bool IsBusy

@@ -31,7 +31,6 @@ public sealed record OrganizerPlacement(Guid ItemId, string Title, CanvasRect Fr
 /// <summary>A layout proposal for one pad; nothing moves until <see cref="SpatialOrganizerService.ApplyAsync"/>.</summary>
 public sealed record OrganizerPlan(
     Guid BoardId,
-    SimilarityMode Mode,
     string StatusMessage,
     IReadOnlyList<OrganizerGroup> Groups,
     IReadOnlyList<OrganizerPlacement> Placements,
@@ -39,8 +38,7 @@ public sealed record OrganizerPlan(
     double Silhouette);
 
 /// <summary>
-/// L3.12 + L3.05 spatial organiser: clusters a pad's cards by meaning (or shared words when the embedding model cannot
-/// run), names each group, proposes a non-overlapping layout as a preview, applies it as one undoable step, and builds
+/// L3.12 + L3.05 spatial organiser: clusters a pad's cards by meaning, names each group, proposes a non-overlapping layout as a preview, applies it as one undoable step, and builds
 /// a foldable table-of-contents TreeView card (group → cards). Image cards are grouped by caption/OCR text and file
 /// name: Idrak ships no image embedder small enough for the Tiny tier.
 /// </summary>
@@ -78,7 +76,6 @@ public sealed class SpatialOrganizerService
     public async Task<OrganizerPlan> ProposeAsync(
         Guid boardId,
         IProgress<EmbeddingProgress>? progress = null,
-        SimilarityMode? forceMode = null,
         CancellationToken ct = default)
     {
         IReadOnlyList<CanvasItem> items = await _items.GetByBoardIdAsync(boardId, ct).ConfigureAwait(false);
@@ -92,7 +89,7 @@ public sealed class SpatialOrganizerService
             throw new CardGraphException($"This pad has {items.Count} cards; Organize handles up to {MaxCards}.");
         }
 
-        CardVectorSet set = await _index.EmbedAsync(items, progress: progress, forceMode: forceMode, ct: ct).ConfigureAwait(false);
+        CardVectorSet set = await _index.EmbedAsync(items, progress: progress, ct: ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
         return BuildPlan(boardId, set);
     }
@@ -101,8 +98,7 @@ public sealed class SpatialOrganizerService
     public static OrganizerPlan BuildPlan(Guid boardId, CardVectorSet set)
     {
         ArgumentNullException.ThrowIfNull(set);
-        double threshold = set.Mode == SimilarityMode.Semantic ? 0.55 : 0.2;
-        ClusteringResult clustering = VectorClustering.Cluster([.. set.Cards.Select(c => c.Vector)], threshold);
+        ClusteringResult clustering = VectorClustering.Cluster([.. set.Cards.Select(c => c.Vector)], 0.55);
 
         List<string> corpus = [.. set.Cards.Select(c => c.Text)];
         var groupsMembers = new List<List<CardVector>>();
@@ -165,7 +161,7 @@ public sealed class SpatialOrganizerService
             notes.Add("No clear topics were found; the cards are simply tidied into one grid.");
         }
 
-        return new OrganizerPlan(boardId, set.Mode, set.StatusMessage, groups, placements, notes, clustering.Silhouette);
+        return new OrganizerPlan(boardId, set.StatusMessage, groups, placements, notes, clustering.Silhouette);
     }
 
     /// <summary>

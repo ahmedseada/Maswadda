@@ -34,29 +34,26 @@ public sealed record DuplicatePair(
 
 /// <summary>Result of a duplicate scan.</summary>
 public sealed record DuplicateReport(
-    SimilarityMode Mode,
     string StatusMessage,
     IReadOnlyList<DuplicatePair> Pairs,
     int CardsCompared,
     IReadOnlyList<string> Notes);
 
 /// <summary>
-/// Decision thresholds. Semantic mode: a pair is a near-duplicate when the embedding cosine is very high, or high
-/// with real word overlap, or the word overlap alone is high. Keyword mode relies on word overlap.
+/// Decision thresholds: a pair is a near-duplicate when the embedding cosine is very high, or high with real word
+/// overlap, or the word overlap alone is high.
 /// </summary>
 public sealed record DuplicateThresholds(
     double SemanticCosine = 0.93,
     double SemanticCosineWithOverlap = 0.83,
     double OverlapWithCosine = 0.30,
     double OverlapAlone = 0.60,
-    double KeywordCosineWithOverlap = 0.80,
-    double KeywordOverlap = 0.50,
     int MinTokens = 3)
 {
     public static DuplicateThresholds Default { get; } = new();
 
     /// <summary>Looser thresholds that also show "probably related" pairs.</summary>
-    public static DuplicateThresholds Loose { get; } = new(0.88, 0.75, 0.20, 0.45, 0.65, 0.35);
+    public static DuplicateThresholds Loose { get; } = new(0.88, 0.75, 0.20, 0.45);
 }
 
 /// <summary>
@@ -91,22 +88,14 @@ public sealed class DuplicateFinderService
     public static bool IsNearDuplicate(
         double cosine,
         double overlap,
-        SimilarityMode mode,
         DuplicateThresholds thresholds,
         out double score)
     {
         ArgumentNullException.ThrowIfNull(thresholds);
-        if (mode == SimilarityMode.Semantic)
-        {
-            score = ((2 * Math.Max(0, cosine)) + overlap) / 3.0;
-            return cosine >= thresholds.SemanticCosine
-                || (cosine >= thresholds.SemanticCosineWithOverlap && overlap >= thresholds.OverlapWithCosine)
-                || overlap >= thresholds.OverlapAlone;
-        }
-
-        score = (Math.Max(0, cosine) + (2 * overlap)) / 3.0;
-        return overlap >= thresholds.KeywordOverlap
-            || (cosine >= thresholds.KeywordCosineWithOverlap && overlap >= thresholds.OverlapWithCosine);
+        score = ((2 * Math.Max(0, cosine)) + overlap) / 3.0;
+        return cosine >= thresholds.SemanticCosine
+            || (cosine >= thresholds.SemanticCosineWithOverlap && overlap >= thresholds.OverlapWithCosine)
+            || overlap >= thresholds.OverlapAlone;
     }
 
     /// <summary>Scans for near-duplicate pairs.</summary>
@@ -115,7 +104,6 @@ public sealed class DuplicateFinderService
         DuplicateScope scope,
         DuplicateThresholds? thresholds = null,
         IProgress<EmbeddingProgress>? progress = null,
-        SimilarityMode? forceMode = null,
         CancellationToken ct = default)
     {
         thresholds ??= DuplicateThresholds.Default;
@@ -132,7 +120,7 @@ public sealed class DuplicateFinderService
         }
 
         items.RemoveAll(i => i.ItemType == CanvasItemType.BoardPortal);
-        CardVectorSet set = await _index.EmbedAsync(items, progress: progress, forceMode: forceMode, ct: ct).ConfigureAwait(false);
+        CardVectorSet set = await _index.EmbedAsync(items, progress: progress, ct: ct).ConfigureAwait(false);
         IReadOnlyList<DuplicatePair> pairs = FindPairs(set, boardId, thresholds, boardTitles, ct);
 
         var notes = new List<string>();
@@ -146,7 +134,7 @@ public sealed class DuplicateFinderService
             notes.Add($"Showing the {MaxPairs} closest pairs.");
         }
 
-        return new DuplicateReport(set.Mode, set.StatusMessage, pairs, set.Cards.Count, notes);
+        return new DuplicateReport(set.StatusMessage, pairs, set.Cards.Count, notes);
     }
 
     /// <summary>Pure pair search over embedded cards (pairs inside <paramref name="boardId"/> and pairs touching it).</summary>
@@ -172,9 +160,7 @@ public sealed class DuplicateFinderService
             normalized[i] = CardMergeRules.Normalize(cards[i].Text);
         }
 
-        double prefilter = set.Mode == SimilarityMode.Semantic
-            ? Math.Min(thresholds.SemanticCosineWithOverlap, 0.7)
-            : 0.15;
+        double prefilter = Math.Min(thresholds.SemanticCosineWithOverlap, 0.7);
         var found = new List<DuplicatePair>();
         for (int i = 0; i < cards.Count; i++)
         {
@@ -204,7 +190,7 @@ public sealed class DuplicateFinderService
                 }
 
                 double overlap = identical ? 1.0 : TextFeatures.Jaccard(shingles[i], shingles[j]);
-                if (!IsNearDuplicate(cosine, overlap, set.Mode, thresholds, out double score) && !identical)
+                if (!IsNearDuplicate(cosine, overlap, thresholds, out double score) && !identical)
                 {
                     continue;
                 }

@@ -5,14 +5,10 @@ namespace Maswadda.Application.CanvasIntelligence;
 
 /// <summary>
 /// Model-free text features shared by the canvas-intelligence features: word tokens (English and Arabic, stop words
-/// removed), word shingles with Jaccard overlap for near-duplicate checks, TF-IDF keywords for group labels, and a
-/// hashed bag-of-words vector used as the keyword fallback when no embedding model can run.
+/// removed), word shingles with Jaccard overlap for near-duplicate checks, and TF-IDF keywords for group labels.
 /// </summary>
 public static class TextFeatures
 {
-    /// <summary>Dimensions of <see cref="KeywordVector"/>.</summary>
-    public const int KeywordVectorDimensions = 1024;
-
     private static readonly HashSet<string> StopWords = new(StringComparer.Ordinal)
     {
         // English
@@ -151,29 +147,6 @@ public static class TextFeatures
             .Take(Math.Max(0, count))
             .Select(t => t.Word)
             .ToList();
-    }
-
-    /// <summary>
-    /// Unit-length hashed bag-of-words vector (sub-linear term frequency) for keyword-mode similarity when no
-    /// embedding model can run. Texts sharing words get a positive cosine; unrelated texts score near 0.
-    /// </summary>
-    public static float[] KeywordVector(string? text)
-    {
-        var vector = new float[KeywordVectorDimensions];
-        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (string token in Tokenize(text))
-        {
-            counts[token] = counts.GetValueOrDefault(token) + 1;
-        }
-
-        foreach ((string token, int count) in counts)
-        {
-            ulong hash = Fnv(14695981039346656037UL, token);
-            int bucket = (int)(hash % KeywordVectorDimensions);
-            vector[bucket] += (float)(1.0 + Math.Log(count));
-        }
-
-        return SimilarityMath.Normalize(vector);
     }
 
     private static void Flush(StringBuilder sb, List<string> tokens)

@@ -193,7 +193,7 @@ public sealed class DuplicatesPanelViewModel : ObservableObject
         {
             DuplicateScope scope = IncludeOtherPads ? DuplicateScope.ThisPadAndOtherPads : DuplicateScope.ThisPad;
             DuplicateThresholds thresholds = ShowLooserMatches ? DuplicateThresholds.Loose : DuplicateThresholds.Default;
-            DuplicateReport report = await _finder.FindAsync(boardId, scope, thresholds, progress, _host.ForcedMode, ct);
+            DuplicateReport report = await _finder.FindAsync(boardId, scope, thresholds, progress, ct);
 
             Pairs.Clear();
             foreach (DuplicatePair pair in report.Pairs)

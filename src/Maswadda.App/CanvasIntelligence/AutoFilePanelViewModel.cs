@@ -150,7 +150,7 @@ public sealed class AutoFilePanelViewModel : ObservableObject
     public Task SuggestForAsync(Guid itemId) =>
         _host.RunAsync("Ranking pads", async (progress, ct) =>
         {
-            AutoFileResult result = await _autoFile.SuggestForItemAsync(itemId, 5, progress, _host.ForcedMode, ct);
+            AutoFileResult result = await _autoFile.SuggestForItemAsync(itemId, 5, progress, ct);
             Show(result);
         });
 
@@ -168,7 +168,7 @@ public sealed class AutoFilePanelViewModel : ObservableObject
         try
         {
             await Task.Delay(1200, ct);
-            AutoFileResult result = await _autoFile.SuggestForItemAsync(itemId, 3, null, _host.ForcedMode, ct);
+            AutoFileResult result = await _autoFile.SuggestForItemAsync(itemId, 3, null, ct);
             if (ct.IsCancellationRequested || result.Suggestions.Count == 0)
             {
                 return;

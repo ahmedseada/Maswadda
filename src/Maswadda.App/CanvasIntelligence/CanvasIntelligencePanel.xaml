@@ -80,11 +80,6 @@
                                      IsChecked="{Binding IsAutoFileTab, Mode=TwoWay}"
                                      ToolTip="Suggest the best pad for the selected card and move or copy it"/>
                     </StackPanel>
-                    <CheckBox Style="{StaticResource CiCheck}"
-                              Content="Keyword matching only (skip the embedding model)"
-                              IsChecked="{Binding UseKeywordMatchingOnly}"
-                              ToolTip="Compare shared words instead of meaning. Instant on any machine; less accurate for paraphrases and mixed Arabic/English."/>
-
                     <!-- Shared busy strip -->
                     <Border Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}"
                             Background="{DynamicResource SurfaceSubtleBrush}"
