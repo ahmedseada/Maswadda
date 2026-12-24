@@ -10,3 +10,4 @@ logs/
 TestResults/
 test-output/
 .claude/
+__pycache__/
