@@ -8,6 +8,9 @@ public interface ICodeHelpPort
 {
     /// <summary>The code written again in <paramref name="to"/> (C10). The languages are names for a reader ("C#").</summary>
     Task<AiResult<CodeHelpAnswer>> TranslateAsync(string code, string from, string to, IProgress<string>? preview = null, CancellationToken ct = default);
+
+    /// <summary>A Mermaid diagram of the code (C11). It is the model's text: whether Mermaid can draw it is not checked here.</summary>
+    Task<AiResult<CodeHelpAnswer>> DrawDiagramAsync(string code, string language, IProgress<string>? preview = null, CancellationToken ct = default);
 }
 
 /// <summary>What the model wrote.</summary>

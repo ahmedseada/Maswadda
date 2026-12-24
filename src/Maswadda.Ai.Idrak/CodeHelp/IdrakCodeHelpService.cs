@@ -27,6 +27,18 @@ public class IdrakCodeHelpService(IdrakAiContext ai) : IdrakAiServiceBase(ai), I
             preview,
             ct);
 
+    /// <inheritdoc />
+    public Task<AiResult<CodeHelpAnswer>> DrawDiagramAsync(string code, string language, IProgress<string>? preview = null, CancellationToken ct = default) =>
+        AskAboutCodeAsync(
+            AiFeatureId.DiagramFromCode,
+            $"You draw a Mermaid diagram of {language} code. For classes write a classDiagram with their members and relations; for other code write a flowchart TD of its steps, decisions and loops. "
+            + "Draw only what is in the code. Put every flowchart label in double quotes, like A[\"Read the file\"] --> B{\"Is it empty?\"}. "
+            + "Return ONLY the diagram in one ```mermaid code block, without an explanation.",
+            code,
+            replyShare: 0.5,
+            preview,
+            ct);
+
     /// <summary>Loads the model for the run; tests answer from a script instead.</summary>
     protected virtual async Task<CodeHelpChat> OpenAsync(AiRun run)
     {

@@ -284,7 +284,7 @@ public sealed class CodeHelpViewModel : ObservableObject
         if (drawing == _drawing)
         {
             Picture = picture;
-            PictureProblem = problem is null ? null : $"This text cannot be shown as a diagram yet. Edit it below, or try again. Mermaid says: {problem}";
+            PictureProblem = problem is null ? null : $"This text cannot be shown as a diagram yet. Edit it below, or try again. Reason: {problem}";
         }
     }
 
