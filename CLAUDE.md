@@ -21,6 +21,17 @@ copy, wrap in new logic, or second-guess Idrak's decisions and defaults.
 missing, and the options. Do not write a replacement in Maswadda, and do not remove an Idrak integration, without the
 owner's yes.
 
+**Build each AI feature once, for any model size and any hardware.**
+
+- It works with whichever model the user has chosen or installed, from tiny to huge. Do not write a version per size, and
+  do not hold a feature back because a bigger model does it better.
+- When several models can do the job, let the user choose, and say honestly what each costs in speed, memory and quality.
+  Never hide or block a bigger model that Idrak can run. Nothing downloads without the user's click.
+- Do not plan, limit or describe a feature by one GPU or one computer, the owner's included. Idrak judges the machine it
+  runs on.
+- In documents, say what a model needs in general, record results per model size, and name the test machine beside every
+  measured number.
+
 **When you report,** list the Idrak APIs used, any AI logic written in Maswadda and why Idrak could not do it, and
 anything not finished or not tested. If you found an Idrak feature that would help, say so.
 
