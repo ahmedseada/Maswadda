@@ -622,6 +622,8 @@ public sealed class VoiceInputTests : IDisposable
             _available = available;
         }
 
+        public IReadOnlyList<string> GetMicrophoneNames() => [];
+
         public int Opened { get; private set; }
 
         /// <summary>Opens (1-based) whose stream stays open after the script, like a live microphone, until stopped.</summary>

@@ -103,6 +103,9 @@ public sealed record AppSettings
     public bool LiveMicCleanup { get; init; } = false;
     public string? LiveMicCleanupChain { get; init; }
 
+    /// <summary>The name of the microphone for voice notes and voice input, or null for Windows' default one.</summary>
+    public string? MicrophoneName { get; init; }
+
     // Performance (eco mode)
     public bool EcoModeEnabled { get; init; } = false;
     public bool EcoPauseBackgroundAiOnBattery { get; init; } = true;

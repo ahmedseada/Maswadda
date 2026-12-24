@@ -147,6 +147,7 @@ public sealed class ToggleSettingRow : ValueSettingRow<bool>
 public sealed class ChoiceSettingRow : ValueSettingRow<object>
 {
     private ChoiceOption? _selectedOption;
+    private IReadOnlyList<ChoiceOption> _options;
 
     public ChoiceSettingRow(
         string key,
@@ -157,11 +158,25 @@ public sealed class ChoiceSettingRow : ValueSettingRow<object>
         Func<object, Task> write)
         : base(key, label, description, read, write)
     {
-        Options = options;
+        _options = options;
         _selectedOption = Find(Value);
     }
 
-    public IReadOnlyList<ChoiceOption> Options { get; }
+    /// <summary>The choices; replaced when they depend on this PC (the connected microphones).</summary>
+    public IReadOnlyList<ChoiceOption> Options
+    {
+        get => _options;
+        set
+        {
+            if (!_options.SequenceEqual(value))
+            {
+                _options = value;
+                OnPropertyChanged();
+                _selectedOption = Find(Value);
+                OnPropertyChanged(nameof(SelectedOption));
+            }
+        }
+    }
 
     /// <summary>True when the options carry a visual preview (rendered as a swatch gallery).</summary>
     public bool ShowsPreviews => Options.Any(o => o.Preview is not null);
@@ -191,7 +206,7 @@ public sealed class ChoiceSettingRow : ValueSettingRow<object>
     }
 
     private ChoiceOption? Find(object? value) =>
-        Options?.FirstOrDefault(o => Equals(o.Value, value));
+        _options?.FirstOrDefault(o => Equals(o.Value, value));
 }
 
 /// <summary>

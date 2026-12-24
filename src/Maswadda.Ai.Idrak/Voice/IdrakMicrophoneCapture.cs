@@ -14,10 +14,21 @@ namespace Maswadda.Ai.Idrak.Voice;
 public sealed class IdrakMicrophoneCapture : IMicrophoneCapturePort
 {
     private readonly ILogger<IdrakMicrophoneCapture> _logger;
+    private readonly ISettingsService? _settings;
+    private readonly INotificationCenter? _notifications;
+    private readonly Func<IAudioCapture> _capture;
 
-    public IdrakMicrophoneCapture(ILogger<IdrakMicrophoneCapture> logger)
+    /// <param name="capture">Where captures come from: Idrak's choice for this machine when null (tests give another).</param>
+    public IdrakMicrophoneCapture(
+        ILogger<IdrakMicrophoneCapture> logger,
+        ISettingsService? settings = null,
+        INotificationCenter? notifications = null,
+        Func<IAudioCapture>? capture = null)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _settings = settings;
+        _notifications = notifications;
+        _capture = capture ?? AudioCaptures.ForThisMachine;
     }
 
     /// <inheritdoc />
@@ -26,7 +37,7 @@ public sealed class IdrakMicrophoneCapture : IMicrophoneCapturePort
         IAudioCapture capture;
         try
         {
-            capture = AudioCaptures.ForThisMachine();
+            capture = _capture();
         }
         catch (NotSupportedException e)
         {
@@ -40,14 +51,29 @@ public sealed class IdrakMicrophoneCapture : IMicrophoneCapturePort
     }
 
     /// <inheritdoc />
+    public IReadOnlyList<string> GetMicrophoneNames()
+    {
+        try
+        {
+            return [.. _capture().Devices().Where(d => !d.IsDefault).Select(d => d.Name)];
+        }
+        catch (NotSupportedException)
+        {
+            return [];
+        }
+    }
+
+    /// <inheritdoc />
     public IMicrophoneStream Open(MicrophoneCaptureOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         IAudioInput input;
         try
         {
-            input = AudioCaptures.ForThisMachine().Open(new AudioCaptureOptions
+            IAudioCapture capture = _capture();
+            input = capture.Open(new AudioCaptureOptions
             {
+                Device = ChosenDevice(capture),
                 SampleRate = options.SampleRate,
                 Channels = options.Channels,
                 BlockSeconds = options.BlockMilliseconds / 1000.0
@@ -60,6 +86,30 @@ public sealed class IdrakMicrophoneCapture : IMicrophoneCapturePort
 
         _logger.LogDebug("Microphone opened through Idrak ({Input}) at {Rate} Hz.", input.Description, input.SampleRate);
         return new MicrophoneStream(input);
+    }
+
+    // The id of the microphone chosen in Settings; null (Idrak's default input) when none is chosen or it is not connected.
+    // The name is what is saved: Windows numbers the devices again when one is plugged in or out.
+    private string? ChosenDevice(IAudioCapture capture)
+    {
+        string? name = _settings?.Current.MicrophoneName;
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return null;
+        }
+
+        if (capture.Devices().FirstOrDefault(d => !d.IsDefault && d.Name == name) is { } device)
+        {
+            return device.Id;
+        }
+
+        _logger.LogInformation("The chosen microphone is not connected; the default one is used.");
+        _notifications?.Publish(
+            "Microphone Not Found",
+            $"\"{name}\" is not connected, so the default microphone is used. Choose another in Settings › General › Audio.",
+            ToastSeverity.Warning,
+            NotificationCategory.System);
+        return null;
     }
 
     // Idrak's blocks handed on as 16-bit PCM bytes until the stream is disposed.

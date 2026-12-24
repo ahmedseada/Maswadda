@@ -251,7 +251,8 @@ public sealed class SettingsPageAndTasksDashboardTests : IDisposable
                     expected[n.Key] = value;
                     break;
                 case ChoiceSettingDescriptor c:
-                    object option = c.Options.Last(o => !Equals(o.Value, c.DefaultValue())).Value;
+                    // The microphones listed depend on the PC; the catalog itself has only the default one.
+                    object option = c.Key == nameof(AppSettings.MicrophoneName) ? "USB Headset" : c.Options.Last(o => !Equals(o.Value, c.DefaultValue())).Value;
                     changed = c.Set(changed, option);
                     expected[c.Key] = option;
                     break;

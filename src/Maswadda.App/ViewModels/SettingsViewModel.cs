@@ -29,6 +29,7 @@ public sealed class SettingsViewModel : DrawerViewModelBase
     private readonly IDialogService? _dialog;
     private readonly IGiphyApiKeyStore? _giphyKeys;
     private readonly IVoiceInputService? _voiceInput;
+    private readonly IMicrophoneCapturePort? _microphones;
     private IEcoModePort? _ecoMode;
     private IAiDoctorPort? _aiDoctor;
     private EcoModeOptions? _appliedEco;
@@ -57,7 +58,8 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         IDialogService? dialog = null,
         IGiphyApiKeyStore? giphyKeys = null,
         IVoiceInputService? voiceInput = null,
-        ModelArenaLauncher? arenaLauncher = null)
+        ModelArenaLauncher? arenaLauncher = null,
+        IMicrophoneCapturePort? microphones = null)
     {
         _settingsService = settingsService;
         _aiCapabilities = aiCapabilities;
@@ -70,6 +72,7 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         _dialog = dialog;
         _giphyKeys = giphyKeys;
         _voiceInput = voiceInput;
+        _microphones = microphones;
         _working = settingsService.Current;
 
         OpenSettingsCommand = new RelayCommand(Open, onError: ex => _notifications.ReportCrash("Open Settings", ex));
@@ -350,8 +353,17 @@ public sealed class SettingsViewModel : DrawerViewModelBase
     protected override void OnOpened()
     {
         LoadFromModel(_settingsService.Current);
+        RefreshMicrophones();
         RefreshHardwareInfo();
         RefreshRows(SettingsCatalog.ProbeHardwareAction, SettingsCatalog.UnloadIdleModelsAction);
+    }
+
+    private void RefreshMicrophones()
+    {
+        if (FindRow(nameof(AppSettings.MicrophoneName)) is ChoiceSettingRow row)
+        {
+            row.Options = SettingsCatalog.MicrophoneOptions(_microphones?.GetMicrophoneNames() ?? [], _working.MicrophoneName);
+        }
     }
 
     protected override void OnClosed()

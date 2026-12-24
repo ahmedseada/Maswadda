@@ -14,5 +14,8 @@ public sealed class UnavailableMicrophoneCapture : IMicrophoneCapturePort
     public MicrophoneAvailability CheckAvailability() => MicrophoneAvailability.Unavailable(Reason);
 
     /// <inheritdoc />
+    public IReadOnlyList<string> GetMicrophoneNames() => [];
+
+    /// <inheritdoc />
     public IMicrophoneStream Open(MicrophoneCaptureOptions options) => throw new InvalidOperationException(Reason);
 }

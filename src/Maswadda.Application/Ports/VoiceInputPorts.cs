@@ -40,7 +40,10 @@ public interface IMicrophoneCapturePort
 {
     MicrophoneAvailability CheckAvailability();
 
-    /// <summary>Opens the default input device; throws <see cref="InvalidOperationException"/> with a plain reason when it cannot.</summary>
+    /// <summary>The names of the connected microphones (the default entry not included); empty when none can be used.</summary>
+    IReadOnlyList<string> GetMicrophoneNames();
+
+    /// <summary>Opens the microphone chosen in Settings, or the default one (telling the user) when it is missing; throws <see cref="InvalidOperationException"/> with a plain reason when it cannot.</summary>
     IMicrophoneStream Open(MicrophoneCaptureOptions options);
 }
 

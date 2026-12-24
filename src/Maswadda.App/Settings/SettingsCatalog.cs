@@ -53,6 +53,18 @@ public static class SettingsCatalog
         new(SettingCategory.LogsAbout, "Logs & About", "Version, data folders, logging and reset", "IconActivity")
     ];
 
+    /// <summary>The microphone choices: Windows' default, the connected ones, and the saved one when it is not connected.</summary>
+    public static IReadOnlyList<ChoiceOption> MicrophoneOptions(IEnumerable<string> connected, string? saved)
+    {
+        List<ChoiceOption> options = [new(string.Empty, "Default microphone"), .. connected.Distinct().Select(name => new ChoiceOption(name, name))];
+        if (!string.IsNullOrWhiteSpace(saved) && options.All(o => !Equals(o.Value, saved)))
+        {
+            options.Add(new ChoiceOption(saved, $"{saved} (not connected)"));
+        }
+
+        return options;
+    }
+
     /// <summary>GIPHY content ratings (values are GIPHY's own ids).</summary>
     public static IReadOnlyList<ChoiceOption> GiphyRatingOptions { get; } =
     [
@@ -153,6 +165,14 @@ public static class SettingsCatalog
             new NumberRange(1, 120, WholeNumber: true, Unit: "min"),
             s => s.MaxVoiceNoteMinutes, (s, v) => s with { MaxVoiceNoteMinutes = (int)v })
         { Section = "Media", Keywords = ["record", "microphone", "audio", "limit"] });
+        list.Add(new ChoiceSettingDescriptor(
+            nameof(AppSettings.MicrophoneName), SettingCategory.General,
+            "Microphone",
+            "Used for voice notes, dictation and voice commands. If it is not connected, the default microphone is used.",
+            MicrophoneOptions([], null),
+            s => s.MicrophoneName ?? string.Empty,
+            (s, v) => s with { MicrophoneName = TextSettingDescriptor.Normalize(v as string) })
+        { Section = "Audio", Keywords = ["microphone", "mic", "input", "device", "headset", "record", "voice", "dictation"] });
         list.Add(new ToggleSettingDescriptor(
             nameof(AppSettings.LiveMicCleanup), SettingCategory.General,
             "Clean up the microphone while recording",
