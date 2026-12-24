@@ -91,7 +91,7 @@ Maswadda AI
 │   └── [ ] W13 Write a report from a pad  [Huge | work L | Useful]
 ├── Search
 │   ├── [x] S1 Search by meaning  [Small | done | ☑]
-│   ├── [ ] S2 Ask my pads  [Medium | work M | Must have]
+│   ├── [x] S2 Ask my pads  [Small | done | ✅]
 │   ├── [x] S3 Related cards  [Small | done | ✅]
 │   ├── [ ] S4 Ask a PDF card  [Medium | work L | Must have]
 │   ├── [ ] S5 Find a picture by what it shows  [Medium | work M | Useful]
@@ -208,7 +208,7 @@ Maswadda AI
 ### Search
 
 - [x] **S1 Search by meaning** ☑ Finds a card on any pad even when you use other words, in Arabic or English.
-- [ ] **S2 Ask my pads** (**Must have** · Medium model · work M) "What did we decide about hosting?" gives a short answer with links to the cards it came from.
+- [x] **S2 Ask my pads** ✅ "What did we decide about hosting?" gives a short answer in Arabic or English, with the cards it came from; click one to go to it, also on another pad.
 - [x] **S3 Related cards** ✅ Open a card and see the five closest cards from all pads, in Arabic or English; click one to go to it.
 - [ ] **S4 Ask a PDF card** (**Must have** · Medium model · work L) "What is the notice period in this contract?" with the page number.
 - [ ] **S5 Find a picture by what it shows** (Useful · Medium model · work M) Search "whiteboard with a blue diagram" and find the photo, because each picture got a one-line description.
@@ -362,6 +362,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | ID | Where to find it | Idrak API | Model | Status | Good to know |
 |---|---|---|---|---|---|
 | S1 | Ctrl+P or Ctrl+F (Quick Open). Switch: Settings › AI & Models › "Meaning-based search" | `Chunker`, `RetrievalIndex`, `VectorIndex`, `TextEncoder` | Small: MiniLM (118M) | ☑ | Without the model it searches by words only |
+| S2 | Ctrl+P, type a question › "Ask my pads"; the palette | `RetrievalIndex`, `Rag.For`, `RagPipeline.AskAsync` | Any chat model; measured with Qwen3-0.6B and 1.7B. MiniLM for the search | ✅ | Reads the six passages that fit best. When none fits it says so and asks no model. Without the search model it searches by words only, and says so. Five made-up questions on two pads: both models gave the right fact and the right card in 4 of 4, and the fifth, which no card answers, reached no model. Qwen3-0.6B wrote one Arabic answer untidily and turned "four nights" into "four days". The first three answers of a run took 12 to 30 s (the first with the model load), the next 0.2 s (laptop, Core i7-13620H, RTX 5050) |
 | S3 | Preview a card › "✦ Related cards"; also the card's ✦ Idrak › "Related Cards", and the palette | `VectorIndex`, `TextEncoder`, `Chunker` | Any embedding model; measured with multilingual MiniLM (118M) | ✅ | Compares only while the list is open. Made-up Arabic and English cards with MiniLM: 21 of 28 related pairs passed the cut-off (similarity 0.40), with 3 wrong ones; loosely related cards are missed. 500 cards: 9 to 12 s the first time with the model load, then 10 to 14 ms; while another program filled the GPU, one run failed and said it was unavailable (laptop, Core i7-13620H, RTX 5050, 24 GB). The cut-off was chosen with MiniLM: a model that gives unrelated texts a higher similarity lets more cards through, still closest first |
 
 ### Voice and audio
@@ -465,7 +466,6 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 
 | ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
 |---|---|---|---|---|---|---|---|
-| S2 | Quick Open and a chat panel | `Rag.For`, `RetrievalIndex`, `RagPipeline.StreamAsync` | Medium | Should fit, not measured | M | Now | The search index already exists. Qwen3-0.6B can run it, but a short pad answer is safer with 1.7B or 8B |
 | S4 | Open PDF card | `DocumentFiles.Open`, `IDocument.ReadPage`, `RetrievalIndex`, `Rag.For` | Medium | Should fit, not measured | L | Now | Needs the text of I11 first |
 | S5 | Quick Open | `ImageReader`, `RetrievalIndex` | Medium | Should fit, not measured | M | Now | Maswadda refuses picture-reading models today; needs your yes. About one picture at a time, in the background |
 | S6 | Quick Open | `ISpeechRecognizer.Transcribe`, `RetrievalIndex` | Tiny | Yes | M | Now | Only as good as the transcript: many Arabic words were wrong with whisper-tiny and whisper-base |
@@ -572,7 +572,7 @@ Checked in the code on 24 December 2026, feature by feature. `IdrakOnlyTests` ke
 | Features | Run by | Verdict |
 |---|---|---|
 | W1 to W7, O1, O6, O7, R1, R2, L2, L3, L4, I6 | Idrak's chat, speech and reading models | Idrak |
-| S1, S3, O4, O5, O9, L1, C1, C6, C7, V1 to V8 | Idrak | Idrak |
+| S1, S2, S3, O4, O5, O9, L1, C1, C6, C7, V1 to V8 | Idrak | Idrak |
 | I1, I2 | Idrak's line reader | Idrak; the model is linked by hand |
 | C2, C3 | Idrak | Idrak. The rules for known errors and drafts are gone. Maswadda reads the text (languages, stack traces, line numbers) and runs the chat model the user chose |
 | C4, C5 | Idrak plans and writes | Idrak. The plans made without a model and the rules that judged a failed test are gone. The safe copy and the sandbox are file handling. Maswadda runs its own steps: Idrak has `CodingAgent` for this (see C12) |

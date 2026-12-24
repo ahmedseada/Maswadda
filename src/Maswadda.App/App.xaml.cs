@@ -241,6 +241,7 @@ public partial class App : System.Windows.Application
             sp.GetRequiredService<IHybridSearchPort>(),
             new Maswadda.Application.Search.KeywordCardSearchProvider(sp.GetRequiredService<ITextSearchMatcherPort>())));
         services.AddSingleton<QuickOpenViewModel>();
+        services.AddSingleton<AskPads.AskPadsViewModel>();
 
         services.AddSingleton<MainViewModel>();
         services.AddTransient<MainWindow>();

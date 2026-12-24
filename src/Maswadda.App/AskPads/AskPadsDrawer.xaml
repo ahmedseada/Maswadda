@@ -1,0 +1,146 @@
+<UserControl x:Class="Maswadda.App.AskPads.AskPadsDrawer"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Maswadda.App.Controls"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True">
+
+    <UserControl.Resources>
+        <Style x:Key="SourceRowStyle" TargetType="{x:Type Button}">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Padding="8,5" CornerRadius="7" Background="Transparent">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <controls:DrawerFrame Title="Ask my pads"
+                          Subtitle="Answers from your own cards, on this device"
+                          DrawerWidth="440"
+                          IsDrawerOpen="{Binding IsOpen}"
+                          CloseCommand="{Binding CloseDrawerCommand}">
+
+        <controls:DrawerFrame.BannerContent>
+            <Border Padding="14,10" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right"
+                            Content="Stop"
+                            Command="{Binding StopCommand}"
+                            Visibility="{Binding IsAsking, Converter={StaticResource BoolToVisibility}}"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Padding="12,5"
+                            Margin="6,0,0,0"
+                            ToolTip="Stop writing the answer"/>
+                    <Button DockPanel.Dock="Right"
+                            Content="Ask"
+                            Command="{Binding AskCommand}"
+                            Visibility="{Binding IsAsking, Converter={StaticResource InverseBoolToVisibility}}"
+                            Style="{StaticResource PrimaryAccentButtonStyle}"
+                            Padding="12,5"
+                            Margin="6,0,0,0"/>
+                    <TextBox Text="{Binding Question, UpdateSourceTrigger=PropertyChanged}"
+                             Style="{StaticResource ModernSearchBoxStyle}"
+                             AutomationProperties.Name="Question"
+                             ToolTip="A question about anything on your pads (Enter asks)"
+                             Padding="8,5">
+                        <TextBox.InputBindings>
+                            <KeyBinding Key="Enter" Command="{Binding AskCommand}"/>
+                        </TextBox.InputBindings>
+                    </TextBox>
+                </DockPanel>
+            </Border>
+        </controls:DrawerFrame.BannerContent>
+
+        <controls:DrawerFrame.BodyContent>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="16,12">
+                <StackPanel>
+                    <TextBlock Text="{Binding Notice}"
+                               Visibility="{Binding Notice, Converter={StaticResource NullToVisibility}}"
+                               Foreground="{DynamicResource TextMutedBrush}"
+                               FontSize="11.5"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,10"/>
+                    <TextBlock Text="{Binding Answer.Text}"
+                               FlowDirection="{Binding Answer.Direction}"
+                               Visibility="{Binding Answer.HasText, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               FontSize="13.5"
+                               LineHeight="20"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,10"/>
+                    <TextBlock Text="{Binding Message}"
+                               Visibility="{Binding Message, Converter={StaticResource NullToVisibility}}"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               FontSize="12.5"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,10"/>
+                    <Button Content="Add to the pad as a card"
+                            Command="{Binding SaveCommand}"
+                            Visibility="{Binding CanSave, Converter={StaticResource BoolToVisibility}}"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            HorizontalAlignment="Left"
+                            Padding="10,4"
+                            Margin="0,0,0,14"
+                            ToolTip="The answer and its sources, on the open pad (Ctrl+Z removes it)"/>
+                    <TextBlock Text="{Binding SourcesHeading}"
+                               Visibility="{Binding SourcesHeading, Converter={StaticResource NullToVisibility}}"
+                               Foreground="{DynamicResource AccentBrush}"
+                               FontSize="11.5"
+                               FontWeight="Bold"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,4"/>
+                    <ItemsControl ItemsSource="{Binding Sources}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Command="{Binding OpenCommand}"
+                                        Style="{StaticResource SourceRowStyle}"
+                                        ToolTip="{Binding ToolTip}"
+                                        AutomationProperties.Name="{Binding Title}">
+                                    <StackPanel FlowDirection="{Binding Direction}">
+                                        <DockPanel>
+                                            <TextBlock Text="{Binding Number}"
+                                                       Foreground="{DynamicResource AccentBrush}"
+                                                       FontSize="12.5"
+                                                       Margin="0,0,6,0"/>
+                                            <TextBlock DockPanel.Dock="Right"
+                                                       Text="{Binding PadName}"
+                                                       MaxWidth="160"
+                                                       Foreground="{DynamicResource TextMutedBrush}"
+                                                       FontSize="11"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center"
+                                                       Margin="10,0,0,0"/>
+                                            <TextBlock Text="{Binding Title}"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       FontSize="12.5"
+                                                       FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding Passage}"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   FontSize="11.5"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+        </controls:DrawerFrame.BodyContent>
+    </controls:DrawerFrame>
+</UserControl>

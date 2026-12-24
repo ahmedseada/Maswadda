@@ -30,7 +30,8 @@ public enum AiFeatureId
     RelatedCards = 23,
     CorrectWriting = 55,
     ExplainSimply = 56,
-    WeekSummary = 57
+    WeekSummary = 57,
+    AskPads = 40
 }
 
 /// <summary>The kind of model a feature needs (one model per slot).</summary>
@@ -101,6 +102,7 @@ public static class AiFeatureCatalog
         new(AiFeatureId.CorrectWriting, "Correct my writing", AiModelSlot.Chat, AiFeatureToggle.SmartText, true, null, "Fixes spelling and grammar in a text card, in its own language."),
         new(AiFeatureId.ExplainSimply, "Explain more simply", AiModelSlot.Chat, AiFeatureToggle.SmartText, true, null, "Explains a text card in simpler words with an example, as a linked card."),
         new(AiFeatureId.WeekSummary, "Summary of my week", AiModelSlot.Chat, AiFeatureToggle.SmartText, true, null, "Writes the short text above the lists of \"My week\"."),
+        new(AiFeatureId.AskPads, "Ask my pads", AiModelSlot.Chat, AiFeatureToggle.None, true, null, "Answers a question from the cards on all pads and names them."),
     ];
 
     private static readonly Dictionary<AiFeatureId, AiFeatureDescriptor> ById = Descriptors.ToDictionary(d => d.Id);

@@ -11,6 +11,7 @@
         xmlns:voice="clr-namespace:Maswadda.App.Voice"
         xmlns:checker="clr-namespace:Maswadda.App.Checker"
         xmlns:validation="clr-namespace:Maswadda.App.Validation"
+        xmlns:askpads="clr-namespace:Maswadda.App.AskPads"
         xmlns:folders="clr-namespace:Maswadda.App.ProjectFolders"
         Title="Maswadda • مسودة"
         Icon="pack://application:,,,/Assets/maswadda.ico"
@@ -1474,6 +1475,10 @@
                                                 HorizontalAlignment="Right"/>
 
                     <controls:TasksDashboardDrawer DataContext="{Binding Tasks}"/>
+
+                    <askpads:AskPadsDrawer DataContext="{Binding AskPads}"
+                                           HorizontalAlignment="Right"
+                                           Panel.ZIndex="16"/>
                     <!-- Checker drawer (agent J); DataContext set in code-behind -->
                     <checker:CheckerPanel x:Name="CheckerPanel"
                                           HorizontalAlignment="Right"

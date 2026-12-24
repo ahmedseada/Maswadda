@@ -110,6 +110,7 @@ public sealed class HybridSearchIndex(SearchIndexFile? file = null, int passageW
     /// hybrid with <paramref name="embedder"/>, keyword-only without it.
     /// </summary>
     /// <param name="embedderId">Identifies the embedder's model (vectors of another model are not reused, saved ones included).</param>
+    /// <param name="everyPassage">Lists every fitting passage of a card instead of only its best one.</param>
     public async Task<HybridSearchResult> SearchAsync(
         string query,
         int top,
@@ -117,7 +118,8 @@ public sealed class HybridSearchIndex(SearchIndexFile? file = null, int passageW
         IEmbedder? embedder,
         string? embedderId,
         string? notice,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool everyPassage = false)
     {
         HybridSearchMode mode = embedder is null ? HybridSearchMode.KeywordOnly : HybridSearchMode.Hybrid;
         if (string.IsNullOrWhiteSpace(query) || top <= 0 || _documents.Count == 0)
@@ -154,13 +156,16 @@ public sealed class HybridSearchIndex(SearchIndexFile? file = null, int passageW
                 continue;
             }
 
-            if (!found.Add(doc.ItemId))
+            if (!found.Add(doc.ItemId) && !everyPassage)
             {
                 continue;
             }
 
             results.Add(new HybridSearchHit(doc.BoardId, doc.ItemId, doc.ItemType, doc.Title, Snippet(hit.Chunk.Text, query), hit.Score,
-                hit.KeywordRank, hit.VectorRank));
+                hit.KeywordRank, hit.VectorRank)
+            {
+                Passage = hit.Chunk.Text
+            });
             if (results.Count >= top)
             {
                 break;
@@ -361,17 +366,19 @@ public sealed class HybridSearchIndex(SearchIndexFile? file = null, int passageW
     private static readonly HashSet<string> StopWords = new(StringComparer.OrdinalIgnoreCase)
     {
         "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "in", "into", "is", "it", "of", "on", "or", "the", "to", "with",
+        "what", "when", "where", "who", "why", "how", "which", "did", "do", "does", "was", "were", "we", "i", "you", "our", "my", "about",
+        "ما", "ماذا", "متى", "أين", "لماذا", "كيف", "هل", "كم",
         "في", "من", "على", "إلى", "الى", "عن", "و", "أو", "ثم", "هذا", "هذه", "التي", "الذي", "مع"
     };
 
     /// <summary>
-    /// The query without common English and Arabic stop-words (they would rank a card for "in" or "في" alone in the BM25
-    /// half); the query itself when it is only stop-words.
+    /// The query without common English and Arabic stop-words and question words (they would rank a card for "in" or "في" alone
+    /// in the BM25 half); the query itself when it is only stop-words.
     /// </summary>
     public static string WithoutStopWords(string query)
     {
         string[] words = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        string[] kept = [.. words.Where(w => !StopWords.Contains(w))];
+        string[] kept = [.. words.Where(w => !StopWords.Contains(w.Trim('?', '؟')))];
         return kept.Length == 0 ? query : string.Join(' ', kept);
     }
 

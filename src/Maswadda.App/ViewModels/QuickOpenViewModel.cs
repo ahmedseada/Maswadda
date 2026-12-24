@@ -78,6 +78,9 @@ public sealed class QuickOpenCatalog
     public Action<SearchableCard>? OpenCard { get; init; }
 
     public Action<QuickOpenSetting>? OpenSetting { get; init; }
+
+    /// <summary>Asks a question over every pad; null when it cannot be offered.</summary>
+    public Action<string>? AskPads { get; init; }
 }
 
 /// <summary>
@@ -437,6 +440,12 @@ public sealed class QuickOpenViewModel : ObservableObject
 
         List<QuickOpenEntry> pads = [.. PadEntries(term), .. _legacyEntries.Where(e => e.Kind != QuickOpenKind.Command && Matches(term, e))];
         List<QuickOpenEntry> rest = [.. CommandEntries(term, MaxCommands), .. SettingEntries(term), .. AskEntry(term)];
+        if (AskPadsEntry(term) is { } askPads)
+        {
+            // A typed question mark says it is a question; otherwise the row waits below what was found.
+            (term[^1] is '?' or '؟' ? pads : rest).Insert(0, askPads);
+        }
+
         Show(pads, rest);
         SearchCards(term, pads, rest);
     }
@@ -543,6 +552,15 @@ public sealed class QuickOpenViewModel : ObservableObject
             Group = "Ask Maswadda"
         };
     }
+
+    private QuickOpenEntry? AskPadsEntry(string term) =>
+        _catalog.AskPads is not { } ask || (term[^1] is not ('?' or '؟') && !term.Contains(' '))
+            ? null
+            : new QuickOpenEntry(QuickOpenKind.Command, "ASK", $"Ask my pads: “\u2068{term}\u2069”", "An answer from your cards, with the cards it came from", null,
+                () => ask(term))
+            {
+                Group = "Ask my pads"
+            };
 
     private void SearchCards(string term, List<QuickOpenEntry> pads, List<QuickOpenEntry> rest)
     {

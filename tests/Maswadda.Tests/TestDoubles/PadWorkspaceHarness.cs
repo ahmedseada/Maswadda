@@ -62,6 +62,7 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
     private ICardClassifierPort? _cardClassifier;
     private ISpatialVisionWorkflowPort? _spatialVision;
     private IAiTextAssistant? _textAssistant;
+    private IAskPadsPort? _askPads;
 
     public static async Task<PadWorkspaceHarness> CreateAsync(
         Func<IBoardRepository, IBoardRepository>? wrapBoards = null,
@@ -72,7 +73,8 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
         ISpatialAudioWorkflowPort? spatialAudio = null,
         ICardClassifierPort? cardClassifier = null,
         ISpatialVisionWorkflowPort? spatialVision = null,
-        IAiTextAssistant? textAssistant = null)
+        IAiTextAssistant? textAssistant = null,
+        IAskPadsPort? askPads = null)
     {
         string root = Path.Combine(Path.GetTempPath(), $"MaswaddaPadTests_{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
@@ -93,7 +95,8 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
             _spatialAudio = spatialAudio,
             _cardClassifier = cardClassifier,
             _spatialVision = spatialVision,
-            _textAssistant = textAssistant
+            _textAssistant = textAssistant,
+            _askPads = askPads
         };
         harness.Main = harness.BuildMainViewModel();
         return harness;
@@ -202,6 +205,7 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
             uiState: _services.GetRequiredService<IUiStateStore>(),
             clipboard: Clipboard,
             placeholderText: _services.GetService<IPlaceholderTextPort>(),
-            linkSuggestions: new App.RelatedCards.LinkSuggestionsViewModel(board, _relatedCards ?? _services.GetRequiredService<IRelatedCardsPort>(), notifications));
+            linkSuggestions: new App.RelatedCards.LinkSuggestionsViewModel(board, _relatedCards ?? _services.GetRequiredService<IRelatedCardsPort>(), notifications),
+            askPads: _askPads is null ? null : new App.AskPads.AskPadsViewModel(_askPads, board, Bus, notifications));
     }
 }

@@ -244,6 +244,7 @@ public sealed partial class MainViewModel
         }
 
         Add("app.aiWorkbench", "Open the Idrak AI workbench", AiWorkbench.ToggleDrawerCommand, ActionGroups.Ai);
+        Add("app.askPads", "Ask my pads: a question over all your cards", AskPads?.OpenDrawerCommand, ActionGroups.Ai, "The answer names the cards it came from");
         Add("app.notifications", "Open notifications", Notifications.ToggleDrawerCommand, "App");
         Add("app.activity", "Show running and recent operations", Operations.TogglePopoverCommand, "App");
         Add("text.placeholder.en", "Insert placeholder text (English)", InsertPlaceholderTextCommand, "Text", "A note with realistic English filler text", PlaceholderLanguage.English);
@@ -318,7 +319,8 @@ public sealed partial class MainViewModel
                 .ToList(),
             OpenPad = pad => _ = OpenPadSafeAsync(pad.Id),
             OpenCard = card => _ = OpenCardSafeAsync(card.BoardId, card.Id),
-            OpenSetting = setting => Settings.OpenAt(setting.Key)
+            OpenSetting = setting => Settings.OpenAt(setting.Key),
+            AskPads = AskPadsAction
         };
 
         QuickOpen.Open(catalog, commandMode, initialQuery);

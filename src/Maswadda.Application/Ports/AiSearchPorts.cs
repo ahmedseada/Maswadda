@@ -24,7 +24,11 @@ public sealed record HybridSearchHit(
     string Snippet,
     double Score,
     int? KeywordRank,
-    int? VectorRank);
+    int? VectorRank)
+{
+    /// <summary>The whole passage that was found, when the search keeps passages.</summary>
+    public string Passage { get; init; } = string.Empty;
+}
 
 /// <summary>The hits, how the search ran, and a notice for the UI (e.g. "keyword search only: …"), or null.</summary>
 public sealed record HybridSearchResult(IReadOnlyList<HybridSearchHit> Hits, HybridSearchMode Mode, string? Notice);

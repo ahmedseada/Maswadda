@@ -31,16 +31,25 @@ public sealed class IdrakCitedAnswerService(IdrakAiContext ai) : IdrakAiServiceB
 
         return RunAsync(AiFeatureId.Summarize, question, async run =>
         {
-            using ModelLease<PretrainedModel> lease = await run.LeaseTextAsync().ConfigureAwait(false);
-            run.Report(50, "Answering");
-            int context = Math.Min(IdrakModelHost.ContextLength, lease.Model.MaxPositions);
-            int share = (context - ReplyTokens - PromptReserve) / sources.Count;
-            AnswerSource[] fitted = [.. sources.Select(s => s with { Text = IdrakChat.FitPrompt(lease.Model.CreateGenerator().Tokenizer, string.Empty, s.Text, share, 0) })];
-            RagAnswer answer = await AskAsync(new GuardedChat(this, lease), question, fitted, run.Token).ConfigureAwait(false);
+            RagAnswer answer = await AnswerAsync(this, run, question, sources, preview: null).ConfigureAwait(false);
             return string.IsNullOrWhiteSpace(answer.Text)
                 ? AiResult<string>.Fail("The model returned an empty answer.")
                 : AiResult<string>.Ok(answer.Text);
         }, ct);
+    }
+
+    /// <summary>
+    /// Answers with the run's model, each source cut to its share of the context. <paramref name="preview"/> gets the answer so far.
+    /// </summary>
+    internal static async Task<RagAnswer> AnswerAsync(
+        IdrakAiServiceBase owner, AiRun run, string question, IReadOnlyList<AnswerSource> sources, IProgress<string>? preview)
+    {
+        using ModelLease<PretrainedModel> lease = await run.LeaseTextAsync().ConfigureAwait(false);
+        run.Report(50, "Answering");
+        int context = Math.Min(IdrakModelHost.ContextLength, lease.Model.MaxPositions);
+        int share = (context - ReplyTokens - PromptReserve) / sources.Count;
+        AnswerSource[] fitted = [.. sources.Select(s => s with { Text = IdrakChat.FitPrompt(lease.Model.CreateGenerator().Tokenizer, string.Empty, s.Text, share, 0) })];
+        return await AskAsync(new GuardedChat(owner, lease, preview), question, fitted, run.Token).ConfigureAwait(false);
     }
 
     /// <summary>Asks <paramref name="model"/> through <see cref="Rag.For"/>; citation [n] is the n-th source.</summary>
@@ -61,13 +70,13 @@ public sealed class IdrakCitedAnswerService(IdrakAiContext ai) : IdrakAiServiceB
     }
 
     /// <summary>The adapters' one chat path (<see cref="IdrakAiServiceBase.GenerateGuardedAsync"/>) as the pipeline's model.</summary>
-    private sealed class GuardedChat(IdrakCitedAnswerService owner, ModelLease<PretrainedModel> lease) : IChatModel
+    private sealed class GuardedChat(IdrakAiServiceBase owner, ModelLease<PretrainedModel> lease, IProgress<string>? preview) : IChatModel
     {
         public async IAsyncEnumerable<ChatChunk> StreamAsync(ChatRequest request, [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             string user = request.Messages[^1].Content;
             string reply = await owner.GenerateGuardedAsync(
-                lease.Model, lease.Name, request.Messages[0].Content, user, user, expectedScript: null, ReplyTokens, 0.25f, cancellationToken).ConfigureAwait(false);
+                lease.Model, lease.Name, request.Messages[0].Content, user, user, expectedScript: null, ReplyTokens, 0.25f, cancellationToken, preview: preview).ConfigureAwait(false);
             yield return new ChatChunk(new ChatDelta(reply, string.Empty, []), Done: true, "stop", new ChatMessage("assistant", reply));
         }
     }
