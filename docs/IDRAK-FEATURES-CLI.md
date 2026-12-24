@@ -9,10 +9,10 @@ People keep missing features that Idrak already has. Look here before you write 
 | Source | Version |
 |---|---|
 | Idrak `docs/cli.md`, branch `origin/app-catalog` | commit `12cba2013c36170e952dc16e2a8820f38c772501`, 2026-12-24 |
-| Idrak packages that Maswadda uses | built from commit `5d718ed62aece197d91a3c8b7e0e1cebb13a00ed`, 2026-11-18 |
+| Idrak packages that Maswadda uses | built from commit `095e64161ec7ddc5efcc29ca96e0fd2c42e83a05` (`migration`), 2026-12-24 |
 | Maswadda source | commit `b8c28b33d00c94f5c7a8e24426136e4afbb697c8` (`main`), 2026-12-24 |
 
-The reference is newer than the packages: the branch has 971 commits that Maswadda's version does not have. So each feature was checked in the Idrak source at Maswadda's version.
+Each feature was checked in the Idrak source at the version Maswadda used until 24 December 2026, `5d718ed6`. Check it again at `095e6416` before you use it: names have changed, and more is available.
 
 This was a reading task. Nothing was built or run, and no model was downloaded. "Available now" means that the code is in the packages. It does not mean that it was tested in Maswadda.
 
@@ -619,7 +619,7 @@ The "Command" column gives the `idrak` command. The "Library" column gives the C
 | Feature | What it does | Command | Library | Model and memory | Work | Availability | Maswadda | Benefit to Maswadda |
 |---|---|---|---|---|---|---|---|---|
 | Model facts | Family, parameters, context, template, licence | `show` | `DecoderSpec`, `PretrainedModel.Spec` | None | S | available now | partly used (`Maswadda.Ai.Idrak/Core/ModelClassifier.cs:53`) | Only the family and size are read |
-| Memory plan | Memory per cache format against each device | `memory` | `ModelMemory.KeyValueCacheBytes`, `AutoWeights.Choose` | None | S | available now | used (`Maswadda.Ai.Idrak/Core/IdrakLoadPlanner.cs:98`) | Already behind "Will it run here?" |
+| Memory plan | Memory per cache format against each device | `memory` | `ModelMemory.KeyValueCacheBytes`, `AutoWeights.PlacementRequest` | None | S | available now | used (`Maswadda.Ai.Idrak/Core/IdrakLoadPlanner.cs:98`) | Already behind "Will it run here?" |
 | Inspect a file | Tensor names, shapes and metadata | `inspect` | `GgufFile.Open`, `SafeTensorsReader.Open` | None | S | available now | not used | Low |
 | Verify a download | Sizes, SHA-256 against the hub, unreadable or broken values | `verify` | `SafeTensorsReader.Open` (parts only) | None | S | needs Idrak.Cli | not used | "Repair model" when a download is damaged. The check is command-line code over library readers |
 | Compare two checkpoints | Which tensors differ | `diff` | none in the library | Two models | S | needs Idrak.Cli | not used | None |
@@ -630,7 +630,7 @@ The "Command" column gives the `idrak` command. The "Library" column gives the C
 |---|---|---|---|---|---|---|---|---|
 | Merge an adapter | LoRA or DoRA into the base model | `merge` | `PretrainedOptions.MergeAdapter`, `PretrainedModel.SaveHuggingFace` | The model's size | S | available now | not used | Only after tuning |
 | Convert GGUF to a folder | To Hugging Face layout; no GGUF writer | `convert` | `PretrainedModel.SaveHuggingFace` | The model's size | S | available now | not used | None |
-| Smaller weights | int8, int4 or bf16 weights at load | `chat -w`, `run -w`, env variables | `PackedWeightFormats`, `PretrainedOptions.AutoWeights` | About one byte a weight for int8, half for int4 | S | available now | used (`Maswadda.Ai.Idrak/IdrakModelHost.cs:122`) | Idrak picks the format by itself. The branch renames the choices (q4_k, q8_0) |
+| Smaller weights | int8, int4 or bf16 weights at load | `chat -w`, `run -w`, env variables | `PretrainedOptions.Weights` | About one byte a weight for int8, half for int4 | S | available now | not used | Weights stay as the file stores them. `PretrainedOptions.Weights` writes a smaller type (q4_k, q8_0) when the app asks |
 | Smaller cache | float32, float16, int8 or bfloat16 key and value cache | `chat --kv`, `run --kv`, env variables | `KeyValueFormat.Int8` | int8 is about a quarter of float32 | S | available now | used (`Maswadda.Ai.Idrak/IdrakModelHost.cs:111`) | Already used everywhere |
 | ONNX import and export | To and from ONNX | `onnx import`, `onnx export` | `OnnxImport.Load`, `OnnxExport.For` | The model's size | M | available now | not used | Would open small ONNX models, if their operations are supported. Not verified for any model |
 | ONNX check | Compares Idrak with ONNX Runtime | `onnx check` | `OnnxModule` | The model's size | S | needs Idrak.Onnx.Runtime | not used | Only with ONNX import |

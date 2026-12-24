@@ -65,8 +65,7 @@ public sealed partial class IdrakTextAssistant :
                 using ModelLease<PretrainedModel> lease = await run.LeaseTextAsync(request.ModelPath).ConfigureAwait(false);
                 run.Report(50, "Generating");
                 reply = await GenerateAsync(lease.Model, lease.Name, prompt.SystemPrompt, prompt.UserPrompt, maxTokens, temperature, run.Token).ConfigureAwait(false);
-                IdrakPluginBootstrapper.EnsureRegistered(Logger);
-                if (JsonRepairs.Parse(reply, JsonRepairs.Lenient)?.Json is { } json)
+                if (JsonRepairs.Parse(reply)?.Json is { } json)
                 {
                     reply = json.ToJsonString();
                 }
@@ -148,7 +147,7 @@ public sealed partial class IdrakTextAssistant :
         {
             using ModelLease<PretrainedModel> lease = await run.LeaseTextAsync().ConfigureAwait(false);
             PretrainedModel model = lease.Model;
-            if (model.Tokenizer is not IPretrainedTokenizer tokenizer || FillInMiddleFormats.Detect(tokenizer) is not { } format)
+            if (model.Tokenizer is not IPretrainedTokenizer tokenizer || FillInMiddleFormats.Detect(tokenizer, IdrakFamilies.FillInMiddle) is not { } format)
             {
                 RecommendedModel coder = RecommendedModels.StarterFor(AiModelSlot.Coder)!;
                 return AiResult<string>.NotConfigured(
@@ -169,7 +168,7 @@ public sealed partial class IdrakTextAssistant :
                 Path = BuildHintPath(languageHint),
                 Snippets = snippets
             };
-            IFillInMiddlePrompt prompt = FillInMiddleFormats.Create(format, context);
+            IFillInMiddlePrompt prompt = format.Create(context);
             int ctx = Math.Min(IdrakModelHost.ContextLength, model.MaxPositions);
             GenerationOptions options = FillInMiddleFormats.Options(prompt, new GenerationOptions
             {

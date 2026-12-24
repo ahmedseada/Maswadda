@@ -12,11 +12,13 @@ namespace Maswadda.Ai.Idrak.Voice;
 public sealed class IdrakVoiceHost : IDisposable
 {
     private readonly ISettingsService _settings;
-    private readonly ModelHost<ISpeechSynthesizer> _host = new(path => SpeechSynthesisModels.Load(path), TimeSpan.Zero);
+    private readonly ModelHost<ISpeechSynthesizer> _host;
     private TimeSpan? _keepAlive;
 
-    public IdrakVoiceHost(ISettingsService settings)
+    public IdrakVoiceHost(ISettingsService settings, IReadOnlyList<ISpeechSynthesisFamily>? families = null)
     {
+        var options = new SpeechSynthesisLoadOptions { Families = families ?? IdrakFamilies.Synthesis };
+        _host = new(path => SpeechSynthesisModels.Load(path, options), TimeSpan.Zero);
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _keepAlive = KeepAlive(settings.Current);
         _settings.SettingsChanged += OnSettingsChanged;

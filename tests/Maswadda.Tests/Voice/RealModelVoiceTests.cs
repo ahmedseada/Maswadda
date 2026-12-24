@@ -46,6 +46,7 @@ public sealed class RealModelVoiceTests : IDisposable
     {
         var services = new ServiceCollection();
         services.AddMaswaddaInfrastructure(new MaswaddaStorageOptions { DataDirectory = Path.Combine(_root, "Data") });
+        services.AddSingleton<global::Idrak.Audio.Abstractions.IAudioPlayback>(SilentSpeakers.Current ?? new SilentSpeakers());
         services.AddMaswaddaIdrakAi();
         services.AddSingleton<IClipboardPort, FakeClipboardPort>();
         ServiceProvider sp = services.BuildServiceProvider();

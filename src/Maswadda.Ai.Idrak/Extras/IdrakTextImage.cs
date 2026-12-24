@@ -49,7 +49,7 @@ internal static class IdrakSystemFonts
 
                 try
                 {
-                    IReadOnlyList<IFontFace> faces = FontFormats.Read(path);
+                    IReadOnlyList<IFontFace> faces = FontFiles.Read(path);
                     if (faces.Count > 0)
                     {
                         loaded.Add(faces[0]);
@@ -127,7 +127,7 @@ internal static class IdrakTextImage
             pixels[(2 * plane) + i] = (bg.B * (1 - a)) + (ink.B * a);
         }
 
-        return (ImageEncoders.Get("png").Encode(new ImageData(pixels, 3, height, width)), width, height);
+        return (ImageFileFormats.EncoderNamed("png").Encode(new ImageData(pixels, 3, height, width)), width, height);
     }
 
     /// <summary>Parses #RRGGBB (or #AARRGGBB, alpha ignored) to 0–1 RGB.</summary>

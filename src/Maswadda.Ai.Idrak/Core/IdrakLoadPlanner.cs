@@ -10,23 +10,27 @@ using Maswadda.Application.Ports;
 namespace Maswadda.Ai.Idrak;
 
 /// <summary>
-/// What Idrak decides for a decoder before any weight is read, as <see cref="PretrainedModel.Load"/> decides it: the weights'
-/// format (<see cref="AutoWeights.Choose"/>) and, on a GPU, where the layers go (<see cref="WeightPlacements"/>), from the
-/// model's <see cref="DecoderSpec"/> and the memory the device reports free.
+/// What Idrak decides for a decoder before any weight is read, as <see cref="PretrainedModel.Load"/> decides it: the memory
+/// its stored weights and a run take (<see cref="AutoWeights.PlacementRequest"/>) and, on a GPU, where the layers go
+/// (<see cref="WeightPlacements"/>).
 /// </summary>
-/// <param name="Verdict">Fits (the chosen format fits the device), Tight (Idrak splits or streams it), DoesNotFit (Idrak refuses the load), Unknown (no decoder spec).</param>
-/// <param name="Weights">Idrak's weights choice (for DoesNotFit: the smallest format's figures), or null when unknown.</param>
+/// <param name="Verdict">Fits (every layer fits the device), Tight (Idrak splits or streams it), Unknown (no decoder spec).</param>
+/// <param name="Request">What Idrak counted from the checkpoint, or null when unknown.</param>
 /// <param name="Placement">Idrak's placement of the layers when they do not all fit the device, or null.</param>
-/// <param name="Summary">Idrak's own wording of the choice, the placement or the refusal.</param>
-public sealed record IdrakLoadPlan(MachineFitVerdict Verdict, WeightsChoice? Weights, WeightPlan? Placement, string Summary)
+/// <param name="Context">The tokens the memory was counted for.</param>
+/// <param name="Summary">Idrak's own wording of the placement, or its figures.</param>
+public sealed record IdrakLoadPlan(MachineFitVerdict Verdict, WeightPlacementRequest? Request, WeightPlan? Placement, int Context, string Summary)
 {
+    /// <summary>The memory of a run beside the weights that Idrak counted (0 when unknown).</summary>
+    public long WorkingBytes => Request is { } r ? r.WorkingBytes + (r.Layers * r.LayerCacheBytes) : 0;
+
     /// <summary>The weights and working memory Idrak counted (0 when unknown).</summary>
-    public long NeededBytes => Weights?.NeededBytes ?? 0;
+    public long NeededBytes => Request is { } r ? r.FixedBytes + (r.Layers * r.LayerBytes) + WorkingBytes : 0;
 
     /// <summary>The memory the device reported free when planned, or null.</summary>
-    public long? AvailableBytes => Weights?.AvailableBytes;
+    public long? AvailableBytes => Request?.AvailableBytes;
 
-    public static IdrakLoadPlan Unknown(string why) => new(MachineFitVerdict.Unknown, null, null, why);
+    public static IdrakLoadPlan Unknown(string why) => new(MachineFitVerdict.Unknown, null, null, 0, why);
 }
 
 /// <summary>
@@ -51,12 +55,10 @@ public static class IdrakLoadPlanner
                 return cached.Spec;
             }
 
-            IdrakPluginBootstrapper.EnsureRegistered();
-            string folder = CheckpointFormats.For(full).Prepare(full);       // a .gguf file: Idrak's config from its metadata
+            string folder = PretrainedModel.FormatOf(full, IdrakFamilies.Text).Prepare(full);       // a .gguf file: Idrak's config from its metadata
             DecoderSpec? spec = JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "config.json"))) is JsonObject config
                 && ((string?)config["architectures"]?[0] ?? (string?)config["architecture"]) is { Length: > 0 } architecture
-                && PretrainedArchitectures.Names.Contains(architecture)
-                    ? PretrainedArchitectures.Get(architecture).Spec(config, [])
+                    ? IdrakArchitectureCatalog.Decoder(architecture)?.Spec(config, [])
                     : null;
             Specs[full] = (written, spec);
             return spec;
@@ -77,46 +79,32 @@ public static class IdrakLoadPlanner
             return IdrakLoadPlan.Unknown("Idrak plans memory for language models only.");
         }
 
-        return SpecOf(model.Path) is { } spec
-            ? Plan(spec, device, context, model.Name)
-            : IdrakLoadPlan.Unknown("Idrak could not read the model's spec.");
+        if (SpecOf(model.Path) is not { } spec)
+        {
+            return IdrakLoadPlan.Unknown("Idrak could not read the model's spec.");
+        }
+
+        // The weights as they are stored, so the checkpoint is opened (its tensors' names and types; no weight is read).
+        ICheckpointFormat format = PretrainedModel.FormatOf(model.Path, IdrakFamilies.Text);
+        using ITensorStore stored = format.Open(format.Prepare(model.Path));
+        return Plan(spec, device, context, stored);
     }
 
     /// <summary>Idrak's plan for <paramref name="spec"/> on <paramref name="device"/> (the steps of <see cref="PretrainedModel.Load"/>).</summary>
-    public static IdrakLoadPlan Plan(DecoderSpec spec, Device device, int context, string? name = null)
+    public static IdrakLoadPlan Plan(DecoderSpec spec, Device device, int context, ITensorStore? stored = null)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(device);
         int tokens = Math.Min(Math.Max(1, context), spec.MaxPositions);
-        long? free = device.Backend.AvailableMemory();
-        bool mayLeaveDevice = device.IsGpu
-            && !WeightPlacements.DefaultName.Equals(WeightPlacements.AllOnDevice, StringComparison.OrdinalIgnoreCase);
-        bool offload = ComputeResources.OffloadToHostMemory || mayLeaveDevice;
-        string model = $"{name ?? "The model"} on {device}";
-
-        // With offload on, Choose returns the smallest format marked Offload when nothing fits (Idrak's figures either way).
-        WeightsChoice weights = AutoWeights.Choose(spec, tokens, free, offload: true, model: model);
-        if (weights.Fits)
-        {
-            return new IdrakLoadPlan(MachineFitVerdict.Fits, weights, null, weights.ToString());
-        }
-
-        if (!offload)
-        {
-            try
-            {
-                AutoWeights.Choose(spec, tokens, free, offload: false, model: model);
-            }
-            catch (InsufficientMemoryException refused)
-            {
-                return new IdrakLoadPlan(MachineFitVerdict.DoesNotFit, weights with { Offload = false }, null, refused.Message);
-            }
-        }
-
-        WeightPlan? placement = mayLeaveDevice
-            ? WeightPlacements.Get(WeightPlacements.DefaultName).Place(
-                AutoWeights.PlacementRequest(spec, weights.Format, tokens, device, free, WeightPlacements.DefaultDeviceLayers))
-            : null;
-        return new IdrakLoadPlan(MachineFitVerdict.Tight, weights, placement, placement?.ToString() ?? weights.ToString());
+        WeightPlacementRequest request = AutoWeights.PlacementRequest(
+            spec, tokens, device, device.Backend.AvailableMemory(), WeightPlacements.DefaultDeviceLayers, AutoWeights.DefaultHeadroom, stored, null);
+        string? named = Environment.GetEnvironmentVariable(WeightPlacements.PlacementVariable)?.Trim();
+        IWeightPlacement places = WeightPlacements.All.FirstOrDefault(p => p.Name.Equals(named, StringComparison.OrdinalIgnoreCase)) ?? new WeightPlacements.AutoPlacement();
+        WeightPlan? placement = device.IsGpu ? places.Place(request) : null;
+        bool whole = placement is null ? request.Fits : !placement.Split && !placement.Stream;
+        var plan = new IdrakLoadPlan(whole ? MachineFitVerdict.Fits : MachineFitVerdict.Tight, request, whole ? null : placement, tokens, string.Empty);
+        string figures = $"{AutoWeights.Gigabytes(plan.NeededBytes)} for the weights and {tokens} tokens"
+            + (plan.AvailableBytes is { } free ? $", of {AutoWeights.Gigabytes(free)} free" : string.Empty);
+        return plan with { Summary = placement is null ? figures : $"{placement} ({figures})" };
     }
 }

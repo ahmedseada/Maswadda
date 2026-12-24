@@ -38,7 +38,7 @@ public sealed class IdrakComputeDeviceSource : IComputeDeviceSource
         var results = new List<DetectedComputeDevice>();
         try
         {
-            foreach (DeviceInfo info in DeviceListing.All())
+            foreach (DeviceInfo info in DeviceListing.All(IdrakDevices.Kinds))
             {
                 if (string.Equals(info.Kind, "deferred", StringComparison.OrdinalIgnoreCase))
                 {
@@ -55,7 +55,7 @@ public sealed class IdrakComputeDeviceSource : IComputeDeviceSource
                     info.Error));
             }
 
-            foreach (BackendInfo backend in DeviceListing.Backends.Where(b => b.Count == 0))
+            foreach (BackendInfo backend in DeviceListing.Backends(IdrakDevices.Kinds).Where(b => b.Count == 0))
             {
                 results.Add(new DetectedComputeDevice(backend.Kind, backend.Kind, backend.Display, backend.Display, null, false,
                     backend.UnavailableReason ?? "no compatible device found"));

@@ -22,7 +22,7 @@ public sealed class IdrakTextMetrics : ITextMetricsPort
     /// <inheritdoc />
     public bool IsAvailable(string metric) =>
         !string.IsNullOrWhiteSpace(metric)
-        && (IdrakMetrics.Contains(metric) && TuningMetrics.Find(metric) is not null
+        && (IdrakMetrics.Contains(metric) && TuningMetrics.Names.Contains(metric, StringComparer.OrdinalIgnoreCase)
             || string.Equals(metric, ArenaMetricNames.FimExact, StringComparison.OrdinalIgnoreCase)
             || string.Equals(metric, ArenaMetricNames.FimLinePrefix, StringComparison.OrdinalIgnoreCase));
 
@@ -47,17 +47,18 @@ public sealed class IdrakTextMetrics : ITextMetricsPort
             return FimLinePrefix(answer, reference);
         }
 
-        if (!IdrakMetrics.Contains(metric) || TuningMetrics.Find(metric) is not { } idrakMetric)
+        if (!IdrakMetrics.Contains(metric))
         {
             return null;
         }
 
-        TuningScore score = idrakMetric.Score(answer, reference);
+        TuningScore score = TuningMetrics.Of(metric).Score(answer, reference);
         return new MetricScore(score.Numerator, score.Denominator);
     }
 
     /// <summary>Whether Idrak scores <paramref name="metric"/> lower-is-better (null when Idrak has no such metric).</summary>
-    public static bool? IdrakLowerIsBetter(string metric) => TuningMetrics.Find(metric)?.LowerIsBetter;
+    public static bool? IdrakLowerIsBetter(string metric) =>
+        TuningMetrics.Names.Contains(metric, StringComparer.OrdinalIgnoreCase) ? TuningMetrics.Of(metric).LowerIsBetter : null;
 
     /// <summary>The completion equals the held-out lines, comparing line by line with each line's outer white space ignored.</summary>
     internal static bool FimExact(string completion, string heldOut)

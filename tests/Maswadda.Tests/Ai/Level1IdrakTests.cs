@@ -1,3 +1,4 @@
+using Idrak.Imaging;
 using Idrak.Abstraction;
 using Idrak.Abstraction.Data;
 using Idrak.Audio;
@@ -94,7 +95,7 @@ public sealed class Level1IdrakTests : IDisposable
             }
         }
 
-        byte[] pngBytes = ImageEncoders.Get("png").Encode(new ImageData(pixels, 3, h, w));
+        byte[] pngBytes = ImageFileFormats.EncoderNamed("png").Encode(new ImageData(pixels, 3, h, w));
         string sourcePng = Path.Combine(_tempRoot, "whiteboard.png");
         await File.WriteAllBytesAsync(sourcePng, pngBytes);
 

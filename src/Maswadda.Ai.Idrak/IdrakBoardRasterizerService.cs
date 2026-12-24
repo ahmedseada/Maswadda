@@ -43,7 +43,6 @@ public sealed class IdrakBoardRasterizerService : IBoardRasterExportPort
         using IOperationHandle op = _operations.Begin("Rasterize Board / Study Sheet", $"{options.PaperStyle} ({options.Dpi} DPI)", 10);
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(_logger);
             byte[] png = await Task.Run(() => RenderBoardCore(cards, edges, options, ct), ct).ConfigureAwait(false);
             op.Complete($"Rendered {png.LongLength / 1024.0:F0} KB PNG");
             return AiResult<byte[]>.Ok(png);
@@ -68,7 +67,7 @@ public sealed class IdrakBoardRasterizerService : IBoardRasterExportPort
         CancellationToken ct)
     {
         (IFontFace? primaryFont, IReadOnlyList<IFontFace> fallbacks) = EnsureFontsLoaded();
-        IOutlineRasterizer rasterizer = OutlineRasterizers.Get(OutlineRasterizers.Coverage);
+        IOutlineRasterizer rasterizer = new CoverageRasterizer();
 
         int width = Math.Clamp(options.Width, 600, 4096);
         int height = Math.Clamp(options.Height, 450, 4096);
@@ -176,7 +175,7 @@ public sealed class IdrakBoardRasterizerService : IBoardRasterExportPort
         Array.Copy(b, 0, planes, 2 * plane, plane);
 
         var imageData = new ImageData(planes, 3, height, width);
-        return ImageEncoders.Get("png").Encode(imageData);
+        return ImageFileFormats.EncoderNamed("png").Encode(imageData);
     }
 
     private void ApplyPaperStyle(float[] r, float[] g, float[] b, int w, int h, StudySheetPaperStyle style, int seed)
@@ -206,7 +205,7 @@ public sealed class IdrakBoardRasterizerService : IBoardRasterExportPort
         pipelineSpec = pipelineSpec.Replace(":color=", ",color=", StringComparison.Ordinal);
         try
         {
-            ImageData transformed = ImageTransformPipeline.Parse(pipelineSpec).Apply(source);
+            ImageData transformed = LibraryImageTransforms.Parse(pipelineSpec).Apply(source);
             float[] px = transformed.Pixels;
             Array.Copy(px, 0, r, 0, plane);
             Array.Copy(px, plane, g, 0, plane);

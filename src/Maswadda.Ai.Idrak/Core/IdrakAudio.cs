@@ -13,7 +13,7 @@ public static class IdrakAudio
         if (!AudioCodecs.CanDecode(path))
         {
             throw new NotSupportedException(
-                $"Unsupported audio format '{Path.GetExtension(path)}'. Supported: {string.Join(", ", AudioCodecs.Extensions)}.");
+                $"Unsupported audio format '{Path.GetExtension(path)}'. Supported: {string.Join(", ", AudioCodecs.Library.SelectMany(c => c.Extensions))}.");
         }
 
         return AudioCodecs.Decode(path);
@@ -24,7 +24,7 @@ public static class IdrakAudio
     {
         IdrakOperations.EnsureFolder(path);
         bool mp3 = string.Equals(Path.GetExtension(path), ".mp3", StringComparison.OrdinalIgnoreCase);
-        IAudioEncoder encoder = AudioEncoders.Get(mp3 ? "mp3" : "wav");
+        IAudioEncoder encoder = AudioEncoders.For(mp3 ? ".mp3" : ".wav");
         byte[] bytes = encoder.Encode(audio, mp3 ? null : new AudioEncodeOptions { BitsPerSample = 16 });
         File.WriteAllBytes(path, bytes);
     }

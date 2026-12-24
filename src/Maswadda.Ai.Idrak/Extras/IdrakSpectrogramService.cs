@@ -1,3 +1,4 @@
+using Idrak.Imaging;
 using Idrak.Abstraction;
 using Idrak.Abstraction.Data;
 using Idrak.Audio;
@@ -98,7 +99,7 @@ public sealed class IdrakSpectrogramService : ISpectrogramPort
             }
         }
 
-        byte[] png = ImageEncoders.Get("png").Encode(new ImageData(pixels, 3, height, width));
+        byte[] png = ImageFileFormats.EncoderNamed("png").Encode(new ImageData(pixels, 3, height, width));
         return new SpectrogramImage(png, width, height, audio.Duration, 0, topFrequency);
     }
 

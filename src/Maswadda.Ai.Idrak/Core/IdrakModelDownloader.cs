@@ -31,7 +31,6 @@ public sealed class IdrakModelDownloader
         CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(repo);
-        IdrakPluginBootstrapper.EnsureRegistered(_logger);
         string cache = _locator.GetDownloadsCacheDirectory();
         Directory.CreateDirectory(cache);
         var downloader = new Downloader(cacheFolder: cache)

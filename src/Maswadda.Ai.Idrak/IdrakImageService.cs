@@ -48,7 +48,6 @@ public sealed class IdrakImageService : IVaultImageCompactorPort, IImageEnhancem
         using IOperationHandle op = _operations.Begin("Compact Image", fileName, 10);
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(_logger);
             byte[] originalBytes = await File.ReadAllBytesAsync(sourceFilePath, ct).ConfigureAwait(false);
             long originalSize = originalBytes.LongLength;
 
@@ -95,7 +94,6 @@ public sealed class IdrakImageService : IVaultImageCompactorPort, IImageEnhancem
 
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(_logger);
             (byte[] compacted, _, _) = await Task.Run(
                 () => CompactBytesCore(imageBytes, maxDimension, jpegQuality),
                 ct).ConfigureAwait(false);
@@ -121,7 +119,6 @@ public sealed class IdrakImageService : IVaultImageCompactorPort, IImageEnhancem
 
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(_logger);
             byte[] rawBytes = await File.ReadAllBytesAsync(imageFilePath, ct).ConfigureAwait(false);
             if (preset == ImageEnhancementPreset.Reset)
             {
@@ -144,7 +141,7 @@ public sealed class IdrakImageService : IVaultImageCompactorPort, IImageEnhancem
 
     private static (byte[] Bytes, int Width, int Height) CompactBytesCore(byte[] rawBytes, int maxDimension, int jpegQuality)
     {
-        ImageData decoded = ImageCodecs.Decode(rawBytes);
+        ImageData decoded = ImageFileFormats.Decode(rawBytes);
         int cappedDim = Math.Clamp(maxDimension, 256, 8192);
         int quality = Math.Clamp(jpegQuality, 20, 98);
 
@@ -158,7 +155,7 @@ public sealed class IdrakImageService : IVaultImageCompactorPort, IImageEnhancem
 
     private static byte[] ApplyPresetCore(byte[] rawBytes, ImageEnhancementPreset preset)
     {
-        ImageData image = ImageCodecs.Decode(rawBytes);
+        ImageData image = ImageFileFormats.Decode(rawBytes);
         ImageData processed = preset switch
         {
             ImageEnhancementPreset.AutoContrast =>
@@ -182,7 +179,7 @@ public sealed class IdrakImageService : IVaultImageCompactorPort, IImageEnhancem
             _ => image
         };
 
-        return ImageEncoders.Get("png").Encode(processed);
+        return ImageFileFormats.EncoderNamed("png").Encode(processed);
     }
 
     private static ImageData ToGrayscaleImage(ImageData image)

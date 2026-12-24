@@ -136,7 +136,6 @@ public sealed class IdrakLiveTranscriber : IdrakAiServiceBase, ILiveTranscriptio
                 Task = "transcribe",
                 Timestamps = false,
                 Beams = 1,
-                BFloat16 = onGpu,
                 Prompt = languageCode == "ar" ? ArabicPrompt : null
             }
         };
@@ -151,7 +150,6 @@ public sealed class IdrakLiveTranscriber : IdrakAiServiceBase, ILiveTranscriptio
         VoiceLanguage language,
         [EnumeratorCancellation] CancellationToken ct)
     {
-        IdrakPluginBootstrapper.EnsureRegistered(Logger);
         using ModelLease<ISpeechRecognizer> lease = await Ai.Host.LeaseSpeechAsync(model.Path, ct).ConfigureAwait(false);
         await foreach (LiveTranscriptionUpdate update in TranscribeAsync(lease.Model, model.Name, settings, pcm16Blocks, sampleRate, channels, language, ct).ConfigureAwait(false))
         {

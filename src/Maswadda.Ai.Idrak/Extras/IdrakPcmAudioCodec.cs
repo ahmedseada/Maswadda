@@ -52,7 +52,7 @@ public sealed class IdrakPcmAudioCodec : IPcmAudioCodecPort
     public byte[] EncodeWav(PcmAudio audio)
     {
         ArgumentNullException.ThrowIfNull(audio);
-        return AudioEncoders.Get("wav").Encode(ToAudioData(audio), new AudioEncodeOptions { BitsPerSample = 16 });
+        return AudioEncoders.For(".wav").Encode(ToAudioData(audio), new AudioEncodeOptions { BitsPerSample = 16 });
     }
 
     /// <inheritdoc />

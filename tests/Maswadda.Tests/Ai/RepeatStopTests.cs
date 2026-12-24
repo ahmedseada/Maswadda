@@ -138,7 +138,6 @@ public sealed class RepeatStopTests(ITestOutputHelper output) : IDisposable
             return;
         }
 
-        IdrakPluginBootstrapper.EnsureRegistered();
         using PretrainedModel model = PretrainedModel.Load(Directory.EnumerateFiles(folder, "config.json", SearchOption.AllDirectories).Select(Path.GetDirectoryName).First()!,
             IdrakModelHost.TextOptions(Device.Cpu));
         foreach (int repeatStop in new[] { 0, 4 })
@@ -167,7 +166,6 @@ public sealed class RepeatStopTests(ITestOutputHelper output) : IDisposable
     // The first tiny model (by seed) whose greedy reply loops, or does not.
     private async Task<PretrainedModel> FindModelAsync(bool loops)
     {
-        IdrakPluginBootstrapper.EnsureRegistered();
         var spec = new DecoderSpec
         {
             Vocabulary = 100, Dim = 32, Layers = 2, Heads = 4, KvHeads = 2, HeadDim = 8, FfDim = 64, MaxPositions = Context,
@@ -177,7 +175,7 @@ public sealed class RepeatStopTests(ITestOutputHelper output) : IDisposable
         for (int seed = 15; seed < 100; seed++)
         {
             PretrainedModel model = PretrainedModel.Create(Path.Combine(_root, $"m{seed}"), spec, "Qwen3ForCausalLM", files,
-                new CreateOptions { Device = Device.Cpu, Seed = seed, InitStd = seed % 3 == 0 ? null : 0.3f });
+                new CreateOptions { Families = IdrakFamilies.Text, ChatTemplateReader = Idrak.Text.JinjaChatTemplate.Reader, Device = Device.Cpu, Seed = seed, InitStd = seed % 3 == 0 ? null : 0.3f });
             if (((await ChatAsync(model, repeatStop: 4)).DoneReason == "repetition") == loops)
             {
                 return model;

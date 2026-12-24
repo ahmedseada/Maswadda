@@ -76,7 +76,7 @@ public sealed class IdrakDeviceResolver : IComputeDeviceCatalogPort, IDisposable
     public static Device ToDevice(DeviceChoice choice)
     {
         ArgumentNullException.ThrowIfNull(choice);
-        return choice.IsIdrakDefault ? Device.Default : Device.Parse(choice.DeviceId);
+        return choice.IsIdrakDefault ? Device.Default : IdrakDevices.Named(choice.DeviceId);
     }
 
     /// <summary>The device of a workload (for code that has no model size yet).</summary>

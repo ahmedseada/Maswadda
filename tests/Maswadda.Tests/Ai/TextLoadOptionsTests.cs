@@ -15,13 +15,12 @@ public sealed class TextLoadOptionsTests(ITestOutputHelper output)
     {
         PretrainedOptions options = IdrakModelHost.TextOptions(Device.Cpu);
 
-        Assert.True(options.AutoWeights);
+        Assert.Null(options.Weights);
+        Assert.NotNull(options.Families);
+        Assert.NotNull(options.ChatTemplateReader);
         Assert.Null(options.AutoWeightsContext);
         Assert.Null(options.MaxPositions);
-        Assert.False(options.Int8 || options.Int4 || options.BFloat16);
-        Assert.Null(options.PackedFormatName);
         Assert.Null(options.WeightPlacement);
-        Assert.Null(options.KeepPacked);
     }
 
     /// <summary>
@@ -37,8 +36,7 @@ public sealed class TextLoadOptionsTests(ITestOutputHelper output)
             return;
         }
 
-        IdrakPluginBootstrapper.EnsureRegistered();
-        Device? gpu = Device.Available.FirstOrDefault(d => d.IsGpu);
+        Device? gpu = IdrakDevices.Kinds.SelectMany(k => k.Devices).FirstOrDefault(d => d.IsGpu);
         if (gpu is null)
         {
             output.WriteLine("No GPU device: skipped.");
@@ -48,7 +46,7 @@ public sealed class TextLoadOptionsTests(ITestOutputHelper output)
         var clock = System.Diagnostics.Stopwatch.StartNew();
         using PretrainedModel model = PretrainedModel.Load(path, IdrakModelHost.TextOptions(gpu));
         TimeSpan load = clock.Elapsed;
-        output.WriteLine($"load {load.TotalSeconds:0.0} s on {gpu}; placement: {model.Placement}; weights: {model.Weights}");
+        output.WriteLine($"load {load.TotalSeconds:0.0} s on {gpu}; placement: {model.Placement}; {string.Join(", ", model.Notes)}");
         Assert.NotNull(model.Placement);
         Assert.True(model.Placement!.DeviceLayers > 0, $"no layer on {gpu}: {model.Placement}");
 

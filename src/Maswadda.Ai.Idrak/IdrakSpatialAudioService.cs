@@ -53,7 +53,6 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
         using IOperationHandle op = Ai.Operations.Begin("Split Audio by Silence", fileName, 10);
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(Logger);
             if (!AudioCodecs.CanDecode(audioFilePath))
             {
                 op.Fail("Unsupported audio format");
@@ -74,10 +73,10 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
 
             IReadOnlyList<AudioPiece> pieces = await Task.Run(() =>
             {
-                IReadOnlyList<AudioPiece> found = AudioSplitters.Get(AudioSplitters.Silence).Split(decoded, splitOptions);
+                IReadOnlyList<AudioPiece> found = AudioSplitters.Of(AudioSplitters.Silence).Split(decoded, splitOptions);
                 if (found.Count <= 1 && decoded.Duration.TotalSeconds > splitOptions.MaxSeconds)
                 {
-                    found = AudioSplitters.Get(AudioSplitters.Seconds).Split(decoded, splitOptions);
+                    found = AudioSplitters.Of(AudioSplitters.Seconds).Split(decoded, splitOptions);
                 }
 
                 return found;
@@ -90,7 +89,7 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
             }
 
             op.Report(75, $"Saving {pieces.Count} segment(s) to vault");
-            IAudioEncoder wavEncoder = AudioEncoders.Get("wav");
+            IAudioEncoder wavEncoder = AudioEncoders.For(".wav");
             var encodeOptions = new AudioEncodeOptions { BitsPerSample = 16 };
             var results = new List<SplitAudioSegmentResult>(pieces.Count);
 
@@ -150,7 +149,6 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
         using IOperationHandle op = Ai.Operations.Begin("Timestamped transcript", fileName, 10);
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(Logger);
             if (!AudioCodecs.CanDecode(audioFilePath))
             {
                 op.Fail("Unsupported audio format");
@@ -283,7 +281,6 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
         using IOperationHandle op = Ai.Operations.Begin("Read aloud (TTS)", vitsModel.Name, 10);
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(Logger);
             op.Report(25, $"Loading {vitsModel.Name}");
 
             string spokenText = text.Trim();
@@ -298,7 +295,7 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
                 }, ct);
 
                 using var ms = new MemoryStream();
-                AudioEncoders.Get("wav").Encode(audio, ms, new AudioEncodeOptions { BitsPerSample = 16 });
+                AudioEncoders.For(".wav").Encode(audio, ms, new AudioEncodeOptions { BitsPerSample = 16 });
                 return (ms.ToArray(), (long)Math.Round(audio.Duration.TotalMilliseconds), audio.SampleRate);
             }, ct).ConfigureAwait(false);
 
@@ -341,7 +338,6 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
         using IOperationHandle op = Ai.Operations.Begin("Forced Audio-to-Script Alignment", Path.GetFileName(audioFilePath), 10);
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(Logger);
             if (!AudioCodecs.CanDecode(audioFilePath))
             {
                 op.Fail("Unsupported audio format");
@@ -389,7 +385,7 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
     {
         try
         {
-            using ISpeechRecognizer recognizer = SpeechModels.Load(modelPath);
+            using ISpeechRecognizer recognizer = SpeechModels.Load(modelPath, new SpeechModelOptions { Families = IdrakFamilies.Speech });
             if (recognizer is not ICtcSpeechModel ctc)
             {
                 return null;

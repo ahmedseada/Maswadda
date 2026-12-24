@@ -16,8 +16,8 @@ public static class IdrakFim
     public static IFillInMiddlePrompt? Prompt(PretrainedModel model, string prefix, string suffix)
     {
         ArgumentNullException.ThrowIfNull(model);
-        return model.Tokenizer is IPretrainedTokenizer tokenizer && FillInMiddleFormats.Detect(tokenizer) is { } format
-            ? FillInMiddleFormats.Create(format, new FillInMiddleContext(tokenizer, prefix ?? string.Empty, suffix ?? string.Empty))
+        return model.Tokenizer is IPretrainedTokenizer tokenizer && FillInMiddleFormats.Detect(tokenizer, IdrakFamilies.FillInMiddle) is { } format
+            ? format.Create(new FillInMiddleContext(tokenizer, prefix ?? string.Empty, suffix ?? string.Empty))
             : null;
     }
 

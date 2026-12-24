@@ -34,7 +34,6 @@ public sealed class IdrakTextEmbeddingService : IdrakAiServiceBase, ITextEmbeddi
 
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(Logger);
             List<string> inputs = texts.Select(t => string.IsNullOrWhiteSpace(t) ? " " : t.Trim()).ToList();
             float[][] vectors = await new LeasingEmbedder(Ai.Host, model.Path).EmbedAsync(inputs, ct).ConfigureAwait(false);
             return AiResult<TextEmbeddings>.Ok(new TextEmbeddings(vectors, model.Name));

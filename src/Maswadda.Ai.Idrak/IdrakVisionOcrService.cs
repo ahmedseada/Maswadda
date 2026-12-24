@@ -1,3 +1,4 @@
+using Idrak.Imaging;
 using Idrak.Abstraction.Data;
 using Idrak.Vision.Abstractions;
 using Idrak.Vision.Plugins.Crnn;
@@ -31,13 +32,12 @@ public sealed class IdrakVisionOcrService : IdrakAiServiceBase, IVisionOcrPort
 
     private async Task<AiResult<string>> ReadImageAsync(string path, string fileName, AiRun run)
     {
-        IdrakPluginBootstrapper.EnsureRegistered(Logger);
-        if (!ImageCodecs.CanDecode(path))
+        if (!ImageFileFormats.CanDecode(path))
         {
-            return AiResult<string>.Fail($"'{fileName}' is not an image format Maswadda can read ({string.Join(", ", ImageCodecs.Extensions)}).");
+            return AiResult<string>.Fail($"'{fileName}' is not an image format Maswadda can read ({string.Join(", ", ImageFileFormats.Extensions())}).");
         }
 
-        ImageData page = await Task.Run(() => ImageCodecs.Decode(path), run.Token).ConfigureAwait(false);
+        ImageData page = await Task.Run(() => ImageFileFormats.Decode(path), run.Token).ConfigureAwait(false);
         run.Report(30, "Finding text lines");
         PageLines lines = await Task.Run(() => CrnnLineOcr.Segment(page), run.Token).ConfigureAwait(false);
         if (lines.Lines.Count == 0)

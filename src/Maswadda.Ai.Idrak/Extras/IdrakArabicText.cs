@@ -12,7 +12,7 @@ namespace Maswadda.Ai.Idrak.Extras;
 /// </summary>
 internal static class IdrakArabicText
 {
-    private static readonly Lazy<ITextRomanizer> Romanizer = new(CreateRomanizer);
+    private static readonly Lazy<ITextRomanizer> Romanizer = new(() => new UromanArabicRomanizer());
 
     /// <summary>Whether the code point is an Arabic letter (the Arabic blocks and presentation forms).</summary>
     public static bool IsArabic(int codePoint) =>
@@ -159,18 +159,5 @@ internal static class IdrakArabicText
         }
 
         return letter;
-    }
-
-    private static ITextRomanizer CreateRomanizer()
-    {
-        try
-        {
-            return TextRomanizers.Get(VitsPlugin.UromanArabic);
-        }
-        catch (Exception)
-        {
-            // The Vits plug-in registers it; without the registry the class works on its own.
-            return new UromanArabicRomanizer();
-        }
     }
 }

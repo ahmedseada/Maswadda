@@ -27,10 +27,9 @@ public sealed class IdrakAudioTranscriptionService : IdrakAiServiceBase, IAudioT
         string fileName = Path.GetFileName(audioFilePath);
         return RunAsync(AiFeatureId.Transcribe, fileName, async run =>
         {
-            IdrakPluginBootstrapper.EnsureRegistered(Logger);
             if (!AudioCodecs.CanDecode(audioFilePath))
             {
-                return AiResult<string>.Fail($"'{fileName}' is not an audio format Maswadda can read ({string.Join(", ", AudioCodecs.Extensions)}).");
+                return AiResult<string>.Fail($"'{fileName}' is not an audio format Maswadda can read ({string.Join(", ", AudioCodecs.Library.SelectMany(c => c.Extensions))}).");
             }
 
             run.Report(10, $"Decoding {fileName}");
@@ -66,7 +65,6 @@ public sealed class IdrakAudioTranscriptionService : IdrakAiServiceBase, IAudioT
             Task = "transcribe",
             Timestamps = timestamps,
             Beams = 1,
-            BFloat16 = recognizer.Device.IsGpu,
             Prompt = preferArabic && !timestamps ? "تفريغ صوتي باللغة العربية." : null,
             NoSpeechThreshold = 0.6f,
             LogProbThreshold = 0f

@@ -149,7 +149,7 @@ public sealed class IdrakModelFitAdvisor : IModelFitAdvisorPort
         long weightBytes = IdrakModelLocator.EstimateWeightBytes(model);
         long? parameters = model.Parameters ?? (string.IsNullOrWhiteSpace(model.Path) ? null : IdrakLoadPlanner.SpecOf(model.Path)?.ParameterCount);
         return new ModelFitAssessment(model.Name, model.Path, model.Role.ToString(), parameters, weightBytes,
-            plan.Weights?.WorkingBytes ?? 0, plan.NeededBytes, plan.AvailableBytes ?? 0, plan.Weights?.Context ?? contextTokens,
+            plan.WorkingBytes, plan.NeededBytes, plan.AvailableBytes ?? 0, plan.Request is null ? contextTokens : plan.Context,
             device.Describe(), plan.Verdict, $"Idrak: {plan.Summary}");
     }
 }

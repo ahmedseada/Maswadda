@@ -190,8 +190,7 @@ public sealed class IdrakSpatialConversationService : IdrakAiServiceBase, ISpati
             return null;
         }
 
-        IdrakPluginBootstrapper.EnsureRegistered();
-        JsonRepairResult? repaired = JsonRepairs.Parse(rawText, JsonRepairs.Lenient);
+        JsonRepairResult? repaired = JsonRepairs.Parse(rawText);
         if (repaired?.Json is null)
         {
             return null;

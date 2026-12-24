@@ -1,3 +1,4 @@
+using Idrak.Imaging;
 using System.Diagnostics;
 using Idrak.Abstraction.Data;
 using Idrak.Abstraction.Generation;
@@ -142,7 +143,7 @@ public sealed class IdrakModelRunner : IdrakAiServiceBase, IModelRunner
 
             if (!AudioCodecs.CanDecode(audioPath))
             {
-                throw new NotSupportedException($"Unsupported audio format for '{Path.GetFileName(audioPath)}'. Supported: {string.Join(", ", AudioCodecs.Extensions)}.");
+                throw new NotSupportedException($"Unsupported audio format for '{Path.GetFileName(audioPath)}'. Supported: {string.Join(", ", AudioCodecs.Library.SelectMany(c => c.Extensions))}.");
             }
 
             using ModelLease<ISpeechRecognizer> lease = await Ai.Host.LeaseSpeechAsync(modelId, ct).ConfigureAwait(false);
@@ -160,7 +161,6 @@ public sealed class IdrakModelRunner : IdrakAiServiceBase, IModelRunner
                 Task = "transcribe",
                 Timestamps = false,
                 Beams = 1,
-                BFloat16 = recognizer.Device.IsGpu
             };
 
             Transcription result = await Task.Run(() => recognizer.Transcribe(audio, transcription, null, ct), ct).ConfigureAwait(false);
@@ -183,16 +183,16 @@ public sealed class IdrakModelRunner : IdrakAiServiceBase, IModelRunner
                 throw new FileNotFoundException($"Image file not found: '{imagePath}'.", imagePath);
             }
 
-            if (!ImageCodecs.CanDecode(imagePath))
+            if (!ImageFileFormats.CanDecode(imagePath))
             {
-                throw new NotSupportedException($"'{Path.GetFileName(imagePath)}' is not an image format Maswadda can read ({string.Join(", ", ImageCodecs.Extensions)}).");
+                throw new NotSupportedException($"'{Path.GetFileName(imagePath)}' is not an image format Maswadda can read ({string.Join(", ", ImageFileFormats.Extensions())}).");
             }
 
             // Line OCR as the app's OCR runs it: segment the page into lines, then read each line with the CRNN model.
             using ModelLease<CrnnRecognizer> lease = await Ai.Host.LeaseCrnnAsync(modelId, ct).ConfigureAwait(false);
             load.Stop();
             var clock = Stopwatch.StartNew();
-            ImageData page = await Task.Run(() => ImageCodecs.Decode(imagePath), ct).ConfigureAwait(false);
+            ImageData page = await Task.Run(() => ImageFileFormats.Decode(imagePath), ct).ConfigureAwait(false);
             PageLines lines = await Task.Run(() => CrnnLineOcr.Segment(page), ct).ConfigureAwait(false);
             IReadOnlyList<DetectedOcrLine> read = await Task.Run(() => CrnnLineOcr.Read(lease.Model, lines), ct).ConfigureAwait(false);
             clock.Stop();

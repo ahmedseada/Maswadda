@@ -200,7 +200,6 @@ public sealed class IdrakModelHostTests : IAsyncLifetime
     [Fact]
     public async Task ARealDecoder_LoadsThroughTheHost_AndABrokenFolderFails()
     {
-        IdrakPluginBootstrapper.EnsureRegistered();
         string folder = Path.Combine(_root, "tiny");
         var spec = new DecoderSpec
         {
@@ -208,7 +207,7 @@ public sealed class IdrakModelHostTests : IAsyncLifetime
             Rope = new RopeSettings(10000f), NormEpsilon = 1e-6f, QkNorm = true
         };
         Directory.CreateDirectory(_root);
-        PretrainedModel.Create(folder, spec, "Qwen3ForCausalLM", new ModelFiles { Tokenizer = Tokenizer() }, new CreateOptions { Device = Device.Cpu, Seed = 1 }).Dispose();
+        PretrainedModel.Create(folder, spec, "Qwen3ForCausalLM", new ModelFiles { Tokenizer = Tokenizer() }, new CreateOptions { Families = IdrakFamilies.Text, ChatTemplateReader = Idrak.Text.JinjaChatTemplate.Reader, Device = Device.Cpu, Seed = 1 }).Dispose();
         await _settings.SaveAsync(_settings.Current with { AiDevice = "cpu" });
 
         using (ModelLease<PretrainedModel> lease = await _host.LeaseTextAsync(folder))
@@ -226,7 +225,7 @@ public sealed class IdrakModelHostTests : IAsyncLifetime
     {
         string text = Path.Combine(_root, "text.txt");
         File.WriteAllText(text, "a tiny text to train a tiny tokenizer");
-        return TokenizerTrainers.Get(TokenizerTrainers.Bpe).Train([text], new TokenizerTrainingOptions { VocabularySize = 300, MinFrequency = 1, SpecialTokens = ["<|im_start|>", "<|im_end|>"], Workers = 1 });
+        return TokenizerTrainers.Of(TokenizerTrainers.Bpe).Train([text], new TokenizerTrainingOptions { VocabularySize = 300, MinFrequency = 1, SpecialTokens = ["<|im_start|>", "<|im_end|>"], Workers = 1 });
     }
 
     private string PathOf(string name) => Path.Combine(_root, name);

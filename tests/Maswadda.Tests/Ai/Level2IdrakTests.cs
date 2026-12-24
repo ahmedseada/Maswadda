@@ -129,14 +129,14 @@ public sealed class Level2IdrakTests : IDisposable
         // L2.05: Deskew / Perspective Rectifier
         AiResult<byte[]> rectified = await vision.RectifyPerspectiveAsync(imgPath);
         Assert.True(rectified.IsSuccess, rectified.Message);
-        ImageData decodedRectified = ImageCodecs.Decode(rectified.Value!);
+        ImageData decodedRectified = ImageFileFormats.Decode(rectified.Value!);
         Assert.True(decodedRectified.Width >= 16 && decodedRectified.Height >= 16);
 
         // L2.06: Foreground Sketch & Ink Isolator (Transparent RGBA PNG)
         AiResult<byte[]> inkCutout = await vision.IsolateForegroundInkAsync(imgPath);
         Assert.True(inkCutout.IsSuccess, inkCutout.Message);
         Assert.Equal(6, inkCutout.Value![25]); // PNG color type 6 = RGBA
-        Assert.Equal(320, ImageCodecs.Decode(inkCutout.Value).Width); // a well-formed PNG (CRCs, zlib stream)
+        Assert.Equal(320, ImageFileFormats.Decode(inkCutout.Value).Width); // a well-formed PNG (CRCs, zlib stream)
 
         // L2.10: Image-Driven Contrast-Safe Palette Harmony Picker (ChannelStatistics)
         AiResult<BoardPaletteHarmony> lightPalette = await vision.SamplePaletteHarmonyAsync(imgPath, darkSurface: false);
@@ -167,7 +167,7 @@ public sealed class Level2IdrakTests : IDisposable
                 [new(200, 50, 500, 50, null, dashed)],
                 new BoardRasterExportOptions(Width: 800, Height: 600, Dpi: 96));
             Assert.True(png.IsSuccess, png.Message);
-            return ImageCodecs.Decode(png.Value!);
+            return ImageFileFormats.Decode(png.Value!);
         }
 
         ImageData solid = await DrawAsync(dashed: false);
@@ -211,7 +211,7 @@ public sealed class Level2IdrakTests : IDisposable
                 new BoardRasterExportOptions(Width: 960, Height: 640, Dpi: 150, PaperStyle: style, HeaderTitle: "مراجعة سريعة"));
 
             Assert.True(png.IsSuccess, $"Paper style {style} failed: {png.Message}");
-            ImageData decoded = ImageCodecs.Decode(png.Value!);
+            ImageData decoded = ImageFileFormats.Decode(png.Value!);
             Assert.Equal(960, decoded.Width);
             Assert.Equal(640, decoded.Height);
             rendered[style] = decoded.Pixels;
@@ -282,8 +282,7 @@ public sealed class Level2IdrakTests : IDisposable
         Assert.False(highlighting.CanRun);
 
         // L2.18: UromanArabicRomanizer registered + graceful NotConfigured when VITS weights absent
-        IdrakPluginBootstrapper.EnsureRegistered();
-        ITextRomanizer uroman = TextRomanizers.Get(VitsPlugin.UromanArabic);
+        ITextRomanizer uroman = Assert.Single(VitsPlugin.Romanizers, r => r.Name == VitsPlugin.UromanArabic);
         Assert.NotNull(uroman);
         Assert.Equal("mrhba", uroman.Romanize("مرحبا"));
         AiResult<SpeechSynthesisResult> tts = await audio.SynthesizeSpeechAsync(Guid.NewGuid(), "مرحبا");
@@ -473,7 +472,7 @@ public sealed class Level2IdrakTests : IDisposable
         // Colored accent block on right
         FillBox(190, 120, 90, 70, 0.15f, 0.45f, 0.85f);
 
-        byte[] bytes = ImageEncoders.Get("png").Encode(new ImageData(px, 3, h, w));
+        byte[] bytes = ImageFileFormats.EncoderNamed("png").Encode(new ImageData(px, 3, h, w));
         File.WriteAllBytes(path, bytes);
     }
 
@@ -497,6 +496,6 @@ public sealed class Level2IdrakTests : IDisposable
 
         var audio = new AudioData(samples, 1, sampleRate);
         using FileStream fs = File.Create(path);
-        AudioEncoders.Get("wav").Encode(audio, fs, new AudioEncodeOptions { BitsPerSample = 16 });
+        AudioEncoders.For(".wav").Encode(audio, fs, new AudioEncodeOptions { BitsPerSample = 16 });
     }
 }

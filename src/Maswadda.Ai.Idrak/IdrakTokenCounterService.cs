@@ -112,8 +112,7 @@ public sealed class IdrakTokenCounterService : ITokenCounterPort, IDisposable
         IPretrainedTokenizer? tokenizer = null;
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(_logger);
-            tokenizer = PretrainedTokenizers.TryLoad(CheckpointFormats.For(model.Path).Prepare(model.Path));
+            tokenizer = PretrainedTokenizers.TryLoad(PretrainedModel.FormatOf(model.Path, IdrakFamilies.Text).Prepare(model.Path));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

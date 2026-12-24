@@ -38,8 +38,7 @@ public sealed partial class IdrakSpatialVisionService : IdrakAiServiceBase, ISpa
         string fileName = Path.GetFileName(imagePath);
         return RunAsync(AiFeatureId.ImageOcr, fileName, async run =>
         {
-            IdrakPluginBootstrapper.EnsureRegistered(Logger);
-            ImageData image = await Task.Run(() => ImageCodecs.Decode(imagePath), run.Token).ConfigureAwait(false);
+            ImageData image = await Task.Run(() => ImageFileFormats.Decode(imagePath), run.Token).ConfigureAwait(false);
             run.Report(30, "Finding text lines");
             PageLines pageLines = await Task.Run(() => CrnnLineOcr.Segment(image), run.Token).ConfigureAwait(false);
             if (pageLines.Lines.Count == 0)
@@ -72,18 +71,17 @@ public sealed partial class IdrakSpatialVisionService : IdrakAiServiceBase, ISpa
         using IOperationHandle op = Ai.Operations.Begin("Rectify / Deskew Card", Path.GetFileName(imagePath), 10);
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(Logger);
             string mode = "Deskewed & cropped";
             byte[] pngBytes = await Task.Run(() =>
             {
-                ImageData image = ImageCodecs.Decode(imagePath);
+                ImageData image = ImageFileFormats.Decode(imagePath);
 
                 // 1. A photographed page/sticky/receipt: find its four corners and undo the perspective.
                 (double X, double Y)[]? quad = PerspectiveRectifier.FindPageQuad(image);
                 if (quad is not null)
                 {
                     mode = "Perspective rectified";
-                    return ImageEncoders.Get("png").Encode(PerspectiveRectifier.Rectify(image, quad));
+                    return ImageFileFormats.EncoderNamed("png").Encode(PerspectiveRectifier.Rectify(image, quad));
                 }
 
                 // 2. A flat scan: straighten the text-line skew and crop to the ink.
@@ -97,7 +95,7 @@ public sealed partial class IdrakSpatialVisionService : IdrakAiServiceBase, ISpa
                 {
                     // ScanTransforms "rotate" turns counterclockwise by DEG degrees; apply negative skew to straighten.
                     string deg = (-lines.Skew).ToString("F2", CultureInfo.InvariantCulture);
-                    deskewed = ImageTransformPipeline.Parse($"rotate={deg}").Apply(image);
+                    deskewed = LibraryImageTransforms.Parse($"rotate={deg}").Apply(image);
                 }
 
                 ForegroundImage fg = Foreground.Extract(deskewed, Polarity.Auto);
@@ -121,7 +119,7 @@ public sealed partial class IdrakSpatialVisionService : IdrakAiServiceBase, ISpa
                     }
                 }
 
-                return ImageEncoders.Get("png").Encode(deskewed);
+                return ImageFileFormats.EncoderNamed("png").Encode(deskewed);
             }, ct).ConfigureAwait(false);
 
             op.Complete(mode);
@@ -153,10 +151,9 @@ public sealed partial class IdrakSpatialVisionService : IdrakAiServiceBase, ISpa
         using IOperationHandle op = Ai.Operations.Begin("Isolate Sketch & Ink", Path.GetFileName(imagePath), 10);
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(Logger);
             byte[] rgbaPng = await Task.Run(() =>
             {
-                ImageData image = ImageCodecs.Decode(imagePath);
+                ImageData image = ImageFileFormats.Decode(imagePath);
                 ForegroundImage fg = Foreground.Extract(image, Polarity.Auto);
                 RegionMap regions = ConnectedComponents.Find(fg, Connectivity.Eight, minArea: 4);
 
@@ -228,10 +225,9 @@ public sealed partial class IdrakSpatialVisionService : IdrakAiServiceBase, ISpa
         using IOperationHandle op = Ai.Operations.Begin("Sample Palette Harmony", Path.GetFileName(imagePath), 10);
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(Logger);
             BoardPaletteHarmony harmony = await Task.Run(() =>
             {
-                ImageData decoded = ImageCodecs.Decode(imagePath);
+                ImageData decoded = ImageFileFormats.Decode(imagePath);
                 ImageData sample = decoded.Width > 128 || decoded.Height > 128
                     ? PillowImageOps.ScaleDown(decoded, 128, 128, ImageResampling.Box)
                     : decoded;
@@ -270,10 +266,9 @@ public sealed partial class IdrakSpatialVisionService : IdrakAiServiceBase, ISpa
         using IOperationHandle op = Ai.Operations.Begin("Normalize Scan Lighting", Path.GetFileName(imagePath), 10);
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(Logger);
             byte[] png = await Task.Run(() =>
             {
-                ImageData image = ImageCodecs.Decode(imagePath);
+                ImageData image = ImageFileFormats.Decode(imagePath);
                 ImageData normalized = NormalizeUnevenIllumination(image);
                 normalized = PillowImageOps.Autocontrast(normalized, cutoffLow: 1.0, cutoffHigh: 1.0, preserveTone: true);
                 normalized = PillowImageOps.UnsharpMask(normalized, radius: 1.4, percent: 130, threshold: 3);
@@ -284,7 +279,7 @@ public sealed partial class IdrakSpatialVisionService : IdrakAiServiceBase, ISpa
                     normalized = PillowImageOps.Contrast(normalized, 1.15);
                 }
 
-                return ImageEncoders.Get("png").Encode(normalized);
+                return ImageFileFormats.EncoderNamed("png").Encode(normalized);
             }, ct).ConfigureAwait(false);
 
             op.Complete("Scan normalized");
@@ -424,9 +419,9 @@ public sealed partial class IdrakSpatialVisionService : IdrakAiServiceBase, ISpa
             return false;
         }
 
-        if (!ImageCodecs.CanDecode(path))
+        if (!ImageFileFormats.CanDecode(path))
         {
-            error = $"Unsupported image format '{Path.GetExtension(path)}'. Supported: {string.Join(", ", ImageCodecs.Extensions)}.";
+            error = $"Unsupported image format '{Path.GetExtension(path)}'. Supported: {string.Join(", ", ImageFileFormats.Extensions())}.";
             return false;
         }
 

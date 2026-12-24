@@ -25,17 +25,20 @@ using Xunit;
 
 namespace Maswadda.Tests.Voice;
 
-/// <summary>Tests that replace the sound output Idrak picks (<see cref="AudioPlaybacks"/> is process-wide), so nothing is ever heard.</summary>
+/// <summary>Tests that replace the sound output (<see cref="SilentSpeakers.Current"/>), one at a time, so nothing is ever heard.</summary>
 [CollectionDefinition(Name)]
 public sealed class SilentSpeakersCollection
 {
     public const string Name = "Silent speakers";
 }
 
-/// <summary>An Idrak playback that records what it is given; Idrak prefers an app's playback to its own.</summary>
+/// <summary>An Idrak playback that records what it is given.</summary>
 internal sealed class SilentSpeakers : IAudioPlayback, IDisposable
 {
-    public SilentSpeakers() => AudioPlaybacks.Register(this);
+    public SilentSpeakers() => Current = this;
+
+    /// <summary>The one a test made; its services are given it instead of the real sound output.</summary>
+    public static SilentSpeakers? Current { get; private set; }
 
     public ConcurrentQueue<Output> Opened { get; } = new();
 
@@ -64,7 +67,7 @@ internal sealed class SilentSpeakers : IAudioPlayback, IDisposable
         return output;
     }
 
-    public void Dispose() => AudioPlaybacks.Unregister(Name);
+    public void Dispose() => Current = null;
 
     internal sealed class Output : IAudioOutput
     {
@@ -115,12 +118,10 @@ public sealed class ReadAloudTests : IDisposable
     {
         _models = Path.Combine(_root, "Models");
         Directory.CreateDirectory(_models);
-        SpeechSynthesisFamilies.Register(_family);
     }
 
     public void Dispose()
     {
-        SpeechSynthesisFamilies.Unregister(_family.Name);
         SqliteConnection.ClearAllPools();
         try
         {
@@ -319,7 +320,6 @@ public sealed class ReadAloudTests : IDisposable
     [Fact]
     public async Task WordTimes_AreIdraksAlignment_GroupedIntoWords()
     {
-        IdrakPluginBootstrapper.EnsureRegistered();
         const string script = "ab ba aab";
         string[] words = script.Split(' ');
         string folder = Path.Combine(_models, "tiny-ctc");
@@ -333,7 +333,7 @@ public sealed class ReadAloudTests : IDisposable
         AudioEncoders.Save(wav, new AudioData(samples, 1, 16000));
         string texts = Path.Combine(_root, "texts.txt");
         File.WriteAllLines(texts, words);
-        IPretrainedTokenizer tokenizer = TokenizerTrainers.Get(TokenizerTrainers.Bpe).Train([texts],
+        IPretrainedTokenizer tokenizer = TokenizerTrainers.Of(TokenizerTrainers.Bpe).Train([texts],
             new TokenizerTrainingOptions { VocabularySize = 4, MinFrequency = 1, PreTokenizer = TokenizerTrainers.Metaspace, Workers = 1 });
         var spec = new JsonObject
         {
@@ -343,7 +343,7 @@ public sealed class ReadAloudTests : IDisposable
 
         SpeechAlignment expected;
         int[] counts;
-        using (var model = (ICtcSpeechModel)SpeechModels.Create(folder, spec, tokenizer, new SpeechCreateOptions { Device = Device.Cpu, Seed = 7 }))
+        using (var model = (ICtcSpeechModel)SpeechModels.Create(folder, spec, tokenizer, new SpeechCreateOptions { Device = Device.Cpu, Seed = 7, Families = IdrakFamilies.Speech }))
         {
             string row = Path.Combine(_root, "row.jsonl");
             File.WriteAllText(row, new JsonObject { ["audio"] = wav, ["text"] = script }.ToJsonString());
@@ -396,6 +396,10 @@ public sealed class ReadAloudTests : IDisposable
     {
         var services = new ServiceCollection();
         services.AddMaswaddaInfrastructure(new MaswaddaStorageOptions { DataDirectory = Path.Combine(_root, "Data") });
+        IReadOnlyList<ISpeechSynthesisFamily> voices = [_family, .. IdrakFamilies.Synthesis];
+        services.AddSingleton(voices);
+        services.AddSingleton<IModelArchitectureCatalog>(new IdrakArchitectureCatalog(voices));
+        services.AddSingleton<IAudioPlayback>(SilentSpeakers.Current ?? new SilentSpeakers());
         services.AddMaswaddaIdrakAi(o => o.SearchIdrakCaches = false);
         services.AddSingleton<IClipboardPort, FakeClipboardPort>();
         ServiceProvider sp = services.BuildServiceProvider();

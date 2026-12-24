@@ -40,11 +40,10 @@ public sealed class IdrakAudioProcessingService : IdrakAiServiceBase, IAudioProc
         using IOperationHandle op = Ai.Operations.Begin($"Transcode ({format})", fileName, 10);
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(Logger);
             if (!AudioCodecs.CanDecode(inputAudioPath))
             {
                 op.Fail("Unsupported audio format");
-                return AiResult<string>.Fail($"Unsupported audio format '{Path.GetExtension(inputAudioPath)}'. Supported: {string.Join(", ", AudioCodecs.Extensions)}.");
+                return AiResult<string>.Fail($"Unsupported audio format '{Path.GetExtension(inputAudioPath)}'. Supported: {string.Join(", ", AudioCodecs.Library.SelectMany(c => c.Extensions))}.");
             }
 
             op.Report(30, "Decoding audio");
@@ -63,11 +62,11 @@ public sealed class IdrakAudioProcessingService : IdrakAiServiceBase, IAudioProc
                 {
                     AudioData mono = EnsureMono(decoded);
                     AudioData resampled = mono.SampleRate == 16000 ? mono : Resampler.Resample(mono, 16000);
-                    AudioEncoders.Get("wav").SaveToFile(outputPath, resampled, new AudioEncodeOptions { BitsPerSample = 16 });
+                    AudioEncoders.Save(outputPath, resampled, new AudioEncodeOptions { BitsPerSample = 16 });
                 }
                 else
                 {
-                    AudioEncoders.Get("mp3").SaveToFile(outputPath, decoded);
+                    AudioEncoders.Save(outputPath, decoded);
                 }
             }, ct).ConfigureAwait(false);
 
@@ -103,15 +102,14 @@ public sealed class IdrakAudioProcessingService : IdrakAiServiceBase, IAudioProc
         string fileName = Path.GetFileName(inputAudioPath);
         return RunAsync(AiFeatureId.CleanAudio, fileName, async run =>
         {
-            IdrakPluginBootstrapper.EnsureRegistered(Logger);
             if (!AudioCodecs.CanDecode(inputAudioPath))
             {
-                return AiResult<string>.Fail($"'{fileName}' is not an audio format Maswadda can read ({string.Join(", ", AudioCodecs.Extensions)}).");
+                return AiResult<string>.Fail($"'{fileName}' is not an audio format Maswadda can read ({string.Join(", ", AudioCodecs.Library.SelectMany(c => c.Extensions))}).");
             }
 
             run.Report(25, "Decoding audio");
             AudioData decoded = await Task.Run(() => AudioCodecs.Decode(inputAudioPath), run.Token).ConfigureAwait(false);
-            string? rnnoiseModel = useRnNoiseIfAvailable && RnNoisePlugin.IsRegistered ? run.Model?.Path : null;
+            string? rnnoiseModel = useRnNoiseIfAvailable ? run.Model?.Path : null;
             string method = rnnoiseModel is null ? "the spectral denoiser" : $"RNNoise ({Path.GetFileName(rnnoiseModel)})";
             run.Report(60, $"Cleaning with {method}");
             AudioData cleaned = await Task.Run(() => (rnnoiseModel is null ? SpectralPipeline() : RnNoisePipeline(rnnoiseModel)).Apply(decoded), run.Token).ConfigureAwait(false);
@@ -125,7 +123,7 @@ public sealed class IdrakAudioProcessingService : IdrakAiServiceBase, IAudioProc
                     Directory.CreateDirectory(dir);
                 }
 
-                AudioEncoders.Get("wav").SaveToFile(outputPath, cleaned, new AudioEncodeOptions { BitsPerSample = 16 });
+                AudioEncoders.Save(outputPath, cleaned, new AudioEncodeOptions { BitsPerSample = 16 });
             }, run.Token).ConfigureAwait(false);
 
             string note = rnnoiseModel is null && useRnNoiseIfAvailable

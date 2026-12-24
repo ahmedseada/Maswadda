@@ -355,7 +355,7 @@ public sealed class IdrakExtrasTests : IDisposable
         Assert.InRange(image.Width, 100, 301);
         Assert.Equal(8000, image.MaxFrequency);
 
-        ImageData decoded = ImageCodecs.Decode(image.Png);
+        ImageData decoded = ImageFileFormats.Decode(image.Png);
         Assert.Equal(image.Width, decoded.Width);
         float[] pixels = decoded.Pixels;
         int plane = decoded.Width * decoded.Height;
@@ -396,7 +396,7 @@ public sealed class IdrakExtrasTests : IDisposable
             }
         }
 
-        File.WriteAllBytes(whiteboard, ImageEncoders.Get("png").Encode(new ImageData(px, 3, h, w)));
+        File.WriteAllBytes(whiteboard, ImageFileFormats.EncoderNamed("png").Encode(new ImageData(px, 3, h, w)));
 
         AiResult<ImageInvertAnalysis> analysis = await invert.AnalyzeAsync(whiteboard);
         Assert.True(analysis.IsSuccess, analysis.Message);
@@ -404,7 +404,7 @@ public sealed class IdrakExtrasTests : IDisposable
 
         AiResult<byte[]> rendered = await invert.RenderInvertedAsync(whiteboard);
         Assert.True(rendered.IsSuccess, rendered.Message);
-        ImageData result = ImageCodecs.Decode(rendered.Value!);
+        ImageData result = ImageFileFormats.Decode(rendered.Value!);
         float[] o = result.Pixels;
         int background = (5 * w) + 5, stroke = (21 * w) + 50, marker = (51 * w) + 50;
         Assert.True(o[background] < 0.2f, "the page turns dark");
@@ -435,7 +435,7 @@ public sealed class IdrakExtrasTests : IDisposable
 
         AiResult<TextStickerImage> filled = await stickers.RenderAsync(new TextStickerRequest("مرحبا", FontPath: arial, BackgroundHex: "#FFF8E1"));
         Assert.True(filled.IsSuccess, filled.Message);
-        Assert.Equal(filled.Value!.Width, ImageCodecs.Decode(filled.Value.Png).Width);
+        Assert.Equal(filled.Value!.Width, ImageFileFormats.Decode(filled.Value.Png).Width);
         Assert.False((await stickers.RenderAsync(new TextStickerRequest("  "))).IsSuccess);
 
         Assert.True(fonts.CanPreview(arial));
@@ -449,7 +449,7 @@ public sealed class IdrakExtrasTests : IDisposable
         Assert.Contains("arab", face.OpenTypeScripts);
         Assert.NotEmpty(face.Features);
         Assert.True(face.GlyphCount > 1000);
-        Assert.Equal(preview.Value.SampleWidth, ImageCodecs.Decode(preview.Value.SamplePng).Width);
+        Assert.Equal(preview.Value.SampleWidth, ImageFileFormats.Decode(preview.Value.SamplePng).Width);
     }
 
     // ---- S-F1, S-F2, S-F3 device fit ----
@@ -477,7 +477,7 @@ public sealed class IdrakExtrasTests : IDisposable
         Assert.Equal(2048, fit.ContextTokens); // capped at the model's own limit
         Assert.True(fit.KeyValueCacheBytes > 0);
         Assert.Equal(MachineFitVerdict.Fits, fit.Verdict);
-        Assert.Contains("(auto)", fit.Reason, StringComparison.Ordinal);
+        Assert.Contains("2048 tokens", fit.Reason, StringComparison.Ordinal);
 
         Assert.False((await advisor.AssessAsync(Path.Combine(_modelsDir, "missing"))).IsSuccess);
     }
@@ -584,7 +584,7 @@ public sealed class IdrakExtrasTests : IDisposable
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllBytes(path, AudioEncoders.Get("wav").Encode(new AudioData(samples, 1, rate), new AudioEncodeOptions { BitsPerSample = 16 }));
+        File.WriteAllBytes(path, AudioEncoders.For(".wav").Encode(new AudioData(samples, 1, rate), new AudioEncodeOptions { BitsPerSample = 16 }));
         return path;
     }
 

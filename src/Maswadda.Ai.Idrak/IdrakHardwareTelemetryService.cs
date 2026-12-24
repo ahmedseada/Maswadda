@@ -52,7 +52,7 @@ public sealed class IdrakHardwareTelemetryService : IHardwareTelemetryPort, IDis
 
             if (device.IsGpu && device.Backend is IMemoryReport memoryReport)
             {
-                long? free = memoryReport.FreeMemory();
+                long? free = memoryReport.ReportFreeMemory();
                 if (free.HasValue && totalBytes.HasValue && totalBytes.Value >= free.Value)
                 {
                     usedBytes = totalBytes.Value - free.Value;

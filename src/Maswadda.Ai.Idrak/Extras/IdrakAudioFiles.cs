@@ -71,14 +71,9 @@ internal static class IdrakAudioFiles
         return target - gainDb;
     }
 
-    /// <summary>Whether the RNNoise plug-in is registered and its model file is installed.</summary>
+    /// <summary>Whether RNNoise's model file is installed.</summary>
     public static bool HasRnNoise()
     {
-        if (!RnNoisePlugin.IsRegistered)
-        {
-            return false;
-        }
-
         try
         {
             return File.Exists(RnNoisePlugin.LocateModel());

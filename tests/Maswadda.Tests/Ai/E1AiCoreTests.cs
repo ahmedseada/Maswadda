@@ -258,7 +258,7 @@ public sealed class E1ReadinessAndMessageTests
     [Fact]
     public void AModelIdrakHasNoRoomForNow_IsNotBlocked_AndIdrakSaysWhy()
     {
-        var refused = new IdrakLoadPlan(MachineFitVerdict.DoesNotFit, new Idrak.Models.WeightsChoice("int4", 2_600_000_000, 600_000_000, 1L << 30, 2048), null,
+        var refused = new IdrakLoadPlan(MachineFitVerdict.DoesNotFit, null, null, 2048,
             "The model does not fit the device");
         AiFeatureReadiness r = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.Summarize), On,
             Resolution(AiModelSlot.Chat, Chat("Qwen/Qwen3-4B", 4_000_000_000)), planFor: _ => refused);
@@ -298,7 +298,7 @@ public sealed class E1ReadinessAndMessageTests
     [Fact]
     public void AFullDevice_IsExplainedShortly_WithoutIdraksDeveloperSettings()
     {
-        // The texts of Idrak's CudaBackend and WeightsChoice.
+        // The texts of Idrak's CudaBackend and its earlier memory check.
         string full = IdrakErrors.Failed("Speak a card", new global::Idrak.Abstraction.ResourceLimitExceededException(
             "cuda:0 is out of memory: 145,000,000 more bytes needed, 12,000,000 of 8,000,000,000 free with 0 kept in reserve (…). Use smaller batches or shorter sequences, or set ComputeResources.OffloadToHostMemory (IDRAK_OFFLOAD=1) to keep what does not fit in system memory (slower)."));
         string tooBig = IdrakErrors.Failed("Summarize", new InsufficientMemoryException(
@@ -374,7 +374,7 @@ public sealed class E1DeviceSelectionTests
     }
 
     [Fact]
-    public void LoadPlan_IsIdraksAutoWeightsChoice_ForADecoder_AndUnknownForOtherModels()
+    public void LoadPlan_IsIdraksPlacementRequest_ForADecoder_AndUnknownForOtherModels()
     {
         string folder = Path.Combine(Path.GetTempPath(), $"MaswaddaPlan_{Guid.NewGuid():N}");
         Directory.CreateDirectory(folder);
@@ -384,13 +384,13 @@ public sealed class E1DeviceSelectionTests
                 """{"architectures":["Qwen2ForCausalLM"],"num_hidden_layers":2,"num_attention_heads":4,"num_key_value_heads":2,"hidden_size":64,"intermediate_size":128,"vocab_size":256,"max_position_embeddings":1024}""");
             var model = new DiscoveredIdrakModel("tiny", folder, IdrakModelRole.Chat, "Qwen2ForCausalLM", false);
 
-            IdrakLoadPlan plan = IdrakLoadPlanner.Plan(model, Idrak.Abstraction.Device.Cpu, 4096);
+            IdrakLoadPlan plan = IdrakLoadPlanner.Plan(IdrakLoadPlanner.SpecOf(folder)!, Idrak.Abstraction.Device.Cpu, 4096);
 
             Assert.Equal(MachineFitVerdict.Fits, plan.Verdict);
-            Assert.NotNull(plan.Weights);
-            Assert.Equal(1024, plan.Weights!.Context);                   // Idrak caps the context at the model's own
+            Assert.NotNull(plan.Request);
+            Assert.Equal(1024, plan.Context);                   // Idrak caps the context at the model's own
             Assert.True(plan.NeededBytes > 0);
-            Assert.Contains("(auto)", plan.Summary, StringComparison.Ordinal);
+            Assert.Contains("1024 tokens", plan.Summary, StringComparison.Ordinal);
             Assert.Equal(MachineFitVerdict.Unknown, IdrakLoadPlanner.Plan(model with { Role = IdrakModelRole.SpeechWhisper }, Idrak.Abstraction.Device.Cpu, 4096).Verdict);
         }
         finally

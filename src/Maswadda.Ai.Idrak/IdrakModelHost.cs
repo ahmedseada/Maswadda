@@ -1,3 +1,4 @@
+using Idrak.Text;
 using System.Collections.Concurrent;
 using System.Runtime;
 using Idrak.Abstraction;
@@ -112,7 +113,7 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
     public static PretrainedOptions TextOptions(Device device)
     {
         ArgumentNullException.ThrowIfNull(device);
-        return new PretrainedOptions { Device = device, AutoWeights = true };
+        return new PretrainedOptions { Device = device, Families = IdrakFamilies.Text, ChatTemplateReader = JinjaChatTemplate.Reader };
     }
 
     /// <summary>Leases the decoder at <paramref name="modelPath"/> for one call, on <paramref name="slot"/>'s device.</summary>
@@ -202,7 +203,6 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentException.ThrowIfNullOrWhiteSpace(modelPath);
-        IdrakPluginBootstrapper.EnsureRegistered(_logger);
         string fullPath = Path.GetFullPath(modelPath);
         Device on = cpuOnly ? Device.Cpu : IdrakDeviceResolver.ToDevice(_deviceResolver.ChooseFor(slot));
         return await AcquireAsync<T>($"{role}|{fullPath}|{on}".ToUpperInvariant(), new ModelRequest(fullPath, role, on, () => loader(fullPath, on)), ct).ConfigureAwait(false);
@@ -327,22 +327,22 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
 
         PretrainedModel model = PretrainedModel.Load(path, options);
         _logger.LogInformation(
-            "Loaded {Model} on {Device}: weights {Weights}; placement {Placement}",
+            "Loaded {Model} on {Device}: {Notes}; placement {Placement}",
             System.IO.Path.GetFileName(path.TrimEnd('\\', '/')),
             device,
-            model.Weights?.ToString() ?? "as named",
+            string.Join(", ", model.Notes),
             model.Placement?.ToString() ?? "all layers on the device");
         return model;
     }
 
     private static ISpeechRecognizer LoadSpeech(string path, Device device)
     {
-        return SpeechModels.Load(path, new SpeechModelOptions { Device = device });
+        return SpeechModels.Load(path, new SpeechModelOptions { Device = device, Families = IdrakFamilies.Speech });
     }
 
     private static PretrainedEncoderModel LoadEncoder(string path, Device device)
     {
-        return PretrainedEncoderModel.Load(path, new PretrainedEncoderOptions { Device = device });
+        return PretrainedEncoderModel.Load(path, new PretrainedEncoderOptions { Device = device, Families = IdrakFamilies.Text });
     }
 
     /// <summary>Returns Idrak's pooled blocks and compacts the heap (large-object heap included).</summary>

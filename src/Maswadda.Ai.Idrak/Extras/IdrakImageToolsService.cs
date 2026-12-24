@@ -50,7 +50,7 @@ public sealed class IdrakImageToolsService : IImageSmartInvertPort, ITextSticker
         Task.Run(() => IdrakExtrasOperation.Run(_logger, "Image analysis", () =>
         {
             IdrakExtrasOperation.RequireFile(imagePath, "Image file");
-            ImageData image = PillowImageOps.ScaleDown(ImageCodecs.Decode(File.ReadAllBytes(imagePath)), 512, 512);
+            ImageData image = PillowImageOps.ScaleDown(ImageFileFormats.Decode(File.ReadAllBytes(imagePath)), 512, 512);
             return Analyze(image);
         }), ct);
 
@@ -60,14 +60,14 @@ public sealed class IdrakImageToolsService : IImageSmartInvertPort, ITextSticker
         {
             IdrakExtrasOperation.RequireFile(imagePath, "Image file");
             int cap = Math.Clamp(maxDimension, 64, 8192);
-            ImageData image = ImageCodecs.Decode(File.ReadAllBytes(imagePath));
+            ImageData image = ImageFileFormats.Decode(File.ReadAllBytes(imagePath));
             if (image.Width > cap || image.Height > cap)
             {
                 image = PillowImageOps.ScaleDown(image, cap, cap);
             }
 
             token.ThrowIfCancellationRequested();
-            return ImageEncoders.Get("png").Encode(SmartInvert(image));
+            return ImageFileFormats.EncoderNamed("png").Encode(SmartInvert(image));
         }, ct);
 
     /// <summary>Brightness and colour statistics deciding whether the invert suits the image.</summary>
@@ -168,7 +168,7 @@ public sealed class IdrakImageToolsService : IImageSmartInvertPort, ITextSticker
         if (!string.IsNullOrWhiteSpace(fontPath))
         {
             IdrakExtrasOperation.RequireFile(fontPath, "Font file");
-            IFontFace chosen = FontFormats.Read(fontPath)[0];
+            IFontFace chosen = FontFiles.Read(fontPath)[0];
             return (chosen, system);
         }
 
@@ -188,7 +188,7 @@ public sealed class IdrakImageToolsService : IImageSmartInvertPort, ITextSticker
         IdrakExtrasOperation.RunAsync(_operations, _logger, "Font preview", Path.GetFileName(fontPath), (op, token) =>
         {
             IdrakExtrasOperation.RequireFile(fontPath, "Font file");
-            IReadOnlyList<IFontFace> faces = FontFormats.Read(fontPath);
+            IReadOnlyList<IFontFace> faces = FontFiles.Read(fontPath);
             if (faces.Count == 0)
             {
                 throw new NotSupportedException("The file holds no font faces Idrak can read.");

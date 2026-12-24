@@ -26,7 +26,6 @@ public static class IdrakOperations
         using IOperationHandle op = operations.Begin(title, detail, 0);
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(logger);
             T value = await Task.Run(() => work(op, ct), ct).ConfigureAwait(false);
             op.Complete();
             return AiResult<T>.Ok(value);
@@ -50,7 +49,6 @@ public static class IdrakOperations
         ArgumentNullException.ThrowIfNull(work);
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(logger);
             return AiResult<T>.Ok(work());
         }
         catch (Exception ex) when (ex is InsufficientMemoryException or not OutOfMemoryException)

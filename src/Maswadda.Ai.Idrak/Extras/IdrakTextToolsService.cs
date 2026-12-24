@@ -319,8 +319,7 @@ public sealed class IdrakTextToolsService : IBidiTextPort, ITextCleanerPort, IJs
 
         try
         {
-            IdrakPluginBootstrapper.EnsureRegistered(_logger);
-            JsonRepairResult? repaired = JsonRepairs.Parse(text, JsonRepairs.Lenient);
+            JsonRepairResult? repaired = JsonRepairs.Parse(text);
             if (repaired?.Json is { } node)
             {
                 return new JsonRepairOutcome(true, true, node.ToJsonString(indent ? NodeWriter : CompactNodeWriter));
@@ -384,7 +383,7 @@ public sealed class IdrakTextToolsService : IBidiTextPort, ITextCleanerPort, IJs
         int n = Math.Clamp(count, 1, 200);
         int actualSeed = seed ?? Random.Shared.Next();
         var random = new Random(actualSeed);
-        IRandomTextSource source = RandomTextSources.Get(language == PlaceholderLanguage.Arabic ? "ar" : "en");
+        IRandomTextSource source = PooledTextSource.Library(language == PlaceholderLanguage.Arabic ? "ar" : "en");
         var options = new RandomTextOptions
         {
             Seed = actualSeed,

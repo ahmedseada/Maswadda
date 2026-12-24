@@ -5,22 +5,22 @@ This document lists every AI capability described in Idrak's `docs/applications.
 ## 1. Source and legend
 
 - **Source:** `docs/applications.md` on Idrak's branch `app-catalog`, commit `12cba201` (24 Dec 2026).
-- **What Maswadda uses:** Idrak packages built from commit `5d718ed6` (Idrak's `main`, 18 Nov 2026).
-- **Why this matters:** the source describes a newer line of Idrak, 971 commits ahead of `5d718ed6`. Some things in it do not exist in Maswadda's packages. Each feature was checked in the code of `5d718ed6`.
+- **What Maswadda uses:** Idrak packages built from commit `095e6416` (Idrak's `migration`, 24 Dec 2026), since 24 December 2026.
+- **Why this matters:** each feature below was checked in the code of the version Maswadda used before, `5d718ed6`. Rows that say "newer branch" were missing there. They should now be in the packages, but check each one in the code of `095e6416` before you use it, because names have changed.
 - **How it was checked:** library types and command names were searched in the source code. Nothing was built or run, so quality and speed are not confirmed.
 - **Coverage:** all 129 applications of the catalogue are here. 23 more entries, with IDs that start with X, come from the package descriptions in Part 1 of the source, because no single application covers them. That is 152 in all.
 - The command line has its own document. This one names commands only as pointers.
 
-**Biggest finding on availability:** the whole PDF part of Idrak (reading, drawing, writing, editing, signing) is missing from Maswadda's packages. It exists only on Idrak's newer branches (`migration` and `app-catalog`).
+**Biggest finding on availability:** the whole PDF part of Idrak (reading, drawing, writing, editing, signing) was missing from the packages Maswadda used until 24 December 2026. The new packages have it (`PdfDocument`); Maswadda does not use it yet.
 
 | Label | Meaning |
 |---|---|
 | **Size S** | Estimate: about one adapter call plus small UI |
 | **Size M** | Estimate: a new service plus UI |
 | **Size L** | Estimate: a new subsystem or workflow |
-| **available now** | In the Idrak packages Maswadda already references |
+| **available now** | In the Idrak packages Maswadda references (checked at `5d718ed6`) |
 | **needs X** | In commit `5d718ed6`, but in Idrak package X, which Maswadda does not reference |
-| **newer branch** | Not in `5d718ed6`; needs newer Idrak packages |
+| **newer branch** | Not in `5d718ed6`; look for it in the packages used now, `095e6416` |
 | **planned** | Not built in Idrak on either commit |
 | **used / partly used / not used** | What Maswadda's code does today |
 | **ID** | The ID in `applications.md` (for example RS1). IDs that start with X were added here |
@@ -543,10 +543,12 @@ Things Idrak has that Maswadda writes itself, works around, or leaves unused.
 
 Two of these are deliberate choices, not mistakes: no vision-language models and no T5 models.
 
-## 6. Moving to newer Idrak packages
+## 6. The move to newer Idrak packages (24 December 2026)
 
-- **Adapter changes are needed.** Maswadda registers families with `TextPlugins.RegisterAll()`, `VisionPlugins.RegisterAll()` and `AudioPlugins.RegisterAll()` (`Ai.Idrak/IdrakPluginBootstrapper.cs:33`). These calls do not exist on the newer branch. There, the app passes `BuiltInFamilies.All`, `BuiltInVisionFamilies.All` and `BuiltInAudioFamilies` when it loads a model.
-- **New dependency.** On the newer branch, `Idrak.Text` also depends on `Idrak.Network`, so that package must be packed too.
+- **Nothing is registered any more.** Maswadda hands Idrak's families to each load (`Ai.Idrak/Core/IdrakFamilies.cs`) and its device kinds to each device list (`Ai.Idrak/Core/IdrakDevices.cs`).
+- **The default device is the app's to set.** Maswadda sets it to Idrak's own measured pick, `DeviceProof.Fastest`.
+- **Weights stay as the file stores them.** The old packages chose a smaller format (int8, int4) by themselves when a model did not fit. The new ones keep the stored type and split the layers between the device and system memory. `PretrainedOptions.Weights` writes them as a smaller type when the app asks; Maswadda does not ask yet.
+- **The first run of each model is slow on a new computer.** Idrak measures the GPU once and saves the result.
 - **What it brings:** all PDF features, font writing, WOFF fonts and the stronger device check.
 
 ## 7. Not confirmed

@@ -46,7 +46,7 @@ public sealed class IdrakCardClassifierService : IdrakAiServiceBase, ICardClassi
     /// <summary>The category the model chose, or null when its answer holds none. Nothing is guessed here.</summary>
     public static CardClassificationResult? ParseClassification(string raw)
     {
-        if (JsonRepairs.Get(JsonRepairs.Lenient).Repair(raw)?.Json is not JsonObject answer
+        if (JsonRepairs.Parse(raw)?.Json is not JsonObject answer
             || TextOf(answer["category"]) is not { } name
             || !Enum.TryParse(name, ignoreCase: true, out CardSemanticCategory category)
             || !Enum.IsDefined(category))

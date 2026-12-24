@@ -6,7 +6,7 @@ using Idrak.Vision.Abstractions;
 namespace Maswadda.Ai.Idrak;
 
 /// <summary>
-/// The architectures Idrak has registered, by registry: a model is classified only through these, never by its name
+/// The architectures of the families handed to Idrak: a model is classified only through these, never by its name
 /// alone. Abstracted so the policy can be tested without Idrak's plug-ins.
 /// </summary>
 public interface IModelArchitectureCatalog
@@ -26,31 +26,35 @@ public interface IModelArchitectureCatalog
     string? GgufArchitecture(string ggufArchitecture);
 }
 
-/// <summary>The catalog over Idrak's registries (<see cref="PretrainedArchitectures"/>, <see cref="PretrainedEncoders"/>, …).</summary>
-public sealed class IdrakArchitectureCatalog : IModelArchitectureCatalog
+/// <summary>The catalog over the families Maswadda hands to Idrak (<see cref="IdrakFamilies"/>).</summary>
+public sealed class IdrakArchitectureCatalog(IReadOnlyList<ISpeechSynthesisFamily>? voices = null) : IModelArchitectureCatalog
 {
     public static IdrakArchitectureCatalog Instance { get; } = new();
 
-    public bool IsDecoder(string architecture) => PretrainedArchitectures.Names.Contains(architecture);
+    /// <summary>The decoder family that states <paramref name="architecture"/>, or null.</summary>
+    public static IPretrainedArchitecture? Decoder(string architecture) =>
+        IdrakFamilies.Text.Families.FirstOrDefault(f => f.Names.Contains(architecture, StringComparer.Ordinal));
 
-    public bool IsEncoder(string architecture) => PretrainedEncoders.Names.Contains(architecture);
+    public bool IsDecoder(string architecture) => Decoder(architecture) is not null;
 
-    public bool IsSeq2Seq(string architecture) => PretrainedSeq2Seq.Names.Contains(architecture);
+    public bool IsEncoder(string architecture) => IdrakFamilies.Text.EncoderFamilies.Any(f => f.Names.Contains(architecture, StringComparer.Ordinal));
 
-    public bool IsSpeechRecognizer(string architecture) => SpeechFamilies.Names.Contains(architecture);
+    public bool IsSeq2Seq(string architecture) => IdrakFamilies.Text.Seq2SeqFamilies.Any(f => f.Names.Contains(architecture, StringComparer.Ordinal));
 
-    public bool IsSpeechSynthesizer(string architecture) => SpeechSynthesisFamilies.Names.Contains(architecture);
+    public bool IsSpeechRecognizer(string architecture) => IdrakFamilies.Speech.Any(f => f.Name == architecture);
 
-    public bool IsImageModel(string architecture) => ImageModelFamilies.Names.Contains(architecture);
+    public bool IsSpeechSynthesizer(string architecture) => (voices ?? IdrakFamilies.Synthesis).Any(f => f.Name == architecture);
+
+    public bool IsImageModel(string architecture) => IdrakFamilies.Images.Any(f => f.Name == architecture);
 
     public bool IsVisionLanguage(string architecture, JsonObject config) =>
-        VisionFamilies.HasVision(config) || VisionFamilies.Names.Contains(architecture);
+        config["vision_config"] is JsonObject || IdrakFamilies.Text.VisionFamilies.Any(f => f.Names.Contains(architecture, StringComparer.Ordinal));
 
     public long? DecoderParameters(string architecture, JsonObject config)
     {
         try
         {
-            return PretrainedArchitectures.Get(architecture).Spec(config, []).ParameterCount;
+            return Decoder(architecture)?.Spec(config, []).ParameterCount;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -60,7 +64,7 @@ public sealed class IdrakArchitectureCatalog : IModelArchitectureCatalog
 
     public string? GgufArchitecture(string ggufArchitecture)
     {
-        string? hf = GgufArchitectures.Find(ggufArchitecture)?.HuggingFace;
+        string? hf = IdrakFamilies.Text.GgufArchitectures.FirstOrDefault(g => g.Names.Contains(ggufArchitecture, StringComparer.Ordinal))?.HuggingFace;
         return hf is not null && IsDecoder(hf) ? hf : null;
     }
 }

@@ -32,7 +32,7 @@ public sealed class BoardCommandTests
         string raw = "Sure! ```json\n{'steps':[{'action':'format.color','target':{'scope':'all','type':'code'},'args':{'color':'Red'}}],}\n```";
 
         // What the text assistant hands over for an ExpectJson request: Idrak's repair of the reply; Maswadda only validates it.
-        string repaired = Idrak.Text.Abstractions.JsonRepairs.Parse(raw, Idrak.Text.Abstractions.JsonRepairs.Lenient)!.Json!.ToJsonString();
+        string repaired = Idrak.Text.Abstractions.JsonRepairs.Parse(raw)!.Json!.ToJsonString();
         BoardCommandValidation result = BoardCommandValidator.ValidateJson(repaired);
 
         Assert.True(result.IsValid, string.Join("; ", result.Errors));

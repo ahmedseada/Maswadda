@@ -18,11 +18,13 @@ public sealed class IdrakReadAloud : IdrakAiServiceBase, IReadAloudPort
     private const double AheadSeconds = 30;
 
     private readonly IdrakVoiceHost _voices;
+    private readonly IAudioPlayback? _playback;
 
-    public IdrakReadAloud(IdrakAiContext ai, IdrakVoiceHost voices)
+    public IdrakReadAloud(IdrakAiContext ai, IdrakVoiceHost voices, IAudioPlayback? playback = null)
         : base(ai)
     {
         _voices = voices ?? throw new ArgumentNullException(nameof(voices));
+        _playback = playback;
     }
 
     /// <inheritdoc />
@@ -35,7 +37,7 @@ public sealed class IdrakReadAloud : IdrakAiServiceBase, IReadAloudPort
                 try
                 {
                     using ModelHost<ISpeechSynthesizer>.Lease lease = await Task.Run(() => _voices.Acquire(voice.Path), ct).ConfigureAwait(false);
-                    using IAudioOutput output = AudioPlaybacks.ForThisMachine().Open(new AudioPlaybackOptions { BufferSeconds = AheadSeconds });
+                    using IAudioOutput output = (_playback ?? AudioPlaybacks.ForThisMachine()).Open(new AudioPlaybackOptions { BufferSeconds = AheadSeconds });
 
                     // Closing the output stops the sound at once, also while the next piece is being made.
                     using CancellationTokenRegistration stop = ct.Register(() => _ = Task.Run(output.Dispose));

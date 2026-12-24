@@ -20,8 +20,8 @@ public static class DependencyInjection
     public static IServiceCollection AddMaswaddaIdrakAi(this IServiceCollection services, Action<IdrakAiOptions>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(services);
+        IdrakDevices.UseFastestByDefault();
 
-        IdrakPluginBootstrapper.EnsureRegistered();
 
         var options = new IdrakAiOptions();
         configure?.Invoke(options);
