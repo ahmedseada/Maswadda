@@ -62,6 +62,7 @@ public static class DependencyInjection
         services.Replace(ServiceDescriptor.Singleton<ICardLanguagePort>(sp => sp.GetRequiredService<IdrakTextAssistant>()));
 
         services.TryAddSingleton<ICitedAnswerPort, IdrakCitedAnswerService>();
+        services.TryAddSingleton<IWritingHelpPort, IdrakWritingHelpService>();
         services.Replace(ServiceDescriptor.Singleton<ITokenCounterPort, IdrakTokenCounterService>());
         services.Replace(ServiceDescriptor.Singleton<ICardClassifierPort, IdrakCardClassifierService>());
 

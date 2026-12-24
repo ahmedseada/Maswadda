@@ -191,8 +191,10 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         ModelArenaLauncher? arenaLauncher = null,
         CanvasIntelligenceViewModel? canvasIntelligence = null,
         IPlaceholderTextPort? placeholderText = null,
-        RelatedCards.LinkSuggestionsViewModel? linkSuggestions = null)
+        RelatedCards.LinkSuggestionsViewModel? linkSuggestions = null,
+        WritingHelp.WritingHelpViewModel? writingHelp = null)
     {
+        WritingHelp = writingHelp;
         Voice = voice;
         if (Voice is not null)
         {
@@ -350,6 +352,9 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
 
     /// <summary>Narrated tour (S-B7) and oral flashcard quiz (L4.13), hosted over the canvas (agent M2).</summary>
     public Voice.VoiceExperiencesViewModel? Voice { get; }
+
+    /// <summary>"Correct My Writing" of text cards; it adds itself to the card menus.</summary>
+    public WritingHelp.WritingHelpViewModel? WritingHelp { get; }
     public DialogViewModel Dialog { get; }
     public QuickOpenViewModel QuickOpen { get; }
 

@@ -1,6 +1,8 @@
 <UserControl x:Class="Maswadda.App.Controls.CustomDialogOverlay"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:elements="clr-namespace:Maswadda.App.Elements"
+             xmlns:core="clr-namespace:Maswadda.Application.Elements;assembly=Maswadda.Application"
              Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}}"
              IsVisibleChanged="OnDialogVisibleChanged"
              PreviewKeyDown="OnPreviewKeyDown"
@@ -121,6 +123,38 @@
                                    Margin="12,0,0,0"
                                    Visibility="{Binding PromptText, Converter={StaticResource NullToVisibility}, ConverterParameter=Invert}"/>
                     </Grid>
+
+                    <!-- Text change (ConfirmTextChangeAsync): the lines and words that change, as in a Text Diff card -->
+                    <ItemsControl ItemsSource="{Binding Changes}"
+                                  Margin="0,12,0,0"
+                                  Focusable="False"
+                                  FlowDirection="{Binding ChangesDirection}"
+                                  Visibility="{Binding HasChanges, Converter={StaticResource BoolToVisibility}}"
+                                  AutomationProperties.Name="Changes">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type elements:DiffInlineLineViewModel}">
+                                <Border Padding="6,2" Margin="0,0,0,1">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Kind}" Value="{x:Static core:DiffChangeKind.Deleted}">
+                                                    <Setter Property="Background" Value="#1FEF4444"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Kind}" Value="{x:Static core:DiffChangeKind.Inserted}">
+                                                    <Setter Property="Background" Value="#1F22C55E"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Left" Width="14" Text="{Binding Prefix}" Foreground="{DynamicResource TextMutedBrush}"/>
+                                        <TextBlock elements:DiffSegmentText.Segments="{Binding Segments}" Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   FontSize="13" TextWrapping="Wrap"/>
+                                    </DockPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
 
                     <!-- List picker (PickAsync): the box above filters; double-click, Enter or the button chooses. -->
                     <ListBox x:Name="ChoiceList"

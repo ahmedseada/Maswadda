@@ -1,6 +1,10 @@
 using System.Collections.ObjectModel;
+using System.Windows;
 using System.Windows.Input;
+using Maswadda.App.Elements;
+using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Services;
 
 namespace Maswadda.App.ViewModels;
 
@@ -59,6 +63,10 @@ public interface IDialogService
         string cancelLabel = "Cancel",
         DialogTone tone = DialogTone.Warning);
 
+    /// <summary>Asks before <paramref name="before"/> becomes <paramref name="after"/>, showing every changed line and word.</summary>
+    Task<bool> ConfirmTextChangeAsync(string title, string message, string before, string after, string confirmLabel = "Apply", string cancelLabel = "Discard") =>
+        ConfirmAsync(title, $"{message}\n\n{after}", confirmLabel, cancelLabel, DialogTone.Info);
+
     Task<string?> PromptAsync(
         string title,
         string message,
@@ -97,6 +105,8 @@ public sealed class DialogViewModel : ObservableObject, IDialogService
     private bool _isChoiceMode;
     private IReadOnlyList<DialogChoice> _allChoices = [];
     private DialogChoice? _selectedChoice;
+    private IReadOnlyList<DiffInlineLineViewModel> _changes = [];
+    private FlowDirection _changesDirection;
 
     public DialogViewModel(IUiDeliveryBus deliveryBus)
     {
@@ -110,6 +120,27 @@ public sealed class DialogViewModel : ObservableObject, IDialogService
     {
         get => _isChoiceMode;
         private set => SetProperty(ref _isChoiceMode, value);
+    }
+
+    /// <summary>The changed lines of <see cref="ConfirmTextChangeAsync"/>; empty in every other dialog.</summary>
+    public IReadOnlyList<DiffInlineLineViewModel> Changes
+    {
+        get => _changes;
+        private set
+        {
+            if (SetProperty(ref _changes, value))
+            {
+                OnPropertyChanged(nameof(HasChanges));
+            }
+        }
+    }
+
+    public bool HasChanges => Changes.Count > 0;
+
+    public FlowDirection ChangesDirection
+    {
+        get => _changesDirection;
+        private set => SetProperty(ref _changesDirection, value);
     }
 
     /// <summary>The picker's entries that match the filter (the prompt text).</summary>
@@ -262,6 +293,25 @@ public sealed class DialogViewModel : ObservableObject, IDialogService
             defaultResult: false,
             resultSelector: confirmed => confirmed);
 
+    public Task<bool> ConfirmTextChangeAsync(string title, string message, string before, string after, string confirmLabel = "Apply", string cancelLabel = "Discard") =>
+        ShowModalAsync(
+            title,
+            message,
+            confirmLabel,
+            cancelLabel,
+            showCancel: true,
+            isPrompt: false,
+            initialPrompt: string.Empty,
+            placeholder: string.Empty,
+            DialogTone.Info,
+            defaultResult: false,
+            resultSelector: confirmed => confirmed,
+            configure: () =>
+            {
+                Changes = TextDiffElementViewModel.BuildInline(TextDiffEngine.Compare(before, after).SideBySide);
+                ChangesDirection = ScriptDriftGuard.IsPrimarilyArabic(after) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+            });
+
     public Task<string?> PromptAsync(
         string title,
         string message,
@@ -375,6 +425,7 @@ public sealed class DialogViewModel : ObservableObject, IDialogService
                 _allChoices = [];
                 FilteredChoices.Clear();
                 SelectedChoice = null;
+                Changes = [];
                 configure?.Invoke();
                 IsOpen = true;
             }).ConfigureAwait(false);

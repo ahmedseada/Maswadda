@@ -1930,7 +1930,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         ((AsyncRelayCommand)DeleteSelectedCommand).NotifyCanExecuteChanged();
     }
 
-    private bool EnsureAiEnabled()
+    internal bool EnsureAiEnabled()
     {
         if (_settings.Current.EnableAiFeatures)
         {
@@ -1968,7 +1968,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         return apply;
     }
 
-    private void ReportAiFailure<T>(string feature, AiResult<T> result)
+    internal void ReportAiFailure<T>(string feature, AiResult<T> result)
     {
         ToastSeverity severity = result.Status == AiCapabilityStatus.NotConfigured
             ? ToastSeverity.Info

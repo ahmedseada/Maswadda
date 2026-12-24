@@ -226,6 +226,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<TasksDashboardViewModel>();
         services.AddSingleton<PadOptionsViewModel>();
         services.AddSingleton<RelatedCards.LinkSuggestionsViewModel>();
+        services.AddSingleton<WritingHelp.WritingHelpViewModel>();
         services.AddMaswaddaConversion();
 
         // Per-pad AI persona (L3.26) and Ask Maswadda, the natural-language mode of Quick Open (S-D2)

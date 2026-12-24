@@ -85,7 +85,7 @@ Maswadda AI
 │   ├── [x] W7 An AI persona for each pad  [Small | done | ✅]
 │   ├── [ ] W8 Turn a note into the right card  [Medium | work M | Must have]
 │   ├── [ ] W9 Action items with person and date  [Medium | work M | Must have]
-│   ├── [ ] W10 Correct my writing  [Medium | work S | Useful]
+│   ├── [x] W10 Correct my writing  [Medium | done | ✅]
 │   ├── [ ] W11 Write a message from my notes  [Medium | work S | Useful]
 │   ├── [ ] W12 Translate a whole pad  [Medium | work M | Useful]
 │   └── [ ] W13 Write a report from a pad  [Huge | work L | Useful]
@@ -200,7 +200,7 @@ Maswadda AI
 - [x] **W7 An AI persona for each pad** ✅ One pad answers as a teacher, another in formal Arabic. Five ready personas, or write your own.
 - [ ] **W8 Turn a note into the right card** (**Must have** · Medium model · work M) "Call Sara Sunday at 5, 0100…" becomes a Reminder and a Contact; "A is cheaper but slower than B" becomes a decision matrix. You approve first.
 - [ ] **W9 Action items with person and date** (**Must have** · Medium model · work M) From messy meeting notes: "Omar sends the invoice by Thursday" becomes a task with a name, a date and a reminder.
-- [ ] **W10 Correct my writing** (Useful · Medium model · work S) Fixes spelling and grammar in Arabic or English and shows every change in a Text diff card, so you accept it knowingly.
+- [x] **W10 Correct my writing** ✅ Fixes spelling and grammar in Arabic or English and shows every change, so you accept it knowingly.
 - [ ] **W11 Write a message from my notes** (Useful · Medium model · work S) Select five cards and get a client email, a status update or a formal Arabic letter.
 - [ ] **W12 Translate a whole pad** (Useful · Medium model · work M) Makes a second pad in the other language with the same layout, and keeps names and terms the same on every card.
 - [ ] **W13 Write a report from a pad** (Useful · Huge model · work L) 40 research cards become a structured report, section by section, with a link back to the card behind each part.
@@ -355,6 +355,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | W5 | AI workbench › "Suggest Bullets", then "Drop Bullet Card" | `ChatGenerator.StreamAsync`, `JsonRepairs` | Small: Qwen3-0.6B | ☑ | – |
 | W6 | Opens by itself with W1, W2, W3 and R1 | `ChatGenerator.StreamAsync`, `GenerationOptions.RepeatStop` | Same as the action | ☑ | R2 and C6 still wait for the whole answer |
 | W7 | Pad ▾ › "AI persona…"; palette "AI persona for this pad…" | `ChatGenerator.StreamAsync` (a system prompt) | Small: Qwen3-0.6B | ✅ | One live test passed with Qwen3-0.6B |
+| W10 | Text card › ✦ Idrak › "Correct My Writing" | `ChatGenerator.StreamAsync` | Any chat model; measured with Qwen3-0.6B and 1.7B | ✅ | Every changed line and word is shown, then Apply or Discard, one undo step. Six made-up texts, half Arabic: 1.7B was right in 5, 0.6B in 3 (it dropped a line once and misses Arabic letters such as ة); neither changed the texts without mistakes. A card too long to come back whole is refused, not cut (same laptop as O4) |
 
 ### Search
 
@@ -453,7 +454,6 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 |---|---|---|---|---|---|---|---|
 | W8 | Right-click › Convert | `ChatGenerator.StreamAsync`, `JsonRepairs` | Medium | Should fit, not measured | M | Now | Qwen3-0.6B was weak at structured answers (O1, O8), so start at 1.7B |
 | W9 | Text card › ✦ Idrak | `ChatGenerator.StreamAsync`, `JsonRepairs` | Medium | Should fit, not measured | M | Now | More than today's Action Checklist, which only rewrites the text |
-| W10 | Text card › ✦ Idrak | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | S | Now | Small models were clearly weaker in Arabic. Compare 1.7B and 8B in the Arena first |
 | W11 | Selection › ✦ Idrak | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | S | Now | – |
 | W12 | Pad ▾ | `ChatGenerator.StreamBatchAsync` | Medium | Should fit, not measured | M | Now | Quality for long Arabic text is not measured |
 | W13 | Export ▾ | `ChatGenerator.StreamAsync`, `RetrievalIndex` | Huge | No | L | Now | An 8B model could draft single sections; a good long text needs more than your GPU holds |
