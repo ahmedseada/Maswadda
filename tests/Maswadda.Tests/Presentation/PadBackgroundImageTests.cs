@@ -178,6 +178,50 @@ public sealed class PadBackgroundImageTests : IDisposable
         Assert.Equal("Dots", spec.PatternId);
     }
 
+    [Theory]
+    [InlineData("Solid", false, false)]
+    [InlineData("Dots", false, false)]
+    [InlineData("Dots", true, true)]
+    [InlineData("Solid", true, false)]
+    public async Task PickingAPattern_ReplacesTheImage_UnlessThePatternIsDrawnOverIt(string pattern, bool overImage, bool keepsImage)
+    {
+        await using PadWorkspaceHarness h = await PadWorkspaceHarness.CreateAsync();
+        using PadOptionsViewModel options = await OpenPadWithImageAsync(h, overImage);
+
+        await ((AsyncRelayCommand<BackgroundPresetOptionViewModel>)options.SelectBackgroundCommand)
+            .ExecuteAsync(options.Backgrounds.Single(b => b.Id == pattern));
+
+        Assert.Equal(keepsImage, options.HasImage);
+        CanvasBackgroundSpec saved = CanvasBackgroundSpec.Parse((await h.ReloadAsync(h.Board.ActiveBoard!.Id)).CanvasBackgroundStyle);
+        Assert.Equal((pattern, keepsImage), (saved.PatternId, saved.HasImage));
+    }
+
+    [Fact]
+    public async Task RemoveImage_LeavesOnlyThePattern()
+    {
+        await using PadWorkspaceHarness h = await PadWorkspaceHarness.CreateAsync();
+        using PadOptionsViewModel options = await OpenPadWithImageAsync(h, overImage: false);
+
+        Assert.True(options.RemoveImageCommand.CanExecute(null));
+        await ((AsyncRelayCommand)options.RemoveImageCommand).ExecuteAsync(null);
+
+        Assert.False(options.HasImage);
+        Assert.False(options.RemoveImageCommand.CanExecute(null));
+        Assert.Equal("Grid", (await h.ReloadAsync(h.Board.ActiveBoard!.Id)).CanvasBackgroundStyle);
+    }
+
+    private async Task<PadOptionsViewModel> OpenPadWithImageAsync(PadWorkspaceHarness h, bool overImage)
+    {
+        Board pad = await h.CreatePadAsync("Pad");
+        await h.Main.InitializeAsync();
+        await h.Main.OpenPadAsync(pad.Id);
+        var spec = new CanvasBackgroundSpec { PatternId = "Grid", ImageKey = BackgroundImageStore.BuiltInWallpapers[0].Key, PatternOverImage = overImage };
+        await ((AsyncRelayCommand<string>)h.Board.SetCanvasBackgroundStyleCommand).ExecuteAsync(spec.Serialize());
+        var options = new PadOptionsViewModel(h.Board, h.Main.Settings, imageStore: new BackgroundImageStore(Path.Combine(_tempRoot, "bg")));
+        Assert.True(options.HasImage);
+        return options;
+    }
+
     [Fact]
     public async Task ImageOptionRows_AreGeneratedFromDescriptors_AndWriteTheSpec()
     {

@@ -96,7 +96,7 @@ public sealed class PadOptionsViewModel : ObservableObject, IDisposable
 
         Backgrounds = CanvasBackgroundPresets.All.Select(p => new BackgroundPresetOptionViewModel(p)).ToList();
         SelectBackgroundCommand = new AsyncRelayCommand<BackgroundPresetOptionViewModel>(
-            o => o is null ? Task.CompletedTask : ApplySpecAsync(Spec with { PatternId = o.Id }), onError: Report);
+            o => o is null ? Task.CompletedTask : ApplySpecAsync(WithPattern(Spec, o.Preset)), onError: Report);
         SelectImageCommand = new AsyncRelayCommand<BackgroundImageOptionViewModel>(
             o => o is null ? Task.CompletedTask : UseImageKeyAsync(o.Key), onError: Report);
         ChooseImageCommand = new AsyncRelayCommand(ChooseImageAsync, onError: Report);
@@ -328,6 +328,13 @@ public sealed class PadOptionsViewModel : ObservableObject, IDisposable
         RefreshImageOptions();
         SyncSelection();
     }
+
+    /// <summary>
+    /// A picked pattern replaces the image, so the pick is always visible. Only "Pattern over the image" keeps the image,
+    /// and "Plain" removes it even then.
+    /// </summary>
+    private static CanvasBackgroundSpec WithPattern(CanvasBackgroundSpec spec, CanvasBackgroundPreset pattern) =>
+        spec with { PatternId = pattern.Id, ImageKey = spec.PatternOverImage && !pattern.IsSolid ? spec.ImageKey : null };
 
     private async Task UseForNewPadsAsync()
     {
