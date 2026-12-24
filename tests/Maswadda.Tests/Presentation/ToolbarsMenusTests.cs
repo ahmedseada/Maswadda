@@ -215,6 +215,62 @@ public sealed class ToolbarsMenusTests
     }
 
     [Fact]
+    public async Task Closing_RemovesDeletedCardFiles_AndKeepsFilesStillOnACard()
+    {
+        await using PadWorkspaceHarness h = await PadWorkspaceHarness.CreateAsync();
+        Board pad = await h.CreatePadAsync("Files");
+        await h.Main.InitializeAsync();
+        await h.Main.OpenPadAsync(pad.Id);
+        BoardViewModel board = h.Board;
+
+        CanvasItem File(string title, string path) => CanvasItem.Create(pad.Id, CanvasItemType.File, title,
+            Maswadda.Domain.ValueObjects.CanvasRect.Create(0, 0, 200, 150), StorageMode.VaultManaged, h.Clock.UtcNow, filePath: path, originalFileName: title);
+        string deleted = await h.Vault.SaveBytesAsync(pad.Id, ".bin", [1]);
+        string restored = await h.Vault.SaveBytesAsync(pad.Id, ".bin", [2]);
+        string shared = await h.Vault.SaveBytesAsync(pad.Id, ".bin", [3]);
+        await h.Items.SaveBatchAsync([File("deleted", deleted), File("restored", restored), File("shared", shared), File("shared copy", shared)]);
+        board.LoadSnapshot((await h.Workspace.LoadBoardAsync(pad.Id))!);
+
+        foreach (string title in new[] { "deleted", "shared", "restored" })
+        {
+            board.SelectItem(board.Items.Single(i => i.Title == title), additive: false);
+            await Run(board.DeleteSelectedCommand, null);
+        }
+
+        Assert.True(await board.UndoAsync()); // "restored" comes back
+        Assert.True(h.Vault.FileExists(deleted), "the file stays while the app is open");
+
+        await h.Main.PrepareForCloseAsync();
+
+        Assert.False(h.Vault.FileExists(deleted));
+        Assert.True(h.Vault.FileExists(restored), "the card came back, so its file stays");
+        Assert.True(h.Vault.FileExists(shared), "another card still uses the file");
+    }
+
+    [Fact]
+    public async Task ExpiredStep_RetriesAFileThatIsBrieflyInUse()
+    {
+        await using PadWorkspaceHarness h = await PadWorkspaceHarness.CreateAsync();
+        Board pad = await h.CreatePadAsync("Files");
+        string path = await h.Vault.SaveBytesAsync(pad.Id, ".bin", [1, 2, 3]);
+        CanvasItem card = CanvasItem.Create(pad.Id, CanvasItemType.File, "Busy", Maswadda.Domain.ValueObjects.CanvasRect.Create(0, 0, 200, 150),
+            StorageMode.VaultManaged, h.Clock.UtcNow, filePath: path, originalFileName: "busy.bin");
+        h.History.Record(new CanvasChangeSet("Delete", [card], [], [], []));
+
+        Task expire;
+        using (new FileStream(h.Vault.ResolveAbsolutePath(path), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            expire = h.History.ExpireAllAsync();
+            await Task.Delay(100);
+            Assert.False(expire.IsCompleted, "it waits for the file instead of giving up");
+            Assert.True(h.Vault.FileExists(path));
+        }
+
+        await expire;
+        Assert.False(h.Vault.FileExists(path));
+    }
+
+    [Fact]
     public async Task Duplicate_And_MoveToPad_AreUndoable()
     {
         await using PadWorkspaceHarness h = await PadWorkspaceHarness.CreateAsync();

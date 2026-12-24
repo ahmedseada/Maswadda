@@ -728,6 +728,29 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
 
         await Board.CommitAllEditsAsync();
         await CommitPadEditsForCloseAsync();
+        await ReleaseDeletedCardFilesAsync();
+    }
+
+    /// <summary>
+    /// Undo ends with the app, so the vault files kept only to undo a deletion are removed now. Last step of closing, after
+    /// every edit is saved; files that stay in use never hold the app open for longer than the limit.
+    /// </summary>
+    private async Task ReleaseDeletedCardFilesAsync()
+    {
+        if (Board.History is not { } history)
+        {
+            return;
+        }
+
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try
+        {
+            await history.ExpireAllAsync(limit.Token);
+        }
+        catch (OperationCanceledException ex)
+        {
+            _logger.LogWarning(ex, "Closing before every deleted card's vault file was removed.");
+        }
     }
 
     public void HandleEscape()
