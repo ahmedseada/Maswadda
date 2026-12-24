@@ -2210,8 +2210,8 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
                     _clock.UtcNow);
                 item.RefreshFromModel();
                 item.ApplyDirectionFromText(translated);
-                await SaveItemTextAsync(item);
-                await _selectionService.SaveMovedItemsAsync([item.Model]);
+                await SaveCardsAsync($"Translate “{item.Title}”", [item.Model]); // one undo step
+                RefreshSelectionTokenBudget();
                 op.Complete("Translation saved");
                 _notifications.Publish("Translated", $"Updated \"{item.Title}\" ({item.DirectionBadge}).", ToastSeverity.Success, NotificationCategory.Feature);
             }
@@ -2308,8 +2308,8 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
 
                 item.RefreshFromModel();
                 item.Direction = forceArabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-                await SaveItemTextAsync(item);
-                await _selectionService.SaveMovedItemsAsync([item.Model]);
+                await SaveCardsAsync($"Rewrite “{item.Title}”", [item.Model]); // one undo step
+                RefreshSelectionTokenBudget();
                 op.Complete($"Rewritten as {preset}");
                 _notifications.Publish("Rewrite Complete", $"Applied {preset} formatting.", ToastSeverity.Success, NotificationCategory.Feature);
             }

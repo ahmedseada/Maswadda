@@ -2,6 +2,7 @@ using System.Windows;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
+using Maswadda.Domain.Enums;
 using Maswadda.Tests.StagedWriting;
 using Maswadda.Tests.TestDoubles;
 using Xunit;
@@ -101,6 +102,34 @@ public sealed class AnswerPreviewTests
         {
             await AssertUntouchedAsync(h, card);
         }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnAcceptedTranslationOrRewrite_IsOneUndoStep(bool translate)
+    {
+        var steps = new Steps();
+        await using PadWorkspaceHarness h = await StartAsync(steps, accept: true);
+        CanvasItemViewModel card = h.Board.PrimarySelectedItem!;
+        ItemTextAlignment alignment = card.Model.TextAlignment;
+
+        Task run = translate
+            ? ((AsyncRelayCommand<string>)h.Board.TranslatePrimaryCardCommand).ExecuteAsync("Arabic")
+            : ((AsyncRelayCommand<string>)h.Board.RewritePrimaryAsCommand).ExecuteAsync("FormalArabic");
+        await steps.StartedAsync(h.Board.AnswerPreviews);
+        steps.Finish.SetResult("النص النهائي");
+        await run;
+        Assert.Equal("النص النهائي", (await h.Items.GetByIdAsync(card.Id))!.TextContent);
+
+        Assert.True(await h.Board.UndoAsync());
+        CanvasItem restored = (await h.Items.GetByIdAsync(card.Id))!;
+        Assert.Equal(Original, restored.TextContent);
+        Assert.Equal(alignment, restored.TextAlignment);
+        Assert.Equal(Original, h.Board.Items.Single(i => i.Id == card.Id).TextContent);
+
+        Assert.True(await h.Board.RedoAsync());
+        Assert.Equal("النص النهائي", (await h.Items.GetByIdAsync(card.Id))!.TextContent);
     }
 
     [Fact]
