@@ -53,14 +53,13 @@ The app's own setting uses other names: its "Tiny" tier goes up to about 1 billi
 | # | Feature | Model | Work | Why |
 |---|---|---|---|---|
 | 1 | **S2** Ask my pads | Medium | M | Your notes start to answer. The index and the citations are already in place |
-| 2 | **M7** Best setup for this PC | No model | S | Everything else gets better on your GPU, for little work |
-| 3 | **S3** Related cards | Small | S | Useful on every pad, fast, no chat model |
-| 4 | **W9** Action items with person and date | Medium | M | The step from notes to work, every day |
-| 5 | **R3** Chat beside the pad | Medium | M | The missing place to talk about a pad; S2 and R5 build on it |
-| 6 | **V9** Meeting page from a recording | Medium | M | Voice notes become something you can act on |
-| 7 | **R4** Ask a web page | Medium | S | Small work, and link cards become useful |
-| 8 | **O11** Break a task into steps | Medium | S | One click in the task list |
-| 9 | **I7** Ask about a picture | Medium | M | Opens I8, S5 and I9. Needs your yes for picture-reading models |
+| 2 | **S3** Related cards | Small | S | Useful on every pad, fast, no chat model |
+| 3 | **W9** Action items with person and date | Medium | M | The step from notes to work, every day |
+| 4 | **R3** Chat beside the pad | Medium | M | The missing place to talk about a pad; S2 and R5 build on it |
+| 5 | **V9** Meeting page from a recording | Medium | M | Voice notes become something you can act on |
+| 6 | **R4** Ask a web page | Medium | S | Small work, and link cards become useful |
+| 7 | **O11** Break a task into steps | Medium | S | One click in the task list |
+| 8 | **I7** Ask about a picture | Medium | M | Opens I8, S5 and I9. Needs your yes for picture-reading models |
 
 **On hold, for later:** reading text from pictures (OCR) and PDFs: S4, I3, I8, I9, I10, I11 and N4. The owner must agree before any of them starts. What already works stays in the app.
 
@@ -184,7 +183,7 @@ Maswadda AI
 │   ├── [x] M4 Model Arena  [Any two models | done | ☑]
 │   ├── [x] M5 Keep AI light  [No model | done | ☑]
 │   ├── [x] M6 See if the selection fits the model  [No model | done | ☑]
-│   ├── [ ] M7 Best setup for this PC  [No model | work S | Must have]
+│   ├── [ ] M7 Best setup for this PC  [No model | work S | Must have | ⏸ stopped: Idrak has no model recommender]
 │   ├── [ ] M8 Faster answers from big models  [Medium | work S | Useful]
 │   ├── [ ] M9 Run a model bigger than the GPU  [Huge | work M | Good to have]
 │   └── [ ] M10 Learn my writing style  [Small | work L | Good to have]
@@ -325,7 +324,7 @@ Maswadda AI
 - [x] **M4 Model Arena** ☑ Compares models on your own cards: side by side, blind vote, scores.
 - [x] **M5 Keep AI light** ☑ Unloads idle models; Eco mode limits threads and memory and waits on battery.
 - [x] **M6 See if the selection fits the model** ☑ Shows how many tokens the selected cards take.
-- [ ] **M7 Best setup for this PC** (**Must have** · No model · work S) One button: "You have 8 GB, use Qwen3-8B and Qwen2.5-Coder-7B", with the download size, instead of the small defaults.
+- [ ] **M7 Best setup for this PC** ⏸ **Stopped: Idrak has no model recommender, so it is not built until Idrak has one.** (**Must have** · No model · work S) One button: "You have 8 GB, use Qwen3-8B and Qwen2.5-Coder-7B", with the download size, instead of the small defaults.
 - [ ] **M8 Faster answers from big models** (Useful · Medium model · work S) The small Qwen drafts and the 8B checks: the same answer, sooner.
 - [ ] **M9 Run a model bigger than the GPU** (Good to have · Huge model · work M) Loads a 30B model partly in main memory for a task you leave running.
 - [ ] **M10 Learn my writing style** (Good to have · Small model · work L) Trains a small add-on from notes you choose, so rewrites sound like you. All on your PC.
