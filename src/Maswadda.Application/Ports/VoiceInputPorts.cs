@@ -6,7 +6,8 @@ namespace Maswadda.Application.Ports;
 
 // Voice input (M1): ONE pipeline for every spoken input in the app:
 //   microphone (IMicrophoneCapturePort) → live cleanup (ILiveAudioCleanupPort, S-B2) → level meter (AudioLevelMeter)
-//   → pause detection (VoiceActivitySegmenter) → local transcription (ISpeechClipTranscriptionPort, Whisper tiny/base).
+//   → live transcription (ILiveTranscriptionPort: Idrak's LiveTranscriber with a local Whisper tiny/base model, which
+//   finds the pauses, the partial text and the phrases).
 // Dictation into text fields, voice commands, spoken confirmations and L2.14 live dictation → cards all run on it
 // through IVoiceInputService. Speech stays on this machine: nothing is uploaded.
 
@@ -57,25 +58,37 @@ public sealed record VoiceReadiness(bool CanRun, string Message, string? Fix = n
     public string Describe() => string.IsNullOrWhiteSpace(Fix) ? Message : $"{Message} {Fix}";
 }
 
-/// <summary>A short mono clip of speech (one phrase) for transcription.</summary>
-public sealed record SpeechClip(float[] Samples, int SampleRate)
-{
-    public TimeSpan Duration => SampleRate <= 0 ? TimeSpan.Zero : TimeSpan.FromSeconds((double)Samples.Length / SampleRate);
-}
+/// <summary>The phrase being spoken as heard so far, or a whole phrase when it ended.</summary>
+/// <param name="Text">The phrase so far (settled words, then words that may still change), or its whole text once ended.</param>
+/// <param name="Ended">True when the phrase ended with this update.</param>
+/// <param name="StartSeconds">From the start of the sound to the start of the phrase.</param>
+/// <param name="EndSeconds">From the start of the sound to the end of what was read.</param>
+/// <param name="Language">The language heard ("ar", "en"), or null when unknown.</param>
+public sealed record LiveTranscriptionUpdate(string Text, bool Ended, double StartSeconds, double EndSeconds, string? Language);
 
-/// <summary>The text heard in a <see cref="SpeechClip"/> and the language it was in ("ar", "en", or null when unknown).</summary>
-public sealed record SpeechClipTranscript(string Text, string? Language);
+/// <summary>Live transcription cannot run or failed; the message is plain words for the user.</summary>
+public sealed class LiveTranscriptionException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
-/// Transcribes short in-memory speech clips with the local Whisper model (tiny or base), quietly: it adds no progress
-/// entry per phrase, because live dictation transcribes a phrase every second or so.
+/// Transcribes live sound with the local speech model. The implementation (Idrak) finds the phrases: it decides where one
+/// starts and ends and which words are settled.
 /// </summary>
-public interface ISpeechClipTranscriptionPort
+public interface ILiveTranscriptionPort
 {
     /// <summary>Whether transcription can run here (AI and voice switched on, a Whisper model installed).</summary>
     VoiceReadiness CheckReadiness();
 
-    Task<AiResult<SpeechClipTranscript>> TranscribeAsync(SpeechClip clip, VoiceLanguage language, CancellationToken ct = default);
+    /// <summary>
+    /// The updates for <paramref name="pcm16Blocks"/> (little-endian 16-bit PCM, whole frames). Ending the blocks finishes
+    /// the last phrase; cancelling stops at once.
+    /// </summary>
+    /// <exception cref="LiveTranscriptionException">It cannot run, or the model failed.</exception>
+    IAsyncEnumerable<LiveTranscriptionUpdate> TranscribeAsync(
+        IAsyncEnumerable<byte[]> pcm16Blocks,
+        int sampleRate,
+        int channels,
+        VoiceLanguage language,
+        CancellationToken ct = default);
 }
 
 /// <summary>What a voice session's text is for (shown in the listening indicator).</summary>
@@ -109,7 +122,7 @@ public enum VoiceSessionState
 /// <param name="StopAfterFirstPhrase">Finish at the first pause (commands and confirmations in toggle mode).</param>
 /// <param name="NoSpeechTimeout">Finish when nothing has been said for this long, or null to wait.</param>
 /// <param name="MaxDuration">Finish after this long, or null for no limit.</param>
-/// <param name="PartialTranscripts">Transcribe the phrase being spoken about once a second for a live preview.</param>
+/// <param name="PartialTranscripts">Report the text of the phrase being spoken as a live preview.</param>
 /// <param name="TargetName">What the text goes into, shown in the indicator ("Quick Open", "Card title").</param>
 public sealed record VoiceSessionOptions(
     VoiceSessionPurpose Purpose,
