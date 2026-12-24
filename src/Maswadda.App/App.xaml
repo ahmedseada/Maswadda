@@ -8,6 +8,7 @@
                 <ResourceDictionary Source="Themes/LightTheme.xaml"/>
                 <ResourceDictionary Source="Themes/Styles.xaml"/>
                 <ResourceDictionary Source="Themes/IconButtons.xaml"/>
+                <ResourceDictionary Source="Themes/WindowStyles.xaml"/>
                 <ResourceDictionary Source="Settings/SettingRowTemplates.xaml"/>
                 <ResourceDictionary Source="Themes/VoiceInput.xaml"/>
             </ResourceDictionary.MergedDictionaries>

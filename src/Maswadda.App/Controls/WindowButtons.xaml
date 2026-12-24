@@ -1,0 +1,57 @@
+<UserControl x:Class="Maswadda.App.Controls.WindowButtons"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Name="Root"
+             Focusable="False"
+             WindowChrome.IsHitTestVisibleInChrome="True">
+    <UserControl.Resources>
+        <Style x:Key="CaptionButton" TargetType="Button" BasedOn="{StaticResource CustomToolButtonStyle}">
+            <Setter Property="Width" Value="44"/>
+            <Setter Property="Height" Value="37"/>
+            <Setter Property="IsTabStop" Value="False"/>
+        </Style>
+    </UserControl.Resources>
+    <StackPanel Orientation="Horizontal">
+        <Button x:Name="MinimizeButton"
+                Click="OnMinimizeClick"
+                Style="{StaticResource CaptionButton}"
+                ToolTip="Minimize"
+                AutomationProperties.Name="Minimize">
+            <Path Data="{StaticResource IconMin}"
+                  Width="12" Height="12" Stretch="Uniform"
+                  Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.6"
+                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+        </Button>
+        <Button x:Name="MaximizeRestoreButton"
+                Click="OnMaximizeRestoreClick"
+                Style="{StaticResource CaptionButton}"
+                ToolTip="Restore / Maximize"
+                AutomationProperties.Name="Restore / Maximize">
+            <Path x:Name="MaximizeRestoreIcon"
+                  Data="{StaticResource IconMax}"
+                  Width="12" Height="12" Stretch="Uniform"
+                  Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
+                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+        </Button>
+        <Button Click="OnCloseClick"
+                ToolTip="{Binding CloseToolTip, ElementName=Root}"
+                AutomationProperties.Name="Close window">
+            <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource CaptionButton}">
+                    <Setter Property="Width" Value="46"/>
+                    <Style.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource DangerBrush}"/>
+                            <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
+            </Button.Style>
+            <Path Data="{StaticResource IconClose}"
+                  Width="11" Height="11" Stretch="Uniform"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                  StrokeThickness="1.7"
+                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+        </Button>
+    </StackPanel>
+</UserControl>

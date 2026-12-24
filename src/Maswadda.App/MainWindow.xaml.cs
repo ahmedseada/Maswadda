@@ -66,7 +66,6 @@ public partial class MainWindow : Window
         _viewModel.ThemeChanged += OnThemeChanged;
         _viewModel.ExportBoardImageRequested += OnExportBoardImageRequested;
         _viewModel.ExportStudySheetRequested += OnExportStudySheetRequested;
-        StateChanged += OnWindowStateChanged;
         InitializePadSidebar();
         InitializeVoiceInput(voice);
         Closed += (_, _) =>
@@ -74,11 +73,9 @@ public partial class MainWindow : Window
             _viewModel.ThemeChanged -= OnThemeChanged;
             _viewModel.ExportBoardImageRequested -= OnExportBoardImageRequested;
             _viewModel.ExportStudySheetRequested -= OnExportStudySheetRequested;
-            StateChanged -= OnWindowStateChanged;
             _hwndSource?.RemoveHook(WndProc);
             ReleaseNativeIcons();
         };
-        SyncWindowChromeState();
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -300,23 +297,6 @@ public partial class MainWindow : Window
         public RectStruct rcWork;
         public uint dwFlags;
     }
-
-    private void OnWindowStateChanged(object? sender, EventArgs e) => SyncWindowChromeState();
-
-    private void SyncWindowChromeState()
-    {
-        bool maximized = WindowState == WindowState.Maximized;
-        RootChromeGrid.Margin = new Thickness(0);
-        MaximizeRestoreIcon.Data = (System.Windows.Media.Geometry)FindResource(maximized ? "IconRestore" : "IconMax");
-    }
-
-    private void OnMinimizeClick(object sender, RoutedEventArgs e) =>
-        WindowState = WindowState.Minimized;
-
-    private void OnMaximizeRestoreClick(object sender, RoutedEventArgs e) =>
-        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
-
-    private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
 
     private void OnThemeChanged(object? sender, AppTheme theme)
     {

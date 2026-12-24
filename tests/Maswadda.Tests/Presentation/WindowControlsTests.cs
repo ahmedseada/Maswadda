@@ -59,19 +59,23 @@ public sealed class WindowControlsTests
     }
 
     [Fact]
-    public void EveryWindowWithoutTheSystemTitleBar_HasItsOwnCloseButton()
+    public void EveryWindow_HasTheAppsOwnTitleBar_WithACloseButton()
     {
         // These draw their own title bar: MainWindow.xaml, and GiphyPickerPanel.xaml inside GiphyPickerWindow.
         string app = AppFolder();
-        string[] borderless = Directory.GetFiles(app, "*.xaml", SearchOption.AllDirectories)
+        XElement[] windows = Directory.GetFiles(app, "*.xaml", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
                 && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
-            .Where(f => XDocument.Load(f).Root is { Name.LocalName: "Window" } root && root.Attribute("WindowStyle")?.Value == "None")
-            .Select(f => Path.GetFileName(f)!)
-            .Order(StringComparer.Ordinal)
+            .Select(f => XDocument.Load(f).Root!)
+            .Where(root => root.Name.LocalName == "Window")
             .ToArray();
+        string[] ownBar = windows.Where(w => w.Attribute("WindowStyle")?.Value == "None").Select(NameOf).Order(StringComparer.Ordinal).ToArray();
 
-        Assert.Equal(["GiphyPickerWindow.xaml", "MainWindow.xaml"], borderless);
+        Assert.Equal(["GiphyPickerWindow", "MainWindow"], ownBar);
+        // Every other window has the same bar as the main window: none shows the standard Windows one.
+        Assert.All(windows.Where(w => !ownBar.Contains(NameOf(w))), w => Assert.Equal("{StaticResource ThemedWindowStyle}", w.Attribute("Style")?.Value));
+        Assert.Contains("controls:WindowButtons", File.ReadAllText(Path.Combine(app, "MainWindow.xaml")));
+        Assert.Contains("controls:WindowButtons", File.ReadAllText(Path.Combine(app, "Themes", "WindowStyles.xaml")));
         Assert.Contains("Close GIF picker", File.ReadAllText(Path.Combine(app, "Giphy", "GiphyPickerPanel.xaml")));
         Assert.Contains("Close dialog", File.ReadAllText(Path.Combine(app, "Controls", "CustomDialogOverlay.xaml")));
     }
@@ -100,6 +104,9 @@ public sealed class WindowControlsTests
         h.Main.HandleEscape();
         Assert.Null(h.Board.PrimarySelectedItem);
     }
+
+    private static string NameOf(XElement window) =>
+        window.Attributes().Single(a => a.Name.LocalName == "Class").Value.Split('.')[^1];
 
     private static string AppFolder()
     {
