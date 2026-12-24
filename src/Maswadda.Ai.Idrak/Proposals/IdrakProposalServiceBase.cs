@@ -1,8 +1,5 @@
 using System.Text.Json.Nodes;
-using Idrak.Abstraction.Retrieval;
 using Idrak.Text.Abstractions;
-using Idrak.Text.Retrieval;
-using Idrak.Text.Retrieval.Abstractions;
 using Maswadda.Application.Ai.Prompts;
 
 namespace Maswadda.Ai.Idrak.Proposals;
@@ -10,7 +7,7 @@ namespace Maswadda.Ai.Idrak.Proposals;
 /// <summary>
 /// What every "the model proposes, the user ticks" feature shares: ask the chat model for a JSON list, let Idrak read it
 /// (<see cref="JsonRepairs"/>), keep the entries that are usable, and let Idrak split a text that is too long for one
-/// question (<see cref="Chunker"/>).
+/// question (<see cref="TextParts"/>).
 /// </summary>
 public abstract class IdrakProposalServiceBase(IdrakAiContext ai) : IdrakAiServiceBase(ai)
 {
@@ -51,8 +48,9 @@ public abstract class IdrakProposalServiceBase(IdrakAiContext ai) : IdrakAiServi
     protected static async Task ForEachPartAsync(AiRun run, ProposalChat chat, string text, string system, int maxTokens, IProgress<string>? progress, Func<string, Task> ask)
     {
         ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(chat);
         ArgumentNullException.ThrowIfNull(ask);
-        IReadOnlyList<string> parts = PartsOf(chat, text, system, maxTokens);
+        IReadOnlyList<string> parts = TextParts.Of(text, chat.RoomFor(system, maxTokens), chat.CountTokens);
         for (int i = 0; i < parts.Count; i++)
         {
             run.Token.ThrowIfCancellationRequested();
@@ -60,29 +58,6 @@ public abstract class IdrakProposalServiceBase(IdrakAiContext ai) : IdrakAiServi
             run.Report(45 + (50.0 * i / parts.Count), step);
             progress?.Report(step);
             await ask(parts[i]).ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>The text whole when it fits one question, else the parts Idrak splits it into.</summary>
-    private static IReadOnlyList<string> PartsOf(ProposalChat chat, string text, string system, int maxTokens)
-    {
-        ArgumentNullException.ThrowIfNull(chat);
-        ArgumentNullException.ThrowIfNull(text);
-        int room = chat.RoomFor(system, maxTokens);
-        int tokens = chat.CountTokens(text);
-        if (tokens <= room)
-        {
-            return [text];
-        }
-
-        int words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
-        for (int size = Math.Max(1, (int)((long)words * room / tokens)); ; size = Math.Max(1, size * 3 / 4))
-        {
-            IReadOnlyList<Chunk> parts = Chunker.Split([new Document("text", text)], ChunkUnit.Words, size, overlap: 0);
-            if (size == 1 || parts.All(p => chat.CountTokens(p.Text) <= room))
-            {
-                return [.. parts.Select(p => p.Text)];
-            }
         }
     }
 

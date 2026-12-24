@@ -35,6 +35,12 @@ public sealed record CodeHelpRequest
     /// <summary>Draws the answer as a picture above its text, or null for no picture.</summary>
     public Func<string, CancellationToken, Task<MermaidRenderResult>>? DrawAsync { get; init; }
 
+    /// <summary>The label of a button that copies a part of the answer ("Copy commit message"), or null for no button.</summary>
+    public string? CopyLabel { get; init; }
+
+    /// <summary>What <see cref="CopyLabel"/> does with the answer.</summary>
+    public Action<string>? Copy { get; init; }
+
     /// <summary>With nothing to choose the model starts at once.</summary>
     public bool StartsAtOnce => Choice is null && Options.Count == 0;
 }

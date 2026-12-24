@@ -40,6 +40,7 @@ public sealed class CodeHelpViewModel : ObservableObject
         StartCommand = new AsyncRelayCommand(AskAsync, () => !IsBusy && !_isAccepting, ex => ProblemText = ex.Message, allowReentrancy: true);
         StopCommand = new RelayCommand(StopByUser);
         AcceptCommand = new AsyncRelayCommand(AcceptAsync, CanAccept, ex => ProblemText = ex.Message);
+        CopyCommand = new RelayCommand(() => _request.Copy?.Invoke(Answer));
         CancelCommand = new RelayCommand(() => CloseRequested?.Invoke(this, EventArgs.Empty));
     }
 
@@ -56,6 +57,7 @@ public sealed class CodeHelpViewModel : ObservableObject
     public AsyncRelayCommand StartCommand { get; }
     public ICommand StopCommand { get; }
     public AsyncRelayCommand AcceptCommand { get; }
+    public ICommand CopyCommand { get; }
     public ICommand CancelCommand { get; }
 
     public string StartLabel => HasAnswer || ProblemText is not null ? "Try again" : "Start";
@@ -86,6 +88,7 @@ public sealed class CodeHelpViewModel : ObservableObject
                 OnPropertyChanged(nameof(ShowsDifference));
                 OnPropertyChanged(nameof(ShowsText));
                 OnPropertyChanged(nameof(ShowsPicture));
+                OnPropertyChanged(nameof(CopyLabel));
                 OnPropertyChanged(nameof(StartLabel));
             }
         }
@@ -94,6 +97,8 @@ public sealed class CodeHelpViewModel : ObservableObject
     public bool ShowsDifference => HasAnswer && _request.Original is not null;
 
     public bool ShowsText => HasAnswer && _request.Original is null;
+
+    public string? CopyLabel => HasAnswer ? _request.CopyLabel : null;
 
     public bool ShowsPicture => HasAnswer && _request.DrawAsync is not null;
 

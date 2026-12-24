@@ -216,6 +216,8 @@ public partial class App : System.Windows.Application
         services.AddSingleton<CodeHelp.TranslateCode>();
         services.AddSingleton<CodeHelp.DiagramFromCode>();
         services.AddSingleton<CodeHelp.ImproveCode>();
+        services.AddSingleton<Maswadda.Application.CodeHelp.FolderChangesReader>();
+        services.AddSingleton<CodeHelp.WhatChanged>();
         services.AddSingleton<CodeHelp.CodeHelpHost>();
 
         services.AddSingleton<NotificationCenterViewModel>();

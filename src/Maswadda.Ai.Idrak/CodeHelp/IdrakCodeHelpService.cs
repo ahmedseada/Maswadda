@@ -8,10 +8,12 @@ namespace Maswadda.Ai.Idrak.CodeHelp;
 /// <see cref="ICodeHelpPort"/> on the model chosen for code help (Idrak's <c>ChatGenerator.StreamAsync</c>). The pad persona is
 /// left out: it must not change code.
 /// </summary>
-public class IdrakCodeHelpService(IdrakAiContext ai) : IdrakAiServiceBase(ai), ICodeHelpPort
+public partial class IdrakCodeHelpService(IdrakAiContext ai) : IdrakAiServiceBase(ai), ICodeHelpPort
 {
     // The template's markers.
     private const int Reserve = 64;
+
+    private const string TryAnother = "Try again, or choose another model in Settings → AI & Models → Code help.";
 
     private const string OnlyCode = "Return ONLY the code, whole, in one Markdown code block, without an explanation.";
 
@@ -89,12 +91,12 @@ public class IdrakCodeHelpService(IdrakAiContext ai) : IdrakAiServiceBase(ai), I
             string? notice = chat.HasChatTemplate ? null : NoTemplate(chat.Name);
             if (reason == "length")
             {
-                return Fail("The model's answer did not end in the room it had, so it is not whole and was thrown away. Try again, or choose another model in Settings → AI & Models → Code help.");
+                return Fail("The model's answer did not end in the room it had, so it is not whole and was thrown away. " + TryAnother);
             }
 
             string answer = StagedWriterPrompts.ExtractCode(reply).TrimEnd();
             return answer.Length == 0
-                ? Fail("The model returned no code. Try again, or choose another model in Settings → AI & Models → Code help.")
+                ? Fail("The model returned no code. " + TryAnother)
                 : AiResult<CodeHelpAnswer>.Ok(new CodeHelpAnswer(answer, chat.Name, notice));
 
             AiResult<CodeHelpAnswer> Fail(string message) => AiResult<CodeHelpAnswer>.Fail(notice is null ? message : $"{message} {notice}");

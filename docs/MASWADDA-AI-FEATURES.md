@@ -130,7 +130,7 @@ Maswadda AI
 │   ├── [x] C6 Turn mixed cards into code or a prompt  [Small | done | ☑]
 │   ├── [x] C7 A better prompt for Claude Code  [Small | done | ✅]
 │   ├── [x] C8 Ask the project folder  [Medium | done | ✅]
-│   ├── [ ] C9 What did Claude Code change?  [Medium | work S | Useful]
+│   ├── [x] C9 What did Claude Code change?  [Medium | done | ☑]
 │   ├── [x] C10 Translate code to another language  [Medium | done | ☑]
 │   ├── [x] C11 Diagram from code  [Medium | done | ☑]
 │   ├── [ ] C12 Local coding helper  [Huge | work L | Useful]
@@ -254,7 +254,7 @@ Maswadda AI
 - [x] **C6 Turn mixed cards into code or a prompt** ☑ Reads your notes, pictures and recordings together and writes code or a prompt for a coding agent.
 - [x] **C7 A better prompt for Claude Code** ✅ Before sending, offers the related cards and the files that matter to tick, shows how long the prompt is, and says what did not fit.
 - [x] **C8 Ask the project folder** ✅ "Where do we check the licence?" answers with file names and line numbers; click one to open the file there. With small models it is often wrong: use it to find the place.
-- [ ] **C9 What did Claude Code change?** (Useful · Medium model · work S) After a session, the folder's changes become a plain summary card, and a commit message you can copy.
+- [x] **C9 What did Claude Code change?** ☑ After a session, the folder's changes become a plain summary card, and a commit message you can copy.
 - [x] **C10 Translate code to another language** ☑ A C# helper becomes TypeScript in a linked card. The original stays, and the result is not run or tested.
 - [x] **C11 Diagram from code** ☑ A class or a flow becomes a Mermaid card. You see the drawing and can edit its text first.
 - [ ] **C12 Local coding helper** (Useful · Huge model · work L) Gives a task to a model on your PC that reads, edits and tests the project folder, with no internet.
@@ -405,6 +405,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | C6 | AI workbench › "Convert Selected (or All) Cards" | `ChatGenerator.StreamAsync` | Small: Qwen2.5-Coder-0.5B, with I1 and V1 | ☑ | – |
 | C7 | Right-click a card or a task › "Send to Claude Code…" | `VectorIndex`, `TextEncoder`, `Bm25Index`, `CodingTools.ListFiles`, `PretrainedTokenizers` | Any embedding model, for the cards; none for the files | ✅ | Nothing is added until you tick it: a file as its path, a card as its text. Made-up cards with multilingual MiniLM: the right card was offered for 9 of 12 tasks (English 5 of 7, Arabic 4 of 5), first search 7.5 s with the model load, then 10 ms. Made-up project: the right file was offered for 13 of 14 English tasks and 4 of 4 Arabic ones with a code word; searching Maswadda's own code took 3.8 s. **An Arabic task without any English word gets no files.** The limit stays 2 KB, because Claude Code on Windows is reported to lose part of longer typed text; tokens are an estimate. Measured on a Core i7-13620H laptop with an RTX 5050 |
 | C8 | Folder card › ✦ Idrak › "Ask This Folder…" | `CodingTools.ListFiles`, `Chunker`, `RetrievalIndex`, `Rag.For` | Any chat model, better a medium one; an embedding model finds passages by meaning too, and without one it finds them by words and says so | ✅ | **Weak with every model tried.** On the code of Maswadda (759 files, 6.6 million characters), of 5 questions Qwen3-0.6B had 0 answers with the expected words and Qwen3-1.7B had 1; both cited the expected file for 2. The first question took 43 s and 109 s, because every passage is read for its meaning, then 0.4 to 4.4 s (laptop, Core i7-13620H, RTX 5050, 24 GB); a processor alone will take much longer, and you can cancel. Qwen2.5-Coder-7B, allowed for the test only because the app offers coder models just for code completion, had 2 of 5 and cited the expected file for 2; one of its three runs stopped because the memory of the graphics card was full, cause not found. The search often misses the right file, so a bigger model helps little. Build output, packages, tool folders, files with keys, pictures and files over 400 KB are skipped; `.gitignore` is not read. At most 5,000 files |
+| C9 | Folder card › ✦ Idrak › "What Changed…"; on the new card "Copy Commit Message" | `ChatGenerator.StreamAsync`, `Chunker` | As C10 | ☑ | Everything since the last commit, new files included; git is only read, nothing is staged or committed. One question per file, so many files take a while; you can stop. Files that hold keys, files that are not text and files over 400 KB are named, not read. At most 60 files, and the first 4 parts of a long change; the card lists everything that was left out. Without git, a repository or a change, it says so |
 | C10 | Code card › right-click › Code Tools › "Translate Code…" | `ChatGenerator.StreamAsync` | Any chat or coder model, chosen in Settings → AI & Models → Code help; medium advised | ☑ | 18 languages to choose from. The answer is shown while it is written, with Stop, and can be edited before it becomes a card. Code that is too long to come back whole (about 150 lines, because question and answer share 4,096 tokens, Idrak's default) is refused with a message, never cut. A coder model without a chat template is named, because it may not follow instructions |
 | C11 | Code card › right-click › Code Tools › "Diagram from Code…" | `ChatGenerator.StreamAsync` | As C10 | ☑ | Drawn by the Mermaid that the Mermaid card uses. When it cannot be drawn, the window says why and you edit the text; it is drawn again as you type. Whether the drawing matches the code is for you to check |
 | C14 | Code card › right-click › Code Tools › "Improve This Code…" | `ChatGenerator.StreamAsync` | As C10 | ☑ | Option "Add doc comments". The window shows the difference and says that nothing was tested: the model is told to keep what the code does, but it may still change it. A card that changed meanwhile is left alone |
@@ -504,7 +505,6 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 
 | ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
 |---|---|---|---|---|---|---|---|
-| C9 | Folder card | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | S | Now | The changes come from git; the 7B coder would write the text |
 | C12 | "Write Code for This Task…" window | `CodingAgent`, `WritePolicies` | Huge | No | L | Now | Tried on 24 December 2026 with Idrak's own `idrak agent` command on a tiny C# project (3 jobs, one run each; laptop, RTX 5050, 8 GB): Qwen2.5-Coder-7B and Qwen3-1.7B did 0 of 3. The 7B deleted an existing test and the 1.7B said its tests passed when it had written nothing, so Maswadda must run the tests itself. Wait for a stronger model that passes |
 
 ### Organizing
@@ -580,7 +580,7 @@ Checked in the code on 24 December 2026, feature by feature. `IdrakOnlyTests` ke
 | C4, C5 | Idrak plans and writes | Idrak. The plans made without a model and the rules that judged a failed test are gone. The safe copy and the sandbox are file handling. Maswadda runs its own steps: Idrak has `CodingAgent` for this (see C12) |
 | O8 | Idrak | Idrak. The list of known phrases is gone. Maswadda checks that the plan uses only listed actions and existing cards |
 | W8, W9, O11, V9 | Idrak's chat model; for V9 also its speech model | Idrak. Maswadda splits nothing itself (`Chunker`) and reads the answer with `JsonRepairs`. Its own part is plain rules: date words become dates, and a name, number or date that is not in the text is dropped |
-| C10, C11, C14 | Idrak's chat model, or the coder model the user chose for it | Idrak. Maswadda takes the code block out of the answer and refuses code that is too long |
+| C9, C10, C11, C14 | Idrak's chat model, or the coder model the user chose for it | Idrak. For C9 Maswadda reads the changes with git and Idrak cuts long ones (`Chunker`). Maswadda takes the code block out of the answer and refuses code that is too long |
 | W10, L5, O10 | Idrak's chat model | Idrak. For O10 Maswadda collects the week's lists by date |
 | V10 | Idrak's voices | Idrak |
 | O13 | Idrak's embedding model and `VectorIndex` | Idrak. Maswadda only sets how close a pad must be to be ticked |

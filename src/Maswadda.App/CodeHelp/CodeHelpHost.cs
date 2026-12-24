@@ -7,7 +7,7 @@ using Maswadda.Application.Ports;
 namespace Maswadda.App.CodeHelp;
 
 /// <summary>Puts the code helpers in the cards' menus and opens their window.</summary>
-public sealed class CodeHelpHost(BoardViewModel board, IUiDeliveryBus bus, TranslateCode translate, DiagramFromCode diagram, ImproveCode improve)
+public sealed class CodeHelpHost(BoardViewModel board, IUiDeliveryBus bus, TranslateCode translate, DiagramFromCode diagram, ImproveCode improve, WhatChanged changes)
 {
     public void Attach(Window mainWindow)
     {
@@ -15,6 +15,7 @@ public sealed class CodeHelpHost(BoardViewModel board, IUiDeliveryBus bus, Trans
         void Open(CodeHelpRequest request) => new CodeHelpWindow(new CodeHelpViewModel(request, bus)) { Owner = mainWindow }.Show();
 
         board.CardActionProviders.Add(new CodeHelpActions(board, Open, translate, diagram, improve));
+        board.CardActionProviders.Add(new WhatChangedActions(folder => Open(changes.For(folder)), changes.CopyMessageOf));
     }
 }
 

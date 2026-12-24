@@ -1,3 +1,5 @@
+using Maswadda.Application.CodeHelp;
+
 namespace Maswadda.Application.Ports;
 
 /// <summary>
@@ -14,6 +16,9 @@ public interface ICodeHelpPort
 
     /// <summary>A cleaner version of the code that should do the same (C14), with doc comments when <paramref name="docComments"/>.</summary>
     Task<AiResult<CodeHelpAnswer>> ImproveAsync(string code, string language, bool docComments, IProgress<string>? preview = null, CancellationToken ct = default);
+
+    /// <summary>What changed in each file, in plain English, and a commit message for all of it (C9). Long changes are read in parts.</summary>
+    Task<AiResult<ChangeSummary>> SummarizeChangesAsync(FolderChanges changes, IProgress<string>? preview = null, CancellationToken ct = default);
 }
 
 /// <summary>What the model wrote.</summary>
