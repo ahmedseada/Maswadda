@@ -1,6 +1,7 @@
 """Checks a branch against the Idrak rules in CLAUDE.md. Used by the Claude Code hooks in .claude/settings.json.
 
   check.py start             PreToolUse hook on Agent: checks the brief's features against the list before the agent starts
+  check.py write             PreToolUse hook on Edit and Write: denies code that breaks a rule before it is written
   check.py started           SubagentStart hook: gives every agent the rules
   check.py merge             PreToolUse hook: denies a "git merge" of a branch that breaks a rule
   check.py agent             SubagentStop hook: sends an agent back when its work breaks a rule
@@ -18,6 +19,7 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+IDRAK = "D:/Projects/Idrak"                              # read only
 FEATURES = "docs/MASWADDA-AI-FEATURES.md"
 RULES = ("CLAUDE.md", "tools/idrak-rules/")
 
@@ -32,6 +34,7 @@ CHECKS = [
     ("its own similarity maths", re.compile(r"\bTensorPrimitives\b|\b(static|private|public|internal)\b[^=;(]*\b\w*(CosineSimilarity|Cosine|DotProduct|EuclideanDistance)\s*\(", re.I), None),
     ("its own memory maths", re.compile(r"\b(static|private|public|internal)\b[^=;(]*\b\w*(Estimate\w*(Memory|Ram|Vram|Bytes)|BytesPer(Weight|Parameter|Token)|FitsIn(Memory|Vram|Gpu))\w*\s*\(", re.I), None),
     ("its own model or device chooser", re.compile(r"\b(class|record|struct)\s+\w*(Setup|Model|Device|Weights?)\w*(Planner|Recommender|Advisor|Chooser)\b"), None),
+    ("a stand-in for a model", re.compile(r"\b(class|record|static|private|public|internal)\b[^=;(]*\b\w*(Heuristic|Clustering|KMeans|Silhouette|Jaccard|TfIdf|KeywordExtractor|KeywordClassifier)\w*\b"), None),
     ("Idrak used outside the adapter", re.compile(r"^\s*(global\s+)?using\s+(static\s+)?Idrak\b|PackageReference\s+Include=\"Idrak"), re.compile(r"^src/Maswadda\.(Domain|Application|Infrastructure)/")),
 ]
 
@@ -201,6 +204,59 @@ def feature_list():
     return known
 
 
+def missing_in_idrak(names):
+    """The names that Idrak does not declare at the commit Maswadda uses."""
+    with open(os.path.join(ROOT, "src/Maswadda.Ai.Idrak/Maswadda.Ai.Idrak.csproj"), encoding="utf-8") as file:
+        commit = re.search(r"<IdrakVersion[^>]*>[^<]*?\.([0-9a-f]{7,40})</IdrakVersion>", file.read())[1]
+    missing = []
+    for name in names:
+        parts = [re.sub(r"\W.*", "", p) for p in name.split(".")]
+        for part, declared in ((parts[0], r"(class|record|struct|interface|enum)\s+(struct\s+|class\s+)?" + parts[0] + r"\b" + (r"|\bstatic\b.*\s" + parts[0] + r"\s*[(<]" if len(parts) == 1 else "")), (parts[-1], r"\b" + parts[-1] + r"\b")):
+            done = subprocess.run(["git", "-C", IDRAK, "grep", "-qP", declared, commit, "--", "src/*.cs"], capture_output=True)
+            if done.returncode > 1:
+                raise RuntimeError(done.stderr.decode("utf-8", "replace").strip())
+            if done.returncode == 1:
+                missing.append(f"{name}: Idrak has no {part} in the version Maswadda uses")
+                break
+    return missing
+
+
+def plan_of(brief):
+    """The steps under the line "Idrak steps:" and what is wrong with them."""
+    start = re.search(r"^\W*Idrak steps:\W*$", brief, re.M | re.I)
+    steps = []
+    for line in brief[start.end():].splitlines()[1:] if start else []:
+        if not re.match(r"\s*[-*] ", line):
+            break
+        steps.append(line.strip()[2:])
+    wrong, names = [], []
+    for step in steps:
+        apis = re.findall(r"`([A-Z][\w.<>]*)", step)
+        if apis:
+            names += apis
+        elif not step.startswith("Maswadda:"):
+            wrong.append(f"the step \"{step[:100]}\" names no Idrak API")
+    if not names:
+        wrong.append("no step names an Idrak API")
+    return steps, wrong + missing_in_idrak(dict.fromkeys(names))
+
+
+def write_hook(data):
+    call = data.get("tool_input") or {}
+    where = re.search(r"(?:^|/)(src/Maswadda\..*)$", str(call.get("file_path") or "").replace("\\", "/"))
+    if not where:
+        return
+    before = set(str(call.get("old_string") or "").splitlines())
+    if "content" in call and os.path.isfile(call["file_path"]):
+        with open(call["file_path"], encoding="utf-8", errors="replace") as file:
+            before = set(file.read().splitlines())
+    text = str(call.get("content") or call.get("new_string") or "")
+    found, _ = problems([(where[1], line) for line in text.splitlines() if line not in before], None, [])
+    if found:
+        decide("deny", "Idrak check: this code is not written, because AI must come from Idrak. Use Idrak's API, or stop and report that Idrak "
+               "lacks it. Do not rename it to pass.\n" + listing(found))
+
+
 def start_hook(data):
     brief = str((data.get("tool_input") or {}).get("prompt") or "")
     line = re.search(r"^\W*AI features:\s*(.+?)\s*$", brief, re.M | re.I)
@@ -227,10 +283,20 @@ def start_hook(data):
     if wrong:
         decide("deny", "Idrak check: the agent does not start. Tell the owner.\n" + listing(wrong))
         return
+    try:
+        steps, wrong = plan_of(brief)
+    except Exception as error:
+        steps, wrong = [], [f"the plan could not be checked in Idrak's source ({error})"]
+    if wrong:
+        decide("deny", "Idrak check: the agent does not start, because the plan is not all Idrak. Add a part to the brief:\nIdrak steps:\n"
+               "- compare the cards: `VectorIndex.Search`\n- Maswadda: show the list\nEvery AI step names its Idrak API; \"Maswadda:\" is only for screens, "
+               "saving and plain rules. If Idrak lacks a step, do not build the feature: tell the owner.\n" + listing(wrong))
+        return
     new = [key for key in ids if not known[key][1]]
     if new:
         decide("ask", "Start an agent on AI features that are not finished? Idrak does them with:\n"
-               + "\n".join(f"- {key} {known[key][0]}: {known[key][3].replace('`', '')}" for key in new))
+               + "\n".join(f"- {key} {known[key][0]}: {known[key][3].replace('`', '')}" for key in new)
+               + "\nThe plan, checked in Idrak's source:\n" + "\n".join("- " + s.replace("`", "") for s in steps))
 
 
 def started_hook(_):
@@ -252,8 +318,8 @@ def main():
             print("Changes the rules: " + ", ".join(rules))
         return 1 if found else 0
     data = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace") or "{}")
-    if mode in ("merge", "start", "started"):
-        {"merge": merge_hook, "start": start_hook, "started": started_hook}[mode](data)
+    if mode in ("merge", "start", "write", "started"):
+        {"merge": merge_hook, "start": start_hook, "write": write_hook, "started": started_hook}[mode](data)
         return 0
     return agent_hook(data) if mode == "agent" else 1
 

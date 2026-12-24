@@ -24,9 +24,13 @@ API, the feature does not start. Wait for the owner's yes. Listing the APIs whil
 If one check fails, do not merge: send the branch back or drop it, and tell the owner. Tell the owner the result of the
 check with every merge.
 
-**Hooks enforce this** with `tools/idrak-rules/check.py`: when an agent starts, when it finishes, and before a git merge.
-Every agent's brief needs a line `AI features: S2, W9` with IDs from the list, or `AI features: none`. The check finds
-only what a script can see, so reading the diff is still needed. Never weaken or go around it without the owner's yes.
+**Hooks enforce this** with `tools/idrak-rules/check.py`: when an agent starts, when code is written, when an
+agent finishes, and before a git merge. Work must not be built first and removed later, so the plan is checked first.
+Every agent's brief needs a line `AI features: S2, W9` with IDs from the list, or `AI features: none`. With IDs it also
+needs a part `Idrak steps:`, one `- step: ` line per step with the Idrak API in backticks; the check looks each one up in
+Idrak's source. Lines that start with `- Maswadda:` are only for screens, saving and plain rules, never for AI. Write
+`AI features: none` only when the work touches no AI. The check finds only what a script can see, so the plan and the
+diff must still be read. Never weaken or go around it without the owner's yes.
 
 **Before writing any AI code** (text, search, speech, vision, OCR, documents, model loading, devices, tools, MCP):
 
