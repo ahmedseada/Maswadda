@@ -296,6 +296,26 @@ public sealed class E1ReadinessAndMessageTests
     }
 
     [Fact]
+    public void AFullDevice_IsExplainedShortly_WithoutIdraksDeveloperSettings()
+    {
+        // The texts of Idrak's CudaBackend and WeightsChoice.
+        string full = IdrakErrors.Failed("Speak a card", new global::Idrak.Abstraction.ResourceLimitExceededException(
+            "cuda:0 is out of memory: 145,000,000 more bytes needed, 12,000,000 of 8,000,000,000 free with 0 kept in reserve (…). Use smaller batches or shorter sequences, or set ComputeResources.OffloadToHostMemory (IDRAK_OFFLOAD=1) to keep what does not fit in system memory (slower)."));
+        string tooBig = IdrakErrors.Failed("Summarize", new InsufficientMemoryException(
+            "Qwen3-4B does not fit the device: int4, the smallest format, needs 3.1 GB (2.6 GB of weights and 0.5 GB of working memory for 4096 tokens) and 1.0 GB is free; not even int4's weights fit. Give a shorter context, turn on offload (IDRAK_OFFLOAD=1)."));
+
+        Assert.StartsWith("Speak a card can't run now: the memory of the device is full.", full, StringComparison.Ordinal);
+        Assert.Contains("needs 3.1 GB", tooBig);
+        Assert.Contains("1.0 GB is free", tooBig);
+        Assert.All(new[] { full, tooBig }, m =>
+        {
+            Assert.DoesNotContain("IDRAK_OFFLOAD", m);
+            Assert.True(m.Length < 260, m);
+        });
+        Assert.Equal("Summarize failed: other", IdrakErrors.Failed("Summarize", new InvalidOperationException("other")));
+    }
+
+    [Fact]
     public void Guidance_FormatsSizes_AndMapsExceptions()
     {
         Assert.Equal("1.4 GB", AiGuidance.FormatBytes(1_510_000_000));

@@ -59,7 +59,7 @@ public sealed class IdrakLiveTranscriber : IdrakAiServiceBase, ILiveTranscriptio
             catch (Exception ex) when (ex is not OperationCanceledException and not LiveTranscriptionException)
             {
                 Logger.LogWarning(ex, "Live transcription failed with {Model}.", model.Name);
-                throw new LiveTranscriptionException($"Speech recognition failed: {ex.Message}", ex);
+                throw new LiveTranscriptionException($"Speech recognition failed: {IdrakErrors.Reason(ex)}", ex);
             }
 
             if (!more)

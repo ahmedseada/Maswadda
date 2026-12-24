@@ -36,11 +36,11 @@ public static class IdrakOperations
             op.Fail(AiGuidance.Cancelled(title));
             return AiResult<T>.Fail(AiGuidance.Cancelled(title));
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
+        catch (Exception ex) when (ex is InsufficientMemoryException or not OutOfMemoryException)
         {
             logger.LogWarning(ex, "{Operation} failed ({Detail}).", title, detail);
-            op.Fail(ex.Message, ex);
-            return AiResult<T>.Fail(AiGuidance.Failed(title, ex));
+            op.Fail(IdrakErrors.Reason(ex), ex);
+            return AiResult<T>.Fail(IdrakErrors.Failed(title, ex));
         }
     }
 
@@ -53,10 +53,10 @@ public static class IdrakOperations
             IdrakPluginBootstrapper.EnsureRegistered(logger);
             return AiResult<T>.Ok(work());
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
+        catch (Exception ex) when (ex is InsufficientMemoryException or not OutOfMemoryException)
         {
             logger.LogDebug(ex, "{Operation} failed.", title);
-            return AiResult<T>.Fail(AiGuidance.Failed(title, ex));
+            return AiResult<T>.Fail(IdrakErrors.Failed(title, ex));
         }
     }
 

@@ -246,7 +246,7 @@ public sealed class IdrakModelRunner : IdrakAiServiceBase, IModelRunner
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Arena model {Model} failed to {Action}.", modelId, action);
-            return AiResult<ModelRunOutput>.Fail($"{Path.GetFileName(modelId.TrimEnd('\\', '/'))} could not {action}: {ex.Message}");
+            return AiResult<ModelRunOutput>.Fail($"{Path.GetFileName(modelId.TrimEnd('\\', '/'))} could not {action}: {IdrakErrors.Reason(ex)}");
         }
     }
 

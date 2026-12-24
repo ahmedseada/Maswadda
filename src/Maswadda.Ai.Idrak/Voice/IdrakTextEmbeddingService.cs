@@ -43,10 +43,10 @@ public sealed class IdrakTextEmbeddingService : IdrakAiServiceBase, ITextEmbeddi
         {
             throw;
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
+        catch (Exception ex) when (ex is InsufficientMemoryException or not OutOfMemoryException)
         {
             Logger.LogWarning(ex, "Embedding with {Model} failed.", model.Name);
-            return AiResult<TextEmbeddings>.Fail($"Embedding failed: {ex.Message}");
+            return AiResult<TextEmbeddings>.Fail($"Embedding failed: {IdrakErrors.Reason(ex)}");
         }
     }
 }

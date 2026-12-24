@@ -114,11 +114,11 @@ public sealed class IdrakHybridSearchService : IdrakAiServiceBase, IHybridSearch
             {
                 result = await _index.SearchAsync(query.Trim(), Math.Clamp(top, 1, 200), boardId, embedder, embedderId, notice, ct).ConfigureAwait(false);
             }
-            catch (Exception ex) when (embedder is not null && ex is not OperationCanceledException and not OutOfMemoryException)
+            catch (Exception ex) when (embedder is not null && ex is InsufficientMemoryException or (not OperationCanceledException and not OutOfMemoryException))
             {
                 Logger.LogWarning(ex, "Search by meaning failed; searching by keywords only.");
                 result = await _index.SearchAsync(query.Trim(), Math.Clamp(top, 1, 200), boardId, null, null,
-                    $"Search by meaning failed ({ex.Message}); showing keyword matches only.", ct).ConfigureAwait(false);
+                    $"Search by meaning failed ({IdrakErrors.Reason(ex).TrimEnd('.')}); showing keyword matches only.", ct).ConfigureAwait(false);
                 modelName = null;
             }
 
@@ -245,10 +245,10 @@ public sealed class IdrakHybridSearchService : IdrakAiServiceBase, IHybridSearch
             SaveSoonLocked();
             return result(found, RelatedCardsState.Compared, null);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        catch (Exception ex) when (ex is InsufficientMemoryException or (not OperationCanceledException and not OutOfMemoryException))
         {
             Logger.LogWarning(ex, "Cards could not be compared by meaning.");
-            return result([], RelatedCardsState.Unavailable, AiGuidance.Failed("Related cards", ex));
+            return result([], RelatedCardsState.Unavailable, IdrakErrors.Failed("Related cards", ex));
         }
         finally
         {

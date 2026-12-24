@@ -123,8 +123,8 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "SplitAudioBySilenceAsync failed for {Path}.", audioFilePath);
-            op.Fail(ex.Message, ex);
-            return AiResult<IReadOnlyList<SplitAudioSegmentResult>>.Fail($"Audio splitting failed: {ex.Message}");
+            op.Fail(IdrakErrors.Reason(ex), ex);
+            return AiResult<IReadOnlyList<SplitAudioSegmentResult>>.Fail($"Audio splitting failed: {IdrakErrors.Reason(ex)}");
         }
     }
 
@@ -206,8 +206,8 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
         catch (Exception ex)
         {
             Logger.LogError(ex, "TranscribeWithTimestampsAsync failed for {Path}.", audioFilePath);
-            op.Fail(ex.Message, ex);
-            return AiResult<IReadOnlyList<TimestampedTranscriptSegment>>.Fail($"Timestamped transcription failed: {ex.Message}");
+            op.Fail(IdrakErrors.Reason(ex), ex);
+            return AiResult<IReadOnlyList<TimestampedTranscriptSegment>>.Fail($"Timestamped transcription failed: {IdrakErrors.Reason(ex)}");
         }
     }
 
@@ -315,8 +315,8 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
         catch (Exception ex)
         {
             Logger.LogError(ex, "SynthesizeSpeechAsync failed.");
-            op.Fail(ex.Message, ex);
-            return AiResult<SpeechSynthesisResult>.Fail($"Neural TTS failed: {ex.Message}");
+            op.Fail(IdrakErrors.Reason(ex), ex);
+            return AiResult<SpeechSynthesisResult>.Fail($"Neural TTS failed: {IdrakErrors.Reason(ex)}");
         }
     }
 
@@ -380,8 +380,8 @@ public sealed class IdrakSpatialAudioService : IdrakAiServiceBase, ISpatialAudio
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "AlignAudioToScriptAsync failed for {Path}.", audioFilePath);
-            op.Fail(ex.Message, ex);
-            return AiResult<IReadOnlyList<AlignedScriptWord>>.Fail($"Audio-to-script alignment failed: {ex.Message}");
+            op.Fail(IdrakErrors.Reason(ex), ex);
+            return AiResult<IReadOnlyList<AlignedScriptWord>>.Fail($"Audio-to-script alignment failed: {IdrakErrors.Reason(ex)}");
         }
     }
 

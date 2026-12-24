@@ -111,7 +111,7 @@ public abstract class IdrakAiServiceBase
         catch (Exception ex)
         {
             Logger.LogError(ex, "{Feature} failed.", descriptor.DisplayName);
-            string message = AiGuidance.Failed(descriptor.DisplayName, ex);
+            string message = IdrakErrors.Failed(descriptor.DisplayName, ex);
             op.Fail(message, ex);
             return AiResult<T>.Fail(message);
         }

@@ -120,7 +120,7 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
         catch (Exception ex)
         {
             Logger.LogError(ex, "Checker generation failed with {Model}.", name);
-            string message = AiGuidance.Failed("Code checker", ex);
+            string message = IdrakErrors.Failed("Code checker", ex);
             op.Fail(message, ex);
             return AiResult<CodeModelReply>.Fail(message);
         }

@@ -82,8 +82,8 @@ public sealed class IdrakAudioProcessingService : IdrakAiServiceBase, IAudioProc
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "TranscodeAsync failed for {AudioPath}.", inputAudioPath);
-            op.Fail(ex.Message, ex);
-            return AiResult<string>.Fail($"Audio transcode failed: {ex.Message}");
+            op.Fail(IdrakErrors.Reason(ex), ex);
+            return AiResult<string>.Fail($"Audio transcode failed: {IdrakErrors.Reason(ex)}");
         }
     }
 
