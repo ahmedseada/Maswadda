@@ -53,6 +53,13 @@ public partial class MainWindow : Window
             _viewModel.Notifications.Publish("Open in Terminal", $"Folder not found: {path}", ToastSeverity.Warning);
         ValidationDrawer.DataContext = validation;
         ValidationPanelHost.Attach(this, validation);
+        viewModel.EscapeHandlers.Add(checker.CloseOnEscape);
+        viewModel.EscapeHandlers.Add(() =>
+        {
+            bool wasOpen = validation.IsOpen;
+            validation.Close();
+            return wasOpen;
+        });
         Action<TerminalSession> revealTerminal = session => { terminal.Activate(session); Activate(); TerminalPanel.FocusTerminal(); };
         stagedWriter.Attach(this, viewModel.Board, revealTerminal);
         sendToClaudeCode.Attach(this, viewModel.Board, revealTerminal);

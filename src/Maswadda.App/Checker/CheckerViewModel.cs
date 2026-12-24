@@ -567,6 +567,26 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
         _ = RefreshReadinessAsync();
     }
 
+    /// <summary>Escape: stops a running check first, then closes the panel. False when the panel is not open.</summary>
+    public bool CloseOnEscape()
+    {
+        if (!IsOpen)
+        {
+            return false;
+        }
+
+        if (IsBusy)
+        {
+            CancelCommand.Execute(null);
+        }
+        else
+        {
+            Close();
+        }
+
+        return true;
+    }
+
     // ---------- Actions ----------
 
     /// <summary>"Check…" on cards the checker can read. On a card of a selection it takes the whole selection.</summary>

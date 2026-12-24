@@ -73,7 +73,12 @@ public partial class CustomDialogOverlay : UserControl
             ChoiceList.ScrollIntoView(vm.SelectedChoice);
             e.Handled = true;
         }
-        else if (e.Key == Key.Escape)
+    }
+
+    /// <summary>Escape closes every kind of dialog, in every window that shows this overlay.</summary>
+    private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && DataContext is DialogViewModel { IsOpen: true } vm)
         {
             vm.Cancel();
             e.Handled = true;

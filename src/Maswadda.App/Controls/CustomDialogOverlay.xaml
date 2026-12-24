@@ -3,6 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}}"
              IsVisibleChanged="OnDialogVisibleChanged"
+             PreviewKeyDown="OnPreviewKeyDown"
+             KeyboardNavigation.TabNavigation="Cycle"
              UseLayoutRounding="True"
              SnapsToDevicePixels="True">
 
@@ -14,6 +16,7 @@
         <!-- Centered Modal Dialog -->
         <Border Width="440"
                 MaxWidth="520"
+                Margin="0,16"
                 VerticalAlignment="Center"
                 HorizontalAlignment="Center"
                 Background="{DynamicResource SurfaceElevatedBrush}"
@@ -21,9 +24,17 @@
                 BorderThickness="1"
                 CornerRadius="12"
                 ClipToBounds="True">
-            <StackPanel>
+            <!-- Only the middle row scrolls: the title, its Close button and the buttons below stay visible whatever the text's length -->
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
                 <!-- Top Accent Strip -->
-                <Border Height="4">
+                <Border Grid.Row="0" Height="4">
                     <Border.Style>
                         <Style TargetType="Border">
                             <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
@@ -37,9 +48,20 @@
                 </Border>
 
                 <!-- Dialog Header & Body -->
-                <StackPanel Margin="20,18,20,16">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
-                        <Border Width="28" Height="28" CornerRadius="14" Margin="0,0,10,0">
+                <DockPanel Grid.Row="1" Margin="20,14,12,10" LastChildFill="True">
+                        <Button DockPanel.Dock="Right"
+                                Command="{Binding CancelCommand}"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Width="30"
+                                Height="30"
+                                Padding="0"
+                                Margin="8,0,0,0"
+                                ToolTip="Close (Esc)"
+                                AutomationProperties.Name="Close dialog">
+                            <Path Data="{StaticResource IconClose}" Width="10" Height="10" Stretch="Uniform"
+                                  Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.4"/>
+                        </Button>
+                        <Border DockPanel.Dock="Left" Width="28" Height="28" CornerRadius="14" Margin="0,0,10,0">
                             <Border.Style>
                                 <Style TargetType="Border">
                                     <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
@@ -74,8 +96,10 @@
                                    FontWeight="Bold"
                                    VerticalAlignment="Center"
                                    TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
+                </DockPanel>
 
+                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <StackPanel Margin="20,0,20,16">
                     <TextBlock Text="{Binding Message}"
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                FontSize="13"
@@ -121,9 +145,11 @@
                         </ListBox.ItemTemplate>
                     </ListBox>
                 </StackPanel>
+                </ScrollViewer>
 
                 <!-- Footer Actions -->
-                <Border Background="{DynamicResource SurfaceSubtleBrush}"
+                <Border Grid.Row="3"
+                        Background="{DynamicResource SurfaceSubtleBrush}"
                         BorderBrush="{DynamicResource BorderSubtleBrush}"
                         BorderThickness="0,1,0,0"
                         Padding="20,12">
@@ -150,7 +176,7 @@
                         </Button>
                     </StackPanel>
                 </Border>
-            </StackPanel>
+            </Grid>
         </Border>
     </Grid>
 </UserControl>

@@ -753,6 +753,12 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         }
     }
 
+    /// <summary>
+    /// Escape for panels this class does not know (the Checker and Validation drawers): each closes its panel and returns
+    /// true, or returns false when it is not open.
+    /// </summary>
+    public IList<Func<bool>> EscapeHandlers { get; } = [];
+
     public void HandleEscape()
     {
         if (QuickOpen.IsOpen)
@@ -764,6 +770,18 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         if (Dialog.IsOpen)
         {
             Dialog.Cancel();
+            return;
+        }
+
+        if (Persona?.IsEditorOpen == true)
+        {
+            Persona.CloseEditorCommand.Execute(null);
+            return;
+        }
+
+        if (Voice?.Quiz.IsOpen == true)
+        {
+            Voice.Quiz.CloseCommand.Execute(null);
             return;
         }
 
@@ -812,6 +830,23 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         if (Notifications.IsDrawerOpen)
         {
             Notifications.IsDrawerOpen = false;
+            return;
+        }
+
+        if (EscapeHandlers.Any(close => close()))
+        {
+            return;
+        }
+
+        if (CanvasIntelligence?.IsOpen == true)
+        {
+            CanvasIntelligence.Close();
+            return;
+        }
+
+        if (Voice?.Tour.IsOpen == true)
+        {
+            Voice.Tour.StopCommand.Execute(null);
             return;
         }
 

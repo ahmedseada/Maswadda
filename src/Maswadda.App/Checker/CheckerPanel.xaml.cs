@@ -34,17 +34,8 @@ public partial class CheckerPanel : UserControl
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && DataContext is CheckerViewModel { IsOpen: true } vm)
+        if (e.Key == Key.Escape && DataContext is CheckerViewModel vm && vm.CloseOnEscape())
         {
-            if (vm.IsBusy)
-            {
-                vm.CancelCommand.Execute(null);
-            }
-            else
-            {
-                vm.Close();
-            }
-
             e.Handled = true;
         }
     }

@@ -14,6 +14,7 @@
         UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Display">
     <Border x:Name="Body" Background="{DynamicResource WindowBackgroundBrush}" Padding="18,16">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
         <StackPanel>
             <!-- Hidden while Claude Code starts, so the dialog stays out of the terminal's way -->
             <StackPanel Visibility="{Binding IsSending, Converter={StaticResource InverseBoolToVisibility}}">
@@ -57,5 +58,6 @@
                 <Button Content="Send to terminal" Command="{Binding SendCommand}" Style="{StaticResource PrimaryAccentButtonStyle}" Margin="8,0,0,0"/>
             </StackPanel>
         </StackPanel>
+        </ScrollViewer>
     </Border>
 </Window>
