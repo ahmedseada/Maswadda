@@ -255,6 +255,23 @@ public sealed class E1ReadinessAndMessageTests
     }
 
     [Fact]
+    public void ReadAloudWithoutAVoice_OffersAnMmsVoice_WithItsNonCommercialLicence()
+    {
+        AiFeatureReadiness r = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.TextToSpeech), On, Resolution(AiModelSlot.SpeechSynthesis));
+        Assert.Equal(AiFixKind.DownloadModel, r.Fix?.Kind);
+        Assert.Equal("mms-tts-ara", r.Fix?.ModelKey);
+
+        foreach (string key in new[] { "mms-tts-ara", "mms-tts-eng" })
+        {
+            RecommendedModel voice = RecommendedModels.Find(key)!;
+            Assert.Equal($"facebook/{key}", voice.Repository);
+            Assert.Contains("CC-BY-NC 4.0", voice.License);
+            Assert.False(voice.InRecommendedSet); // never part of the one-click set: non-commercial only
+            Assert.Equal(voice, RecommendedModels.Match(new DiscoveredIdrakModel($"facebook/{key}", "C:/m", IdrakModelRole.SpeechVits, "VitsModel", false)));
+        }
+    }
+
+    [Fact]
     public void FimWithoutACoder_ExplainsTheChatModelCannotFillIn()
     {
         AiFeatureReadiness r = AiReadinessEvaluator.Evaluate(AiFeatureCatalog.Get(AiFeatureId.CodeCompletion), On, Resolution(AiModelSlot.Coder), Chat("Qwen/Qwen3-0.6B", 596_000_000));

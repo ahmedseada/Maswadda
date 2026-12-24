@@ -359,7 +359,7 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
         return string.Join(" ", lines);
     }
 
-    private static bool IsInRecommendedSet(string key) => key is not ("whisper-tiny" or "rnnoise");
+    private static bool IsInRecommendedSet(string key) => key is not ("whisper-tiny" or "rnnoise" or "mms-tts-ara" or "mms-tts-eng");
 
     private static string FitText(MachineFitVerdict fit) => fit switch
     {
