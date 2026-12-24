@@ -114,5 +114,14 @@ public sealed class LiveTinyModelPersonaAndCommandTests : IDisposable
         _output.WriteLine($"Formal Arabic persona reply: {arabic.Status} · {arabic.Value} {arabic.Message}");
         Assert.True(arabic.IsSuccess, arabic.Message);
         Assert.True(ScriptDriftGuard.IsPrimarilyArabic(arabic.Value), arabic.Value);
+
+        // The research answer comes from the sources (this fact is in no model) and long pages leave room for all of them.
+        string filler = string.Concat(Enumerable.Repeat("The harbour museum opens in spring and closes in autumn. ", 400));
+        AiResult<string> cited = await sp.GetRequiredService<ICitedAnswerPort>().AnswerAsync(
+            "Which day was the Zorvex release moved to?",
+            [new("Harbour news", filler), new("Zorvex blog", "The Zorvex release was moved to Thursday.")]);
+        _output.WriteLine($"Cited answer: {cited.Status} · {cited.Value} {cited.Message}");
+        Assert.True(cited.IsSuccess, cited.Message);
+        Assert.Contains("Thursday", cited.Value, StringComparison.OrdinalIgnoreCase);
     }
 }

@@ -48,6 +48,15 @@ public interface IAiTextAssistant
         AiTextModelStatus.Unavailable("No local AI text model is configured. Fix: Settings → AI, then add a tiny chat model such as Qwen3-0.6B.");
 }
 
+/// <summary>One numbered source for <see cref="ICitedAnswerPort"/>.</summary>
+public sealed record AnswerSource(string Label, string Text);
+
+/// <summary>Answers a question from given sources only, citing them as [1], [2]… in the order given.</summary>
+public interface ICitedAnswerPort
+{
+    Task<AiResult<string>> AnswerAsync(string question, IReadOnlyList<AnswerSource> sources, CancellationToken ct = default);
+}
+
 /// <summary>Phase 2 Idrak port for transcribing voice notes into card text.</summary>
 public interface IAudioTranscriptionPort
 {

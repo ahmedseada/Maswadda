@@ -254,6 +254,8 @@ public sealed class McpImportAndResearchTests
         WebResearchResult preview = await research.ReadAndSummarizeAsync("tiny models", [pages[0]]);
         Assert.Equal(["https://a.example.com/tiny"], hub.Fetched);
         Assert.True(preview.SummarizedByModel);
+        Assert.Equal("answer from 1 sources [1]", preview.Summary);
+        Assert.Equal("tiny models|Tiny models, https://a.example.com/tiny", context.Fakes.Prompts[^1]);
         Assert.Contains("1 Link cards", WebResearchService.DescribeCards(preview));
         Assert.Empty(await context.Items.GetByBoardIdAsync(board.Id));
 
