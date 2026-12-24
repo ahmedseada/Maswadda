@@ -3,6 +3,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>Maswadda.Ai.Idrak</RootNamespace>
     <AssemblyName>Maswadda.Ai.Idrak</AssemblyName>
+    <!-- Prebuilt Idrak packages in D:\Projects\LocalNuGet (see nuget.config); the suffix is the Idrak commit they were packed from. -->
+    <IdrakVersion>0.4.1-local.5d718ed6</IdrakVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -16,17 +18,18 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\Idrak\test-output\worktrees\maswadda-main\src\Idrak.Abstraction\Idrak.Abstraction.csproj" />
-    <ProjectReference Include="..\..\..\Idrak\test-output\worktrees\maswadda-main\src\Idrak\Idrak.csproj" />
-    <ProjectReference Include="..\..\..\Idrak\test-output\worktrees\maswadda-main\src\Idrak.Gpu\Idrak.Gpu.csproj" />
-    <ProjectReference Include="..\..\..\Idrak\test-output\worktrees\maswadda-main\src\Idrak.Data\Idrak.Data.csproj" />
-    <ProjectReference Include="..\..\..\Idrak\test-output\worktrees\maswadda-main\src\Idrak.Imaging\Idrak.Imaging.csproj" />
-    <ProjectReference Include="..\..\..\Idrak\test-output\worktrees\maswadda-main\src\Idrak.Text\Idrak.Text.csproj" />
-    <ProjectReference Include="..\..\..\Idrak\test-output\worktrees\maswadda-main\src\Idrak.Text.Plugins\Idrak.Text.Plugins.csproj" />
-    <ProjectReference Include="..\..\..\Idrak\test-output\worktrees\maswadda-main\src\Idrak.Vision\Idrak.Vision.csproj" />
-    <ProjectReference Include="..\..\..\Idrak\test-output\worktrees\maswadda-main\src\Idrak.Vision.Plugins\Idrak.Vision.Plugins.csproj" />
-    <ProjectReference Include="..\..\..\Idrak\test-output\worktrees\maswadda-main\src\Idrak.Audio\Idrak.Audio.csproj" />
-    <ProjectReference Include="..\..\..\Idrak\test-output\worktrees\maswadda-main\src\Idrak.Audio.Plugins\Idrak.Audio.Plugins.csproj" />
-    <ProjectReference Include="..\..\..\Idrak\test-output\worktrees\maswadda-main\src\Idrak.Mcp\Idrak.Mcp.csproj" />
+    <!-- buildTransitive is left out: it would add Idrak's global usings to every Maswadda project. -->
+    <PackageReference Include="Idrak.Abstraction" Version="[$(IdrakVersion)]" ExcludeAssets="buildTransitive" PrivateAssets="contentfiles;analyzers;build;buildTransitive" />
+    <PackageReference Include="Idrak" Version="[$(IdrakVersion)]" ExcludeAssets="buildTransitive" PrivateAssets="contentfiles;analyzers;build;buildTransitive" />
+    <PackageReference Include="Idrak.Gpu" Version="[$(IdrakVersion)]" ExcludeAssets="buildTransitive" PrivateAssets="contentfiles;analyzers;build;buildTransitive" />
+    <PackageReference Include="Idrak.Data" Version="[$(IdrakVersion)]" ExcludeAssets="buildTransitive" PrivateAssets="contentfiles;analyzers;build;buildTransitive" />
+    <PackageReference Include="Idrak.Imaging" Version="[$(IdrakVersion)]" ExcludeAssets="buildTransitive" PrivateAssets="contentfiles;analyzers;build;buildTransitive" />
+    <PackageReference Include="Idrak.Text" Version="[$(IdrakVersion)]" ExcludeAssets="buildTransitive" PrivateAssets="contentfiles;analyzers;build;buildTransitive" />
+    <PackageReference Include="Idrak.Text.Plugins" Version="[$(IdrakVersion)]" ExcludeAssets="buildTransitive" PrivateAssets="contentfiles;analyzers;build;buildTransitive" />
+    <PackageReference Include="Idrak.Vision" Version="[$(IdrakVersion)]" ExcludeAssets="buildTransitive" PrivateAssets="contentfiles;analyzers;build;buildTransitive" />
+    <PackageReference Include="Idrak.Vision.Plugins" Version="[$(IdrakVersion)]" ExcludeAssets="buildTransitive" PrivateAssets="contentfiles;analyzers;build;buildTransitive" />
+    <PackageReference Include="Idrak.Audio" Version="[$(IdrakVersion)]" ExcludeAssets="buildTransitive" PrivateAssets="contentfiles;analyzers;build;buildTransitive" />
+    <PackageReference Include="Idrak.Audio.Plugins" Version="[$(IdrakVersion)]" ExcludeAssets="buildTransitive" PrivateAssets="contentfiles;analyzers;build;buildTransitive" />
+    <PackageReference Include="Idrak.Mcp" Version="[$(IdrakVersion)]" ExcludeAssets="buildTransitive" PrivateAssets="contentfiles;analyzers;build;buildTransitive" />
   </ItemGroup>
 </Project>
