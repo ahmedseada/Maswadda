@@ -237,7 +237,6 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         BranchConversationFromPrimaryCommand = new AsyncRelayCommand(() => PrimarySelectedItem is not null ? BranchConversationAsync(PrimarySelectedItem) : Task.CompletedTask, () => PrimarySelectedItem is not null, ex => ReportFault("Branch Conversation", ex));
         RectifyPrimaryImageCommand = new AsyncRelayCommand(RectifyPrimaryImageAsync, () => PrimarySelectedItem?.IsImageCard ?? false, ex => ReportFault("Deskew Image", ex));
         IsolatePrimaryInkCommand = new AsyncRelayCommand(IsolatePrimaryInkAsync, () => PrimarySelectedItem?.IsImageCard ?? false, ex => ReportFault("Isolate Ink", ex));
-        SplitPrimaryImageRegionsCommand = new AsyncRelayCommand(SplitPrimaryImageRegionsAsync, () => PrimarySelectedItem?.IsImageCard ?? false, ex => ReportFault("Split UI Regions", ex));
         ClassifyPrimaryImageGridCommand = new AsyncRelayCommand(ClassifyPrimaryImageGridAsync, () => PrimarySelectedItem?.IsImageCard ?? false, ex => ReportFault("Classify Grid", ex));
         ApplyPrimaryImagePaletteCommand = new AsyncRelayCommand(ApplyPrimaryImagePaletteAsync, () => PrimarySelectedItem?.IsImageCard ?? false, ex => ReportFault("Apply Palette Harmony", ex));
         NormalizePrimaryScanCommand = new AsyncRelayCommand(NormalizePrimaryScanAsync, () => PrimarySelectedItem?.IsImageCard ?? false, ex => ReportFault("Normalize Scan", ex));
@@ -342,7 +341,6 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     public ICommand BranchConversationFromPrimaryCommand { get; }
     public ICommand RectifyPrimaryImageCommand { get; }
     public ICommand IsolatePrimaryInkCommand { get; }
-    public ICommand SplitPrimaryImageRegionsCommand { get; }
     public ICommand ClassifyPrimaryImageGridCommand { get; }
     public ICommand ApplyPrimaryImagePaletteCommand { get; }
     public ICommand NormalizePrimaryScanCommand { get; }
@@ -2705,7 +2703,6 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         ((AsyncRelayCommand)BranchConversationFromPrimaryCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)RectifyPrimaryImageCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)IsolatePrimaryInkCommand).NotifyCanExecuteChanged();
-        ((AsyncRelayCommand)SplitPrimaryImageRegionsCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)ClassifyPrimaryImageGridCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)ApplyPrimaryImagePaletteCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)NormalizePrimaryScanCommand).NotifyCanExecuteChanged();
@@ -3138,65 +3135,6 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         using IOperationHandle op = _operations.Begin("Isolating foreground ink", item.Title);
         AiResult<byte[]> result = await Task.Run(() => _spatialVision.IsolateForegroundInkAsync(item.ResolvedFilePath)).ConfigureAwait(false);
         await SpawnVaultImageChildAsync(item, result, $"Ink: {item.Title}", "Ink Cutout", op, "Isolate Ink");
-    }
-
-    private async Task SplitPrimaryImageRegionsAsync()
-    {
-        if (PrimarySelectedItem is not { IsImageCard: true } item || ActiveBoard is null || string.IsNullOrWhiteSpace(item.ResolvedFilePath))
-        {
-            return;
-        }
-
-        if (_spatialVision is null)
-        {
-            ReportAiFailure("Split UI Regions", AiResult<IReadOnlyList<CroppedRegionResult>>.NotConfigured());
-            return;
-        }
-
-        using IOperationHandle op = _operations.Begin("Splitting screenshot regions", item.Title);
-        AiResult<IReadOnlyList<CroppedRegionResult>> result = await Task.Run(() => _spatialVision.DetectAndCropUiRegionsAsync(item.ResolvedFilePath)).ConfigureAwait(false);
-
-        await _deliveryBus.RunOnUiAsync(async () =>
-        {
-            if (!result.IsSuccess || result.Value!.Count == 0)
-            {
-                op.Fail(result.Message ?? "No regions detected");
-                ReportAiFailure("Split UI Regions", result);
-                return;
-            }
-
-            double startX = item.X + item.Width + 50;
-            double startY = item.Y;
-            for (int i = 0; i < result.Value.Count; i++)
-            {
-                CroppedRegionResult region = result.Value[i];
-                string relPath = await _vault.SaveBytesAsync(ActiveBoard.Id, ".png", region.PngBytes);
-                double cardW = Math.Clamp(region.Width, 140, 320);
-                double cardH = Math.Clamp(region.Height, 100, 240);
-                double x = SnapCoordinate(startX + (i % 3) * (cardW + 24));
-                double y = SnapCoordinate(startY + (i / 3) * (cardH + 28));
-
-                CanvasItem child = CanvasItem.Create(
-                    ActiveBoard.Id,
-                    CanvasItemType.Image,
-                    region.Label,
-                    CanvasRect.Create(x, y, cardW, cardH),
-                    StorageMode.VaultManaged,
-                    _clock.UtcNow,
-                    filePath: relPath,
-                    originalFileName: Path.GetFileName(relPath),
-                    mimeType: "image/png",
-                    fileSizeBytes: region.PngBytes.LongLength,
-                    zIndex: GetNextZIndex());
-
-                await _selectionService.SaveMovedItemsAsync([child]);
-                CanvasItemViewModel childVm = AddItemViewModel(child);
-                await AddConnectionAsync(item, childVm, "Region", ConnectionStyle.Curved);
-            }
-
-            op.Complete($"Split {result.Value.Count} region(s)");
-            _notifications.Publish("UI Regions Split", $"Created {result.Value.Count} cropped child image card(s).", ToastSeverity.Success, NotificationCategory.Feature);
-        });
     }
 
     private async Task ClassifyPrimaryImageGridAsync()

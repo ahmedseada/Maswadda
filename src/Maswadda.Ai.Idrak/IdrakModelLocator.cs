@@ -318,8 +318,6 @@ public sealed class IdrakModelLocator : IDisposable
 
     public DiscoveredIdrakModel? FindCtcSpeechModel() => FindByRole(IdrakModelRole.SpeechCtc);
 
-    public DiscoveredIdrakModel? FindDetectorModel() => FindByRole(IdrakModelRole.VisionDetector);
-
     public DiscoveredIdrakModel? FindClassifierModel() => FindByRole(IdrakModelRole.ImageClassifier);
 
     /// <summary>The weight bytes of <paramref name="model"/> (read from its files when the scan did not record them).</summary>

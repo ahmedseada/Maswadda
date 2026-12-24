@@ -137,12 +137,6 @@ public sealed class Level2IdrakTests : IDisposable
         Assert.Equal(6, inkCutout.Value![25]); // PNG color type 6 = RGBA
         Assert.Equal(320, ImageCodecs.Decode(inkCutout.Value).Width); // a well-formed PNG (CRCs, zlib stream)
 
-        // L2.07: Screenshot-to-UI Region Splitter
-        AiResult<IReadOnlyList<CroppedRegionResult>> regions = await vision.DetectAndCropUiRegionsAsync(imgPath);
-        Assert.True(regions.IsSuccess, regions.Message);
-        Assert.NotEmpty(regions.Value!);
-        Assert.All(regions.Value!, r => Assert.NotEmpty(r.PngBytes));
-
         // L2.09: Handwritten Grid & Symbol Batch Classifier (ContentFrame.Extract)
         AiResult<IReadOnlyList<ClassifiedGridSymbol>> grid = await vision.ClassifyGridAndSymbolsAsync(imgPath);
         Assert.True(grid.IsSuccess, grid.Message);
@@ -421,7 +415,6 @@ public sealed class Level2IdrakTests : IDisposable
 
         public Task<AiResult<byte[]>> RectifyPerspectiveAsync(string imagePath, CancellationToken ct = default) => Unused<byte[]>();
         public Task<AiResult<byte[]>> IsolateForegroundInkAsync(string imagePath, CancellationToken ct = default) => Unused<byte[]>();
-        public Task<AiResult<IReadOnlyList<CroppedRegionResult>>> DetectAndCropUiRegionsAsync(string imagePath, CancellationToken ct = default) => Unused<IReadOnlyList<CroppedRegionResult>>();
         public Task<AiResult<IReadOnlyList<ClassifiedGridSymbol>>> ClassifyGridAndSymbolsAsync(string imagePath, CancellationToken ct = default) => Unused<IReadOnlyList<ClassifiedGridSymbol>>();
         public Task<AiResult<BoardPaletteHarmony>> SamplePaletteHarmonyAsync(string imagePath, bool darkSurface = false, CancellationToken ct = default) => Unused<BoardPaletteHarmony>();
         public Task<AiResult<byte[]>> NormalizeScanLightingAsync(string imagePath, bool darkModeTarget = false, CancellationToken ct = default) => Unused<byte[]>();

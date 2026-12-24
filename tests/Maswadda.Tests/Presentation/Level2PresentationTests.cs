@@ -138,10 +138,6 @@ public sealed class Level2PresentationTests : IDisposable
         Assert.Contains(boardVm.Items, i => i.Title == "Ink: Whiteboard");
 
         boardVm.SelectItem(imgVm, additive: false); // each workflow selects the card it creates
-        await ((AsyncRelayCommand)boardVm.SplitPrimaryImageRegionsCommand).ExecuteAsync(null);
-        Assert.Contains(boardVm.Items, i => i.Title == "Chart Panel");
-
-        boardVm.SelectItem(imgVm, additive: false); // each workflow selects the card it creates
         await ((AsyncRelayCommand)boardVm.ClassifyPrimaryImageGridCommand).ExecuteAsync(null);
         CanvasItemViewModel gridCard = boardVm.Items.Single(i => i.Title == "Grid: Whiteboard");
         Assert.Equal(CanvasItemType.TaskList, gridCard.ItemType);
@@ -401,10 +397,6 @@ public sealed class Level2PresentationTests : IDisposable
 
         public Task<AiResult<byte[]>> IsolateForegroundInkAsync(string imagePath, CancellationToken ct = default) =>
             Task.FromResult(AiResult<byte[]>.Ok([0x89, 0x50, 0x4E, 0x47, 2]));
-
-        public Task<AiResult<IReadOnlyList<CroppedRegionResult>>> DetectAndCropUiRegionsAsync(string imagePath, CancellationToken ct = default) =>
-            Task.FromResult(AiResult<IReadOnlyList<CroppedRegionResult>>.Ok(
-                [new CroppedRegionResult("Chart Panel", 0.92, 10, 10, 180, 120, [0x89, 0x50, 0x4E, 0x47, 3])]));
 
         public Task<AiResult<IReadOnlyList<ClassifiedGridSymbol>>> ClassifyGridAndSymbolsAsync(string imagePath, CancellationToken ct = default) =>
             Task.FromResult(AiResult<IReadOnlyList<ClassifiedGridSymbol>>.Ok(

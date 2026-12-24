@@ -17,7 +17,6 @@ namespace Maswadda.Ai.Idrak;
 /// Real Idrak Level 2 Spatial Vision &amp; Imaging workflows (L2.04–L2.11):
 /// interactive line-by-line OCR overlay (projection line segmenter + the tiny CRNN line reader, <see cref="CrnnLineOcr"/>),
 /// perspective/skew rectifier, foreground ink isolator (<see cref="Foreground"/> + <see cref="ConnectedComponents"/>),
-/// screenshot-to-UI region splitter (<see cref="ModelDetector"/> + <see cref="NonMaxSuppression"/> + <see cref="BoxMatching"/>),
 /// handwritten grid/symbol batch classifier (<see cref="RegionClassifier"/> + <see cref="ContentFrame.Extract"/>),
 /// image-driven contrast-safe palette harmony (<see cref="ChannelStatistics"/>),
 /// and scan shadow cleanup &amp; normalizer (<see cref="ImageTransforms"/> + <see cref="PillowImageOps"/>).
@@ -217,74 +216,6 @@ public sealed partial class IdrakSpatialVisionService : IdrakAiServiceBase, ISpa
     }
 
     /// <inheritdoc />
-    public async Task<AiResult<IReadOnlyList<CroppedRegionResult>>> DetectAndCropUiRegionsAsync(
-        string imagePath,
-        CancellationToken ct = default)
-    {
-        if (!TryValidateImagePath(imagePath, out string? error))
-        {
-            return AiResult<IReadOnlyList<CroppedRegionResult>>.Fail(error!);
-        }
-
-        using IOperationHandle op = Ai.Operations.Begin("Split UI Regions", Path.GetFileName(imagePath), 10);
-        try
-        {
-            IdrakPluginBootstrapper.EnsureRegistered(Logger);
-            IReadOnlyList<CroppedRegionResult> results = await Task.Run(() =>
-            {
-                ImageData image = ImageCodecs.Decode(imagePath);
-                DiscoveredIdrakModel? detectorModel = FindLoadableImageModel(Ai.Locator.FindDetectorModel);
-
-                IReadOnlyList<Detection> detections;
-                if (detectorModel is not null)
-                {
-                    using ImageModel loaded = ImageModels.Load(detectorModel.Path);
-                    ModelDetector detector = loaded.Detector(new DetectorOptions { MinScore = 0.25f, MaxDetections = 12 });
-                    detections = detector.Detect(image);
-                }
-                else
-                {
-                    detections = DetectStructuralUiBlocks(image);
-                }
-
-                IImageEncoder png = ImageEncoders.Get("png");
-                var crops = new List<CroppedRegionResult>(detections.Count);
-                for (int i = 0; i < detections.Count; i++)
-                {
-                    Detection d = detections[i];
-                    PixelBox px = d.Box.Clip(image.Width, image.Height).ToPixelBox();
-                    if (px.Width < 12 || px.Height < 12)
-                    {
-                        continue;
-                    }
-
-                    ImageData cropped = CropImage(image, px);
-                    string label = string.IsNullOrWhiteSpace(d.Label) ? $"Region {i + 1}" : d.Label!;
-                    crops.Add(new CroppedRegionResult(label, d.Score, px.X, px.Y, px.Width, px.Height, png.Encode(cropped)));
-                }
-
-                return (IReadOnlyList<CroppedRegionResult>)crops;
-            }, ct).ConfigureAwait(false);
-
-            op.Complete($"Cropped {results.Count} region(s)");
-            return results.Count == 0
-                ? AiResult<IReadOnlyList<CroppedRegionResult>>.Fail("No distinct UI regions were detected in the image.")
-                : AiResult<IReadOnlyList<CroppedRegionResult>>.Ok(results);
-        }
-        catch (OperationCanceledException)
-        {
-            op.Fail("Region split cancelled");
-            return AiResult<IReadOnlyList<CroppedRegionResult>>.Fail("UI region splitting was cancelled.");
-        }
-        catch (Exception ex)
-        {
-            Logger.LogWarning(ex, "DetectAndCropUiRegionsAsync failed for {Path}.", imagePath);
-            op.Fail(ex.Message, ex);
-            return AiResult<IReadOnlyList<CroppedRegionResult>>.Fail($"UI region splitting failed: {ex.Message}");
-        }
-    }
-
-    /// <inheritdoc />
     public async Task<AiResult<IReadOnlyList<ClassifiedGridSymbol>>> ClassifyGridAndSymbolsAsync(
         string imagePath,
         CancellationToken ct = default)
@@ -457,8 +388,8 @@ public sealed partial class IdrakSpatialVisionService : IdrakAiServiceBase, ISpa
 
     /// <summary>
     /// The model <paramref name="finder"/> picks, only when AI is on and an Idrak image-model family is registered for its
-    /// architecture. Idrak registers none for detectors or classifiers (only Idrak.Vision.Plugins' CRNN line
-    /// reader), so those workflows use their pure-.NET path unless an app or plug-in registers such a family.
+    /// architecture. Idrak registers none for classifiers (only Idrak.Vision.Plugins' CRNN line
+    /// reader), so that workflow uses its pure-.NET path unless an app or plug-in registers such a family.
     /// </summary>
     private DiscoveredIdrakModel? FindLoadableImageModel(Func<DiscoveredIdrakModel?> finder)
     {
@@ -469,74 +400,6 @@ public sealed partial class IdrakSpatialVisionService : IdrakAiServiceBase, ISpa
 
         DiscoveredIdrakModel? model = finder();
         return model?.Architecture is { } arch && ImageModelFamilies.Find(arch) is not null ? model : null;
-    }
-
-    private static IReadOnlyList<Detection> DetectStructuralUiBlocks(ImageData image)
-    {
-        ForegroundImage fg = Foreground.Extract(image, Polarity.Auto);
-        RegionMap map = ConnectedComponents.Find(fg, Connectivity.Eight, minArea: Math.Max(24, (image.Width * image.Height) / 2500));
-        if (map.Regions.Count == 0)
-        {
-            return [];
-        }
-
-        // Merge nearby boxes into coherent UI cards/panels using dilated overlap and BoxMatching.
-        var boxes = map.Regions
-            .Select(r => r.Box.ToBoundingBox())
-            .Where(b => b.Width >= 14 && b.Height >= 14)
-            .ToList();
-
-        bool merged = true;
-        float gap = Math.Max(8f, Math.Min(image.Width, image.Height) * 0.018f);
-        while (merged && boxes.Count > 1)
-        {
-            merged = false;
-            for (int i = 0; i < boxes.Count && !merged; i++)
-            {
-                BoundingBox expanded = new(boxes[i].X - gap, boxes[i].Y - gap, boxes[i].Width + gap * 2, boxes[i].Height + gap * 2);
-                for (int j = i + 1; j < boxes.Count; j++)
-                {
-                    if (expanded.IntersectionArea(boxes[j]) > 0 || BoxMatching.GeneralizedIou(expanded, boxes[j]) > -0.05f && expanded.IntersectionOverUnion(boxes[j]) > 0.01f)
-                    {
-                        boxes[i] = BoundingBox.FromCorners(
-                            Math.Min(boxes[i].X, boxes[j].X),
-                            Math.Min(boxes[i].Y, boxes[j].Y),
-                            Math.Max(boxes[i].Right, boxes[j].Right),
-                            Math.Max(boxes[i].Bottom, boxes[j].Bottom));
-                        boxes.RemoveAt(j);
-                        merged = true;
-                        break;
-                    }
-                }
-            }
-        }
-
-        var detections = boxes
-            .Where(b => b.Width >= 20 && b.Height >= 20)
-            .Select((b, idx) => new Detection(
-                b,
-                0,
-                Math.Clamp(b.Area / Math.Max(1f, image.Width * image.Height) + 0.55f, 0.55f, 0.99f),
-                ClassifyUiBoxLabel(b, image.Width, image.Height, idx)))
-            .ToList();
-
-        return NonMaxSuppression.Apply(detections, iouThreshold: 0.45f, minScore: 0.2f, perClass: false, maxDetections: 12);
-    }
-
-    private static string ClassifyUiBoxLabel(BoundingBox box, int imageW, int imageH, int index)
-    {
-        float aspect = box.Width / Math.Max(1f, box.Height);
-        if (box.Height < imageH * 0.14f && box.Width > imageW * 0.45f)
-        {
-            return $"Header / Bar {index + 1}";
-        }
-
-        if (aspect is >= 0.7f and <= 1.5f && box.Area > imageW * imageH * 0.04f)
-        {
-            return $"Chart / Card {index + 1}";
-        }
-
-        return $"UI Panel {index + 1}";
     }
 
     private static (string Label, double Confidence, bool IsCheckbox, bool IsChecked) ClassifyFramedGlyph(

@@ -78,16 +78,6 @@ public sealed record OcrLineOverlayResult(
     IReadOnlyList<DetectedOcrLine> Lines,
     string FullText);
 
-/// <summary>Cropped UI region / object detected inside a screenshot image (L2.07).</summary>
-public sealed record CroppedRegionResult(
-    string Label,
-    double Score,
-    int X,
-    int Y,
-    int Width,
-    int Height,
-    byte[] PngBytes);
-
 /// <summary>Single classified symbol or checkbox inside a handwritten grid image (L2.09).</summary>
 public sealed record ClassifiedGridSymbol(
     int Index,
@@ -108,7 +98,7 @@ public sealed record BoardPaletteHarmony(
     string? SecondaryHex,
     double ContrastRatio);
 
-/// <summary>Port for interactive OCR lines, perspective rectification, UI region splitting, grid classification, palette harmony, and scan normalization (L2.04–L2.11).</summary>
+/// <summary>Port for interactive OCR lines, perspective rectification, grid classification, palette harmony, and scan normalization (L2.04–L2.11).</summary>
 public interface ISpatialVisionWorkflowPort
 {
     Task<AiResult<OcrLineOverlayResult>> ExtractInteractiveOcrLinesAsync(
@@ -120,10 +110,6 @@ public interface ISpatialVisionWorkflowPort
         CancellationToken ct = default);
 
     Task<AiResult<byte[]>> IsolateForegroundInkAsync(
-        string imagePath,
-        CancellationToken ct = default);
-
-    Task<AiResult<IReadOnlyList<CroppedRegionResult>>> DetectAndCropUiRegionsAsync(
         string imagePath,
         CancellationToken ct = default);
 

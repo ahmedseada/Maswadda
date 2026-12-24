@@ -6,23 +6,23 @@ Name a feature by its ID, for example "build S2". An ID is never used again for 
 
 ## Totals
 
-Maswadda has **51 AI features**: 47 done and 4 partly done. **58 more** are worth building, and 10 were tried or removed.
+Maswadda has **50 AI features**: 47 done and 3 partly done. **58 more** are worth building, and 11 were tried or removed.
 
 | Group | Done | Partly | Possible | Checked with a real model |
 |---|---|---|---|---|
 | Writing | 7 | 0 | 7 | 1 |
 | Search | 1 | 0 | 6 | 0 |
 | Voice and audio | 7 | 1 | 8 | 1 |
-| Images and documents | 3 | 2 | 6 | 0 |
+| Images and documents | 3 | 1 | 6 | 0 |
 | Code | 7 | 0 | 5 | 4 |
 | Organizing | 7 | 1 | 7 | 2 |
 | Learning | 4 | 0 | 6 | 0 |
 | Chat and research | 2 | 0 | 6 | 0 |
 | Models and settings | 6 | 0 | 4 | 1 |
 | Connections | 3 | 0 | 3 | 0 |
-| **All** | 47 | 4 | 58 | 9 |
+| **All** | 47 | 3 | 58 | 9 |
 
-Of the 51 features, only 9 have a recorded run with a real model. For the other 42 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 10 left out are counted apart, in their own list.
+Of the 50 features, only 9 have a recorded run with a real model. For the other 41 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 11 left out are counted apart, in their own list.
 
 ## Marks
 
@@ -118,7 +118,6 @@ Maswadda AI
 │   ├── [x] I1 Read the text in a picture  [Tiny | done | ☑]
 │   ├── [x] I2 Click the text lines in a picture  [Tiny | done | ☑]
 │   ├── [~] I3 Read tick boxes and symbols in a photo  [No model | partly | ☑ | ⏸ on hold]
-│   ├── [~] I5 Split a screenshot into parts  [No model | partly | ☑]
 │   ├── [x] I6 Suggest a GIF for a card  [Small | done | ☑]
 │   ├── [ ] I7 Ask about a picture  [Medium | work M | Must have]
 │   ├── [ ] I8 Photo of a table to a Table card  [Medium | work M | Must have | ⏸ on hold]
@@ -248,7 +247,6 @@ Maswadda AI
 - [x] **I1 Read the text in a picture** ☑ Puts the printed Arabic or Latin text of a photo or screenshot on the card.
 - [x] **I2 Click the text lines in a picture** ☑ Draws a box on each line of text, so you can copy just that line.
 - [ ] **I3 Read tick boxes and symbols in a photo** ⏸ **On hold.** ☑ Partly. Finds hand-drawn boxes and says which are ticked. Missing: a trained reader. It guesses from shapes, and it does not make a task list.
-- [ ] **I5 Split a screenshot into parts** ☑ Partly. Cuts a screenshot into one image card per panel. Missing: a detection model. It uses edges only.
 - [x] **I6 Suggest a GIF for a card** ☑ Reads the card and proposes search words for GIPHY.
 - [ ] **I7 Ask about a picture** (**Must have** · Medium model · work M) "What is the total on this receipt?" or "Explain this chart".
 - [ ] **I8 Photo of a table to a Table card** ⏸ **On hold.** (**Must have** · Medium model · work M) Photograph a printed or handwritten table and get rows and columns you can edit.
@@ -350,6 +348,7 @@ Maswadda AI
 | X8 | Reuse the start of a prompt between actions | Left out | Our prompts are too short: nothing was reused | Long shared instructions |
 | X9 | Text from PDF cards | Removed | Maswadda had its own PDF reader, which repeated what Idrak does | Newer Idrak packages; see I11 and S4 |
 | I4 | Cut out the subject of a photo, and "Make a Sticker from This Image" | Removed | No model: a contrast rule of Maswadda's own chose the subject. Idrak has no ready cut-out model. Cards made with it stay | A segmentation model that Idrak can download and load (`ModelSegmenter`) |
+| I5 | Split a screenshot into parts | Removed | No model: rules of Maswadda's own merged and named the panels, with made-up scores. Idrak has no ready detection model. Cards made with it stay | A detection model that Idrak can download and load (`ModelDetector`) |
 
 The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper-base.
 
@@ -395,7 +394,6 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | I1 | Image card › ✦ Idrak › "OCR / Extract Caption (Idrak)" | `TextLineSegmenters.Segment`, `CrnnRecognizer` | Tiny: Qari CRNN (0.8M) | ☑ | The model must be linked by hand in Settings; it has no download |
 | I2 | Open an image card › "Detect OCR Lines" | `TextLineSegmenters.Segment`, `CrnnRecognizer` | Tiny: Qari CRNN | ☑ | Same model as I1 |
 | I3 | Image card › ✦ Idrak › "Image Spatial Workflows (Idrak)" ▸ "Classify Handwritten Grid / Checkboxes" | `ConnectedComponents`, `RegionClassifier` | None today | ☑ partly | Missing: a trained reader. It guesses from shapes, and it does not make a task list |
-| I5 | Image card › ✦ Idrak › "Image Spatial Workflows (Idrak)" ▸ "Split Screenshot into UI Regions" | `ConnectedComponents` | None today | ☑ partly | Missing: a detection model. It uses edges only |
 | I6 | Any card › "React with a GIF…"; toolbar "GIF / Sticker" › "Suggest" | `ChatGenerator.StreamAsync` | Small: Qwen3-0.6B | ☑ | Needs your GIPHY key. The search itself goes online |
 
 ### Code
@@ -594,7 +592,7 @@ These use Idrak, but they are plain calculation, so they are not counted above.
 
 ## Built, but out of reach
 
-- The model paths behind **I3 and I5**: the code can load such a model, but Idrak has no ready one, so they always take the way without a model.
+- The model path behind **I3**: the code can load such a model, but Idrak has no ready one, so it always takes the way without a model.
 - The exact word times of **V8**: the model is not offered for download.
 - The tool list made for the local model: it is built, but never given to it (see R5).
 

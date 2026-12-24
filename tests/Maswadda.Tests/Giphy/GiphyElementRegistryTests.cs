@@ -120,8 +120,8 @@ public sealed class GiphyElementRegistryTests
             Assert.True(react.Command!.CanExecute(react.CommandParameter));
             Assert.Contains(photo.GetActions(context), a => a.Id == "card.reactGif");
 
-            // Removed on 24 December 2026: the sticker cut-out had no Idrak model behind it (I4).
-            Assert.DoesNotContain(photo.GetActions(context).SelectMany(a => a.Children), c => c.Id is "image.vision.makeSticker" or "image.vision.cutout");
+            // Removed on 24 December 2026: the cut-out (I4) and the screenshot splitter (I5) had no Idrak model behind them.
+            Assert.DoesNotContain(photo.GetActions(context).SelectMany(a => a.Children), c => c.Id is "image.vision.makeSticker" or "image.vision.cutout" or "image.vision.splitRegions");
         }
         finally
         {
