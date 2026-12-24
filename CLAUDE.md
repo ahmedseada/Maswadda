@@ -40,6 +40,11 @@ diff must still be read. Never weaken or go around it without the owner's yes.
    `git -C D:/Projects/Idrak grep <term> <commit> -- src docs`. Read only: do not edit Idrak or switch its branch.
 3. Tell the owner which Idrak API you will use, before you write the code.
 
+**Do not write a single character of what Idrak already does.** The only exception is an override: a setting or a part
+passed to Idrak through its own API, or something measured to do better than Idrak's default. Idrak still runs the feature.
+An override never replaces Idrak or goes around it. Put it in the plan, with the Idrak default it changes and the
+measurement, before writing it. Check these rules before doing anything, not after.
+
 **When Idrak has it,** call it. Maswadda's side is a thin adapter: map the inputs, the result and the errors. Do not
 copy, wrap in new logic, or second-guess Idrak's decisions and defaults.
 

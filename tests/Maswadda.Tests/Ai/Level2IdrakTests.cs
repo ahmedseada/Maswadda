@@ -138,11 +138,6 @@ public sealed class Level2IdrakTests : IDisposable
         Assert.Equal(6, inkCutout.Value![25]); // PNG color type 6 = RGBA
         Assert.Equal(320, ImageCodecs.Decode(inkCutout.Value).Width); // a well-formed PNG (CRCs, zlib stream)
 
-        // L2.09: Handwritten Grid & Symbol Batch Classifier (ContentFrame.Extract)
-        AiResult<IReadOnlyList<ClassifiedGridSymbol>> grid = await vision.ClassifyGridAndSymbolsAsync(imgPath);
-        Assert.True(grid.IsSuccess, grid.Message);
-        Assert.NotEmpty(grid.Value!);
-
         // L2.10: Image-Driven Contrast-Safe Palette Harmony Picker (ChannelStatistics)
         AiResult<BoardPaletteHarmony> lightPalette = await vision.SamplePaletteHarmonyAsync(imgPath, darkSurface: false);
         AiResult<BoardPaletteHarmony> darkPalette = await vision.SamplePaletteHarmonyAsync(imgPath, darkSurface: true);
@@ -417,7 +412,6 @@ public sealed class Level2IdrakTests : IDisposable
 
         public Task<AiResult<byte[]>> RectifyPerspectiveAsync(string imagePath, CancellationToken ct = default) => Unused<byte[]>();
         public Task<AiResult<byte[]>> IsolateForegroundInkAsync(string imagePath, CancellationToken ct = default) => Unused<byte[]>();
-        public Task<AiResult<IReadOnlyList<ClassifiedGridSymbol>>> ClassifyGridAndSymbolsAsync(string imagePath, CancellationToken ct = default) => Unused<IReadOnlyList<ClassifiedGridSymbol>>();
         public Task<AiResult<BoardPaletteHarmony>> SamplePaletteHarmonyAsync(string imagePath, bool darkSurface = false, CancellationToken ct = default) => Unused<BoardPaletteHarmony>();
         public Task<AiResult<byte[]>> NormalizeScanLightingAsync(string imagePath, bool darkModeTarget = false, CancellationToken ct = default) => Unused<byte[]>();
 

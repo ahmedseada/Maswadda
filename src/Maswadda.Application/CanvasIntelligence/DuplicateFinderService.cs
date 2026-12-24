@@ -18,13 +18,14 @@ public enum DuplicateScope
 /// <summary>One side of a duplicate pair.</summary>
 public sealed record DuplicateCard(Guid ItemId, Guid BoardId, string BoardTitle, string Title, string Text, CanvasItemType ItemType);
 
-/// <summary>A near-duplicate pair with its scores and which merge directions are possible.</summary>
+/// <summary>A near-duplicate pair, how similar the cards are, and which merge directions are possible.</summary>
+/// <param name="Score">Similarity of the two cards (Idrak's cosine), or 1 when their text is the same.</param>
+/// <param name="IsSameText">Both cards hold the same text (case and spacing aside).</param>
 public sealed record DuplicatePair(
     DuplicateCard Left,
     DuplicateCard Right,
-    double Cosine,
-    double Overlap,
     double Score,
+    bool IsSameText,
     string? CannotMergeIntoLeft,
     string? CannotMergeIntoRight)
 {
@@ -40,73 +41,51 @@ public sealed record DuplicateReport(
     IReadOnlyList<string> Notes);
 
 /// <summary>
-/// Decision thresholds: a pair is a near-duplicate when the embedding cosine is very high, or high with real word
-/// overlap, or the word overlap alone is high.
-/// </summary>
-public sealed record DuplicateThresholds(
-    double SemanticCosine = 0.93,
-    double SemanticCosineWithOverlap = 0.83,
-    double OverlapWithCosine = 0.30,
-    double OverlapAlone = 0.60,
-    int MinTokens = 3)
-{
-    public static DuplicateThresholds Default { get; } = new();
-
-    /// <summary>Looser thresholds that also show "probably related" pairs.</summary>
-    public static DuplicateThresholds Loose { get; } = new(0.88, 0.75, 0.20, 0.45);
-}
-
-/// <summary>
-/// L3.15 near-duplicate finder: compares cards by embedding cosine plus a cheap word-shingle overlap, within a pad or
-/// across pads, and merges a confirmed pair through <see cref="ICardGraphRewriter"/> (edges re-pointed, content
-/// unioned, one undo step). Never merges on its own.
+/// L3.15 near-duplicate finder: Idrak compares the cards (<see cref="IVectorSearchPort"/>), within a pad or across pads,
+/// and a confirmed pair is merged through <see cref="ICardGraphRewriter"/> (edges re-pointed, content unioned, one undo
+/// step). Never merges on its own.
 /// </summary>
 public sealed class DuplicateFinderService
 {
+    /// <summary>Similarity a near-duplicate needs.</summary>
+    public const double DefaultSimilarity = 0.88;
+
+    /// <summary>Similarity needed when looser matches are asked for ("probably related").</summary>
+    public const double LooseSimilarity = 0.75;
+
+    /// <summary>Cards with fewer words of two letters or more ("TODO 2") only count when their text is the same.</summary>
+    private const int MinWords = 3;
+
     private const int MaxPairs = 300;
 
     private readonly IBoardRepository _boards;
     private readonly ICanvasItemRepository _items;
     private readonly CardEmbeddingIndex _index;
     private readonly ICardGraphRewriter _rewriter;
+    private readonly IVectorSearchPort _vectorSearch;
 
     public DuplicateFinderService(
         IBoardRepository boards,
         ICanvasItemRepository items,
         CardEmbeddingIndex index,
-        ICardGraphRewriter rewriter)
+        ICardGraphRewriter rewriter,
+        IVectorSearchPort vectorSearch)
     {
         _boards = boards ?? throw new ArgumentNullException(nameof(boards));
         _items = items ?? throw new ArgumentNullException(nameof(items));
         _index = index ?? throw new ArgumentNullException(nameof(index));
         _rewriter = rewriter ?? throw new ArgumentNullException(nameof(rewriter));
-    }
-
-    /// <summary>
-    /// Pure decision rule. <paramref name="score"/> is a 0–1 ranking value blending both signals.
-    /// </summary>
-    public static bool IsNearDuplicate(
-        double cosine,
-        double overlap,
-        DuplicateThresholds thresholds,
-        out double score)
-    {
-        ArgumentNullException.ThrowIfNull(thresholds);
-        score = ((2 * Math.Max(0, cosine)) + overlap) / 3.0;
-        return cosine >= thresholds.SemanticCosine
-            || (cosine >= thresholds.SemanticCosineWithOverlap && overlap >= thresholds.OverlapWithCosine)
-            || overlap >= thresholds.OverlapAlone;
+        _vectorSearch = vectorSearch ?? throw new ArgumentNullException(nameof(vectorSearch));
     }
 
     /// <summary>Scans for near-duplicate pairs.</summary>
     public async Task<DuplicateReport> FindAsync(
         Guid boardId,
         DuplicateScope scope,
-        DuplicateThresholds? thresholds = null,
+        double minSimilarity = DefaultSimilarity,
         IProgress<EmbeddingProgress>? progress = null,
         CancellationToken ct = default)
     {
-        thresholds ??= DuplicateThresholds.Default;
         IReadOnlyList<Board> boards = await _boards.GetAllAsync(ct).ConfigureAwait(false);
         Dictionary<Guid, string> boardTitles = boards.ToDictionary(b => b.Id, b => b.Title);
 
@@ -121,7 +100,7 @@ public sealed class DuplicateFinderService
 
         items.RemoveAll(i => i.ItemType == CanvasItemType.BoardPortal);
         CardVectorSet set = await _index.EmbedAsync(items, progress: progress, ct: ct).ConfigureAwait(false);
-        IReadOnlyList<DuplicatePair> pairs = FindPairs(set, boardId, thresholds, boardTitles, ct);
+        IReadOnlyList<DuplicatePair> pairs = FindPairs(_vectorSearch, set, boardId, minSimilarity, boardTitles, ct);
 
         var notes = new List<string>();
         if (set.Skipped.Count > 0)
@@ -139,72 +118,50 @@ public sealed class DuplicateFinderService
 
     /// <summary>Pure pair search over embedded cards (pairs inside <paramref name="boardId"/> and pairs touching it).</summary>
     public static IReadOnlyList<DuplicatePair> FindPairs(
+        IVectorSearchPort vectorSearch,
         CardVectorSet set,
         Guid boardId,
-        DuplicateThresholds thresholds,
+        double minSimilarity,
         IReadOnlyDictionary<Guid, string> boardTitles,
         CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(vectorSearch);
         ArgumentNullException.ThrowIfNull(set);
-        ArgumentNullException.ThrowIfNull(thresholds);
         ArgumentNullException.ThrowIfNull(boardTitles);
 
         IReadOnlyList<CardVector> cards = set.Cards;
-        var shingles = new IReadOnlySet<ulong>[cards.Count];
-        var tokens = new int[cards.Count];
-        var normalized = new string[cards.Count];
-        for (int i = 0; i < cards.Count; i++)
-        {
-            shingles[i] = TextFeatures.Shingles(cards[i].Text);
-            tokens[i] = TextFeatures.Tokenize(cards[i].Text).Count;
-            normalized[i] = CardMergeRules.Normalize(cards[i].Text);
-        }
-
-        double prefilter = Math.Min(thresholds.SemanticCosineWithOverlap, 0.7);
+        string[] normalized = [.. cards.Select(c => CardMergeRules.Normalize(c.Text))];
+        bool[] tooShort = [.. cards.Select(c => c.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Count(w => w.Length > 1) < MinWords)];
+        Func<float[], int, IReadOnlyList<ScoredIndex>> search = vectorSearch.Index([.. cards.Select(c => c.Vector)]);
         var found = new List<DuplicatePair>();
         for (int i = 0; i < cards.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
-            bool iLocal = cards[i].Item.BoardId == boardId;
-            for (int j = i + 1; j < cards.Count; j++)
+            if (cards[i].Item.BoardId != boardId)
             {
-                if (!iLocal && cards[j].Item.BoardId != boardId)
+                continue; // pairs between two other pads are out of scope
+            }
+
+            foreach ((int j, double similarity) in search(cards[i].Vector, cards.Count))
+            {
+                if (j == i || (j < i && cards[j].Item.BoardId == boardId))
                 {
-                    continue; // pairs between two other pads are out of scope
+                    continue; // itself, or a pair already seen from the other side
                 }
 
-                bool identical = normalized[i].Length > 0 && normalized[i] == normalized[j];
-                if (!identical && (tokens[i] < thresholds.MinTokens || tokens[j] < thresholds.MinTokens))
-                {
-                    continue; // very short cards ("TODO") only count when identical
-                }
-
-                double cosine = SimilarityMath.Cosine(cards[i].Vector, cards[j].Vector);
-                if (!identical && cosine < prefilter)
-                {
-                    double quick = TextFeatures.Jaccard(shingles[i], shingles[j]);
-                    if (quick < thresholds.OverlapAlone)
-                    {
-                        continue;
-                    }
-                }
-
-                double overlap = identical ? 1.0 : TextFeatures.Jaccard(shingles[i], shingles[j]);
-                if (!IsNearDuplicate(cosine, overlap, thresholds, out double score) && !identical)
+                bool same = normalized[i].Length > 0 && normalized[i] == normalized[j];
+                if (!same && (similarity < minSimilarity || tooShort[i] || tooShort[j]))
                 {
                     continue;
                 }
 
-                CanvasItem left = cards[i].Item;
-                CanvasItem right = cards[j].Item;
                 found.Add(new DuplicatePair(
                     ToCard(cards[i], boardTitles),
                     ToCard(cards[j], boardTitles),
-                    cosine,
-                    overlap,
-                    identical ? Math.Max(score, 1.0) : score,
-                    CardMergeRules.CheckMergeable(left, [right]),
-                    CardMergeRules.CheckMergeable(right, [left])));
+                    same ? 1.0 : similarity,
+                    same,
+                    CardMergeRules.CheckMergeable(cards[i].Item, [cards[j].Item]),
+                    CardMergeRules.CheckMergeable(cards[j].Item, [cards[i].Item])));
             }
         }
 

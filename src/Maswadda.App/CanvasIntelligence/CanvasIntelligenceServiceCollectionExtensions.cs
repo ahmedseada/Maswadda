@@ -19,7 +19,6 @@ public static class CanvasIntelligenceServiceCollectionExtensions
 
         // Embedding-driven features (one shared embedding cache).
         services.TryAddSingleton<CardEmbeddingIndex>();
-        services.TryAddSingleton<SpatialOrganizerService>();
         services.TryAddSingleton<DuplicateFinderService>();
         services.TryAddSingleton<AutoFileService>();
 

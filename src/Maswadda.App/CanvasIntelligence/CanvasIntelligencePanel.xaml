@@ -57,8 +57,8 @@
         </Style>
     </UserControl.Resources>
 
-    <controls:DrawerFrame Title="Organize · Duplicates · Auto-file"
-                          Subtitle="Groups, cleans up and files your cards with the local Tiny embedder"
+    <controls:DrawerFrame Title="Duplicates · Auto-file"
+                          Subtitle="Merges and files your cards by meaning, with the local search model"
                           DrawerWidth="520"
                           IsDrawerOpen="{Binding IsOpen}"
                           ShowBackdrop="False"
@@ -70,9 +70,6 @@
                     BorderThickness="0,0,0,1">
                 <StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                        <RadioButton Style="{StaticResource CiTab}" Content="Organize"
-                                     IsChecked="{Binding IsOrganizeTab, Mode=TwoWay}"
-                                     ToolTip="Group this pad's cards by topic, preview a tidy layout, or add a table of contents"/>
                         <RadioButton Style="{StaticResource CiTab}" Content="Duplicates"
                                      IsChecked="{Binding IsDuplicatesTab, Mode=TwoWay}"
                                      ToolTip="Find cards that say the same thing and merge them on confirmation"/>
@@ -114,101 +111,6 @@
 
         <controls:DrawerFrame.BodyContent>
             <Grid>
-                <!-- ORGANIZE -->
-                <ScrollViewer VerticalScrollBarVisibility="Auto"
-                              Padding="14"
-                              Visibility="{Binding IsOrganizeTab, Converter={StaticResource BoolToVisibility}}">
-                    <StackPanel DataContext="{Binding Organizer}">
-                        <TextBlock Text="{Binding StatusText}" Style="{StaticResource CiSectionText}"/>
-                        <Border Style="{StaticResource CiModeBanner}"
-                                Visibility="{Binding ModeText, Converter={StaticResource NullToVisibility}}">
-                            <TextBlock Text="{Binding ModeText}" Foreground="{DynamicResource AccentBrush}" FontSize="11.5" TextWrapping="Wrap"/>
-                        </Border>
-
-                        <Border Style="{StaticResource CiCard}">
-                            <StackPanel>
-                                <CheckBox Style="{StaticResource CiCheck}"
-                                          Content="Name groups with the tiny chat model"
-                                          IsChecked="{Binding NameWithModel}"
-                                          ToolTip="Ask the local Qwen3-0.6B (Tiny tier) for a short title per group. Without it, groups are named from their top keywords."/>
-                                <CheckBox Style="{StaticResource CiCheck}"
-                                          Content="Add a heading card above each group when applying"
-                                          IsChecked="{Binding AddHeadings}"
-                                          ToolTip="Creates one small text card per group with its name and keywords (removed again by Undo)."/>
-                                <CheckBox Style="{StaticResource CiCheck}"
-                                          Content="Show the proposal on the canvas"
-                                          IsChecked="{Binding IsPreviewVisible}"
-                                          IsEnabled="{Binding HasPlan}"
-                                          ToolTip="Dashed ghost outlines show where each card would go; tinted frames show the groups."/>
-                                <WrapPanel Margin="0,6,0,0">
-                                    <Button Content="Analyze pad"
-                                            Command="{Binding AnalyzeCommand}"
-                                            Style="{StaticResource CiPrimaryButton}"
-                                            ToolTip="Cluster this pad's cards by meaning and propose a layout (preview only)"/>
-                                    <Button Content="Apply layout"
-                                            Command="{Binding ApplyCommand}"
-                                            Style="{StaticResource CiButton}"
-                                            ToolTip="Move the cards to the previewed positions (one Undo step). Analyze first."/>
-                                    <Button Content="Discard"
-                                            Command="{Binding DiscardCommand}"
-                                            Style="{StaticResource CiButton}"
-                                            ToolTip="Drop the proposal; nothing moves"/>
-                                    <Button Content="Insert table of contents"
-                                            Command="{Binding InsertTocCommand}"
-                                            Style="{StaticResource CiButton}"
-                                            ToolTip="Add a foldable TreeView card listing the groups and their cards, left of the pad's content (Undo removes it)"/>
-                                </WrapPanel>
-                            </StackPanel>
-                        </Border>
-
-                        <ItemsControl ItemsSource="{Binding Notes}" Margin="0,0,0,6">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding StringFormat='• {0}'}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,4"/>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-
-                        <TextBlock Text="GROUPS · TABLE OF CONTENTS (click a card to jump to it)"
-                                   Foreground="{DynamicResource AccentBrush}"
-                                   FontSize="11"
-                                   FontWeight="Bold"
-                                   Margin="0,4,0,6"
-                                   Visibility="{Binding HasPlan, Converter={StaticResource BoolToVisibility}}"/>
-                        <TreeView ItemsSource="{Binding Groups}"
-                                  Background="Transparent"
-                                  BorderThickness="0"
-                                  Visibility="{Binding HasPlan, Converter={StaticResource BoolToVisibility}}">
-                            <TreeView.ItemContainerStyle>
-                                <Style TargetType="TreeViewItem">
-                                    <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
-                                    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-                                    <Setter Property="Padding" Value="2,3"/>
-                                </Style>
-                            </TreeView.ItemContainerStyle>
-                            <TreeView.Resources>
-                                <HierarchicalDataTemplate DataType="{x:Type ci:OrganizerGroupViewModel}" ItemsSource="{Binding Cards}">
-                                    <StackPanel Orientation="Horizontal" ToolTip="{Binding LabelSourceText}">
-                                        <Ellipse Width="10" Height="10" Fill="{Binding Brush}" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                        <TextBlock Text="{Binding Label}" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                        <TextBlock Text="{Binding CountText, StringFormat='  ·  {0}'}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
-                                        <TextBlock Text="{Binding Keywords, StringFormat='  ·  {0}'}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </HierarchicalDataTemplate>
-                                <DataTemplate DataType="{x:Type ci:TocCardViewModel}">
-                                    <Button Content="{Binding Title}"
-                                            Command="{Binding JumpCommand}"
-                                            Style="{StaticResource CustomToolButtonStyle}"
-                                            Padding="6,2"
-                                            FontSize="12"
-                                            HorizontalContentAlignment="Left"
-                                            ToolTip="Centre the canvas on this card"/>
-                                </DataTemplate>
-                            </TreeView.Resources>
-                        </TreeView>
-                    </StackPanel>
-                </ScrollViewer>
-
                 <!-- DUPLICATES -->
                 <ScrollViewer VerticalScrollBarVisibility="Auto"
                               Padding="14"
@@ -228,12 +130,12 @@
                                 <CheckBox Style="{StaticResource CiCheck}"
                                           Content="Show looser matches"
                                           IsChecked="{Binding ShowLooserMatches}"
-                                          ToolTip="Lower thresholds: also lists cards that are probably related rather than copies."/>
+                                          ToolTip="Also lists cards that are probably related rather than copies."/>
                                 <WrapPanel Margin="0,6,0,0">
                                     <Button Content="Scan for duplicates"
                                             Command="{Binding ScanCommand}"
                                             Style="{StaticResource CiPrimaryButton}"
-                                            ToolTip="Compare cards by meaning plus shared wording; lists pairs with scores"/>
+                                            ToolTip="Compare cards by meaning; lists pairs with how similar they are"/>
                                     <Button Content="Show all pairs"
                                             Command="{Binding ClearFocusCommand}"
                                             Style="{StaticResource CiButton}"
@@ -363,7 +265,7 @@
                             Command="{Binding RedoCommand}"
                             Style="{StaticResource CiButton}"
                             ToolTip="{Binding RedoToolTip}"/>
-                    <TextBlock Text="Layouts, merges, moves and copies are each one Undo step."
+                    <TextBlock Text="Merges, moves and copies are each one Undo step."
                                Foreground="{DynamicResource TextMutedBrush}"
                                FontSize="11"
                                VerticalAlignment="Center"

@@ -353,7 +353,7 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
     public DialogViewModel Dialog { get; }
     public QuickOpenViewModel QuickOpen { get; }
 
-    /// <summary>Organize / Duplicates / Auto-file drawer (null in tests that do not wire it).</summary>
+    /// <summary>Duplicates / Auto-file drawer (null in tests that do not wire it).</summary>
     public CanvasIntelligenceViewModel? CanvasIntelligence { get; }
 
     /// <summary>Pad ▾ › "Suggest links" (null when the feature is not registered).</summary>
