@@ -425,15 +425,65 @@ public sealed class ToolbarsMenusTests
         Assert.Equal("GridSize", openedSetting?.Key);
     }
 
+    [Fact]
+    public async Task QuickOpen_StartsSearchByMeaning_AndShowsTheWordMatchesFirst()
+    {
+        var meaning = new FirstMeaningSearch();
+        var matcher = new IdrakTextSearchService(NullLogger<IdrakTextSearchService>.Instance);
+        QuickOpenViewModel quickOpen = CreateQuickOpen(new HybridCardSearchProvider(meaning, new KeywordCardSearchProvider(matcher)));
+        QuickOpenCatalog catalog = Catalog();
+        meaning.Finds = catalog.OpenPadCards[0]; // "Notes" holds no word of the query
+        quickOpen.Open(catalog);
+
+        quickOpen.Query = "draft";
+        await WaitFor(() => meaning.Asked && quickOpen.FilteredEntries.Any(e => e.Title == "Report draft"));
+        Assert.DoesNotContain(quickOpen.FilteredEntries, e => e.Title == "Notes");
+        QuickOpenEntry chosen = quickOpen.FilteredEntries[^1];
+        quickOpen.SelectedEntry = chosen;
+
+        meaning.Loaded.SetResult();
+        await quickOpen.PendingSearch;
+        Assert.Equal(["Report draft", "Notes"], quickOpen.FilteredEntries.Where(e => e.Group == QuickOpenViewModel.CardsGroup).Select(e => e.Title));
+        Assert.Same(chosen, quickOpen.SelectedEntry);
+        Assert.False(quickOpen.IsSearching);
+    }
+
     // ------------------------------------------------------------------ helpers
 
-    private static QuickOpenViewModel CreateQuickOpen()
+    /// <summary>Search by meaning before its first search: the status says keywords only until the model is loaded.</summary>
+    private sealed class FirstMeaningSearch : IHybridSearchPort
+    {
+        public SearchableCard? Finds { get; set; }
+
+        public bool Asked { get; private set; }
+
+        public TaskCompletionSource Loaded { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public HybridSearchStatus Status { get; } = new(0, HybridSearchMode.KeywordOnly, null, null, false);
+
+        public event Action<HybridSearchStatus>? StatusChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public async Task<HybridSearchResult> SearchAsync(string query, int top = 20, Guid? boardId = null, CancellationToken ct = default)
+        {
+            Asked = true;
+            await Loaded.Task.WaitAsync(ct);
+            return new HybridSearchResult([new HybridSearchHit(Finds!.BoardId, Finds.Id, Finds.ItemType, Finds.Title, string.Empty, 1, null, 1)], HybridSearchMode.Hybrid, null);
+        }
+
+        public Task RebuildAsync(CancellationToken ct = default) => Task.CompletedTask;
+    }
+
+    private static QuickOpenViewModel CreateQuickOpen(ICardSearchProvider? cardSearch = null)
     {
         var bus = new SynchronousUiDeliveryBus();
         var matcher = new IdrakTextSearchService(NullLogger<IdrakTextSearchService>.Instance);
         var notifications = new NotificationCenterViewModel(bus, new FakeClipboardPort(), new FakeDateTimeProvider(), new InMemorySettingsService(),
             NullLogger<NotificationCenterViewModel>.Instance);
-        return new QuickOpenViewModel(notifications, ask: null, matcher: matcher);
+        return new QuickOpenViewModel(notifications, ask: null, matcher: matcher, cardSearch: cardSearch);
     }
 
     private static QuickOpenCatalog Catalog(

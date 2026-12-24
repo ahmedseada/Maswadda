@@ -564,10 +564,29 @@ public sealed class QuickOpenViewModel : ObservableObject
             try
             {
                 // Matching runs off the UI thread; awaiting resumes on the caller's (UI) context to show the results.
-                IReadOnlyList<CardSearchHit> hits = await Task.Run(() => _cardSearch.SearchAsync(term, corpus, MaxCards, cts.Token), cts.Token);
+                int shown = -1;
+                bool done = false;
+                var early = new Progress<IReadOnlyList<CardSearchHit>>(found =>
+                {
+                    if (!done && !cts.IsCancellationRequested)
+                    {
+                        Show([.. pads, .. found.Select(h => CardEntry(h, CardsGroup))], rest);
+                        shown = found.Count;
+                    }
+                });
+                IReadOnlyList<CardSearchHit> hits = await Task.Run(() => _cardSearch.SearchAsync(term, corpus, MaxCards, cts.Token, early), cts.Token);
                 if (!cts.IsCancellationRequested)
                 {
-                    Show([.. pads, .. hits.Select(h => CardEntry(h, CardsGroup))], rest);
+                    done = true;
+                    if (shown < 0)
+                    {
+                        Show([.. pads, .. hits.Select(h => CardEntry(h, CardsGroup))], rest);
+                    }
+                    else
+                    {
+                        AddCards(hits.Skip(shown), pads.Count + shown);
+                    }
+
                     IsSearching = false;
                 }
             }
@@ -580,6 +599,19 @@ public sealed class QuickOpenViewModel : ObservableObject
                 _notifications.Publish("Quick Open", $"Card search failed: {ex.Message}", ToastSeverity.Warning);
             }
         }
+    }
+
+    // Adds cards found later under the ones already listed, without moving the user's selection.
+    private void AddCards(IEnumerable<CardSearchHit> hits, int at)
+    {
+        foreach (CardSearchHit hit in hits)
+        {
+            FilteredEntries.Insert(at++, CardEntry(hit, CardsGroup));
+        }
+
+        SelectedEntry ??= FilteredEntries.FirstOrDefault();
+        OnPropertyChanged(nameof(IsEmptyResult));
+        OnPropertyChanged(nameof(EmptyStateText));
     }
 
     private void Show(IReadOnlyList<QuickOpenEntry> first, IReadOnlyList<QuickOpenEntry> rest)

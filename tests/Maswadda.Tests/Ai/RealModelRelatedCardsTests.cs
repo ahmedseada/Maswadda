@@ -3,6 +3,7 @@ using System.Globalization;
 using Maswadda.Ai.Idrak;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Search;
 using Maswadda.Application.Services;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
@@ -109,6 +110,36 @@ public sealed class RealModelRelatedCardsTests(ITestOutputHelper output) : IDisp
         watch.Restart();
         await port.FindPairsAsync(pad.Id);
         output.WriteLine($"500 cards on {Environment.ProcessorCount} threads: first list {first} ms with the model load, next list {card} ms, pairs of a pad of 50 {watch.ElapsedMilliseconds} ms");
+    }
+
+    /// <summary>Ctrl+P's own search in a fresh app: the first query already finds cards that hold none of its words.</summary>
+    [Fact]
+    public async Task QuickOpenSearch_FindsByMeaning_FromTheFirstQuery()
+    {
+        if (Environment.GetEnvironmentVariable("MASWADDA_REAL_MODELS_DIR") is not { Length: > 0 } models)
+        {
+            return;
+        }
+
+        await using ServiceProvider sp = await StartAsync(models);
+        Board pad = await sp.GetRequiredService<BoardWorkspaceService>().CreateBoardAsync("Pad");
+        List<CanvasItem> items = [.. Cards.Select(c => Card(pad.Id, c.Title, c.Text))];
+        await sp.GetRequiredService<ICanvasItemRepository>().SaveBatchAsync(items);
+        List<SearchableCard> cards = [.. items.Select(i => new SearchableCard(i.Id, pad.Id, "Pad", i.Title!, i.TextContent!, "NOTE", i.ItemType, i.UpdatedAt, true))];
+        var search = new HybridCardSearchProvider(sp.GetRequiredService<IHybridSearchPort>(), new KeywordCardSearchProvider(sp.GetRequiredService<ITextSearchMatcherPort>()));
+
+        int right = 0;
+        (string Query, char Topic)[] queries = [("cooking", 'd'), ("money we owe", 'a'), ("holiday by the beach", 'c'), ("وجبة طعام", 'd')];
+        foreach ((string query, char topic) in queries)
+        {
+            var watch = Stopwatch.StartNew();
+            IReadOnlyList<CardSearchHit> hits = await search.SearchAsync(query, cards, 12);
+            bool found = hits.Count > 0 && Cards[items.FindIndex(i => i.Id == hits[0].Card.Id)].Topic == topic;
+            right += found ? 1 : 0;
+            output.WriteLine($"{query}: {watch.ElapsedMilliseconds} ms, {(found ? "right" : "WRONG")}: {string.Join(" | ", hits.Take(3).Select(h => h.Card.Title))}");
+        }
+
+        Assert.InRange(right, 3, queries.Length);
     }
 
     private static CanvasItem Card(Guid pad, string title, string text) =>

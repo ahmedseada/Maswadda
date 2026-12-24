@@ -33,7 +33,9 @@ public sealed record CardSearchHit(SearchableCard Card, int Score, TextSearchHit
 /// </summary>
 public interface ICardSearchProvider
 {
-    Task<IReadOnlyList<CardSearchHit>> SearchAsync(string query, IReadOnlyList<SearchableCard> cards, int limit, CancellationToken ct = default);
+    /// <param name="early">Gets the keyword hits when more may follow; the result starts with the same hits.</param>
+    Task<IReadOnlyList<CardSearchHit>> SearchAsync(string query, IReadOnlyList<SearchableCard> cards, int limit, CancellationToken ct = default,
+        IProgress<IReadOnlyList<CardSearchHit>>? early = null);
 }
 
 /// <summary>A text split around one highlighted match ("Before" + "Match" + "After").</summary>
@@ -160,6 +162,7 @@ public sealed class QuickOpenMatcher
 /// Quick Open over E1's hybrid search (<see cref="IHybridSearchPort"/>): the keyword hits come first, with their
 /// highlights; when search by meaning runs (an embedder is installed and AI is on), cards it finds that no keyword
 /// matched follow them, ranked by the hybrid score. Keyword-only mode (or a failure) gives exactly the keyword results.
+/// The first search loads the model, so the keyword hits are reported before it.
 /// </summary>
 public sealed class HybridCardSearchProvider : ICardSearchProvider
 {
@@ -175,15 +178,17 @@ public sealed class HybridCardSearchProvider : ICardSearchProvider
         _keyword = keyword ?? throw new ArgumentNullException(nameof(keyword));
     }
 
-    public async Task<IReadOnlyList<CardSearchHit>> SearchAsync(string query, IReadOnlyList<SearchableCard> cards, int limit, CancellationToken ct = default)
+    public async Task<IReadOnlyList<CardSearchHit>> SearchAsync(string query, IReadOnlyList<SearchableCard> cards, int limit, CancellationToken ct = default,
+        IProgress<IReadOnlyList<CardSearchHit>>? early = null)
     {
         ArgumentNullException.ThrowIfNull(cards);
         IReadOnlyList<CardSearchHit> keyword = await _keyword.SearchAsync(query, cards, limit, ct).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(query) || keyword.Count >= limit || _hybrid.Status.Mode != HybridSearchMode.Hybrid)
+        if (string.IsNullOrWhiteSpace(query) || keyword.Count >= limit)
         {
             return keyword;
         }
 
+        early?.Report(keyword);
         HybridSearchResult result;
         try
         {
@@ -235,7 +240,8 @@ public sealed class KeywordCardSearchProvider : ICardSearchProvider
         _matcher = new QuickOpenMatcher(matcher);
     }
 
-    public Task<IReadOnlyList<CardSearchHit>> SearchAsync(string query, IReadOnlyList<SearchableCard> cards, int limit, CancellationToken ct = default)
+    public Task<IReadOnlyList<CardSearchHit>> SearchAsync(string query, IReadOnlyList<SearchableCard> cards, int limit, CancellationToken ct = default,
+        IProgress<IReadOnlyList<CardSearchHit>>? early = null)
     {
         ArgumentNullException.ThrowIfNull(cards);
         var hits = new List<CardSearchHit>();
