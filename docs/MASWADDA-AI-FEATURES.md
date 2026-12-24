@@ -89,7 +89,7 @@ Maswadda AI
 │   ├── [ ] W11 Write a message from my notes  [Medium | work S | Useful]
 │   ├── [ ] W12 Translate a whole pad  [Medium | work M | Useful]
 │   ├── [ ] W13 Write a report from a pad  [Huge | work L | Useful]
-│   └── [ ] W14 Reminder from a date in a note  [No model | work S | Useful | not in Idrak, needs the owner's decision]
+│   └── [ ] W14 Reminder from a date in a note  [No model | work S | Useful | not in Idrak: not built until Idrak has it]
 ├── Search
 │   ├── [x] S1 Search by meaning  [Small | done | ☑]
 │   ├── [ ] S2 Ask my pads  [Medium | work M | Must have]
@@ -114,7 +114,7 @@ Maswadda AI
 │   ├── [ ] V13 Skip the silences  [No model | work S | Good to have]
 │   ├── [ ] V14 Talk with Maswadda  [Medium | work M | Good to have]
 │   ├── [ ] V15 My own voice for tours  [Tiny | work L | Good to have]
-│   └── [ ] V16 Who said what  [Tiny | work L | Useful | not in Idrak, needs the owner's decision]
+│   └── [ ] V16 Who said what  [Tiny | work L | Useful | not in Idrak: not built until Idrak has it]
 ├── Images and documents
 │   ├── [x] I1 Read the text in a picture  [Tiny | done | ☑]
 │   ├── [x] I2 Click the text lines in a picture  [Tiny | done | ☑]
@@ -127,7 +127,7 @@ Maswadda AI
 │   ├── [ ] I9 Whiteboard photo to cards  [Medium | work L | Useful | ⏸ on hold]
 │   ├── [ ] I10 Error screenshot to an answer  [Small | work S | Useful | ⏸ on hold]
 │   ├── [ ] I11 Text from PDF cards, scans too  [Tiny | work M | Must have | needs newer Idrak | ⏸ on hold]
-│   └── [ ] I12 Draw a picture from words  [Medium | work L | Good to have | not in Idrak, needs the owner's decision]
+│   └── [ ] I12 Draw a picture from words  [Medium | work L | Good to have | not in Idrak: not built until Idrak has it]
 ├── Code
 │   ├── [x] C1 Complete code at the cursor  [Small | done | ☑]
 │   ├── [x] C2 Checker: explain, diagnose, validate  [Small | done | ✅]
@@ -214,7 +214,7 @@ Maswadda AI
 - [ ] **W11 Write a message from my notes** (Useful · Medium model · work S) Select five cards and get a client email, a status update or a formal Arabic letter.
 - [ ] **W12 Translate a whole pad** (Useful · Medium model · work M) Makes a second pad in the other language with the same layout, and keeps names and terms the same on every card.
 - [ ] **W13 Write a report from a pad** (Useful · Huge model · work L) 40 research cards become a structured report, section by section, with a link back to the card behind each part.
-- [ ] **W14 Reminder from a date in a note** (Useful · No model · work S · not in Idrak, needs the owner's decision) You type "الخميس القادم" or "next Thursday 3pm" and a small button offers a reminder.
+- [ ] **W14 Reminder from a date in a note** (Useful · No model · work S · not in Idrak: not built until Idrak has it) You type "الخميس القادم" or "next Thursday 3pm" and a small button offers a reminder.
 
 ### Search
 
@@ -243,7 +243,7 @@ Maswadda AI
 - [ ] **V13 Skip the silences** (Good to have · No model · work S) Plays a slow lecture without its long pauses.
 - [ ] **V14 Talk with Maswadda** (Good to have · Medium model · work M) Ask aloud, hear the answer, hands free while you cook or drive.
 - [ ] **V15 My own voice for tours** (Good to have · Tiny model · work L) Record a few clips and tours speak in your voice. Only with the speaker's recorded consent.
-- [ ] **V16 Who said what** (Useful · Tiny model · work L · not in Idrak, needs the owner's decision) A meeting transcript with "Speaker 1" and "Speaker 2".
+- [ ] **V16 Who said what** (Useful · Tiny model · work L · not in Idrak: not built until Idrak has it) A meeting transcript with "Speaker 1" and "Speaker 2".
 
 ### Images and documents
 
@@ -258,7 +258,7 @@ Maswadda AI
 - [ ] **I9 Whiteboard photo to cards** ⏸ **On hold.** (Useful · Medium model · work L) Sticky notes and boxes on a photo become cards in the same places, joined by the same arrows.
 - [ ] **I10 Error screenshot to an answer** ⏸ **On hold.** (Useful · Small model · work S) Paste a screenshot of an error; Maswadda reads it and opens the Checker with it.
 - [ ] **I11 Text from PDF cards, scans too** ⏸ **On hold.** (**Must have** · Tiny model · work M · needs newer Idrak) PDFs become searchable and can be summarised; scanned pages are read like photos.
-- [ ] **I12 Draw a picture from words** (Good to have · Medium model · work L · not in Idrak, needs the owner's decision) "A simple icon of a lighthouse" for a pad cover.
+- [ ] **I12 Draw a picture from words** (Good to have · Medium model · work L · not in Idrak: not built until Idrak has it) "A simple icon of a lighthouse" for a pad cover.
 
 ### Code
 
@@ -475,7 +475,7 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 | W11 | Selection › ✦ Idrak | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | S | Now | – |
 | W12 | Pad ▾ | `ChatGenerator.StreamBatchAsync` | Medium | Should fit, not measured | M | Now | Quality for long Arabic text is not measured |
 | W13 | Export ▾ | `ChatGenerator.StreamAsync`, `RetrievalIndex` | Huge | No | L | Now | An 8B model could draft single sections; a good long text needs more than your GPU holds |
-| W14 | Inside the text card | None: date rules would be plain code in Maswadda | No model | Yes | S | Not in Idrak, needs the owner's decision | No AI at all, instant |
+| W14 | Inside the text card | None: date rules would be plain code in Maswadda | No model | Yes | S | Not in Idrak: not built until Idrak has it | No AI at all, instant |
 
 ### Search
 
@@ -499,7 +499,7 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 | V13 | Audio player | `AudioSplitters` | No model | Yes | S | Now | – |
 | V14 | Voice hotkey | `LiveTranscriber`, `Rag.For`, `ISpeechSynthesizer.SpeakStream` | Medium | Should fit, not measured | M | Now | Build S2 first |
 | V15 | Settings › Voice | `FolderVoiceStore`, `VoiceConsent` | Tiny | Should fit, not measured | L | Now | Not tested, in Arabic least of all |
-| V16 | Transcript | None found | Tiny | Should fit, not measured | L | Not in Idrak, needs the owner's decision | Needs a new part in Idrak |
+| V16 | Transcript | None found | Tiny | Should fit, not measured | L | Not in Idrak: not built until Idrak has it | Needs a new part in Idrak |
 
 ### Images and documents
 
@@ -510,7 +510,7 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 | I9 | Image card › Convert | `ImageReader`, `ConnectedComponents` | Medium | Should fit, not measured | L | Now | Hard. Positions will need fixing by hand |
 | I10 | Image card › Code Tools | `CrnnRecognizer`, `ChatGenerator` | Small | Yes | S | Now | Joins I1 and C2. Small dark text may be misread |
 | I11 | PDF card › ✦ Idrak | Idrak's newer PDF reader, `CrnnRecognizer` | Tiny | Yes | M | Needs newer Idrak | Normal PDFs need no model |
-| I12 | Toolbar | None: Idrak's image generation package is empty | Medium | Unknown | L | Not in Idrak, needs the owner's decision | – |
+| I12 | Toolbar | None: Idrak's image generation package is empty | Medium | Unknown | L | Not in Idrak: not built until Idrak has it | – |
 
 ### Code
 

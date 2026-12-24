@@ -6,6 +6,10 @@ Idrak is the owner's own AI library, and Maswadda uses it as packages. On 23 Dec
 wrote their own versions of what it already does: device choice, weight formats, memory-fit checks, JSON repair. That
 wasted the owner's day, and the owner was not told. Do not repeat it.
 
+**Never implement an AI feature without Idrak.** No exceptions. Every model is found, downloaded, loaded, run and placed
+on a device by Idrak: no other AI library, no online AI service, no own model code, download code or stand-in for a model.
+If Idrak cannot do it, the feature is not built until Idrak can.
+
 **Before writing any AI code** (text, search, speech, vision, OCR, documents, model loading, devices, tools, MCP):
 
 1. Look the capability up in `docs/IDRAK-FEATURES-CLI.md` and `docs/IDRAK-FEATURES-APPLICATIONS.md`.
@@ -18,7 +22,7 @@ wasted the owner's day, and the owner was not told. Do not repeat it.
 copy, wrap in new logic, or second-guess Idrak's decisions and defaults.
 
 **When Idrak lacks it, or it seems broken or unsuitable,** stop and ask the owner. Say what you searched for, what is
-missing, and the options. Do not write a replacement in Maswadda, and do not remove an Idrak integration, without the
+missing, and what Idrak would need. Never write a replacement in Maswadda. Do not remove an Idrak integration without the
 owner's yes.
 
 **Build each AI feature once, for any model size and any hardware.**
