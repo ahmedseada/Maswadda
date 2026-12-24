@@ -32,9 +32,9 @@ This document lists every AI capability described in Idrak's `docs/applications.
 
 | Availability | Features | | Maswadda today | Features |
 |---|---|---|---|---|
-| available now | 101 | | used | 27 |
+| available now | 101 | | used | 29 |
 | needs another package | 30 | | partly used | 23 |
-| newer branch | 12 | | not used | 102 |
+| newer branch | 12 | | not used | 100 |
 | planned | 9 | |  |  |
 
 ## 2. Feature tree
@@ -69,8 +69,8 @@ Idrak AI features
 │   │   └── PDF knowledge base (RS6) [L, newer branch, not used]
 │   ├── Search
 │   │   ├── Hybrid search (BM25 + vectors) (RS2) [S, now, used]
-│   │   ├── Text chunking (XR1) [S, now, not used]
-│   │   ├── Saved index (XR2) [S, now, not used]
+│   │   ├── Text chunking (XR1) [S, now, used]
+│   │   ├── Saved index (XR2) [S, now, used]
 │   │   └── Reranking with a cross-encoder (RS4) [M, now, not used]
 │   └── Quality
 │       ├── Custom embedding model trainer (RS3) [L, now, not used]
@@ -292,11 +292,11 @@ Idrak AI features
 
 | ID | Feature | What it does | Idrak library / command | Model | Size | Availability | Maswadda today | Benefit to Maswadda |
 |---|---|---|---|---|---|---|---|---|
-| RS1 | Document Q&A with citations | Finds passages, asks the chat model, returns the answer with `[n]` citations | `Rag`, `RagPipeline`, `RetrievalIndex`, `Chunker` / `idrak rag ask`, `idrak rag index` | Small to Medium | M | now | partly used (`Ai.Idrak/Search/HybridSearchIndex.cs:158`) | The index exists, but nothing answers from it. "Ask my pads" with clickable source cards is on the roadmap and needs no new model. |
+| RS1 | Document Q&A with citations | Finds passages, asks the chat model, returns the answer with `[n]` citations | `Rag`, `RagPipeline`, `RetrievalIndex`, `Chunker` / `idrak rag ask`, `idrak rag index` | Small to Medium | M | now | partly used (`Ai.Idrak/Search/HybridSearchIndex.cs:227`) | The index exists, but nothing answers from it. "Ask my pads" with clickable source cards is on the roadmap and needs no new model. |
 | RS6 | PDF knowledge base | Indexes PDFs and answers with page citations | `DocumentFiles`, `IDocument`, `Chunker`, `Rag` / `idrak rag index` (text files only) | Small to Medium | L | newer branch; retrieval is available now; the PDF reader is not | not used | Answers from PDF cards with a page number. Wait for the PDF reader. |
-| RS2 | Hybrid search (BM25 + vectors) | Merges keyword and meaning search by reciprocal rank | `RetrievalIndexBuilder`, `TextEncoder`, `InMemoryVectorStore` / `idrak rag search` | Tiny to Small | S | now; the HTTP endpoint would need Idrak.AspNetCore; Maswadda does not need it | used (`Ai.Idrak/Search/HybridSearchIndex.cs:158`) | In use in Quick Open. |
-| XR1 | Text chunking | Splits long text into overlapping word or sentence chunks | `Chunker` / `idrak rag index --chunk` | None | S | now | not used (`Ai.Idrak/Search/HybridSearchIndex.cs:184`) | Today a card is one chunk and the embedder reads at most 256 tokens, so the end of a long card is invisible to search by meaning. |
-| XR2 | Saved index | Saves and loads the keyword and vector index as one file | `RetrievalIndex` (`Save`, `Load`), `VectorIndex` / `idrak rag index -o` | None | S | now | not used (`Ai.Idrak/Search/HybridSearchIndex.cs:30`) | Vectors live only in memory, so every card is embedded again after a restart. Saving them makes the first search fast. |
+| RS2 | Hybrid search (BM25 + vectors) | Merges keyword and meaning search by reciprocal rank | `RetrievalIndexBuilder`, `TextEncoder`, `InMemoryVectorStore` / `idrak rag search` | Tiny to Small | S | now; the HTTP endpoint would need Idrak.AspNetCore; Maswadda does not need it | used (`Ai.Idrak/Search/HybridSearchIndex.cs:227`) | In use in Quick Open. |
+| XR1 | Text chunking | Splits long text into overlapping word or sentence chunks | `Chunker` / `idrak rag index --chunk` | None | S | now | used (`Ai.Idrak/Search/HybridSearchIndex.cs:199`) | In use: cards are split into passages of 60 words that fit the 256 tokens the embedder reads, and each card is returned once. |
+| XR2 | Saved index | Saves and loads the keyword and vector index as one file | `RetrievalIndex` (`Save`, `Load`), `VectorIndex` / `idrak rag index -o` | None | S | now | used (`Ai.Idrak/Search/SearchIndexFile.cs:53`) | In use: only new and changed text is embedded after a restart. `RetrievalIndex` does not write the vectors of a leased embedder, so `VectorIndex` saves them in the same file, `search-index.idx` in the data folder. |
 | RS4 | Reranking with a cross-encoder | Reads the query and each result together and reorders them | `CrossEncoder`, `IReranker`, `RagBuilder` / API only | Tiny to Small (BERT) | M | now; no loader by model name; wrap a BERT classifier by hand | not used | Better top results and better RAG answers. Needs an Arabic-capable BERT reranker; none was checked. |
 | RS3 | Custom embedding model trainer | Trains a sentence encoder on your own question and passage pairs | `TextEncoder` (`Train`) / `idrak rag eval` (measures only) | Tiny to Small | L | now | not used | Little benefit for a personal app: it needs many good pairs. |
 | RS5 | Retrieval quality check | Measures how often search finds the right passage | `RetrievalIndex` / `idrak rag eval` | None to Small | S | now | not used | Useful for developers: shows whether chunking or reranking really helps before shipping. |
@@ -511,10 +511,10 @@ Ranked by benefit for the effort. Sizes are estimates.
 
 | # | Feature | Size | Availability | Why |
 |---|---|---|---|---|
-| 1 | Search long cards fully: text chunking (XR1) | S | now | The end of a long card is invisible to search by meaning today. It also has to come before "Ask my pads". |
+| 1 | Search long cards fully: text chunking (XR1) | S | now | Done. "Ask my pads" can build on it. |
 | 2 | Ask my pads, with source cards (RS1) | M | now | The index and the chat model are already there; `Rag` joins them and returns the cited cards. |
 | 3 | Pick tags by scoring, not by JSON (TX7) | S | now | The answer is always a valid tag, with a probability, even on a 0.6B model. |
-| 4 | Keep search vectors between runs (XR2) | S | now | Cards are embedded again after every restart. |
+| 4 | Keep search vectors between runs (XR2) | S | now | Done. |
 | 5 | Streaming answers (TX1) | M | now | Users see words at once instead of waiting for the whole reply. This matters most on a CPU. |
 | 6 | Voices in the download list, and streaming speech (AU3, XS2) | S | now | Read-aloud cannot be set up from the curated list, and long cards wait for the full audio. |
 | 7 | Give the local model tools (AG1, AG3, XA1) | M | now | Maswadda has the tools, the MCP servers and the registry. Only the link to the conversation is missing. Tiny models may call tools badly, so test first. |
@@ -528,9 +528,7 @@ Things Idrak has that Maswadda writes itself, works around, or leaves unused.
 
 | Idrak has | What Maswadda does | Evidence | Usable now? |
 |---|---|---|---|
-| `Chunker` for long texts | Each card is one chunk, cut at 4,000 characters; the embedder is limited to 256 tokens | `Ai.Idrak/Search/HybridSearchIndex.cs:27`, `:159`; `Ai.Idrak/Core/LeasingEmbedder.cs:21` | Yes |
-| `RetrievalIndex.Save` and `Load` | Keeps vectors in a dictionary in memory only | `Ai.Idrak/Search/HybridSearchIndex.cs:30` | Yes |
-| `Rag` with citations | Has the index, but no feature answers from it | `Ai.Idrak/Search/HybridSearchIndex.cs:158` | Yes |
+| `Rag` with citations | Has the index, but no feature answers from it | `Ai.Idrak/Search/HybridSearchIndex.cs:227` | Yes |
 | `AnswerScorer` for fixed choices | Asks for JSON, repairs it, then falls back to keywords | `Ai.Idrak/IdrakCardClassifierService.cs:57` | Yes |
 | `Conversation.Tools` | Builds a tool registry, but never passes it to the local model | `Ai.Idrak/IdrakMcpToolHubService.cs:97`; `Ai.Idrak/IdrakSpatialConversationService.cs:104` | Yes |
 | Streaming generation | Waits for the full reply | `Ai.Idrak/Core/IdrakChat.cs:53`; `Ai.Idrak/IdrakSpatialConversationService.cs:111` | Yes |

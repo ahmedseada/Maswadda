@@ -82,6 +82,7 @@ public static class DependencyInjection
         // L3.08 hybrid search: the card repository is decorated so the index follows saves and deletes.
         services.TryAddSingleton<SearchIndexChangeFeed>();
         DecorateCardRepository(services);
+        services.TryAddSingleton<IVectorSearchPort, IdrakVectorSearch>();
         services.TryAddSingleton<IdrakHybridSearchService>();
         services.Replace(ServiceDescriptor.Singleton<IHybridSearchPort>(sp => sp.GetRequiredService<IdrakHybridSearchService>()));
         services.Replace(ServiceDescriptor.Singleton<ISemanticSearchPort>(sp => sp.GetRequiredService<IdrakHybridSearchService>()));
