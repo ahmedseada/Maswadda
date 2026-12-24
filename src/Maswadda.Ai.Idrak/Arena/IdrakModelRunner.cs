@@ -20,8 +20,6 @@ namespace Maswadda.Ai.Idrak.Arena;
 /// </summary>
 public sealed class IdrakModelRunner : IdrakAiServiceBase, IModelRunner
 {
-    private const int TextFitContextTokens = 2048;
-
     private readonly IModelFitAdvisorPort _fit;
 
     public IdrakModelRunner(IdrakAiContext ai, IModelFitAdvisorPort fit)
@@ -30,7 +28,7 @@ public sealed class IdrakModelRunner : IdrakAiServiceBase, IModelRunner
         _fit = fit ?? throw new ArgumentNullException(nameof(fit));
     }
 
-    /// <summary>The model roles that can do <paramref name="task"/> (the tier policy's roles for the task's slot).</summary>
+    /// <summary>The model roles that can do <paramref name="task"/> (the roles of the task's slot).</summary>
     public static IReadOnlyList<IdrakModelRole> RolesFor(ArenaTaskKind task) => task switch
     {
         ArenaTaskKind.Chat or ArenaTaskKind.QuestionAnswer => [IdrakModelRole.Chat],
@@ -55,8 +53,7 @@ public sealed class IdrakModelRunner : IdrakAiServiceBase, IModelRunner
             return AiResult<IReadOnlyList<ArenaModelInfo>>.Ok([]);
         }
 
-        int context = task is ArenaTaskKind.Transcription or ArenaTaskKind.Ocr ? 1024 : TextFitContextTokens;
-        AiResult<IReadOnlyList<ModelFitAssessment>> fits = await _fit.AssessInstalledAsync(context, ct).ConfigureAwait(false);
+        AiResult<IReadOnlyList<ModelFitAssessment>> fits = await _fit.AssessInstalledAsync(IdrakModelHost.ContextLength, ct).ConfigureAwait(false);
         Dictionary<string, ModelFitAssessment> byPath = fits.IsSuccess
             ? fits.Value!.GroupBy(f => Normalize(f.Path), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase)
             : new Dictionary<string, ModelFitAssessment>(StringComparer.OrdinalIgnoreCase);
@@ -68,13 +65,13 @@ public sealed class IdrakModelRunner : IdrakAiServiceBase, IModelRunner
             if (byPath.TryGetValue(Normalize(model.Path), out ModelFitAssessment? fit))
             {
                 list.Add(new ArenaModelInfo(model.Path, model.Name, model.Role.ToString(), model.IsGguf, fit.ParameterCount ?? model.Parameters,
-                    fit.WeightBytes > 0 ? fit.WeightBytes : weights, fit.EstimatedBytes, fit.BudgetBytes, fit.DeviceName,
-                    fit.Verdict, fit.Reason, fit.Suggestion));
+                    fit.WeightBytes > 0 ? fit.WeightBytes : weights, fit.EstimatedBytes, fit.DeviceName,
+                    fit.Verdict, fit.Reason));
             }
             else
             {
-                list.Add(new ArenaModelInfo(model.Path, model.Name, model.Role.ToString(), model.IsGguf, model.Parameters, weights, 0, 0, "CPU",
-                    ModelFitVerdict.Unknown, fits.Message ?? "Its size could not be read."));
+                list.Add(new ArenaModelInfo(model.Path, model.Name, model.Role.ToString(), model.IsGguf, model.Parameters, weights, 0, "CPU",
+                    MachineFitVerdict.Unknown, fits.Message ?? "Its size could not be read."));
             }
         }
 

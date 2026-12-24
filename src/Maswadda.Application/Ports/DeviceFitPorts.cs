@@ -2,26 +2,10 @@ namespace Maswadda.Application.Ports;
 
 // Model-free device-fit features for the Settings page (idrak-capabilities.md Part 2, group F).
 // WAVE2-MERGE: UI surfaces (no UI is wired yet), all on B2's Settings page:
-//   ▸ Models: a verdict chip per model (Reason as tooltip, Suggestion below) -> IModelFitAdvisorPort, also in the
+//   ▸ Models: a verdict chip per model (Reason as tooltip) -> IModelFitAdvisorPort, also in the
 //     model download dialog; ▸ Performance: eco mode settings -> IEcoModePort.Apply (at startup and on change) and a
 //     status-bar leaf icon bound to Current / StatusChanged; ▸ Diagnostics: the AI Doctor page -> IAiDoctorPort.
 //   E: background AI (batch enrichment, indexing) checks IEcoModePort.ShouldDeferBackgroundWork.
-
-/// <summary>Whether a model suits this machine under the tiny-model rule (S-F1).</summary>
-public enum ModelFitVerdict
-{
-    /// <summary>Within the tiny-model limit and comfortably within memory: AI features may use it.</summary>
-    Tiny = 0,
-
-    /// <summary>Fits in memory but is larger than the tiny-model limit, so AI features will not pick it.</summary>
-    TooLargeForTinyRule = 1,
-
-    /// <summary>Will not fit in this device's memory at the chosen context.</summary>
-    TooBig = 2,
-
-    /// <summary>Its size could not be read.</summary>
-    Unknown = 3
-}
 
 /// <summary>A model's fit on this machine (S-F1).</summary>
 /// <param name="Name">Display name.</param>
@@ -34,9 +18,8 @@ public enum ModelFitVerdict
 /// <param name="BudgetBytes">The memory this device offers AI work.</param>
 /// <param name="ContextTokens">The context the estimate is for.</param>
 /// <param name="DeviceName">The device the estimate is for.</param>
-/// <param name="Verdict">Tiny / too large for the tiny rule / too big / unknown.</param>
+/// <param name="Verdict">How Idrak would load it.</param>
 /// <param name="Reason">One sentence a user can read.</param>
-/// <param name="Suggestion">How to make it fit (a smaller context, an int8 cache, a smaller quantization), when there is one.</param>
 public sealed record ModelFitAssessment(
     string Name,
     string Path,
@@ -48,9 +31,8 @@ public sealed record ModelFitAssessment(
     long BudgetBytes,
     int ContextTokens,
     string DeviceName,
-    ModelFitVerdict Verdict,
-    string Reason,
-    string? Suggestion = null);
+    MachineFitVerdict Verdict,
+    string Reason);
 
 /// <summary>"Will it run here?" model-fit advisor (S-F1): a verdict before a model is downloaded or loaded.</summary>
 public interface IModelFitAdvisorPort

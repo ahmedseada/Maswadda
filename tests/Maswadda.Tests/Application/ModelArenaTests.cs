@@ -197,35 +197,17 @@ public sealed class ModelArenaTests : IDisposable
     // ---------------- scheduling under a memory budget ----------------
 
     [Fact]
-    public void Scheduler_IsSequentialByDefault_AndPacksWavesWithinTheBudget()
+    public void Schedule_IsOneModelAtATime_UnlessTheUserAsksForAllTogether()
     {
-        const long gb = 1L << 30;
-        ArenaScheduleItem[] models = [new("a", 3 * gb), new("b", 2 * gb), new("c", 2 * gb)];
+        ArenaModelInfo[] models = [Model("a"), Model("b"), Model("c")];
 
-        ArenaSchedule sequential = ArenaScheduler.Plan(models, 16 * gb, allowParallel: false);
+        ArenaSchedule sequential = ModelArenaService.PlanSchedule(models, allowParallel: false);
         Assert.Equal(3, sequential.Waves.Count);
-        Assert.All(sequential.Waves, w => Assert.Single(w));
         Assert.False(sequential.IsParallel);
 
-        ArenaSchedule together = ArenaScheduler.Plan(models, 16 * gb, allowParallel: true);
-        Assert.Single(together.Waves);
+        ArenaSchedule together = ModelArenaService.PlanSchedule(models, allowParallel: true);
+        Assert.Equal(["a", "b", "c"], Assert.Single(together.Waves));
         Assert.True(together.IsParallel);
-
-        ArenaSchedule packed = ArenaScheduler.Plan(models, 5 * gb, allowParallel: true);
-        Assert.Equal(2, packed.Waves.Count);
-        Assert.All(packed.Waves, w => Assert.True(w.Sum(id => models.First(m => m.ModelId == id).EstimatedBytes) <= 5 * gb));
-        Assert.Equal(3, packed.Waves.Sum(w => w.Count));
-
-        ArenaSchedule tight = ArenaScheduler.Plan(models, 3 * gb, allowParallel: true);
-        Assert.Equal(3, tight.Waves.Count);
-
-        ArenaSchedule unknown = ArenaScheduler.Plan([new("a", 0), new("b", gb)], 16 * gb, allowParallel: true);
-        Assert.Equal(2, unknown.Waves.Count);
-        Assert.StartsWith("Sequential", unknown.Summary, StringComparison.Ordinal);
-
-        (bool can, string reason) = ArenaScheduler.CanRunTogether(models, 4 * gb);
-        Assert.False(can);
-        Assert.Contains("7.0 GB needed", reason, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -235,12 +217,7 @@ public sealed class ModelArenaTests : IDisposable
         var store = new JsonArenaResultStore(Path.Combine(_tempRoot, "runs.json"), NullLogger<JsonArenaResultStore>.Instance);
         var service = new ModelArenaService(runner, new IdrakTextMetrics(), store, new FakeOperations(), new FakeDateTimeProvider(), NullLogger<ModelArenaService>.Instance);
 
-        ArenaCandidate[] models =
-        [
-            Candidate("whisper-tiny", 600L << 20, 16L << 30),
-            Candidate("whisper-base", 900L << 20, 16L << 30),
-            Candidate("too-big", 1L << 40, 16L << 30, enabled: false)
-        ];
+        ArenaModelInfo[] models = [Model("whisper-tiny"), Model("whisper-base")];
         ArenaInput[] inputs =
         [
             new("in1", ArenaTaskKind.Transcription, "Note 1", "note1.wav", "note1.wav", null, null, null, "hello world", "Transcript", [Guid.NewGuid()]),
@@ -252,7 +229,7 @@ public sealed class ModelArenaTests : IDisposable
         Assert.Equal(1, runner.MaxConcurrent);                // one model at a time
         Assert.Equal(2, runner.Releases);                      // released after each sequential wave
         Assert.Equal(["whisper-tiny", "whisper-tiny", "whisper-base", "whisper-base"], runner.Calls.ToArray());
-        Assert.Equal(2, run.Models.Count);                     // the disabled model never runs
+        Assert.Equal(2, run.Models.Count);
         Assert.Equal(4, run.Outputs.Count);
         Assert.StartsWith("Sequential", run.ScheduleSummary, StringComparison.Ordinal);
 
@@ -263,7 +240,7 @@ public sealed class ModelArenaTests : IDisposable
     }
 
     [Fact]
-    public async Task ArenaService_NeedsTwoRunnableModels()
+    public async Task ArenaService_NeedsTwoModels()
     {
         var service = new ModelArenaService(new FakeRunner(), new IdrakTextMetrics(),
             new JsonArenaResultStore(Path.Combine(_tempRoot, "x.json"), NullLogger<JsonArenaResultStore>.Instance),
@@ -271,41 +248,7 @@ public sealed class ModelArenaTests : IDisposable
         ArenaInput input = new("in1", ArenaTaskKind.Chat, "t", "text", null, null, null, null, null, null, []);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.RunAsync(new ArenaRunRequest(
-            ArenaTaskKind.Chat, [Candidate("a", 1, 2), Candidate("b", 1, 2, enabled: false)], [input], new ArenaRunSettings())));
-    }
-
-    // ---------------- tier + can-run gate ----------------
-
-    [Fact]
-    public void Gate_DisablesModelsAboveTheTier_AndThoseThatDoNotFit_WithTheReason()
-    {
-        ArenaModelInfo small = Info("Qwen3-0.6B", "Chat", 600_000_000, ModelFitVerdict.Tiny);
-        ArenaModelInfo standard = Info("Qwen3-1.7B", "Chat", 1_700_000_000, ModelFitVerdict.TooLargeForTinyRule);
-        ArenaModelInfo huge = Info("Qwen3-32B", "Chat", 32_000_000_000, ModelFitVerdict.TooBig) with
-        {
-            FitReason = "Too big: needs about 70 GB; CPU offers 9.6 GB.",
-            FitSuggestion = "Use a 4-bit quantization."
-        };
-        ArenaModelInfo whisperBase = Info("whisper-base", "SpeechWhisper", 74_000_000, ModelFitVerdict.Tiny);
-
-        Assert.True(ArenaModelGate.Evaluate(small, AiModelTier.Tiny).IsEnabled);
-        Assert.True(ArenaModelGate.Evaluate(whisperBase, AiModelTier.Tiny).IsEnabled);
-
-        ArenaCandidate gated = ArenaModelGate.Evaluate(standard, AiModelTier.Tiny);
-        Assert.False(gated.IsEnabled);
-        Assert.Equal(AiModelTier.Standard, gated.RequiredTier);
-        Assert.Contains("Above the Tiny tier", gated.DisabledReason, StringComparison.Ordinal);
-        Assert.Contains("Standard", gated.DisabledReason, StringComparison.Ordinal);
-        Assert.True(ArenaModelGate.Evaluate(standard, AiModelTier.Standard).IsEnabled);
-
-        ArenaCandidate tooBig = ArenaModelGate.Evaluate(huge, AiModelTier.Large);
-        Assert.False(tooBig.IsEnabled);
-        Assert.Contains("Can't run on this machine", tooBig.DisabledReason, StringComparison.Ordinal);
-        Assert.Contains("4-bit", tooBig.DisabledReason, StringComparison.Ordinal);
-
-        IReadOnlyList<ArenaCandidate> all = ArenaModelGate.EvaluateAll([huge, standard, small], AiModelTier.Tiny);
-        Assert.Equal("Qwen3-0.6B", all[0].Model.Name); // runnable first; others still listed
-        Assert.Equal(3, all.Count);
+            ArenaTaskKind.Chat, [Model("a")], [input], new ArenaRunSettings())));
     }
 
     // ---------------- inputs from cards ----------------
@@ -415,12 +358,8 @@ public sealed class ModelArenaTests : IDisposable
         }
     }
 
-    private static ArenaModelInfo Info(string name, string role, long parameters, ModelFitVerdict verdict, long estimated = 1L << 30) =>
-        new($@"C:\models\{name}", name, role, false, parameters, parameters * 2, estimated, 16L << 30, "CPU", verdict, "Fits.");
-
-    private static ArenaCandidate Candidate(string id, long estimated, long budget, bool enabled = true) =>
-        new(new ArenaModelInfo(id, id, "SpeechWhisper", false, 50_000_000, 100, estimated, budget, "CPU", ModelFitVerdict.Tiny, "Fits."),
-            enabled, enabled ? null : "Too big", AiModelTier.Tiny);
+    private static ArenaModelInfo Model(string id) =>
+        new(id, id, "SpeechWhisper", false, 50_000_000, 100, 0, "CPU", MachineFitVerdict.Fits, "Fits.");
 
     private static ArenaRunRecord SampleRun(
         ArenaTaskKind task,

@@ -5,18 +5,18 @@ using Microsoft.Extensions.Logging;
 
 namespace Maswadda.Application.Arena;
 
-/// <summary>What to run: the task, the enabled models, the inputs and the shared settings.</summary>
+/// <summary>What to run: the task, the models, the inputs and the shared settings.</summary>
 public sealed record ArenaRunRequest(
     ArenaTaskKind Task,
-    IReadOnlyList<ArenaCandidate> Models,
+    IReadOnlyList<ArenaModelInfo> Models,
     IReadOnlyList<ArenaInput> Inputs,
     ArenaRunSettings Settings,
     Guid? BoardId = null,
     string? BoardTitle = null);
 
 /// <summary>
-/// The local model arena (L4.10): runs the same inputs through two or more local models with identical settings, within
-/// the memory budget, scores each output against its reference with the shared metrics helper, and stores the run for the
+/// The local model arena (L4.10): runs the same inputs through two or more local models with identical settings,
+/// scores each output against its reference with the shared metrics helper, and stores the run for the
 /// leaderboard.
 /// </summary>
 public sealed class ModelArenaService
@@ -56,32 +56,32 @@ public sealed class ModelArenaService
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
-    /// <summary>Every installed model for <paramref name="task"/>, gated by <paramref name="tier"/> and the can-run check.</summary>
-    public async Task<AiResult<IReadOnlyList<ArenaCandidate>>> GetCandidatesAsync(ArenaTaskKind task, AiModelTier tier, CancellationToken ct = default)
+    /// <summary>Every installed model for <paramref name="task"/>, smallest first.</summary>
+    public async Task<AiResult<IReadOnlyList<ArenaModelInfo>>> GetCandidatesAsync(ArenaTaskKind task, CancellationToken ct = default)
     {
         AiResult<IReadOnlyList<ArenaModelInfo>> models = await _runner.ListModelsAsync(task, ct).ConfigureAwait(false);
         return models.IsSuccess
-            ? AiResult<IReadOnlyList<ArenaCandidate>>.Ok(ArenaModelGate.EvaluateAll(models.Value!, tier))
-            : new AiResult<IReadOnlyList<ArenaCandidate>>(models.Status, null, models.Message);
+            ? AiResult<IReadOnlyList<ArenaModelInfo>>.Ok([.. models.Value!.OrderBy(m => m.WeightBytes).ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase)])
+            : models;
     }
 
-    /// <summary>How <paramref name="models"/> would be scheduled (for the window to explain before running).</summary>
-    public static ArenaSchedule PlanSchedule(IReadOnlyList<ArenaCandidate> models, bool allowParallel)
+    /// <summary>One model at a time, or all together when the user asked for it. Idrak refuses a model that has no room.</summary>
+    public static ArenaSchedule PlanSchedule(IReadOnlyList<ArenaModelInfo> models, bool allowParallel)
     {
         ArgumentNullException.ThrowIfNull(models);
-        List<ArenaScheduleItem> items = [.. models.Select(m => new ArenaScheduleItem(m.Model.Id, m.Model.EstimatedBytes))];
-        long budget = models.Where(m => m.Model.BudgetBytes > 0).Select(m => m.Model.BudgetBytes).DefaultIfEmpty(0).Min();
-        return ArenaScheduler.Plan(items, budget, allowParallel);
+        return allowParallel && models.Count > 1
+            ? new ArenaSchedule([[.. models.Select(m => m.Id)]], true, $"Parallel: all {models.Count} models in memory together.")
+            : new ArenaSchedule([.. models.Select(m => (IReadOnlyList<string>)[m.Id])], false, "Sequential: one model in memory at a time.");
     }
 
     /// <summary>Runs <paramref name="request"/> and stores the result (also when cancelled part-way, marked so).</summary>
     public async Task<ArenaRunRecord> RunAsync(ArenaRunRequest request, IProgress<ArenaProgress>? progress = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        List<ArenaCandidate> models = [.. request.Models.Where(m => m.IsEnabled)];
+        IReadOnlyList<ArenaModelInfo> models = request.Models;
         if (models.Count < 2)
         {
-            throw new InvalidOperationException("Pick at least two models that can run here to compare.");
+            throw new InvalidOperationException("Pick at least two models to compare.");
         }
 
         if (request.Inputs.Count == 0)
@@ -102,17 +102,17 @@ public sealed class ModelArenaService
             foreach (IReadOnlyList<string> wave in schedule.Waves)
             {
                 ct.ThrowIfCancellationRequested();
-                IEnumerable<Task> running = wave.Select(id => models.First(m => m.Model.Id == id)).Select(model => Task.Run(async () =>
+                IEnumerable<Task> running = wave.Select(id => models.First(m => m.Id == id)).Select(model => Task.Run(async () =>
                 {
                     foreach (ArenaInput input in request.Inputs)
                     {
                         ct.ThrowIfCancellationRequested();
-                        progress?.Report(new ArenaProgress(Volatile.Read(ref done), total, $"{model.Model.Name}: {input.Title}"));
-                        ArenaOutput output = await RunOneAsync(request.Task, model.Model, input, request.Settings, ct).ConfigureAwait(false);
+                        progress?.Report(new ArenaProgress(Volatile.Read(ref done), total, $"{model.Name}: {input.Title}"));
+                        ArenaOutput output = await RunOneAsync(request.Task, model, input, request.Settings, ct).ConfigureAwait(false);
                         outputs.Add(output);
                         int now = Interlocked.Increment(ref done);
-                        op.Report(100.0 * now / total, $"{model.Model.Name}: {now} of {total}");
-                        progress?.Report(new ArenaProgress(now, total, $"{model.Model.Name}: {input.Title}", output));
+                        op.Report(100.0 * now / total, $"{model.Name}: {now} of {total}");
+                        progress?.Report(new ArenaProgress(now, total, $"{model.Name}: {input.Title}", output));
                     }
                 }, ct));
 
@@ -142,10 +142,10 @@ public sealed class ModelArenaService
             BoardTitle = request.BoardTitle,
             Settings = request.Settings,
             ScheduleSummary = schedule.Summary,
-            Models = [.. models.Select(m => new ArenaRunModel(m.Model.Id, m.Model.Name, m.Model.Role, m.Model.ParameterCount))],
+            Models = [.. models.Select(m => new ArenaRunModel(m.Id, m.Name, m.Role, m.ParameterCount))],
             Inputs = request.Inputs,
             Outputs = [.. outputs
-                .OrderBy(o => models.FindIndex(m => m.Model.Id == o.ModelId))
+                .OrderBy(o => models.ToList().FindIndex(m => m.Id == o.ModelId))
                 .ThenBy(o => request.Inputs.ToList().FindIndex(i => i.Id == o.InputId))],
             WasCancelled = cancelled
         };

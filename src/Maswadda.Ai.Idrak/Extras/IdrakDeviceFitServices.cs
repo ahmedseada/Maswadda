@@ -88,26 +88,23 @@ internal static class IdrakMachine
 
 /// <summary>
 /// "Will it run here?" (S-F1): Idrak's load plan of each model (<see cref="IdrakLoadPlanner"/>: the weights' format and
-/// memory <see cref="AutoWeights"/> chooses for the device the model's slot runs on, and its layer placement), with the
-/// tier policy's limits (<see cref="AiTierLimits"/>). Nothing is loaded and Maswadda estimates nothing itself; models
+/// memory <see cref="AutoWeights"/> chooses for the device the model's slot runs on, and its layer placement).
+/// Nothing is loaded and Maswadda estimates nothing itself; models
 /// Idrak has no memory plan for (all but language models) get an Unknown verdict.
 /// </summary>
 public sealed class IdrakModelFitAdvisor : IModelFitAdvisorPort
 {
     private readonly IdrakModelLocator _locator;
     private readonly IdrakFeatureReadinessService _readiness;
-    private readonly ISettingsService _settings;
     private readonly IOperationTracker _operations;
     private readonly ILogger<IdrakModelFitAdvisor> _logger;
 
     public IdrakModelFitAdvisor(
         IdrakModelLocator locator,
         IdrakFeatureReadinessService readiness,
-        ISettingsService settings,
         IOperationTracker operations,
         ILogger<IdrakModelFitAdvisor> logger)
     {
-        _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _locator = locator ?? throw new ArgumentNullException(nameof(locator));
         _readiness = readiness ?? throw new ArgumentNullException(nameof(readiness));
         _operations = operations ?? throw new ArgumentNullException(nameof(operations));
@@ -147,25 +144,13 @@ public sealed class IdrakModelFitAdvisor : IModelFitAdvisorPort
 
     private ModelFitAssessment Assess(DiscoveredIdrakModel model, int contextTokens)
     {
-        AiModelTier tier = _settings.Current.ModelTier;
         DeviceChoice device = _readiness.DeviceFor(model);
         IdrakLoadPlan plan = _readiness.PlanFor(model, Math.Clamp(contextTokens, 256, 1 << 20));
         long weightBytes = IdrakModelLocator.EstimateWeightBytes(model);
         long? parameters = model.Parameters ?? (string.IsNullOrWhiteSpace(model.Path) ? null : IdrakLoadPlanner.SpecOf(model.Path)?.ParameterCount);
-        bool withinTier = (model with { Parameters = parameters }) is var sized && ModelTierPolicy.IsWithinTier(sized, tier);
-        ModelFitVerdict verdict = plan.Verdict switch
-        {
-            MachineFitVerdict.DoesNotFit => ModelFitVerdict.TooBig,
-            _ when !withinTier => ModelFitVerdict.TooLargeForTinyRule,
-            MachineFitVerdict.Unknown => ModelFitVerdict.Unknown,
-            _ => ModelFitVerdict.Tiny
-        };
-        string reason = verdict == ModelFitVerdict.TooLargeForTinyRule
-            ? $"Above the {AiGuidance.TierLabel(tier)} tier's limit ({AiGuidance.TierLimitText(tier)}), so AI features will not use it. Idrak: {plan.Summary}"
-            : $"Idrak: {plan.Summary}";
         return new ModelFitAssessment(model.Name, model.Path, model.Role.ToString(), parameters, weightBytes,
             plan.Weights?.WorkingBytes ?? 0, plan.NeededBytes, plan.AvailableBytes ?? 0, plan.Weights?.Context ?? contextTokens,
-            device.Describe(), verdict, reason);
+            device.Describe(), plan.Verdict, $"Idrak: {plan.Summary}");
     }
 }
 

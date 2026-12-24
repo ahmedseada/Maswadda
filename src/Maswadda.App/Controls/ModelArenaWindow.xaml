@@ -212,12 +212,7 @@
                                         MinWidth="32"
                                         Padding="8,4"
                                         Margin="6,0,0,0"/>
-                                <ComboBox DockPanel.Dock="Right"
-                                          Width="110"
-                                          ItemsSource="{Binding Tiers}"
-                                          SelectedItem="{Binding SelectedTier}"
-                                          ToolTip="Model size tier (saved to Settings → AI &amp; Models). Tiny runs on any device; Standard and Large are opt-in and need more memory."/>
-                                <TextBlock Text="Tier" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBlock Text="Installed models" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
                             </DockPanel>
                             <TextBlock Text="{Binding CandidatesStatus}" Style="{StaticResource ArenaHint}" Margin="0,0,0,6"/>
                             <ItemsControl ItemsSource="{Binding Candidates}">
@@ -235,7 +230,6 @@
                                                     <TextBlock Text="{Binding StatusText}" FontSize="10.5" Foreground="{DynamicResource AccentBrush}"/>
                                                 </Border>
                                                 <CheckBox IsChecked="{Binding IsChecked}"
-                                                          IsEnabled="{Binding IsEnabled}"
                                                           ToolTip="{Binding Tooltip}"
                                                           ToolTipService.ShowOnDisabled="True"
                                                           VerticalAlignment="Top">
@@ -321,9 +315,9 @@
                                          ToolTip="0 is greedy and repeatable (recommended for comparisons); up to 2"
                                          Padding="6,4"/>
                             </Grid>
-                            <CheckBox Content="Run models side by side when they fit in memory"
+                            <CheckBox Content="Run models side by side"
                                       IsChecked="{Binding AllowParallel}"
-                                      ToolTip="Off by default: models run one after another so only one is loaded. When on, the can-run check decides whether they fit together."/>
+                                      ToolTip="Off by default: models run one after another so only one is loaded. When on, all are loaded together, and Idrak says so when one has no room."/>
                             <TextBlock Text="{Binding ParallelHint}" Style="{StaticResource ArenaHint}" Margin="20,2,0,0"/>
                             <TextBlock Text="{Binding ScheduleSummary}"
                                        Style="{StaticResource ArenaHint}"

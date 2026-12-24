@@ -32,7 +32,7 @@ public sealed record ModelRunOutput(
 /// <remarks>The Idrak implementation runs on the shared adapter base (lease by path on the slot's device).</remarks>
 public interface IModelRunner
 {
-    /// <summary>Installed models that can do <paramref name="task"/>, with their can-run facts.</summary>
+    /// <summary>Installed models that can do <paramref name="task"/>, with Idrak's load plan for each.</summary>
     Task<AiResult<IReadOnlyList<ArenaModelInfo>>> ListModelsAsync(ArenaTaskKind task, CancellationToken ct = default);
 
     /// <summary>Chat generation: <paramref name="systemPrompt"/> + <paramref name="userPrompt"/>.</summary>

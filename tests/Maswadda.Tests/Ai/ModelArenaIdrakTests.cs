@@ -126,14 +126,14 @@ public sealed class ModelArenaIdrakTests : IDisposable
         await sp.GetRequiredService<ISettingsService>().SaveAsync(AppSettings.Default with { EnableAiFeatures = true, IdrakModelsDirectory = models });
         ModelArenaService arena = sp.GetRequiredService<ModelArenaService>();
 
-        AiResult<IReadOnlyList<ArenaCandidate>> candidates = await arena.GetCandidatesAsync(ArenaTaskKind.Transcription, AiModelTier.Tiny);
+        AiResult<IReadOnlyList<ArenaModelInfo>> candidates = await arena.GetCandidatesAsync(ArenaTaskKind.Transcription);
         Assert.True(candidates.IsSuccess, candidates.Message);
-        foreach (ArenaCandidate c in candidates.Value!)
+        foreach (ArenaModelInfo c in candidates.Value!)
         {
-            _output.WriteLine($"{c.Model.Name}: enabled={c.IsEnabled} params={c.Model.ParameterCount} needs={c.Model.EstimatedBytes} {c.DisabledReason}");
+            _output.WriteLine($"{c.Name}: params={c.ParameterCount} needs={c.EstimatedBytes} {c.FitReason}");
         }
 
-        List<ArenaCandidate> whisper = [.. candidates.Value!.Where(c => c.IsEnabled && (c.Model.Name.Contains("whisper-tiny") || c.Model.Name.Contains("whisper-base")))];
+        List<ArenaModelInfo> whisper = [.. candidates.Value!.Where(c => (c.Name.Contains("whisper-tiny") || c.Name.Contains("whisper-base")))];
         Assert.Equal(2, whisper.Count);
 
         var cards = new List<ArenaCard>();

@@ -17,26 +17,25 @@ public sealed class ArenaCandidateRow : ObservableObject
     private bool _isChecked;
     private bool _isBound;
 
-    public ArenaCandidateRow(ArenaCandidate candidate, bool isChecked, bool isBound)
+    public ArenaCandidateRow(ArenaModelInfo candidate, bool isChecked, bool isBound)
     {
         Candidate = candidate;
-        _isChecked = candidate.IsEnabled && isChecked;
+        _isChecked = isChecked;
         _isBound = isBound;
     }
 
     public event EventHandler? CheckedChanged;
 
-    public ArenaCandidate Candidate { get; }
-    public string Id => Candidate.Model.Id;
-    public string Name => Candidate.Model.Name;
-    public bool IsEnabled => Candidate.IsEnabled;
+    public ArenaModelInfo Candidate { get; }
+    public string Id => Candidate.Id;
+    public string Name => Candidate.Name;
 
     public bool IsChecked
     {
         get => _isChecked;
         set
         {
-            if (SetProperty(ref _isChecked, value && IsEnabled))
+            if (SetProperty(ref _isChecked, value))
             {
                 CheckedChanged?.Invoke(this, EventArgs.Empty);
             }
@@ -60,7 +59,7 @@ public sealed class ArenaCandidateRow : ObservableObject
     {
         get
         {
-            ArenaModelInfo m = Candidate.Model;
+            ArenaModelInfo m = Candidate;
             var parts = new List<string>();
             if (m.ParameterCount is { } p && p > 0)
             {
@@ -77,16 +76,13 @@ public sealed class ArenaCandidateRow : ObservableObject
                 parts.Add($"needs ~{ModelFitRules.FormatBytes(m.EstimatedBytes)}");
             }
 
-            parts.Add(Candidate.RequiredTier.ToString());
             return string.Join(" · ", parts);
         }
     }
 
-    public string StatusText => IsEnabled ? (IsBound ? "In use" : "Can run") : Candidate.Model.FitVerdict == ModelFitVerdict.TooBig ? "Too big" : "Above tier";
+    public string StatusText => IsBound ? "In use" : Candidate.FitVerdict == MachineFitVerdict.DoesNotFit ? "Does not fit now" : "Installed";
 
-    public string Tooltip => IsEnabled
-        ? $"{Candidate.Model.Name}: {Candidate.Model.FitReason}{(IsBound ? " This is the model in use for its features now." : string.Empty)}"
-        : Candidate.DisabledReason ?? "Can't run here.";
+    public string Tooltip => $"{Candidate.Name}: {Candidate.FitReason}{(IsBound ? " This is the model in use for its features now." : string.Empty)}";
 }
 
 /// <summary>One input of the run, listed before running.</summary>
@@ -192,7 +188,7 @@ public sealed class ArenaLeaderboardRowViewModel : ObservableObject
 }
 
 /// <summary>
-/// The local model arena window (L4.10): pick a task, the models (gated by tier and the can-run check) and inputs from the
+/// The local model arena window (L4.10): pick a task, the models and inputs from the
 /// board's cards; run them with identical settings; compare outputs side by side, vote blind, read the automatic scores
 /// and the per-task leaderboard; export Markdown; and make the winner the model in use.
 /// </summary>
@@ -210,14 +206,12 @@ public sealed class ModelArenaViewModel : ObservableObject
     private readonly Action? _openSettings;
 
     private ArenaTaskInfo _selectedTask = ArenaTaskCatalog.All[0];
-    private AiModelTier _selectedTier;
     private string _selectedPreset = ModelArenaService.ChatPresets[0].Name;
     private string _instruction = ModelArenaService.ChatPresets[0].Instruction;
     private int _maxTokens = 256;
     private double _temperature;
     private int _fimHeldOutLines = 1;
     private bool _allowParallel;
-    private string _parallelHint = string.Empty;
     private string _scheduleSummary = string.Empty;
     private string _candidatesStatus = "Open the arena to list your local models.";
     private string _inputsStatus = "No inputs yet.";
@@ -257,7 +251,6 @@ public sealed class ModelArenaViewModel : ObservableObject
         _deliveryBus = deliveryBus ?? throw new ArgumentNullException(nameof(deliveryBus));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _openSettings = openSettings;
-        _selectedTier = settings.Current.ModelTier;
 
         RunCommand = new AsyncRelayCommand(RunAsync, CanRun, ReportFault);
         CancelCommand = new RelayCommand(() => _runCts?.Cancel(), () => IsRunning, ReportFault);
@@ -280,7 +273,6 @@ public sealed class ModelArenaViewModel : ObservableObject
     }
 
     public IReadOnlyList<ArenaTaskInfo> Tasks => ArenaTaskCatalog.All;
-    public IReadOnlyList<AiModelTier> Tiers { get; } = Enum.GetValues<AiModelTier>();
     public IReadOnlyList<string> PresetNames { get; } = [.. ModelArenaService.ChatPresets.Select(p => p.Name)];
 
     public ObservableCollection<ArenaCandidateRow> Candidates { get; } = [];
@@ -336,25 +328,6 @@ public sealed class ModelArenaViewModel : ObservableObject
 
     public bool IsChatTask => SelectedTask.Kind == ArenaTaskKind.Chat;
     public bool IsFimTask => SelectedTask.Kind == ArenaTaskKind.FillInMiddle;
-
-    public AiModelTier SelectedTier
-    {
-        get => _selectedTier;
-        set
-        {
-            if (!SetProperty(ref _selectedTier, value))
-            {
-                return;
-            }
-
-            if (_settings.Current.ModelTier != value)
-            {
-                _ = SaveTierAsync(value);
-            }
-
-            RegateCandidates();
-        }
-    }
 
     public string SelectedPreset
     {
@@ -416,11 +389,7 @@ public sealed class ModelArenaViewModel : ObservableObject
         }
     }
 
-    public string ParallelHint
-    {
-        get => _parallelHint;
-        private set => SetProperty(ref _parallelHint, value);
-    }
+    public string ParallelHint => "Models run one after another by default so only one is in memory at a time.";
 
     public string ScheduleSummary
     {
@@ -493,8 +462,8 @@ public sealed class ModelArenaViewModel : ObservableObject
             int picked = Candidates.Count(c => c.IsChecked);
             if (picked < 2)
             {
-                return Candidates.Count(c => c.IsEnabled) < 2
-                    ? "At least two models that can run here are needed (see the model list)."
+                return Candidates.Count < 2
+                    ? "At least two installed models are needed (see the model list)."
                     : "Tick at least two models to compare.";
             }
 
@@ -611,21 +580,21 @@ public sealed class ModelArenaViewModel : ObservableObject
         }
     }
 
-    /// <summary>Lists the installed models for the task and gates them by the tier and the can-run check.</summary>
+    /// <summary>Lists the installed models for the task.</summary>
     public async Task RefreshCandidatesAsync()
     {
         int version = Interlocked.Increment(ref _refreshVersion);
         ArenaTaskKind task = SelectedTask.Kind;
         CandidatesStatus = "Looking for local models…";
-        AiResult<IReadOnlyList<ArenaCandidate>> result;
+        AiResult<IReadOnlyList<ArenaModelInfo>> result;
         try
         {
-            result = await _arena.GetCandidatesAsync(task, SelectedTier);
+            result = await _arena.GetCandidatesAsync(task);
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Listing arena models failed.");
-            result = AiResult<IReadOnlyList<ArenaCandidate>>.Fail($"Local models could not be listed: {ex.Message}");
+            result = AiResult<IReadOnlyList<ArenaModelInfo>>.Fail($"Local models could not be listed: {ex.Message}");
         }
 
         if (version != Volatile.Read(ref _refreshVersion))
@@ -647,30 +616,28 @@ public sealed class ModelArenaViewModel : ObservableObject
             return;
         }
 
-        IReadOnlyList<ArenaCandidate> candidates = result.Value!;
-        // A new task (or the first listing) ticks the first two runnable models; a refresh keeps the user's ticks.
-        bool firstListing = !candidates.Any(c => previouslyChecked.Contains(c.Model.Id));
+        IReadOnlyList<ArenaModelInfo> candidates = result.Value!;
+        // A new task (or the first listing) ticks the first two models; a refresh keeps the user's ticks.
+        bool firstListing = !candidates.Any(c => previouslyChecked.Contains(c.Id));
         int autoChecked = 0;
-        foreach (ArenaCandidate candidate in candidates)
+        foreach (ArenaModelInfo candidate in candidates)
         {
-            bool check = firstListing ? candidate.IsEnabled && autoChecked < 2 : previouslyChecked.Contains(candidate.Model.Id);
-            if (check && candidate.IsEnabled)
+            bool check = firstListing ? autoChecked < 2 : previouslyChecked.Contains(candidate.Id);
+            if (check)
             {
                 autoChecked++;
             }
 
-            var row = new ArenaCandidateRow(candidate, check, _binding.IsBound(task, candidate.Model.Id));
+            var row = new ArenaCandidateRow(candidate, check, _binding.IsBound(task, candidate.Id));
             row.CheckedChanged += OnCandidateCheckedChanged;
             Candidates.Add(row);
         }
 
-        int enabled = candidates.Count(c => c.IsEnabled);
         CandidatesStatus = candidates.Count switch
         {
             0 => $"No {SelectedTask.SlotLabel.ToLowerInvariant()} is installed. Download one in Settings → AI & Models (for example {SuggestedDownload(task)}).",
             1 => $"Only one {SelectedTask.SlotLabel.ToLowerInvariant()} is installed; install a second to compare (for example {SuggestedDownload(task)}).",
-            _ when enabled < 2 => $"{enabled} of {candidates.Count} models can run at the {SelectedTier} tier on this machine. Hover a disabled model for why and how to enable it.",
-            _ => $"{enabled} of {candidates.Count} models can run at the {SelectedTier} tier on this machine."
+            _ => $"{candidates.Count} models installed. Hover a model for how Idrak would load it."
         };
         AfterCandidatesChanged();
     }
@@ -683,12 +650,6 @@ public sealed class ModelArenaViewModel : ObservableObject
         _ => "Qwen3-0.6B, about 1.5 GB"
     };
 
-    private void RegateCandidates()
-    {
-        // The tier changed: evaluate the same models again.
-        _ = RefreshCandidatesAsync();
-    }
-
     private void OnCandidateCheckedChanged(object? sender, EventArgs e) => AfterCandidatesChanged();
 
     private void AfterCandidatesChanged()
@@ -700,20 +661,13 @@ public sealed class ModelArenaViewModel : ObservableObject
 
     private void UpdateSchedule()
     {
-        List<ArenaCandidate> picked = [.. Candidates.Where(c => c.IsChecked).Select(c => c.Candidate)];
+        List<ArenaModelInfo> picked = [.. Candidates.Where(c => c.IsChecked).Select(c => c.Candidate)];
         if (picked.Count < 2)
         {
-            ParallelHint = "Models run one after another by default so only one is in memory at a time.";
             ScheduleSummary = string.Empty;
             return;
         }
 
-        List<ArenaScheduleItem> items = [.. picked.Select(c => new ArenaScheduleItem(c.Model.Id, c.Model.EstimatedBytes))];
-        long budget = picked.Where(c => c.Model.BudgetBytes > 0).Select(c => c.Model.BudgetBytes).DefaultIfEmpty(0).Min();
-        (bool can, string reason) = ArenaScheduler.CanRunTogether(items, budget);
-        ParallelHint = can
-            ? $"These models fit in memory together ({reason}), so they can run side by side."
-            : $"Runs stay sequential: {reason}";
         ScheduleSummary = ModelArenaService.PlanSchedule(picked, AllowParallel).Summary;
     }
 
@@ -770,7 +724,7 @@ public sealed class ModelArenaViewModel : ObservableObject
 
     private async Task RunAsync()
     {
-        List<ArenaCandidate> picked = [.. Candidates.Where(c => c.IsChecked).Select(c => c.Candidate)];
+        List<ArenaModelInfo> picked = [.. Candidates.Where(c => c.IsChecked).Select(c => c.Candidate)];
         List<ArenaInput> inputs = [.. Inputs.Select(i => i.Input)];
         _runCts?.Dispose();
         _runCts = new CancellationTokenSource();
@@ -1064,19 +1018,6 @@ public sealed class ModelArenaViewModel : ObservableObject
         _notifications.Publish("Copied", "Leaderboard copied as a Markdown table.", ToastSeverity.Success, NotificationCategory.Feature);
     }
 
-    private async Task SaveTierAsync(AiModelTier tier)
-    {
-        try
-        {
-            await _settings.SaveAsync(_settings.Current with { ModelTier = tier });
-            _notifications.Publish("Model tier", $"AI features may now use models up to the {tier} tier.", ToastSeverity.Info, NotificationCategory.Feature);
-        }
-        catch (Exception ex)
-        {
-            ReportFault(ex);
-        }
-    }
-
     private void OnSettingsChanged(AppSettings updated)
     {
         _ = _deliveryBus.RunOnUiAsync(() =>
@@ -1084,13 +1025,6 @@ public sealed class ModelArenaViewModel : ObservableObject
             OnPropertyChanged(nameof(IsAiDisabled));
             OnPropertyChanged(nameof(RunDisabledReason));
             NotifyCommands(RunCommand);
-            if (updated.ModelTier != _selectedTier)
-            {
-                _selectedTier = updated.ModelTier;
-                OnPropertyChanged(nameof(SelectedTier));
-                RegateCandidates();
-            }
-
             RefreshBoundFlags();
         });
     }

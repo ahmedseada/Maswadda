@@ -476,7 +476,7 @@ public sealed class IdrakExtrasTests : IDisposable
         Assert.Equal(IdrakLoadPlanner.SpecOf(folder)!.ParameterCount, fit.ParameterCount);   // Idrak's spec, not the file's bytes
         Assert.Equal(2048, fit.ContextTokens); // capped at the model's own limit
         Assert.True(fit.KeyValueCacheBytes > 0);
-        Assert.Equal(ModelFitVerdict.Tiny, fit.Verdict);
+        Assert.Equal(MachineFitVerdict.Fits, fit.Verdict);
         Assert.Contains("(auto)", fit.Reason, StringComparison.Ordinal);
 
         Assert.False((await advisor.AssessAsync(Path.Combine(_modelsDir, "missing"))).IsSuccess);

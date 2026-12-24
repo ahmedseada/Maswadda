@@ -33,19 +33,17 @@ public readonly record struct MetricScore(double Numerator, double Denominator)
     public static MetricScore operator +(MetricScore a, MetricScore b) => new(a.Numerator + b.Numerator, a.Denominator + b.Denominator);
 }
 
-/// <summary>One installed model as the arena sees it, with the can-run facts of the model-fit check (S-F1).</summary>
+/// <summary>One installed model as the arena sees it, with Idrak's load plan for it (S-F1).</summary>
 /// <param name="Id">The model's folder or .gguf path (what a runner loads).</param>
 /// <param name="Name">Display name.</param>
 /// <param name="Role">Detected role (Chat, Coding, FillInMiddle, SpeechWhisper, VisionOcr …).</param>
 /// <param name="IsGguf">Whether it is a single .gguf file.</param>
 /// <param name="ParameterCount">Weights, when the headers say.</param>
 /// <param name="WeightBytes">Weight bytes on disk.</param>
-/// <param name="EstimatedBytes">Memory it needs when loaded (weights, cache, overhead); 0 when unknown.</param>
-/// <param name="BudgetBytes">Memory the device offers AI work; 0 when unknown.</param>
-/// <param name="DeviceName">The device the estimate is for.</param>
-/// <param name="FitVerdict">The can-run verdict.</param>
-/// <param name="FitReason">One sentence a user can read.</param>
-/// <param name="FitSuggestion">How to make it fit, when there is a way.</param>
+/// <param name="EstimatedBytes">Memory Idrak counts for it; 0 when unknown.</param>
+/// <param name="DeviceName">The device Idrak would load it on.</param>
+/// <param name="FitVerdict">How Idrak would load it.</param>
+/// <param name="FitReason">Idrak's own words.</param>
 public sealed record ArenaModelInfo(
     string Id,
     string Name,
@@ -54,18 +52,9 @@ public sealed record ArenaModelInfo(
     long? ParameterCount,
     long WeightBytes,
     long EstimatedBytes,
-    long BudgetBytes,
     string DeviceName,
-    ModelFitVerdict FitVerdict,
-    string FitReason,
-    string? FitSuggestion = null)
-{
-    /// <summary>Whisper and other encoder-style models are judged by smaller limits than decoders.</summary>
-    public bool IsSpeechModel => Role.StartsWith("Speech", StringComparison.OrdinalIgnoreCase);
-}
-
-/// <summary>A model offered for a run: enabled, or listed but disabled with the reason (tier or can-run check).</summary>
-public sealed record ArenaCandidate(ArenaModelInfo Model, bool IsEnabled, string? DisabledReason, AiModelTier RequiredTier);
+    MachineFitVerdict FitVerdict,
+    string FitReason);
 
 /// <summary>One thing every model answers: a prompt, a question, an audio or image file, or a code hole.</summary>
 /// <param name="Id">Stable within a run (the source card id, with a suffix when one card yields several inputs).</param>
@@ -99,7 +88,7 @@ public sealed record ArenaInput(
 /// <param name="MaxTokens">Most tokens each model may generate per input.</param>
 /// <param name="Temperature">Sampling temperature; 0 (greedy) makes runs repeatable.</param>
 /// <param name="Instruction">Chat task: the instruction each card is sent with.</param>
-/// <param name="AllowParallel">Run models side by side when the can-run check says they fit in memory together.</param>
+/// <param name="AllowParallel">Load all the models at once and run them side by side.</param>
 /// <param name="FimHeldOutLines">FIM: lines held out per hole.</param>
 /// <param name="MaxInputs">Most inputs per run.</param>
 public sealed record ArenaRunSettings(
