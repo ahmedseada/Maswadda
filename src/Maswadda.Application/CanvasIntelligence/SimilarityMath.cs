@@ -2,12 +2,9 @@ using System.Numerics;
 
 namespace Maswadda.Application.CanvasIntelligence;
 
-/// <summary>A scored neighbour returned by <see cref="SimilarityMath.TopK"/>.</summary>
-public readonly record struct ScoredIndex(int Index, double Score);
-
 /// <summary>
-/// Vector helpers shared by the organiser, the duplicate finder and auto-file: cosine similarity, L2 normalisation,
-/// centroids and top-k search. Vectors of different lengths compare as 0.
+/// Vector helpers shared by the organiser, the duplicate finder and auto-file: cosine similarity, L2 normalisation
+/// and centroids. Vectors of different lengths compare as 0.
 /// </summary>
 public static class SimilarityMath
 {
@@ -104,39 +101,6 @@ public static class SimilarityMath
         }
 
         return used == 0 ? [] : Normalize(sum);
-    }
-
-    /// <summary>The <paramref name="k"/> candidates most similar to <paramref name="query"/>, best first.</summary>
-    public static IReadOnlyList<ScoredIndex> TopK(
-        ReadOnlySpan<float> query,
-        IReadOnlyList<float[]> candidates,
-        int k,
-        double minScore = double.NegativeInfinity,
-        int? skipIndex = null)
-    {
-        ArgumentNullException.ThrowIfNull(candidates);
-        if (k <= 0 || candidates.Count == 0)
-        {
-            return [];
-        }
-
-        var scored = new List<ScoredIndex>(candidates.Count);
-        for (int i = 0; i < candidates.Count; i++)
-        {
-            if (i == skipIndex)
-            {
-                continue;
-            }
-
-            double score = Cosine(query, candidates[i]);
-            if (score >= minScore)
-            {
-                scored.Add(new ScoredIndex(i, score));
-            }
-        }
-
-        scored.Sort((x, y) => y.Score.CompareTo(x.Score) is var c && c != 0 ? c : x.Index.CompareTo(y.Index));
-        return scored.Count > k ? scored.GetRange(0, k) : scored;
     }
 
     /// <summary>Full symmetric cosine matrix (diagonal 1).</summary>

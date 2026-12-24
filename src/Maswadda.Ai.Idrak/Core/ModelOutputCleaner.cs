@@ -79,27 +79,6 @@ public static partial class ModelOutputCleaner
         return TrimBlankLines(text);
     }
 
-    /// <summary>
-    /// Whether a reply is degenerate: the same line repeated (three or more lines with at most one distinct, or more than
-    /// half of four or more lines duplicates), which tiny models sometimes produce when sampling goes into a loop.
-    /// </summary>
-    public static bool IsDegenerate(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return false;
-        }
-
-        List<string> lines = [.. text.Replace("\r\n", "\n").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0)];
-        if (lines.Count < 3)
-        {
-            return false;
-        }
-
-        int distinct = lines.Distinct(StringComparer.Ordinal).Count();
-        return distinct <= 1 || (lines.Count >= 4 && distinct * 2 <= lines.Count);
-    }
-
     /// <summary>Removes a Markdown fence around a whole reply, keeping its content.</summary>
     public static string StripFences(string? text)
     {

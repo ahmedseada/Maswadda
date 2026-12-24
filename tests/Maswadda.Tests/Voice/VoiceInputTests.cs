@@ -6,6 +6,7 @@ using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
 using Maswadda.Application.Services.Voice;
+using Maswadda.Ai.Idrak.Voice;
 using Maswadda.Domain.Entities;
 using Maswadda.Infrastructure;
 using Maswadda.Infrastructure.Configuration;
@@ -39,80 +40,7 @@ public sealed class VoiceInputTests : IDisposable
         }
     }
 
-    // ---- segmentation (synthetic audio) -------------------------------------------------------------------------
-
-    [Fact]
-    public void Segmenter_SplitsTwoPhrasesAtThePause_WithPreRollAndTail()
-    {
-        float[] audio = Audio.Build(Rate, (0.5, 0), (1.0, 0.30), (1.6, 0), (0.8, 0.45), (1.6, 0));
-        var segmenter = new VoiceActivitySegmenter(new VoiceActivityOptions(Rate, PauseSeconds: 0.8));
-
-        List<VoicePhraseSpan> spans = PushInBlocks(segmenter, audio, 800);
-
-        Assert.Equal(2, spans.Count);
-        Assert.InRange(spans[0].Start / (double)Rate, 0.2, 0.5);   // onset 0.5 s minus the 0.25 s pre-roll
-        Assert.InRange(spans[0].End / (double)Rate, 1.5, 1.75);    // speech ends at 1.5 s, plus the tail
-        Assert.InRange(spans[1].Start / (double)Rate, 2.8, 3.1);   // second burst starts at 3.1 s
-        Assert.InRange(spans[1].End / (double)Rate, 3.9, 4.1);
-        Assert.False(segmenter.IsInPhrase);
-        Assert.Null(segmenter.Finish());
-    }
-
-    [Fact]
-    public void Segmenter_DropsShortClicks_CutsLongSpeech_AndFinishesTheLastWord()
-    {
-        var options = new VoiceActivityOptions(Rate, PauseSeconds: 0.5, MaxPhraseSeconds: 3);
-
-        // A 60 ms click is noise, not a phrase.
-        var clicks = new VoiceActivitySegmenter(options);
-        Assert.Empty(PushInBlocks(clicks, Audio.Build(Rate, (0.5, 0), (0.06, 0.5), (1.0, 0)), 512));
-
-        // 7 s without a pause is cut into Whisper-sized pieces.
-        var monologue = new VoiceActivitySegmenter(options);
-        List<VoicePhraseSpan> pieces = PushInBlocks(monologue, Audio.Build(Rate, (0.3, 0), (7.0, 0.3), (1.0, 0)), 1600);
-        Assert.True(pieces.Count >= 3, $"expected cuts, got {pieces.Count}");
-        Assert.All(pieces, p => Assert.True(p.Length <= 3.3 * Rate));
-
-        // Push-to-talk released mid-word: Finish returns the phrase still being spoken.
-        var held = new VoiceActivitySegmenter(options);
-        Assert.Empty(PushInBlocks(held, Audio.Build(Rate, (0.4, 0), (0.4, 0.3)), 800));
-        Assert.True(held.IsInPhrase);
-        VoicePhraseSpan? last = held.Finish();
-        Assert.NotNull(last);
-        Assert.InRange(last.Value.Length / (double)Rate, 0.4, 0.8);
-    }
-
-    [Fact]
-    public void Segmenter_FollowsANoisyRoom_AndKeepsOnlyNeededAudio()
-    {
-        // Constant fan noise at about -40 dBFS is the floor, not speech; speech 20 dB above it is found.
-        float[] audio = Audio.Build(Rate, (1.5, 0), (1.0, 0.3), (1.5, 0), noise: 0.012f);
-        var segmenter = new VoiceActivitySegmenter(new VoiceActivityOptions(Rate));
-        List<VoicePhraseSpan> spans = PushInBlocks(segmenter, audio, 640);
-        Assert.Single(spans);
-        Assert.True(segmenter.NoiseFloorDbfs > -50, $"floor {segmenter.NoiseFloorDbfs:0.0}");
-        Assert.True(segmenter.KeepFrom > 0 && segmenter.KeepFrom < segmenter.Position);
-    }
-
-    [Fact]
-    public void SpeechAudioBuffer_SlicesByAbsolutePosition_AfterTrimming()
-    {
-        var buffer = new SpeechAudioBuffer();
-        buffer.Append(Enumerable.Range(0, 100).Select(i => (float)i).ToArray());
-        buffer.TrimBefore(40);
-        buffer.Append(Enumerable.Range(100, 50).Select(i => (float)i).ToArray());
-
-        Assert.Equal(40, buffer.Start);
-        Assert.Equal(150, buffer.End);
-        Assert.Equal(new[] { 45f, 46f, 47f }, buffer.Slice(45, 48));
-        Assert.Equal(40f, buffer.Slice(0, 41).Single()); // clipped to what is held
-
-        byte[] pcm = Pcm16.FromFloats([0f, 0.5f, -0.5f, 1f]);
-        float[] back = Pcm16.ToMonoFloats(pcm);
-        Assert.Equal(4, back.Length);
-        Assert.InRange(back[1], 0.49f, 0.51f);
-        Assert.InRange(back[2], -0.51f, -0.49f);
-    }
+    // ---- transcript cleanup ---------------------------------------------------------------------------------------
 
     [Fact]
     public void TranscriptCleanup_DropsAnnotationsAndSilenceHallucinations()
@@ -278,7 +206,7 @@ public sealed class VoiceInputTests : IDisposable
         Assert.Equal(VoiceHotkey.Default, VoiceHotkey.ParseOrDefault("nonsense"));
     }
 
-    // ---- the shared service (fake microphone, fake transcriber) -------------------------------------------------
+    // ---- the shared service (fake microphone, fake recognizer under Idrak's LiveTranscriber) -------------------------------------------------
 
     [Fact]
     public async Task VoiceInputService_TranscribesPhrasesInOrder_ThroughCleanupAndMeter()
@@ -287,7 +215,7 @@ public sealed class VoiceInputTests : IDisposable
         var transcriber = new AmplitudeTranscriber();
         var cleanup = new CountingCleanup();
         // Live cleanup is opt-in (Settings > General > Audio); this test turns it on to check it runs.
-        var settings = new FakeSettings(AppSettings.Default with { EnableAiFeatures = true, LiveMicCleanup = true, LiveDictationSilenceSeconds = 0.8 });
+        var settings = new FakeSettings(AppSettings.Default with { EnableAiFeatures = true, LiveMicCleanup = true });
         var service = new VoiceInputService(mic, transcriber, cleanup, settings, NullLogger<VoiceInputService>.Instance);
         IVoiceSession? announced = null;
         service.SessionStarted += s => announced = s;
@@ -315,7 +243,8 @@ public sealed class VoiceInputTests : IDisposable
         Assert.True(cleanup.Blocks > 0, "live cleanup was not applied");
         Assert.True(cleanup.Flushed);
         Assert.Contains(levels, l => l > 0.5);
-        Assert.All(transcriber.Languages, l => Assert.Equal(VoiceLanguage.Auto, l));
+        Assert.Equal(VoiceLanguage.Auto, Assert.Single(transcriber.Languages));
+        Assert.Equal("en", started.Value.DetectedLanguage);
         Assert.Null(service.ActiveSession);
     }
 
@@ -388,12 +317,59 @@ public sealed class VoiceInputTests : IDisposable
     public async Task VoiceInputService_StopAfterFirstPhrase_EndsACommandAtItsPause()
     {
         var mic = new ScriptedMicrophone(Audio.Build(Rate, (0.3, 0), (0.8, 0.30), (1.4, 0), (0.8, 0.45), (1.4, 0)));
-        var settings = new FakeSettings(AppSettings.Default with { EnableAiFeatures = true, LiveDictationSilenceSeconds = 0.8 });
+        var settings = new FakeSettings(AppSettings.Default with { EnableAiFeatures = true });
         var service = new VoiceInputService(mic, new AmplitudeTranscriber(), new CountingCleanup(), settings, NullLogger<VoiceInputService>.Instance);
 
         IVoiceSession session = service.Start(new VoiceSessionOptions(VoiceSessionPurpose.Command, StopAfterFirstPhrase: true)).Value!;
         VoiceSessionResult result = await session.Completion.WaitAsync(TimeSpan.FromSeconds(20));
         Assert.Equal("first thought", result.Text);
+    }
+
+    [Theory]
+    [InlineData(6.0, null)]
+    [InlineData(null, 3.0)]
+    public async Task VoiceInputService_StopsByItself_WhenNothingIsSaid_OrAtTheLimit(double? quiet, double? limit)
+    {
+        var mic = new ScriptedMicrophone { EndlessQuiet = true };
+        var settings = new FakeSettings(AppSettings.Default with { EnableAiFeatures = true, LiveMicCleanup = false });
+        var service = new VoiceInputService(mic, new AmplitudeTranscriber(), new CountingCleanup(), settings, NullLogger<VoiceInputService>.Instance);
+
+        IVoiceSession session = service.Start(new VoiceSessionOptions(
+            VoiceSessionPurpose.Command,
+            NoSpeechTimeout: quiet is { } q ? TimeSpan.FromSeconds(q) : null,
+            MaxDuration: limit is { } m ? TimeSpan.FromSeconds(m) : null)).Value!;
+        VoiceSessionResult result = await session.Completion.WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.Equal(VoiceSessionState.Completed, result.State);
+        Assert.Equal("No speech was heard.", result.Message);
+    }
+
+    [Fact]
+    public async Task VoiceInputService_SaysWhy_WhenTheTranscriberFails()
+    {
+        var settings = new FakeSettings(AppSettings.Default with { EnableAiFeatures = true, LiveMicCleanup = false });
+        var service = new VoiceInputService(
+            new ScriptedMicrophone { EndlessQuiet = true }, new FailingTranscriber(), new CountingCleanup(), settings, NullLogger<VoiceInputService>.Instance);
+
+        VoiceSessionResult result = await service.Start(new VoiceSessionOptions(VoiceSessionPurpose.Dictation)).Value!.Completion.WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.Equal(VoiceSessionState.Failed, result.State);
+        Assert.Equal("Speech recognition failed: test.", result.Message);
+    }
+
+    [Fact]
+    public async Task WithoutIdrak_VoiceInputSaysPlainlyWhyItCannotRun()
+    {
+        var services = new ServiceCollection();
+        Maswadda.Infrastructure.Media.VoiceInputServiceCollectionExtensions.AddMaswaddaVoiceInput(services);
+        await using ServiceProvider sp = services.BuildServiceProvider();
+        ILiveTranscriptionPort port = sp.GetRequiredService<ILiveTranscriptionPort>();
+
+        VoiceReadiness readiness = port.CheckReadiness();
+
+        Assert.False(readiness.CanRun);
+        Assert.Contains("Idrak's live transcription", readiness.Message);
+        Assert.Throws<LiveTranscriptionException>(() => port.TranscribeAsync(AsyncEnumerable.Empty<byte[]>(), Rate, 1, VoiceLanguage.Auto));
     }
 
     // ---- L2.14 live dictation → cards, now on the shared service ------------------------------------------------
@@ -411,7 +387,7 @@ public sealed class VoiceInputTests : IDisposable
         await sp.InitializeMaswaddaStorageAsync();
 
         ISettingsService settings = sp.GetRequiredService<ISettingsService>();
-        await settings.SaveAsync(AppSettings.Default with { EnableAiFeatures = true, LiveDictationSilenceSeconds = 0.8 });
+        await settings.SaveAsync(AppSettings.Default with { EnableAiFeatures = true });
         var bus = new SyncBus();
         var clock = new FakeDateTimeProvider();
         var shell = new FakeShellLauncher();
@@ -458,7 +434,7 @@ public sealed class VoiceInputTests : IDisposable
     [Fact]
     public async Task VoiceInputViewModel_DictatesIntoTheFocusedField_AndConfirmsCommandsByVoice()
     {
-        var settings = new FakeSettings(AppSettings.Default with { EnableAiFeatures = true, LiveDictationSilenceSeconds = 0.8 });
+        var settings = new FakeSettings(AppSettings.Default with { EnableAiFeatures = true });
         var mic = new ScriptedMicrophone(
             Audio.Build(Rate, (0.3, 0), (0.8, 0.30), (1.2, 0)),   // dictation: "first thought" (mic held open)
             Audio.Build(Rate, (0.3, 0), (0.8, 0.60), (1.2, 0)),   // command: "new text" (close, needs a yes)
@@ -515,7 +491,7 @@ public sealed class VoiceInputTests : IDisposable
     // ---- opt-in: the real Whisper model on a real speech recording ----------------------------------------------
 
     /// <summary>
-    /// Runs the whole pipeline (session, Idrak live cleanup, pause detection, the in-memory Whisper transcriber) on a
+    /// Runs the whole pipeline (session, Idrak live cleanup, Idrak's live transcription with Whisper) on a
     /// spoken 16 kHz mono WAV. Opt-in: set MASWADDA_VOICE_TEST_WAV (the recording), MASWADDA_VOICE_TEST_MODELS (a folder
     /// with whisper-tiny or whisper-base) and MASWADDA_VOICE_TEST_EXPECT (a word that must be heard).
     /// </summary>
@@ -540,8 +516,8 @@ public sealed class VoiceInputTests : IDisposable
         ISettingsService settings = sp.GetRequiredService<ISettingsService>();
         await settings.SaveAsync(AppSettings.Default with { EnableAiFeatures = true, IdrakModelsDirectory = models, LiveDictationSilenceSeconds = 0.8 });
 
-        ISpeechClipTranscriptionPort transcriber = sp.GetRequiredService<ISpeechClipTranscriptionPort>();
-        Assert.IsType<Maswadda.Ai.Idrak.IdrakSpeechClipTranscriber>(transcriber);
+        ILiveTranscriptionPort transcriber = sp.GetRequiredService<ILiveTranscriptionPort>();
+        Assert.IsType<IdrakLiveTranscriber>(transcriber);
         Assert.True(transcriber.CheckReadiness().CanRun, transcriber.CheckReadiness().Describe());
 
         float[] speech = Audio.ReadWav16kMono(wav);
@@ -567,17 +543,6 @@ public sealed class VoiceInputTests : IDisposable
 
     // ---- helpers ------------------------------------------------------------------------------------------------
 
-    private static List<VoicePhraseSpan> PushInBlocks(VoiceActivitySegmenter segmenter, float[] audio, int block)
-    {
-        var spans = new List<VoicePhraseSpan>();
-        for (int i = 0; i < audio.Length; i += block)
-        {
-            spans.AddRange(segmenter.Push(audio.AsSpan(i, Math.Min(block, audio.Length - i))));
-        }
-
-        return spans;
-    }
-
     private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan? timeout = null)
     {
         DateTime until = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(20));
@@ -597,9 +562,6 @@ public sealed class VoiceInputTests : IDisposable
     {
         public static float[] Build(int rate, params (double Seconds, double Amplitude)[] parts) => Build(rate, 0.002f, parts);
 
-        public static float[] Build(int rate, (double Seconds, double Amplitude) a, (double Seconds, double Amplitude) b, (double Seconds, double Amplitude) c, float noise) =>
-            Build(rate, noise, a, b, c);
-
         /// <summary>Reads a 16 kHz mono 16-bit PCM WAV (any chunk layout).</summary>
         public static float[] ReadWav16kMono(string path)
         {
@@ -617,7 +579,10 @@ public sealed class VoiceInputTests : IDisposable
                 }
                 else if (id == "data")
                 {
-                    return Pcm16.ToMonoFloats(bytes.AsSpan(at + 8, Math.Min(size, bytes.Length - at - 8)), channels);
+                    var audio = new Idrak.Audio.Abstractions.AudioData(bytes.AsSpan(at + 8, Math.Min(size, bytes.Length - at - 8)).ToArray(), channels, Rate);
+                    float[] mono = new float[audio.Length];
+                    audio.ToMono(mono);
+                    return mono;
                 }
 
                 at += 8 + size + (size % 2);
@@ -662,6 +627,9 @@ public sealed class VoiceInputTests : IDisposable
         /// <summary>Opens (1-based) whose stream stays open after the script, like a live microphone, until stopped.</summary>
         public HashSet<int> KeepOpen { get; init; } = [];
 
+        /// <summary>After the script, keep delivering a quiet room until the stream is closed.</summary>
+        public bool EndlessQuiet { get; init; }
+
         public Task Drained => _drained.Task;
 
         public MicrophoneAvailability CheckAvailability() =>
@@ -678,7 +646,18 @@ public sealed class VoiceInputTests : IDisposable
                 stream.Channel.Writer.TryWrite(Pcm16.FromFloats(script.AsSpan(i, Math.Min(block, script.Length - i))));
             }
 
-            if (!KeepOpen.Contains(Opened))
+            if (EndlessQuiet)
+            {
+                _ = Task.Run(async () =>
+                {
+                    byte[] quiet = Pcm16.FromFloats(Audio.Build(Rate, (0.05, 0)));
+                    while (stream.Channel.Writer.TryWrite(quiet))
+                    {
+                        await Task.Delay(1);
+                    }
+                });
+            }
+            else if (!KeepOpen.Contains(Opened))
             {
                 stream.Channel.Writer.TryComplete();
             }
@@ -712,8 +691,8 @@ public sealed class VoiceInputTests : IDisposable
         }
     }
 
-    /// <summary>"Whisper" for tests: the loudest sample tells which phrase was spoken.</summary>
-    private sealed class AmplitudeTranscriber : ISpeechClipTranscriptionPort
+    /// <summary>"Whisper" for tests: the loudest sample tells which phrase was spoken. Idrak's real LiveTranscriber runs over it.</summary>
+    private sealed class AmplitudeTranscriber : ILiveTranscriptionPort
     {
         public VoiceReadiness Readiness { get; init; } = VoiceReadiness.Ready("Test transcriber.");
 
@@ -721,24 +700,27 @@ public sealed class VoiceInputTests : IDisposable
 
         public VoiceReadiness CheckReadiness() => Readiness;
 
-        public Task<AiResult<SpeechClipTranscript>> TranscribeAsync(SpeechClip clip, VoiceLanguage language, CancellationToken ct = default)
+        public IAsyncEnumerable<LiveTranscriptionUpdate> TranscribeAsync(IAsyncEnumerable<byte[]> pcm16Blocks, int sampleRate, int channels, VoiceLanguage language, CancellationToken ct = default)
         {
-            lock (Languages)
-            {
-                Languages.Add(language);
-            }
-
-            float peak = clip.Samples.Length == 0 ? 0 : clip.Samples.Max(Math.Abs);
-            (string text, string lang) = peak switch
+            Languages.Add(language);
+            var recognizer = new ScriptedRecognizer((audio, _) => audio.Samples.Max(Math.Abs) switch
             {
                 > 0.7f => ("نعم", "ar"),
                 > 0.55f => ("new text", "en"),
                 > 0.4f => ("second thought", "en"),
                 > 0.2f => ("first thought", "en"),
                 _ => ("Thank you.", "en") // a silence hallucination, which the cleanup drops
-            };
-            return Task.FromResult(AiResult<SpeechClipTranscript>.Ok(new SpeechClipTranscript(text, lang)));
+            });
+            return IdrakLiveTranscriber.TranscribeAsync(recognizer, "test", AppSettings.Default with { LiveDictationSilenceSeconds = 0.8 }, pcm16Blocks, sampleRate, channels, language, ct);
         }
+    }
+
+    private sealed class FailingTranscriber : ILiveTranscriptionPort
+    {
+        public VoiceReadiness CheckReadiness() => VoiceReadiness.Ready("Test transcriber.");
+
+        public IAsyncEnumerable<LiveTranscriptionUpdate> TranscribeAsync(IAsyncEnumerable<byte[]> pcm16Blocks, int sampleRate, int channels, VoiceLanguage language, CancellationToken ct = default) =>
+            throw new LiveTranscriptionException("Speech recognition failed: test.");
     }
 
     private sealed class CountingCleanup : ILiveAudioCleanupPort

@@ -69,7 +69,7 @@ public sealed class TextLoadOptionsTests(ITestOutputHelper output)
         Assert.NotNull(model.Placement);
         Assert.True(model.Placement!.DeviceLayers > 0, $"no layer on {gpu}: {model.Placement}");
 
-        (string text, Idrak.Abstraction.Generation.GenerationStats? stats) = await IdrakChat.GenerateAsync(
+        (string text, Idrak.Abstraction.Generation.GenerationStats? stats, _) = await IdrakChat.GenerateAsync(
             model, "You are a helpful coding assistant.", "Write a C# method that reverses a string.", 96, 0f, 2048, CancellationToken.None);
         output.WriteLine($"{stats?.GeneratedTokens} tokens at {stats?.TokensPerSecond:0.0} tok/s");
         output.WriteLine(text);

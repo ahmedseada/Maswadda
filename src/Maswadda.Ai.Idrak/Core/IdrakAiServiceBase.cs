@@ -43,6 +43,9 @@ public sealed class IdrakAiContext(
 /// </summary>
 public abstract class IdrakAiServiceBase
 {
+    // Idrak leaves its loop stop off (0); on here, a phrase written this many times in a row ends the reply.
+    private const int RepeatStop = 4;
+
     protected IdrakAiServiceBase(IdrakAiContext ai)
     {
         Ai = ai ?? throw new ArgumentNullException(nameof(ai));
@@ -118,7 +121,7 @@ public abstract class IdrakAiServiceBase
     /// task must not be steered), and the reply's script is checked (L1.04). A task that fixes its output language
     /// (<paramref name="expectedScript"/>: translation, formal Arabic) keeps it; otherwise the persona's language becomes the
     /// expected script. When an unexpected script slips in it regenerates once with a stronger instruction, then strips
-    /// what is left; a degenerate (looping) reply is regenerated greedily.
+    /// what is left; a reply Idrak stopped as a loop (<see cref="GenerationOptions.RepeatStop"/>) is regenerated greedily.
     /// </summary>
     protected internal async Task<string> GenerateGuardedAsync(
         PretrainedModel model,
@@ -139,12 +142,12 @@ public abstract class IdrakAiServiceBase
             expectedScript ??= composed.ExpectedScript;
         }
 
-        string reply = await GenerateAsync(model, modelName, system, user, maxTokens, temperature, ct).ConfigureAwait(false);
-        if (ModelOutputCleaner.IsDegenerate(reply))
+        (string reply, string? doneReason) = await GenerateReplyAsync(model, modelName, system, user, maxTokens, temperature, ct).ConfigureAwait(false);
+        if (doneReason == "repetition")
         {
-            // A sampling loop (the same line over and over): once more, greedy, with a stronger repeat penalty.
-            Logger.LogInformation("Degenerate reply from {Model}; regenerating greedily.", modelName);
-            reply = await GenerateAsync(model, modelName, system, user, maxTokens, 0f, ct, repeatPenalty: 1.2f).ConfigureAwait(false);
+            // Idrak stopped a loop and keeps the repeated text: once more, greedy, with a stronger repeat penalty.
+            Logger.LogInformation("Repeating reply from {Model} stopped; regenerating greedily.", modelName);
+            (reply, _) = await GenerateReplyAsync(model, modelName, system, user, maxTokens, 0f, ct, repeatPenalty: 1.2f).ConfigureAwait(false);
         }
 
         ScriptDriftReport drift = ScriptDriftGuard.CheckDrift(reply, referenceText, expectedScript);
@@ -167,8 +170,18 @@ public abstract class IdrakAiServiceBase
         return second.HasUnexpectedDrift ? ScriptDriftGuard.StripUnexpectedScriptRuns(nudged, second) : nudged;
     }
 
-    /// <summary>Generates chat text with the shared settings (int8 KV, the tier's context) and records the speed.</summary>
+    /// <summary>Generates chat text with the shared settings (int8 KV, the tier's context, Idrak's loop stop) and records the speed.</summary>
     protected internal async Task<string> GenerateAsync(
+        PretrainedModel model,
+        string modelName,
+        string system,
+        string user,
+        int maxTokens,
+        float temperature,
+        CancellationToken ct) =>
+        (await GenerateReplyAsync(model, modelName, system, user, maxTokens, temperature, ct).ConfigureAwait(false)).Text;
+
+    private async Task<(string Text, string? DoneReason)> GenerateReplyAsync(
         PretrainedModel model,
         string modelName,
         string system,
@@ -178,15 +191,15 @@ public abstract class IdrakAiServiceBase
         CancellationToken ct,
         float repeatPenalty = 1.05f)
     {
-        (string text, GenerationStats? stats) = await IdrakChat
-            .GenerateAsync(model, system, user, maxTokens, temperature, Ai.Host.ContextLength, ct, repeatPenalty: repeatPenalty)
+        (string text, GenerationStats? stats, string? doneReason) = await IdrakChat
+            .GenerateAsync(model, system, user, maxTokens, temperature, Ai.Host.ContextLength, ct, repeatPenalty: repeatPenalty, repeatStop: RepeatStop)
             .ConfigureAwait(false);
         if (stats is not null)
         {
             Ai.Telemetry?.RecordGenerationMetrics(stats.TokensPerSecond, modelName);
         }
 
-        return text;
+        return (text, doneReason);
     }
 
     internal IdrakModelHost HostForRun => Ai.Host;

@@ -15,7 +15,8 @@ namespace Maswadda.Ai.Idrak.Search;
 /// <see cref="ISemanticSearchPort"/>): BM25 keywords plus the tier's multilingual sentence embedder (e.g.
 /// paraphrase-multilingual-MiniLM-L12-v2, Arabic and English) merged with reciprocal rank fusion on Idrak's
 /// <see cref="RetrievalIndex"/>. The index loads every card once, then follows saves and deletes through
-/// <see cref="SearchIndexChangeFeed"/>. Without an embedder (none installed, AI or "search by meaning" off) it searches by
+/// <see cref="SearchIndexChangeFeed"/>. The passages and their vectors are kept in <see cref="SearchIndexLocation"/>'s file,
+/// which follows every change shortly after it. Without an embedder (none installed, AI or "search by meaning" off) it searches by
 /// keywords only and the result's notice says why and how to fix it.
 /// </summary>
 public sealed class IdrakHybridSearchService : IdrakAiServiceBase, IHybridSearchPort, ISemanticSearchPort, IDisposable
@@ -24,12 +25,18 @@ public sealed class IdrakHybridSearchService : IdrakAiServiceBase, IHybridSearch
     private readonly ICanvasItemRepository _items;
     private readonly SearchIndexChangeFeed _feed;
     private readonly ICardPlainTextPort? _elementText;
-    private readonly HybridSearchIndex _index = new();
+    private static readonly TimeSpan SaveDelay = TimeSpan.FromSeconds(2);
+
+    private readonly SearchIndexFile? _file;
+    private readonly HybridSearchIndex _index;
+    private readonly CancellationTokenSource _stop = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<Guid, CanvasItem> _pendingSaves = [];
     private readonly HashSet<Guid> _pendingDeletes = [];
     private Task? _loading;
     private bool _paused;
+    private bool _saveWaiting;
+    private bool _disposed;
     private HybridSearchStatus _status = new(0, HybridSearchMode.KeywordOnly, null, null, false);
 
     public IdrakHybridSearchService(
@@ -37,9 +44,12 @@ public sealed class IdrakHybridSearchService : IdrakAiServiceBase, IHybridSearch
         IBoardRepository boards,
         ICanvasItemRepository items,
         SearchIndexChangeFeed feed,
-        ICardPlainTextPort? elementText = null)
+        ICardPlainTextPort? elementText = null,
+        SearchIndexLocation? location = null)
         : base(ai)
     {
+        _file = location is null ? null : new SearchIndexFile(location.FilePath, Logger);
+        _index = new HybridSearchIndex(_file);
         _elementText = elementText;
         _boards = boards ?? throw new ArgumentNullException(nameof(boards));
         _items = items ?? throw new ArgumentNullException(nameof(items));
@@ -109,6 +119,7 @@ public sealed class IdrakHybridSearchService : IdrakAiServiceBase, IHybridSearch
                 modelName = null;
             }
 
+            SaveSoonLocked();
             SetStatus(new HybridSearchStatus(_index.Count, result.Mode, modelName, result.Notice, false)
             {
                 IsPaused = IndexingPaused,
@@ -183,7 +194,66 @@ public sealed class IdrakHybridSearchService : IdrakAiServiceBase, IHybridSearch
             return (null, null, null, readiness.Message);
         }
 
-        return (new LeasingEmbedder(Ai.Host, model.Path), model.Path, model.Name, null);
+        return (new LeasingEmbedder(Ai.Host, model.Path), EmbedderId(model.Path), model.Name, null);
+    }
+
+    // The model's folder and its newest file: replacing the weights in place makes it another model for the saved vectors.
+    private static string EmbedderId(string path)
+    {
+        IEnumerable<FileInfo> files = Directory.Exists(path) ? new DirectoryInfo(path).EnumerateFiles() : [new FileInfo(path)];
+        return $"{path}|{files.Max(f => (DateTime?)f.LastWriteTimeUtc)?.Ticks}";
+    }
+
+    // Saves the index file a moment from now, once for a run of changes. Caller holds _gate.
+    private void SaveSoonLocked()
+    {
+        if (_file is not null && !_saveWaiting)
+        {
+            _saveWaiting = true;
+            _ = SaveLaterAsync();
+        }
+    }
+
+    private async Task SaveLaterAsync()
+    {
+        try
+        {
+            await Task.Delay(SaveDelay, _stop.Token).ConfigureAwait(false);
+            if (_loading is not null || _file!.Exists)
+            {
+                // Only the full set of cards tells which saved passages are still wanted.
+                await EnsureLoadedAsync(_stop.Token).ConfigureAwait(false);
+            }
+
+            await _gate.WaitAsync(_stop.Token).ConfigureAwait(false);
+            try
+            {
+                _saveWaiting = false;
+                SaveLocked();
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            // Closing: Dispose saves.
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _saveWaiting = false;
+            Logger.LogWarning(ex, "The search index could not be saved.");
+        }
+    }
+
+    // Until every card is loaded the index would look as if the others were deleted. Caller holds _gate.
+    private void SaveLocked()
+    {
+        if (_loading is { IsCompletedSuccessfully: true })
+        {
+            _index.Save();
+        }
     }
 
     private Task EnsureLoadedAsync(CancellationToken ct)
@@ -319,6 +389,7 @@ public sealed class IdrakHybridSearchService : IdrakAiServiceBase, IHybridSearch
 
         _pendingSaves.Clear();
         _pendingDeletes.Clear();
+        SaveSoonLocked();
         SetStatus(_status with { IndexedCards = _index.Count, IsBuilding = false, IsPaused = IndexingPaused, PendingChanges = 0 });
     }
 
@@ -332,10 +403,23 @@ public sealed class IdrakHybridSearchService : IdrakAiServiceBase, IHybridSearch
 
     public void Dispose()
     {
+        // The container disposes this once per port it is registered under.
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
         _feed.ItemsSaved -= OnItemsSaved;
         _feed.ItemsDeleted -= OnItemsDeleted;
+        _stop.Cancel();
+        if (_saveWaiting && _gate.Wait(SaveDelay))
+        {
+            SaveLocked();
+            _gate.Release();
+        }
+
+        _stop.Dispose();
         _gate.Dispose();
     }
-
-    // Embeds through a lease of the encoder for each batch, so the encoder can unload between searches like any model.
 }

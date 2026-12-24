@@ -7,12 +7,12 @@ namespace Maswadda.Application.Services.Voice;
 /// <summary>
 /// The app's single voice input pipeline (see <see cref="IVoiceInputService"/>): it checks that voice can run, opens the
 /// microphone, adds G's live cleanup when "Clean microphone audio" is on, and hands the stream to a
-/// <see cref="VoiceSession"/> that meters, detects pauses and transcribes. One session at a time.
+/// <see cref="VoiceSession"/> that meters it and has it transcribed live. One session at a time.
 /// </summary>
 public sealed class VoiceInputService : IVoiceInputService
 {
     private readonly IMicrophoneCapturePort _microphone;
-    private readonly ISpeechClipTranscriptionPort _transcriber;
+    private readonly ILiveTranscriptionPort _transcriber;
     private readonly ILiveAudioCleanupPort _cleanup;
     private readonly ISettingsService _settings;
     private readonly ILogger<VoiceInputService> _logger;
@@ -21,7 +21,7 @@ public sealed class VoiceInputService : IVoiceInputService
 
     public VoiceInputService(
         IMicrophoneCapturePort microphone,
-        ISpeechClipTranscriptionPort transcriber,
+        ILiveTranscriptionPort transcriber,
         ILiveAudioCleanupPort cleanup,
         ISettingsService settings,
         ILogger<VoiceInputService> logger)
@@ -112,7 +112,7 @@ public sealed class VoiceInputService : IVoiceInputService
         }
 
         VoiceLanguage language = options.Language ?? settings.VoiceLanguage;
-        var session = new VoiceSession(options, language, stream, cleaner, _transcriber, VoiceSessionTuning.From(settings), _logger);
+        var session = new VoiceSession(options, language, stream, cleaner, _transcriber, _logger);
         lock (_gate)
         {
             _active = session;
@@ -136,15 +136,6 @@ public sealed class VoiceInputService : IVoiceInputService
 
         return AiResult<IVoiceSession>.Ok(session);
     }
-}
-
-/// <summary>Pause and preview timing for a voice session, read from the settings L2.14 already had.</summary>
-public sealed record VoiceSessionTuning(double PauseSeconds, double PartialIntervalSeconds)
-{
-    public static VoiceSessionTuning Default { get; } = new(1.0, 1.0);
-
-    public static VoiceSessionTuning From(AppSettings settings) =>
-        new(Math.Clamp(settings.LiveDictationSilenceSeconds, 0.3, 5.0), Math.Clamp(settings.LiveDictationStepSeconds, 0.3, 5.0));
 }
 
 /// <summary>Plain words for voice states, shared by messages and the indicator.</summary>

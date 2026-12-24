@@ -66,3 +66,16 @@ public interface IHybridSearchPort
 
     event Action<HybridSearchStatus>? StatusChanged;
 }
+
+/// <summary>A vector found by <see cref="IVectorSearchPort"/>: its position in the searched list and its cosine similarity.</summary>
+public readonly record struct ScoredIndex(int Index, double Score);
+
+/// <summary>Nearest-neighbour search over vectors made by one embedding model.</summary>
+public interface IVectorSearchPort
+{
+    /// <summary>The <paramref name="top"/> vectors most similar to <paramref name="query"/>, best first (ties by position).</summary>
+    IReadOnlyList<ScoredIndex> Search(float[] query, IReadOnlyList<float[]> vectors, int top);
+}
+
+/// <summary>Where the search index is kept between runs.</summary>
+public sealed record SearchIndexLocation(string FilePath);

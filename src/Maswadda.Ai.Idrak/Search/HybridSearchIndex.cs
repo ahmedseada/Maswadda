@@ -1,3 +1,4 @@
+using System.Globalization;
 using Idrak.Abstraction.Retrieval;
 using Idrak.Text.Retrieval;
 using Idrak.Text.Retrieval.Abstractions;
@@ -10,13 +11,19 @@ namespace Maswadda.Ai.Idrak.Search;
 public sealed record SearchDocument(Guid ItemId, Guid BoardId, CanvasItemType ItemType, string Title, string Text);
 
 /// <summary>
-/// The card index behind <see cref="IHybridSearchPort"/>: Idrak's <see cref="RetrievalIndex"/> with BM25 keywords and, when
-/// an embedder is given, embedding vectors merged by reciprocal rank fusion (k = 60). Cards are added, changed and
-/// removed one at a time; the retrieval index is rebuilt lazily before the next search, and each card's vector is cached by
-/// its text, so a change re-embeds only that card. Vector-only hits below a similarity floor are dropped, so a query
-/// unrelated to every card returns nothing rather than the nearest noise. Not thread-safe: the service serializes calls.
+/// The card index behind <see cref="IHybridSearchPort"/>: cards split into overlapping passages by Idrak's
+/// <see cref="Chunker"/>, in Idrak's <see cref="RetrievalIndex"/> with BM25 keywords and, when an embedder is given, embedding
+/// vectors merged by reciprocal rank fusion (k = 60). A card is returned once, for its best passage. Cards are added,
+/// changed and removed one at a time; the retrieval index is rebuilt lazily before the next search, and each passage's
+/// vector is kept by its text, in memory and in <paramref name="file"/>, so only new text is embedded. Vector-only hits below
+/// a similarity floor are dropped, so a query unrelated to every card returns nothing rather than the nearest noise. Not
+/// thread-safe: the service serializes calls.
 /// </summary>
-public sealed class HybridSearchIndex
+/// <param name="file">Keeps the vectors between runs; null for memory only.</param>
+/// <param name="passageWords">Words per passage; the default leaves room for 4 tokens a word (technical text; prose takes about 2) in
+/// <see cref="LeasingEmbedder.MaxTokens"/>.</param>
+/// <param name="passageOverlap">Words shared by neighbouring passages (a fifth, as in Idrak's own command).</param>
+public sealed class HybridSearchIndex(SearchIndexFile? file = null, int passageWords = 60, int passageOverlap = 12)
 {
     /// <summary>Reciprocal rank fusion's k.</summary>
     public const int FusionK = 60;
@@ -24,14 +31,16 @@ public sealed class HybridSearchIndex
     /// <summary>Cosine similarity a vector-only hit needs (a paraphrase MiniLM puts unrelated text well below it).</summary>
     public const double VectorOnlyFloor = 0.25;
 
-    private const int MaxChunkChars = 4000;
-
     private readonly Dictionary<Guid, SearchDocument> _documents = [];
     private readonly Dictionary<string, float[]> _vectors = new(StringComparer.Ordinal);
-    private List<SearchDocument> _order = [];
+    private string? _vectorModel;
+    private IReadOnlyList<Chunk>? _passages;
     private RetrievalIndex? _index;
     private string? _indexEmbedder;
-    private bool _dirty = true;
+    private IReadOnlyList<Chunk> _savedPassages = [];
+    private string? _savedModel;
+    private bool _loaded;
+    private bool _unsaved = true;
 
     public int Count => _documents.Count;
 
@@ -51,13 +60,17 @@ public sealed class HybridSearchIndex
         }
 
         _documents[document.ItemId] = document;
-        _dirty = true;
+        Changed();
     }
 
     public bool Remove(Guid itemId)
     {
         bool removed = _documents.Remove(itemId);
-        _dirty |= removed;
+        if (removed)
+        {
+            Changed();
+        }
+
         return removed;
     }
 
@@ -69,7 +82,11 @@ public sealed class HybridSearchIndex
             _documents.Remove(id);
         }
 
-        _dirty |= ids.Count > 0;
+        if (ids.Count > 0)
+        {
+            Changed();
+        }
+
         return ids.Count;
     }
 
@@ -78,14 +95,14 @@ public sealed class HybridSearchIndex
 
     public bool Contains(Guid itemId) => _documents.ContainsKey(itemId);
 
-    /// <summary>Cards embedded so far (vectors cached by text).</summary>
+    /// <summary>Vectors held (kept by text).</summary>
     public int CachedVectors => _vectors.Count;
 
     /// <summary>
     /// The best <paramref name="top"/> cards for <paramref name="query"/> (in <paramref name="boardId"/> when given):
     /// hybrid with <paramref name="embedder"/>, keyword-only without it.
     /// </summary>
-    /// <param name="embedderId">Identifies the embedder's model (vectors of another model are not reused).</param>
+    /// <param name="embedderId">Identifies the embedder's model (vectors of another model are not reused, saved ones included).</param>
     public async Task<HybridSearchResult> SearchAsync(
         string query,
         int top,
@@ -102,46 +119,44 @@ public sealed class HybridSearchIndex
         }
 
         string? id = embedder is null ? null : embedderId ?? "embedder";
-        if (_dirty || _index is null || !string.Equals(_indexEmbedder, id, StringComparison.Ordinal))
+        if (_index is null || !string.Equals(_indexEmbedder, id, StringComparison.Ordinal))
         {
             await RebuildAsync(embedder, id, ct).ConfigureAwait(false);
         }
 
-        int depth = Math.Min(_order.Count, Math.Max(top * 4, 50));
+        // Every match is read: other boards' cards and further passages of a card already found are skipped below.
+        int all = _index!.Chunks.Count;
         query = WithoutStopWords(query);
-        IReadOnlyList<RetrievedChunk> hits = await _index!.SearchAsync(query, depth, ct).ConfigureAwait(false);
-        float[]? queryVector = null;
+        IReadOnlyList<RetrievedChunk> hits = await _index.SearchAsync(query, all, ct).ConfigureAwait(false);
+        Dictionary<string, double> similarity = [];
         if (embedder is not null && hits.Any(h => h.KeywordRank is null))
         {
-            // The index embedded the query through the cache a moment ago: reuse that vector.
-            queryVector = _vectors.TryGetValue(VectorKey(id!, query), out float[]? cached)
-                ? cached
-                : (await embedder.EmbedAsync([query], ct).ConfigureAwait(false))[0];
+            // The index embedded the query through the cache a moment ago: this reuses that vector.
+            float[][] queryVector = await _index.Embedder!.EmbedAsync([query], ct).ConfigureAwait(false);
+            similarity = (await _index.Store!.SearchAsync(queryVector[0], all, null, ct).ConfigureAwait(false)).ToDictionary(m => m.Id, m => m.Score);
         }
 
         var results = new List<HybridSearchHit>();
+        var found = new HashSet<Guid>();
         foreach (RetrievedChunk hit in hits)
         {
-            SearchDocument doc = _order[hit.Chunk.Id];
+            SearchDocument doc = _documents[Guid.Parse(hit.Chunk.DocumentId)];
             if (boardId is { } board && doc.BoardId != board)
             {
                 continue;
             }
 
-            if (hit.KeywordRank is null)
-            {
-                if (hit.VectorRank is null || queryVector is null || !_vectors.TryGetValue(VectorKey(id!, hit.Chunk.Text), out float[]? vector)
-                    || Cosine(queryVector, vector) < VectorOnlyFloor)
-                {
-                    continue;
-                }
-            }
-            else if (embedder is null && hit.Score <= 0)
+            if (hit.KeywordRank is null && similarity[hit.Chunk.Id.ToString(CultureInfo.InvariantCulture)] < VectorOnlyFloor)
             {
                 continue;
             }
 
-            results.Add(new HybridSearchHit(doc.BoardId, doc.ItemId, doc.ItemType, doc.Title, Snippet(doc.Text, query), hit.Score,
+            if (!found.Add(doc.ItemId))
+            {
+                continue;
+            }
+
+            results.Add(new HybridSearchHit(doc.BoardId, doc.ItemId, doc.ItemType, doc.Title, Snippet(hit.Chunk.Text, query), hit.Score,
                 hit.KeywordRank, hit.VectorRank));
             if (results.Count >= top)
             {
@@ -152,39 +167,96 @@ public sealed class HybridSearchIndex
         return new HybridSearchResult(results, mode, notice);
     }
 
+    /// <summary>
+    /// Brings the file in line with the cards: the vectors of their present passages, and nothing of cards that were
+    /// changed, deleted or made Secret. Writes only when something differs. Call it only when every card is loaded.
+    /// </summary>
+    public void Save()
+    {
+        if (file is null || !_unsaved)
+        {
+            return;
+        }
+
+        LoadSaved();
+        List<Chunk> passages = [.. Passages().Where(p => _vectors.ContainsKey(p.Text)).Select((p, i) => p with { Id = i })];
+        bool same = file.Exists == passages.Count > 0 && _savedModel == _vectorModel && _savedPassages.SequenceEqual(passages);
+        if (!same && !file.Save(new SavedPassages(_vectorModel ?? string.Empty, passages, [.. passages.Select(p => _vectors[p.Text])])))
+        {
+            return;
+        }
+
+        (_savedPassages, _savedModel, _unsaved) = (passages, _vectorModel, false);
+    }
+
+    private void Changed()
+    {
+        _passages = null;
+        _index = null;
+        _unsaved = true;
+    }
+
+    private IReadOnlyList<Chunk> Passages() => _passages ??= Chunker.Split(
+        _documents.Values.OrderBy(d => d.BoardId).ThenBy(d => d.ItemId).Select(d => new Document(d.ItemId.ToString("D"), FullText(d))),
+        ChunkUnit.Words, passageWords, passageOverlap);
+
+    // The vectors of the last run, read once and before any are made. Passages no card has any more are dropped at the next build.
+    private void LoadSaved()
+    {
+        if (_loaded)
+        {
+            return;
+        }
+
+        _loaded = true;
+        if (file?.Load() is not { } saved)
+        {
+            return;
+        }
+
+        (_savedPassages, _savedModel, _vectorModel) = (saved.Passages, saved.Model, saved.Model);
+        for (int i = 0; i < saved.Passages.Count; i++)
+        {
+            _vectors[saved.Passages[i].Text] = saved.Vectors[i];
+        }
+    }
+
     private async Task RebuildAsync(IEmbedder? embedder, string? id, CancellationToken ct)
     {
-        _order = [.. _documents.Values.OrderBy(d => d.BoardId).ThenBy(d => d.ItemId)];
-        RetrievalIndexBuilder builder = RetrievalIndex.Create()
-            .Add(_order.Select((d, i) => new Chunk(i, d.ItemId.ToString("D"), 0, ChunkText(d))))
-            .Bm25();
+        IReadOnlyList<Chunk> passages = Passages();
+        RetrievalIndexBuilder builder = RetrievalIndex.Create().Add(passages).Bm25();
         if (embedder is not null)
         {
-            builder = builder.Embeddings(new CachingEmbedder(embedder, id!, _vectors), batchSize: 32).Fusion(FusionK, Math.Max(50, Math.Min(_order.Count, 200)));
+            LoadSaved();
+            if (!string.Equals(_vectorModel, id, StringComparison.Ordinal))
+            {
+                _vectors.Clear();
+                _vectorModel = id;
+            }
+
+            // Every passage is ranked, so the passages of one long card cannot crowd out the other cards.
+            builder = builder.Embeddings(new CachingEmbedder(embedder, _vectors), batchSize: 32).Fusion(FusionK, Math.Max(50, passages.Count));
         }
 
         _index = await builder.BuildAsync(ct).ConfigureAwait(false);
         _indexEmbedder = id;
-        _dirty = false;
+        if (embedder is null)
+        {
+            return;
+        }
+
+        _unsaved = true;
 
         // Drop vectors of texts no card has any more.
-        if (id is not null)
+        HashSet<string> live = [.. passages.Select(p => p.Text)];
+        foreach (string stale in _vectors.Keys.Where(k => !live.Contains(k)).ToList())
         {
-            HashSet<string> live = [.. _order.Select(d => VectorKey(id, ChunkText(d)))];
-            foreach (string stale in _vectors.Keys.Where(k => !live.Contains(k)).ToList())
-            {
-                _vectors.Remove(stale);
-            }
+            _vectors.Remove(stale);
         }
     }
 
-    private static string ChunkText(SearchDocument d)
-    {
-        string text = string.IsNullOrWhiteSpace(d.Title) || d.Text.StartsWith(d.Title, StringComparison.Ordinal) ? d.Text : d.Title + "\n" + d.Text;
-        return text.Length <= MaxChunkChars ? text : text[..MaxChunkChars];
-    }
-
-    private static string VectorKey(string embedderId, string text) => embedderId + "\u0001" + text;
+    private static string FullText(SearchDocument d) =>
+        string.IsNullOrWhiteSpace(d.Title) || d.Text.StartsWith(d.Title, StringComparison.Ordinal) ? d.Text : d.Title + "\n" + d.Text;
 
     private static readonly HashSet<string> StopWords = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -232,22 +304,8 @@ public sealed class HybridSearchIndex
         return (start > 0 ? "…" : string.Empty) + flat.Substring(start, length) + (start + length < flat.Length ? "…" : string.Empty);
     }
 
-    private static double Cosine(float[] a, float[] b)
-    {
-        double dot = 0, na = 0, nb = 0;
-        int n = Math.Min(a.Length, b.Length);
-        for (int i = 0; i < n; i++)
-        {
-            dot += a[i] * b[i];
-            na += a[i] * a[i];
-            nb += b[i] * b[i];
-        }
-
-        return na <= 0 || nb <= 0 ? 0 : dot / Math.Sqrt(na * nb);
-    }
-
     // Returns cached vectors for texts already embedded by the same model and embeds only the rest.
-    private sealed class CachingEmbedder(IEmbedder inner, string embedderId, Dictionary<string, float[]> cache) : IEmbedder
+    private sealed class CachingEmbedder(IEmbedder inner, Dictionary<string, float[]> cache) : IEmbedder
     {
         public async ValueTask<float[][]> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken = default)
         {
@@ -255,7 +313,7 @@ public sealed class HybridSearchIndex
             var missing = new List<int>();
             for (int i = 0; i < texts.Count; i++)
             {
-                if (cache.TryGetValue(VectorKey(embedderId, texts[i]), out float[]? vector))
+                if (cache.TryGetValue(texts[i], out float[]? vector))
                 {
                     result[i] = vector;
                 }
@@ -271,7 +329,7 @@ public sealed class HybridSearchIndex
                 for (int k = 0; k < missing.Count; k++)
                 {
                     result[missing[k]] = fresh[k];
-                    cache[VectorKey(embedderId, texts[missing[k]])] = fresh[k];
+                    cache[texts[missing[k]]] = fresh[k];
                 }
             }
 
