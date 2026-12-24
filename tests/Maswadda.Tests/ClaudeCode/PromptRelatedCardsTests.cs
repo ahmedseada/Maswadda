@@ -21,7 +21,7 @@ using Xunit.Abstractions;
 
 namespace Maswadda.Tests.ClaudeCode;
 
-/// <summary>The related cards offered in "Send to Claude Code…": which, with what text, and that only ticked ones go in.</summary>
+/// <summary>The related cards offered in "Send to Agent…": which, with what text, and that only ticked ones go in.</summary>
 [Trait("Category", "ClaudeCode")]
 public sealed class PromptRelatedCardsTests(ITestOutputHelper output) : IDisposable
 {
@@ -83,7 +83,7 @@ public sealed class PromptRelatedCardsTests(ITestOutputHelper output) : IDisposa
             new ShellProfileCatalog(new ClaudeReviewLauncherTests.PowerShellOnlyEnvironment()), new ClaudeReviewLauncherTests.ScriptedPtyFactory(), _ => null);
         var clipboard = new FakeClipboardPort();
         var vm = new SendToClaudeCodeViewModel(
-            new CardPrompt("Fix the tax", 1, 0, 0), [_root], new ClaudeCodeReviewLauncher(terminals, () => null, ClaudeReviewLauncherTests.Fast), terminals, clipboard,
+            new CardPrompt("Fix the tax", 1, 0, 0), [_root], new ClaudeCodeReviewLauncher(terminals, _ => null, ClaudeReviewLauncherTests.Fast), terminals, clipboard,
             new RecordingNotificationCenter(), new InMemorySettingsService(), _ => { }, cardFinder: Finder(sp, new FakeRelated(rules)));
         vm.Start();
         for (int i = 0; i < 500 && vm.CardsStatus is not null; i++)

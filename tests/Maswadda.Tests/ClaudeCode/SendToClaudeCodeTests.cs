@@ -5,6 +5,7 @@ using Maswadda.App.Elements;
 using Maswadda.App.StagedWriting;
 using Maswadda.App.Terminal;
 using Maswadda.App.ViewModels;
+using Maswadda.Application.ClaudeCode;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Models;
 using Maswadda.Application.StagedWriting;
@@ -18,7 +19,7 @@ using Xunit;
 
 namespace Maswadda.Tests.ClaudeCode;
 
-/// <summary>"Send to Claude Code…" on cards: what goes into the prompt, and that it is typed safely and never sent.</summary>
+/// <summary>"Send to Agent…" on cards: what goes into the prompt, and that it is typed safely and never sent.</summary>
 [Trait("Category", "ClaudeCode")]
 public sealed class SendToClaudeCodeTests
 {
@@ -188,7 +189,7 @@ public sealed class SendToClaudeCodeTests
         Assert.DoesNotContain("201~", typed);
         Assert.True(dialog.Closed);
         Assert.Contains("not sent", dialog.ViewModel.StatusText);
-        Assert.Equal(["Send to Claude Code"], dialog.Notifications.Published);
+        Assert.Equal(["Send to Agent"], dialog.Notifications.Published);
         Assert.Same(dialog.Terminals.ActiveSession, Assert.Single(dialog.Revealed));
         Assert.Equal(Path.GetFullPath(dialog.Folder), pty.Spec.WorkingDirectory);
         Assert.Equal(dialog.Folder, dialog.Settings.Current.ClaudeCodeFolder);
@@ -303,6 +304,78 @@ public sealed class SendToClaudeCodeTests
         Assert.Equal("claude\r", pty.WrittenText);
     }
 
+    // ------------------------------------------------------------------ the agent
+
+    [Fact]
+    public async Task Agent_IsClaudeCodeAtFirst_AndTheInstalledAndRememberedOnesAreOffered()
+    {
+        string[] missing = [.. CliAgent.Known.Except(["claude", "agy", "codex"])];
+        using var dialog = new Dialog(missing: missing);
+        await dialog.Settings.SaveAsync(dialog.Settings.Current with { SendAgentNames = "my-agent,agy" });
+        SendToClaudeCodeViewModel vm = dialog.Reopen();
+        Assert.Equal("claude", vm.AgentText);
+        Assert.StartsWith("Claude Code will work on the real files", vm.FolderWarning, StringComparison.Ordinal);
+
+        vm.Start();
+        DateTime deadline = DateTime.UtcNow.AddSeconds(5);
+        while (!vm.Agents.Contains("codex"))
+        {
+            Assert.True(DateTime.UtcNow < deadline, "the installed agents were never offered");
+            await Task.Delay(10);
+        }
+
+        Assert.Equal(["claude", "my-agent", "agy", "codex"], vm.Agents);
+        Assert.Equal("claude", vm.AgentText);
+        vm.Stop();
+    }
+
+    [Fact]
+    public async Task ATypedAgent_IsStarted_AndRememberedOnceThePromptIsTyped()
+    {
+        using var dialog = new Dialog();
+        dialog.ViewModel.AgentText = " My-Agent.exe ";
+        Assert.StartsWith("my-agent will work on the real files", dialog.ViewModel.FolderWarning, StringComparison.Ordinal);
+        Task send = dialog.SendAsync();
+        ClaudeReviewLauncherTests.ScriptedPty pty = await dialog.StartClaudeAsync("my-agent");
+        Assert.Null(dialog.Settings.Current.SendAgentNames);
+        pty.Emit(PasteModeOn + "my-agent 1.0\r\n> ");
+        await send;
+
+        Assert.Equal("my-agent\r\u001b[200~Fix it\u001b[201~", pty.WrittenText);
+        Assert.True(dialog.Closed);
+        Assert.Equal("my-agent", dialog.Settings.Current.SendAgentNames);
+        Assert.Contains("typed into my-agent (not sent)", dialog.ViewModel.StatusText);
+        Assert.Equal("claude", dialog.Reopen().AgentText);
+    }
+
+    [Fact]
+    public async Task AnAgentThatIsNotInstalled_IsNamed_AndNotRemembered()
+    {
+        using var dialog = new Dialog(missing: "nope");
+        dialog.ViewModel.AgentText = "nope";
+        await dialog.SendAsync();
+
+        Assert.Contains("\"nope\" is not installed", dialog.ViewModel.StatusText);
+        Assert.Empty(dialog.Terminals.Sessions);
+        Assert.Null(dialog.Settings.Current.SendAgentNames);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("agy --yolo")]
+    [InlineData("agy & dir")]
+    [InlineData("C:\\tools\\agy.exe")]
+    public void AnythingButACommandName_CannotBeSent(string typed)
+    {
+        using var dialog = new Dialog();
+        dialog.ViewModel.AgentText = typed;
+        Assert.False(dialog.ViewModel.SendCommand.CanExecute(null));
+        Assert.Contains("agent", dialog.ViewModel.ProblemText);
+
+        dialog.ViewModel.AgentText = "agy";
+        Assert.True(dialog.ViewModel.CanSend);
+    }
+
     // ------------------------------------------------------------------ the dialog
 
     [Fact]
@@ -390,16 +463,17 @@ public sealed class SendToClaudeCodeTests
     private sealed class Dialog : IDisposable
     {
         private readonly ClaudeReviewLauncherTests.ScriptedPtyFactory _factory = new();
+        private readonly ClaudeCodeReviewLauncher _launcher;
 
-        public Dialog(bool installed = true, IShellEnvironment? shell = null, TimeSpan? readyTimeout = null)
+        public Dialog(bool installed = true, IShellEnvironment? shell = null, TimeSpan? readyTimeout = null, params string[] missing)
         {
             Folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"MaswaddaSend_{Guid.NewGuid():N}")).FullName;
             Terminals = new TerminalSessionService(new ShellProfileCatalog(shell ?? new ClaudeReviewLauncherTests.PowerShellOnlyEnvironment()), _factory, _ => null);
-            var launcher = new ClaudeCodeReviewLauncher(
+            _launcher = new ClaudeCodeReviewLauncher(
                 Terminals,
-                () => installed ? new ClaudeCliLocation(@"C:\bin\claude.exe", OnPath: true) : null,
+                agent => installed && !missing.Contains(agent) ? new ClaudeCliLocation($@"C:\bin\{agent}.exe", OnPath: true) : null,
                 ClaudeReviewLauncherTests.Fast with { ReadyTimeout = readyTimeout ?? TimeSpan.FromSeconds(10) });
-            ViewModel = new SendToClaudeCodeViewModel(new CardPrompt("Fix it", 1, 0, 0), [Folder], launcher, Terminals, Clipboard, Notifications, Settings, Revealed.Add);
+            ViewModel = Reopen();
             ViewModel.CloseRequested += (_, _) =>
             {
                 Closed = true;
@@ -416,17 +490,21 @@ public sealed class SendToClaudeCodeTests
         public SendToClaudeCodeViewModel ViewModel { get; }
         public bool Closed { get; private set; }
 
+        /// <summary>A new dialog over the same settings.</summary>
+        public SendToClaudeCodeViewModel Reopen() =>
+            new(new CardPrompt("Fix it", 1, 0, 0), [Folder], _launcher, Terminals, Clipboard, Notifications, Settings, Revealed.Add);
+
         public Task SendAsync()
         {
             Assert.True(ViewModel.SendCommand.CanExecute(null));
             return ((AsyncRelayCommand)ViewModel.SendCommand).ExecuteAsync();
         }
 
-        public async Task<ClaudeReviewLauncherTests.ScriptedPty> StartClaudeAsync()
+        public async Task<ClaudeReviewLauncherTests.ScriptedPty> StartClaudeAsync(string command = "claude")
         {
             ClaudeReviewLauncherTests.ScriptedPty pty = await _factory.WaitForStartAsync();
             pty.Emit("PS C:\\project> ");
-            await pty.WaitForWrittenAsync("claude\r");
+            await pty.WaitForWrittenAsync(command + "\r");
             return pty;
         }
 

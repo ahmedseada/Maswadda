@@ -17,7 +17,7 @@ using Xunit;
 
 namespace Maswadda.Tests.ClaudeCode;
 
-/// <summary>"Send this task to Claude Code…": one row of a task list, from its menu or its icon.</summary>
+/// <summary>"Send this task to Agent…": one row of a task list, from its menu or its icon.</summary>
 [Trait("Category", "ClaudeCode")]
 public sealed class SendTaskToClaudeCodeTests
 {

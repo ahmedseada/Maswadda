@@ -392,7 +392,7 @@ public sealed class TestWriterExecutorTests : IDisposable
         var services = new StagedWriterServices(
             executor,
             _model,
-            new ClaudeCodeReviewLauncher(terminals, () => null, ClaudeReviewLauncherTests.Fast),
+            new ClaudeCodeReviewLauncher(terminals, _ => null, ClaudeReviewLauncherTests.Fast),
             terminals,
             new ClaudeReviewLauncherTests.AlwaysYesDialogs(),
             new ClaudeReviewLauncherTests.SilentNotifications(),

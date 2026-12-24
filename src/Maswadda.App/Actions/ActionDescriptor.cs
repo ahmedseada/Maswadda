@@ -174,7 +174,7 @@ public static class ActionGroups
     public const string Card = "Card";
     public const string Element = "Element";
 
-    /// <summary>Check…, run tests, write code, Send to Claude Code….</summary>
+    /// <summary>Check…, run tests, write code, Send to Agent….</summary>
     public const string Code = "Code";
     public const string Format = "Format";
     public const string Arrange = "Arrange";

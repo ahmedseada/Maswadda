@@ -13,7 +13,7 @@ namespace Maswadda.Tests.StagedWriting;
 [Trait("Category", "StagedWriting")]
 public sealed class ClaudeReviewLauncherTests
 {
-    internal static readonly ClaudeLaunchOptions Fast = new(TimeSpan.FromMilliseconds(200), TimeSpan.FromSeconds(5), TimeSpan.FromMilliseconds(20));
+    internal static readonly ClaudeLaunchOptions Fast = new(TimeSpan.FromMilliseconds(200), TimeSpan.FromSeconds(5), TimeSpan.FromMilliseconds(20)) { SettleTime = TimeSpan.FromMilliseconds(100) };
 
     private const string TrustScreen = "PS C:\\stage> claude\r\n────────────────────────────────────────────────────────────\r\n Trust this folder?\r\n ❯ No, exit\r\n   Yes, I trust this folder\r\n";
     private const string ReadyScreen = "\u001b[2J\u001b[H Claude Code v2.1\r\n────────────────────────────────────────────────────────────\r\n❯ Try \"edit <filepath> to…\"\r\n────────────────────────────────────────────────────────────\r\n";
@@ -23,7 +23,7 @@ public sealed class ClaudeReviewLauncherTests
     {
         var factory = new ScriptedPtyFactory();
         using var terminals = new TerminalSessionService(new ShellProfileCatalog(new PowerShellOnlyEnvironment()), factory, _ => null);
-        var launcher = new ClaudeCodeReviewLauncher(terminals, () => new ClaudeCliLocation(@"C:\bin\claude.exe", OnPath: true), Fast);
+        var launcher = new ClaudeCodeReviewLauncher(terminals, _ => new ClaudeCliLocation(@"C:\bin\claude.exe", OnPath: true), Fast);
         string folder = Path.GetTempPath();
 
         Task<ClaudeLaunchResult> launch = launcher.LaunchAsync(folder, "Audit .maswadda/review.md\nand fix", null);
@@ -51,7 +51,7 @@ public sealed class ClaudeReviewLauncherTests
     {
         var factory = new ScriptedPtyFactory();
         using var terminals = new TerminalSessionService(new ShellProfileCatalog(new PowerShellOnlyEnvironment()), factory, _ => null);
-        var launcher = new ClaudeCodeReviewLauncher(terminals, () => null, Fast);
+        var launcher = new ClaudeCodeReviewLauncher(terminals, _ => null, Fast);
 
         ClaudeLaunchResult result = await launcher.LaunchAsync(Path.GetTempPath(), "prompt");
 
@@ -66,7 +66,7 @@ public sealed class ClaudeReviewLauncherTests
     {
         var factory = new ScriptedPtyFactory();
         using var terminals = new TerminalSessionService(new ShellProfileCatalog(new PowerShellOnlyEnvironment()), factory, _ => null);
-        var launcher = new ClaudeCodeReviewLauncher(terminals, () => new ClaudeCliLocation(@"C:\x\claude.exe", OnPath: false), Fast);
+        var launcher = new ClaudeCodeReviewLauncher(terminals, _ => new ClaudeCliLocation(@"C:\x\claude.exe", OnPath: false), Fast);
 
         Task<ClaudeLaunchResult> launch = launcher.LaunchAsync(Path.GetTempPath(), "prompt");
         ScriptedPty pty = await factory.WaitForStartAsync();
@@ -104,7 +104,7 @@ public sealed class ClaudeReviewLauncherTests
         var services = new StagedWriterServices(
             executor,
             model,
-            new ClaudeCodeReviewLauncher(terminals, () => null, Fast),
+            new ClaudeCodeReviewLauncher(terminals, _ => null, Fast),
             terminals,
             new AlwaysYesDialogs(),
             new SilentNotifications(),

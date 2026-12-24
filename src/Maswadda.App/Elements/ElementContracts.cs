@@ -51,7 +51,7 @@ public interface ICardActionProvider
 }
 
 /// <summary>
-/// Adds actions of an app feature to single rows of a list card, e.g. "Send this task to Claude Code…". Register it in
+/// Adds actions of an app feature to single rows of a list card, e.g. "Send this task to Agent…". Register it in
 /// <see cref="BoardViewModel.ListRowActionProviders"/>; <see cref="ListRowActions"/> shows them in the row's menu and, for
 /// an action with an icon, as a button on the row.
 /// </summary>

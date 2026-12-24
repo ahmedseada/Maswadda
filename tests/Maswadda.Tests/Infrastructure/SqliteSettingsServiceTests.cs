@@ -122,7 +122,8 @@ public sealed class SqliteSettingsServiceTests : IDisposable
             WrapCodeLines = true,
             DefaultCodeLanguage = "python",
             PreferredIdrakDevice = IdrakComputeDevice.Cuda,
-            IdrakModelsDirectory = modelsDir
+            IdrakModelsDirectory = modelsDir,
+            SendAgentNames = "agy,codex"
         };
 
         await using (ServiceProvider sp1 = await BuildInitializedProviderAsync())

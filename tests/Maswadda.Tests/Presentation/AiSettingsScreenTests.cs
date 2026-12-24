@@ -50,6 +50,43 @@ public sealed class AiSettingsScreenTests
     }
 
     [Fact]
+    public void AListYouCanTypeIn_ShowsItsText_AndTakesWhatIsTyped()
+    {
+        string? shown = null, typed = null, picked = null;
+        double height = 0;
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var styles = (ResourceDictionary)System.Windows.Application.LoadComponent(new Uri("/Maswadda.App;component/Themes/Styles.xaml", UriKind.Relative));
+                var list = new ComboBox { Style = (Style)styles[typeof(ComboBox)], ItemsSource = new[] { "claude", "agy" }, IsEditable = true, IsTextSearchEnabled = false, Text = "claude" };
+                list.Measure(new Size(240, 40));
+                list.Arrange(new Rect(0, 0, 240, 30));
+                list.UpdateLayout();
+                var box = (TextBox)list.Template.FindName("PART_EditableTextBox", list);
+                shown = box.IsVisible || box.Visibility == Visibility.Visible ? box.Text : null;
+                height = box.ActualHeight;
+                box.Text = "codex";
+                typed = list.Text;
+                list.SelectedItem = "agy";
+                picked = box.Text;
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        Assert.Null(failure);
+        Assert.Equal(("claude", "codex", "agy"), (shown, typed, picked));
+        Assert.InRange(height, 14, 30);
+    }
+
+    [Fact]
     public async Task ThisMachine_NamesEveryGpuOnce()
     {
         await using PadWorkspaceHarness h = await PadWorkspaceHarness.CreateAsync();

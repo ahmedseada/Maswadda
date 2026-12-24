@@ -209,8 +209,8 @@ Image `ai.ocr`, `image.optimize`, `image.vision` (7 workflows);
 Audio `audio.transcribe`, `audio.enhance` ("Enhance ▸" presets; Clean voice replaces the old `audio.clean`),
 `audio.trimSilence`, `audio.exportMp3`, `audio.splitSilence`; Portal `portal.open`;
 Folder `folder.openTerminal` (integrated terminal, also the body's "Terminal" button).
-Feature action on every card with text, and on a selection: `claudeCode.send` ("Send to Claude Code…", context menu and
-palette, `ClaudeCode/`): types the cards' text into Claude Code in a chosen project folder, never Enter; Secret cards are left out.
+Feature action on every card with text, and on a selection: `claudeCode.send` ("Send to Agent…", context menu and
+palette, `ClaudeCode/`): types the cards' text into Claude Code, or an agent the user names, in a chosen project folder, never Enter; Secret cards are left out.
 Feature action on cards the Checker can read, and on a selection: `checker.check` ("Check…", context menu and palette, `Checker/`).
 
 Actions on one list row: `IListRowActionProvider` in `BoardViewModel.ListRowActionProviders`, shown by `ListRowActions` (row menu,

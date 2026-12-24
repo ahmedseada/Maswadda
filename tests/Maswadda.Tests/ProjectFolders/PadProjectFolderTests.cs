@@ -249,7 +249,7 @@ public sealed class PadProjectFolderTests : IDisposable
         var model = new QueuedCodeModel();
         using var terminals = Terminals();
         using var window = new StagedChangesViewModel(new StagedWriterServices(
-            new StagedWriterExecutor(workspaces, model), model, new ClaudeCodeReviewLauncher(terminals, () => null, ClaudeReviewLauncherTests.Fast), terminals,
+            new StagedWriterExecutor(workspaces, model), model, new ClaudeCodeReviewLauncher(terminals, _ => null, ClaudeReviewLauncherTests.Fast), terminals,
             new DialogViewModel(h.Bus), new ClaudeReviewLauncherTests.SilentNotifications(), h.Clipboard, h.Shell, new BoardStagedWriterBridge(h.Board), null, workspaces));
         CodeTaskPacket Packet(CanvasItemViewModel card)
         {

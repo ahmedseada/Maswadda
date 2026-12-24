@@ -190,8 +190,11 @@ public sealed record AppSettings
     public string GiphyContentRating { get; init; } = "pg";
     public string GiphyLanguage { get; init; } = "en";
 
-    /// <summary>The project folder last used by a card's "Send to Claude Code…" (offered first next time; not a Settings row).</summary>
+    /// <summary>The project folder last used by a card's "Send to Agent…" (offered first next time; not a Settings row).</summary>
     public string? ClaudeCodeFolder { get; init; }
+
+    /// <summary>The agents sent to before besides Claude Code, comma separated, the last used first (offered in "Send to Agent…"; not a Settings row).</summary>
+    public string? SendAgentNames { get; init; }
 
     // Canvas intelligence (K1). WAVE2-MERGE: B2 — add a Settings row (AI › Auto-file); the Auto-file panel binds it too.
     /// <summary>Suggest a destination pad when a card lands in a pad named "Inbox" (off by default).</summary>

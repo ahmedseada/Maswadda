@@ -3,7 +3,7 @@ using Microsoft.Win32;
 
 namespace Maswadda.App.ClaudeCode;
 
-/// <summary>Shows the project folder and the prompt before anything starts (<see cref="SendToClaudeCodeViewModel"/>).</summary>
+/// <summary>Shows the agent, the project folder and the prompt before anything starts (<see cref="SendToClaudeCodeViewModel"/>).</summary>
 public partial class SendToClaudeCodeWindow : Window
 {
     private readonly SendToClaudeCodeViewModel _viewModel;
@@ -20,7 +20,7 @@ public partial class SendToClaudeCodeWindow : Window
 
     private void OnBrowseClick(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFolderDialog { Title = "Project folder for Claude Code", Multiselect = false };
+        var dialog = new OpenFolderDialog { Title = "Project folder for the agent", Multiselect = false };
         if (_viewModel.SelectedFolder is { Length: > 0 } folder)
         {
             dialog.InitialDirectory = folder;

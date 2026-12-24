@@ -1,18 +1,21 @@
+using Maswadda.Application.ClaudeCode;
+
 namespace Maswadda.Application.StagedWriting;
 
-/// <summary>Where the Claude Code command line was found.</summary>
+/// <summary>Where the command line of Claude Code, or of another agent, was found.</summary>
 /// <param name="FullPath">The executable or script found.</param>
-/// <param name="OnPath">True when a shell can start it as plain <c>claude</c>.</param>
+/// <param name="OnPath">True when a shell can start it by its plain name.</param>
 public sealed record ClaudeCliLocation(string FullPath, bool OnPath);
 
-/// <summary>Finds the <c>claude</c> command (Claude Code) on PATH, or in its usual install folders.</summary>
+/// <summary>Finds the <c>claude</c> command (Claude Code), or that of another agent, on PATH or in the usual install folders.</summary>
 public static class ClaudeCliLocator
 {
     private static readonly string[] DefaultExtensions = [".exe", ".cmd", ".bat", ".com"];
 
     /// <param name="getEnvironmentVariable">Environment lookup (PATH, PATHEXT, USERPROFILE, APPDATA, LOCALAPPDATA).</param>
     /// <param name="fileExists">File existence check.</param>
-    public static ClaudeCliLocation? Find(Func<string, string?> getEnvironmentVariable, Func<string, bool> fileExists)
+    /// <param name="agent">The command name (<see cref="CliAgent.Parse"/>).</param>
+    public static ClaudeCliLocation? Find(Func<string, string?> getEnvironmentVariable, Func<string, bool> fileExists, string agent = CliAgent.Default)
     {
         ArgumentNullException.ThrowIfNull(getEnvironmentVariable);
         ArgumentNullException.ThrowIfNull(fileExists);
@@ -40,7 +43,7 @@ public static class ClaudeCliLocator
                 string candidate;
                 try
                 {
-                    candidate = Path.Combine(folder, "claude" + extension);
+                    candidate = Path.Combine(folder, agent + extension);
                 }
                 catch (ArgumentException)
                 {
@@ -54,7 +57,7 @@ public static class ClaudeCliLocator
             }
         }
 
-        foreach (string candidate in KnownInstallPaths(getEnvironmentVariable))
+        foreach (string candidate in KnownInstallPaths(getEnvironmentVariable, agent))
         {
             if (fileExists(candidate))
             {
@@ -66,24 +69,24 @@ public static class ClaudeCliLocator
     }
 
     /// <summary>Uses the real environment and file system.</summary>
-    public static ClaudeCliLocation? FindOnThisMachine() => Find(Environment.GetEnvironmentVariable, File.Exists);
+    public static ClaudeCliLocation? FindOnThisMachine(string agent = CliAgent.Default) => Find(Environment.GetEnvironmentVariable, File.Exists, agent);
 
-    private static IEnumerable<string> KnownInstallPaths(Func<string, string?> env)
+    private static IEnumerable<string> KnownInstallPaths(Func<string, string?> env, string agent)
     {
         if (env("USERPROFILE") is { Length: > 0 } profile)
         {
-            yield return Path.Combine(profile, ".local", "bin", "claude.exe");
-            yield return Path.Combine(profile, ".claude", "local", "claude.exe");
+            yield return Path.Combine(profile, ".local", "bin", agent + ".exe");
+            yield return Path.Combine(profile, "." + agent, agent == CliAgent.Default ? "local" : "bin", agent + ".exe");
         }
 
         if (env("APPDATA") is { Length: > 0 } appData)
         {
-            yield return Path.Combine(appData, "npm", "claude.cmd");
+            yield return Path.Combine(appData, "npm", agent + ".cmd");
         }
 
         if (env("LOCALAPPDATA") is { Length: > 0 } localAppData)
         {
-            yield return Path.Combine(localAppData, "Programs", "claude", "claude.exe");
+            yield return Path.Combine(localAppData, "Programs", agent, agent + ".exe");
         }
     }
 }

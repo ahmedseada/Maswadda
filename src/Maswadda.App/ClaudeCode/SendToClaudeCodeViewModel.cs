@@ -8,19 +8,20 @@ using Maswadda.App.StagedWriting;
 using Maswadda.App.Terminal;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.ClaudeCode;
+using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
 using Maswadda.Application.StagedWriting;
 
 namespace Maswadda.App.ClaudeCode;
 
-/// <summary>The "Send to Claude Code" dialog: the project folder, the prompt to check and edit, and how the launch goes.</summary>
+/// <summary>The "Send to Agent" dialog: the agent (Claude Code unless the user names another), the project folder, the prompt to check and edit, and how the launch goes.</summary>
 public sealed class SendToClaudeCodeViewModel : ObservableObject
 {
     /// <summary>
     /// The longest prompt typed, in UTF-8 bytes. The terminal carries far more (200,000 characters arrived unchanged through
     /// ConPTY), but Claude Code's input box on Windows is reported to drop part of a paste from about 2 KB on
-    /// (anthropics/claude-code issues 61836, 49337, 50250).
+    /// (anthropics/claude-code issues 61836, 49337, 50250). Other agents were not measured: the same limit is used for them.
     /// </summary>
     public const int MaxPromptBytes = 2048;
 
@@ -46,6 +47,7 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
     private bool _started;
     private readonly AsyncRelayCommand _send;
     private string? _selectedFolder;
+    private string _agentText = CliAgent.Default;
     private string _promptText;
     private string? _statusText;
     private bool _isSending;
@@ -78,15 +80,38 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
         _promptText = prompt.Text;
         _task = CardPrompt.WithoutIntro(prompt.Text);
         LeftOutText = prompt.LeftOutText;
+        Agents = [CliAgent.Default, .. CliAgent.Remembered(settings.Current.SendAgentNames)];
         Folders = new ObservableCollection<string>(folders);
         _selectedFolder = Folders.FirstOrDefault();
-        _send = new AsyncRelayCommand(SendAsync, () => CanSend, ex => _notifications.ReportCrash("Send to Claude Code", ex));
+        _send = new AsyncRelayCommand(SendAsync, () => CanSend, ex => _notifications.ReportCrash("Send to Agent", ex));
         CopyCommand = new RelayCommand(Copy, () => !string.IsNullOrWhiteSpace(PromptText), ex => _notifications.ReportCrash("Copy prompt", ex));
         CancelCommand = new RelayCommand(() => CloseRequested?.Invoke(this, EventArgs.Empty));
     }
 
     /// <summary>The dialog should close: the prompt is typed, or the user cancelled.</summary>
     public event EventHandler? CloseRequested;
+
+    /// <summary>The agents to pick from: Claude Code, those sent to before, and the known ones installed here. Any other name can be typed.</summary>
+    public ObservableCollection<string> Agents { get; }
+
+    /// <summary>The command name as picked or typed.</summary>
+    public string AgentText
+    {
+        get => _agentText;
+        set
+        {
+            if (SetProperty(ref _agentText, value ?? string.Empty))
+            {
+                OnPropertyChanged(nameof(FolderWarning));
+                Refresh();
+            }
+        }
+    }
+
+    public string FolderWarning => $"{AgentLabel} will work on the real files in this folder, not on a copy.";
+
+    // For messages; "The agent" while the name cannot be used.
+    private string AgentLabel => CliAgent.Parse(AgentText) is { } agent ? CliAgent.Label(agent) : "The agent";
 
     public ObservableCollection<string> Folders { get; }
 
@@ -137,7 +162,7 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
         {
             string size = $"Length: {Kilobytes(Encoding.UTF8.GetByteCount(FullPrompt))} of 2 KB";
             return _tokenEstimate is { } tokens
-                ? string.Create(CultureInfo.InvariantCulture, $"{size}, about {tokens:N0} tokens (an estimate: Claude counts in its own way)")
+                ? string.Create(CultureInfo.InvariantCulture, $"{size}, about {tokens:N0} tokens (an estimate: {(CliAgent.Parse(AgentText) == CliAgent.Default ? "Claude" : AgentLabel)} counts in its own way)")
                 : size;
         }
     }
@@ -189,6 +214,16 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
     {
         get
         {
+            if (string.IsNullOrWhiteSpace(AgentText))
+            {
+                return "Choose an agent, or type the name of its command.";
+            }
+
+            if (CliAgent.Parse(AgentText) is null)
+            {
+                return "Type only the name of the agent's command, such as claude, agy or codex: no folder, spaces or options.";
+            }
+
             string text = ClaudeReviewPrompt.ToPasteText(PromptText);
             if (text.Length == 0)
             {
@@ -198,12 +233,12 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
             int bytes = Encoding.UTF8.GetByteCount(text);
             if (bytes > MaxPromptBytes)
             {
-                return $"This prompt is {Kilobytes(bytes)} KB. Claude Code on Windows can lose part of typed text above 2 KB. Shorten it, or use \"Copy prompt\" and paste it in parts.";
+                return $"This prompt is {Kilobytes(bytes)} KB. An agent in a Windows terminal can lose part of typed text above 2 KB. Shorten it, or use \"Copy prompt\" and paste it in parts.";
             }
 
             if (text[0] is '!' or '/' or '#' or '&' or '@' or '?')
             {
-                return $"Start the prompt with a word. Claude Code reads \"{text[0]}\" at the start as a command.";
+                return $"Start the prompt with a word. {AgentLabel} can read \"{text[0]}\" at the start as a command.";
             }
 
             return string.IsNullOrWhiteSpace(SelectedFolder) ? "Choose a project folder." : null;
@@ -212,7 +247,7 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
 
     public string? StatusText { get => _statusText; private set => SetProperty(ref _statusText, value); }
 
-    /// <summary>Claude Code is starting: only the status and the buttons are shown.</summary>
+    /// <summary>The agent is starting: only the status and the buttons are shown.</summary>
     public bool IsSending
     {
         get => _isSending;
@@ -249,6 +284,7 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
         }
 
         CountTokens();
+        _ = OfferInstalledAgentsAsync(_cancel.Token);
         FindFiles();
         if (_cardFinder is not null)
         {
@@ -256,7 +292,7 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
         }
     }
 
-    /// <summary>The dialog closed: stop waiting for Claude Code and stop searching. An opened tab stays; nothing is typed into it.</summary>
+    /// <summary>The dialog closed: stop waiting for the agent and stop searching. An opened tab stays; nothing is typed into it.</summary>
     public void Stop()
     {
         if (_tokens is not null)
@@ -265,6 +301,27 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
         }
 
         _cancel.Cancel();
+    }
+
+    private async Task OfferInstalledAgentsAsync(CancellationToken ct)
+    {
+        try
+        {
+            string[] installed = await Task.Run(() => CliAgent.Known.Where(a => _launcher.Locate(a) is not null).ToArray(), ct);
+            ct.ThrowIfCancellationRequested();
+            foreach (string agent in installed.Except(Agents))
+            {
+                Agents.Add(agent);
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // The dialog closed.
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _notifications.ReportCrash("Find installed agents", ex); // a name can still be typed
+        }
     }
 
     /// <summary>Searches the chosen folder again. Its files go off the list at once, ticked or not: they belong to the folder before.</summary>
@@ -312,7 +369,7 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             FilesStatus = "The files of this folder could not be searched.";
-            _notifications.ReportCrash("Find files for Claude Code", ex);
+            _notifications.ReportCrash("Find files for the prompt", ex);
         }
     }
 
@@ -337,7 +394,7 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             CardsStatus = "Related cards could not be looked up.";
-            _notifications.ReportCrash("Find related cards for Claude Code", ex);
+            _notifications.ReportCrash("Find related cards for the prompt", ex);
         }
     }
 
@@ -418,6 +475,7 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
     private async Task SendAsync()
     {
         string folder = SelectedFolder!;
+        string agent = CliAgent.Parse(AgentText)!;
         if (!Directory.Exists(folder))
         {
             StatusText = "This folder no longer exists. Choose another one.";
@@ -427,10 +485,10 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
         IsSending = true;
         try
         {
-            await RememberFolderAsync(folder);
+            await SaveAsync(_settings.Current with { ClaudeCodeFolder = folder });
             _cancel.Token.ThrowIfCancellationRequested();
             IReadOnlyList<TerminalSession> before = _terminals.Sessions;
-            Task<ClaudeLaunchResult> launch = _launcher.LaunchAsync(folder, FullPrompt, new Progress<string>(OnProgress), _cancel.Token, ClaudeLaunchUse.Cards);
+            Task<ClaudeLaunchResult> launch = _launcher.LaunchAsync(folder, FullPrompt, new Progress<string>(OnProgress), _cancel.Token, ClaudeLaunchUse.Cards(agent));
             if (_terminals.ActiveSession is { } opened && !before.Contains(opened))
             {
                 _revealTerminal(opened);
@@ -441,7 +499,8 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
             StatusText = result.Message;
             if (result.Outcome == ClaudeLaunchOutcome.PromptTyped)
             {
-                _notifications.Publish("Send to Claude Code", result.Message, ToastSeverity.Success);
+                await SaveAsync(_settings.Current with { SendAgentNames = CliAgent.Remember(_settings.Current.SendAgentNames, agent) });
+                _notifications.Publish("Send to Agent", result.Message, ToastSeverity.Success);
                 CloseRequested?.Invoke(this, EventArgs.Empty);
             }
         }
@@ -463,20 +522,20 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
         }
     }
 
-    private async Task RememberFolderAsync(string folder)
+    private async Task SaveAsync(AppSettings changed)
     {
-        if (string.Equals(_settings.Current.ClaudeCodeFolder, folder, StringComparison.OrdinalIgnoreCase))
+        if (changed == _settings.Current)
         {
             return;
         }
 
         try
         {
-            await _settings.SaveAsync(_settings.Current with { ClaudeCodeFolder = folder });
+            await _settings.SaveAsync(changed);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _notifications.ReportCrash("Remember the project folder", ex); // sending still works
+            _notifications.ReportCrash("Remember the folder and the agent", ex); // sending still works
         }
     }
 

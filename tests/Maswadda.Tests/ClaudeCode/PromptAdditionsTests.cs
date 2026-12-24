@@ -15,7 +15,7 @@ using Xunit;
 
 namespace Maswadda.Tests.ClaudeCode;
 
-/// <summary>What "Send to Claude Code…" offers to add to the prompt, and that only ticked things go in, within the length that can be typed.</summary>
+/// <summary>What "Send to Agent…" offers to add to the prompt, and that only ticked things go in, within the length that can be typed.</summary>
 [Trait("Category", "ClaudeCode")]
 public sealed class PromptAdditionsTests : IDisposable
 {
@@ -244,7 +244,7 @@ public sealed class PromptAdditionsTests : IDisposable
         {
             _terminals = new TerminalSessionService(
                 new ShellProfileCatalog(new ClaudeReviewLauncherTests.PowerShellOnlyEnvironment()), new ClaudeReviewLauncherTests.ScriptedPtyFactory(), _ => null);
-            var launcher = new ClaudeCodeReviewLauncher(_terminals, () => null, ClaudeReviewLauncherTests.Fast);
+            var launcher = new ClaudeCodeReviewLauncher(_terminals, _ => null, ClaudeReviewLauncherTests.Fast);
             ViewModel = new SendToClaudeCodeViewModel(
                 new CardPrompt(prompt, 1, 0, 0), [folder], launcher, _terminals, _clipboard, Notifications, new InMemorySettingsService(), _ => { }, finder, tokens);
             ViewModel.Start();

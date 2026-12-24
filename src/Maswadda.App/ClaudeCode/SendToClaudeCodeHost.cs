@@ -12,7 +12,7 @@ using Maswadda.Application.Ports;
 namespace Maswadda.App.ClaudeCode;
 
 /// <summary>
-/// "Send to Claude Code…" on cards with text (context menu and command palette). On a card of a selection it takes the
+/// "Send to Agent…" on cards with text (context menu and command palette). On a card of a selection it takes the
 /// whole selection. It only opens the dialog.
 /// </summary>
 public sealed class SendToClaudeCodeActions(Action<IReadOnlyList<CanvasItemViewModel>> open) : ICardActionProvider
@@ -32,16 +32,16 @@ public sealed class SendToClaudeCodeActions(Action<IReadOnlyList<CanvasItemViewM
 
         actions.Add(
             ActionId,
-            "Send to Claude Code…",
+            "Send to Agent…",
             new RelayCommand(() => open(cards)),
             ActionGroups.Code,
             95,
             ActionPlacement.ContextMenu | ActionPlacement.CommandPalette,
-            toolTip: "Start Claude Code in a project folder with the text of this card, or of all selected cards, typed in. You press Enter yourself.");
+            toolTip: "Start Claude Code, or another agent you name, in a project folder with the text of this card, or of all selected cards, typed in. You press Enter yourself.");
     }
 }
 
-/// <summary>"Send this task to Claude Code…" on a row of a task list: its menu and its icon. It only opens the dialog.</summary>
+/// <summary>"Send this task to Agent…" on a row of a task list: its menu and its icon. It only opens the dialog.</summary>
 public sealed class SendTaskToClaudeCodeActions(Action<CardPrompt, CanvasItemViewModel> open) : IListRowActionProvider
 {
     public const string ActionId = "claudeCode.sendTask";
@@ -57,7 +57,7 @@ public sealed class SendTaskToClaudeCodeActions(Action<CardPrompt, CanvasItemVie
 
         return
         [
-            new ActionDescriptor(ActionId, "Send this task to Claude Code…", new RelayCommand(() =>
+            new ActionDescriptor(ActionId, "Send this task to Agent…", new RelayCommand(() =>
             {
                 if (CardPrompt.BuildForTask(list, row) is { } prompt)
                 {
@@ -67,7 +67,7 @@ public sealed class SendTaskToClaudeCodeActions(Action<CardPrompt, CanvasItemVie
             {
                 Group = ActionGroups.Code,
                 IconKey = "IconCodeAssistant",
-                ToolTip = "Send this task to Claude Code, with its sub-tasks. You check the prompt first and press Enter yourself."
+                ToolTip = "Send this task to Claude Code, or another agent you name, with its sub-tasks. You check the prompt first and press Enter yourself."
             }
         ];
     }
@@ -94,7 +94,7 @@ public sealed class SendToClaudeCodeHost(
                 KnownFolders(board, cards, settings.Current.ClaudeCodeFolder, checker.LinkedFolders.Where(f => f.IsRemovable).Select(f => f.Path)),
                 launcher, terminals, clipboard, notifications, settings, revealTerminal, fileFinder, tokens, cardFinder, CardPrompt.IdsOf(cards));
 
-            // Not modal: the user may have to answer Claude Code's trust question in the terminal while it waits.
+            // Not modal: the user may have to answer the agent's trust question in the terminal while it waits.
             new SendToClaudeCodeWindow(viewModel) { Owner = mainWindow }.Show();
         }
 

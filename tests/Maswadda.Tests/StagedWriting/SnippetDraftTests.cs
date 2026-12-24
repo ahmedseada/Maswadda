@@ -56,7 +56,7 @@ public sealed class SnippetDraftTests : IDisposable
         var testWriter = new TestWriterExecutor(_workspaces, new SymbolFileIndexFactory(new IdrakKeywordSearch()), _model, new ValidationRunner(_sandbox, _workspaces, new ProjectDetector()));
         IStagedCodeTaskExecutor executor = tests ? testWriter : new StagedWriterExecutor(_workspaces, _model);
         return new StagedChangesViewModel(
-            new StagedWriterServices(executor, _model, new ClaudeCodeReviewLauncher(_terminals, () => null, ClaudeReviewLauncherTests.Fast), _terminals, _dialogs,
+            new StagedWriterServices(executor, _model, new ClaudeCodeReviewLauncher(_terminals, _ => null, ClaudeReviewLauncherTests.Fast), _terminals, _dialogs,
                 new ClaudeReviewLauncherTests.SilentNotifications(), _clipboard, new FakeShellLauncher(), pad ?? _pad, tests ? new TestWriterPanelFactory(testWriter) : null, _workspaces),
             post: action => action(), runOnUi: work => work());
     }
