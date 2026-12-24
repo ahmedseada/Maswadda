@@ -700,7 +700,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
             SetResult(result.Value);
             StatusText = result.Value is { } answer
                 ? $"{label} finished · {answer.EngineNote}"
-                : $"{label} needs a model. {result.Message}";
+                : $"{label}: no answer. {result.Message}";
         }, commandToken);
     }
 
