@@ -54,7 +54,8 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     private readonly ISpatialAudioWorkflowPort? _spatialAudio;
     private readonly IBatchEnrichmentQueuePort? _batchEnrichment;
 
-    private TokenBudgetEstimate _selectionTokenBudget = new(0, TokenBudgetEstimator.DefaultContextLimit, false, null);
+    private TokenBudgetEstimate? _selectionTokenBudget;
+    private bool _selectionHasText;
 
     private Board? _activeBoard;
     private double _panX;
@@ -516,37 +517,26 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     public bool IsEmptyBoard => Items.Count == 0;
 
     // L1.06: Live Selection Token-Budget & Context Fit Pill
-    public int SelectionTokenCount => _selectionTokenBudget.TokenCount;
-    public int SelectionTokenLimit => _selectionTokenBudget.ContextLimit;
-    public bool HasSelectionTokens => SelectionTokenCount > 0;
-    public bool IsSelectionNearTokenLimit => _selectionTokenBudget.IsNearLimit;
-    public bool IsSelectionOverTokenBudget => _selectionTokenBudget.IsOverLimit;
-    public string SelectionTokenBadgeText
-    {
-        get
-        {
-            if (SelectionTokenCount <= 0)
-            {
-                return "0 tok";
-            }
-
-            string prefix = _selectionTokenBudget.IsExactTokenizer ? string.Empty : "~";
-            return _selectionTokenBudget.ContextLimit > 0
-                ? $"{prefix}{SelectionTokenCount} / {_selectionTokenBudget.ContextLimit} tok"
-                : $"{prefix}{SelectionTokenCount} tok";
-        }
-    }
+    public int SelectionTokenCount => _selectionTokenBudget?.TokenCount ?? 0;
+    public int SelectionTokenLimit => _selectionTokenBudget?.ContextLimit ?? 0;
+    public bool HasSelectionTokens => _selectionHasText;
+    public bool IsSelectionNearTokenLimit => _selectionTokenBudget?.IsNearLimit == true;
+    public bool IsSelectionOverTokenBudget => _selectionTokenBudget?.IsOverLimit == true;
+    public string SelectionTokenBadgeText => _selectionTokenBudget is { } budget ? $"{budget.TokenCount} / {budget.ContextLimit} tok" : "tok: not available";
 
     public string SelectionTokenTooltip
     {
         get
         {
-            string source = _selectionTokenBudget.IsExactTokenizer
-                ? $"Exact tokenizer ({_selectionTokenBudget.ModelName ?? "Idrak"})"
-                : "Estimated token budget";
-            return _selectionTokenBudget.IsOverLimit
+            if (_selectionTokenBudget is not { } budget)
+            {
+                return "Tokens are counted with the chat model's own tokenizer, and none is ready. Install a chat model in Settings → AI & Models.";
+            }
+
+            string source = $"Counted by {budget.ModelName}";
+            return budget.IsOverLimit
                 ? $"{source}: selection exceeds context limit ({SelectionTokenCount} > {SelectionTokenLimit}). Consider summarizing or selecting fewer cards."
-                : $"{source}: {SelectionTokenCount} of {SelectionTokenLimit} tokens ({_selectionTokenBudget.UsageRatio:P0}).";
+                : $"{source}: {SelectionTokenCount} of {SelectionTokenLimit} tokens ({budget.UsageRatio:P0}).";
         }
     }
 
@@ -2606,9 +2596,8 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             .Where(t => !string.IsNullOrWhiteSpace(t))
             .ToList();
 
-        _selectionTokenBudget = _tokenCounter is not null
-            ? _tokenCounter.EstimateTokens(texts)
-            : TokenBudgetEstimator.Estimate(texts);
+        _selectionHasText = texts.Count > 0;
+        _selectionTokenBudget = _tokenCounter?.EstimateTokens(texts);
 
         OnPropertyChanged(nameof(SelectionTokenCount));
         OnPropertyChanged(nameof(SelectionTokenLimit));

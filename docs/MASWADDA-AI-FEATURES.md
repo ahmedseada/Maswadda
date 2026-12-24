@@ -306,7 +306,7 @@ Maswadda AI
 - [x] **M3 AI Doctor and "can it run here"** ☑ Says why a feature cannot run and how to fix it.
 - [x] **M4 Model Arena** ☑ Compares models on your own cards: side by side, blind vote, scores.
 - [x] **M5 Keep AI light** ☑ Unloads every idle model after the minutes you set; Eco mode limits threads and memory and waits on battery.
-- [x] **M6 See if the selection fits the model** ☑ Shows how many tokens the selected cards take.
+- [x] **M6 See if the selection fits the model** ☑ Counts the selected cards with the chat model's own tokenizer. Without one it says that the count is not available.
 - [ ] **M8 Faster answers from big models** (Useful · Medium model · work S) The small Qwen drafts and the 8B checks: the same answer, sooner.
 - [ ] **M9 Run a model bigger than the GPU** (Good to have · Huge model · work M) Loads a 30B model partly in main memory for a task you leave running.
 - [ ] **M10 Learn my writing style** (Good to have · Small model · work L) Trains a small add-on from notes you choose, so rewrites sound like you. All on your PC.
@@ -567,7 +567,7 @@ These use Idrak, but they are plain calculation, so they are not counted above.
 Checked in the code on 24 December 2026, feature by feature. `IdrakOnlyTests` keeps the parts that code can check.
 
 - **Downloaded:** every model comes through Idrak (`HuggingFace.DownloadFileAsync`, `HuggingFaceModels.DownloadFolderAsync`). Only the models of I1, I2 and the voice cleaner are linked by hand.
-- **Controlled:** Idrak loads, unloads and places every model (`ModelHost`, `AutoWeights`, `WeightPlacements`, `DeviceListing`). On top of that Maswadda has its own size tiers and its own search for model folders.
+- **Controlled:** Idrak loads, unloads and places every model (`ModelHost`, `AutoWeights`, `WeightPlacements`, `DeviceListing`). On top of that Maswadda has its own size tiers and its own search for model folders. It counts tokens only with a model's tokenizer.
 
 | Features | Run by | Verdict |
 |---|---|---|
@@ -577,7 +577,7 @@ Checked in the code on 24 December 2026, feature by feature. `IdrakOnlyTests` ke
 | C2, C3 | Idrak | Idrak, plus rules for known errors and drafts, shown as made without a model |
 | C4, C5 | Idrak writes the text | Idrak. The plan, the safe copy and the sandbox are file handling, not AI |
 | O8 | Idrak | Idrak, plus a fixed list of known phrases that needs no model |
-| M1 to M6 | Idrak | Idrak, plus the size tiers. M6 estimates the count when no tokenizer is installed, and says so |
+| M1 to M6 | Idrak | Idrak, plus the size tiers |
 | N1, N2 | Idrak's MCP | No model |
 
 ## Built, but out of reach

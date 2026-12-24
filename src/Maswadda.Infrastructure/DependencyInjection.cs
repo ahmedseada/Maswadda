@@ -129,7 +129,7 @@ public static class DependencyInjection
         services.AddSingleton<IHybridSearchPort, RepositoryKeywordSearch>();
         services.AddSingleton<IRelatedCardsPort, NoOpRelatedCards>();
         services.AddSingleton(new SearchIndexLocation(Path.Combine(resolvedOptions.DataDirectory, "search-index.idx")));
-        services.AddSingleton<ITokenCounterPort, HeuristicTokenCounterService>();
+        services.AddSingleton<ITokenCounterPort, NoTokenCounterService>();
         services.AddSingleton<ICodeSyntaxVerifierPort, BasicCodeSyntaxVerifier>();
         services.AddSingleton<IComputeDeviceCatalogPort, CpuOnlyDeviceCatalog>();
         services.AddSingleton<IHardwareTelemetryPort, ProcessHardwareTelemetryService>();

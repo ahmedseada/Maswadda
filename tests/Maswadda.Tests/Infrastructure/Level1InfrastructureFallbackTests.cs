@@ -57,8 +57,7 @@ public sealed class Level1InfrastructureFallbackTests : IDisposable
         Assert.False((await enhancer.ApplyEnhancementAsync("missing.png", ImageEnhancementPreset.Sharpen)).IsSuccess);
         Assert.False((await audio.CleanVoiceAsync("missing.wav", "out.wav")).IsSuccess);
 
-        TokenBudgetEstimate est = tokens.EstimateTokens(["Hello world"]);
-        Assert.True(est.TokenCount > 0);
+        Assert.Null(tokens.EstimateTokens(["Hello world"]));
 
         CodeSyntaxCheckResult okSyntax = syntax.VerifyCSharpSyntax("public class A { public int X() { return 1; } }");
         Assert.True(okSyntax.IsValid);

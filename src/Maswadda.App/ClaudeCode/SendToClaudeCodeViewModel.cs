@@ -394,7 +394,7 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
         try
         {
             await Task.Delay(200, ct); // one count per pause in typing
-            int count = await Task.Run(() => tokens.EstimateTokens([text]).TokenCount, ct);
+            int? count = await Task.Run(() => tokens.EstimateTokens([text])?.TokenCount, ct);
             ct.ThrowIfCancellationRequested();
             _tokenEstimate = count;
             OnPropertyChanged(nameof(LengthText));

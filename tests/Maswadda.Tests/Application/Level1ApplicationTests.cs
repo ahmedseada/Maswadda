@@ -36,23 +36,4 @@ public sealed class Level1ApplicationTests
         Assert.True(langReport.HasUnexpectedDrift);
         Assert.Equal("Latin", langReport.UnexpectedScript);
     }
-
-    [Fact]
-    public void TokenBudgetEstimator_EstimatesArabicAndLatinAndFlagsOverflow()
-    {
-        TokenBudgetEstimate empty = TokenBudgetEstimator.Estimate([]);
-        Assert.Equal(0, empty.TokenCount);
-        Assert.False(empty.IsNearLimit);
-        Assert.False(empty.IsOverLimit);
-
-        TokenBudgetEstimate normal = TokenBudgetEstimator.Estimate(["مرحبا بكم في مسودة", "Hello Maswadda spatial canvas"]);
-        Assert.True(normal.TokenCount > 5);
-        Assert.False(normal.IsExactTokenizer);
-        Assert.False(normal.IsOverLimit);
-
-        string bigText = new('a', 4000);
-        TokenBudgetEstimate overflow = TokenBudgetEstimator.Estimate([bigText], contextLimit: 256);
-        Assert.True(overflow.IsNearLimit);
-        Assert.True(overflow.IsOverLimit);
-    }
 }

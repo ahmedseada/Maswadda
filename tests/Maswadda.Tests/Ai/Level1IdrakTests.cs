@@ -209,10 +209,8 @@ public sealed class Level1IdrakTests : IDisposable
         Assert.Equal(0, await leaseManager.UnloadIdleModelsAsync());
         await leaseManager.UnloadAllModelsAsync();
 
-        // L1.06 fallback when no models installed
-        TokenBudgetEstimate est = tokenCounter.EstimateTokens(["مرحبا", "Hello World"]);
-        Assert.True(est.TokenCount > 0);
-        Assert.False(est.IsExactTokenizer);
+        // L1.06: no model installed, so no tokenizer and no count
+        Assert.Null(tokenCounter.EstimateTokens(["مرحبا", "Hello World"]));
 
         // L1.01, L1.03, L1.05, L1.07 graceful failure with no local models
         ISettingsService settings = sp.GetRequiredService<ISettingsService>();

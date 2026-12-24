@@ -54,11 +54,10 @@ public interface ICardLanguagePort
         RewriteWithPresetAsync(text, preset, ct);
 }
 
-/// <summary>Token budget estimation result across selected cards (L1.06).</summary>
+/// <summary>The tokens of the selected cards, counted with the chat model's tokenizer (L1.06).</summary>
 public sealed record TokenBudgetEstimate(
     int TokenCount,
     int ContextLimit,
-    bool IsExactTokenizer,
     string? ModelName)
 {
     public double UsageRatio => ContextLimit > 0 ? (double)TokenCount / ContextLimit : 0.0;
@@ -66,13 +65,13 @@ public sealed record TokenBudgetEstimate(
     public bool IsOverLimit => ContextLimit > 0 && TokenCount > ContextLimit;
 }
 
-/// <summary>Counts tokens across card texts using the active model tokenizer or a pure-.NET fallback (L1.06).</summary>
+/// <summary>Counts tokens across card texts with the chat model's own tokenizer (L1.06).</summary>
 public interface ITokenCounterPort
 {
-    /// <summary>Quick enough for the UI thread: runs on every selection.</summary>
-    TokenBudgetEstimate EstimateTokens(IReadOnlyList<string> texts);
+    /// <summary>The count, or null when no tokenizer is installed. Quick enough for the UI thread: runs on every selection.</summary>
+    TokenBudgetEstimate? EstimateTokens(IReadOnlyList<string> texts);
 
-    /// <summary>Raised (on any thread) when the same texts would now give another estimate, e.g. the model's tokenizer was found.</summary>
+    /// <summary>Raised (on any thread) when the same texts would now give another count, e.g. the model's tokenizer was found.</summary>
     event Action? EstimatesChanged
     {
         add { }

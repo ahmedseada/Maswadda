@@ -4,11 +4,10 @@ using Maswadda.Application.Services;
 
 namespace Maswadda.Infrastructure.Ai;
 
-/// <summary>Pure-.NET fallback token counter when no Idrak model tokenizer is loaded (L1.06).</summary>
-public sealed class HeuristicTokenCounterService : ITokenCounterPort
+/// <summary>No count: tokens are counted only with a model's own tokenizer (L1.06).</summary>
+public sealed class NoTokenCounterService : ITokenCounterPort
 {
-    public TokenBudgetEstimate EstimateTokens(IReadOnlyList<string> texts) =>
-        TokenBudgetEstimator.Estimate(texts);
+    public TokenBudgetEstimate? EstimateTokens(IReadOnlyList<string> texts) => null;
 }
 
 /// <summary>Basic fallback C# brace/parenthesis syntax checker when Roslyn via Idrak is not wired (L1.12).</summary>

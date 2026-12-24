@@ -228,10 +228,10 @@ public sealed class PromptAdditionsTests : IDisposable
     {
         public ConcurrentQueue<bool> OnPoolThread { get; } = new();
 
-        public TokenBudgetEstimate EstimateTokens(IReadOnlyList<string> texts)
+        public TokenBudgetEstimate? EstimateTokens(IReadOnlyList<string> texts)
         {
             OnPoolThread.Enqueue(Thread.CurrentThread.IsThreadPoolThread);
-            return new TokenBudgetEstimate(texts.Sum(t => t.Length), 2048, false, null);
+            return new TokenBudgetEstimate(texts.Sum(t => t.Length), 2048, null);
         }
     }
 

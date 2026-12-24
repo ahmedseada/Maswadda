@@ -302,8 +302,8 @@ public sealed class Level1PresentationTests : IDisposable
         public Task<AiResult<string>> RewriteWithPresetAsync(string text, CardRewritePreset preset, CancellationToken ct = default) =>
             Task.FromResult(AiResult<string>.Ok("- [ ] First action item"));
 
-        public TokenBudgetEstimate EstimateTokens(IReadOnlyList<string> texts) =>
-            TokenBudgetEstimator.Estimate(texts, 4096, "FakeModel");
+        public TokenBudgetEstimate? EstimateTokens(IReadOnlyList<string> texts) =>
+            new(texts.Sum(t => t.Split(' ').Length), 4096, "FakeModel");
 
         public Task<AiResult<CardClassificationResult>> ClassifyCardAsync(string title, string? textContent, CancellationToken ct = default) =>
             Task.FromResult(AiResult<CardClassificationResult>.Ok(new CardClassificationResult(CardSemanticCategory.Task, true, "#10B981", "#10B981", null, "Actionable")));
