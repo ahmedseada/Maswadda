@@ -1,7 +1,5 @@
-using System.IO;
 using System.Windows;
 using System.Windows.Input;
-using System.Windows.Media.Imaging;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Giphy;
 using Maswadda.Application.Ports;
@@ -14,13 +12,12 @@ namespace Maswadda.App.Giphy;
 
 /// <summary>
 /// Opens the GIPHY picker from the app's entry points and turns a pick into a card on the active pad. Entry points:
-/// the elements slider ("GIF / Sticker"), Quick Open, the card context menu ("React with a GIF…") and, for image
-/// cards, "Make a Sticker from This Image" (L2.08 subject cut-out → frameless transparent PNG sticker).
+/// the elements slider ("GIF / Sticker"), Quick Open and the card context menu ("React with a GIF…").
 /// </summary>
 /// <remarks>
 /// Entry points are registry-driven: the GIF element definition's slider / Quick Open entry ("GIF / Sticker") calls
-/// <see cref="Open"/>, and the GIF and Sticker definitions contribute the "React with a GIF…" and "Make a Sticker from
-/// This Image" action descriptors (src/Maswadda.App/Elements/Giphy/GiphyElements.cs).
+/// <see cref="Open"/>, and the GIF definition contributes the "React with a GIF…" action descriptor
+/// (src/Maswadda.App/Elements/Giphy/GiphyElements.cs).
 /// </remarks>
 public sealed class GiphyPickerLauncher
 {
@@ -32,7 +29,6 @@ public sealed class GiphyPickerLauncher
     private readonly GiphyInsertService _inserter;
     private readonly INotificationCenter _notifications;
     private readonly IOperationTracker _operations;
-    private readonly ISpatialVisionWorkflowPort? _vision;
     private readonly ILogger _logger;
     private GiphyPickerWindow? _window;
 
@@ -42,7 +38,6 @@ public sealed class GiphyPickerLauncher
         GiphyInsertService inserter,
         INotificationCenter notifications,
         IOperationTracker operations,
-        ISpatialVisionWorkflowPort? vision = null,
         ILogger<GiphyPickerLauncher>? logger = null,
         SettingsViewModel? settings = null)
     {
@@ -51,7 +46,6 @@ public sealed class GiphyPickerLauncher
         _inserter = inserter;
         _notifications = notifications;
         _operations = operations;
-        _vision = vision;
         _logger = (ILogger?)logger ?? NullLogger.Instance;
 
         _picker.InsertRequested += OnInsertRequested;
@@ -63,10 +57,6 @@ public sealed class GiphyPickerLauncher
             p => OpenForReaction(p as CanvasItemViewModel ?? _board.PrimarySelectedItem),
             p => (p as CanvasItemViewModel ?? _board.PrimarySelectedItem) is not null,
             ex => _notifications.ReportCrash("React with a GIF", ex));
-        MakeStickerFromImageCommand = new AsyncRelayCommand(
-            p => MakeStickerFromImageAsync(p as CanvasItemViewModel ?? _board.PrimarySelectedItem),
-            p => (p as CanvasItemViewModel ?? _board.PrimarySelectedItem)?.IsImageCard == true,
-            ex => _notifications.ReportCrash("Make Sticker from Image", ex));
     }
 
     /// <summary>Opens the picker; with cards selected it pre-searches with AI-suggested phrases from them.</summary>
@@ -74,9 +64,6 @@ public sealed class GiphyPickerLauncher
 
     /// <summary>Opens the picker for one card (parameter, or the selected card); the pick is placed next to it and linked.</summary>
     public ICommand ReactWithGifCommand { get; }
-
-    /// <summary>Cuts the subject out of an image card into a frameless transparent sticker (parameter or selection).</summary>
-    public ICommand MakeStickerFromImageCommand { get; }
 
     /// <summary>Opens (or re-focuses) the picker for the current selection.</summary>
     public void Open(GiphyMediaKind? preferredKind = null)
@@ -199,57 +186,6 @@ public sealed class GiphyPickerLauncher
             $"Saved “{item.DisplayTitle}” in the pad's vault, so it works offline.",
             ToastSeverity.Success,
             NotificationCategory.Feature);
-    }
-
-    private async Task MakeStickerFromImageAsync(CanvasItemViewModel? card)
-    {
-        if (card is not { IsImageCard: true } || string.IsNullOrWhiteSpace(card.ResolvedFilePath) || !File.Exists(card.ResolvedFilePath))
-        {
-            _notifications.Publish("Make Sticker", "Select an image card whose file is on this PC.", ToastSeverity.Info, NotificationCategory.Feature);
-            return;
-        }
-
-        if (_vision is null)
-        {
-            _notifications.Publish("Make Sticker", "The subject cut-out service is not available in this build.", ToastSeverity.Warning, NotificationCategory.Feature);
-            return;
-        }
-
-        using IOperationHandle op = _operations.Begin("Making a sticker from the image", card.Title);
-        string path = card.ResolvedFilePath;
-        AiResult<byte[]> cutout = await Task.Run(() => _vision.CutoutSubjectMaskAsync(path));
-        if (!cutout.IsSuccess)
-        {
-            op.Fail(cutout.Message ?? "Cut-out failed");
-            _notifications.Publish(
-                "Make Sticker",
-                cutout.Message ?? "The subject could not be cut out. Try an image with a clear subject.",
-                cutout.Status == AiCapabilityStatus.NotConfigured ? ToastSeverity.Info : ToastSeverity.Warning,
-                NotificationCategory.Feature);
-            return;
-        }
-
-        (int pixelWidth, int pixelHeight) = ReadPngSize(cutout.Value!);
-        CanvasItem sticker = await _inserter.CreateStickerFromPngAsync(card.Model, cutout.Value!, pixelWidth, pixelHeight, NextZIndex());
-        CanvasItemViewModel stickerCard = _board.AddSavedItem(sticker);
-        await _board.ConnectCardsAsync(card, stickerCard, "sticker");
-        op.Complete("Sticker created");
-        _notifications.Publish("Sticker created", "Cut the subject out into a transparent sticker next to the image.", ToastSeverity.Success, NotificationCategory.Feature);
-    }
-
-    private static (int Width, int Height) ReadPngSize(byte[] png)
-    {
-        try
-        {
-            using var stream = new MemoryStream(png, writable: false);
-            BitmapDecoder decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
-            BitmapFrame frame = decoder.Frames[0];
-            return (frame.PixelWidth, frame.PixelHeight);
-        }
-        catch (Exception ex) when (ex is NotSupportedException or FileFormatException or IOException)
-        {
-            return (0, 0);
-        }
     }
 
     private int NextZIndex() => _board.Items.Count == 0 ? 1 : _board.Items.Max(i => i.ZIndex) + 1;

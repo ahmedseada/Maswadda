@@ -180,9 +180,6 @@ public sealed class NoOpAiServices :
     public Task<AiResult<IReadOnlyList<CroppedRegionResult>>> DetectAndCropUiRegionsAsync(string imagePath, CancellationToken ct = default) =>
         NotConfiguredAsync<IReadOnlyList<CroppedRegionResult>>();
 
-    public Task<AiResult<byte[]>> CutoutSubjectMaskAsync(string imagePath, CancellationToken ct = default) =>
-        NotConfiguredAsync<byte[]>();
-
     public Task<AiResult<IReadOnlyList<ClassifiedGridSymbol>>> ClassifyGridAndSymbolsAsync(string imagePath, CancellationToken ct = default) =>
         NotConfiguredAsync<IReadOnlyList<ClassifiedGridSymbol>>();
 

@@ -5,7 +5,7 @@ namespace Maswadda.Ai.Idrak;
 
 /// <summary>
 /// Minimal pure-.NET 8-bit RGBA PNG encoder (color type 6) used for transparent ink cutouts (L2.06)
-/// and alpha subject cutouts (L2.08) where <see cref="Idrak.Imaging.ImageData"/> stores RGB/Grey planes.
+/// where <see cref="Idrak.Imaging.ImageData"/> stores RGB/Grey planes.
 /// </summary>
 internal static class TransparentPngCodec
 {

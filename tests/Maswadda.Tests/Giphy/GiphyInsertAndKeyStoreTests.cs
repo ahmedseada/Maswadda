@@ -106,29 +106,6 @@ public sealed class GiphyInsertAndKeyStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task StickerFromCutout_IsAFramelessStickerNextToTheImage()
-    {
-        var vault = new FakeVaultStorageService(_vaultRoot);
-        var items = new InMemoryCanvasItemRepository();
-        using var client = new GiphyApiClient(new FakeGiphyKeyStore(), handler: new FakeGiphyHttpHandler());
-        var service = new GiphyInsertService(client, vault, items, new FakeDateTimeProvider());
-        CanvasItem image = CanvasItem.Create(Guid.NewGuid(), CanvasItemType.Image, "Cat photo", CanvasRect.Create(100, 50, 240, 180), StorageMode.VaultManaged, DateTimeOffset.UtcNow);
-        byte[] png = [0x89, 0x50, 0x4E, 0x47, 1, 2, 3];
-
-        CanvasItem sticker = await service.CreateStickerFromPngAsync(image, png, 400, 300, 9);
-
-        Assert.Equal(CanvasItemType.Sticker, sticker.ItemType);
-        Assert.Equal("image/png", sticker.MimeType);
-        Assert.Equal(image.Bounds.X + image.Bounds.Width + 44, sticker.Bounds.X);
-        Assert.Equal(240, sticker.Bounds.Width); // fits the image card's width, no chrome
-        Assert.Equal(180, sticker.Bounds.Height);
-        GiphyElementData data = GiphyElementCore.Load(sticker.TextContent).Data;
-        Assert.Equal(GiphyElementData.SourceCutout, data.Source);
-        Assert.Null(data.GiphyId);
-        Assert.Equal(png, await File.ReadAllBytesAsync(vault.ResolveAbsolutePath(sticker.FilePath!)));
-    }
-
-    [Fact]
     public async Task ApiKey_IsStoredEncryptedWithDpapi_AndRoundTrips()
     {
         var settings = new GiphyFakeSettings();

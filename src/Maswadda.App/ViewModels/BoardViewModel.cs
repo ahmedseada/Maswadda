@@ -238,7 +238,6 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         RectifyPrimaryImageCommand = new AsyncRelayCommand(RectifyPrimaryImageAsync, () => PrimarySelectedItem?.IsImageCard ?? false, ex => ReportFault("Deskew Image", ex));
         IsolatePrimaryInkCommand = new AsyncRelayCommand(IsolatePrimaryInkAsync, () => PrimarySelectedItem?.IsImageCard ?? false, ex => ReportFault("Isolate Ink", ex));
         SplitPrimaryImageRegionsCommand = new AsyncRelayCommand(SplitPrimaryImageRegionsAsync, () => PrimarySelectedItem?.IsImageCard ?? false, ex => ReportFault("Split UI Regions", ex));
-        CutoutPrimarySubjectCommand = new AsyncRelayCommand(CutoutPrimarySubjectAsync, () => PrimarySelectedItem?.IsImageCard ?? false, ex => ReportFault("Cutout Subject", ex));
         ClassifyPrimaryImageGridCommand = new AsyncRelayCommand(ClassifyPrimaryImageGridAsync, () => PrimarySelectedItem?.IsImageCard ?? false, ex => ReportFault("Classify Grid", ex));
         ApplyPrimaryImagePaletteCommand = new AsyncRelayCommand(ApplyPrimaryImagePaletteAsync, () => PrimarySelectedItem?.IsImageCard ?? false, ex => ReportFault("Apply Palette Harmony", ex));
         NormalizePrimaryScanCommand = new AsyncRelayCommand(NormalizePrimaryScanAsync, () => PrimarySelectedItem?.IsImageCard ?? false, ex => ReportFault("Normalize Scan", ex));
@@ -344,7 +343,6 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     public ICommand RectifyPrimaryImageCommand { get; }
     public ICommand IsolatePrimaryInkCommand { get; }
     public ICommand SplitPrimaryImageRegionsCommand { get; }
-    public ICommand CutoutPrimarySubjectCommand { get; }
     public ICommand ClassifyPrimaryImageGridCommand { get; }
     public ICommand ApplyPrimaryImagePaletteCommand { get; }
     public ICommand NormalizePrimaryScanCommand { get; }
@@ -2708,7 +2706,6 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         ((AsyncRelayCommand)RectifyPrimaryImageCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)IsolatePrimaryInkCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)SplitPrimaryImageRegionsCommand).NotifyCanExecuteChanged();
-        ((AsyncRelayCommand)CutoutPrimarySubjectCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)ClassifyPrimaryImageGridCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)ApplyPrimaryImagePaletteCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)NormalizePrimaryScanCommand).NotifyCanExecuteChanged();
@@ -3141,24 +3138,6 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         using IOperationHandle op = _operations.Begin("Isolating foreground ink", item.Title);
         AiResult<byte[]> result = await Task.Run(() => _spatialVision.IsolateForegroundInkAsync(item.ResolvedFilePath)).ConfigureAwait(false);
         await SpawnVaultImageChildAsync(item, result, $"Ink: {item.Title}", "Ink Cutout", op, "Isolate Ink");
-    }
-
-    private async Task CutoutPrimarySubjectAsync()
-    {
-        if (PrimarySelectedItem is not { IsImageCard: true } item || ActiveBoard is null || string.IsNullOrWhiteSpace(item.ResolvedFilePath))
-        {
-            return;
-        }
-
-        if (_spatialVision is null)
-        {
-            ReportAiFailure("Cutout Subject", AiResult<byte[]>.NotConfigured());
-            return;
-        }
-
-        using IOperationHandle op = _operations.Begin("Creating subject alpha cutout", item.Title);
-        AiResult<byte[]> result = await Task.Run(() => _spatialVision.CutoutSubjectMaskAsync(item.ResolvedFilePath)).ConfigureAwait(false);
-        await SpawnVaultImageChildAsync(item, result, $"Cutout: {item.Title}", "Subject Cutout", op, "Cutout Subject");
     }
 
     private async Task SplitPrimaryImageRegionsAsync()

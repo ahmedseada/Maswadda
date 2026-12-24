@@ -98,7 +98,7 @@ public sealed class GiphyElementRegistryTests
     }
 
     [Fact]
-    public async Task WithThePicker_ReactWithAGif_IsOnEveryCard_AndMakeASticker_IsInsideTheImageWorkflows()
+    public async Task WithThePicker_ReactWithAGif_IsOnEveryCard_AndNoCutOutIsOffered()
     {
         ElementBoardHarness harness = await ElementBoardHarness.CreateAsync((board, sp) =>
             new DictionaryServiceProvider(sp).Add(CreateLauncher(board, sp)));
@@ -120,11 +120,8 @@ public sealed class GiphyElementRegistryTests
             Assert.True(react.Command!.CanExecute(react.CommandParameter));
             Assert.Contains(photo.GetActions(context), a => a.Id == "card.reactGif");
 
-            ActionDescriptor vision = photo.GetActions(context).Single(a => a.Id == "image.vision");
-            ActionDescriptor makeSticker = vision.Children.Single(c => c.Id == "image.vision.makeSticker");
-            Assert.Equal("Make a Sticker from This Image", makeSticker.Label);
-            Assert.Same(photo, makeSticker.CommandParameter);
-            Assert.DoesNotContain(note.GetActions(context), a => a.Id == "image.vision.makeSticker" || a.Children.Any(c => c.Id == "image.vision.makeSticker"));
+            // Removed on 24 December 2026: the sticker cut-out had no Idrak model behind it (I4).
+            Assert.DoesNotContain(photo.GetActions(context).SelectMany(a => a.Children), c => c.Id is "image.vision.makeSticker" or "image.vision.cutout");
         }
         finally
         {

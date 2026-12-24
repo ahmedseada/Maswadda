@@ -108,7 +108,7 @@ public sealed record BoardPaletteHarmony(
     string? SecondaryHex,
     double ContrastRatio);
 
-/// <summary>Port for interactive OCR lines, perspective rectification, cutouts, UI region splitting, grid classification, palette harmony, and scan normalization (L2.04–L2.11).</summary>
+/// <summary>Port for interactive OCR lines, perspective rectification, UI region splitting, grid classification, palette harmony, and scan normalization (L2.04–L2.11).</summary>
 public interface ISpatialVisionWorkflowPort
 {
     Task<AiResult<OcrLineOverlayResult>> ExtractInteractiveOcrLinesAsync(
@@ -124,10 +124,6 @@ public interface ISpatialVisionWorkflowPort
         CancellationToken ct = default);
 
     Task<AiResult<IReadOnlyList<CroppedRegionResult>>> DetectAndCropUiRegionsAsync(
-        string imagePath,
-        CancellationToken ct = default);
-
-    Task<AiResult<byte[]>> CutoutSubjectMaskAsync(
         string imagePath,
         CancellationToken ct = default);
 

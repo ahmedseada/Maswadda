@@ -90,45 +90,16 @@ public sealed class GifElementDefinition : GiphyElementDefinitionBase, ICardActi
 }
 
 /// <summary>Sticker (47): frameless, so only the transparent artwork shows until the card is hovered or selected.</summary>
-public sealed class StickerElementDefinition : GiphyElementDefinitionBase, ICardActionProvider
+public sealed class StickerElementDefinition : GiphyElementDefinitionBase
 {
     public override CanvasItemType Type => CanvasItemType.Sticker;
     public override GiphyMediaKind Kind => GiphyMediaKind.Sticker;
     public override string DisplayName => "Sticker";
-    public override string Description => "Transparent GIPHY sticker or a sticker cut out of one of your images";
+    public override string Description => "Transparent GIPHY sticker";
     public override ElementChromeMode ChromeMode => ElementChromeMode.Frameless;
 
     /// <summary>The picker's single slider entry lives on the GIF definition.</summary>
     public override bool ShowInSlider => false;
-
-    /// <summary>
-    /// "Make a Sticker from This Image" on Image cards, next to "Subject Cutout Mask PNG" inside the image's spatial
-    /// workflows (one place for every cut-out action).
-    /// </summary>
-    public void ContributeCardActions(CanvasItemViewModel element, ActionList actions, ElementActionContext context)
-    {
-        ArgumentNullException.ThrowIfNull(element);
-        ArgumentNullException.ThrowIfNull(actions);
-        if (!element.IsImageCard || LauncherOf(context) is not { } launcher)
-        {
-            return;
-        }
-
-        var makeSticker = new ActionDescriptor("image.vision.makeSticker", "Make a Sticker from This Image", launcher.MakeStickerFromImageCommand, element)
-        {
-            ToolTip = "Cut the subject out into a transparent, frameless sticker next to the image",
-            IconKey = "IconSparkle"
-        };
-
-        if (actions.Find("image.vision") is { } vision)
-        {
-            actions.Add(vision with { Children = [.. vision.Children, makeSticker] });
-        }
-        else
-        {
-            actions.Add(makeSticker with { Group = ActionGroups.Ai, Order = 25, Placement = ActionPlacement.Popover | ActionPlacement.ContextMenu | ActionPlacement.CommandPalette });
-        }
-    }
 }
 
 /// <summary>Video sticker (48): a looping MP4, muted until the card's speaker button is used.</summary>

@@ -115,56 +115,6 @@ public sealed class GiphyInsertService
         return GiphyResult<CanvasItem>.Ok(card);
     }
 
-    /// <summary>
-    /// Creates a frameless Sticker card from a transparent PNG (e.g. the L2.08 subject cut-out of an image card),
-    /// placed to the right of <paramref name="source"/>.
-    /// </summary>
-    public async Task<CanvasItem> CreateStickerFromPngAsync(
-        CanvasItem source,
-        byte[] transparentPng,
-        int pixelWidth,
-        int pixelHeight,
-        int zIndex,
-        CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(transparentPng);
-        if (transparentPng.Length == 0)
-        {
-            throw new ArgumentException("The sticker image is empty.", nameof(transparentPng));
-        }
-
-        string relativePath = await _vault.SaveBytesAsync(source.BoardId, ".png", transparentPng, ct).ConfigureAwait(false);
-        var data = new GiphyElementData
-        {
-            Kind = GiphyMediaKind.Sticker,
-            Source = GiphyElementData.SourceCutout,
-            Title = $"Sticker: {source.Title}",
-            Width = pixelWidth,
-            Height = pixelHeight,
-            InsertedAt = _clock.UtcNow
-        };
-
-        (double width, double height) = GiphyCardSizing.Fit(pixelWidth, pixelHeight, GiphyMediaKind.Sticker, Math.Max(source.Bounds.Width, 160));
-        CanvasItem sticker = CanvasItem.Create(
-            source.BoardId,
-            CanvasItemType.Sticker,
-            data.Title,
-            CanvasRect.Create(source.Bounds.X + source.Bounds.Width + 44, source.Bounds.Y, width, height),
-            StorageMode.VaultManaged,
-            _clock.UtcNow,
-            textContent: new GiphyElementCore(data).Save(),
-            filePath: relativePath,
-            originalFileName: Path.GetFileName(relativePath),
-            mimeType: "image/png",
-            fileSizeBytes: transparentPng.LongLength,
-            zIndex: zIndex);
-
-        await _items.SaveAsync(sticker, ct).ConfigureAwait(false);
-        _logger.LogInformation("Created cut-out sticker {ItemId} from image card {SourceId}.", sticker.Id, source.Id);
-        return sticker;
-    }
-
     private static string SafeId(string id)
     {
         Span<char> buffer = stackalloc char[Math.Min(id.Length, 40)];

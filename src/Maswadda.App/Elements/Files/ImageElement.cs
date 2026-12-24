@@ -217,7 +217,6 @@ public sealed class ImageElementViewModel : FileElementViewModel
                 new ActionDescriptor("image.vision.deskew", "Flatten Photo / Deskew", b.RectifyPrimaryImageCommand),
                 new ActionDescriptor("image.vision.isolateInk", "Isolate Sketch / Ink PNG", b.IsolatePrimaryInkCommand),
                 new ActionDescriptor("image.vision.splitRegions", "Split Screenshot into UI Regions", b.SplitPrimaryImageRegionsCommand),
-                new ActionDescriptor("image.vision.cutout", "Subject Cutout Mask PNG", b.CutoutPrimarySubjectCommand),
                 new ActionDescriptor("image.vision.classifyGrid", "Classify Handwritten Grid / Checkboxes", b.ClassifyPrimaryImageGridCommand),
                 new ActionDescriptor("image.vision.palette", "Sample & Apply Palette Harmony", b.ApplyPrimaryImagePaletteCommand),
                 new ActionDescriptor("image.vision.normalizeScan", "Normalize Scan Lighting & Shadows", b.NormalizePrimaryScanCommand)

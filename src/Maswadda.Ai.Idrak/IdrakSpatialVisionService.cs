@@ -18,7 +18,6 @@ namespace Maswadda.Ai.Idrak;
 /// interactive line-by-line OCR overlay (projection line segmenter + the tiny CRNN line reader, <see cref="CrnnLineOcr"/>),
 /// perspective/skew rectifier, foreground ink isolator (<see cref="Foreground"/> + <see cref="ConnectedComponents"/>),
 /// screenshot-to-UI region splitter (<see cref="ModelDetector"/> + <see cref="NonMaxSuppression"/> + <see cref="BoxMatching"/>),
-/// pixel-accurate subject cutout (<see cref="ModelSegmenter"/> + alpha mask),
 /// handwritten grid/symbol batch classifier (<see cref="RegionClassifier"/> + <see cref="ContentFrame.Extract"/>),
 /// image-driven contrast-safe palette harmony (<see cref="ChannelStatistics"/>),
 /// and scan shadow cleanup &amp; normalizer (<see cref="ImageTransforms"/> + <see cref="PillowImageOps"/>).
@@ -286,78 +285,6 @@ public sealed partial class IdrakSpatialVisionService : IdrakAiServiceBase, ISpa
     }
 
     /// <inheritdoc />
-    public async Task<AiResult<byte[]>> CutoutSubjectMaskAsync(
-        string imagePath,
-        CancellationToken ct = default)
-    {
-        if (!TryValidateImagePath(imagePath, out string? error))
-        {
-            return AiResult<byte[]>.Fail(error!);
-        }
-
-        using IOperationHandle op = Ai.Operations.Begin("Subject Cutout Mask", Path.GetFileName(imagePath), 10);
-        try
-        {
-            IdrakPluginBootstrapper.EnsureRegistered(Logger);
-            byte[] cutoutPng = await Task.Run(() =>
-            {
-                ImageData image = ImageCodecs.Decode(imagePath);
-                DiscoveredIdrakModel? segModel = FindLoadableImageModel(Ai.Locator.FindSegmenterModel);
-
-                int w = image.Width;
-                int h = image.Height;
-                int plane = w * h;
-                bool[] mask = new bool[plane];
-
-                if (segModel is not null)
-                {
-                    using ImageModel loaded = ImageModels.Load(segModel.Path);
-                    ModelSegmenter segmenter = loaded.Segmenter();
-                    SegmentationMask seg = segmenter.Segment(image);
-                    ReadOnlySpan<int> labels = seg.Labels;
-                    for (int i = 0; i < plane; i++)
-                    {
-                        mask[i] = labels[i] > 0;
-                    }
-                }
-                else
-                {
-                    BuildHeuristicSubjectMask(image, mask);
-                }
-
-                float[] pixels = image.Pixels;
-                byte[] rgba = new byte[plane * 4];
-                for (int i = 0; i < plane; i++)
-                {
-                    byte r = (byte)Math.Clamp((int)MathF.Round(pixels[i] * 255f), 0, 255);
-                    byte g = image.Channels == 1 ? r : (byte)Math.Clamp((int)MathF.Round(pixels[plane + i] * 255f), 0, 255);
-                    byte b = image.Channels == 1 ? r : (byte)Math.Clamp((int)MathF.Round(pixels[2 * plane + i] * 255f), 0, 255);
-                    rgba[i * 4] = r;
-                    rgba[i * 4 + 1] = g;
-                    rgba[i * 4 + 2] = b;
-                    rgba[i * 4 + 3] = mask[i] ? (byte)255 : (byte)0;
-                }
-
-                return TransparentPngCodec.EncodeRgba(w, h, rgba);
-            }, ct).ConfigureAwait(false);
-
-            op.Complete("Subject cutout ready");
-            return AiResult<byte[]>.Ok(cutoutPng);
-        }
-        catch (OperationCanceledException)
-        {
-            op.Fail("Cutout cancelled");
-            return AiResult<byte[]>.Fail("Subject cutout was cancelled.");
-        }
-        catch (Exception ex)
-        {
-            Logger.LogWarning(ex, "CutoutSubjectMaskAsync failed for {Path}.", imagePath);
-            op.Fail(ex.Message, ex);
-            return AiResult<byte[]>.Fail($"Subject cutout failed: {ex.Message}");
-        }
-    }
-
-    /// <inheritdoc />
     public async Task<AiResult<IReadOnlyList<ClassifiedGridSymbol>>> ClassifyGridAndSymbolsAsync(
         string imagePath,
         CancellationToken ct = default)
@@ -530,7 +457,7 @@ public sealed partial class IdrakSpatialVisionService : IdrakAiServiceBase, ISpa
 
     /// <summary>
     /// The model <paramref name="finder"/> picks, only when AI is on and an Idrak image-model family is registered for its
-    /// architecture. Idrak registers none for detectors, segmenters or classifiers (only Idrak.Vision.Plugins' CRNN line
+    /// architecture. Idrak registers none for detectors or classifiers (only Idrak.Vision.Plugins' CRNN line
     /// reader), so those workflows use their pure-.NET path unless an app or plug-in registers such a family.
     /// </summary>
     private DiscoveredIdrakModel? FindLoadableImageModel(Func<DiscoveredIdrakModel?> finder)
@@ -610,30 +537,6 @@ public sealed partial class IdrakSpatialVisionService : IdrakAiServiceBase, ISpa
         }
 
         return $"UI Panel {index + 1}";
-    }
-
-    private static void BuildHeuristicSubjectMask(ImageData image, bool[] mask)
-    {
-        ForegroundImage fg = Foreground.Extract(image, Polarity.Auto);
-        RegionMap map = ConnectedComponents.Find(fg, Connectivity.Eight, minArea: Math.Max(16, (image.Width * image.Height) / 1000));
-        if (map.Regions.Count == 0)
-        {
-            Array.Fill(mask, true);
-            return;
-        }
-
-        // Keep components that represent significant non-tiny subject mass (at least 5% of largest region).
-        int maxArea = map.Regions.Max(r => r.Area);
-        var keptLabels = map.Regions
-            .Where(r => r.Area >= Math.Max(16, maxArea * 0.05))
-            .Select(r => r.Label)
-            .ToHashSet();
-
-        ReadOnlySpan<int> labels = map.Labels;
-        for (int i = 0; i < mask.Length; i++)
-        {
-            mask[i] = keptLabels.Contains(labels[i]);
-        }
     }
 
     private static (string Label, double Confidence, bool IsCheckbox, bool IsChecked) ClassifyFramedGlyph(

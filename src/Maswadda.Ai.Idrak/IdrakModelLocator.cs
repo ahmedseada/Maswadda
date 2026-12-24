@@ -320,8 +320,6 @@ public sealed class IdrakModelLocator : IDisposable
 
     public DiscoveredIdrakModel? FindDetectorModel() => FindByRole(IdrakModelRole.VisionDetector);
 
-    public DiscoveredIdrakModel? FindSegmenterModel() => FindByRole(IdrakModelRole.VisionSegmenter);
-
     public DiscoveredIdrakModel? FindClassifierModel() => FindByRole(IdrakModelRole.ImageClassifier);
 
     /// <summary>The weight bytes of <paramref name="model"/> (read from its files when the scan did not record them).</summary>
