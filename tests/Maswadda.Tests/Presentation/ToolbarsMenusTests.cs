@@ -45,7 +45,8 @@ public sealed class ToolbarsMenusTests
         string[] menu = Ids(on, ActionPlacement.ContextMenu);
 
         Assert.Equal(["card.openExternal", "card.fold", "thing.option", "format.bold", CardActionLayout.IdrakMenuId, "code.check"], popover);
-        Assert.Equal(["card.rename", "menu.only", "card.front", CardActionLayout.IdrakMenuId, "card.delete"], menu);
+        // Open is shared (CardActionLayout.SharedIds): the primary action in the popover, and in the context menu's open group.
+        Assert.Equal(["card.rename", "card.openExternal", "menu.only", "card.front", CardActionLayout.IdrakMenuId, "card.delete"], menu);
         AssertNoActionInBoth(on);
         ActionDescriptor idrak = on.Single(a => a.Id == CardActionLayout.IdrakMenuId);
         Assert.Equal("ai.summarize", Assert.Single(idrak.Children).Id);
