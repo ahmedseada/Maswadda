@@ -8,7 +8,7 @@ Name a feature by its ID, for example "build S2". An ID is never used again for 
 
 ## Totals
 
-Maswadda has **63 AI features**: 61 done and 2 partly done. **38 more** are worth building, and 14 were tried or removed.
+Maswadda has **67 AI features**: 65 done and 2 partly done. **34 more** are worth building, and 14 were tried or removed.
 
 | Group | Done | Partly | Possible | Checked with a real model |
 |---|---|---|---|---|
@@ -16,13 +16,13 @@ Maswadda has **63 AI features**: 61 done and 2 partly done. **38 more** are wort
 | Search | 4 | 0 | 3 | 3 |
 | Voice and audio | 9 | 1 | 5 | 3 |
 | Images and documents | 4 | 0 | 4 | 0 |
-| Code | 8 | 0 | 5 | 5 |
+| Code | 12 | 0 | 1 | 9 |
 | Organizing | 9 | 1 | 3 | 8 |
 | Learning | 5 | 0 | 5 | 2 |
 | Chat and research | 4 | 0 | 4 | 2 |
 | Models and settings | 6 | 0 | 3 | 1 |
 | Connections | 2 | 0 | 3 | 0 |
-| **All** | 61 | 2 | 38 | 28 |
+| **All** | 65 | 2 | 34 | 32 |
 
 Of the 63 features, 28 have a recorded run with a real model. For the other 35 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 14 left out are counted apart, in their own list.
 
@@ -45,7 +45,7 @@ Of the 63 features, 28 have a recorded run with a real model. For the other 35 t
 | No model | No model at all | 1 | Yes |
 | Tiny | Under 100 million parameters. Runs anywhere | 6 | Yes |
 | Small | 0.1 to 1 billion | 3 | Yes |
-| Medium | 1 to about 8 billion | 23 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
+| Medium | 1 to about 8 billion | 19 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
 | Huge | Over 8 billion | 5 | No. It would run partly in main memory, slowly |
 
 The app has no size setting: the user chooses any installed model, and Idrak decides how it runs.
@@ -405,7 +405,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | C6 | AI workbench › "Convert Selected (or All) Cards" | `ChatGenerator.StreamAsync` | Small: Qwen2.5-Coder-0.5B, with I1 and V1 | ☑ | – |
 | C7 | Right-click a card or a task › "Send to Claude Code…" | `VectorIndex`, `TextEncoder`, `Bm25Index`, `CodingTools.ListFiles`, `PretrainedTokenizers` | Any embedding model, for the cards; none for the files | ✅ | Nothing is added until you tick it: a file as its path, a card as its text. Made-up cards with multilingual MiniLM: the right card was offered for 9 of 12 tasks (English 5 of 7, Arabic 4 of 5), first search 7.5 s with the model load, then 10 ms. Made-up project: the right file was offered for 13 of 14 English tasks and 4 of 4 Arabic ones with a code word; searching Maswadda's own code took 3.8 s. **An Arabic task without any English word gets no files.** The limit stays 2 KB, because Claude Code on Windows is reported to lose part of longer typed text; tokens are an estimate. Measured on a Core i7-13620H laptop with an RTX 5050 |
 | C8 | Folder card › ✦ Idrak › "Ask This Folder…" | `CodingTools.ListFiles`, `Chunker`, `RetrievalIndex`, `Rag.For` | Any chat model, better a medium one; an embedding model finds passages by meaning too, and without one it finds them by words and says so | ✅ | **Weak with every model tried.** On the code of Maswadda (759 files, 6.6 million characters), of 5 questions Qwen3-0.6B had 0 answers with the expected words and Qwen3-1.7B had 1; both cited the expected file for 2. The first question took 43 s and 109 s, because every passage is read for its meaning, then 0.4 to 4.4 s (laptop, Core i7-13620H, RTX 5050, 24 GB); a processor alone will take much longer, and you can cancel. Qwen2.5-Coder-7B, allowed for the test only because the app offers coder models just for code completion, had 2 of 5 and cited the expected file for 2; one of its three runs stopped because the memory of the graphics card was full, cause not found. The search often misses the right file, so a bigger model helps little. Build output, packages, tool folders, files with keys, pictures and files over 400 KB are skipped; `.gitignore` is not read. At most 5,000 files |
-| C9 | Folder card › ✦ Idrak › "What Changed…"; on the new card "Copy Commit Message" | `ChatGenerator.StreamAsync`, `Chunker` | As C10 | ✅ | Everything since the last commit, new files included; git is only read, nothing is staged or committed. One question per file, so many files take a while; you can stop. Files that hold keys, files that are not text and files over 400 KB are named, not read. At most 60 files, and the first 4 parts of a long change; the card lists everything that was left out. Without git, a repository or a change, it says so. One made-up project with 4 changed files, one new and Arabic, one run per model: Qwen3-0.6B told 2 of 4 right in 4 s, Qwen3-1.7B 3 of 4 in 6 s, Qwen2.5-Coder-7B 3 of 4 in 31 s, Qwen3-8B 4 of 4 in 23 s (laptop, Core i7-13620H, RTX 5050 with 8 GB, 24 GB). A removed function was missed by all but the 8B, and the first line of the message was often longer than the 70 characters asked for: read it before you use it. **A change of 1,500 lines** in one file: 0.6B 6 s and 1.7B 11 s; both 7B and 8B stopped, because the GPU memory was full |
+| C9 | Folder card › ✦ Idrak › "What Changed…"; on the new card "Copy Commit Message" | `ChatGenerator.StreamAsync`, `Chunker` | As C10 | ✅ | Everything since the last commit, new files included; git is only read, nothing is staged or committed. One question per file, so many files take a while; you can stop. Files that hold keys, files that are not text and files over 400 KB are named, not read. At most 60 files, and the first 4 parts of a long change; the card lists everything that was left out. Without git, a repository or a change, it says so. One made-up project with 4 changed files, one new and Arabic, one run per model: Qwen3-0.6B told 2 of 4 right in 4 s, Qwen3-1.7B 3 of 4 in 6 s, Qwen2.5-Coder-7B 3 of 4 in 31 s, Qwen3-8B 4 of 4 in 23 s (laptop, Core i7-13620H, RTX 5050 with 8 GB, 24 GB). A removed function was missed by all but the 8B, and the first line of the message was often longer than the 70 characters asked for: read it before you use it. **A change of 1,500 lines** in one file: 0.6B 6 s and 1.7B 11 s; in four rounds the 8B always stopped and the 7B three times, because the GPU memory was full |
 | C10 | Code card › right-click › Code Tools › "Translate Code…" | `ChatGenerator.StreamAsync` | Any chat or coder model, chosen in Settings → AI & Models → Code help; medium advised | ✅ | 18 languages to choose from. The answer is shown while it is written, with Stop, and can be edited before it becomes a card. Code that is too long to come back whole (about 150 lines, because question and answer share 4,096 tokens, Idrak's default) is refused with a message, never cut. A coder model without a chat template is named, because it may not follow instructions. 4 made-up programs of 10 to 40 lines, translated once per model and then run; right means the same output: Qwen3-0.6B 2 of 4 (1 to 4 s each), Qwen3-1.7B 2 of 4 (2 to 6 s), Qwen2.5-Coder-7B 3 of 4 (4 to 17 s), Qwen3-8B 2 of 4 (4 to 16 s) (laptop, Core i7-13620H, RTX 5050 with 8 GB, 24 GB). Test the result before you use it |
 | C11 | Code card › right-click › Code Tools › "Diagram from Code…" | `ChatGenerator.StreamAsync` | As C10 | ✅ | Drawn by the Mermaid that the Mermaid card uses. When it cannot be drawn, the window says why and you edit the text; it is drawn again as you type. Whether the drawing matches the code is for you to check. 4 made-up pieces of code, one run per model; drawn, with the expected names: Qwen3-0.6B 0 of 4 (1 to 3 s), Qwen3-1.7B 4 of 4 (1 to 4 s), Qwen2.5-Coder-7B 4 of 4 (4 to 9 s), Qwen3-8B 4 of 4 (4 to 9 s) (laptop, Core i7-13620H, RTX 5050 with 8 GB, 24 GB). Drawn is not the same as right: two of the four by the 1.7B showed a wrong relation or lost the loop |
 | C14 | Code card › right-click › Code Tools › "Improve This Code…" | `ChatGenerator.StreamAsync` | As C10 | ✅ | Option "Add doc comments". The window shows the difference and says that nothing was tested: the model is told to keep what the code does, but it may still change it. A card that changed meanwhile is left alone. 4 made-up programs, one run per model; still print the same: Qwen3-0.6B 3 of 4 (1 to 4 s), Qwen3-1.7B 3 of 4 (3 to 7 s; one came back unchanged), Qwen2.5-Coder-7B 4 of 4 (5 to 47 s), Qwen3-8B 4 of 4 (4 to 10 s) (laptop, Core i7-13620H, RTX 5050 with 8 GB, 24 GB). The 0.6B left out the doc comments in one of two. Whether the code is really better was not measured |
@@ -505,7 +505,7 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 
 | ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
 |---|---|---|---|---|---|---|---|
-| C12 | "Write Code for This Task…" window | `CodingAgent`, `WritePolicies` | Huge | No | L | Now | Tried on 24 December 2026 with Idrak's own `idrak agent` command on a tiny C# project (3 jobs, one run each; laptop, RTX 5050, 8 GB): Qwen2.5-Coder-7B and Qwen3-1.7B did 0 of 3. The 7B deleted an existing test and the 1.7B said its tests passed when it had written nothing, so Maswadda must run the tests itself. Wait for a stronger model that passes |
+| C12 | "Write Code for This Task…" window | `CodingAgent`, `WritePolicies` | Huge | No | L | Now | Tried on 24 December 2026 with Idrak's own `idrak agent` command on a tiny C# project (3 jobs, one run each; laptop, RTX 5050, 8 GB): Qwen2.5-Coder-7B and Qwen3-1.7B did 0 of 3. The 7B deleted an existing test and the 1.7B said its tests passed when it had written nothing, so Maswadda must run the tests itself. Qwen3-8B (GGUF Q4_K_M) passed none by itself in two tries: with a context of 12,288 it ran out of GPU memory, and with 8,192 and no thinking it wrote one method and its tests correctly but never got them to run, explained the bug without fixing it, and wrote tests that did not compile. Wait for a stronger model that passes |
 
 ### Organizing
 
