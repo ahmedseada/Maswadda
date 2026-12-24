@@ -1,0 +1,61 @@
+<Window x:Class="Maswadda.App.ClaudeCode.SendToClaudeCodeWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Send to Claude Code"
+        Width="600"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="{StaticResource AppFontFamily}"
+        FontSize="12.5"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display">
+    <Border x:Name="Body" Background="{DynamicResource WindowBackgroundBrush}" Padding="18,16">
+        <StackPanel>
+            <!-- Hidden while Claude Code starts, so the dialog stays out of the terminal's way -->
+            <StackPanel Visibility="{Binding IsSending, Converter={StaticResource InverseBoolToVisibility}}">
+                <TextBlock Text="Project folder" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4"/>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Browse…" Click="OnBrowseClick" Margin="8,0,0,0" ToolTip="Choose another project folder"/>
+                    <ComboBox ItemsSource="{Binding Folders}"
+                              SelectedItem="{Binding SelectedFolder}"
+                              FlowDirection="LeftToRight"
+                              AutomationProperties.Name="Project folder"
+                              ToolTip="{Binding SelectedFolder}"/>
+                </DockPanel>
+                <TextBlock Text="Claude Code will work on the real files in this folder, not on a copy."
+                           Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+
+                <TextBlock Text="Prompt" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,14,0,4"/>
+                <TextBox Text="{Binding PromptText, UpdateSourceTrigger=PropertyChanged}"
+                         FlowDirection="{Binding PromptDirection}"
+                         AcceptsReturn="True"
+                         TextWrapping="Wrap"
+                         VerticalScrollBarVisibility="Auto"
+                         VerticalContentAlignment="Stretch"
+                         Height="240"
+                         AutomationProperties.Name="Prompt"/>
+                <TextBlock Text="{Binding LeftOutText}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0"
+                           Visibility="{Binding LeftOutText, Converter={StaticResource NullToVisibility}}"/>
+                <TextBlock Text="The prompt is typed for you but not sent: you press Enter in the terminal. If the terminal cannot take line breaks, it goes in as one line."
+                           Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                <TextBlock Text="{Binding ProblemText}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,6,0,0"
+                           Visibility="{Binding ProblemText, Converter={StaticResource NullToVisibility}}"/>
+            </StackPanel>
+
+            <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
+                       AutomationProperties.LiveSetting="Polite"
+                       Visibility="{Binding StatusText, Converter={StaticResource NullToVisibility}}"/>
+
+            <!-- No default button: Enter never starts anything here -->
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+                <Button Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True"/>
+                <Button Content="Copy prompt" Command="{Binding CopyCommand}" Margin="8,0,0,0"/>
+                <Button Content="Send to terminal" Command="{Binding SendCommand}" Style="{StaticResource PrimaryAccentButtonStyle}" Margin="8,0,0,0"/>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

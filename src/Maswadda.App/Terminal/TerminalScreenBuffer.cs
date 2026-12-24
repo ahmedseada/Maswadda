@@ -100,6 +100,9 @@ public sealed class TerminalScreenBuffer
 
     public bool BracketedPasteMode { get; private set; }
 
+    /// <summary>A program has turned <see cref="BracketedPasteMode"/> on at some point (it may be off again by now).</summary>
+    public bool BracketedPasteModeSeen { get; private set; }
+
     public bool IsAlternateScreen { get; private set; }
 
     public string? Title { get; private set; }
@@ -986,6 +989,7 @@ public sealed class TerminalScreenBuffer
                     break;
                 case 2004:
                     BracketedPasteMode = enable;
+                    BracketedPasteModeSeen |= enable;
                     break;
             }
         }

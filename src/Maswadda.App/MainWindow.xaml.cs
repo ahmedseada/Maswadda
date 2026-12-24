@@ -35,7 +35,7 @@ public partial class MainWindow : Window
     private IntPtr _largeIconHandle;
     private IntPtr _smallIconHandle;
 
-    public MainWindow(MainViewModel viewModel, TerminalSessionService terminal, VoiceInputViewModel voice, CheckerViewModel checker, ValidationPanelViewModel validation, StagedWriterHostFactory stagedWriter)
+    public MainWindow(MainViewModel viewModel, TerminalSessionService terminal, VoiceInputViewModel voice, CheckerViewModel checker, ValidationPanelViewModel validation, StagedWriterHostFactory stagedWriter, ClaudeCode.SendToClaudeCodeHost sendToClaudeCode)
     {
         InitializeComponent();
         if (LaunchShowState.RequestedMinimized())
@@ -52,7 +52,9 @@ public partial class MainWindow : Window
             _viewModel.Notifications.Publish("Open in Terminal", $"Folder not found: {path}", ToastSeverity.Warning);
         ValidationDrawer.DataContext = validation;
         ValidationPanelHost.Attach(this, validation);
-        stagedWriter.Attach(this, viewModel.Board, session => { terminal.Activate(session); Activate(); TerminalPanel.FocusTerminal(); });
+        Action<TerminalSession> revealTerminal = session => { terminal.Activate(session); Activate(); TerminalPanel.FocusTerminal(); };
+        stagedWriter.Attach(this, viewModel.Board, revealTerminal);
+        sendToClaudeCode.Attach(this, viewModel.Board, revealTerminal);
         _viewModel.ThemeChanged += OnThemeChanged;
         _viewModel.ExportBoardImageRequested += OnExportBoardImageRequested;
         _viewModel.ExportStudySheetRequested += OnExportStudySheetRequested;

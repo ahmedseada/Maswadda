@@ -34,9 +34,41 @@ public sealed record ClaudeLaunchOptions(TimeSpan ShellStartTimeout, TimeSpan Re
     public static ClaudeLaunchOptions Default { get; } = new(TimeSpan.FromSeconds(6), TimeSpan.FromMinutes(3), TimeSpan.FromMilliseconds(250));
 }
 
+/// <summary>What the launcher is used for: the words its messages use, and how the prompt is typed.</summary>
+/// <param name="Place">The folder Claude Code starts in, e.g. "staging copy".</param>
+/// <param name="FolderName">The same folder where a message says to paste the prompt yourself.</param>
+/// <param name="CopyButton">The button that copies the prompt.</param>
+/// <param name="Retry">What to do once Claude Code is ready after a time-out.</param>
+/// <param name="Typed">The message after the prompt was typed.</param>
+/// <param name="IsCardText">
+/// The prompt is untrusted card text: line breaks are kept when the terminal reports paste mode, and nothing is typed when
+/// Claude Code has ended again (its last screen can still look ready).
+/// </param>
+public sealed record ClaudeLaunchUse(string Place, string FolderName, string CopyButton, string Retry, string Typed, bool IsCardText)
+{
+    /// <summary>The staged writer's review step.</summary>
+    public static ClaudeLaunchUse Review { get; } = new(
+        "staging copy",
+        "staging folder",
+        "Copy review prompt",
+        "click \"Type prompt into terminal\"",
+        "The review prompt is typed into Claude Code (not sent). Read it, then press Enter in the terminal to start the review.",
+        IsCardText: false);
+
+    /// <summary>"Send to Claude Code…" on cards.</summary>
+    public static ClaudeLaunchUse Cards { get; } = new(
+        "project folder",
+        "project folder",
+        "Copy prompt",
+        "use \"Copy prompt\" and paste it there",
+        "The prompt is typed into Claude Code (not sent). It may show there as [Pasted text]. Press Enter in the terminal to send it.",
+        IsCardText: true);
+}
+
 /// <summary>
-/// "Send to Claude Code": opens a NEW integrated-terminal tab in the staging copy, starts <c>claude</c> there and, once its
-/// input box is ready (after the user answers any trust question), types the review prompt WITHOUT pressing Enter. The user
+/// "Send to Claude Code": opens a NEW integrated-terminal tab in a folder (the staging copy, or the project folder chosen
+/// for cards), starts <c>claude</c> there and, once its input box is ready (after the user answers any trust question),
+/// types the prompt WITHOUT pressing Enter. The user
 /// reads it, presses Enter and drives the session. Reuses the terminal's session service (no other process launcher).
 /// </summary>
 public sealed class ClaudeCodeReviewLauncher
@@ -52,14 +84,14 @@ public sealed class ClaudeCodeReviewLauncher
         _options = options ?? ClaudeLaunchOptions.Default;
     }
 
-    public const string NotInstalledMessage =
+    private static string NotInstalledMessage(ClaudeLaunchUse use) =>
         "Claude Code (the \"claude\" command) is not installed or not on PATH. Install it from https://claude.com/claude-code, " +
-        "or use \"Copy review prompt\" and paste it into Claude Code yourself in the staging folder.";
+        $"or use \"{use.CopyButton}\" and paste it into Claude Code yourself in the {use.FolderName}.";
 
     /// <summary>Where <c>claude</c> is, or null when it is not installed.</summary>
     public ClaudeCliLocation? Locate() => _locate();
 
-    /// <summary>The shell for the review tab: the default shell when it is PowerShell or CMD, otherwise the first of those.</summary>
+    /// <summary>The shell for the Claude Code tab: the default shell when it is PowerShell or CMD, otherwise the first of those.</summary>
     public ShellProfile? PickProfile()
     {
         static bool Suitable(ShellProfile p) => p.Kind is TerminalShellKind.WindowsPowerShell or TerminalShellKind.PowerShellCore or TerminalShellKind.Cmd;
@@ -67,13 +99,19 @@ public sealed class ClaudeCodeReviewLauncher
         return fallback is not null && Suitable(fallback) ? fallback : _terminals.Profiles.FirstOrDefault(Suitable);
     }
 
-    /// <summary>Opens the tab, starts Claude Code and types <paramref name="prompt"/> (never a line break). Call on the UI thread.</summary>
-    public async Task<ClaudeLaunchResult> LaunchAsync(string stagingFolder, string prompt, IProgress<string>? status = null, CancellationToken ct = default)
+    /// <summary>Opens the tab, starts Claude Code and types <paramref name="prompt"/> (never Enter). Call on the UI thread.</summary>
+    /// <param name="folder">The folder Claude Code works in.</param>
+    /// <param name="prompt">The text to type.</param>
+    /// <param name="status">Progress for the user.</param>
+    /// <param name="use">What the launch is for; the review step when null.</param>
+    /// <param name="ct">Stops waiting; the tab stays open and nothing is typed.</param>
+    public async Task<ClaudeLaunchResult> LaunchAsync(string folder, string prompt, IProgress<string>? status = null, CancellationToken ct = default, ClaudeLaunchUse? use = null)
     {
+        use ??= ClaudeLaunchUse.Review;
         ClaudeCliLocation? location = _locate();
         if (location is null)
         {
-            return new ClaudeLaunchResult(ClaudeLaunchOutcome.NotInstalled, NotInstalledMessage);
+            return new ClaudeLaunchResult(ClaudeLaunchOutcome.NotInstalled, NotInstalledMessage(use));
         }
 
         ShellProfile? profile = PickProfile();
@@ -82,16 +120,17 @@ public sealed class ClaudeCodeReviewLauncher
             return new ClaudeLaunchResult(ClaudeLaunchOutcome.NoShell, "No PowerShell or Command Prompt was found to open Claude Code in.");
         }
 
-        status?.Report("Opening a terminal tab in the staging copy…");
-        TerminalSession? session = _terminals.CreateSession(profile, stagingFolder);
+        status?.Report($"Opening a terminal tab in the {use.Place}…");
+        TerminalSession? session = _terminals.CreateSession(profile, folder);
         if (session is null)
         {
             return new ClaudeLaunchResult(ClaudeLaunchOutcome.NoShell, "The terminal tab could not be opened.");
         }
 
         await WaitForShellAsync(session, ct);
+        ct.ThrowIfCancellationRequested();
         session.Write(StartCommand(profile, location) + "\r");
-        status?.Report("Starting Claude Code in the staging copy…");
+        status?.Report($"Starting Claude Code in the {use.Place}…");
 
         DateTime deadline = DateTime.UtcNow + _options.ReadyTimeout;
         bool readyOnce = false;
@@ -100,12 +139,18 @@ public sealed class ClaudeCodeReviewLauncher
         while (DateTime.UtcNow < deadline)
         {
             await Task.Delay(_options.PollInterval, ct);
+            ct.ThrowIfCancellationRequested();
             if (!_terminals.Sessions.Contains(session))
             {
                 return new ClaudeLaunchResult(ClaudeLaunchOutcome.TabClosed, "The Claude Code tab was closed before the prompt was typed.");
             }
 
             ClaudeScreenState state = ClaudeScreenDetector.Detect(session.Buffer.GetScreenText());
+            if (use.IsCardText && state == ClaudeScreenState.Ready && (!session.IsRunning || (session.Buffer.BracketedPasteModeSeen && !session.Buffer.BracketedPasteMode)))
+            {
+                state = ClaudeScreenState.Starting; // Claude Code turned paste mode off again: it ended, and this is the bare shell
+            }
+
             lastState = state;
             switch (state)
             {
@@ -114,19 +159,26 @@ public sealed class ClaudeCodeReviewLauncher
                     if (!trustReported)
                     {
                         trustReported = true;
-                        status?.Report("Claude Code asks whether to trust the staging folder. Answer it in the terminal; the prompt is typed once Claude Code is ready.");
+                        status?.Report($"Claude Code asks whether to trust the {use.FolderName}. Answer it in the terminal; the prompt is typed once Claude Code is ready.");
                     }
 
                     break;
 
                 case ClaudeScreenState.CommandNotFound:
                     return new ClaudeLaunchResult(ClaudeLaunchOutcome.CommandNotFound,
-                        "The terminal could not start \"claude\". Check the Claude Code installation, or use \"Copy review prompt\".", session);
+                        $"The terminal could not start \"claude\". Check the Claude Code installation, or use \"{use.CopyButton}\".", session);
 
                 case ClaudeScreenState.Ready when readyOnce:
-                    TypePrompt(session, prompt);
-                    return new ClaudeLaunchResult(ClaudeLaunchOutcome.PromptTyped,
-                        "The review prompt is typed into Claude Code (not sent). Read it, then press Enter in the terminal to start the review.", session);
+                    if (use.IsCardText)
+                    {
+                        TypeCardPrompt(session, prompt);
+                    }
+                    else
+                    {
+                        TypePrompt(session, prompt);
+                    }
+
+                    return new ClaudeLaunchResult(ClaudeLaunchOutcome.PromptTyped, use.Typed, session);
 
                 case ClaudeScreenState.Ready:
                     readyOnce = true; // wait one more poll so the input box has settled
@@ -140,8 +192,8 @@ public sealed class ClaudeCodeReviewLauncher
 
         return new ClaudeLaunchResult(ClaudeLaunchOutcome.TimedOut,
             lastState == ClaudeScreenState.TrustPrompt
-                ? "Claude Code is still asking whether to trust the staging copy. Answer it in the terminal, then click \"Type prompt into terminal\"."
-                : "Claude Code's input box did not appear in time. When it is ready, click \"Type prompt into terminal\".",
+                ? $"Claude Code is still asking whether to trust the {use.Place}. Answer it in the terminal, then {use.Retry}."
+                : $"Claude Code's input box did not appear in time. When it is ready, {use.Retry}.",
             session);
     }
 
@@ -154,6 +206,23 @@ public sealed class ClaudeCodeReviewLauncher
         {
             session.Write(line);
         }
+    }
+
+    /// <summary>
+    /// Types untrusted card text. While the program reports paste mode the text goes in as one paste that keeps its line
+    /// breaks (sent as LF: never the CR that Enter sends); otherwise as one line. Escape sequences, the paste end marker
+    /// included, are removed first.
+    /// </summary>
+    public static void TypeCardPrompt(TerminalSession session, string prompt)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        string text = ClaudeReviewPrompt.ToPasteText(prompt);
+        if (text.Length == 0)
+        {
+            return;
+        }
+
+        session.Write(session.Buffer.BracketedPasteMode ? "\x1b[200~" + text + "\x1b[201~" : ClaudeReviewPrompt.ToSingleLine(text));
     }
 
     /// <summary>The command that starts Claude Code in <paramref name="profile"/>'s shell.</summary>
