@@ -88,6 +88,17 @@ public sealed class SqliteSchemaMigrator
                 ct);
         }
 
+        if (!appliedVersions.Contains(8))
+        {
+            await ApplyColumnMigrationAsync(
+                connection,
+                version: 8,
+                description: "Add the pad's linked project folder",
+                tableName: "boards",
+                columns: [("project_folder", "TEXT NULL")],
+                ct);
+        }
+
         if (!appliedVersions.Contains(SqliteAiPersonaSchema.MigrationVersion))
         {
             await SqliteAiPersonaSchema.ApplyAsync(connection, ct);

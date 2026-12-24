@@ -16,6 +16,7 @@ public sealed class Board
         int sortOrder,
         bool showCodeLineNumbers,
         string? canvasBackgroundStyle,
+        string? projectFolder,
         DateTimeOffset createdAt,
         DateTimeOffset updatedAt)
     {
@@ -29,6 +30,7 @@ public sealed class Board
         SortOrder = sortOrder;
         ShowCodeLineNumbers = showCodeLineNumbers;
         CanvasBackgroundStyle = canvasBackgroundStyle;
+        ProjectFolder = projectFolder;
         CreatedAt = createdAt;
         UpdatedAt = updatedAt;
     }
@@ -43,6 +45,10 @@ public sealed class Board
     public int SortOrder { get; private set; }
     public bool ShowCodeLineNumbers { get; private set; }
     public string? CanvasBackgroundStyle { get; private set; }
+
+    /// <summary>The project folder on this computer that work started from this pad uses by default. It may no longer exist.</summary>
+    public string? ProjectFolder { get; private set; }
+
     public DateTimeOffset CreatedAt { get; }
     public DateTimeOffset UpdatedAt { get; private set; }
 
@@ -69,6 +75,7 @@ public sealed class Board
             sortOrder,
             showCodeLineNumbers,
             string.IsNullOrWhiteSpace(canvasBackgroundStyle) ? null : canvasBackgroundStyle.Trim(),
+            projectFolder: null,
             now,
             now);
     }
@@ -86,7 +93,8 @@ public sealed class Board
         bool isPinned = false,
         int sortOrder = 0,
         bool showCodeLineNumbers = true,
-        string? canvasBackgroundStyle = null) =>
+        string? canvasBackgroundStyle = null,
+        string? projectFolder = null) =>
         new(
             id,
             NormalizeTitle(title),
@@ -98,6 +106,7 @@ public sealed class Board
             sortOrder,
             showCodeLineNumbers,
             string.IsNullOrWhiteSpace(canvasBackgroundStyle) ? null : canvasBackgroundStyle.Trim(),
+            string.IsNullOrWhiteSpace(projectFolder) ? null : projectFolder.Trim(),
             createdAt,
             updatedAt);
 
@@ -152,6 +161,13 @@ public sealed class Board
     public void SetCanvasBackgroundStyle(string? style, DateTimeOffset now)
     {
         CanvasBackgroundStyle = string.IsNullOrWhiteSpace(style) ? null : style.Trim();
+        UpdatedAt = now;
+    }
+
+    /// <summary>Links the pad to a project folder, or unlinks it with null.</summary>
+    public void SetProjectFolder(string? folder, DateTimeOffset now)
+    {
+        ProjectFolder = string.IsNullOrWhiteSpace(folder) ? null : folder.Trim();
         UpdatedAt = now;
     }
 

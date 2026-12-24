@@ -361,6 +361,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             {
                 OnPropertyChanged(nameof(BoardTitle));
                 OnPropertyChanged(nameof(HasActiveBoard));
+                OnPropertyChanged(nameof(ProjectFolder));
             }
         }
     }
@@ -1636,6 +1637,20 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
 
         // Targeted save: only the background column changes, so folder, pin, order and snap are never overwritten.
         await _workspace.SetCanvasBackgroundAsync(ActiveBoard.Id, style);
+    }
+
+    /// <summary>The open pad's linked project folder as saved; it may no longer exist (see ProjectFolderOrder).</summary>
+    public string? ProjectFolder => ActiveBoard?.ProjectFolder;
+
+    /// <summary>Links any pad to a project folder (null: unlinks it). Only that column is saved.</summary>
+    public async Task SetProjectFolderAsync(Guid boardId, string? folder)
+    {
+        await _workspace.SetProjectFolderAsync(boardId, folder);
+        if (ActiveBoard is { } open && open.Id == boardId)
+        {
+            open.SetProjectFolder(folder, _clock.UtcNow);
+            OnPropertyChanged(nameof(ProjectFolder));
+        }
     }
 
     private void OnSettingsChanged(AppSettings updated) =>

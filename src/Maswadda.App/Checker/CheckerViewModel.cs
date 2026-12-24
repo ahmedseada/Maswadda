@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Input;
 using Maswadda.App.Actions;
 using Maswadda.App.Elements;
+using Maswadda.App.ProjectFolders;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.CodeCheck;
 using Maswadda.Application.Ports;
@@ -26,19 +27,23 @@ public enum CheckerSourceMode
 /// <summary>A linked repo folder row.</summary>
 public sealed class LinkedFolderItem
 {
-    public LinkedFolderItem(string path, bool fromFolderCard)
+    public LinkedFolderItem(string path, bool fromFolderCard, bool fromPad = false)
     {
         Path = path;
         FromFolderCard = fromFolderCard;
+        FromPad = fromPad;
     }
 
     public string Path { get; }
 
     public bool FromFolderCard { get; }
 
-    public bool IsRemovable => !FromFolderCard;
+    /// <summary>The project folder linked to the pad (Pad ▾).</summary>
+    public bool FromPad { get; }
 
-    public string Origin => FromFolderCard ? "Folder card" : "Added here";
+    public bool IsRemovable => !FromFolderCard && !FromPad;
+
+    public string Origin => FromPad ? "This pad's folder" : FromFolderCard ? "Folder card" : "Added here";
 
     /// <summary>Shown by the themed ComboBox, whose selection box ignores DisplayMemberPath.</summary>
     public override string ToString() => Path;
@@ -94,6 +99,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
     private int _selectedCardCount;
     private int _padCardCount;
     private string? _targetRepoFolder;
+    private string? _defaultTarget;
     private CodeTaskPacket? _packet;
     private bool _inputDirty = true;
     private string _goalText = string.Empty;
@@ -1111,29 +1117,46 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
             OnPropertyChanged(nameof(PadLabel));
         }
 
-        // Folder shortcut cards on the pad are the linked repo folders; folders added here are kept.
+        // The pad's project folder and its Folder shortcut cards are the linked repo folders; folders added here are kept.
         IReadOnlyList<string> cardFolders = CheckerCardSources.FolderShortcutPaths(_board.Items);
+        string? padFolder = ProjectFolderOrder.PadFolder(_board) is { } linked && !cardFolders.Contains(linked, StringComparer.OrdinalIgnoreCase) ? linked : null;
         bool changed = false;
-        foreach (LinkedFolderItem stale in LinkedFolders.Where(f => f.FromFolderCard && !cardFolders.Contains(f.Path, StringComparer.OrdinalIgnoreCase)).ToList())
+        foreach (LinkedFolderItem stale in LinkedFolders.Where(f =>
+            (f.FromFolderCard && !cardFolders.Contains(f.Path, StringComparer.OrdinalIgnoreCase))
+            || (f.FromPad && !string.Equals(f.Path, padFolder, StringComparison.OrdinalIgnoreCase))).ToList())
         {
             LinkedFolders.Remove(stale);
             changed = true;
         }
 
+        if (padFolder is not null && !LinkedFolders.Any(l => string.Equals(l.Path, padFolder, StringComparison.OrdinalIgnoreCase)))
+        {
+            LinkedFolders.Insert(0, new LinkedFolderItem(padFolder, fromFolderCard: false, fromPad: true));
+            changed = true;
+        }
+
         foreach (string folder in cardFolders.Where(f => !LinkedFolders.Any(l => string.Equals(l.Path, f, StringComparison.OrdinalIgnoreCase))))
         {
-            LinkedFolders.Insert(LinkedFolders.Count(l => l.FromFolderCard), new LinkedFolderItem(folder, fromFolderCard: true));
+            LinkedFolders.Insert(LinkedFolders.Count(l => !l.IsRemovable), new LinkedFolderItem(folder, fromFolderCard: true));
             changed = true;
         }
 
         if (changed)
         {
-            if (TargetRepoFolder is null || !LinkedFolders.Any(f => string.Equals(f.Path, TargetRepoFolder, StringComparison.OrdinalIgnoreCase)))
-            {
-                TargetRepoFolder = LinkedFolders.FirstOrDefault()?.Path;
-            }
-
             OnPropertyChanged(nameof(HasLinkedFolders));
+            _inputDirty = true;
+        }
+
+        // The target follows the shared order until the user picks another one.
+        IEnumerable<CanvasItemViewModel> sources = SourceMode == CheckerSourceMode.TextAndSelection ? _board.GetSelectedItems() : [];
+        string? byOrder = ProjectFolderOrder.For(_board, sources).FirstOrDefault() ?? LinkedFolders.FirstOrDefault()?.Path;
+        bool untouched = TargetRepoFolder is null
+            || string.Equals(TargetRepoFolder, _defaultTarget, StringComparison.OrdinalIgnoreCase)
+            || !LinkedFolders.Any(f => string.Equals(f.Path, TargetRepoFolder, StringComparison.OrdinalIgnoreCase));
+        _defaultTarget = byOrder;
+        if (untouched && !string.Equals(TargetRepoFolder, byOrder, StringComparison.OrdinalIgnoreCase))
+        {
+            TargetRepoFolder = byOrder;
             _inputDirty = true;
         }
 
@@ -1162,7 +1185,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
             return;
         }
 
-        if (e.PropertyName is nameof(BoardViewModel.HasSelection) or nameof(BoardViewModel.ActiveBoard))
+        if (e.PropertyName is nameof(BoardViewModel.HasSelection) or nameof(BoardViewModel.ActiveBoard) or nameof(BoardViewModel.ProjectFolder))
         {
             RefreshBoardInputs();
             if (SourceMode != CheckerSourceMode.TextOnly)

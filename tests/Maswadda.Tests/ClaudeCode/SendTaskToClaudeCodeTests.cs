@@ -64,7 +64,7 @@ public sealed class SendTaskToClaudeCodeTests
             pad => Item(pad, CanvasItemType.TaskList, "Tasks", "[ ] one\n[ ] two"),
             pad => Item(pad, CanvasItemType.BulletList, "Bullets", "a\nb", 400));
         var sent = new List<CardPrompt>();
-        harness.Board.ListRowActionProviders.Add(new SendTaskToClaudeCodeActions(sent.Add));
+        harness.Board.ListRowActionProviders.Add(new SendTaskToClaudeCodeActions((prompt, _) => sent.Add(prompt)));
         TaskListElementViewModel list = List(harness);
         var bullets = harness.Board.Items.OfType<BulletListElementViewModel>().Single();
 
@@ -85,7 +85,7 @@ public sealed class SendTaskToClaudeCodeTests
     {
         await using ElementBoardHarness harness = await OpenAsync("Sprint", "[ ] one\n[ ] two");
         var sent = new List<CardPrompt>();
-        harness.Board.ListRowActionProviders.Add(new SendTaskToClaudeCodeActions(sent.Add));
+        harness.Board.ListRowActionProviders.Add(new SendTaskToClaudeCodeActions((prompt, _) => sent.Add(prompt)));
         TaskListElementViewModel list = List(harness);
         string[] editor = [], emptyEditor = [], row = [];
         RunSta(() =>
@@ -121,7 +121,7 @@ public sealed class SendTaskToClaudeCodeTests
     {
         await using ElementBoardHarness harness = await OpenAsync("Sprint", "[ ] one\n[ ] two");
         var sent = new List<CardPrompt>();
-        harness.Board.ListRowActionProviders.Add(new SendTaskToClaudeCodeActions(sent.Add));
+        harness.Board.ListRowActionProviders.Add(new SendTaskToClaudeCodeActions((prompt, _) => sent.Add(prompt)));
         TaskListElementViewModel list = List(harness);
         double withMicAndIcon = 0, after = 0;
         RunSta(() =>

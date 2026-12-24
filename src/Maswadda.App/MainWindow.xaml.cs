@@ -49,6 +49,8 @@ public partial class MainWindow : Window
         CheckerToggleButton.DataContext = checker;
         viewModel.CommandEntryProviders.Add(checker.CommandEntries);
         _terminalHost = new TerminalPanelHost(this, terminal, TerminalPanel, TerminalRow, TerminalSplitter, TerminalToggleButton);
+        terminal.DefaultFolder = () => ProjectFolders.ProjectFolderOrder.PadFolder(viewModel.Board);
+        Activated += (_, _) => viewModel.ProjectFolder.Refresh(); // the branch or the folder may have changed in another program
         _terminalHost.FolderNotFound += (_, path) =>
             _viewModel.Notifications.Publish("Open in Terminal", $"Folder not found: {path}", ToastSeverity.Warning);
         ValidationDrawer.DataContext = validation;
@@ -402,6 +404,15 @@ public partial class MainWindow : Window
     }
 
     // Pad ▾ › AI persona…: close the popup, then open the per-pad persona editor (L3.26).
+    /// <summary>The project folder's sign on the toolbar opens Pad ▾, where the folder can be changed, opened or unlinked.</summary>
+    private void OnProjectFolderSignClick(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.PadOptions is { } padOptions)
+        {
+            padOptions.IsOpen = true;
+        }
+    }
+
     private void OnPadPersonaClick(object sender, RoutedEventArgs e)
     {
         if (_viewModel.PadOptions is { } padOptions)

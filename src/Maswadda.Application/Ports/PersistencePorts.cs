@@ -58,6 +58,9 @@ public interface IBoardRepository
     Task SetCanvasBackgroundAsync(Guid boardId, string? style, DateTimeOffset updatedAt, CancellationToken ct = default) =>
         MutateBoardAsync(boardId, b => b.SetCanvasBackgroundStyle(style, updatedAt), ct);
 
+    Task SetProjectFolderAsync(Guid boardId, string? folder, DateTimeOffset updatedAt, CancellationToken ct = default) =>
+        MutateBoardAsync(boardId, b => b.SetProjectFolder(folder, updatedAt), ct);
+
     Task RenameFolderAsync(Guid folderId, string name, DateTimeOffset updatedAt, CancellationToken ct = default) =>
         MutateFolderAsync(folderId, f => f.Rename(name, updatedAt), ct);
 

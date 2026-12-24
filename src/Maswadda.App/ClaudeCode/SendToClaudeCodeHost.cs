@@ -1,8 +1,8 @@
-using System.IO;
 using System.Windows;
 using Maswadda.App.Actions;
 using Maswadda.App.Checker;
 using Maswadda.App.Elements;
+using Maswadda.App.ProjectFolders;
 using Maswadda.App.StagedWriting;
 using Maswadda.App.Terminal;
 using Maswadda.App.ViewModels;
@@ -41,7 +41,7 @@ public sealed class SendToClaudeCodeActions(Action<IReadOnlyList<CanvasItemViewM
 }
 
 /// <summary>"Send this task to Claude Code…" on a row of a task list: its menu and its icon. It only opens the dialog.</summary>
-public sealed class SendTaskToClaudeCodeActions(Action<CardPrompt> open) : IListRowActionProvider
+public sealed class SendTaskToClaudeCodeActions(Action<CardPrompt, CanvasItemViewModel> open) : IListRowActionProvider
 {
     public const string ActionId = "claudeCode.sendTask";
 
@@ -60,7 +60,7 @@ public sealed class SendTaskToClaudeCodeActions(Action<CardPrompt> open) : IList
             {
                 if (CardPrompt.BuildForTask(list, row) is { } prompt)
                 {
-                    open(prompt);
+                    open(prompt, list);
                 }
             }))
             {
@@ -83,19 +83,19 @@ public sealed class SendToClaudeCodeHost(
 {
     public void Attach(Window mainWindow, BoardViewModel board, Action<TerminalSession> revealTerminal)
     {
-        void Open(CardPrompt prompt)
+        void Open(CardPrompt prompt, IReadOnlyList<CanvasItemViewModel> cards)
         {
             var viewModel = new SendToClaudeCodeViewModel(
                 prompt,
-                KnownFolders(CheckerCardSources.FolderShortcutPaths(board.Items), checker.LinkedFolders.Select(f => f.Path), settings.Current.ClaudeCodeFolder),
+                KnownFolders(board, cards, settings.Current.ClaudeCodeFolder, checker.LinkedFolders.Where(f => f.IsRemovable).Select(f => f.Path)),
                 launcher, terminals, clipboard, notifications, settings, revealTerminal);
 
             // Not modal: the user may have to answer Claude Code's trust question in the terminal while it waits.
             new SendToClaudeCodeWindow(viewModel) { Owner = mainWindow }.Show();
         }
 
-        var cardActions = new SendToClaudeCodeActions(cards => Open(CardPrompt.Build(cards)));
-        var taskActions = new SendTaskToClaudeCodeActions(Open);
+        var cardActions = new SendToClaudeCodeActions(cards => Open(CardPrompt.Build(cards), cards));
+        var taskActions = new SendTaskToClaudeCodeActions((prompt, list) => Open(prompt, [list]));
         board.CardActionProviders.Add(cardActions);
         board.ListRowActionProviders.Add(taskActions);
         mainWindow.Closed += (_, _) =>
@@ -105,11 +105,7 @@ public sealed class SendToClaudeCodeHost(
         };
     }
 
-    /// <summary>The folders to offer, each once and only while it exists: the last one used, the pad's Folder cards, the Checker's.</summary>
-    public static IReadOnlyList<string> KnownFolders(IEnumerable<string> folderCards, IEnumerable<string> checkerFolders, string? lastUsed) =>
-        new[] { lastUsed }.Concat(folderCards).Concat(checkerFolders)
-            .Where(f => !string.IsNullOrWhiteSpace(f) && Directory.Exists(f))
-            .Select(f => f!)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+    /// <summary>The folders to offer, the default first: the cards' own and the pad's, the last one used, then the pad's other Folder cards and those added in the Checker.</summary>
+    public static IReadOnlyList<string> KnownFolders(BoardViewModel board, IReadOnlyList<CanvasItemViewModel> cards, string? lastUsed, IEnumerable<string> checkerFolders) =>
+        ProjectFolderOrder.For(board, cards, [lastUsed, .. CheckerCardSources.FolderShortcutPaths(board.Items), .. checkerFolders]);
 }

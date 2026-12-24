@@ -235,7 +235,7 @@ public sealed class PadOptionsViewModel : ObservableObject, IDisposable
     }
 
     public string ButtonTooltip =>
-        $"Options for this pad: background ({CurrentBackgroundName}) and snap to grid ({(_board.IsGridSnapEnabled ? "on" : "off")})";
+        $"Options for this pad: project folder, background ({CurrentBackgroundName}) and snap to grid ({(_board.IsGridSnapEnabled ? "on" : "off")})";
 
     /// <summary>Uses the first image among dropped files as the pad background.</summary>
     public async Task<bool> UseDroppedFilesAsync(IEnumerable<string> paths)

@@ -135,6 +135,7 @@ public sealed partial class MainViewModel
     public ICommand CommitRenameBoardCommand { get; private set; } = null!;
     public ICommand CancelRenameBoardCommand { get; private set; } = null!;
     public ICommand DeleteBoardCommand { get; private set; } = null!;
+    public ICommand LinkPadFolderCommand { get; private set; } = null!;
     public ICommand TogglePinBoardCommand { get; private set; } = null!;
     public ICommand MoveBoardToFolderCommand { get; private set; } = null!;
     public ICommand MoveBoardToNewFolderCommand { get; private set; } = null!;
@@ -162,6 +163,7 @@ public sealed partial class MainViewModel
         CreateBoardCommand = PadCommand(_ => CreatePadAsync(null), "Create Pad");
         CreatePadInFolderCommand = PadCommand(p => CreatePadAsync(p as BoardFolderViewModel), "Create Pad");
         OpenBoardCommand = PadCommand(p => ResolvePad(p) is { } pad ? ShowPadAsync(pad.Id) : Task.CompletedTask, "Open Pad");
+        LinkPadFolderCommand = PadCommand(p => ResolvePad(p) is { } pad ? LinkPadFolderAsync(pad) : Task.CompletedTask, "Link Project Folder");
         StartRenameBoardCommand = new RelayCommand(p => StartRenamePad(ResolveRow(p)), onError: ex => ReportFault("Rename Pad", ex));
         CommitRenameBoardCommand = PadCommand(p => CommitRenamePadAsync(ResolveRow(p)), "Rename Pad");
         CancelRenameBoardCommand = new RelayCommand(p => CancelRenamePad(ResolveRow(p)), onError: ex => ReportFault("Rename Pad", ex));
@@ -1165,9 +1167,21 @@ public sealed partial class MainViewModel
             new SidebarAction(pad.IsPinned ? "Remove from Pinned pads" : "Add to Pinned pads", TogglePinBoardCommand, pad),
             new SidebarAction("Move up", MoveBoardUpCommand, row, "Alt+↑", IsEnabled: manual && index > 0),
             new SidebarAction("Move down", MoveBoardDownCommand, row, "Alt+↓", IsEnabled: manual && index >= 0 && index < row.Section.Count - 1),
+            new SidebarAction(pad.Model.ProjectFolder is null ? "Link project folder…" : "Change project folder…", LinkPadFolderCommand, pad),
             SidebarAction.Separator,
             new SidebarAction("Delete pad…", DeleteBoardCommand, row, "Del"),
         ];
+    }
+
+    /// <summary>Links a folder to any pad in the sidebar. The open pad shows it on the toolbar; another pad gets a message.</summary>
+    private async Task LinkPadFolderAsync(BoardListItemViewModel pad)
+    {
+        if (await ProjectFolder.ChooseAsync(pad.Id, pad.Model.ProjectFolder) && pad.Id != Board.ActiveBoard?.Id
+            && await _workspace.GetBoardAsync(pad.Id) is { } saved)
+        {
+            pad.UpdateModel(saved);
+            Notifications.Publish("Project Folder", $"\"{Shorten(pad.Title)}\" now uses {saved.ProjectFolder}", ToastSeverity.Success);
+        }
     }
 
     public IReadOnlyList<SidebarAction> GetFolderMenu(BoardFolderViewModel folder)

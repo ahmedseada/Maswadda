@@ -132,6 +132,10 @@ public sealed class BoardWorkspaceService
     public Task SetCanvasBackgroundAsync(Guid boardId, string? style, CancellationToken ct = default) =>
         _boards.SetCanvasBackgroundAsync(boardId, string.IsNullOrWhiteSpace(style) ? null : style.Trim(), _clock.UtcNow, ct);
 
+    /// <summary>Links a pad to a project folder on this computer, or unlinks it with null. The folder itself is not touched.</summary>
+    public Task SetProjectFolderAsync(Guid boardId, string? folder, CancellationToken ct = default) =>
+        _boards.SetProjectFolderAsync(boardId, folder, _clock.UtcNow, ct);
+
     public Task SetBoardPinnedAsync(Guid boardId, bool isPinned, CancellationToken ct = default) =>
         _boards.SetPinnedAsync(boardId, isPinned, _clock.UtcNow, ct);
 

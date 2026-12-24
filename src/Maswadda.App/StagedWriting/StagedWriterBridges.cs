@@ -1,6 +1,6 @@
 namespace Maswadda.App.StagedWriting;
 
-/// <summary>A folder the user can target (a FolderShortcut card on the current pad, or the draft folder).</summary>
+/// <summary>A folder the user can target (the pad's project folder, a FolderShortcut card on the pad, or the draft folder).</summary>
 public sealed record FolderChoice(string Title, string Path)
 {
     /// <summary>The draft folder the app makes around the task's code (made when it is chosen).</summary>
@@ -27,7 +27,7 @@ public enum ResultCardOutcome
 /// <summary>What the staged writer needs from the current pad (kept small so the window does not depend on the board view model).</summary>
 public interface IStagedWriterBoardBridge
 {
-    /// <summary>FolderShortcut cards on the current pad.</summary>
+    /// <summary>The current pad's project folder (while it exists), then its FolderShortcut cards.</summary>
     IReadOnlyList<FolderChoice> GetFolderShortcuts();
 
     /// <summary>Adds the record card (Markdown in a Code card) to the current pad; false when no pad is open.</summary>

@@ -165,11 +165,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
         SaveResultCardsCommand = Track(new AsyncRelayCommand(SaveResultCardsAsync, () => CanKeepResults, ReportError));
         DiscardCommand = Track(new AsyncRelayCommand(DiscardAsync, () => !IsBusy && (Staging?.Workspace is not null || _execution is not null), ReportError));
 
-        foreach (FolderChoice choice in services.Board.GetFolderShortcuts())
-        {
-            FolderChoices.Add(choice);
-        }
-
+        LoadFolderChoices();
         RefreshReadiness();
     }
 
@@ -548,7 +544,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
         SelectedTier = TierOptions.FirstOrDefault(t => t.Tier == tier) ?? TierOptions[0];
         ReleaseDraft(); // the window is reused for another task: its earlier draft has other code
         _draftProblem = null;
-        FolderChoices.Remove(FolderChoice.Draft);
+        LoadFolderChoices(); // the reused window may now serve another pad
         if (_services.DraftWorkspaces is not null && request.Packet.Snippets.Count > 0)
         {
             FolderChoices.Add(FolderChoice.Draft);
@@ -566,6 +562,15 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
         if (IsShowingPreview)
         {
             PreviewText = CodeTaskMarkdown.RenderPacketPreview(BuildPacket());
+        }
+    }
+
+    private void LoadFolderChoices()
+    {
+        FolderChoices.Clear();
+        foreach (FolderChoice choice in _services.Board.GetFolderShortcuts())
+        {
+            FolderChoices.Add(choice);
         }
     }
 

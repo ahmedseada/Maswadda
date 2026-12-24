@@ -1,8 +1,10 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using Maswadda.App.Actions;
 using Maswadda.App.Checker;
 using Maswadda.App.Elements;
+using Maswadda.App.ProjectFolders;
 using Maswadda.App.Terminal;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.CodeCheck;
@@ -169,7 +171,7 @@ public sealed class StagedWriterHost : IDisposable
         }
 
         CodeTaskSource? source = card.ItemType == CanvasItemType.Secret ? null : CheckerCardSources.ToSource(card);
-        CodeTaskPacket packet = PacketFor(source is null ? [] : [source], null, card.Id);
+        CodeTaskPacket packet = PacketFor(source is null ? [] : [source], null, card);
         return new StagedWriterRequest(executorId == Maswadda.Application.TestWriting.TestWriterExecutor.ExecutorId ? WithTestGoal(packet) : packet, ExecutorId: executorId);
     }
 
@@ -184,14 +186,25 @@ public sealed class StagedWriterHost : IDisposable
             }
             : packet;
 
-    private CodeTaskPacket PacketFor(IReadOnlyList<CodeTaskSource> sources, string? target, Guid? cardId = null)
+    /// <summary>
+    /// The folders a task can use, and the one to start with: the card's own, the pad's, else the pad's only Folder card.
+    /// None: the draft folder, which can also be chosen in the window.
+    /// </summary>
+    public static (IReadOnlyList<string> Folders, string? Default) FoldersFor(BoardViewModel board, CanvasItemViewModel? card)
     {
-        IReadOnlyList<string> folders = CheckerCardSources.FolderShortcutPaths(_board.Items);
-        string? chosen = target ?? (folders.Count == 1 ? folders[0] : null);
+        CanvasItemViewModel[] cards = card is null ? [] : [card];
+        IReadOnlyList<string> folders = ProjectFolderOrder.For(board, cards, CheckerCardSources.FolderShortcutPaths(board.Items));
+        return (folders, ProjectFolderOrder.For(board, cards).FirstOrDefault() ?? (folders.Count == 1 ? folders[0] : null));
+    }
+
+    private CodeTaskPacket PacketFor(IReadOnlyList<CodeTaskSource> sources, string? target, CanvasItemViewModel? card = null)
+    {
+        (IReadOnlyList<string> folders, string? byOrder) = FoldersFor(_board, card);
+        string? chosen = target ?? byOrder;
         var buildRequest = new CodeTaskBuildRequest(
             sources,
             chosen is null || folders.Contains(chosen, StringComparer.OrdinalIgnoreCase) ? folders : [.. folders, chosen],
-            cardId is null ? CodeTaskOrigin.PastedText : CodeTaskOrigin.SelectedCards,
+            card is null ? CodeTaskOrigin.PastedText : CodeTaskOrigin.SelectedCards,
             _board.ActiveBoard?.Title,
             chosen);
         return CodeTaskGoalDrafter.DraftWithRules(_factory.PacketBuilder.Build(buildRequest));
@@ -298,7 +311,8 @@ public sealed class BoardStagedWriterBridge(BoardViewModel board) : IStagedWrite
     public IReadOnlyList<FolderChoice> GetFolderShortcuts() =>
         board.Items
             .Where(i => i.IsFolderShortcutCard)
-            .Select(i => new FolderChoice(i.Title, i.ResolvedFilePath ?? i.TextContent ?? string.Empty))
+            .Select(i => new FolderChoice(i.Title, Path.TrimEndingDirectorySeparator(ProjectFolderOrder.PathOf(i) ?? string.Empty)))
+            .Prepend(new FolderChoice("This pad's folder", ProjectFolderOrder.PadFolder(board) ?? string.Empty))
             .Where(c => c.Path.Length > 0)
             .DistinctBy(c => c.Path, StringComparer.OrdinalIgnoreCase)
             .ToList();

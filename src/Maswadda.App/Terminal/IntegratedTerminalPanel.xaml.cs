@@ -238,7 +238,7 @@ public partial class IntegratedTerminalPanel : UserControl
     }
 
     private void OnNewDefaultClick(object sender, RoutedEventArgs e) =>
-        _service?.CreateSession(workingDirectory: _service.ActiveSession?.WorkingDirectory);
+        _service?.CreateSession(workingDirectory: _service.NewTabFolder);
 
     private void OnShellMenuClick(object sender, RoutedEventArgs e)
     {
@@ -253,7 +253,7 @@ public partial class IntegratedTerminalPanel : UserControl
             Placement = PlacementMode.Top
         };
 
-        string? folder = _service.ActiveSession?.WorkingDirectory;
+        string? folder = _service.NewTabFolder;
         foreach (ShellProfile profile in _service.Profiles)
         {
             var item = new MenuItem
@@ -292,7 +292,7 @@ public partial class IntegratedTerminalPanel : UserControl
         var dialog = new OpenFolderDialog
         {
             Title = "Open a terminal in folder",
-            InitialDirectory = _service.ActiveSession?.WorkingDirectory ?? string.Empty
+            InitialDirectory = _service.NewTabFolder ?? string.Empty
         };
 
         if (dialog.ShowDialog(Window.GetWindow(this)) == true && !string.IsNullOrWhiteSpace(dialog.FolderName))

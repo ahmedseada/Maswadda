@@ -127,7 +127,7 @@
                                          ToolTip="{Binding TargetFolderToolTip}"/>
                             </DockPanel>
                             <ComboBox Margin="0,6,0,0" ItemsSource="{Binding FolderChoices}" SelectedItem="{Binding SelectedFolderChoice}"
-                                      Visibility="{Binding HasFolderChoices, Converter={StaticResource BoolToVisibility}}" ToolTip="Folder cards on this pad, or a draft folder with only this code"/>
+                                      Visibility="{Binding HasFolderChoices, Converter={StaticResource BoolToVisibility}}" ToolTip="This pad's folder, its Folder cards, or a draft folder with only this code"/>
                             <TextBlock Text="{Binding AvailabilityText}" Style="{StaticResource Note}"/>
                             <TextBlock Text="{Binding ContextSummary}" Style="{StaticResource Note}"/>
                             <TextBlock Text="Model tier" Style="{StaticResource FieldLabel}"/>

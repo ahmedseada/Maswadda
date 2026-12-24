@@ -347,16 +347,6 @@ public sealed class SendToClaudeCodeTests
     }
 
     [Fact]
-    public void KnownFolders_StartWithTheLastUsed_AndSkipMissingAndRepeatedOnes()
-    {
-        using var dialog = new Dialog();
-        string temp = Path.GetTempPath();
-
-        Assert.Equal([dialog.Folder, temp], SendToClaudeCodeHost.KnownFolders([temp, dialog.Folder], [temp, @"Z:\missing\folder"], dialog.Folder));
-        Assert.Equal([temp], SendToClaudeCodeHost.KnownFolders([temp], [], @"Z:\missing\folder"));
-    }
-
-    [Fact]
     public void PromptDirection_FollowsTheCardsText_NotTheEnglishFirstLine()
     {
         using var dialog = new Dialog();

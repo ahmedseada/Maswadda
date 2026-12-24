@@ -1,5 +1,5 @@
-using System.IO;
 using Maswadda.App.Elements;
+using Maswadda.App.ProjectFolders;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.CodeCheck;
 using Maswadda.Domain.Enums;
@@ -39,31 +39,6 @@ public static class CheckerCardSources
             .ToList();
 
     /// <summary>Folders of the Folder shortcut cards on the pad that exist on disk.</summary>
-    public static IReadOnlyList<string> FolderShortcutPaths(IEnumerable<CanvasItemViewModel> cards)
-    {
-        var folders = new List<string>();
-        foreach (CanvasItemViewModel card in cards.Where(c => c.ItemType == CanvasItemType.FolderShortcut))
-        {
-            string? path = card.ResolvedFilePath ?? card.TextContent;
-            if (string.IsNullOrWhiteSpace(path))
-            {
-                continue;
-            }
-
-            try
-            {
-                string full = Path.GetFullPath(path.Trim().Trim('"'));
-                if (Directory.Exists(full) && !folders.Contains(full, StringComparer.OrdinalIgnoreCase))
-                {
-                    folders.Add(full);
-                }
-            }
-            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-            {
-                // Not a usable path.
-            }
-        }
-
-        return folders;
-    }
+    public static IReadOnlyList<string> FolderShortcutPaths(IEnumerable<CanvasItemViewModel> cards) =>
+        ProjectFolderOrder.Existing(cards.Where(c => c.IsFolderShortcutCard).Select(ProjectFolderOrder.PathOf));
 }

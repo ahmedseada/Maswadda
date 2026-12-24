@@ -221,6 +221,18 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         _uiState = uiState;
         Tasks = tasks;
         PadOptions = padOptions;
+        ProjectFolder = new ProjectFolders.PadProjectFolderViewModel(board, shellLauncher, notifications);
+        if (PadOptions is not null)
+        {
+            PadOptions.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(PadOptionsViewModel.IsOpen) && PadOptions.IsOpen)
+                {
+                    ProjectFolder.Refresh();
+                }
+            };
+        }
+
         _arenaLauncher = arenaLauncher;
         CanvasIntelligence = canvasIntelligence;
         CanvasIntelligence?.AttachNavigation(ShowPadAsync);
@@ -265,6 +277,12 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
             if (e.PropertyName == nameof(BoardViewModel.ActiveBoard) && Settings.IsOpen)
             {
                 Settings.Close();
+            }
+
+            // The sidebar's copy of the pad, so its menu says "Change" once a folder is linked.
+            if (e.PropertyName == nameof(BoardViewModel.ProjectFolder) && Board.ActiveBoard is { } open)
+            {
+                FindPad(open.Id)?.Model.SetProjectFolder(open.ProjectFolder, open.UpdatedAt);
             }
         };
 
@@ -322,6 +340,9 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
 
     /// <summary>"Pad ▾" popover on the canvas toolbar (background gallery and snap grid).</summary>
     public PadOptionsViewModel? PadOptions { get; }
+
+    /// <summary>The project folder linked to the open pad (Pad ▾, its sign on the toolbar, the sidebar menu, the palette).</summary>
+    public ProjectFolders.PadProjectFolderViewModel ProjectFolder { get; }
 
     /// <summary>Settings › General › "Include the pad background in PNG exports".</summary>
     public bool ExportIncludesBackground => _settingsService.Current.ExportIncludesBackground;
@@ -988,6 +1009,7 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         }
 
         StopRecordingTimer();
+        ProjectFolder.Dispose();
         Preview.SpawnTextCardRequested -= OnPreviewSpawnTextCardRequested;
         if (Tasks is not null)
         {

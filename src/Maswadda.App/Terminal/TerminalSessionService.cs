@@ -43,13 +43,19 @@ public sealed class TerminalSessionService : IDisposable
     /// <summary>Grid size new shells start with (the view's current size, so nothing reflows at startup).</summary>
     public (int Columns, int Rows) DefaultGridSize { get; set; } = (120, 30);
 
+    /// <summary>The open pad's project folder while it exists: new terminals start there when no folder is asked for.</summary>
+    public Func<string?>? DefaultFolder { get; set; }
+
+    /// <summary>The folder of a tab opened from the panel's "+": the pad's project folder, else the active tab's folder.</summary>
+    public string? NewTabFolder => DefaultFolder?.Invoke() ?? ActiveSession?.WorkingDirectory;
+
     /// <summary>Raised (UI thread) when tabs, the active tab or the panel state change.</summary>
     public event EventHandler? Changed;
 
     /// <summary>Raised (any thread) when a session's running state, folder or branch changes.</summary>
     public event EventHandler<TerminalSession>? SessionStateChanged;
 
-    /// <summary>Opens a new tab and shows the panel. Uses the default shell and the user's home folder when not given.</summary>
+    /// <summary>Opens a new tab and shows the panel. Without a shell it uses the default one; without a folder, the pad's project folder, else the user's home folder.</summary>
     public TerminalSession? CreateSession(ShellProfile? profile = null, string? workingDirectory = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -61,7 +67,7 @@ public sealed class TerminalSessionService : IDisposable
 
         var session = new TerminalSession(
             profile,
-            ResolveWorkingDirectory(workingDirectory),
+            ResolveWorkingDirectory(string.IsNullOrWhiteSpace(workingDirectory) ? DefaultFolder?.Invoke() : workingDirectory),
             _factory,
             _getEnvironmentVariable,
             Math.Max(20, DefaultGridSize.Columns),

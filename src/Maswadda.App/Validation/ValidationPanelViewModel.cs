@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using Maswadda.App.Actions;
 using Maswadda.App.Elements;
+using Maswadda.App.ProjectFolders;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Validation;
@@ -294,11 +295,11 @@ public sealed class ValidationPanelViewModel : DrawerViewModelBase, ICardActionP
         _sourceItemId = card.Id;
         _sourceBoardId = card.BoardId;
         SourceTitle = card.Title;
-        _folderPath = card.IsFolderShortcutCard ? FolderOf(card) : LinkedFolders(card).FirstOrDefault(Directory.Exists);
+        _folderPath = card.IsFolderShortcutCard ? ProjectFolderOrder.PathOf(card) : FoldersFor(_board, card).FirstOrDefault();
         TargetText = card.IsFolderShortcutCard
             ? $"Folder card '{card.Title}': {_folderPath ?? "(folder missing)"}"
             : _folderPath is not null
-                ? $"Code card '{card.Title}', connected to {_folderPath}" + (ValidationTargetResolver.TargetFileFor(card.Title, _folderPath) is { } file ? $" (its code replaces {file} in the sandbox)" : string.Empty)
+                ? $"Code card '{card.Title}' in {_folderPath}" + (ValidationTargetResolver.TargetFileFor(card.Title, _folderPath) is { } file ? $" (its code replaces {file} in the sandbox)" : string.Empty)
                 : $"Code card '{card.Title}' ({card.Model.CodeLanguage ?? "no language"} snippet, built on its own)";
         NotifyTargetChanged();
         _ = LoadOverrideAndPreviewAsync();
@@ -306,7 +307,7 @@ public sealed class ValidationPanelViewModel : DrawerViewModelBase, ICardActionP
 
     private async Task BrowseFolderAsync()
     {
-        var dialog = new OpenFolderDialog { Title = "Choose a project folder to build and test in a sandbox" };
+        var dialog = new OpenFolderDialog { Title = "Choose a project folder to build and test in a sandbox", InitialDirectory = ProjectFolderOrder.PadFolder(_board) ?? string.Empty };
         if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.FolderName))
         {
             return;
@@ -435,8 +436,8 @@ public sealed class ValidationPanelViewModel : DrawerViewModelBase, ICardActionP
         string? problem = null;
         if (card is not null)
         {
-            var info = new CardValidationInfo(card.Id, card.ItemType, card.Title, card.TextContent, card.Model.CodeLanguage, card.IsFolderShortcutCard ? FolderOf(card) : null);
-            request = ValidationTargetResolver.Resolve(info, LinkedFolders(card), options, IncludeUncommittedChanges, out problem);
+            var info = new CardValidationInfo(card.Id, card.ItemType, card.Title, card.TextContent, card.Model.CodeLanguage, card.IsFolderShortcutCard ? ProjectFolderOrder.PathOf(card) : null);
+            request = ValidationTargetResolver.Resolve(info, FoldersFor(_board, card), options, IncludeUncommittedChanges, out problem);
         }
         else
         {
@@ -668,21 +669,14 @@ public sealed class ValidationPanelViewModel : DrawerViewModelBase, ICardActionP
         }
     }
 
-    /// <summary>Folders of FolderShortcut cards connected to <paramref name="card"/> (either direction).</summary>
-    private IReadOnlyList<string> LinkedFolders(CanvasItemViewModel card) =>
-        _board.Connections
-            .Select(c => c.Source.Id == card.Id ? c.Target : c.Target.Id == card.Id ? c.Source : null)
-            .Where(other => other is not null && other.IsFolderShortcutCard)
-            .Select(other => FolderOf(other!))
-            .Where(path => path is not null)
-            .Select(path => path!)
-            .ToList();
-
-    private static string? FolderOf(CanvasItemViewModel card)
-    {
-        string? path = card.ResolvedFilePath ?? card.TextContent;
-        return string.IsNullOrWhiteSpace(path) ? null : path.Trim().Trim('"');
-    }
+    /// <summary>
+    /// The project folder of a Code card, in the shared order. The pad's folder applies when the card is one of its files
+    /// (its title names the file); any other snippet still runs on its own.
+    /// </summary>
+    public static IReadOnlyList<string> FoldersFor(BoardViewModel board, CanvasItemViewModel card) =>
+        ProjectFolderOrder.CardFolders(board, card) is { Count: > 0 } own ? own
+        : ProjectFolderOrder.PadFolder(board) is { } pad && ValidationTargetResolver.TargetFileFor(card.Title, pad) is not null ? [pad]
+        : [];
 
     private void NotifyTargetChanged()
     {

@@ -153,10 +153,10 @@
                                         Click="OnAddFolderClick"
                                         Style="{StaticResource CheckerSecondaryButton}"
                                         Margin="0"
-                                        ToolTip="Link a repo folder (read-only) so files named in stack traces can be read. Folder shortcut cards on the pad are linked automatically."/>
+                                        ToolTip="Link a repo folder (read-only) so files named in stack traces can be read. The pad's project folder and its Folder shortcut cards are linked automatically."/>
                                 <TextBlock Text="Linked repo folders (read-only):" Style="{StaticResource CheckerLabel}" VerticalAlignment="Center"/>
                             </DockPanel>
-                            <TextBlock Text="None yet. Add a Folder shortcut card for the repo, or use Add folder…, so referenced files can be read."
+                            <TextBlock Text="None yet. Link a project folder in Pad ▾, add a Folder shortcut card for the repo, or use Add folder…, so referenced files can be read."
                                        Style="{StaticResource CheckerHint}"
                                        Visibility="{Binding HasLinkedFolders, Converter={StaticResource InverseBoolToVisibility}}"/>
                             <ItemsControl ItemsSource="{Binding LinkedFolders}">

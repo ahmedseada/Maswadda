@@ -11,6 +11,7 @@
         xmlns:voice="clr-namespace:Maswadda.App.Voice"
         xmlns:checker="clr-namespace:Maswadda.App.Checker"
         xmlns:validation="clr-namespace:Maswadda.App.Validation"
+        xmlns:folders="clr-namespace:Maswadda.App.ProjectFolders"
         Title="Maswadda • مسودة"
         Icon="pack://application:,,,/Assets/maswadda.ico"
         WindowStyle="None"
@@ -1091,6 +1092,7 @@
                                          card popover ("Connect"); deleting in the card menu and the Del key. -->
                                     <Border DockPanel.Dock="Right" Style="{StaticResource ToolbarGroupBorderStyle}" Margin="6,0,8,0">
                                         <StackPanel Orientation="Horizontal">
+                                            <folders:PadProjectFolderSign DataContext="{Binding ProjectFolder}" Click="OnProjectFolderSignClick" Margin="0,0,2,0"/>
                                             <ToggleButton x:Name="PadOptionsButton"
                                                           IsChecked="{Binding PadOptions.IsOpen, Mode=TwoWay}"
                                                           IsHitTestVisible="{Binding IsOpen, ElementName=PadOptionsPopup, Converter={StaticResource InverseBoolean}}"
@@ -1123,6 +1125,8 @@
                                                         Drop="OnPadPopupDrop">
                                                     <ScrollViewer MaxHeight="680" VerticalScrollBarVisibility="Auto" Padding="14,12">
                                                     <StackPanel>
+                                                        <folders:PadProjectFolderSection DataContext="{Binding ProjectFolder}"/>
+                                                        <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,8,0,8"/>
                                                         <DockPanel Margin="0,0,0,8">
                                                             <TextBlock DockPanel.Dock="Right"
                                                                        Text="{Binding PadOptions.CurrentBackgroundName}"
