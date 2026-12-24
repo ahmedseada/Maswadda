@@ -32,6 +32,7 @@ Of the 51 features, only 8 have a recorded run with a real model. For the other 
 | `[ ]` | Not built, or only partly (then it says what is missing) |
 | ✅ | A run with a real model is recorded in the project. It does not mean the answers are always good |
 | ☑ | Built, checked only by tests |
+| ⏸ | On hold since 24 December 2026: do not start it without the owner's consent |
 | **Must have**, Useful, Good to have | How much it would help |
 | S, M, L | Work: small, medium, large |
 
@@ -62,7 +63,7 @@ The app's own setting uses other names: its "Tiny" tier goes up to about 1 billi
 | 9 | **O11** Break a task into steps | Medium | S | One click in the task list |
 | 10 | **I7** Ask about a picture | Medium | M | Opens I8, S5 and I9. Needs your yes for picture-reading models |
 
-After newer Idrak packages arrive, I11 (text from PDF cards) belongs at the top.
+**On hold, for later:** reading text from pictures (OCR) and PDFs: S4, I3, I8, I9, I10, I11 and N4. The owner must agree before any of them starts. What already works stays in the app.
 
 ## Feature tree
 
@@ -94,7 +95,7 @@ Maswadda AI
 │   ├── [x] S1 Search by meaning  [Small | done | ☑]
 │   ├── [ ] S2 Ask my pads  [Medium | work M | Must have]
 │   ├── [ ] S3 Related cards  [Small | work S | Must have]
-│   ├── [ ] S4 Ask a PDF card  [Medium | work L | Must have | needs newer Idrak]
+│   ├── [ ] S4 Ask a PDF card  [Medium | work L | Must have | needs newer Idrak | ⏸ on hold]
 │   ├── [ ] S5 Find a picture by what it shows  [Medium | work M | Useful]
 │   ├── [ ] S6 Find a spoken sentence  [Tiny | work M | Useful]
 │   └── [ ] S7 Notes that disagree  [Medium | work M | Good to have]
@@ -118,15 +119,15 @@ Maswadda AI
 ├── Images and documents
 │   ├── [x] I1 Read the text in a picture  [Tiny | done | ☑]
 │   ├── [x] I2 Click the text lines in a picture  [Tiny | done | ☑]
-│   ├── [~] I3 Read tick boxes and symbols in a photo  [No model | partly | ☑]
+│   ├── [~] I3 Read tick boxes and symbols in a photo  [No model | partly | ☑ | ⏸ on hold]
 │   ├── [~] I4 Cut out the subject of a photo  [No model | partly | ☑]
 │   ├── [~] I5 Split a screenshot into parts  [No model | partly | ☑]
 │   ├── [x] I6 Suggest a GIF for a card  [Small | done | ☑]
 │   ├── [ ] I7 Ask about a picture  [Medium | work M | Must have]
-│   ├── [ ] I8 Photo of a table to a Table card  [Medium | work M | Must have]
-│   ├── [ ] I9 Whiteboard photo to cards  [Medium | work L | Useful]
-│   ├── [ ] I10 Error screenshot to an answer  [Small | work S | Useful]
-│   ├── [ ] I11 Text from PDF cards, scans too  [Tiny | work M | Must have | needs newer Idrak]
+│   ├── [ ] I8 Photo of a table to a Table card  [Medium | work M | Must have | ⏸ on hold]
+│   ├── [ ] I9 Whiteboard photo to cards  [Medium | work L | Useful | ⏸ on hold]
+│   ├── [ ] I10 Error screenshot to an answer  [Small | work S | Useful | ⏸ on hold]
+│   ├── [ ] I11 Text from PDF cards, scans too  [Tiny | work M | Must have | needs newer Idrak | ⏸ on hold]
 │   └── [ ] I12 Draw a picture from words  [Medium | work L | Good to have | not in Idrak, needs the owner's decision]
 ├── Code
 │   ├── [x] C1 Complete code at the cursor  [Small | done | ☑]
@@ -192,7 +193,7 @@ Maswadda AI
     ├── [x] N1 Maswadda as tools for Claude Code  [No model | done | ☑]
     ├── [x] N2 Use other MCP servers  [No model | done | ☑]
     ├── [x] N3 Send to Claude Code  [No model | done | ☑]
-    ├── [ ] N4 Watch a folder  [Tiny | work M | Useful]
+    ├── [ ] N4 Watch a folder  [Tiny | work M | Useful | ⏸ on hold]
     ├── [ ] N5 Share the model with other apps  [Medium | work M | Good to have | needs Idrak.AspNetCore]
     └── [ ] N6 Phone companion  [Tiny | work L | Good to have | needs Idrak.Maui]
 ```
@@ -221,7 +222,7 @@ Maswadda AI
 - [x] **S1 Search by meaning** ☑ Finds a card on any pad even when you use other words, in Arabic or English.
 - [ ] **S2 Ask my pads** (**Must have** · Medium model · work M) "What did we decide about hosting?" gives a short answer with links to the cards it came from.
 - [ ] **S3 Related cards** (**Must have** · Small model · work S) Click a card about invoices and see the five closest cards from all pads, some from months ago.
-- [ ] **S4 Ask a PDF card** (**Must have** · Medium model · work L · needs newer Idrak) "What is the notice period in this contract?" with the page number.
+- [ ] **S4 Ask a PDF card** ⏸ **On hold.** (**Must have** · Medium model · work L · needs newer Idrak) "What is the notice period in this contract?" with the page number.
 - [ ] **S5 Find a picture by what it shows** (Useful · Medium model · work M) Search "whiteboard with a blue diagram" and find the photo, because each picture got a one-line description.
 - [ ] **S6 Find a spoken sentence** (Useful · Tiny model · work M) Search a word and jump to the second in the recording where it was said.
 - [ ] **S7 Notes that disagree** (Good to have · Medium model · work M) "Budget is 40k" on one pad and "50k" on another are shown side by side.
@@ -249,15 +250,15 @@ Maswadda AI
 
 - [x] **I1 Read the text in a picture** ☑ Puts the printed Arabic or Latin text of a photo or screenshot on the card.
 - [x] **I2 Click the text lines in a picture** ☑ Draws a box on each line of text, so you can copy just that line.
-- [ ] **I3 Read tick boxes and symbols in a photo** ☑ Partly. Finds hand-drawn boxes and says which are ticked. Missing: a trained reader. It guesses from shapes, and it does not make a task list.
+- [ ] **I3 Read tick boxes and symbols in a photo** ⏸ **On hold.** ☑ Partly. Finds hand-drawn boxes and says which are ticked. Missing: a trained reader. It guesses from shapes, and it does not make a task list.
 - [ ] **I4 Cut out the subject of a photo** ☑ Partly. Saves the main object with a clear background. Missing: Idrak has no ready cut-out model, so it uses contrast only. Expect trouble with busy photos.
 - [ ] **I5 Split a screenshot into parts** ☑ Partly. Cuts a screenshot into one image card per panel. Missing: a detection model. It uses edges only.
 - [x] **I6 Suggest a GIF for a card** ☑ Reads the card and proposes search words for GIPHY.
 - [ ] **I7 Ask about a picture** (**Must have** · Medium model · work M) "What is the total on this receipt?" or "Explain this chart".
-- [ ] **I8 Photo of a table to a Table card** (**Must have** · Medium model · work M) Photograph a printed or handwritten table and get rows and columns you can edit.
-- [ ] **I9 Whiteboard photo to cards** (Useful · Medium model · work L) Sticky notes and boxes on a photo become cards in the same places, joined by the same arrows.
-- [ ] **I10 Error screenshot to an answer** (Useful · Small model · work S) Paste a screenshot of an error; Maswadda reads it and opens the Checker with it.
-- [ ] **I11 Text from PDF cards, scans too** (**Must have** · Tiny model · work M · needs newer Idrak) PDFs become searchable and can be summarised; scanned pages are read like photos.
+- [ ] **I8 Photo of a table to a Table card** ⏸ **On hold.** (**Must have** · Medium model · work M) Photograph a printed or handwritten table and get rows and columns you can edit.
+- [ ] **I9 Whiteboard photo to cards** ⏸ **On hold.** (Useful · Medium model · work L) Sticky notes and boxes on a photo become cards in the same places, joined by the same arrows.
+- [ ] **I10 Error screenshot to an answer** ⏸ **On hold.** (Useful · Small model · work S) Paste a screenshot of an error; Maswadda reads it and opens the Checker with it.
+- [ ] **I11 Text from PDF cards, scans too** ⏸ **On hold.** (**Must have** · Tiny model · work M · needs newer Idrak) PDFs become searchable and can be summarised; scanned pages are read like photos.
 - [ ] **I12 Draw a picture from words** (Good to have · Medium model · work L · not in Idrak, needs the owner's decision) "A simple icon of a lighthouse" for a pad cover.
 
 ### Code
@@ -335,7 +336,7 @@ Maswadda AI
 - [x] **N1 Maswadda as tools for Claude Code** ☑ Claude Code or an editor can read pads, search, add and link cards, read pictures and transcribe audio: 12 tools.
 - [x] **N2 Use other MCP servers** ☑ Connect an MCP server and run its tools yourself, then drop the result as a card.
 - [x] **N3 Send to Claude Code** ☑ Starts Claude Code in a project folder with the card, the selected cards or one task typed in; you press Enter.
-- [ ] **N4 Watch a folder** (Useful · Tiny model · work M) New photos, recordings and screenshots become cards with their text already read.
+- [ ] **N4 Watch a folder** ⏸ **On hold.** (Useful · Tiny model · work M) New photos, recordings and screenshots become cards with their text already read.
 - [ ] **N5 Share the model with other apps** (Good to have · Medium model · work M · needs Idrak.AspNetCore) Editors and scripts on this PC use the model that Maswadda already loaded.
 - [ ] **N6 Phone companion** (Good to have · Tiny model · work L · needs Idrak.Maui) Record a thought on an Android phone; it arrives as a card with its text.
 
