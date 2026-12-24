@@ -17,7 +17,8 @@ public static class CheckerPromptBuilder
 
     public const int ExplainMaxTokens = 520;
     public const int DiagnoseMaxTokens = 520;
-    public const int ValidateMaxTokens = 420;
+    /// <summary>Room for the model's thinking and its verdicts.</summary>
+    public const int ValidateMaxTokens = 2048;
     public const int SnippetMaxTokens = 700;
 
     /// <summary>Builds the prompt for <paramref name="mode"/> within <paramref name="contextTokens"/>.</summary>

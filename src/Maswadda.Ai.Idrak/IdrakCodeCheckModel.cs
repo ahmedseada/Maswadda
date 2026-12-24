@@ -92,21 +92,25 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
             AiModelSlot slot = model.Role == IdrakModelRole.Coding ? AiModelSlot.Coder : AiModelSlot.Chat;
             using ModelLease<PretrainedModel> lease = await Ai.Host.LeaseTextAsync(model.Path, progress, ct, slot).ConfigureAwait(false);
             op.Report(40, $"Generating with {name}");
-            (string text, GenerationStats? stats, _) = await IdrakChat.GenerateAsync(
+            (string text, GenerationStats? stats, string? reason) = await IdrakChat.GenerateAsync(
                 lease.Model,
                 request.SystemPrompt,
                 request.UserPrompt,
                 Math.Clamp(request.MaxTokens, 16, 2048),
                 request.Temperature,
                 IdrakModelHost.ContextLength,
-                ct).ConfigureAwait(false);
+                ct,
+                think: request.Think).ConfigureAwait(false);
             double tokensPerSecond = stats?.TokensPerSecond ?? 0;
             Ai.Telemetry?.RecordGenerationMetrics(tokensPerSecond, name);
 
             if (string.IsNullOrWhiteSpace(text))
             {
-                op.Fail("Empty reply");
-                return AiResult<CodeModelReply>.Fail($"{name} returned an empty reply.");
+                string empty = request.Think && reason == "length"
+                    ? $"{name} was still thinking when its room for a reply ended. Check a smaller piece of code, or choose another model."
+                    : $"{name} returned an empty reply.";
+                op.Fail(empty);
+                return AiResult<CodeModelReply>.Fail(empty);
             }
 
             op.Complete($"{name}: done");

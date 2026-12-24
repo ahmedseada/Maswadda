@@ -20,6 +20,7 @@ public static class IdrakChat
     /// Generates one reply to <paramref name="system"/> + <paramref name="user"/>, with Idrak's reason for its end ("stop",
     /// "length", or "repetition" when <paramref name="repeatStop"/>, <see cref="GenerationOptions.RepeatStop"/>, ended a loop).
     /// <paramref name="preview"/> gets the answer so far as Idrak streams it; the returned text is the one to keep.
+    /// <paramref name="think"/> is <see cref="ChatRequest.Think"/>: the reasoning counts in <paramref name="maxTokens"/> and is not returned.
     /// </summary>
     public static async Task<(string Text, GenerationStats? Stats, string? DoneReason)> GenerateAsync(
         PretrainedModel model,
@@ -32,7 +33,8 @@ public static class IdrakChat
         IReadOnlyList<string>? stop = null,
         float repeatPenalty = 1.05f,
         int repeatStop = 0,
-        IProgress<string>? preview = null)
+        IProgress<string>? preview = null,
+        bool think = false)
     {
         ArgumentNullException.ThrowIfNull(model);
         int ctx = Math.Max(256, Math.Min(contextLength, model.MaxPositions));
@@ -56,7 +58,7 @@ public static class IdrakChat
             if (model.ChatTemplate is not null)
             {
                 var chat = new ChatGenerator(generator, model.ChatTemplate);
-                var request = new ChatRequest([new ChatMessage("system", system), new ChatMessage("user", fitted)], Think: false, Options: options);
+                var request = new ChatRequest([new ChatMessage("system", system), new ChatMessage("user", fitted)], Think: think, Options: options);
                 IProgress<string>? shown = StartsInReasoning(chat, request) ? null : preview;
                 var answer = new StringBuilder();
                 ChatChunk? response = null;

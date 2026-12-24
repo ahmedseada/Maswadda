@@ -33,8 +33,9 @@ public sealed class CodeTaskChecker
         }
 
         CheckerPrompt prompt = CheckerPromptBuilder.Build(packet, mode, readiness.ContextTokens);
+        // Measured with RealModelValidateTests: without thinking Qwen3-1.7B caught 1 of 5 crashes, with it 5 of 5.
         AiResult<CodeModelReply> reply = await _model.GenerateAsync(
-            new CodeModelRequest(tier, CodeModelPurpose.Analyze, prompt.SystemPrompt, prompt.UserPrompt, prompt.MaxTokens, 0.1f),
+            new CodeModelRequest(tier, CodeModelPurpose.Analyze, prompt.SystemPrompt, prompt.UserPrompt, prompt.MaxTokens, 0.1f, Think: mode == CheckerMode.Validate),
             ct).ConfigureAwait(false);
 
         if (!reply.IsSuccess)

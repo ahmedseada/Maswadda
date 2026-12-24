@@ -106,6 +106,7 @@ public sealed class CheckerTests : IDisposable
         Assert.StartsWith("✖ Not satisfied: 1 of 2 criteria met", result.Headline);
         Assert.Null(result.ConfidenceNote);
         CodeModelRequest request = Assert.Single(model.Requests);
+        Assert.True(request.Think);
         Assert.Contains("C1. Unknown customers get a clear error", request.UserPrompt);
         Assert.Contains(">>14| ", request.UserPrompt);
         Assert.Contains("FILE src/Shop/Orders/OrderService.cs", request.UserPrompt);
@@ -130,6 +131,7 @@ public sealed class CheckerTests : IDisposable
 
         CheckerResult result = (await new CodeTaskChecker(model).RunAsync(packet, CheckerMode.Diagnose, AiModelTier.Tiny)).Value!;
 
+        Assert.False(Assert.Single(model.Requests).Think);
         Assert.Equal("The customer can be null.", result.Headline);
         Assert.Equal(["Cause", "Suggested fixes"], result.Sections.Select(s => s.Heading));
         Assert.Empty(result.Evidence);

@@ -60,14 +60,15 @@ public sealed record AiModelReadiness(
     }
 }
 
-/// <summary>A prompt for <see cref="ICodeCheckModelPort"/>.</summary>
+/// <summary>A prompt for <see cref="ICodeCheckModelPort"/>; with Think the model reasons before it answers, inside MaxTokens.</summary>
 public sealed record CodeModelRequest(
     AiModelTier Tier,
     CodeModelPurpose Purpose,
     string SystemPrompt,
     string UserPrompt,
     int MaxTokens = 640,
-    float Temperature = 0.1f);
+    float Temperature = 0.1f,
+    bool Think = false);
 
 /// <summary>The model's reply and which model produced it.</summary>
 public sealed record CodeModelReply(string Text, string ModelName, AiModelTier Tier, double TokensPerSecond);
