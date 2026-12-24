@@ -41,12 +41,12 @@ A few rows are not commands. They are library features or gaps that `cli.md` or 
 
 ## Totals
 
-170 features: 125 available now, 36 need another package, 5 on the newer branch only, 4 planned or unverified. Maswadda uses 32, partly uses 29 and does not use 109. Work: 109 S, 32 M, 29 L.
+170 features: 125 available now, 36 need another package, 5 on the newer branch only, 4 planned or unverified. Maswadda uses 33, partly uses 29 and does not use 108. Work: 109 S, 32 M, 29 L.
 
 | Category | Features | Used | Partly used | Not used |
 |---|---|---|---|---|
 | Text and LLM chat, generation | 20 | 5 | 5 | 10 |
-| Embeddings, search and retrieval | 10 | 4 | 1 | 5 |
+| Embeddings, search and retrieval | 10 | 4 | 2 | 4 |
 | Code | 8 | 2 | 2 | 4 |
 | Vision | 8 | 0 | 4 | 4 |
 | OCR and documents | 7 | 1 | 0 | 6 |
@@ -68,7 +68,7 @@ Ranked by benefit for the work. All ten are available now.
 |---|---|---|---|
 | 1 | Better transcription of hard recordings | S | Set the no-speech check, the temperature fallback and a names hint on calls that already exist. It targets invented and repeated text, the most visible speech errors. |
 | 2 | Show answers as they are written | S | Every chat feature waits for the full reply today. Streaming makes small and slow models feel much faster. |
-| 3 | Ask your notes, with citations | M | The search index and the chat model are already there. `Rag.For` joins them and gives links back to the cards. |
+| 3 | Ask your notes, with citations | M | The search index and the chat model are already there, and web research already answers with `Rag.For`. Over the cards it would give links back to them. |
 | 4 | Transcribe Arabic speech to English | S | One option on the existing call: `Task = "translate"`. |
 | 5 | Stop repeated text early (done) | S | `RepeatStop` ends a stuck reply at once, in every shared chat action. |
 | 6 | Find the right passage in long cards | S | Done: Idrak's chunker splits every card, so text at the end of a long card is found. |
@@ -92,7 +92,7 @@ Things that Idrak already does, and that Maswadda rebuilds, works around or leav
 | `TranscriptionOptions.NoSpeechThreshold` and `TemperatureFallback`, both off by default | Never sets them, so silence can become invented text | `Maswadda.Ai.Idrak/IdrakAudioTranscriptionService.cs:40` |
 | `TextGenerator.KeepCache` and `SharePrefix` reuse the start of a prompt | Off on purpose for one-off calls: a kept cache would hold about 121 MB while idle (Qwen3-0.6B, 2,048 tokens). Maswadda's system prompts are short (19 to 53 tokens measured), so `SharePrefix`, which shares whole pages of 64 tokens, reused nothing | `Maswadda.Ai.Idrak/Core/IdrakChat.cs:41`, `Maswadda.Ai.Idrak/Core/IdrakFim.cs:46` |
 | `ChatGenerator.StreamAsync` | Always waits for the full answer | `Maswadda.Ai.Idrak/Core/IdrakChat.cs:60` |
-| `Rag.For(...)` with citations | Has its own web-research summary with numbered sources, and no question-answering over cards | `Maswadda.Application/Mcp/Research/WebResearchService.cs:156` |
+| `Rag.For(...)` with citations | Answers web research with it, but has no question-answering over cards | `Maswadda.Ai.Idrak/IdrakCitedAnswerService.cs:47` |
 | `AudioPlaybacks` (Windows playback) and `SpeakStream` | Writes a WAV file, then plays it with `MediaPlayer` | `Maswadda.App/Voice/SpeechPlaybackService.cs:27` |
 | `SpeechAlignments.Align` | Rebuilds the steps around `CtcAlignment.Viterbi` by hand. It needs times for each word, so check the output shape before switching | `Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:496` |
 | `ModelHost<T>` with leases, keep-alive and a model limit | Has its own model host. It also handles warm models and a fall back to the CPU, so a swap is not free | `Maswadda.Ai.Idrak/IdrakModelHost.cs:43` |
@@ -143,7 +143,7 @@ Idrak (docs/cli.md)
 │   │   ├── Hybrid search  [S | available now | used]
 │   │   └── Re-ranking  [M | available now | not used]
 │   └── Answers from your notes
-│       ├── Ask your notes, with citations  [M | available now | not used]
+│       ├── Ask your notes, with citations  [M | available now | partly used]
 │       ├── Search as a chat tool  [M | available now | not used]
 │       └── Retrieval quality  [S | needs Idrak.Cli | not used]
 ├── Code
@@ -212,7 +212,7 @@ Idrak (docs/cli.md)
 │   └── Sound data tools
 │       ├── Convert and split recordings  [S | available now | used]
 │       ├── Align words to sound  [M | available now | partly used]
-│       └── Log-mel features  [S | available now | partly used]
+│       └── Log-mel features  [S | available now | used]
 ├── Video
 │   └── Video
 │       └── Video understanding or generation  [L | planned or unverified | not used]
@@ -386,7 +386,7 @@ The "Command" column gives the `idrak` command. The "Library" column gives the C
 |---|---|---|---|---|---|---|---|---|
 | Index a folder | Chunks .md, .markdown, .txt, .text and .rst files and builds an index | `rag index` | `Chunker`, `RetrievalIndex.Create` | BM25 needs no model | M | available now | partly used (`Maswadda.Ai.Idrak/Search/HybridSearchIndex.cs:227`) | Cards are indexed in passages and the index is kept on disk (`Maswadda.Ai.Idrak/Search/SearchIndexFile.cs:53`). A folder of notes or documents is not indexed |
 | Chunking | 200 words with 40 overlap, or 5 sentences with 1 | `rag index --chunk` | `Chunker`, `ChunkUnit` | None | S | available now | used (`Maswadda.Ai.Idrak/Search/HybridSearchIndex.cs:199`) | Long cards are found by the right passage: 60 words with 12 overlap, to fit the 256 tokens the embedder reads |
-| Keyword search (BM25) | Classic keyword ranking | `rag index`, `rag search` | `Bm25Index`, `KeywordIndexes` | None | S | available now | used (`Maswadda.Ai.Idrak/Search/HybridSearchIndex.cs:227`) | Already used |
+| Keyword search (BM25) | Classic keyword ranking | `rag index`, `rag search` | `Bm25Index`, `KeywordIndexes` | None | S | available now | used (`Maswadda.Ai.Idrak/Search/HybridSearchIndex.cs:227`, `Maswadda.Ai.Idrak/Search/IdrakKeywordSearch.cs:12`) | Already used for card search and to find the code a test writer should read |
 | Hybrid search | Fuses keywords and vectors by rank | `rag index --model`, `rag search` | `RetrievalIndexBuilder.Fusion` | An embedding model | S | available now | used (`Maswadda.Ai.Idrak/Search/HybridSearchIndex.cs:238`) | Already used |
 | Re-ranking | A second model reads question and passage together and sorts again | library only; not a cli.md command | `CrossEncoder.Rerank`, `RagBuilder.Rerank` | A BERT cross-encoder; size not documented | M | available now | not used | Better top results in Quick Open and answers. A ready multilingual model was not confirmed |
 
@@ -394,7 +394,7 @@ The "Command" column gives the `idrak` command. The "Library" column gives the C
 
 | Feature | What it does | Command | Library | Model and memory | Work | Availability | Maswadda | Benefit to Maswadda |
 |---|---|---|---|---|---|---|---|---|
-| Ask your notes, with citations | Answers from the best passages and cites them as [n] | `rag ask` | `Rag.For`, `RagPipeline.StreamAsync`, `RagPipeline.CitedIn` | A chat model | M | available now | not used | The biggest missing feature: "what did I decide about X?", with links to the cards |
+| Ask your notes, with citations | Answers from the best passages and cites them as [n] | `rag ask` | `Rag.For`, `RagPipeline.StreamAsync`, `RagPipeline.CitedIn` | A chat model | M | available now | partly used (`Maswadda.Ai.Idrak/IdrakCitedAnswerService.cs:47`) | Web research answers from its pages. Answering from the cards is still the biggest missing feature: "what did I decide about X?", with links to the cards |
 | Search as a chat tool | Lets the model search the index by itself | `rag ask`, `chat --tools` | `RetrievalTools.Search` | A chat model that calls tools | M | available now | not used | Ask Maswadda could look up cards during a conversation |
 | Retrieval quality | Hit rate and MRR on question and passage pairs | `rag eval` | none in the library | None | S | needs Idrak.Cli | not used | A check for search changes. The library has no such type; the formulas are short |
 
@@ -426,7 +426,7 @@ The "Command" column gives the `idrak` command. The "Library" column gives the C
 |---|---|---|---|---|---|---|---|---|
 | Chat about an image | Asks a vision-language model about pictures | `chat --image`, `run --image` | `ChatImages`, `ModelImages.For`, `ImageReader.Read` | Doc: Gemma 3 from 4B up. Library also has Qwen-VL, LLaVA and IdrakVision | L | available now | not used | Describe screenshots, read whiteboards and handwriting, explain a chart. Maswadda excludes these models on purpose (Core/ModelClassifier.cs:99), so the owner must decide |
 | Image options per model | For example extra crops of tall pages | `chat --vision-option` | `VisionOptions`, `Gemma3PanAndScan` | None | S | available now | not used | Only useful with a vision-language model |
-| Image clean-up before reading | Grayscale, size, contrast, equalize, gamma, blur, unsharp, median, binarize and more | `chat --image-transform` | `ImageTransformPipeline.Parse` | None | S | available now | partly used (`Maswadda.Ai.Idrak/IdrakBoardRasterizerService.cs:208`) | Used for paper effects and rotation. Running it before OCR could rescue poor photos |
+| Image clean-up before reading | Grayscale, size, contrast, equalize, gamma, blur, unsharp, median, binarize and more | `chat --image-transform` | `ImageTransformPipeline.Parse` | None | S | available now | partly used (`Maswadda.Ai.Idrak/IdrakBoardRasterizerService.cs:209`) | Used for paper effects and rotation. Running it before OCR could rescue poor photos |
 | Image embeddings and features | Vectors of images from an image model | `predict --features` | `ImageModel` | A trained image model | M | available now | not used | "Find similar images". No ready image model was confirmed |
 
 #### Image models
@@ -464,7 +464,7 @@ The "Command" column gives the `idrak` command. The "Library" column gives the C
 | Feature | What it does | Command | Library | Model and memory | Work | Availability | Maswadda | Benefit to Maswadda |
 |---|---|---|---|---|---|---|---|---|
 | Image generation | Text to image. No command in cli.md; the package Idrak.Diffusion is empty | none | none in the library | Not documented | L | planned or unverified | not used | Illustrations for cards. It cannot be built on Idrak today |
-| Draw text as an image | Shaped Arabic and Latin text drawn with fonts | `data synth`, `data fonts` | `TextRenderer`, `TextLayout.Layout` | None | S | available now | used (`Maswadda.Ai.Idrak/IdrakBoardRasterizerService.cs:246`) | Already used for stickers, font previews and board export |
+| Draw text as an image | Shaped Arabic and Latin text drawn with fonts | `data synth`, `data fonts` | `TextRenderer`, `TextLayout.Layout` | None | S | available now | used (`Maswadda.Ai.Idrak/IdrakBoardRasterizerService.cs:247`) | Already used for stickers, font previews and board export |
 
 ### Audio and speech
 
@@ -473,7 +473,7 @@ The "Command" column gives the `idrak` command. The "Library" column gives the C
 | Feature | What it does | Command | Library | Model and memory | Work | Availability | Maswadda | Benefit to Maswadda |
 |---|---|---|---|---|---|---|---|---|
 | Transcribe a recording | Whisper and IdrakAudio; detects the language; text or JSON | `transcribe` | `SpeechModels.Load`, `ISpeechRecognizer.Transcribe` | whisper-small is about 967 MB, whisper-base about 295 MB (Maswadda's list) | S | available now | used (`Maswadda.Ai.Idrak/IdrakAudioTranscriptionService.cs:51`) | Already used |
-| Subtitles | Timed segments as SRT or WebVTT | `transcribe --format srt or vtt` | `Subtitles.Srt`, `Subtitles.Vtt` | As transcribe | S | available now | used (`Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:246`) | Already used |
+| Subtitles | Timed segments as SRT or WebVTT | `transcribe --format srt or vtt` | `Subtitles.Srt`, `Subtitles.Vtt` | As transcribe | S | available now | used (`Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:246`, `Maswadda.Ai.Idrak/Extras/IdrakSubtitleWriter.cs:16`) | Already used for recordings and the narrated tour |
 | Translate speech to English | Arabic speech to English text in one step | `transcribe --task translate` | `TranscriptionOptions.Task` | A multilingual Whisper | S | available now | not used | A "Transcribe to English" button. One option value on the existing call |
 | Fallback for hard recordings | Tries again at higher temperatures when the text looks wrong; best-of; thresholds | `transcribe` | `TranscriptionOptions.TemperatureFallback`, `TranscriptionOptions.BestOf`, `TranscriptionOptions.NoSpeechThreshold` | None | S | available now | not used | Fewer repeated or invented sentences in noisy notes. Maswadda uses the defaults: in this version the fallback list is empty and the no-speech check is off |
 | Names and spelling hint | A prompt that teaches names and terms | `transcribe --prompt` | `TranscriptionOptions.Prompt` | None | S | available now | partly used (`Maswadda.Ai.Idrak/IdrakAudioTranscriptionService.cs:47`) | Only a fixed Arabic sentence is sent. Pad titles and names would improve spelling |
@@ -516,7 +516,7 @@ The "Command" column gives the `idrak` command. The "Library" column gives the C
 |---|---|---|---|---|---|---|---|---|
 | Convert and split recordings | Resample, split on silence, clean, write a manifest | `data audio` | `AudioSplitters.Get`, `Resampler.Resample` | None | S | available now | used (`Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:74`) | Already used to split long recordings |
 | Align words to sound | Exact time of each word with a CTC model | `data audio --align` | `SpeechAlignments.Align`, `CtcAlignment.Viterbi` | A CTC speech model; no ready one is named | M | available now | partly used (`Maswadda.Ai.Idrak/IdrakSpatialAudioService.cs:496`) | Wired by hand. Without a CTC model, word times are estimates |
-| Log-mel features | Spectrogram features as .npy | `data mel` | `AudioFeatureExtractors.Create`, `MelFilterbank` | None | S | available now | partly used (`Maswadda.Ai.Idrak/Extras/IdrakSpectrogramService.cs:85`) | The parts are used for the spectrogram view |
+| Log-mel features | Spectrogram features as .npy | `data mel` | `AudioFeatureExtractors.Create`, `LogMelFeatures` | None | S | available now | used (`Maswadda.Ai.Idrak/Extras/IdrakSpectrogramService.cs:62`) | Already used for the spectrogram view |
 
 ### Video
 
