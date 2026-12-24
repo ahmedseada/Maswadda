@@ -89,7 +89,7 @@ public sealed class IdrakModelRunner : IdrakAiServiceBase, IModelRunner
             load.Stop();
             PretrainedModel model = lease.Model;
             var clock = Stopwatch.StartNew();
-            (string text, GenerationStats? stats) = await IdrakChat.GenerateAsync(
+            (string text, GenerationStats? stats, _) = await IdrakChat.GenerateAsync(
                 model, systemPrompt, userPrompt, options.MaxTokens, options.Temperature, Ai.Host.ContextLength, ct).ConfigureAwait(false);
             clock.Stop();
             Ai.Telemetry?.RecordGenerationMetrics(stats?.TokensPerSecond ?? 0, lease.Name);
@@ -118,7 +118,7 @@ public sealed class IdrakModelRunner : IdrakAiServiceBase, IModelRunner
             else
             {
                 // A model without fill-in-the-middle tokens gets the same request as a chat prompt.
-                (string reply, stats) = await IdrakChat.GenerateAsync(
+                (string reply, stats, _) = await IdrakChat.GenerateAsync(
                     model,
                     "You are a code completion engine. Output only the missing code with no markdown fences or explanation.",
                     $"Fill in the missing {language ?? "code"} between PREFIX and SUFFIX. Return only the inserted lines.\n\nPREFIX:\n{prefix}\n\nSUFFIX:\n{suffix}",

@@ -32,8 +32,8 @@ This document lists every AI capability described in Idrak's `docs/applications.
 
 | Availability | Features | | Maswadda today | Features |
 |---|---|---|---|---|
-| available now | 101 | | used | 27 |
-| needs another package | 30 | | partly used | 23 |
+| available now | 101 | | used | 26 |
+| needs another package | 30 | | partly used | 24 |
 | newer branch | 12 | | not used | 102 |
 | planned | 9 | |  |  |
 
@@ -50,7 +50,7 @@ Idrak AI features
 │   │   ├── Faster chat with a draft model (speculative decoding) (TX9) [S, now, not used]
 │   │   ├── Large-model chat on a modest machine (TX6) [S, now, partly used]
 │   │   ├── Reasoning split and think switch (XT1) [S, now, partly used]
-│   │   └── Prefix cache reuse and compact KV caches (XT2) [S, now, used]
+│   │   └── Prefix cache reuse and compact KV caches (XT2) [S, now, partly used]
 │   ├── Writing
 │   │   ├── Batch content generator (TX2) [M, now, not used]
 │   │   ├── Summarise, rewrite or translate with T5 / mT5 (TX3) [M, now, not used]
@@ -277,11 +277,11 @@ Idrak AI features
 | TX9 | Faster chat with a draft model (speculative decoding) | A small model drafts tokens, the large one checks them; same answers, more speed | `GenerationOptions` (`Draft`, `DraftTokens`), `IDraftModel`, `SpeculativeDecoding` / API only | Small to Large (two sizes of one family) | S | now | not used | Qwen3-0.6B could draft for Qwen3-8B; both are already in Maswadda's model list. Helps only the Standard and Large tiers. |
 | TX6 | Large-model chat on a modest machine | Splits layers between GPU and CPU; keeps cold MoE experts in host memory | `PretrainedOptions` (`WeightPlacement`, `ExpertPlacement`), `ModelMemory` / `idrak memory`, `idrak run`, `idrak serve` | Medium to Large | S | now; expert offload on CUDA and HIP only | partly used (`Ai.Idrak/IdrakModelHost.cs:108`) | Layer split is used (Idrak decides). Mixture-of-experts offload is not offered; useful only on big machines. |
 | XT1 | Reasoning split and think switch | Separates reasoning, answer and tool calls while streaming | `ChatGenerator`, `ChatRequest` / `idrak chat --think` | same as chat | S | now | partly used (`Ai.Idrak/IdrakSpatialConversationService.cs:108`) | Used for thread replies. Other features turn thinking off and strip the tags themselves. |
-| XT2 | Prefix cache reuse and compact KV caches | Reuses the shared start of a prompt; int8, float16 or bfloat16 caches | `TextGenerator` (`KeepCache`), `KeyValueLayouts`, `KeyValuePages` / `idrak chat` | none extra | S | now | used (`Ai.Idrak/IdrakSpatialConversationService.cs:86`) | Used for branch replies and code completion. One-off calls release the cache on purpose. |
+| XT2 | Prefix cache reuse and compact KV caches | Reuses the shared start of a prompt; int8, float16 or bfloat16 caches | `TextGenerator` (`KeepCache`), `KeyValueLayouts`, `KeyValuePages` / `idrak chat` | none extra | S | now | partly used (`Ai.Idrak/IdrakSpatialConversationService.cs:87`) | Compact caches are used everywhere. Prefix reuse is on for branch replies and code completion only. One-off calls (`Ai.Idrak/Core/IdrakChat.cs:41`, `Ai.Idrak/Core/IdrakFim.cs:46`) release the cache on purpose: it would hold about 121 MB while idle (Qwen3-0.6B, 2,048 tokens). |
 | TX2 | Batch content generator | Answers many prompts at once in one decoding batch | `ChatGenerator` (`StreamBatch`), `TextGenerator` (`GenerateBatch`) / `idrak batch` | Small to Medium | M | now | not used | Tag, title or summarise a whole pad in one pass instead of one card at a time. |
 | TX3 | Summarise, rewrite or translate with T5 / mT5 | Encoder-decoder model with beam search | `PretrainedSeq2SeqModel`, `Seq2SeqGenerator`, `BeamSearch` / `idrak run --beams` | Small | M | now | not used (`Ai.Idrak/Core/ModelClassifier.cs:124`) | Maswadda refuses these models on purpose. A small translation model might beat a 0.6B chat model for Arabic and English, but this needs a test. |
 | TX4 | Text continuation and writing aid | Continues a draft as written, without a chat template | `TextGenerator` (`Stream`) / `idrak complete` | Small to Medium | S | now | not used | "Continue writing" in a text card, streamed at the caret. |
-| TX7 | Zero-shot text classifier | Scores each label as the answer; nothing is generated, and the result is always one of the labels | `AnswerScorer` (`Choose`), `ChatEvaluation` / `idrak tune evaluate --choices` | Small to Medium | S | now | not used (`Ai.Idrak/IdrakCardClassifierService.cs:57`) | Would replace "ask for JSON, repair it, then guess by keyword" in auto-tag. It also gives a probability per tag. |
+| TX7 | Zero-shot text classifier | Scores each label as the answer; nothing is generated, and the result is always one of the labels | `AnswerScorer` (`Choose`), `ChatEvaluation` / `idrak tune evaluate --choices` | Small to Medium | S | now | not used (`Ai.Idrak/IdrakCardClassifierService.cs:57`) | Tried for auto-tag on 24 December 2026, and it was worse: 8 of 20 cards right against 12 with JSON (Qwen3-0.6B), 15 against 18 (Qwen3-1.7B). Test again with a larger or tuned model. |
 | TX8 | Structured data extractor (text to JSON) | Pulls fields out of text as JSON and checks them against a schema | `ChatGenerator`, `JsonRepairs` / `idrak run --schema` | Small to Medium | M | now; the schema check lives in the CLI; the library part is the JSON repair | partly used (`Ai.Idrak/IdrakSpatialConversationService.cs:173`) | Used for mind maps and tags. Not used to turn a note into a table, contact or reminder card, which would be a good fit. |
 | XT3 | Lenient JSON repair | Fixes almost-valid JSON from a model | `JsonRepairs` / `idrak run --schema` | None | S | now | used (`Ai.Idrak/Extras/IdrakTextToolsService.cs:323`) | In use, also as "Repair JSON" on code cards. |
 | XT4 | Text metrics | Exact match, word F1, WER, CER, number, contains | `TuningMetrics` / `idrak tune evaluate` | None | S | now | used (`Ai.Idrak/Arena/IdrakTextMetrics.cs:50`) | In use in the Model Arena. |
@@ -513,7 +513,7 @@ Ranked by benefit for the effort. Sizes are estimates.
 |---|---|---|---|---|
 | 1 | Search long cards fully: text chunking (XR1) | S | now | The end of a long card is invisible to search by meaning today. It also has to come before "Ask my pads". |
 | 2 | Ask my pads, with source cards (RS1) | M | now | The index and the chat model are already there; `Rag` joins them and returns the cited cards. |
-| 3 | Pick tags by scoring, not by JSON (TX7) | S | now | The answer is always a valid tag, with a probability, even on a 0.6B model. |
+| 3 | Pick tags by scoring, not by JSON (TX7) | S | now | Tried and left out: the small models tagged fewer cards correctly. See TX7. |
 | 4 | Keep search vectors between runs (XR2) | S | now | Cards are embedded again after every restart. |
 | 5 | Streaming answers (TX1) | M | now | Users see words at once instead of waiting for the whole reply. This matters most on a CPU. |
 | 6 | Voices in the download list, and streaming speech (AU3, XS2) | S | now | Read-aloud cannot be set up from the curated list, and long cards wait for the full audio. |
@@ -531,9 +531,9 @@ Things Idrak has that Maswadda writes itself, works around, or leaves unused.
 | `Chunker` for long texts | Each card is one chunk, cut at 4,000 characters; the embedder is limited to 256 tokens | `Ai.Idrak/Search/HybridSearchIndex.cs:27`, `:159`; `Ai.Idrak/Core/LeasingEmbedder.cs:21` | Yes |
 | `RetrievalIndex.Save` and `Load` | Keeps vectors in a dictionary in memory only | `Ai.Idrak/Search/HybridSearchIndex.cs:30` | Yes |
 | `Rag` with citations | Has the index, but no feature answers from it | `Ai.Idrak/Search/HybridSearchIndex.cs:158` | Yes |
-| `AnswerScorer` for fixed choices | Asks for JSON, repairs it, then falls back to keywords | `Ai.Idrak/IdrakCardClassifierService.cs:57` | Yes |
+| `AnswerScorer` for fixed choices | Asks for JSON, repairs it, then falls back to keywords | `Ai.Idrak/IdrakCardClassifierService.cs:57` | Yes, but it tagged worse on the small models (TX7) |
 | `Conversation.Tools` | Builds a tool registry, but never passes it to the local model | `Ai.Idrak/IdrakMcpToolHubService.cs:97`; `Ai.Idrak/IdrakSpatialConversationService.cs:104` | Yes |
-| Streaming generation | Waits for the full reply | `Ai.Idrak/Core/IdrakChat.cs:53`; `Ai.Idrak/IdrakSpatialConversationService.cs:111` | Yes |
+| Streaming generation | Waits for the full reply | `Ai.Idrak/Core/IdrakChat.cs:60`; `Ai.Idrak/IdrakSpatialConversationService.cs:111` | Yes |
 | `LiveTranscriber` | Has its own pause detector and sends whole phrases | `Application/Services/Voice/VoiceActivitySegmenter.cs:34` | Yes |
 | `ISpeechSynthesizer.SpeakStream` | Makes the whole clip first, and loads the voice model for each read | `Ai.Idrak/IdrakSpatialAudioService.cs:291` | Yes |
 | MMS voices for read-aloud | Tells the user to download a voice in Settings, but the curated list has no voice | `Ai.Idrak/Voice/IdrakVoiceStudyReadiness.cs:49`; `Ai.Idrak/Core/RecommendedModels.cs:35` | Yes |
