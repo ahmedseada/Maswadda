@@ -33,7 +33,8 @@ public enum AiFeatureId
     WeekSummary = 57,
     AskPads = 40,
     PadChat = 41,
-    PdfText = 30
+    PdfText = 30,
+    AskPdf = 31
 }
 
 /// <summary>The kind of model a feature needs (one model per slot).</summary>
@@ -107,6 +108,7 @@ public static class AiFeatureCatalog
         new(AiFeatureId.AskPads, "Ask my pads", AiModelSlot.Chat, AiFeatureToggle.None, true, null, "Answers a question from the cards on all pads and names them."),
         new(AiFeatureId.PadChat, "Chat beside the pad", AiModelSlot.Chat, AiFeatureToggle.None, true, null, "Talks with you about the selected cards."),
         new(AiFeatureId.PdfText, "Text of a PDF", AiModelSlot.None, AiFeatureToggle.None, true, null, "Reads the text of a PDF card, page by page. Pages that are pictures also need the Image OCR model."),
+        new(AiFeatureId.AskPdf, "Ask a PDF", AiModelSlot.Chat, AiFeatureToggle.None, true, null, "Answers a question about a PDF card, with the pages the answer comes from."),
     ];
 
     private static readonly Dictionary<AiFeatureId, AiFeatureDescriptor> ById = Descriptors.ToDictionary(d => d.Id);

@@ -285,6 +285,7 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
             {
                 NotifyPreviewKindFlags();
                 _ = Related?.ShowForAsync(value);
+                AskText?.PreviewShows(value);
             }
         }
     }
@@ -550,6 +551,23 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
         HasFileOnDisk || (CurrentItem?.CanOpenLink ?? false);
 
     public bool ShouldAutoPlayMedia => _settings.Current.AutoPlayMediaInPreview;
+
+    /// <summary>The page a PDF opens at, from 1; null for its start.</summary>
+    public int? PdfPage { get; private set; }
+
+    /// <summary>Opens the preview of a PDF card at <paramref name="page"/>.</summary>
+    public void OpenPdfPage(CanvasItemViewModel item, int page)
+    {
+        PdfPage = page;
+        try
+        {
+            Open(item);
+        }
+        finally
+        {
+            PdfPage = null;
+        }
+    }
 
     public void Open(CanvasItemViewModel item)
     {

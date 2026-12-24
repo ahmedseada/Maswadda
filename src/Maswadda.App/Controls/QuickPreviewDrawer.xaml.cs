@@ -95,7 +95,9 @@ public partial class QuickPreviewDrawer : UserControl
             }
             else if (_viewModel.Kind == PreviewKind.Pdf && !string.IsNullOrWhiteSpace(_viewModel.ResolvedPath))
             {
-                await LoadWebViewUriAsync(new Uri(_viewModel.ResolvedPath, UriKind.Absolute).AbsoluteUri);
+                // The page is in the query too: the viewer does not move when only the part after "#" changes.
+                string page = _viewModel.PdfPage is { } number ? $"?page={number}#page={number}" : string.Empty;
+                await LoadWebViewUriAsync(new Uri(_viewModel.ResolvedPath, UriKind.Absolute).AbsoluteUri + page);
             }
             else if (_viewModel.Kind == PreviewKind.Web)
             {

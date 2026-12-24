@@ -81,7 +81,8 @@ public sealed partial class IdrakOnlyTests
         [AiFeatureId.WeekSummary] = typeof(IWeekSummaryPort),
         [AiFeatureId.AskPads] = typeof(IAskPadsPort),
         [AiFeatureId.PadChat] = typeof(IPadChatPort),
-        [AiFeatureId.PdfText] = typeof(IPdfTextPort)
+        [AiFeatureId.PdfText] = typeof(IPdfTextPort),
+        [AiFeatureId.AskPdf] = typeof(ILongTextAnswerPort)
     };
 
     /// <summary>Features that still do something without their model, and why that is no stand-in for it.</summary>

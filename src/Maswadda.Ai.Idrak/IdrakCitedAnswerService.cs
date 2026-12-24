@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Idrak.Abstraction.Generation;
 using Idrak.Models;
 using Idrak.Text;
@@ -15,8 +14,6 @@ namespace Maswadda.Ai.Idrak;
 /// </summary>
 public sealed class IdrakCitedAnswerService(IdrakAiContext ai) : IdrakAiServiceBase(ai), ICitedAnswerPort
 {
-    private const int ReplyTokens = 512;
-
     // Room for the pipeline's own prompt text, the question and the persona.
     private const int PromptReserve = 256;
 
@@ -47,7 +44,7 @@ public sealed class IdrakCitedAnswerService(IdrakAiContext ai) : IdrakAiServiceB
         using ModelLease<PretrainedModel> lease = await run.LeaseTextAsync().ConfigureAwait(false);
         run.Report(50, "Answering");
         int context = Math.Min(IdrakModelHost.ContextLength, lease.Model.MaxPositions);
-        int share = (context - ReplyTokens - PromptReserve) / sources.Count;
+        int share = (context - GuardedChat.ReplyTokens - PromptReserve) / sources.Count;
         AnswerSource[] fitted = [.. sources.Select(s => s with { Text = IdrakChat.FitPrompt(lease.Model.CreateGenerator().Tokenizer, string.Empty, s.Text, share, 0) })];
         return await AskAsync(new GuardedChat(owner, lease, preview), question, fitted, run.Token).ConfigureAwait(false);
     }
@@ -67,17 +64,5 @@ public sealed class IdrakCitedAnswerService(IdrakAiContext ai) : IdrakAiServiceB
         public ValueTask<IReadOnlyList<RetrievedChunk>> RetrieveAsync(string query, int top, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult<IReadOnlyList<RetrievedChunk>>(
                 [.. sources.Take(top).Select((s, i) => new RetrievedChunk(new Chunk(i, s.Label, 0, s.Text), 0, null, null))]);
-    }
-
-    /// <summary>The adapters' one chat path (<see cref="IdrakAiServiceBase.GenerateGuardedAsync"/>) as the pipeline's model.</summary>
-    private sealed class GuardedChat(IdrakAiServiceBase owner, ModelLease<PretrainedModel> lease, IProgress<string>? preview) : IChatModel
-    {
-        public async IAsyncEnumerable<ChatChunk> StreamAsync(ChatRequest request, [EnumeratorCancellation] CancellationToken cancellationToken = default)
-        {
-            string user = request.Messages[^1].Content;
-            string reply = await owner.GenerateGuardedAsync(
-                lease.Model, lease.Name, request.Messages[0].Content, user, user, expectedScript: null, ReplyTokens, 0.25f, cancellationToken, preview: preview).ConfigureAwait(false);
-            yield return new ChatChunk(new ChatDelta(reply, string.Empty, []), Done: true, "stop", new ChatMessage("assistant", reply));
-        }
     }
 }

@@ -1,0 +1,125 @@
+<UserControl x:Class="Maswadda.App.AskText.AskTextPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True">
+    <Border Padding="14,10"
+            CornerRadius="12"
+            Background="{DynamicResource SurfaceElevatedBrush}"
+            BorderBrush="{DynamicResource BorderStrongBrush}"
+            BorderThickness="1">
+        <StackPanel>
+            <DockPanel Margin="0,0,0,8">
+                <Button DockPanel.Dock="Right"
+                        Content="×"
+                        Command="{Binding CloseCommand}"
+                        Style="{StaticResource CustomToolButtonStyle}"
+                        Padding="8,2"
+                        ToolTip="Close (Esc)"
+                        AutomationProperties.Name="Close"/>
+                <TextBlock Text="{Binding Title}"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           FontSize="12.5"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+
+            <DockPanel>
+                <Button DockPanel.Dock="Right"
+                        Content="Ask"
+                        Command="{Binding AskCommand}"
+                        Style="{StaticResource PrimaryAccentButtonStyle}"
+                        Padding="12,5"
+                        FontSize="12"
+                        Margin="6,0,0,0"
+                        Visibility="{Binding Live, Converter={StaticResource NullToVisibility}, ConverterParameter=Invert}"/>
+                <Button DockPanel.Dock="Right"
+                        Content="Cancel"
+                        Command="{Binding Live.CancelCommand}"
+                        Style="{StaticResource ToolbarButtonStyle}"
+                        Padding="10,5"
+                        FontSize="12"
+                        Margin="6,0,0,0"
+                        Visibility="{Binding Live, Converter={StaticResource NullToVisibility}}"/>
+                <TextBox x:Name="QuestionBox"
+                         Text="{Binding Question, UpdateSourceTrigger=PropertyChanged}"
+                         FlowDirection="{Binding QuestionDirection}"
+                         AutomationProperties.Name="Question">
+                    <TextBox.InputBindings>
+                        <KeyBinding Key="Enter" Command="{Binding AskCommand}"/>
+                    </TextBox.InputBindings>
+                </TextBox>
+            </DockPanel>
+
+            <StackPanel Margin="0,8,0,0" Visibility="{Binding Live, Converter={StaticResource NullToVisibility}}">
+                <ProgressBar IsIndeterminate="True"
+                             Height="3"
+                             Margin="0,0,0,6"
+                             Foreground="{DynamicResource AccentBrush}"
+                             Background="Transparent"
+                             BorderThickness="0"/>
+                <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto" Focusable="False">
+                    <TextBlock Text="{Binding Live.Text}"
+                               FlowDirection="{Binding Live.Direction}"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               FontSize="13"
+                               TextWrapping="Wrap"/>
+                </ScrollViewer>
+            </StackPanel>
+
+            <StackPanel Visibility="{Binding HasAnswer, Converter={StaticResource BoolToVisibility}}">
+                <ScrollViewer MaxHeight="160" Margin="0,8,0,0" VerticalScrollBarVisibility="Auto">
+                    <TextBox Text="{Binding Answer, Mode=OneWay}"
+                             Style="{StaticResource CardTextEditorStyle}"
+                             IsReadOnly="True"
+                             FlowDirection="{Binding AnswerDirection}"
+                             FontSize="13"
+                             TextWrapping="Wrap"
+                             AutomationProperties.Name="Answer"/>
+                </ScrollViewer>
+                <TextBlock Text="{Binding SourcesHeading}"
+                           Foreground="{DynamicResource TextMutedBrush}"
+                           FontSize="11.5"
+                           Margin="0,8,0,2"/>
+                <ItemsControl ItemsSource="{Binding Sources}" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Content="{Binding Label}"
+                                    Command="{Binding OpenCommand}"
+                                    Style="{StaticResource CustomToolButtonStyle}"
+                                    Padding="8,3"
+                                    Margin="0,2,6,2"
+                                    FontSize="11.5"
+                                    Cursor="Hand">
+                                <Button.ToolTip>
+                                    <TextBlock Text="{Binding Source.Text}" TextWrapping="Wrap" MaxWidth="420"/>
+                                </Button.ToolTip>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button Content="Add as Card"
+                        Command="{Binding AddAsCardCommand}"
+                        Style="{StaticResource ToolbarButtonStyle}"
+                        HorizontalAlignment="Left"
+                        Padding="10,4"
+                        Margin="0,6,0,0"
+                        FontSize="12"
+                        ToolTip="Put the question, the answer and its sources on the pad, linked to this card"/>
+            </StackPanel>
+
+            <TextBlock Text="{Binding Message}"
+                       Visibility="{Binding Message, Converter={StaticResource NullToVisibility}}"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       FontSize="12"
+                       TextWrapping="Wrap"
+                       Margin="0,8,0,0"/>
+        </StackPanel>
+    </Border>
+</UserControl>

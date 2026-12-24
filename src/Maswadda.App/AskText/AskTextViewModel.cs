@@ -1,37 +1,190 @@
+using System.Windows;
+using System.Windows.Input;
 using Maswadda.App.Actions;
 using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
+using Maswadda.Application.Ai;
 using Maswadda.Application.Documents;
+using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Services;
 
 namespace Maswadda.App.AskText;
 
-/// <summary>"Read text" on a PDF card: the text of its pages, kept with the card for search once the user accepts it.</summary>
-public sealed class AskTextViewModel(IPdfTextPort pdfText) : ObservableObject, ICardActionProvider
+/// <summary>A passage under the answer; clicking it opens its place.</summary>
+public sealed record AskTextSource(LongTextSource Source, ICommand OpenCommand)
 {
-    public const string ReadPdfAction = "pdf.readText";
+    public string Label => $"[{Source.Number}] {Source.Label}";
+}
 
+/// <summary>
+/// Reads and asks what a card holds: "Read text" and "Ask this PDF…" on a PDF card. The panel (question, answer, sources) is
+/// over the canvas, or in the card's preview while that is open. Nothing reaches the pad before the user asks for it.
+/// </summary>
+public sealed partial class AskTextViewModel : ObservableObject, ICardActionProvider
+{
+    private readonly IPdfTextPort _pdfText;
+    private readonly ILongTextAnswerPort _answers;
+    private readonly IUiDeliveryBus _bus;
     private BoardViewModel? _board;
+    private QuickPreviewViewModel? _preview;
+    private CanvasItemViewModel? _previewed;
+    private Subject? _subject;
+    private AskedText? _text;
+    private AnswerPreview? _live;
+    private CancellationTokenSource? _running;
+    private string _question = string.Empty;
+    private string _asked = string.Empty;
+    private string? _answer;
+    private string? _message;
 
-    /// <summary>Adds the actions to the board's cards.</summary>
-    public void Attach(BoardViewModel board)
+    public AskTextViewModel(IPdfTextPort pdfText, ILongTextAnswerPort answers, IUiDeliveryBus bus)
     {
-        _board = board;
+        (_pdfText, _answers, _bus) = (pdfText, answers, bus);
+        AskCommand = new AsyncRelayCommand(AskAsync, () => CanAsk);
+        AskPreviewedCommand = new RelayCommand(() => OpenFor(_previewed));
+        AddAsCardCommand = new AsyncRelayCommand(AddAsCardAsync, () => HasAnswer);
+        CloseCommand = new RelayCommand(Close);
+    }
+
+    /// <summary>What a card holds, ready to ask: its parts, what to tell about them, and how a source is opened.</summary>
+    private sealed record AskedText(IReadOnlyList<LongTextPart> Parts, string? Notice, Action<LongTextSource> Open);
+
+    /// <summary>The card that is asked, what it is called in the panel, and how its text is read (once for the open panel).</summary>
+    private sealed record Subject(
+        CanvasItemViewModel Card, AiFeatureId Feature, string Name, Func<IProgress<string>, CancellationToken, Task<AiResult<AskedText>>> LoadAsync);
+
+    public AsyncRelayCommand AskCommand { get; }
+
+    /// <summary>Opens the panel for the card in the preview.</summary>
+    public ICommand AskPreviewedCommand { get; }
+
+    public AsyncRelayCommand AddAsCardCommand { get; }
+
+    public ICommand CloseCommand { get; }
+
+    public bool IsOpen => _subject is not null;
+
+    /// <summary>Over the canvas while no preview is open: a preview's browser would cover it.</summary>
+    public bool ShowOnCanvas => IsOpen && _previewed is null;
+
+    public bool ShowInPreview => IsOpen && _previewed == _subject!.Card;
+
+    /// <summary>Whether the card in the preview can be asked.</summary>
+    public bool CanAskPreviewed => _previewed is not null && !ShowInPreview && SubjectFor(_previewed) is not null;
+
+    public string AskPreviewedLabel => "✦ Ask This PDF…";
+
+    public string Title => _subject is null ? string.Empty : $"Ask “\u2068{_subject.Name}\u2069”";
+
+    public string Question
+    {
+        get => _question;
+        set
+        {
+            if (SetProperty(ref _question, value))
+            {
+                OnPropertyChanged(nameof(QuestionDirection));
+                AskCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    public FlowDirection QuestionDirection => DirectionOf(Question);
+
+    /// <summary>What is done and written now, or null when nothing runs.</summary>
+    public AnswerPreview? Live
+    {
+        get => _live;
+        private set
+        {
+            if (SetProperty(ref _live, value))
+            {
+                AskCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    public string? Answer
+    {
+        get => _answer;
+        private set
+        {
+            if (SetProperty(ref _answer, value))
+            {
+                OnPropertyChanged(nameof(HasAnswer));
+                OnPropertyChanged(nameof(AnswerDirection));
+                AddAsCardCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    public bool HasAnswer => Answer is not null;
+
+    public FlowDirection AnswerDirection => DirectionOf(Answer);
+
+    /// <summary>Why there is no answer, or what to know about it; null when there is nothing to say.</summary>
+    public string? Message
+    {
+        get => _message;
+        private set => SetProperty(ref _message, value);
+    }
+
+    /// <summary>The passages the answer cites; the ones it was given when it cites none.</summary>
+    public IReadOnlyList<AskTextSource> Sources { get; private set; } = [];
+
+    public string SourcesHeading => Sources.Any(s => s.Source.IsCited) ? "Sources" : "The answer names no source. These passages were read:";
+
+    private bool CanAsk => IsOpen && Live is null && !string.IsNullOrWhiteSpace(Question);
+
+    /// <summary>Adds the actions to the board's cards; <paramref name="preview"/> opens the sources.</summary>
+    public void Attach(BoardViewModel board, QuickPreviewViewModel preview)
+    {
+        ArgumentNullException.ThrowIfNull(board);
+        (_board, _preview) = (board, preview);
         board.CardActionProviders.Add(this);
+        board.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(BoardViewModel.ActiveBoard) && _subject is { } subject && board.ActiveBoard?.Id != subject.Card.BoardId)
+            {
+                Close();
+            }
+        };
+    }
+
+    /// <summary>The preview says which card it shows, or null when it closes.</summary>
+    public void PreviewShows(CanvasItemViewModel? card)
+    {
+        _previewed = card;
+        PlaceChanged();
     }
 
     public void ContributeCardActions(CanvasItemViewModel element, ActionList actions, ElementActionContext context)
     {
+        ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(actions);
         if (element is PdfElementViewModel pdf)
         {
-            Add(actions, ReadPdfAction, pdf.Pages.Count == 0 ? "Read Text" : "Read Text Again", 10, () => ReadPdfAsync(pdf),
-                "Read the text of every page and keep it with the card, so that search finds it");
+            AddPdfActions(pdf, actions);
         }
     }
 
-    private static void Add(ActionList actions, string id, string label, int order, Func<Task> run, string toolTip) =>
-        actions.Add(new ActionDescriptor(id, label, new AsyncRelayCommand(run))
+    /// <summary>Closes the panel on Esc; false when it is not open.</summary>
+    public bool CloseOnEscape()
+    {
+        bool open = IsOpen;
+        Close();
+        return open;
+    }
+
+    private Subject? SubjectFor(CanvasItemViewModel? card) => card switch
+    {
+        PdfElementViewModel pdf => new Subject(pdf, AiFeatureId.AskPdf, pdf.Title, (progress, ct) => LoadPdfAsync(pdf, progress, ct)),
+        _ => null
+    };
+
+    private static void Add(ActionList actions, string id, string label, int order, ICommand command, string toolTip) =>
+        actions.Add(new ActionDescriptor(id, label, command)
         {
             Group = ActionGroups.Ai,
             Order = order,
@@ -40,20 +193,130 @@ public sealed class AskTextViewModel(IPdfTextPort pdfText) : ObservableObject, I
             ToolTip = toolTip
         });
 
-    private async Task ReadPdfAsync(PdfElementViewModel card)
+    private void OpenFor(CanvasItemViewModel? card)
     {
-        BoardViewModel board = _board!;
-        AiResult<PdfText> result = await board.AnswerPreviews.RunAsync("Read text", (progress, ct) => pdfText.ReadAsync(card.ResolvedFilePath ?? string.Empty, progress, ct));
-        if (result.Value is not { } read)
+        if (SubjectFor(card) is not { } subject)
         {
-            board.ReportAiFailure("Read text", result);
             return;
         }
 
-        string summary = $"{read.Pages.Count} of {read.PageCount} pages have text. {read.Notice}".TrimEnd();
-        if (await board.ReviewAiResultAsync("Read text", card.Title, $"{summary}\n\n{PdfCardText.SearchText(read.Pages)}"))
+        if (_subject?.Card != card)
         {
-            await card.KeepPagesAsync(read.Pages);
+            Close();
+            _subject = subject;
         }
+
+        PlaceChanged();
     }
+
+    private void Close()
+    {
+        Live?.CancelCommand.Execute(null);
+        _running = null;
+        Live = null;
+        _subject = null;
+        _text = null;
+        Question = string.Empty;
+        Show(null, null, []);
+        PlaceChanged();
+    }
+
+    private void PlaceChanged()
+    {
+        OnPropertyChanged(nameof(IsOpen));
+        OnPropertyChanged(nameof(ShowOnCanvas));
+        OnPropertyChanged(nameof(ShowInPreview));
+        OnPropertyChanged(nameof(CanAskPreviewed));
+        OnPropertyChanged(nameof(Title));
+        AskCommand.NotifyCanExecuteChanged();
+    }
+
+    private void Show(string? answer, string? message, IReadOnlyList<AskTextSource> sources)
+    {
+        Answer = answer;
+        Message = message;
+        Sources = sources;
+        OnPropertyChanged(nameof(Sources));
+        OnPropertyChanged(nameof(SourcesHeading));
+    }
+
+    private async Task AskAsync()
+    {
+        if (!CanAsk)
+        {
+            return;
+        }
+
+        Subject subject = _subject!;
+        _asked = Question.Trim();
+        Show(null, null, []);
+        using var running = new CancellationTokenSource();
+        _running = running;
+        var live = new AnswerPreview("Ask", _bus, _ => running.Cancel());
+        Live = live;
+        AiResult<LongTextAnswer> result;
+        try
+        {
+            result = await AnswerAsync(subject, live, running.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            result = AiResult<LongTextAnswer>.Fail(AiGuidance.Cancelled("Ask"));
+        }
+
+        live.Close();
+        if (_running != running)
+        {
+            return; // the panel was closed, or it asks another card by now
+        }
+
+        _running = null;
+        Live = null;
+        if (running.IsCancellationRequested || result.Value is not { } answer)
+        {
+            if (_subject == subject)
+            {
+                Show(null, running.IsCancellationRequested ? AiGuidance.Cancelled("Ask") : result.Message, []);
+            }
+
+            return;
+        }
+
+        IEnumerable<LongTextSource> shown = answer.Sources.Any(s => s.IsCited) ? answer.Sources.Where(s => s.IsCited) : answer.Sources;
+        AskedText text = _text!;
+        string notice = $"{text.Notice} {answer.Notice}".Trim();
+        Show(answer.Text, notice.Length == 0 ? null : notice,
+            [.. shown.Select(s => new AskTextSource(s, new RelayCommand(() => text.Open(s), onError: ex => _board!.ReportFault("Open source", ex))))]);
+    }
+
+    private async Task<AiResult<LongTextAnswer>> AnswerAsync(Subject subject, IProgress<string> live, CancellationToken ct)
+    {
+        if (_text is null)
+        {
+            AiResult<AskedText> loaded = await subject.LoadAsync(live, ct);
+            ct.ThrowIfCancellationRequested();
+            if (loaded.Value is null)
+            {
+                return AiResult<LongTextAnswer>.Fail(loaded.Message ?? AiGuidance.Unavailable);
+            }
+
+            _text = loaded.Value;
+        }
+
+        return await _answers.AskAsync(subject.Feature, _text.Parts, _asked, live, ct);
+    }
+
+    private async Task AddAsCardAsync()
+    {
+        if (_subject is not { } subject || Answer is not { } answer)
+        {
+            return;
+        }
+
+        string sources = string.Join('\n', Sources.Where(s => s.Source.IsCited).Select(s => s.Label));
+        await _board!.AddLinkedTextCardAsync(subject.Card, _asked, sources.Length == 0 ? answer : $"{answer}\n\nSources:\n{sources}", $"Add the answer of “{subject.Name}”");
+    }
+
+    private static FlowDirection DirectionOf(string? text) =>
+        ScriptDriftGuard.IsPrimarilyArabic(text) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 }

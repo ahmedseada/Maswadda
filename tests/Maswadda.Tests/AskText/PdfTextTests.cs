@@ -70,7 +70,7 @@ public sealed class PdfTextTests : IDisposable
         return await use(sp);
     }
 
-    private Task<AiResult<PdfText>> ReadAsync(string path, IProgress<string>? progress = null, CancellationToken ct = default, bool ai = true) =>
+    internal Task<AiResult<PdfText>> ReadAsync(string path, IProgress<string>? progress = null, CancellationToken ct = default, bool ai = true) =>
         WithIdrakAsync(sp => sp.GetRequiredService<IPdfTextPort>().ReadAsync(path, progress, ct), ai);
 
     [Fact]
@@ -191,7 +191,7 @@ public sealed class PdfTextTests : IDisposable
     private static async Task<PadWorkspaceHarness> StartAsync(IPdfTextPort pdf, bool accept)
     {
         PadWorkspaceHarness h = await PadWorkspaceHarness.CreateAsync(
-            dialogs: accept ? new ClaudeReviewLauncherTests.AlwaysYesDialogs() : new Presentation.AnswerPreviewTests.DiscardDialogs(), askText: new AskTextViewModel(pdf));
+            dialogs: accept ? new ClaudeReviewLauncherTests.AlwaysYesDialogs() : new Presentation.AnswerPreviewTests.DiscardDialogs(), askText: AskTextTests.Panel(pdf));
         await h.Settings.SaveAsync(h.Settings.Current with { EnableAiFeatures = true });
         h.Board.LoadSnapshot((await h.Workspace.LoadBoardAsync((await h.CreatePadAsync("Pad")).Id))!);
         return h;

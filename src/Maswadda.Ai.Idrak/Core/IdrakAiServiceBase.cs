@@ -1,5 +1,6 @@
 using Idrak.Abstraction.Generation;
 using Idrak.Audio.Abstractions;
+using Idrak.Abstraction.Retrieval;
 using Idrak.Models;
 using Idrak.Vision.Plugins.Crnn;
 using Maswadda.Application.Ai;
@@ -209,6 +210,25 @@ public abstract class IdrakAiServiceBase
         }
 
         return (text, doneReason);
+    }
+
+    /// <summary>The embedder when search by meaning can run here, else null and the readiness message as the notice.</summary>
+    private protected (IEmbedder? Embedder, string? Id, string? ModelName, string? Notice) ResolveEmbedder(AiFeatureId feature)
+    {
+        AiFeatureReadiness readiness = Ai.Readiness.Check(feature);
+        if (readiness.State != AiReadinessState.Ready || Ai.Readiness.ResolveModel(feature) is not { } model)
+        {
+            return (null, null, null, readiness.Message);
+        }
+
+        return (new LeasingEmbedder(Ai.Host, model.Path), EmbedderId(model.Path), model.Name, null);
+    }
+
+    // The model's folder and its newest file: replacing the weights in place makes it another model for the saved vectors.
+    private static string EmbedderId(string path)
+    {
+        IEnumerable<FileInfo> files = Directory.Exists(path) ? new DirectoryInfo(path).EnumerateFiles() : [new FileInfo(path)];
+        return $"{path}|{files.Max(f => (DateTime?)f.LastWriteTimeUtc)?.Ticks}";
     }
 
     internal IdrakModelHost HostForRun => Ai.Host;

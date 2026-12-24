@@ -118,6 +118,7 @@ public static class DependencyInjection
         services.TryAddSingleton<IRepoFileList, IdrakRepoFileList>();
 
         services.TryAddSingleton<Maswadda.Application.Documents.IPdfTextPort, IdrakPdfTextService>();
+        services.TryAddSingleton<Maswadda.Application.Documents.ILongTextAnswerPort, IdrakLongTextAnswerService>();
 
         return services;
     }

@@ -14,6 +14,7 @@
         xmlns:padchat="clr-namespace:Maswadda.App.PadChat"
         xmlns:askpads="clr-namespace:Maswadda.App.AskPads"
         xmlns:folders="clr-namespace:Maswadda.App.ProjectFolders"
+        xmlns:ask="clr-namespace:Maswadda.App.AskText"
         Title="Maswadda • مسودة"
         Icon="pack://application:,,,/Assets/maswadda.ico"
         WindowStyle="None"
@@ -1480,6 +1481,15 @@
                     <!-- AI answers while they are written, with Cancel -->
                     <controls:AnswerPreviewHost DataContext="{Binding Board.AnswerPreviews}"
                                                 Panel.ZIndex="24"/>
+
+                    <!-- Read and ask a PDF; while the card's preview is open, the panel is in the preview -->
+                    <ask:AskTextPanel DataContext="{Binding Preview.AskText}"
+                                      Visibility="{Binding ShowOnCanvas, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"
+                                      Width="480"
+                                      HorizontalAlignment="Center"
+                                      VerticalAlignment="Top"
+                                      Margin="0,16,0,0"
+                                      Panel.ZIndex="24"/>
 
                     <controls:QuickPreviewDrawer DataContext="{Binding Preview}"
                                                  Panel.ZIndex="20"/>

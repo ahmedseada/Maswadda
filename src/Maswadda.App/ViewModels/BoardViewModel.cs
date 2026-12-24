@@ -2835,7 +2835,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         Items.Clear();
     }
 
-    private void ReportFault(string operation, Exception ex) =>
+    internal void ReportFault(string operation, Exception ex) =>
         _notifications.ReportCrash(operation, ex);
 
     // =========================================================================

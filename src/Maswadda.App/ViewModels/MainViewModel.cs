@@ -263,7 +263,11 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
             Board.CardActionProviders.Add(related);
         }
 
-        Preview.AskText?.Attach(Board);
+        if (Preview.AskText is { } askText)
+        {
+            askText.Attach(Board, Preview);
+            EscapeHandlers.Add(askText.CloseOnEscape);
+        }
 
         if (linkSuggestions is not null)
         {
