@@ -87,6 +87,13 @@ public sealed record CardPrompt(string Text, int Cards, int WithoutText, int Sec
     public static bool HasText(IEnumerable<CanvasItemViewModel> cards) =>
         Expand(cards).Any(c => !IsSecret(c) && TextOf(c) is not null);
 
+    /// <summary>The ids of the cards, with those inside frames.</summary>
+    public static IReadOnlySet<Guid> IdsOf(IEnumerable<CanvasItemViewModel> cards) => Expand(cards).Select(c => c.Id).ToHashSet();
+
+    /// <summary>False for cards whose plain text only describes the picture or the link to a pad.</summary>
+    internal static bool HasOwnText(CanvasItemType type) =>
+        type is not (CanvasItemType.Ink or CanvasItemType.BoardPortal or CanvasItemType.Gif or CanvasItemType.Sticker or CanvasItemType.VideoSticker);
+
     /// <summary>The prompt without its first line, to tell the cards' own writing direction.</summary>
     public static string WithoutIntro(string prompt)
     {
@@ -102,24 +109,23 @@ public sealed record CardPrompt(string Text, int Cards, int WithoutText, int Sec
         string? text = card switch
         {
             FrameElementViewModel frame => frame.FrameDescription, // its cards are listed on their own
-            _ => card.ItemType switch
-            {
-                // Their plain text only describes the picture or the link to a pad.
-                CanvasItemType.Ink or CanvasItemType.BoardPortal or CanvasItemType.Gif or CanvasItemType.Sticker or CanvasItemType.VideoSticker => null,
-                _ => card.ToPlainText()
-            }
+            _ => HasOwnText(card.ItemType) ? card.ToPlainText() : null
         };
         return string.IsNullOrWhiteSpace(text) ? null : text;
     }
 
-    private static string Section(CanvasItemViewModel card, string text)
+    private static string Section(CanvasItemViewModel card, string text) =>
+        Section(card.Title, text, card is CodeElementViewModel, (card as CodeElementViewModel)?.EffectiveCodeLanguage, "## ");
+
+    /// <summary>One card in a prompt: its title as a heading, then its text, code in a fence.</summary>
+    internal static string Section(string? cardTitle, string text, bool isCode, string? language, string heading)
     {
         var section = new StringBuilder();
-        string title = ClaudeReviewPrompt.ToSingleLine(card.Title ?? string.Empty);
-        string body = card is CodeElementViewModel code ? CodeTaskMarkdown.Fence(text, code.EffectiveCodeLanguage) : text.Trim('\r', '\n').TrimEnd();
+        string title = ClaudeReviewPrompt.ToSingleLine(cardTitle ?? string.Empty);
+        string body = isCode ? CodeTaskMarkdown.Fence(text, language) : text.Trim('\r', '\n').TrimEnd();
         if (title.Length > 0)
         {
-            section.Append("## ").Append(title);
+            section.Append(heading).Append(title);
         }
 
         if (body != title)

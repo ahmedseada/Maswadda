@@ -201,6 +201,8 @@ public partial class App : System.Windows.Application
         services.AddMaswaddaValidation();
         services.AddMaswaddaStagedWriter();
         services.AddMaswaddaTestWriter();
+        services.AddSingleton<Maswadda.Application.ClaudeCode.ProjectFileFinder>();
+        services.AddSingleton<ClaudeCode.RelatedCardFinder>();
         services.AddSingleton<ClaudeCode.SendToClaudeCodeHost>();
 
         services.AddSingleton<NotificationCenterViewModel>();

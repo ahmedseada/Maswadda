@@ -6,7 +6,7 @@ Name a feature by its ID, for example "build S2". An ID is never used again for 
 
 ## Totals
 
-Maswadda has **51 AI features**: 46 done and 5 partly done. **59 more** are worth building, and 9 were tried or removed.
+Maswadda has **52 AI features**: 47 done and 5 partly done. **58 more** are worth building, and 9 were tried or removed.
 
 | Group | Done | Partly | Possible | Checked with a real model |
 |---|---|---|---|---|
@@ -14,15 +14,15 @@ Maswadda has **51 AI features**: 46 done and 5 partly done. **59 more** are wort
 | Search | 1 | 0 | 6 | 0 |
 | Voice and audio | 7 | 1 | 8 | 1 |
 | Images and documents | 3 | 3 | 6 | 0 |
-| Code | 6 | 0 | 6 | 3 |
+| Code | 7 | 0 | 5 | 4 |
 | Organizing | 7 | 1 | 7 | 2 |
 | Learning | 4 | 0 | 6 | 0 |
 | Chat and research | 2 | 0 | 6 | 0 |
 | Models and settings | 6 | 0 | 4 | 1 |
 | Connections | 3 | 0 | 3 | 0 |
-| **All** | 46 | 5 | 59 | 8 |
+| **All** | 47 | 5 | 58 | 9 |
 
-Of the 51 features, only 8 have a recorded run with a real model. For the other 43 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 9 left out are counted apart, in their own list.
+Of the 52 features, only 9 have a recorded run with a real model. For the other 43 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 9 left out are counted apart, in their own list.
 
 ## Marks
 
@@ -42,7 +42,7 @@ Of the 51 features, only 8 have a recorded run with a real model. For the other 
 |---|---|---|---|
 | No model | No model at all | 3 | Yes |
 | Tiny | Under 100 million parameters. Runs anywhere | 9 | Yes |
-| Small | 0.1 to 1 billion | 7 | Yes |
+| Small | 0.1 to 1 billion | 6 | Yes |
 | Medium | 1 to about 8 billion | 35 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
 | Huge | Over 8 billion | 5 | No. It would run partly in main memory, slowly |
 
@@ -55,13 +55,12 @@ The app's own setting uses other names: its "Tiny" tier goes up to about 1 billi
 | 1 | **S2** Ask my pads | Medium | M | Your notes start to answer. The index and the citations are already in place |
 | 2 | **M7** Best setup for this PC | No model | S | Everything else gets better on your GPU, for little work |
 | 3 | **S3** Related cards | Small | S | Useful on every pad, fast, no chat model |
-| 4 | **C7** A better prompt for Claude Code | Small | S | You already send tasks to Claude Code; this makes each one better |
-| 5 | **W9** Action items with person and date | Medium | M | The step from notes to work, every day |
-| 6 | **R3** Chat beside the pad | Medium | M | The missing place to talk about a pad; S2 and R5 build on it |
-| 7 | **V9** Meeting page from a recording | Medium | M | Voice notes become something you can act on |
-| 8 | **R4** Ask a web page | Medium | S | Small work, and link cards become useful |
-| 9 | **O11** Break a task into steps | Medium | S | One click in the task list |
-| 10 | **I7** Ask about a picture | Medium | M | Opens I8, S5 and I9. Needs your yes for picture-reading models |
+| 4 | **W9** Action items with person and date | Medium | M | The step from notes to work, every day |
+| 5 | **R3** Chat beside the pad | Medium | M | The missing place to talk about a pad; S2 and R5 build on it |
+| 6 | **V9** Meeting page from a recording | Medium | M | Voice notes become something you can act on |
+| 7 | **R4** Ask a web page | Medium | S | Small work, and link cards become useful |
+| 8 | **O11** Break a task into steps | Medium | S | One click in the task list |
+| 9 | **I7** Ask about a picture | Medium | M | Opens I8, S5 and I9. Needs your yes for picture-reading models |
 
 **On hold, for later:** reading text from pictures (OCR) and PDFs: S4, I3, I8, I9, I10, I11 and N4. The owner must agree before any of them starts. What already works stays in the app.
 
@@ -136,7 +135,7 @@ Maswadda AI
 │   ├── [x] C4 Write code for a task  [Medium | done | ☑]
 │   ├── [x] C5 Write and run tests for a task  [Medium | done | ✅]
 │   ├── [x] C6 Turn mixed cards into code or a prompt  [Small | done | ☑]
-│   ├── [ ] C7 A better prompt for Claude Code  [Small | work S | Must have]
+│   ├── [x] C7 A better prompt for Claude Code  [Small | done | ✅]
 │   ├── [ ] C8 Ask the project folder  [Medium | work M | Must have]
 │   ├── [ ] C9 What did Claude Code change?  [Medium | work S | Useful]
 │   ├── [ ] C10 Translate code to another language  [Medium | work S | Useful]
@@ -269,7 +268,7 @@ Maswadda AI
 - [x] **C4 Write code for a task** ☑ Plans a change, writes it in a safe copy, shows each difference, then you apply or discard.
 - [x] **C5 Write and run tests for a task** ✅ Plans tests per criterion, writes them, runs them in a sandbox and gives a verdict. Works without a repository, in a draft folder.
 - [x] **C6 Turn mixed cards into code or a prompt** ☑ Reads your notes, pictures and recordings together and writes code or a prompt for a coding agent.
-- [ ] **C7 A better prompt for Claude Code** (**Must have** · Small model · work S) Before sending, Maswadda adds the related cards and the files that matter, and warns when the text gets too long.
+- [x] **C7 A better prompt for Claude Code** ✅ Before sending, offers the related cards and the files that matter to tick, shows how long the prompt is, and says what did not fit.
 - [ ] **C8 Ask the project folder** (**Must have** · Medium model · work M) "Where do we check the licence?" answers with file names and line numbers.
 - [ ] **C9 What did Claude Code change?** (Useful · Medium model · work S) After a session, the folder's changes become a plain summary card, and a commit message you can copy.
 - [ ] **C10 Translate code to another language** (Useful · Medium model · work S) A C# helper becomes TypeScript in a linked card.
@@ -412,6 +411,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | C4 | Right-click › Code Tools › "Write Code for This Task…" | `ChatGenerator.StreamAsync`, `CodingTools.ListFiles` | Medium advised: Qwen2.5-Coder-7B | ☑ | The steps and the safe copy are Maswadda's own code |
 | C5 | Right-click › Code Tools › "Write & Run Tests for This Task…" | `ChatGenerator.StreamAsync` | Medium advised: Qwen2.5-Coder-7B | ✅ | Run once with a real 7B model on the GPU. Draft folders (Python, Node, .NET) were only tested with scripted answers |
 | C6 | AI workbench › "Convert Selected (or All) Cards" | `ChatGenerator.StreamAsync` | Small: Qwen2.5-Coder-0.5B, with I1 and V1 | ☑ | – |
+| C7 | Right-click a card or a task › "Send to Claude Code…" | `VectorIndex`, `TextEncoder`, `Bm25Index`, `CodingTools.ListFiles`, `PretrainedTokenizers` | Any embedding model, for the cards; none for the files | ✅ | Nothing is added until you tick it: a file as its path, a card as its text. Made-up cards with multilingual MiniLM: the right card was offered for 9 of 12 tasks (English 5 of 7, Arabic 4 of 5), first search 7.5 s with the model load, then 10 ms. Made-up project: the right file was offered for 13 of 14 English tasks and 4 of 4 Arabic ones with a code word; searching Maswadda's own code took 3.8 s. **An Arabic task without any English word gets no files.** The limit stays 2 KB, because Claude Code on Windows is reported to lose part of longer typed text; tokens are an estimate. Measured on a Core i7-13620H laptop with an RTX 5050 |
 
 ### Organizing
 
@@ -516,7 +516,6 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 
 | ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
 |---|---|---|---|---|---|---|---|
-| C7 | "Send to Claude Code…" window | `VectorIndex`, `TextEncoder`, `PretrainedTokenizers` | Small | Yes | S | Now | No chat model is needed to pick the cards |
 | C8 | A pad with a Folder card | `Rag.For`, `Chunker`, `RetrievalIndex` | Medium | Should fit, not measured | M | Now | Finding the place works with MiniLM; explaining it needs a coder model |
 | C9 | Folder card | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | S | Now | The changes come from git; the 7B coder would write the text |
 | C10 | Code card › Code Tools | `ChatGenerator.StreamAsync` | Medium | Yes, model measured | S | Now | Run C5 on the result; it may look right and be wrong |

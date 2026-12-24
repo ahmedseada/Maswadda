@@ -14,6 +14,7 @@ public partial class SendToClaudeCodeWindow : Window
         _viewModel = viewModel;
         DataContext = viewModel;
         viewModel.CloseRequested += (_, _) => Close();
+        Loaded += (_, _) => viewModel.Start();
         Closed += (_, _) => viewModel.Stop();
     }
 

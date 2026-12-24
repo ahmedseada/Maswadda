@@ -58,8 +58,9 @@ public sealed partial class SymbolFileIndex : ICodeSearchIndex
     private readonly IReadOnlyList<Entry> _ranked;
     private readonly Func<string, int, IReadOnlyList<ScoredIndex>> _search;
 
-    private SymbolFileIndex(IReadOnlyList<Entry> entries, Func<string, int, IReadOnlyList<ScoredIndex>> search)
+    private SymbolFileIndex(IReadOnlyList<Entry> entries, Func<string, int, IReadOnlyList<ScoredIndex>> search, bool isPartial)
     {
+        IsPartial = isPartial;
         _entries = entries.ToDictionary(e => e.Path, StringComparer.OrdinalIgnoreCase);
         _ranked = entries;
         _search = search;
@@ -68,22 +69,33 @@ public sealed partial class SymbolFileIndex : ICodeSearchIndex
     /// <summary>Indexed files ('/'-separated, relative).</summary>
     public IReadOnlyCollection<string> Files => _entries.Keys;
 
-    public static SymbolFileIndex Build(string root, IKeywordSearchPort keywords, CancellationToken ct = default)
+    /// <summary>True when the repository has more source files than are indexed.</summary>
+    public bool IsPartial { get; }
+
+    /// <param name="root">The repository folder.</param>
+    /// <param name="keywords">Ranks the files.</param>
+    /// <param name="files">Its files when already listed ('/'-separated, relative); null to list them here.</param>
+    /// <param name="moreExtensions">File types to index besides source code.</param>
+    public static SymbolFileIndex Build(
+        string root, IKeywordSearchPort keywords, CancellationToken ct = default, IReadOnlyList<string>? files = null, IReadOnlyCollection<string>? moreExtensions = null)
     {
         ArgumentNullException.ThrowIfNull(keywords);
         var entries = new List<Entry>();
         var texts = new List<string>();
-        foreach (string relative in TestFrameworkDetector.ListFiles(root))
+        bool isPartial = false;
+        foreach (string relative in files ?? TestFrameworkDetector.ListFiles(root))
         {
             ct.ThrowIfCancellationRequested();
-            if (entries.Count >= MaxFiles)
-            {
-                break;
-            }
-
-            if (!SourceExtensions.Contains(Path.GetExtension(relative)))
+            string extension = Path.GetExtension(relative);
+            if (!SourceExtensions.Contains(extension) && moreExtensions?.Contains(extension, StringComparer.OrdinalIgnoreCase) != true)
             {
                 continue;
+            }
+
+            if (entries.Count >= MaxFiles)
+            {
+                isPartial = true;
+                break;
             }
 
             string text = TestFrameworkDetector.SafeRead(Path.Combine(root, relative), MaxFileBytes);
@@ -96,7 +108,7 @@ public sealed partial class SymbolFileIndex : ICodeSearchIndex
             texts.Add(SearchText(text));
         }
 
-        return new SymbolFileIndex(entries, keywords.Index(texts));
+        return new SymbolFileIndex(entries, keywords.Index(texts), isPartial);
     }
 
     public Task<IReadOnlyList<CodeSearchHit>> SearchAsync(string query, int maxResults, CancellationToken ct = default)

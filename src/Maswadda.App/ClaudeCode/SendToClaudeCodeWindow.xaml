@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Style="{StaticResource ThemedWindowStyle}"
         Title="Send to Claude Code"
-        Width="600"
+        Width="760"
         SizeToContent="Height"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
@@ -14,51 +14,97 @@
         FontSize="12.5"
         UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Display">
+    <Window.Resources>
+        <!-- A file or card to tick: its name, then the folder or a hint. The tooltip has it in full. -->
+        <DataTemplate x:Key="AdditionRow">
+            <CheckBox IsChecked="{Binding IsTicked}" AutomationProperties.Name="{Binding Title}" ToolTip="{Binding ToolTip}" Margin="0,2">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{Binding Title}" FlowDirection="{Binding TitleDirection}" TextTrimming="CharacterEllipsis" MaxWidth="190"/>
+                    <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" MaxWidth="125" Margin="8,0,0,0"
+                               Visibility="{Binding Detail, Converter={StaticResource NullToVisibility}}"/>
+                </StackPanel>
+            </CheckBox>
+        </DataTemplate>
+    </Window.Resources>
     <Border x:Name="Body" Background="{DynamicResource WindowBackgroundBrush}" Padding="18,16">
-        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-        <StackPanel>
-            <!-- Hidden while Claude Code starts, so the dialog stays out of the terminal's way -->
-            <StackPanel Visibility="{Binding IsSending, Converter={StaticResource InverseBoolToVisibility}}">
-                <TextBlock Text="Project folder" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4"/>
-                <DockPanel>
-                    <Button DockPanel.Dock="Right" Content="Browse…" Click="OnBrowseClick" Margin="8,0,0,0" ToolTip="Choose another project folder"/>
-                    <ComboBox ItemsSource="{Binding Folders}"
-                              SelectedItem="{Binding SelectedFolder}"
-                              FlowDirection="LeftToRight"
-                              AutomationProperties.Name="Project folder"
-                              ToolTip="{Binding SelectedFolder}"/>
-                </DockPanel>
-                <TextBlock Text="Claude Code will work on the real files in this folder, not on a copy."
-                           Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
-
-                <TextBlock Text="Prompt" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,14,0,4"/>
-                <TextBox Text="{Binding PromptText, UpdateSourceTrigger=PropertyChanged}"
-                         FlowDirection="{Binding PromptDirection}"
-                         AcceptsReturn="True"
-                         TextWrapping="Wrap"
-                         VerticalScrollBarVisibility="Auto"
-                         VerticalContentAlignment="Stretch"
-                         Height="240"
-                         AutomationProperties.Name="Prompt"/>
-                <TextBlock Text="{Binding LeftOutText}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0"
-                           Visibility="{Binding LeftOutText, Converter={StaticResource NullToVisibility}}"/>
-                <TextBlock Text="The prompt is typed for you but not sent: you press Enter in the terminal. If the terminal cannot take line breaks, it goes in as one line."
-                           Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
-                <TextBlock Text="{Binding ProblemText}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,6,0,0"
-                           Visibility="{Binding ProblemText, Converter={StaticResource NullToVisibility}}"/>
-            </StackPanel>
-
-            <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
-                       AutomationProperties.LiveSetting="Polite"
-                       Visibility="{Binding StatusText, Converter={StaticResource NullToVisibility}}"/>
-
+        <!-- The buttons stay in view when the rest has to scroll -->
+        <DockPanel>
             <!-- No default button: Enter never starts anything here -->
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
                 <Button Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True"/>
                 <Button Content="Copy prompt" Command="{Binding CopyCommand}" Margin="8,0,0,0"/>
                 <Button Content="Send to terminal" Command="{Binding SendCommand}" Style="{StaticResource PrimaryAccentButtonStyle}" Margin="8,0,0,0"/>
             </StackPanel>
-        </StackPanel>
-        </ScrollViewer>
+            <TextBlock DockPanel.Dock="Bottom" Text="{Binding StatusText}" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
+                       AutomationProperties.LiveSetting="Polite"
+                       Visibility="{Binding StatusText, Converter={StaticResource NullToVisibility}}"/>
+            <TextBlock DockPanel.Dock="Bottom" Text="{Binding ProblemText}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
+                       Visibility="{Binding ProblemText, Converter={StaticResource NullToVisibility}}"/>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                <!-- Hidden while Claude Code starts, so the dialog stays out of the terminal's way -->
+                <StackPanel Visibility="{Binding IsSending, Converter={StaticResource InverseBoolToVisibility}}">
+                    <TextBlock Text="Project folder" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4"/>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Browse…" Click="OnBrowseClick" Margin="8,0,0,0" ToolTip="Choose another project folder"/>
+                        <ComboBox ItemsSource="{Binding Folders}"
+                                  SelectedItem="{Binding SelectedFolder}"
+                                  FlowDirection="LeftToRight"
+                                  AutomationProperties.Name="Project folder"
+                                  ToolTip="{Binding SelectedFolder}"/>
+                    </DockPanel>
+                    <TextBlock Text="Claude Code will work on the real files in this folder, not on a copy."
+                               Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+
+                    <TextBlock Text="Prompt" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,14,0,4"/>
+                    <TextBox Text="{Binding PromptText, UpdateSourceTrigger=PropertyChanged}"
+                             FlowDirection="{Binding PromptDirection}"
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto"
+                             VerticalContentAlignment="Stretch"
+                             Height="160"
+                             AutomationProperties.Name="Prompt"/>
+
+                    <TextBlock Text="Tick what to add. Your own text above stays as you wrote it." Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,12,0,8"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="16"/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Files that may matter (path only)" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4"/>
+                            <ItemsControl ItemsSource="{Binding Files}" ItemTemplate="{StaticResource AdditionRow}" Focusable="False" AutomationProperties.Name="Files that may matter"/>
+                            <TextBlock Text="{Binding FilesStatus}" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap"
+                                       Visibility="{Binding FilesStatus, Converter={StaticResource NullToVisibility}}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Related cards (their text)" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4"/>
+                            <ItemsControl ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource AdditionRow}" Focusable="False" AutomationProperties.Name="Related cards"/>
+                            <TextBlock Text="{Binding CardsStatus}" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap"
+                                       Visibility="{Binding CardsStatus, Converter={StaticResource NullToVisibility}}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <StackPanel Visibility="{Binding HasAdditions, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="Added after your text" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,12,0,4"/>
+                        <TextBox Text="{Binding AdditionsText, Mode=OneWay}"
+                                 FlowDirection="{Binding AdditionsDirection}"
+                                 IsReadOnly="True"
+                                 TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto"
+                                 MaxHeight="110"
+                                 AutomationProperties.Name="Added after your text"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding NoRoomText}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,6,0,0"
+                               Visibility="{Binding NoRoomText, Converter={StaticResource NullToVisibility}}"/>
+                    <TextBlock Text="{Binding LengthText}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                    <TextBlock Text="{Binding LeftOutText}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0"
+                               Visibility="{Binding LeftOutText, Converter={StaticResource NullToVisibility}}"/>
+                    <TextBlock Text="The prompt is typed for you but not sent: you press Enter in the terminal. If the terminal cannot take line breaks, it goes in as one line."
+                               Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
     </Border>
 </Window>

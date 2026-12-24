@@ -7,6 +7,7 @@ using System.Windows.Input;
 using Maswadda.App.StagedWriting;
 using Maswadda.App.Terminal;
 using Maswadda.App.ViewModels;
+using Maswadda.Application.ClaudeCode;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
 using Maswadda.Application.StagedWriting;
@@ -29,7 +30,20 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
     private readonly INotificationCenter _notifications;
     private readonly ISettingsService _settings;
     private readonly Action<TerminalSession> _revealTerminal;
+    private readonly ProjectFileFinder? _fileFinder;
+    private readonly ITokenCounterPort? _tokens;
+    private readonly RelatedCardFinder? _cardFinder;
+    private readonly IReadOnlySet<Guid> _sentCards;
+    private readonly string _task;
+    private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
     private readonly CancellationTokenSource _cancel = new();
+    private CancellationTokenSource? _fileSearch;
+    private CancellationTokenSource? _tokenCount;
+    private string _additionsText = string.Empty;
+    private string? _filesStatus;
+    private string? _cardsStatus;
+    private int? _tokenEstimate;
+    private bool _started;
     private readonly AsyncRelayCommand _send;
     private string? _selectedFolder;
     private string _promptText;
@@ -44,7 +58,11 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
         IClipboardPort clipboard,
         INotificationCenter notifications,
         ISettingsService settings,
-        Action<TerminalSession> revealTerminal)
+        Action<TerminalSession> revealTerminal,
+        ProjectFileFinder? fileFinder = null,
+        ITokenCounterPort? tokens = null,
+        RelatedCardFinder? cardFinder = null,
+        IReadOnlySet<Guid>? sentCards = null)
     {
         ArgumentNullException.ThrowIfNull(prompt);
         _launcher = launcher;
@@ -53,7 +71,12 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
         _notifications = notifications;
         _settings = settings;
         _revealTerminal = revealTerminal;
+        _fileFinder = fileFinder;
+        _tokens = tokens;
+        _cardFinder = cardFinder;
+        _sentCards = sentCards ?? new HashSet<Guid>();
         _promptText = prompt.Text;
+        _task = CardPrompt.WithoutIntro(prompt.Text);
         LeftOutText = prompt.LeftOutText;
         Folders = new ObservableCollection<string>(folders);
         _selectedFolder = Folders.FirstOrDefault();
@@ -66,6 +89,61 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
     public event EventHandler? CloseRequested;
 
     public ObservableCollection<string> Folders { get; }
+
+    /// <summary>Files of the chosen folder that fit the task, best first.</summary>
+    public ObservableCollection<PromptAddition> Files { get; } = [];
+
+    /// <summary>Cards close to the task, best first.</summary>
+    public ObservableCollection<PromptAddition> Cards { get; } = [];
+
+    /// <summary>What the card search is doing or why it found nothing; null when the list speaks for itself.</summary>
+    public string? CardsStatus { get => _cardsStatus; private set => SetProperty(ref _cardsStatus, value); }
+
+    /// <summary>What the file search is doing or why it found nothing; null when the list speaks for itself.</summary>
+    public string? FilesStatus { get => _filesStatus; private set => SetProperty(ref _filesStatus, value); }
+
+    /// <summary>What the ticked files and cards add under <see cref="PromptText"/>; empty when nothing is ticked.</summary>
+    public string AdditionsText
+    {
+        get => _additionsText;
+        private set
+        {
+            if (SetProperty(ref _additionsText, value))
+            {
+                OnPropertyChanged(nameof(HasAdditions));
+                OnPropertyChanged(nameof(AdditionsDirection));
+            }
+        }
+    }
+
+    public bool HasAdditions => AdditionsText.Length > 0;
+
+    public FlowDirection AdditionsDirection => PromptAddition.DirectionOf(AdditionsText);
+
+    /// <summary>The ticked files and cards the prompt has no room for; null when all fit.</summary>
+    public string? NoRoomText
+    {
+        get
+        {
+            string[] names = [.. Files.Concat(Cards).Where(a => a.IsLeftOut).Select(a => a.Title)];
+            return names.Length == 0 ? null : $"Not added, the prompt would be over 2 KB: {string.Join(", ", names)}.";
+        }
+    }
+
+    /// <summary>How long the whole prompt is, against what can be typed.</summary>
+    public string LengthText
+    {
+        get
+        {
+            string size = $"Length: {Kilobytes(Encoding.UTF8.GetByteCount(FullPrompt))} of 2 KB";
+            return _tokenEstimate is { } tokens
+                ? string.Create(CultureInfo.InvariantCulture, $"{size}, about {tokens:N0} tokens (an estimate: Claude counts in its own way)")
+                : size;
+        }
+    }
+
+    // What is typed, copied and measured: always the two texts the dialog shows.
+    private string FullPrompt => ClaudeReviewPrompt.ToPasteText(PromptAdditions.Join(PromptText, AdditionsText));
 
     public ICommand SendCommand => _send;
 
@@ -84,10 +162,12 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
             if (SetProperty(ref _selectedFolder, value))
             {
                 Refresh();
+                FindFiles();
             }
         }
     }
 
+    /// <summary>The user's own text: ticking files and cards never changes it.</summary>
     public string PromptText
     {
         get => _promptText;
@@ -96,7 +176,7 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
             if (SetProperty(ref _promptText, value ?? string.Empty))
             {
                 OnPropertyChanged(nameof(PromptDirection));
-                Refresh();
+                UpdateAdditions();
             }
         }
     }
@@ -118,8 +198,7 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
             int bytes = Encoding.UTF8.GetByteCount(text);
             if (bytes > MaxPromptBytes)
             {
-                string size = (Math.Ceiling(bytes * 10 / 1024.0) / 10).ToString("0.0", CultureInfo.InvariantCulture);
-                return $"This prompt is {size} KB. Claude Code on Windows can lose part of typed text above 2 KB. Shorten it, or use \"Copy prompt\" and paste it in parts.";
+                return $"This prompt is {Kilobytes(bytes)} KB. Claude Code on Windows can lose part of typed text above 2 KB. Shorten it, or use \"Copy prompt\" and paste it in parts.";
             }
 
             if (text[0] is '!' or '/' or '#' or '&' or '@' or '?')
@@ -160,8 +239,181 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
         SelectedFolder = known ?? path;
     }
 
-    /// <summary>The dialog closed: stop waiting for Claude Code. An opened tab stays; nothing is typed into it.</summary>
-    public void Stop() => _cancel.Cancel();
+    /// <summary>The dialog is shown: look for files and cards to offer, and count the prompt.</summary>
+    public void Start()
+    {
+        _started = true;
+        if (_tokens is not null)
+        {
+            _tokens.EstimatesChanged += OnEstimatesChanged;
+        }
+
+        CountTokens();
+        FindFiles();
+        if (_cardFinder is not null)
+        {
+            _ = FindCardsAsync(_cardFinder, _cancel.Token);
+        }
+    }
+
+    /// <summary>The dialog closed: stop waiting for Claude Code and stop searching. An opened tab stays; nothing is typed into it.</summary>
+    public void Stop()
+    {
+        if (_tokens is not null)
+        {
+            _tokens.EstimatesChanged -= OnEstimatesChanged;
+        }
+
+        _cancel.Cancel();
+    }
+
+    /// <summary>Searches the chosen folder again. Its files go off the list at once, ticked or not: they belong to the folder before.</summary>
+    private void FindFiles()
+    {
+        if (_started && _fileFinder is not null)
+        {
+            _ = FindFilesAsync(_fileFinder, Renew(ref _fileSearch));
+        }
+    }
+
+    private async Task FindFilesAsync(ProjectFileFinder finder, CancellationToken ct)
+    {
+        Files.Clear();
+        UpdateAdditions();
+        if (SelectedFolder is not { Length: > 0 } folder || !Directory.Exists(folder))
+        {
+            FilesStatus = "Choose a project folder to see its files here.";
+            return;
+        }
+
+        FilesStatus = "Looking for files that fit…";
+        try
+        {
+            ProjectFileMatches found = await finder.FindAsync(folder, _task, ct);
+            ct.ThrowIfCancellationRequested();
+            foreach (ProjectFileMatch file in found.Files)
+            {
+                Offer(Files, FileAddition(file));
+            }
+
+            FilesStatus = !found.HasSearchWords ? "No files to offer: they are found by English words and code names, and this text has none."
+                : found.Files.Count == 0 ? "No file in this folder shares a word with this text."
+                : found.IsPartial ? "This folder is large: only a part of its files was searched."
+                : null;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Another folder was chosen, or the dialog closed.
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            FilesStatus = "The files of this folder could not be read.";
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            FilesStatus = "The files of this folder could not be searched.";
+            _notifications.ReportCrash("Find files for Claude Code", ex);
+        }
+    }
+
+    private async Task FindCardsAsync(RelatedCardFinder finder, CancellationToken ct)
+    {
+        CardsStatus = "Looking for related cards…";
+        try
+        {
+            RelatedCardOffers found = await finder.FindAsync(_task, _sentCards, ct);
+            ct.ThrowIfCancellationRequested();
+            foreach (PromptAddition card in found.Cards)
+            {
+                Offer(Cards, card);
+            }
+
+            CardsStatus = found.Message;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // The dialog closed.
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            CardsStatus = "Related cards could not be looked up.";
+            _notifications.ReportCrash("Find related cards for Claude Code", ex);
+        }
+    }
+
+    private static PromptAddition FileAddition(ProjectFileMatch file)
+    {
+        string? folder = Path.GetDirectoryName(file.RelativePath)?.Replace('\\', '/');
+        return new PromptAddition(Path.GetFileName(file.RelativePath), string.IsNullOrEmpty(folder) ? null : folder, file.RelativePath)
+        {
+            ToolTip = file.Symbols.Count == 0 ? file.RelativePath : $"{file.RelativePath}\nHas {string.Join(", ", file.Symbols.Take(4))}"
+        };
+    }
+
+    private void Offer(ObservableCollection<PromptAddition> list, PromptAddition addition)
+    {
+        addition.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PromptAddition.IsTicked))
+            {
+                UpdateAdditions();
+            }
+        };
+        list.Add(addition);
+    }
+
+    private void UpdateAdditions()
+    {
+        AdditionsText = PromptAdditions.Compose(PromptText, Files, Cards, MaxPromptBytes);
+        Refresh();
+        CountTokens();
+    }
+
+    private void OnEstimatesChanged()
+    {
+        if (_ui is null)
+        {
+            CountTokens();
+        }
+        else
+        {
+            _ui.Post(_ => CountTokens(), null);
+        }
+    }
+
+    private void CountTokens()
+    {
+        if (_started && _tokens is not null)
+        {
+            _ = CountTokensAsync(_tokens, FullPrompt, Renew(ref _tokenCount));
+        }
+    }
+
+    private async Task CountTokensAsync(ITokenCounterPort tokens, string text, CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(200, ct); // one count per pause in typing
+            int count = await Task.Run(() => tokens.EstimateTokens([text]).TokenCount, ct);
+            ct.ThrowIfCancellationRequested();
+            _tokenEstimate = count;
+            OnPropertyChanged(nameof(LengthText));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // The text changed again, or the dialog closed.
+        }
+    }
+
+    private CancellationToken Renew(ref CancellationTokenSource? source)
+    {
+        source?.Cancel();
+        source = CancellationTokenSource.CreateLinkedTokenSource(_cancel.Token);
+        return source.Token;
+    }
+
+    // Rounded up, so a prompt just over the limit never reads as exactly the limit.
+    private static string Kilobytes(int bytes) => (Math.Ceiling(bytes * 10 / 1024.0) / 10).ToString("0.0", CultureInfo.InvariantCulture);
 
     private async Task SendAsync()
     {
@@ -178,7 +430,7 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
             await RememberFolderAsync(folder);
             _cancel.Token.ThrowIfCancellationRequested();
             IReadOnlyList<TerminalSession> before = _terminals.Sessions;
-            Task<ClaudeLaunchResult> launch = _launcher.LaunchAsync(folder, PromptText, new Progress<string>(OnProgress), _cancel.Token, ClaudeLaunchUse.Cards);
+            Task<ClaudeLaunchResult> launch = _launcher.LaunchAsync(folder, FullPrompt, new Progress<string>(OnProgress), _cancel.Token, ClaudeLaunchUse.Cards);
             if (_terminals.ActiveSession is { } opened && !before.Contains(opened))
             {
                 _revealTerminal(opened);
@@ -230,13 +482,15 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
 
     private void Copy()
     {
-        _clipboard.SetText(ClaudeReviewPrompt.ToPasteText(PromptText));
+        _clipboard.SetText(FullPrompt);
         StatusText = "Prompt copied.";
     }
 
     private void Refresh()
     {
         OnPropertyChanged(nameof(ProblemText));
+        OnPropertyChanged(nameof(NoRoomText));
+        OnPropertyChanged(nameof(LengthText));
         OnPropertyChanged(nameof(CanSend));
         _send.NotifyCanExecuteChanged();
     }

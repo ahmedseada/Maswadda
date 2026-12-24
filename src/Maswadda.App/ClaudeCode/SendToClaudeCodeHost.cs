@@ -6,6 +6,7 @@ using Maswadda.App.ProjectFolders;
 using Maswadda.App.StagedWriting;
 using Maswadda.App.Terminal;
 using Maswadda.App.ViewModels;
+using Maswadda.Application.ClaudeCode;
 using Maswadda.Application.Ports;
 
 namespace Maswadda.App.ClaudeCode;
@@ -79,7 +80,10 @@ public sealed class SendToClaudeCodeHost(
     IClipboardPort clipboard,
     INotificationCenter notifications,
     ISettingsService settings,
-    CheckerViewModel checker)
+    CheckerViewModel checker,
+    ProjectFileFinder fileFinder,
+    ITokenCounterPort tokens,
+    RelatedCardFinder cardFinder)
 {
     public void Attach(Window mainWindow, BoardViewModel board, Action<TerminalSession> revealTerminal)
     {
@@ -88,7 +92,7 @@ public sealed class SendToClaudeCodeHost(
             var viewModel = new SendToClaudeCodeViewModel(
                 prompt,
                 KnownFolders(board, cards, settings.Current.ClaudeCodeFolder, checker.LinkedFolders.Where(f => f.IsRemovable).Select(f => f.Path)),
-                launcher, terminals, clipboard, notifications, settings, revealTerminal);
+                launcher, terminals, clipboard, notifications, settings, revealTerminal, fileFinder, tokens, cardFinder, CardPrompt.IdsOf(cards));
 
             // Not modal: the user may have to answer Claude Code's trust question in the terminal while it waits.
             new SendToClaudeCodeWindow(viewModel) { Owner = mainWindow }.Show();
