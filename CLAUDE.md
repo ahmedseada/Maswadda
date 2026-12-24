@@ -10,6 +10,24 @@ wasted the owner's day, and the owner was not told. Do not repeat it.
 on a device by Idrak: no other AI library, no online AI service, no own model code, download code or stand-in for a model.
 If Idrak cannot do it, the feature is not built until Idrak can.
 
+**Nothing AI starts without Idrak.** Before an agent or anyone else starts an AI feature, show the owner a table: each step
+of the feature, the Idrak API that does it (confirmed in Idrak's source), and what Maswadda adds. If one step has no Idrak
+API, the feature does not start. Wait for the owner's yes. Listing the APIs while the work starts is not asking.
+
+**Before merging any branch or worktree, check it against these rules.** Read the whole diff, not only the report:
+
+- Every AI step calls Idrak: running, downloading, choosing the device and the weights, checking memory, embedding, comparing.
+- No new AI library, online AI service, model download, similarity or memory maths, or model chooser of Maswadda's own.
+- No fallback that answers without a model while looking like AI.
+- The rule tests pass, and `docs/MASWADDA-AI-FEATURES.md` names the Idrak API of every feature it lists.
+
+If one check fails, do not merge: send the branch back or drop it, and tell the owner. Tell the owner the result of the
+check with every merge.
+
+**Hooks enforce this** with `tools/idrak-rules/check.py`: when an agent starts, when it finishes, and before a git merge.
+Every agent's brief needs a line `AI features: S2, W9` with IDs from the list, or `AI features: none`. The check finds
+only what a script can see, so reading the diff is still needed. Never weaken or go around it without the owner's yes.
+
 **Before writing any AI code** (text, search, speech, vision, OCR, documents, model loading, devices, tools, MCP):
 
 1. Look the capability up in `docs/IDRAK-FEATURES-CLI.md` and `docs/IDRAK-FEATURES-APPLICATIONS.md`.
@@ -39,7 +57,8 @@ owner's yes.
 **When you report,** list the Idrak APIs used, any AI logic written in Maswadda and why Idrak could not do it, and
 anything not finished or not tested. If you found an Idrak feature that would help, say so.
 
-**When you add, change or remove an AI feature,** update `docs/MASWADDA-AI-FEATURES.md` in the same commit: its box, its
+**`docs/MASWADDA-AI-FEATURES.md` lists only features that Idrak does.** When you add, change or remove one, update it in the
+same commit: its box, its
 details and the totals. Tick a box only when the user can reach the feature in the app, and say whether it was checked
 with a real model or only by tests. Name features by their ID from that list.
 

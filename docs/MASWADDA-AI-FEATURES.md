@@ -2,27 +2,29 @@
 
 **Keep this list true.** Whoever adds, finishes, changes or removes an AI feature updates its box, its row and the totals here, in the same commit.
 
+**Only Idrak.** This list holds only features that Idrak does. A feature that Idrak cannot do is not listed and not built. Taken off on 24 December 2026, because Idrak does not do them: N3, W14, V16, I12 and M7.
+
 Name a feature by its ID, for example "build S2". An ID is never used again for something else. Checked against the code on 24 December 2026.
 
 ## Totals
 
-Maswadda has **50 AI features**: 47 done and 3 partly done. **58 more** are worth building, and 11 were tried or removed.
+Maswadda has **49 AI features**: 46 done and 3 partly done. **54 more** are worth building, and 11 were tried or removed.
 
 | Group | Done | Partly | Possible | Checked with a real model |
 |---|---|---|---|---|
-| Writing | 7 | 0 | 7 | 1 |
+| Writing | 7 | 0 | 6 | 1 |
 | Search | 1 | 0 | 6 | 0 |
-| Voice and audio | 7 | 1 | 8 | 1 |
-| Images and documents | 3 | 1 | 6 | 0 |
+| Voice and audio | 7 | 1 | 7 | 1 |
+| Images and documents | 3 | 1 | 5 | 0 |
 | Code | 7 | 0 | 5 | 4 |
 | Organizing | 7 | 1 | 7 | 2 |
 | Learning | 4 | 0 | 6 | 0 |
 | Chat and research | 2 | 0 | 6 | 0 |
-| Models and settings | 6 | 0 | 4 | 1 |
-| Connections | 3 | 0 | 3 | 0 |
-| **All** | 47 | 3 | 58 | 9 |
+| Models and settings | 6 | 0 | 3 | 1 |
+| Connections | 2 | 0 | 3 | 0 |
+| **All** | 46 | 3 | 54 | 9 |
 
-Of the 50 features, only 9 have a recorded run with a real model. For the other 41 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 11 left out are counted apart, in their own list.
+Of the 49 features, only 9 have a recorded run with a real model. For the other 40 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 11 left out are counted apart, in their own list.
 
 ## Marks
 
@@ -40,10 +42,10 @@ Of the 50 features, only 9 have a recorded run with a real model. For the other 
 
 | Size | Meaning | Possible features | Fits your GPU? |
 |---|---|---|---|
-| No model | No model at all | 3 | Yes |
-| Tiny | Under 100 million parameters. Runs anywhere | 9 | Yes |
+| No model | No model at all | 1 | Yes |
+| Tiny | Under 100 million parameters. Runs anywhere | 8 | Yes |
 | Small | 0.1 to 1 billion | 6 | Yes |
-| Medium | 1 to about 8 billion | 35 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
+| Medium | 1 to about 8 billion | 34 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
 | Huge | Over 8 billion | 5 | No. It would run partly in main memory, slowly |
 
 The app's own setting uses other names: its "Tiny" tier goes up to about 1 billion, so it includes Qwen3-0.6B, which is "Small" here.
@@ -87,8 +89,7 @@ Maswadda AI
 │   ├── [ ] W10 Correct my writing  [Medium | work S | Useful]
 │   ├── [ ] W11 Write a message from my notes  [Medium | work S | Useful]
 │   ├── [ ] W12 Translate a whole pad  [Medium | work M | Useful]
-│   ├── [ ] W13 Write a report from a pad  [Huge | work L | Useful]
-│   └── [ ] W14 Reminder from a date in a note  [No model | work S | Useful | not in Idrak: not built until Idrak has it]
+│   └── [ ] W13 Write a report from a pad  [Huge | work L | Useful]
 ├── Search
 │   ├── [x] S1 Search by meaning  [Small | done | ☑]
 │   ├── [ ] S2 Ask my pads  [Medium | work M | Must have]
@@ -112,8 +113,7 @@ Maswadda AI
 │   ├── [ ] V12 Mark doubtful sentences  [Tiny | work S | Useful]
 │   ├── [ ] V13 Skip the silences  [No model | work S | Good to have]
 │   ├── [ ] V14 Talk with Maswadda  [Medium | work M | Good to have]
-│   ├── [ ] V15 My own voice for tours  [Tiny | work L | Good to have]
-│   └── [ ] V16 Who said what  [Tiny | work L | Useful | not in Idrak: not built until Idrak has it]
+│   └── [ ] V15 My own voice for tours  [Tiny | work L | Good to have]
 ├── Images and documents
 │   ├── [x] I1 Read the text in a picture  [Tiny | done | ☑]
 │   ├── [x] I2 Click the text lines in a picture  [Tiny | done | ☑]
@@ -123,8 +123,7 @@ Maswadda AI
 │   ├── [ ] I8 Photo of a table to a Table card  [Medium | work M | Must have | ⏸ on hold]
 │   ├── [ ] I9 Whiteboard photo to cards  [Medium | work L | Useful | ⏸ on hold]
 │   ├── [ ] I10 Error screenshot to an answer  [Small | work S | Useful | ⏸ on hold]
-│   ├── [ ] I11 Text from PDF cards, scans too  [Tiny | work M | Must have | needs newer Idrak | ⏸ on hold]
-│   └── [ ] I12 Draw a picture from words  [Medium | work L | Good to have | not in Idrak: not built until Idrak has it]
+│   └── [ ] I11 Text from PDF cards, scans too  [Tiny | work M | Must have | needs newer Idrak | ⏸ on hold]
 ├── Code
 │   ├── [x] C1 Complete code at the cursor  [Small | done | ☑]
 │   ├── [x] C2 Checker: explain, diagnose, validate  [Small | done | ✅]
@@ -181,14 +180,12 @@ Maswadda AI
 │   ├── [x] M4 Model Arena  [Any two models | done | ☑]
 │   ├── [x] M5 Keep AI light  [No model | done | ☑]
 │   ├── [x] M6 See if the selection fits the model  [No model | done | ☑]
-│   ├── [ ] M7 Best setup for this PC  [No model | work S | Must have | ⏸ stopped: Idrak has no model recommender]
 │   ├── [ ] M8 Faster answers from big models  [Medium | work S | Useful]
 │   ├── [ ] M9 Run a model bigger than the GPU  [Huge | work M | Good to have]
 │   └── [ ] M10 Learn my writing style  [Small | work L | Good to have]
 └── Connections
     ├── [x] N1 Maswadda as tools for Claude Code  [No model | done | ☑]
     ├── [x] N2 Use other MCP servers  [No model | done | ☑]
-    ├── [x] N3 Send to Claude Code  [No model | done | ☑]
     ├── [ ] N4 Watch a folder  [Tiny | work M | Useful | ⏸ on hold]
     ├── [ ] N5 Share the model with other apps  [Medium | work M | Good to have | needs Idrak.AspNetCore]
     └── [ ] N6 Phone companion  [Tiny | work L | Good to have | needs Idrak.Maui]
@@ -211,7 +208,6 @@ Maswadda AI
 - [ ] **W11 Write a message from my notes** (Useful · Medium model · work S) Select five cards and get a client email, a status update or a formal Arabic letter.
 - [ ] **W12 Translate a whole pad** (Useful · Medium model · work M) Makes a second pad in the other language with the same layout, and keeps names and terms the same on every card.
 - [ ] **W13 Write a report from a pad** (Useful · Huge model · work L) 40 research cards become a structured report, section by section, with a link back to the card behind each part.
-- [ ] **W14 Reminder from a date in a note** (Useful · No model · work S · not in Idrak: not built until Idrak has it) You type "الخميس القادم" or "next Thursday 3pm" and a small button offers a reminder.
 
 ### Search
 
@@ -240,7 +236,6 @@ Maswadda AI
 - [ ] **V13 Skip the silences** (Good to have · No model · work S) Plays a slow lecture without its long pauses.
 - [ ] **V14 Talk with Maswadda** (Good to have · Medium model · work M) Ask aloud, hear the answer, hands free while you cook or drive.
 - [ ] **V15 My own voice for tours** (Good to have · Tiny model · work L) Record a few clips and tours speak in your voice. Only with the speaker's recorded consent.
-- [ ] **V16 Who said what** (Useful · Tiny model · work L · not in Idrak: not built until Idrak has it) A meeting transcript with "Speaker 1" and "Speaker 2".
 
 ### Images and documents
 
@@ -253,7 +248,6 @@ Maswadda AI
 - [ ] **I9 Whiteboard photo to cards** ⏸ **On hold.** (Useful · Medium model · work L) Sticky notes and boxes on a photo become cards in the same places, joined by the same arrows.
 - [ ] **I10 Error screenshot to an answer** ⏸ **On hold.** (Useful · Small model · work S) Paste a screenshot of an error; Maswadda reads it and opens the Checker with it.
 - [ ] **I11 Text from PDF cards, scans too** ⏸ **On hold.** (**Must have** · Tiny model · work M · needs newer Idrak) PDFs become searchable and can be summarised; scanned pages are read like photos.
-- [ ] **I12 Draw a picture from words** (Good to have · Medium model · work L · not in Idrak: not built until Idrak has it) "A simple icon of a lighthouse" for a pad cover.
 
 ### Code
 
@@ -320,7 +314,6 @@ Maswadda AI
 - [x] **M4 Model Arena** ☑ Compares models on your own cards: side by side, blind vote, scores.
 - [x] **M5 Keep AI light** ☑ Unloads idle models; Eco mode limits threads and memory and waits on battery.
 - [x] **M6 See if the selection fits the model** ☑ Shows how many tokens the selected cards take.
-- [ ] **M7 Best setup for this PC** ⏸ **Stopped: Idrak has no model recommender, so it is not built until Idrak has one.** (**Must have** · No model · work S) One button: "You have 8 GB, use Qwen3-8B and Qwen2.5-Coder-7B", with the download size, instead of the small defaults.
 - [ ] **M8 Faster answers from big models** (Useful · Medium model · work S) The small Qwen drafts and the 8B checks: the same answer, sooner.
 - [ ] **M9 Run a model bigger than the GPU** (Good to have · Huge model · work M) Loads a 30B model partly in main memory for a task you leave running.
 - [ ] **M10 Learn my writing style** (Good to have · Small model · work L) Trains a small add-on from notes you choose, so rewrites sound like you. All on your PC.
@@ -329,7 +322,6 @@ Maswadda AI
 
 - [x] **N1 Maswadda as tools for Claude Code** ☑ Claude Code or an editor can read pads, search, add and link cards, read pictures and transcribe audio: 12 tools.
 - [x] **N2 Use other MCP servers** ☑ Connect an MCP server and run its tools yourself, then drop the result as a card.
-- [x] **N3 Send to Claude Code** ☑ Starts Claude Code in a project folder with the card, the selected cards or one task typed in; you press Enter.
 - [ ] **N4 Watch a folder** ⏸ **On hold.** (Useful · Tiny model · work M) New photos, recordings and screenshots become cards with their text already read.
 - [ ] **N5 Share the model with other apps** (Good to have · Medium model · work M · needs Idrak.AspNetCore) Editors and scripts on this PC use the model that Maswadda already loaded.
 - [ ] **N6 Phone companion** (Good to have · Tiny model · work L · needs Idrak.Maui) Record a thought on an Android phone; it arrives as a card with its text.
@@ -454,7 +446,6 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 |---|---|---|---|---|---|
 | N1 | AI workbench › MCP panel › "Copy Claude Code config"; Settings › MCP | `McpHost` | None; the tools use I1, V1 and S1 | ☑ | – |
 | N2 | AI workbench › MCP panel › "Add server", "Run tool" | `McpTools`, `ToolRegistry` | None | ☑ | The local model cannot use these tools yet: see R5 |
-| N3 | Right-click › Code Tools › "Send to Claude Code…"; the icon or menu of one task: "Send this task to Claude Code…" | Not Idrak: it opens your own Claude Code | None in Maswadda | ☑ | The start of the real Claude Code was not recorded as tried |
 
 ## Details: what Maswadda could have
 
@@ -470,7 +461,6 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 | W11 | Selection › ✦ Idrak | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | S | Now | – |
 | W12 | Pad ▾ | `ChatGenerator.StreamBatchAsync` | Medium | Should fit, not measured | M | Now | Quality for long Arabic text is not measured |
 | W13 | Export ▾ | `ChatGenerator.StreamAsync`, `RetrievalIndex` | Huge | No | L | Now | An 8B model could draft single sections; a good long text needs more than your GPU holds |
-| W14 | Inside the text card | None: date rules would be plain code in Maswadda | No model | Yes | S | Not in Idrak: not built until Idrak has it | No AI at all, instant |
 
 ### Search
 
@@ -494,7 +484,6 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 | V13 | Audio player | `AudioSplitters` | No model | Yes | S | Now | – |
 | V14 | Voice hotkey | `LiveTranscriber`, `Rag.For`, `ISpeechSynthesizer.SpeakStream` | Medium | Should fit, not measured | M | Now | Build S2 first |
 | V15 | Settings › Voice | `FolderVoiceStore`, `VoiceConsent` | Tiny | Should fit, not measured | L | Now | Not tested, in Arabic least of all |
-| V16 | Transcript | None found | Tiny | Should fit, not measured | L | Not in Idrak: not built until Idrak has it | Needs a new part in Idrak |
 
 ### Images and documents
 
@@ -505,7 +494,6 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 | I9 | Image card › Convert | `ImageReader`, `ConnectedComponents` | Medium | Should fit, not measured | L | Now | Hard. Positions will need fixing by hand |
 | I10 | Image card › Code Tools | `CrnnRecognizer`, `ChatGenerator` | Small | Yes | S | Now | Joins I1 and C2. Small dark text may be misread |
 | I11 | PDF card › ✦ Idrak | Idrak's newer PDF reader, `CrnnRecognizer` | Tiny | Yes | M | Needs newer Idrak | Normal PDFs need no model |
-| I12 | Toolbar | None: Idrak's image generation package is empty | Medium | Unknown | L | Not in Idrak: not built until Idrak has it | – |
 
 ### Code
 
@@ -555,7 +543,6 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 
 | ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
 |---|---|---|---|---|---|---|---|
-| M7 | Settings › AI & Models | `AutoWeights`, `WeightPlacements` | No model | Yes | S | Now | The biggest gain for quality. The downloads are large: about 16 GB each |
 | M8 | Settings › AI & Models | `SpeculativeDecoding`, `GenerationOptions.Draft` | Medium | Should fit, not measured | S | Now | Not measured, and both must fit in 8 GB |
 | M9 | Settings › AI & Models | `ExpertPlacements`, `WeightPlacements` | Huge | No | M | Now | Needs a lot of main memory and is slow. Not tested |
 | M10 | Settings › AI & Models | `FineTuner` | Small | Should fit, not measured | L | Now | Needs a few hundred good examples; a style, not knowledge |
@@ -579,16 +566,14 @@ These use Idrak, but they are plain calculation, so they are not counted above.
 | Trim, split or convert a recording | Audio card: "Trim Silence", "Split by Silence into Cards", "Export as MP3... (Idrak.Audio)" | `AudioSplitters` |
 | Spectrogram | Open audio card › "Spectrogram" | `AudioCodecs` |
 | Flatten, clean or shrink a photo | Image card › "Image Spatial Workflows (Idrak)" (deskew, ink, palette, lighting) and "Optimize Vault Image Size (Idrak)" | `PillowImageOps`, `Foreground` |
-| Check syntax, repair JSON, fill a template | Code card › Tools ▾ › "Check C# Syntax", "Repair JSON", "Render Template" | `JsonRepairs`, `JinjaTemplate`; C# is checked by Microsoft's compiler |
+| Repair JSON, fill a template | Code card › Tools ▾ › "Repair JSON", "Render Template" | `JsonRepairs`, `JinjaTemplate` |
 | Forgiving search for Arabic and typing mistakes | Quick Open and transcripts | `TextMatchers` |
 
-## Not Idrak, and why
+## Partly Idrak: being checked
 
-- **N3** starts your own Claude Code. Maswadda only prepares the text.
 - **O2 to O5**: the grouping and duplicate rules are Maswadda's code, because Idrak has none. The meaning of each card comes from Idrak.
 - **C4 and C5**: the plan, the safe copy and the sandbox are Maswadda's code. Idrak writes the text and lists the files.
 - **I6** searches GIPHY, an online service, with words that you choose.
-- The C# syntax check uses Microsoft's compiler.
 
 ## Built, but out of reach
 
