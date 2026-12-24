@@ -130,12 +130,12 @@
                                 <CheckBox Style="{StaticResource CiCheck}"
                                           Content="Show looser matches"
                                           IsChecked="{Binding ShowLooserMatches}"
-                                          ToolTip="Lower thresholds: also lists cards that are probably related rather than copies."/>
+                                          ToolTip="Also lists cards that are probably related rather than copies."/>
                                 <WrapPanel Margin="0,6,0,0">
                                     <Button Content="Scan for duplicates"
                                             Command="{Binding ScanCommand}"
                                             Style="{StaticResource CiPrimaryButton}"
-                                            ToolTip="Compare cards by meaning plus shared wording; lists pairs with scores"/>
+                                            ToolTip="Compare cards by meaning; lists pairs with how similar they are"/>
                                     <Button Content="Show all pairs"
                                             Command="{Binding ClearFocusCommand}"
                                             Style="{StaticResource CiButton}"

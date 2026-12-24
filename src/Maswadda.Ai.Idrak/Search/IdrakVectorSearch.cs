@@ -6,17 +6,16 @@ namespace Maswadda.Ai.Idrak.Search;
 /// <summary><see cref="IVectorSearchPort"/> on Idrak's exact <see cref="VectorIndex"/> (cosine).</summary>
 public sealed class IdrakVectorSearch : IVectorSearchPort
 {
-    public IReadOnlyList<ScoredIndex> Search(float[] query, IReadOnlyList<float[]> vectors, int top)
+    public Func<float[], int, IReadOnlyList<ScoredIndex>> Index(IReadOnlyList<float[]> vectors)
     {
-        ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(vectors);
         if (vectors.Count == 0)
         {
-            return [];
+            return (_, _) => [];
         }
 
-        var index = new VectorIndex(query.Length, VectorMetric.Cosine);
+        var index = new VectorIndex(vectors[0].Length, VectorMetric.Cosine);
         index.AddRange(vectors);
-        return [.. index.Search(query, top).Select(h => new ScoredIndex(h.Id, h.Score))];
+        return (query, top) => [.. index.Search(query, top).Select(h => new ScoredIndex(h.Id, h.Score))];
     }
 }

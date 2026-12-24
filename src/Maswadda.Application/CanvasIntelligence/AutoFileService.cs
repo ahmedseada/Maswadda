@@ -9,14 +9,12 @@ namespace Maswadda.Application.CanvasIntelligence;
 public sealed record AutoFileReason(Guid ItemId, string Title, double Similarity);
 
 /// <summary>A ranked destination pad.</summary>
-/// <param name="Score">Ranking score (0–1): half pad-centroid similarity, half closest-cards similarity.</param>
-/// <param name="CentroidSimilarity">Similarity to the pad's average content (its name included).</param>
+/// <param name="Score">Similarity of the pad's closest card, or of its name when that is closer (Idrak's cosine).</param>
 /// <param name="ClosestCards">The pad's cards nearest to the filed card, best first.</param>
 public sealed record AutoFileSuggestion(
     Guid BoardId,
     string BoardTitle,
     double Score,
-    double CentroidSimilarity,
     IReadOnlyList<AutoFileReason> ClosestCards,
     int CardCount);
 
@@ -37,9 +35,8 @@ public sealed record AutoFileCandidate(
     IReadOnlyList<(Guid ItemId, string Title, float[] Vector)> Cards);
 
 /// <summary>
-/// S-D1 auto-file: ranks the other pads by how well a card fits them (similarity to each pad's centroid, which includes
-/// the pad's name, blended with its closest cards), explains the choice with the closest cards, and moves or copies
-/// the card in one undoable click.
+/// S-D1 auto-file: Idrak finds the cards and pad names closest to a card (<see cref="IVectorSearchPort"/>); the pads are
+/// listed in that order, with their closest cards as the reason, and the card is moved or copied in one undoable click.
 /// </summary>
 public sealed class AutoFileService
 {
@@ -108,7 +105,7 @@ public sealed class AutoFileService
     public Task<CardGraphResult> FileAsync(Guid itemId, Guid targetBoardId, bool copy, CancellationToken ct = default) =>
         _rewriter.TransferAsync(new CardTransferRequest([itemId], targetBoardId, copy), ct);
 
-    /// <summary>Pure ranking (tests and callers with their own vectors).</summary>
+    /// <summary>The pads in the order Idrak's search finds them: each by its best hit, a card or the pad's name.</summary>
     public static IReadOnlyList<AutoFileSuggestion> Rank(
         IVectorSearchPort vectorSearch,
         float[] query,
@@ -118,38 +115,34 @@ public sealed class AutoFileService
         ArgumentNullException.ThrowIfNull(vectorSearch);
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(candidates);
-        var ranked = new List<AutoFileSuggestion>();
+        var vectors = new List<float[]>();
+        var owners = new List<(AutoFileCandidate Pad, int Card)>(); // Card is -1 for the pad's name
         foreach (AutoFileCandidate candidate in candidates)
         {
-            List<float[]> members = [.. candidate.Cards.Select(c => c.Vector)];
             if (candidate.NameVector is { Length: > 0 } name)
             {
-                members.Add(name);
+                vectors.Add(name);
+                owners.Add((candidate, -1));
             }
 
-            if (members.Count == 0)
+            for (int c = 0; c < candidate.Cards.Count; c++)
             {
-                continue;
+                vectors.Add(candidate.Cards[c].Vector);
+                owners.Add((candidate, c));
             }
-
-            double centroid = SimilarityMath.Cosine(query, SimilarityMath.Centroid(members));
-            IReadOnlyList<ScoredIndex> nearest = vectorSearch.Search(query, [.. candidate.Cards.Select(c => c.Vector)], 3);
-            double closest = nearest.Count == 0 ? centroid : nearest.Take(2).Average(n => n.Score);
-            double score = Math.Clamp((0.5 * centroid) + (0.5 * closest), 0.0, 1.0);
-            ranked.Add(new AutoFileSuggestion(
-                candidate.BoardId,
-                candidate.Title,
-                score,
-                centroid,
-                [.. nearest.Take(2).Select(n => new AutoFileReason(candidate.Cards[n.Index].ItemId, candidate.Cards[n.Index].Title, n.Score))],
-                candidate.Cards.Count));
         }
 
-        return ranked
-            .Where(r => r.Score > 0.01)
-            .OrderByDescending(r => r.Score)
-            .ThenBy(r => r.BoardTitle, StringComparer.CurrentCulture)
+        return vectorSearch.Index(vectors)(query, vectors.Count)
+            .TakeWhile(hit => hit.Score > 0)
+            .GroupBy(hit => owners[hit.Index].Pad)
             .Take(Math.Max(1, maxSuggestions))
+            .Select(pad => new AutoFileSuggestion(
+                pad.Key.BoardId,
+                pad.Key.Title,
+                pad.First().Score,
+                [.. pad.Where(hit => owners[hit.Index].Card >= 0).Take(2).Select(hit =>
+                    new AutoFileReason(pad.Key.Cards[owners[hit.Index].Card].ItemId, pad.Key.Cards[owners[hit.Index].Card].Title, hit.Score))],
+                pad.Key.Cards.Count))
             .ToList();
     }
 

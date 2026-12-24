@@ -194,11 +194,10 @@ public sealed class CardEmbeddingIndex
                     _cacheDimensions = vector.Length;
                 }
 
-                float[] unit = SimilarityMath.Normalize(vector);
-                result[batch[j]] = unit;
+                result[batch[j]] = vector;
                 if (_cache.Count < MaxCacheEntries)
                 {
-                    _cache[texts[batch[j]]] = unit;
+                    _cache[texts[batch[j]]] = vector;
                 }
             }
 

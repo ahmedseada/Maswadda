@@ -18,7 +18,7 @@ public sealed class CanvasIntelligencePanelTests
         using var vm = new CanvasIntelligenceViewModel(
             pad.Board,
             pad.Workspace,
-            new DuplicateFinderService(f.Boards, f.Items, index, f.Rewriter),
+            new DuplicateFinderService(f.Boards, f.Items, index, f.Rewriter, new IdrakVectorSearch()),
             new AutoFileService(f.Boards, f.Items, index, f.Rewriter, new IdrakVectorSearch()),
             f.History,
             pad.Main.Notifications,

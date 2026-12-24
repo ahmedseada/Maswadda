@@ -29,9 +29,11 @@ public sealed class DuplicatePairViewModel
     public string LeftPad => $"{Pair.Left.BoardTitle} · {Pair.Left.ItemType}";
     public string RightPad => $"{Pair.Right.BoardTitle} · {Pair.Right.ItemType}";
     public string ScoreText => string.Create(CultureInfo.CurrentCulture, $"{Pair.Score * 100:0}% match");
-    public string DetailText => string.Create(
-        CultureInfo.CurrentCulture,
-        $"Meaning {Pair.Cosine * 100:0}% · shared wording {Pair.Overlap * 100:0}%{(Pair.IsCrossPad ? " · on different pads" : string.Empty)}");
+    public string DetailText => string.Join(" · ", new[]
+    {
+        Pair.IsSameText ? "Same text" : "Similar meaning",
+        Pair.IsCrossPad ? "on different pads" : null
+    }.OfType<string>());
     public string MergeIntoLeftToolTip => Pair.CannotMergeIntoLeft
         ?? $"Keep “{Pair.Left.Title}” and fold the other card into it: text and rows are unioned, lines re-pointed, tasks and colours kept. Undo reverts it.";
     public string MergeIntoRightToolTip => Pair.CannotMergeIntoRight
@@ -63,7 +65,7 @@ public sealed class DuplicatesPanelViewModel : ObservableObject
     private bool _includeOtherPads;
     private bool _showLooserMatches;
     private Guid? _focusItemId;
-    private string _statusText = "Finds cards that say the same thing (by meaning and by shared wording). Nothing is merged without your click.";
+    private string _statusText = "Finds cards that say the same thing. Nothing is merged without your click.";
     private string _modeText = string.Empty;
 
     public DuplicatesPanelViewModel(ICanvasIntelligenceHost host, DuplicateFinderService finder)
@@ -91,7 +93,7 @@ public sealed class DuplicatesPanelViewModel : ObservableObject
         set => SetProperty(ref _includeOtherPads, value);
     }
 
-    /// <summary>Use looser thresholds (shows "probably related" pairs too).</summary>
+    /// <summary>Ask for less similarity (shows "probably related" pairs too).</summary>
     public bool ShowLooserMatches
     {
         get => _showLooserMatches;
@@ -192,8 +194,8 @@ public sealed class DuplicatesPanelViewModel : ObservableObject
         return _host.RunAsync("Finding duplicates", async (progress, ct) =>
         {
             DuplicateScope scope = IncludeOtherPads ? DuplicateScope.ThisPadAndOtherPads : DuplicateScope.ThisPad;
-            DuplicateThresholds thresholds = ShowLooserMatches ? DuplicateThresholds.Loose : DuplicateThresholds.Default;
-            DuplicateReport report = await _finder.FindAsync(boardId, scope, thresholds, progress, ct);
+            double similarity = ShowLooserMatches ? DuplicateFinderService.LooseSimilarity : DuplicateFinderService.DefaultSimilarity;
+            DuplicateReport report = await _finder.FindAsync(boardId, scope, similarity, progress, ct);
 
             Pairs.Clear();
             foreach (DuplicatePair pair in report.Pairs)

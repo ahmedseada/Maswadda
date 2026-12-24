@@ -26,7 +26,7 @@ public sealed class SimilarityTests
     public void TopK_AndCentroid_AreOrderedAndNormalised()
     {
         float[][] candidates = [[0f, 1f], [1f, 0f], [0.9f, 0.1f]];
-        IReadOnlyList<ScoredIndex> top = new IdrakVectorSearch().Search([1f, 0f], candidates, 2);
+        IReadOnlyList<ScoredIndex> top = new IdrakVectorSearch().Index(candidates)([1f, 0f], 2);
         Assert.Equal(new[] { 1, 2 }, top.Select(t => t.Index));
 
         float[] centroid = SimilarityMath.Centroid([[2f, 0f], [0f, 2f]]);
@@ -34,14 +34,6 @@ public sealed class SimilarityTests
         Assert.Equal(centroid[0], centroid[1], 5);
     }
 
-    [Fact]
-    public void TextFeatures_TokenizeAndShingles()
-    {
-        Assert.Equal(new[] { "quantum", "physics", "notes" }, TextFeatures.Tokenize("The Quantum physics notes!"));
-        Assert.Equal(new[] { "مرحبا", "بالعالم" }, TextFeatures.Tokenize("مَرْحَبًا في بالعالم"));
-        Assert.Equal(1.0, TextFeatures.Jaccard(TextFeatures.Shingles("buy milk and eggs"), TextFeatures.Shingles("Buy milk, and eggs")));
-        Assert.Equal(0.0, TextFeatures.Jaccard(TextFeatures.Shingles("buy milk"), TextFeatures.Shingles("quantum field")));
-    }
 }
 
 public sealed class CardPlainTextTests
@@ -64,16 +56,27 @@ public sealed class CardPlainTextTests
 
 public sealed class DuplicateFinderTests
 {
-    [Theory]
-    [InlineData(0.95, 0.10, true)]
-    [InlineData(0.86, 0.35, true)]
-    [InlineData(0.86, 0.10, false)]
-    [InlineData(0.40, 0.65, true)]
-    [InlineData(0.70, 0.25, false)]
-    public void IsNearDuplicate_AppliesTheThresholds(double cosine, double overlap, bool expected)
+    [Fact]
+    public void FindPairs_UsesIdraksSimilarity_AndTheSameTextAlwaysCounts()
     {
-        Assert.Equal(expected, DuplicateFinderService.IsNearDuplicate(cosine, overlap, DuplicateThresholds.Default, out double score));
-        Assert.InRange(score, 0, 1);
+        Guid pad = Guid.NewGuid();
+        CardVector Card(string title, string text, float[] vector) => new(
+            CanvasItem.Create(pad, CanvasItemType.Text, title, CanvasRect.Create(0, 0, 100, 60), StorageMode.Inline, DateTimeOffset.UtcNow, textContent: text), text, vector);
+        var set = new CardVectorSet(string.Empty,
+        [
+            Card("A", "water the plants on Friday", [2f, 0f]),
+            Card("B", "on Friday give the plants water", [0.9f, 0.4359f]),  // 0.90 to A
+            Card("C", "buy new pots for the plants", [0.8f, 0.6f]),         // 0.80 to A
+            Card("D", "Call Mona", [0f, 1f]),
+            Card("E", "call  mona", [0f, -1f]),                              // the same text, whatever its vector
+            Card("F", "Call Omar", [0f, 1f])                                 // two words only: not a duplicate of D
+        ], [], []);
+        string[] Pairs(double similarity) => [.. DuplicateFinderService
+            .FindPairs(new IdrakVectorSearch(), set, pad, similarity, new Dictionary<Guid, string>())
+            .Select(p => string.Concat(new[] { p.Left.Title, p.Right.Title }.Order())).Order()];
+
+        Assert.Equal(["AB", "BC", "DE"], Pairs(DuplicateFinderService.DefaultSimilarity));
+        Assert.Equal(["AB", "AC", "BC", "DE"], Pairs(DuplicateFinderService.LooseSimilarity));
     }
 
     [Fact]
@@ -86,7 +89,7 @@ public sealed class DuplicateFinderTests
         await f.AddCardAsync(pad.Id, "Groceries", "flour sugar butter eggs");
         await f.AddCardAsync(pad.Id, "TODO", "x");
         await f.AddCardAsync(pad.Id, "TODO 2", "y");
-        var service = new DuplicateFinderService(f.Boards, f.Items, f.Index(new FakeEmbeddingPort(TopicVectors.Embed)), f.Rewriter);
+        var service = new DuplicateFinderService(f.Boards, f.Items, f.Index(new FakeEmbeddingPort(TopicVectors.Embed)), f.Rewriter, new IdrakVectorSearch());
 
         DuplicateReport report = await service.FindAsync(pad.Id, DuplicateScope.ThisPad);
 
@@ -103,7 +106,7 @@ public sealed class DuplicateFinderTests
         Board pad = await f.AddBoardAsync("Work");
         await f.AddCardAsync(pad.Id, "Plan", "Ship the beta to ten testers in March");
         await f.AddCardAsync(pad.Id, "Plan (copy)", "Ship the beta to ten testers in March");
-        var service = new DuplicateFinderService(f.Boards, f.Items, f.Index(new UnavailableEmbeddingPort("AI features are off.")), f.Rewriter);
+        var service = new DuplicateFinderService(f.Boards, f.Items, f.Index(new UnavailableEmbeddingPort("AI features are off.")), f.Rewriter, new IdrakVectorSearch());
 
         CardGraphException refusal = await Assert.ThrowsAsync<CardGraphException>(() => service.FindAsync(pad.Id, DuplicateScope.ThisPad));
         Assert.Contains("AI features are off", refusal.Message, StringComparison.Ordinal);
@@ -121,7 +124,7 @@ public sealed class DuplicateFinderTests
         await f.AddCardAsync(a.Id, "Recipe", "flour sugar oven bake bread loaf");
         await f.AddCardAsync(b.Id, "Recipe copy", "flour sugar oven bake bread loaf");
         var port = new FakeEmbeddingPort(TopicVectors.Embed);
-        var service = new DuplicateFinderService(f.Boards, f.Items, f.Index(port), f.Rewriter);
+        var service = new DuplicateFinderService(f.Boards, f.Items, f.Index(port), f.Rewriter, new IdrakVectorSearch());
 
         DuplicateReport local = await service.FindAsync(home.Id, DuplicateScope.ThisPad);
         DuplicateReport wide = await service.FindAsync(home.Id, DuplicateScope.ThisPadAndOtherPads);
@@ -153,7 +156,8 @@ public sealed class AutoFileTests
         Assert.Equal("Physics", ranked[0].BoardTitle);
         Assert.Equal(new[] { c2, c1 }, ranked[0].ClosestCards.Select(c => c.ItemId));
         Assert.True(ranked[0].Score > 0.9);
-        Assert.True(ranked.Count == 1 || ranked[1].Score < ranked[0].Score);
+        Assert.Equal(ranked[0].ClosestCards[0].Similarity, ranked[0].Score);
+        Assert.True(ranked[1].Score < ranked[0].Score);
     }
 
     [Fact]

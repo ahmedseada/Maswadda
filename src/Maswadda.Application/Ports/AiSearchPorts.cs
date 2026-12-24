@@ -73,8 +73,11 @@ public readonly record struct ScoredIndex(int Index, double Score);
 /// <summary>Nearest-neighbour search over vectors made by one embedding model.</summary>
 public interface IVectorSearchPort
 {
-    /// <summary>The <paramref name="top"/> vectors most similar to <paramref name="query"/>, best first (ties by position).</summary>
-    IReadOnlyList<ScoredIndex> Search(float[] query, IReadOnlyList<float[]> vectors, int top);
+    /// <summary>
+    /// Indexes <paramref name="vectors"/> and returns their search: the vectors most similar to a query (at most the given
+    /// number), best first (ties by position), each by its position in <paramref name="vectors"/>.
+    /// </summary>
+    Func<float[], int, IReadOnlyList<ScoredIndex>> Index(IReadOnlyList<float[]> vectors);
 }
 
 /// <summary>Keyword ranking of texts (BM25).</summary>

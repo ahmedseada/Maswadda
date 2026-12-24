@@ -17,14 +17,14 @@ Maswadda has **49 AI features**: 46 done and 3 partly done. **52 more** are wort
 | Voice and audio | 7 | 1 | 7 | 1 |
 | Images and documents | 3 | 1 | 5 | 0 |
 | Code | 7 | 0 | 5 | 4 |
-| Organizing | 6 | 1 | 6 | 3 |
+| Organizing | 6 | 1 | 6 | 5 |
 | Learning | 4 | 0 | 6 | 0 |
 | Chat and research | 2 | 0 | 6 | 0 |
 | Models and settings | 6 | 0 | 3 | 1 |
 | Connections | 2 | 0 | 3 | 0 |
-| **All** | 46 | 3 | 52 | 11 |
+| **All** | 46 | 3 | 52 | 13 |
 
-Of the 49 features, only 11 have a recorded run with a real model. For the other 38 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 13 left out are counted apart, in their own list.
+Of the 49 features, only 13 have a recorded run with a real model. For the other 36 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 13 left out are counted apart, in their own list.
 
 ## Marks
 
@@ -138,8 +138,8 @@ Maswadda AI
 │   └── [ ] C12 Local coding helper  [Huge | work L | Useful]
 ├── Organizing
 │   ├── [x] O1 Sort and tag cards  [Small | done | ✅]
-│   ├── [x] O4 Find near-duplicate cards  [Small | done | ☑]
-│   ├── [x] O5 Suggest the right pad for a card  [Small | done | ☑]
+│   ├── [x] O4 Find near-duplicate cards  [Small | done | ✅]
+│   ├── [x] O5 Suggest the right pad for a card  [Small | done | ✅]
 │   ├── [x] O6 Mind map from a prompt  [Small | done | ☑]
 │   ├── [x] O7 Read many files in the background  [Tiny | done | ☑]
 │   ├── [~] O8 Ask Maswadda to change the pad  [No model for known phrases, else Small | partly | ✅]
@@ -264,8 +264,8 @@ Maswadda AI
 ### Organizing
 
 - [x] **O1 Sort and tag cards** ✅ Marks each card as task, decision, risk or idea and colours it.
-- [x] **O4 Find near-duplicate cards** ☑ Lists cards that say the same thing and merges them if you agree.
-- [x] **O5 Suggest the right pad for a card** ☑ Ranks your pads for a card and moves it in one click; can start by itself in a pad named "Inbox".
+- [x] **O4 Find near-duplicate cards** ✅ Lists cards that say the same thing and merges them if you agree.
+- [x] **O5 Suggest the right pad for a card** ✅ Ranks your pads for a card and moves it in one click; can start by itself in a pad named "Inbox".
 - [x] **O6 Mind map from a prompt** ☑ Describe a topic and get linked cards.
 - [x] **O7 Read many files in the background** ☑ Takes the text out of many pictures and recordings in a queue you can pause.
 - [ ] **O8 Ask Maswadda to change the pad** ✅ Partly. Type "arrange the tasks in a grid", check the preview, run it, undo it. Missing: a model that plans well. The model part got 3 of 34 requests right with Qwen3-0.6B and 13 of 34 with Qwen3-1.7B. Known phrases work without it.
@@ -403,8 +403,8 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | ID | Where to find it | Idrak API | Model | Status | Good to know |
 |---|---|---|---|---|---|
 | O1 | Any card › ✦ Idrak › "Auto-Classify & Tag (Idrak)" | `ChatGenerator.StreamAsync`, `JsonRepairs` | Small: Qwen3-0.6B | ✅ | Right on 12 of 20 cards with Qwen3-0.6B, 18 of 20 with Qwen3-1.7B. Needs a chat model: the keyword rules that answered without one were removed on 24 December 2026 |
-| O4 | Palette "Find Near-Duplicate Cards…"; right-click › Organize › "Find Duplicates of This Card…" | `TextEncoder` | Small: MiniLM | ☑ | Needs the MiniLM model, like O5: the word matching that stood in for it was removed on 24 December 2026 |
-| O5 | Right-click › Organize › "Suggest a Pad for This Card…" | `TextEncoder`, `VectorIndex` | Small: MiniLM | ☑ | – |
+| O4 | Palette "Find Near-Duplicate Cards…"; right-click › Organize › "Find Duplicates of This Card…" | `VectorIndex`, `TextEncoder` | Any embedding model; measured with multilingual MiniLM (118M) | ✅ | Needs the model. Made-up Arabic and English cards: 9 of 10 duplicate pairs found (similarity 0.88) and none wrong; 4 before the change to `VectorIndex`. "Show looser matches" (0.75): 10 of 10, one wrong. The same text always counts (laptop, Core i7-13620H, RTX 5050, 24 GB) |
+| O5 | Right-click › Organize › "Suggest a Pad for This Card…" | `VectorIndex`, `TextEncoder` | Any embedding model; measured with multilingual MiniLM (118M) | ✅ | Needs the model. Each pad counts by its closest card, or its name. Made-up Arabic and English cards, 6 pads: the right pad came first for 16 of 18 cards, the same as before the change to `VectorIndex` (same laptop as O4) |
 | O6 | AI workbench › "Generate Mind Map" | `ChatGenerator.StreamAsync`, `JsonRepairs` | Small: Qwen3-0.6B | ☑ | – |
 | O7 | Select cards › ✦ Idrak › "Extract Text from Selected (Background)"; or Settings › "Enrich dropped batches" | `CrnnRecognizer`, `ISpeechRecognizer` | Tiny: Qari CRNN and Whisper | ☑ | Images and audio only; PDF was removed |
 | O9 | Pad ▾ › "✦ Suggest links", and the palette | `VectorIndex`, `TextEncoder`, `Chunker` | Any embedding model; measured with multilingual MiniLM (118M) | ✅ | At most 12 lines, closest first; pairs already connected, frames and Secret cards are left out. Nothing is saved until you click a line or its ✓, and Undo takes it back. Made-up Arabic and English cards with MiniLM, same cut-off as S3: among 26 cards 14 pairs passed, 13 right (of 16), and the 12 closest were all right; among 16 cards about one project 10 passed, 8 right (of 12). A pad of 50 cards took 0.08 s once the cards were read (laptop, Core i7-13620H, RTX 5050, 24 GB) |
@@ -574,14 +574,13 @@ Checked in the code on 24 December 2026, feature by feature. `IdrakOnlyTests` ke
 | Features | Run by | Verdict |
 |---|---|---|
 | W1 to W7, O1, O6, O7, R1, R2, L2, L3, L4, I6 | Idrak's chat, speech and reading models | Idrak |
-| S1, S3, O9, C1, C6, C7, V1 to V8 | Idrak | Idrak |
+| S1, S3, O4, O5, O9, C1, C6, C7, V1 to V8 | Idrak | Idrak |
 | I1, I2 | Idrak's line reader | Idrak; the model is linked by hand |
 | C2, C3 | Idrak | Idrak, plus rules for known errors and drafts, shown as made without a model |
 | C4, C5 | Idrak writes the text | Idrak. The plan, the safe copy and the sandbox are file handling, not AI |
 | O8 | Idrak | Idrak, plus a fixed list of known phrases that needs no model |
 | M1 to M6 | Idrak | Idrak, plus the size tiers. M6 estimates the count when no tokenizer is installed, and says so |
 | N1, N2 | Idrak's MCP | No model |
-| **O4, O5** | Idrak embeds the cards | **Breaks the rule, waits for the owner:** Maswadda's own cosine compares them. Idrak has `VectorIndex` |
 | **L1** | Idrak embeds the answers | **Breaks the rule, waits for the owner:** own cosine, and marks on key words alone when the model is missing |
 | **I3** | Maswadda's shape rules | **Breaks the rule, on hold:** Idrak has `RegionClassifier`, but no ready model for it |
 
