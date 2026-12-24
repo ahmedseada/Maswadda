@@ -1,3 +1,5 @@
+using Maswadda.Application.Voice;
+
 namespace Maswadda.Application.Ports;
 
 // Model-free audio, image and font tools built on Idrak (idrak-capabilities.md Part 2, groups B and E).
@@ -9,7 +11,7 @@ namespace Maswadda.Application.Ports;
 //            drag-selected range "Cut to new card" -> IAudioClipEditorPort.CutRangeAsync.
 //   C/F      Image card display toggle "Invert in dark themes" -> IImageSmartInvertPort (cache per path + mtime);
 //            Text card "Copy as image" -> ITextStickerPort; File card face + popup for .ttf/.otf/.ttc -> IFontPreviewPort.
-//   Recorder Win32WaveAudioRecorder: blocks through ILiveAudioCleanupPort.Open(44100, 1) when the setting is on, and
+//   Recorder WavFileAudioRecorder: blocks through ILiveAudioCleanupPort.Open(44100, 1) when the setting is on, and
 //            AudioLevelMeter.Measure(block) posted to the UI bus for the recorder-strip meter.
 //   B2       Settings ▸ Audio: "Clean while recording" + "Advanced chain" (ValidateChain); ▸ Appearance: invert toggle.
 
@@ -241,4 +243,21 @@ public interface IFontPreviewPort
 
     /// <summary>Reads the font and renders <paramref name="sampleText"/> (an Arabic and Latin pangram when null) in its first face.</summary>
     Task<AiResult<FontPreview>> InspectAsync(string fontPath, string? sampleText = null, CancellationToken ct = default);
+}
+
+/// <summary>
+/// Sound files as mono 16-bit PCM (<see cref="PcmAudio"/>): decoded, encoded and resampled by Idrak's audio codecs
+/// (Maswadda.Ai.Idrak), for the narrated tour's export.
+/// </summary>
+public interface IPcmAudioCodecPort
+{
+    /// <summary>The sound in <paramref name="file"/> (any format Idrak decodes), its channels mixed to mono, as 16-bit samples.</summary>
+    /// <exception cref="InvalidDataException">The bytes are not a sound file Idrak reads, or it is damaged.</exception>
+    PcmAudio Decode(byte[] file);
+
+    /// <summary>A mono 16-bit PCM WAV file of <paramref name="audio"/>.</summary>
+    byte[] EncodeWav(PcmAudio audio);
+
+    /// <summary><paramref name="audio"/> at <paramref name="sampleRate"/> (itself when it is there already).</summary>
+    PcmAudio Resample(PcmAudio audio, int sampleRate);
 }

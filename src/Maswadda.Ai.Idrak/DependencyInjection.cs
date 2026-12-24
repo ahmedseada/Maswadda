@@ -73,6 +73,7 @@ public static class DependencyInjection
 
         services.Replace(ServiceDescriptor.Singleton<IAudioTranscriptionPort, IdrakAudioTranscriptionService>());
         services.Replace(ServiceDescriptor.Singleton<ISpeechClipTranscriptionPort, IdrakSpeechClipTranscriber>());
+        services.Replace(ServiceDescriptor.Singleton<IMicrophoneCapturePort, IdrakMicrophoneCapture>());
         services.Replace(ServiceDescriptor.Singleton<IVisionOcrPort, IdrakVisionOcrService>());
         services.Replace(ServiceDescriptor.Singleton<IScratchpadToCodePipeline, IdrakScratchpadToCodePipeline>());
         services.Replace(ServiceDescriptor.Singleton<IMcpToolHubPort, IdrakMcpToolHubService>());

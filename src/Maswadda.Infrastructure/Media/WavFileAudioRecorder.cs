@@ -5,23 +5,25 @@ using Microsoft.Extensions.Logging;
 namespace Maswadda.Infrastructure.Media;
 
 /// <summary>
-/// Records voice notes: 16-bit 44.1 kHz mono PCM from the shared <see cref="Win32WaveInCapture"/> loop to a WAV file.
+/// Records voice notes: 16-bit 44.1 kHz mono PCM from the microphone (<see cref="IMicrophoneCapturePort"/>: Idrak's audio
+/// capture, Maswadda.Ai.Idrak) streamed to a WAV file whose header is finished on stop.
 /// When "Clean up the microphone while recording" (AppSettings.LiveMicCleanup) is on, every block runs through G's live cleanup (<see cref="ILiveAudioCleanupPort"/>,
 /// S-B2) before it is written, and each block's level (<see cref="AudioLevelMeter"/>) is posted to the UI bus as a
 /// <see cref="RecordingLevelMessage"/> for the recorder meter.
 /// </summary>
-public sealed class Win32WaveAudioRecorder : IAudioRecorderPort, IDisposable
+public sealed class WavFileAudioRecorder : IAudioRecorderPort, IDisposable
 {
-    private const int BufferCount = 4;
     private const int BufferDurationMs = 100;
 
-    private readonly ILogger<Win32WaveAudioRecorder> _logger;
+    private readonly IMicrophoneCapturePort _microphone;
+    private readonly ILogger<WavFileAudioRecorder> _logger;
     private readonly IUiDeliveryBus? _uiBus;
     private readonly ILiveAudioCleanupPort? _cleanup;
     private readonly ISettingsService? _settings;
     private readonly SemaphoreSlim _stateLock = new(1, 1);
 
-    private Win32WaveInCapture? _capture;
+    private IMicrophoneStream? _capture;
+    private Task? _pump;
     private FileStream? _outputStream;
     private IPcmBlockProcessor? _cleaner;
     private long _totalPcmBytes;
@@ -29,12 +31,14 @@ public sealed class Win32WaveAudioRecorder : IAudioRecorderPort, IDisposable
     private volatile bool _isRecording;
     private bool _disposed;
 
-    public Win32WaveAudioRecorder(
-        ILogger<Win32WaveAudioRecorder> logger,
+    public WavFileAudioRecorder(
+        IMicrophoneCapturePort microphone,
+        ILogger<WavFileAudioRecorder> logger,
         IUiDeliveryBus? uiBus = null,
         ILiveAudioCleanupPort? cleanup = null,
         ISettingsService? settings = null)
     {
+        _microphone = microphone ?? throw new ArgumentNullException(nameof(microphone));
         _logger = logger;
         _uiBus = uiBus;
         _cleanup = cleanup;
@@ -72,14 +76,8 @@ public sealed class Win32WaveAudioRecorder : IAudioRecorderPort, IDisposable
             _outputStream = new FileStream(fullPath, FileMode.Create, FileAccess.Write, FileShare.Read, bufferSize: 32_768, FileOptions.None);
             WavHeaderHelper.WriteHeaderPlaceholder(_outputStream);
             _cleaner = OpenCleaner();
-            _capture = Win32WaveInCapture.Start(
-                [WavHeaderHelper.SampleRate],
-                WavHeaderHelper.Channels,
-                BufferDurationMs,
-                BufferCount,
-                OnBlock,
-                ex => _uiBus?.Post(new BackgroundFaultMessage("AudioRecording", "Audio recording encountered a write error.", ex)),
-                _logger);
+            _capture = _microphone.Open(new MicrophoneCaptureOptions(WavHeaderHelper.SampleRate, WavHeaderHelper.Channels, BufferDurationMs));
+            _pump = PumpAsync(_capture);
 
             _isRecording = true;
             _uiBus?.Post(new RecordingStateMessage(true, TimeSpan.Zero));
@@ -108,7 +106,7 @@ public sealed class Win32WaveAudioRecorder : IAudioRecorderPort, IDisposable
                 return 0L;
             }
 
-            _capture?.Stop();
+            await StopCaptureAsync();
             FlushCleaner();
             long totalPcm = FinalizeHeader();
             long durationMs = WavHeaderHelper.ComputeDurationMs(totalPcm);
@@ -145,7 +143,7 @@ public sealed class Win32WaveAudioRecorder : IAudioRecorderPort, IDisposable
         {
             if (_isRecording)
             {
-                _capture?.Stop();
+                StopCaptureAsync().GetAwaiter().GetResult();
                 FlushCleaner();
                 FinalizeHeader();
             }
@@ -182,7 +180,33 @@ public sealed class Win32WaveAudioRecorder : IAudioRecorderPort, IDisposable
         return opened.Value;
     }
 
-    // Runs on the capture loop's thread for every filled buffer.
+    // Reads the microphone's blocks until the stream is disposed (it completes then, after the blocks already heard).
+    private async Task PumpAsync(IMicrophoneStream capture)
+    {
+        try
+        {
+            await foreach (byte[] block in capture.Blocks.ReadAllAsync().ConfigureAwait(false))
+            {
+                OnBlock(block);
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _uiBus?.Post(new BackgroundFaultMessage("AudioRecording", "Audio recording encountered a write error.", ex));
+        }
+    }
+
+    // Closes the microphone and waits until every block it delivered is written.
+    private async Task StopCaptureAsync()
+    {
+        _capture?.Dispose();
+        if (_pump is not null)
+        {
+            await _pump.ConfigureAwait(false);
+        }
+    }
+
+    // Runs for every block the microphone delivers.
     private void OnBlock(byte[] block)
     {
         AudioLevelReading level = AudioLevelMeter.Measure(block);
@@ -256,6 +280,7 @@ public sealed class Win32WaveAudioRecorder : IAudioRecorderPort, IDisposable
     {
         _capture?.Dispose();
         _capture = null;
+        _pump = null;
         _cleaner?.Dispose();
         _cleaner = null;
         if (_outputStream is not null)

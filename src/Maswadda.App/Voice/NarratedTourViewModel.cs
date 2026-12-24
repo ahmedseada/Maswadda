@@ -61,6 +61,7 @@ public sealed class NarratedTourViewModel : ObservableObject, IDisposable
     private readonly IVoiceStudyReadinessPort _readiness;
     private readonly IAiTextAssistant? _chat;
     private readonly IAudioProcessingPort? _audioProcessing;
+    private readonly IPcmAudioCodecPort? _audioCodec;
     private readonly INotificationCenter _notifications;
     private readonly ILogger<NarratedTourViewModel> _logger;
     private readonly CameraAnimator _camera;
@@ -97,7 +98,8 @@ public sealed class NarratedTourViewModel : ObservableObject, IDisposable
         INotificationCenter notifications,
         ILogger<NarratedTourViewModel> logger,
         IAiTextAssistant? chat = null,
-        IAudioProcessingPort? audioProcessing = null)
+        IAudioProcessingPort? audioProcessing = null,
+        IPcmAudioCodecPort? audioCodec = null)
     {
         _board = board ?? throw new ArgumentNullException(nameof(board));
         _player = player ?? throw new ArgumentNullException(nameof(player));
@@ -106,6 +108,7 @@ public sealed class NarratedTourViewModel : ObservableObject, IDisposable
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _chat = chat;
         _audioProcessing = audioProcessing;
+        _audioCodec = audioCodec;
         _camera = new CameraAnimator(board);
 
         SpeedOptions = [new("0.75×", 0.75f), new("1×", 1.0f), new("1.25×", 1.25f), new("1.5×", 1.5f), new("2×", 2.0f)];
@@ -760,6 +763,12 @@ public sealed class NarratedTourViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (_audioCodec is null)
+        {
+            _notifications.Publish("Export narrated tour", "Exporting the tour needs Idrak's audio codecs, which this build does not have.", ToastSeverity.Warning, NotificationCategory.Feature);
+            return;
+        }
+
         var dialog = new SaveFileDialog
         {
             Title = "Export narrated tour",
@@ -798,7 +807,7 @@ public sealed class NarratedTourViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            StitchedTourAudio stitched = TourAudioStitcher.Stitch(clips);
+            StitchedTourAudio stitched = TourAudioStitcher.Stitch(clips, _audioCodec);
             string path = dialog.FileName;
             string title = $"{_board.BoardTitle} — narrated tour";
             bool mp3 = string.Equals(Path.GetExtension(path), ".mp3", StringComparison.OrdinalIgnoreCase);
@@ -809,12 +818,12 @@ public sealed class NarratedTourViewModel : ObservableObject, IDisposable
                 if (warning is not null)
                 {
                     path = Path.ChangeExtension(path, ".wav");
-                    await File.WriteAllBytesAsync(path, stitched.ToWavWithChapters()).ConfigureAwait(true);
+                    await File.WriteAllBytesAsync(path, stitched.ToWavWithChapters(_audioCodec)).ConfigureAwait(true);
                 }
             }
             else
             {
-                await File.WriteAllBytesAsync(path, stitched.ToWavWithChapters()).ConfigureAwait(true);
+                await File.WriteAllBytesAsync(path, stitched.ToWavWithChapters(_audioCodec)).ConfigureAwait(true);
             }
 
             string stem = Path.Combine(Path.GetDirectoryName(path) ?? string.Empty, Path.GetFileNameWithoutExtension(path));
@@ -856,7 +865,7 @@ public sealed class NarratedTourViewModel : ObservableObject, IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(temp)!);
         try
         {
-            await File.WriteAllBytesAsync(temp, PcmWav.Write(stitched.Audio)).ConfigureAwait(true);
+            await File.WriteAllBytesAsync(temp, _audioCodec!.EncodeWav(stitched.Audio)).ConfigureAwait(true);
             AiResult<string> encoded = await _audioProcessing.TranscodeAsync(temp, tempMp3, AudioExportFormat.Mp3).ConfigureAwait(true);
             if (!encoded.IsSuccess || !File.Exists(tempMp3))
             {
