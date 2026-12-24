@@ -179,7 +179,7 @@ public static class ActionGroups
     public const string Format = "Format";
     public const string Arrange = "Arrange";
 
-    /// <summary>Organize by meaning: auto-file, near-duplicates (works without AI, better with it).</summary>
+    /// <summary>Organize by meaning: auto-file, near-duplicates (they need the search model).</summary>
     public const string Organize = "Organize";
     public const string Ai = "AI";
     public const string Danger = "Danger";

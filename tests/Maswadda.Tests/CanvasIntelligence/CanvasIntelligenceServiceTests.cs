@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Maswadda.Tests.CanvasIntelligence;
 
-public sealed class SimilarityAndClusteringTests
+public sealed class SimilarityTests
 {
     [Fact]
     public void Cosine_HandlesIdenticalOrthogonalAndMismatchedVectors()
@@ -35,96 +35,12 @@ public sealed class SimilarityAndClusteringTests
     }
 
     [Fact]
-    public void Cluster_SeparatesTwoTopics_WithAutomaticK()
-    {
-        float[][] vectors =
-        [
-            [1f, 0f, 0f], [0.9f, 0.1f, 0f], [0.95f, 0.05f, 0.02f],
-            [0f, 1f, 0f], [0.1f, 0.9f, 0f], [0.05f, 0.95f, 0.03f]
-        ];
-
-        ClusteringResult result = VectorClustering.Cluster(vectors);
-
-        Assert.Equal(2, result.ClusterCount);
-        Assert.Equal(result.Assignments[0], result.Assignments[1]);
-        Assert.Equal(result.Assignments[0], result.Assignments[2]);
-        Assert.Equal(result.Assignments[3], result.Assignments[4]);
-        Assert.NotEqual(result.Assignments[0], result.Assignments[3]);
-        Assert.True(result.Silhouette > 0.5);
-    }
-
-    [Fact]
-    public void Cluster_FindsThreeTopics_AndOrdersClustersBySize()
-    {
-        float[][] vectors =
-        [
-            [1f, 0f, 0f], [0.9f, 0.1f, 0f], [0.95f, 0f, 0.1f], [0.92f, 0.05f, 0.05f],
-            [0f, 1f, 0f], [0.1f, 0.9f, 0f], [0f, 0.95f, 0.1f],
-            [0f, 0f, 1f], [0.05f, 0.1f, 0.9f]
-        ];
-
-        ClusteringResult result = VectorClustering.Cluster(vectors);
-
-        Assert.Equal(3, result.ClusterCount);
-        Assert.All(result.Assignments.Take(4), a => Assert.Equal(0, a)); // largest group is cluster 0
-        Assert.Equal(1, result.Assignments[4]);
-        Assert.Equal(2, result.Assignments[8]);
-    }
-
-    [Fact]
-    public void Cluster_SmallSets_UseTheLinkThreshold_AndFixedKIsHonoured()
-    {
-        Assert.Equal(1, VectorClustering.Cluster([[1f, 0f], [0.95f, 0.05f]]).ClusterCount);
-        Assert.Equal(2, VectorClustering.Cluster([[1f, 0f], [0f, 1f]]).ClusterCount);
-        Assert.Equal(1, VectorClustering.Cluster([[1f, 0f]]).ClusterCount);
-        Assert.Equal(0, VectorClustering.Cluster([]).ClusterCount);
-
-        float[][] six = [[1f, 0f], [0.9f, 0.1f], [0.8f, 0.2f], [0.2f, 0.8f], [0.1f, 0.9f], [0f, 1f]];
-        Assert.Equal(3, VectorClustering.Cluster(six, fixedClusterCount: 3).ClusterCount);
-    }
-
-    [Fact]
-    public void TextFeatures_TokenizeShinglesAndKeywords()
+    public void TextFeatures_TokenizeAndShingles()
     {
         Assert.Equal(new[] { "quantum", "physics", "notes" }, TextFeatures.Tokenize("The Quantum physics notes!"));
         Assert.Equal(new[] { "مرحبا", "بالعالم" }, TextFeatures.Tokenize("مَرْحَبًا في بالعالم"));
         Assert.Equal(1.0, TextFeatures.Jaccard(TextFeatures.Shingles("buy milk and eggs"), TextFeatures.Shingles("Buy milk, and eggs")));
         Assert.Equal(0.0, TextFeatures.Jaccard(TextFeatures.Shingles("buy milk"), TextFeatures.Shingles("quantum field")));
-
-        IReadOnlyList<string> keywords = TextFeatures.TopKeywords(
-            ["quantum electron spin", "quantum photon"],
-            ["quantum electron spin", "quantum photon", "flour sugar oven", "bake bread oven"],
-            2);
-        Assert.Equal("quantum", keywords[0]);
-    }
-
-    [Fact]
-    public void OrganizerLayout_GroupsNeverOverlap()
-    {
-        var groups = new List<IReadOnlyList<(Guid, CanvasRect)>>();
-        for (int g = 0; g < 5; g++)
-        {
-            groups.Add([.. Enumerable.Range(0, g + 2).Select(i => (Guid.NewGuid(), CanvasRect.Create(i * 50, g * 30, 200 + (i * 10), 100 + (g * 5))))]);
-        }
-
-        OrganizerLayoutResult layout = OrganizerLayout.Arrange(groups, 100, 100);
-
-        List<CanvasRect> cards = [.. layout.Positions.Values];
-        for (int i = 0; i < cards.Count; i++)
-        {
-            for (int j = i + 1; j < cards.Count; j++)
-            {
-                Assert.False(cards[i].Intersects(cards[j]), "cards overlap");
-            }
-        }
-
-        for (int i = 0; i < layout.Frames.Count; i++)
-        {
-            for (int j = i + 1; j < layout.Frames.Count; j++)
-            {
-                Assert.False(layout.Frames[i].Intersects(layout.Frames[j]), "groups overlap");
-            }
-        }
     }
 }
 
@@ -280,7 +196,7 @@ public sealed class AutoFileTests
     }
 }
 
-public sealed class OrganizerAndNoModelTests
+public sealed class CardEmbeddingIndexTests
 {
     [Fact]
     public async Task EmbeddingIndex_RefusesWithTheReason_AndCachesVectors()
@@ -303,141 +219,5 @@ public sealed class OrganizerAndNoModelTests
         await index.EmbedAsync([a, b]);
         Assert.Equal(1, port.Calls); // the second pass came from the cache
         Assert.Equal(2, index.CachedVectorCount);
-    }
-
-    [Fact]
-    public async Task Organizer_ProposesWithoutMoving_ApplyMoves_UndoRestores_AndSecretsAreNeverRead()
-    {
-        using var f = new CardGraphFixture();
-        Board pad = await f.AddBoardAsync("Mixed");
-        var cards = new List<CanvasItem>
-        {
-            await f.AddCardAsync(pad.Id, "Quantum", "quantum electron photon", x: 0, y: 0),
-            await f.AddCardAsync(pad.Id, "Cake", "recipe flour sugar oven", x: 260, y: 0),
-            await f.AddCardAsync(pad.Id, "Photons", "photon energy quantum", x: 520, y: 0),
-            await f.AddCardAsync(pad.Id, "Bread", "bake flour oven recipe", x: 0, y: 200),
-            await f.AddCardAsync(pad.Id, "Electrons", "electron physics energy", x: 260, y: 200),
-            await f.AddCardAsync(pad.Id, "Cookies", "sugar bake oven", x: 520, y: 200)
-        };
-        CanvasItem secret = await f.AddCardAsync(pad.Id, "Vault", "quantum recipe secret words", CanvasItemType.Secret, x: 800, y: 0);
-        var port = new FakeEmbeddingPort(TopicVectors.Embed);
-        var organizer = new SpatialOrganizerService(f.Items, f.Index(port), f.Rewriter, f.Clock);
-
-        OrganizerPlan plan = await organizer.ProposeAsync(pad.Id);
-
-        Assert.Equal(3, plan.Groups.Count); // physics, baking, and "Not read" for the secret card
-        Assert.True(plan.Groups[^1].IsUnread);
-        Assert.Contains(secret.Id, plan.Groups[^1].ItemIds);
-        Assert.DoesNotContain(port.SeenTexts, t => t.Contains("secret words", StringComparison.Ordinal));
-        HashSet<Guid> physicsGroup = plan.Groups.First(g => g.ItemIds.Contains(cards[0].Id)).ItemIds.ToHashSet();
-        Assert.Contains(cards[2].Id, physicsGroup);
-        Assert.Contains(cards[4].Id, physicsGroup);
-        Assert.DoesNotContain(cards[1].Id, physicsGroup);
-        Assert.False(f.History.CanUndo); // preview only
-        Assert.Equal(260, (await f.Items.GetByIdAsync(cards[1].Id))!.Bounds.X);
-
-        CardGraphResult applied = await organizer.ApplyAsync(plan, addHeadings: true);
-        Assert.Equal(3, applied.CreatedItemIds.Count); // one heading per group
-        OrganizerPlacement cake = plan.Placements.Single(p => p.ItemId == cards[1].Id);
-        Assert.Equal(cake.To.X, (await f.Items.GetByIdAsync(cards[1].Id))!.Bounds.X);
-
-        await f.History.UndoAsync();
-        Assert.Equal(260, (await f.Items.GetByIdAsync(cards[1].Id))!.Bounds.X);
-        Assert.Equal(7, (await f.Items.GetByBoardIdAsync(pad.Id)).Count);
-    }
-
-    [Fact]
-    public async Task Organizer_WithoutAChatModel_KeepsKeywordLabels_AndWithoutTheSearchModel_Refuses()
-    {
-        using var f = new CardGraphFixture();
-        Board pad = await f.AddBoardAsync("Keyword");
-        await f.AddCardAsync(pad.Id, "Q1", "quantum electron photon spin");
-        await f.AddCardAsync(pad.Id, "Q2", "quantum electron photon energy");
-        await f.AddCardAsync(pad.Id, "Q3", "quantum photon electron levels");
-        await f.AddCardAsync(pad.Id, "R1", "flour sugar oven recipe");
-        await f.AddCardAsync(pad.Id, "R2", "flour sugar oven bread");
-        await f.AddCardAsync(pad.Id, "R3", "flour oven sugar cookies");
-        var organizer = new SpatialOrganizerService(
-            f.Items,
-            f.Index(new FakeEmbeddingPort(TopicVectors.Embed)),
-            f.Rewriter,
-            f.Clock,
-            new FakeLanguagePort(_ => AiResult<string>.NotConfigured()));
-
-        OrganizerPlan plan = await organizer.ProposeAsync(pad.Id);
-        (OrganizerPlan named, string? message) = await organizer.NameGroupsWithModelAsync(plan, new Dictionary<Guid, string>());
-
-        Assert.Equal(2, plan.Groups.Count);
-        Assert.All(plan.Groups, g => Assert.Equal(3, g.ItemIds.Count));
-        Assert.NotNull(message);
-        Assert.StartsWith("Group names use keywords", message, StringComparison.Ordinal);
-        Assert.All(named.Groups, g => Assert.False(g.LabelFromModel));
-        Assert.Contains(plan.Groups, g => g.Label.Contains("Quantum", StringComparison.Ordinal) || g.Label.Contains("Electron", StringComparison.Ordinal) || g.Label.Contains("Photon", StringComparison.Ordinal));
-
-        var withoutModel = new SpatialOrganizerService(f.Items, f.Index(new UnavailableEmbeddingPort("AI features are off.")), f.Rewriter, f.Clock);
-        CardGraphException refusal = await Assert.ThrowsAsync<CardGraphException>(() => withoutModel.ProposeAsync(pad.Id));
-        Assert.Contains("AI features are off", refusal.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Organizer_NamesGroupsWithTheChatModel_WhenItCanRun()
-    {
-        using var f = new CardGraphFixture();
-        Board pad = await f.AddBoardAsync("Named");
-        for (int i = 0; i < 3; i++)
-        {
-            await f.AddCardAsync(pad.Id, $"P{i}", "quantum electron photon");
-            await f.AddCardAsync(pad.Id, $"R{i}", "recipe flour sugar oven");
-        }
-
-        var organizer = new SpatialOrganizerService(f.Items, f.Index(new FakeEmbeddingPort(TopicVectors.Embed)), f.Rewriter, f.Clock,
-            new FakeLanguagePort(prompt => AiResult<string>.Ok(prompt.Contains("quantum", StringComparison.Ordinal) ? "\"Quantum Physics\"" : "Baking")));
-
-        OrganizerPlan plan = await organizer.ProposeAsync(pad.Id);
-        (OrganizerPlan named, string? message) = await organizer.NameGroupsWithModelAsync(plan, new Dictionary<Guid, string>());
-
-        Assert.Null(message);
-        Assert.Contains(named.Groups, g => g.Label == "Quantum Physics" && g.LabelFromModel);
-        Assert.Contains(named.Groups, g => g.Label == "Baking");
-    }
-
-    [Theory]
-    [InlineData("\"quantum physics\"", "Quantum Physics")]
-    [InlineData("Title: Baking basics", "Baking Basics")]
-    [InlineData("flourbutterbake", null)]
-    [InlineData("flour butter bake", null)]
-    [InlineData("الطاقة الكامنة", "الطاقة الكامنة")]
-    [InlineData("  ", null)]
-    public void CleanModelTitle_TidiesOrRejectsChatOutput(string raw, string? expected)
-    {
-        Assert.Equal(expected, SpatialOrganizerService.CleanModelTitle(raw, ["flour", "butter", "bake"]));
-    }
-
-    [Fact]
-    public async Task TableOfContents_IsAFoldableTreeOfGroupsAndCards_AndUndoable()
-    {
-        using var f = new CardGraphFixture();
-        Board pad = await f.AddBoardAsync("Toc");
-        for (int i = 0; i < 3; i++)
-        {
-            await f.AddCardAsync(pad.Id, $"Physics {i}", "quantum electron photon", x: i * 260);
-            await f.AddCardAsync(pad.Id, $"Baking {i}", "recipe flour sugar oven", x: i * 260, y: 200);
-        }
-
-        var organizer = new SpatialOrganizerService(f.Items, f.Index(new FakeEmbeddingPort(TopicVectors.Embed)), f.Rewriter, f.Clock);
-        OrganizerPlan plan = await organizer.ProposeAsync(pad.Id);
-
-        CardGraphResult result = await organizer.CreateTableOfContentsAsync(plan);
-
-        CanvasItem toc = (await f.Items.GetByIdAsync(result.PrimaryItemId!.Value))!;
-        Assert.Equal(CanvasItemType.TreeView, toc.ItemType);
-        string[] lines = toc.TextContent!.Split('\n');
-        Assert.Equal(8, lines.Length); // 2 groups + 6 cards
-        Assert.Equal(2, lines.Count(l => !l.StartsWith("  ", StringComparison.Ordinal)));
-        Assert.Contains("  Physics 0", lines);
-        Assert.True(toc.Bounds.Right < 0); // left of the content
-
-        await f.History.UndoAsync();
-        Assert.Null(await f.Items.GetByIdAsync(toc.Id));
     }
 }

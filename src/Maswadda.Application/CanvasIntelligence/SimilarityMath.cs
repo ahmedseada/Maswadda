@@ -3,7 +3,7 @@ using System.Numerics;
 namespace Maswadda.Application.CanvasIntelligence;
 
 /// <summary>
-/// Vector helpers shared by the organiser, the duplicate finder and auto-file: cosine similarity, L2 normalisation
+/// Vector helpers shared by the duplicate finder and auto-file: cosine similarity, L2 normalisation
 /// and centroids. Vectors of different lengths compare as 0.
 /// </summary>
 public static class SimilarityMath
@@ -101,26 +101,5 @@ public static class SimilarityMath
         }
 
         return used == 0 ? [] : Normalize(sum);
-    }
-
-    /// <summary>Full symmetric cosine matrix (diagonal 1).</summary>
-    public static double[,] SimilarityMatrix(IReadOnlyList<float[]> vectors)
-    {
-        ArgumentNullException.ThrowIfNull(vectors);
-        int n = vectors.Count;
-        float[][] units = [.. vectors.Select(v => Normalize(v))];
-        var matrix = new double[n, n];
-        for (int i = 0; i < n; i++)
-        {
-            matrix[i, i] = 1.0;
-            for (int j = i + 1; j < n; j++)
-            {
-                double s = Cosine(units[i], units[j]);
-                matrix[i, j] = s;
-                matrix[j, i] = s;
-            }
-        }
-
-        return matrix;
     }
 }

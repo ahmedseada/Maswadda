@@ -25,10 +25,8 @@ public partial class AiWorkbenchDrawer : UserControl
 
         ICommand command = tag switch
         {
-            "toc" => intelligence.InsertTableOfContentsCommand,
-            "duplicates" => intelligence.FindDuplicatesNowCommand,
             "autofile" => intelligence.AutoFileSelectedNowCommand,
-            _ => intelligence.OrganizeNowCommand
+            _ => intelligence.FindDuplicatesNowCommand
         };
         command.Execute(null);
     }

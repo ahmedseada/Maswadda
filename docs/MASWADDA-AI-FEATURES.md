@@ -8,7 +8,7 @@ Name a feature by its ID, for example "build S2". An ID is never used again for 
 
 ## Totals
 
-Maswadda has **51 AI features**: 48 done and 3 partly done. **52 more** are worth building, and 11 were tried or removed.
+Maswadda has **49 AI features**: 46 done and 3 partly done. **52 more** are worth building, and 13 were tried or removed.
 
 | Group | Done | Partly | Possible | Checked with a real model |
 |---|---|---|---|---|
@@ -17,14 +17,14 @@ Maswadda has **51 AI features**: 48 done and 3 partly done. **52 more** are wort
 | Voice and audio | 7 | 1 | 7 | 1 |
 | Images and documents | 3 | 1 | 5 | 0 |
 | Code | 7 | 0 | 5 | 4 |
-| Organizing | 8 | 1 | 6 | 3 |
+| Organizing | 6 | 1 | 6 | 3 |
 | Learning | 4 | 0 | 6 | 0 |
 | Chat and research | 2 | 0 | 6 | 0 |
 | Models and settings | 6 | 0 | 3 | 1 |
 | Connections | 2 | 0 | 3 | 0 |
-| **All** | 48 | 3 | 52 | 11 |
+| **All** | 46 | 3 | 52 | 11 |
 
-Of the 51 features, only 11 have a recorded run with a real model. For the other 40 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 11 left out are counted apart, in their own list.
+Of the 49 features, only 11 have a recorded run with a real model. For the other 38 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 13 left out are counted apart, in their own list.
 
 ## Marks
 
@@ -138,8 +138,6 @@ Maswadda AI
 │   └── [ ] C12 Local coding helper  [Huge | work L | Useful]
 ├── Organizing
 │   ├── [x] O1 Sort and tag cards  [Small | done | ✅]
-│   ├── [x] O2 Organize a pad by topic  [Small | done | ☑]
-│   ├── [x] O3 Table of contents for a pad  [Small | done | ☑]
 │   ├── [x] O4 Find near-duplicate cards  [Small | done | ☑]
 │   ├── [x] O5 Suggest the right pad for a card  [Small | done | ☑]
 │   ├── [x] O6 Mind map from a prompt  [Small | done | ☑]
@@ -266,8 +264,6 @@ Maswadda AI
 ### Organizing
 
 - [x] **O1 Sort and tag cards** ✅ Marks each card as task, decision, risk or idea and colours it.
-- [x] **O2 Organize a pad by topic** ☑ Groups cards that belong together and shows the new layout before anything moves.
-- [x] **O3 Table of contents for a pad** ☑ Adds a tree card that lists the topics and their cards.
 - [x] **O4 Find near-duplicate cards** ☑ Lists cards that say the same thing and merges them if you agree.
 - [x] **O5 Suggest the right pad for a card** ☑ Ranks your pads for a card and moves it in one click; can start by itself in a pad named "Inbox".
 - [x] **O6 Mind map from a prompt** ☑ Describe a topic and get linked cards.
@@ -340,6 +336,8 @@ Maswadda AI
 | X9 | Text from PDF cards | Removed | Maswadda had its own PDF reader, which repeated what Idrak does | Newer Idrak packages; see I11 and S4 |
 | I4 | Cut out the subject of a photo, and "Make a Sticker from This Image" | Removed | No model: a contrast rule of Maswadda's own chose the subject. Idrak has no ready cut-out model. Cards made with it stay | A segmentation model that Idrak can download and load (`ModelSegmenter`) |
 | I5 | Split a screenshot into parts | Removed | No model: rules of Maswadda's own merged and named the panels, with made-up scores. Idrak has no ready detection model. Cards made with it stay | A detection model that Idrak can download and load (`ModelDetector`) |
+| O2 | Organize a pad by topic | Removed | Maswadda's own code sorted the cards into groups. Idrak has none for that. Pads arranged with it stay as they are | Grouping (clustering) in Idrak |
+| O3 | Table of contents for a pad | Removed | It listed the groups of O2. Contents cards made with it are normal tree cards and stay | The same as O2 |
 
 The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper-base.
 
@@ -405,9 +403,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | ID | Where to find it | Idrak API | Model | Status | Good to know |
 |---|---|---|---|---|---|
 | O1 | Any card › ✦ Idrak › "Auto-Classify & Tag (Idrak)" | `ChatGenerator.StreamAsync`, `JsonRepairs` | Small: Qwen3-0.6B | ✅ | Right on 12 of 20 cards with Qwen3-0.6B, 18 of 20 with Qwen3-1.7B. Needs a chat model: the keyword rules that answered without one were removed on 24 December 2026 |
-| O2 | Palette "Organize Pad by Topic…"; AI workbench › "Organize pad…" | `TextEncoder` | Small: MiniLM; group names Qwen3-0.6B | ☑ | The grouping itself is Maswadda's code; Idrak has none |
-| O3 | Palette "Insert Table of Contents (Tree)"; AI workbench › "Table of contents" | `TextEncoder` | Small: MiniLM | ☑ | – |
-| O4 | Palette "Find Near-Duplicate Cards…"; right-click › Organize › "Find Duplicates of This Card…" | `TextEncoder` | Small: MiniLM | ☑ | Needs the MiniLM model, like O2, O3 and O5: the word matching that stood in for it was removed on 24 December 2026 |
+| O4 | Palette "Find Near-Duplicate Cards…"; right-click › Organize › "Find Duplicates of This Card…" | `TextEncoder` | Small: MiniLM | ☑ | Needs the MiniLM model, like O5: the word matching that stood in for it was removed on 24 December 2026 |
 | O5 | Right-click › Organize › "Suggest a Pad for This Card…" | `TextEncoder`, `VectorIndex` | Small: MiniLM | ☑ | – |
 | O6 | AI workbench › "Generate Mind Map" | `ChatGenerator.StreamAsync`, `JsonRepairs` | Small: Qwen3-0.6B | ☑ | – |
 | O7 | Select cards › ✦ Idrak › "Extract Text from Selected (Background)"; or Settings › "Enrich dropped batches" | `CrnnRecognizer`, `ISpeechRecognizer` | Tiny: Qari CRNN and Whisper | ☑ | Images and audio only; PDF was removed |
@@ -585,7 +581,6 @@ Checked in the code on 24 December 2026, feature by feature. `IdrakOnlyTests` ke
 | O8 | Idrak | Idrak, plus a fixed list of known phrases that needs no model |
 | M1 to M6 | Idrak | Idrak, plus the size tiers. M6 estimates the count when no tokenizer is installed, and says so |
 | N1, N2 | Idrak's MCP | No model |
-| **O2, O3** | Idrak embeds the cards | **Breaks the rule, waits for the owner:** Maswadda's own clustering makes the groups. Idrak has none |
 | **O4, O5** | Idrak embeds the cards | **Breaks the rule, waits for the owner:** Maswadda's own cosine compares them. Idrak has `VectorIndex` |
 | **L1** | Idrak embeds the answers | **Breaks the rule, waits for the owner:** own cosine, and marks on key words alone when the model is missing |
 | **I3** | Maswadda's shape rules | **Breaks the rule, on hold:** Idrak has `RegionClassifier`, but no ready model for it |

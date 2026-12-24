@@ -109,6 +109,18 @@ public sealed class ElementContentTests : IDisposable
     }
 
     [Fact]
+    public void ContentsCard_MadeBeforeItsFeatureWasRemoved_StillOpensAndCanBeEdited()
+    {
+        using TreeViewElementViewModel contents = Create<TreeViewElementViewModel>(
+            CanvasItemType.TreeView, "Quantum · Electron (2)\n  Physics 0\n  Physics 1\nالطبخ (1)\n  خبز");
+
+        Assert.Equal(["Quantum · Electron (2)", "Physics 0", "Physics 1", "الطبخ (1)", "خبز"], contents.Rows.Select(r => r.Text));
+        Assert.Equal([0, 1, 1, 0, 1], contents.Rows.Select(r => r.Depth));
+        contents.RemoveRowKeepingChildren(contents.Rows[4]);
+        Assert.Equal(4, contents.Rows.Count);
+    }
+
+    [Fact]
     public void AltArrowsAndDrag_MoveARowWithItsChildren_AndNeverIntoItself()
     {
         using TaskListElementViewModel tasks = Create<TaskListElementViewModel>(CanvasItemType.TaskList, "[ ] A\n  [ ] A1\n[x] B\n[ ] C");

@@ -705,7 +705,7 @@ public sealed class NarratedTourViewModel : ObservableObject, IDisposable
         StatusText = problems.Count == 0
             ? $"{_plan.Stops.Count} cards · {(_plan.RightToLeft ? "right-to-left" : "left-to-right")} order"
             : ok.Count == 0 ? "Silent tour (captions): no voice can run" : $"Some cards silent: {string.Join(", ", problems.Select(p => p.Label))} can't run";
-        StatusTooltip = string.Join("\n", ok.Concat(problems).Select(r => r.Tooltip).DefaultIfEmpty("Reading order: frames, then the table of contents, then top-to-bottom rows."));
+        StatusTooltip = string.Join("\n", ok.Concat(problems).Select(r => r.Tooltip).DefaultIfEmpty("Reading order: frames, then top-to-bottom rows."));
     }
 
     private void OnViewportChanged(object? sender, EventArgs e) => UpdateHighlight();

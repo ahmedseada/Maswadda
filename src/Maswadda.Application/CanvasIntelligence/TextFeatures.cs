@@ -5,7 +5,7 @@ namespace Maswadda.Application.CanvasIntelligence;
 
 /// <summary>
 /// Model-free text features shared by the canvas-intelligence features: word tokens (English and Arabic, stop words
-/// removed), word shingles with Jaccard overlap for near-duplicate checks, and TF-IDF keywords for group labels.
+/// removed) and word shingles with Jaccard overlap for near-duplicate checks.
 /// </summary>
 public static class TextFeatures
 {
@@ -98,55 +98,6 @@ public static class TextFeatures
         int intersection = small.Count(large.Contains);
         int union = a.Count + b.Count - intersection;
         return union == 0 ? 0 : (double)intersection / union;
-    }
-
-    /// <summary>
-    /// Top <paramref name="count"/> TF-IDF keywords of <paramref name="groupTexts"/> against the whole
-    /// <paramref name="corpus"/> (words frequent in the group but rare elsewhere).
-    /// </summary>
-    public static IReadOnlyList<string> TopKeywords(IReadOnlyList<string> groupTexts, IReadOnlyList<string> corpus, int count = 3)
-    {
-        ArgumentNullException.ThrowIfNull(groupTexts);
-        ArgumentNullException.ThrowIfNull(corpus);
-        var documentFrequency = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (string doc in corpus)
-        {
-            foreach (string token in Tokenize(doc).Distinct())
-            {
-                documentFrequency[token] = documentFrequency.GetValueOrDefault(token) + 1;
-            }
-        }
-
-        var termFrequency = new Dictionary<string, int>(StringComparer.Ordinal);
-        var groupDocs = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (string doc in groupTexts)
-        {
-            IReadOnlyList<string> tokens = Tokenize(doc);
-            foreach (string token in tokens)
-            {
-                termFrequency[token] = termFrequency.GetValueOrDefault(token) + 1;
-            }
-
-            foreach (string token in tokens.Distinct())
-            {
-                groupDocs[token] = groupDocs.GetValueOrDefault(token) + 1;
-            }
-        }
-
-        int n = Math.Max(1, corpus.Count);
-        return termFrequency
-            .Where(kv => kv.Key.Length > 2 && !kv.Key.All(char.IsDigit))
-            .Select(kv =>
-            {
-                double idf = Math.Log((1.0 + n) / (1.0 + documentFrequency.GetValueOrDefault(kv.Key))) + 1.0;
-                double spread = (double)groupDocs[kv.Key] / Math.Max(1, groupTexts.Count);
-                return (Word: kv.Key, Score: (1.0 + Math.Log(kv.Value)) * idf * (0.5 + spread));
-            })
-            .OrderByDescending(t => t.Score)
-            .ThenBy(t => t.Word, StringComparer.Ordinal)
-            .Take(Math.Max(0, count))
-            .Select(t => t.Word)
-            .ToList();
     }
 
     private static void Flush(StringBuilder sb, List<string> tokens)

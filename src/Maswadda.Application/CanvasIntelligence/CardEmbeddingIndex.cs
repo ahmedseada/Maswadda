@@ -22,7 +22,7 @@ public sealed record CardVectorSet(
 public readonly record struct EmbeddingProgress(int Done, int Total, string Message);
 
 /// <summary>
-/// The shared embedding cache behind the organiser, the duplicate finder and auto-file. Embeds each card's plain text
+/// The shared embedding cache behind the duplicate finder and auto-file. Embeds each card's plain text
 /// (never raw JSON, never Secret cards) through <see cref="ITextEmbeddingPort"/>, caches vectors by text so unchanged
 /// cards are not embedded twice, and refuses with a clear reason (<see cref="CardGraphException"/>) when the model cannot
 /// run: nothing else stands in for it.

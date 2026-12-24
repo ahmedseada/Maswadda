@@ -10,7 +10,6 @@ public enum CanvasIntelligencePlacement
 {
     None = 0,
     CardContextMenu = 1,
-    CanvasContextMenu = 2,
     CommandPalette = 4,
     QuickOpen = 8,
     AiWorkbench = 16,
@@ -21,7 +20,7 @@ public enum CanvasIntelligencePlacement
 /// Action descriptor for this feature, field-compatible with F's <c>ActionDescriptor</c> (id, label, tooltip, group,
 /// placement, command, requires-AI) so menus, the palette and Quick Open render it without bespoke code.
 /// </summary>
-/// <param name="Id">Stable id, e.g. <c>ai.organize</c>.</param>
+/// <param name="Id">Stable id, e.g. <c>ai.duplicates</c>.</param>
 /// <param name="Label">Visible label.</param>
 /// <param name="ToolTip">Tooltip / palette subtitle.</param>
 /// <param name="Command">Command to run (card actions take the card id as parameter or use the selection).</param>
@@ -43,8 +42,6 @@ public static class CanvasIntelligenceActions
     // Every entry point renders these through the shared ActionDescriptor model: ToCardDescriptors feeds the card
     // context menu (BoardViewModel.ShellCardActions), ToDescriptors the command palette and Quick Open.
 
-    public const string OrganizeId = "ai.organize";
-    public const string TableOfContentsId = "ai.toc";
     public const string FindDuplicatesId = "ai.duplicates";
     public const string AutoFileId = "ai.autofile";
 
@@ -53,18 +50,6 @@ public static class CanvasIntelligenceActions
         ArgumentNullException.ThrowIfNull(vm);
         return
         [
-            new(OrganizeId,
-                "Organize Pad by Topic…",
-                "Group this pad's cards by meaning and preview a tidy layout (Apply / Undo; nothing moves silently).",
-                vm.OrganizeNowCommand,
-                CanvasIntelligencePlacement.CanvasContextMenu | CanvasIntelligencePlacement.CommandPalette
-                    | CanvasIntelligencePlacement.QuickOpen | CanvasIntelligencePlacement.AiWorkbench | CanvasIntelligencePlacement.PadMenu),
-            new(TableOfContentsId,
-                "Insert Table of Contents (Tree)",
-                "Add a foldable TreeView card listing this pad's topic groups and their cards.",
-                vm.InsertTableOfContentsCommand,
-                CanvasIntelligencePlacement.CommandPalette | CanvasIntelligencePlacement.QuickOpen
-                    | CanvasIntelligencePlacement.AiWorkbench | CanvasIntelligencePlacement.PadMenu),
             new(FindDuplicatesId,
                 "Find Near-Duplicate Cards…",
                 "List cards that say the same thing (this pad, optionally across pads) and merge them on confirmation.",
@@ -80,7 +65,7 @@ public static class CanvasIntelligenceActions
         ];
     }
 
-    /// <summary>The pad-level actions as descriptors for the command palette / Quick Open (organise, table of contents, duplicates).</summary>
+    /// <summary>The pad-level actions as descriptors for the command palette / Quick Open (duplicates, auto-file).</summary>
     public static IReadOnlyList<ActionDescriptor> ToDescriptors(IReadOnlyList<CanvasIntelligenceAction> actions) =>
         actions
             .Where(a => (a.Placement & (CanvasIntelligencePlacement.CommandPalette | CanvasIntelligencePlacement.QuickOpen)) != 0)
