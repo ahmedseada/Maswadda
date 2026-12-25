@@ -144,6 +144,9 @@ public sealed class ScheduledAlertService : IDisposable
         _timer.Elapsed += OnTimerElapsed;
     }
 
+    /// <summary>Raised after every check, so also soon after a reminder or an event changed: calendar cards read again.</summary>
+    public event Action? Checked;
+
     /// <summary>True after <see cref="Start"/>.</summary>
     public bool IsStarted { get; private set; }
 
@@ -234,6 +237,11 @@ public sealed class ScheduledAlertService : IDisposable
         finally
         {
             _checking = false;
+        }
+
+        if (Checked is { } changed)
+        {
+            SafeInvoke(changed);
         }
     }
 

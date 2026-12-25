@@ -21,7 +21,7 @@ public sealed class ReminderElementDefinition : ElementDefinition
     public override string IconKey => "IconElementReminder";
     public override ElementCategory Category => ElementCategory.Tools;
     public override int SliderOrder => 20;
-    public override Size DefaultSize => new(320, 210);
+    public override Size DefaultSize => new(320, 240);
     public override ElementCapabilities Capabilities => ElementCapabilities.Direction;
     public override string? ResourceDictionaryPath => "Elements/Reminder/ReminderElement.xaml";
 
@@ -140,6 +140,61 @@ public sealed class ReminderElementViewModel : CanvasItemViewModel
         }
     }
 
+    /// <summary>The end time of day; empty for no end. One before the due time means the next day.</summary>
+    public string EndTimeText
+    {
+        get => _reminder.EndLocal?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? string.Empty;
+        set
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                TimeError = null;
+                if (_reminder.EndLocal is not null)
+                {
+                    _ = ChangeAsync(() => _reminder.SetEndTime(null));
+                }
+            }
+            else if (TryParseTime(value, out TimeSpan time))
+            {
+                TimeError = null;
+                if (value.Trim() != EndTimeText)
+                {
+                    _ = ChangeAsync(() => _reminder.SetEndTime(time));
+                }
+            }
+            else
+            {
+                TimeError = $"\"{value}\" is not a time. Use HH:mm, for example 14:30.";
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    /// <summary>It belongs to the whole day; the due time is then only when the notification comes.</summary>
+    public bool IsAllDay
+    {
+        get => _reminder.IsAllDay;
+        set
+        {
+            if (value != _reminder.IsAllDay)
+            {
+                _ = ChangeAsync(() => _reminder.SetAllDay(value));
+            }
+        }
+    }
+
+    public string Place
+    {
+        get => _reminder.Place;
+        set
+        {
+            if ((value ?? string.Empty).Trim() != _reminder.Place)
+            {
+                _ = ChangeAsync(() => _reminder.SetPlace(value));
+            }
+        }
+    }
+
     public ReminderRepeat Repeat
     {
         get => _reminder.Data.Repeat;
@@ -198,6 +253,10 @@ public sealed class ReminderElementViewModel : CanvasItemViewModel
         _schedulerOverridden = true;
         ReloadReminder();
     }
+
+    /// <summary>The reminder as a calendar event, for files and Outlook.</summary>
+    public Maswadda.Application.Calendar.CalendarEvent ToCalendarEvent() =>
+        Maswadda.Application.Calendar.CalendarEvent.From(Id, Title, _reminder.Data, _zone);
 
     /// <summary>Sets the due date and time (local wall clock) and re-arms the reminder.</summary>
     public async Task RescheduleAsync(DateTime localDueTime)
@@ -322,6 +381,9 @@ public sealed class ReminderElementViewModel : CanvasItemViewModel
 
         OnPropertyChanged(nameof(DueDate));
         OnPropertyChanged(nameof(DueTimeText));
+        OnPropertyChanged(nameof(EndTimeText));
+        OnPropertyChanged(nameof(IsAllDay));
+        OnPropertyChanged(nameof(Place));
         OnPropertyChanged(nameof(Repeat));
         OnPropertyChanged(nameof(DueLocalText));
         OnPropertyChanged(nameof(IsDone));

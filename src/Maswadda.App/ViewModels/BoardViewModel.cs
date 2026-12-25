@@ -2848,6 +2848,9 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     /// </summary>
     public IServiceProvider? AppServices { get; }
 
+    /// <summary>Where actions that element definitions add to other cards report.</summary>
+    internal INotificationCenter NotificationCenter => _notifications;
+
     /// <summary>
     /// Asks the user to approve a change an element is about to make to their content (rule 8: preview, then apply).
     /// True when approved; true without asking only where no dialog exists (unit tests).

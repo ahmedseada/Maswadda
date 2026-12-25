@@ -13,6 +13,9 @@ public interface IElementFilePicker
 {
     /// <summary>Asks where to save; null when cancelled.</summary>
     string? PickSaveFile(string title, string filter, string suggestedFileName);
+
+    /// <summary>Asks which file to read; null when cancelled.</summary>
+    string? PickOpenFile(string title, string filter) => null;
 }
 
 /// <summary>The default <see cref="IElementFilePicker"/>: the Windows save dialog over the main window.</summary>
@@ -31,6 +34,14 @@ public sealed class WpfElementFilePicker : IElementFilePicker
             OverwritePrompt = true
         };
 
+        System.Windows.Window? owner = System.Windows.Application.Current?.MainWindow;
+        bool? result = owner is null ? dialog.ShowDialog() : dialog.ShowDialog(owner);
+        return result == true && !string.IsNullOrWhiteSpace(dialog.FileName) ? dialog.FileName : null;
+    }
+
+    public string? PickOpenFile(string title, string filter)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Title = title, Filter = filter, CheckFileExists = true };
         System.Windows.Window? owner = System.Windows.Application.Current?.MainWindow;
         bool? result = owner is null ? dialog.ShowDialog() : dialog.ShowDialog(owner);
         return result == true && !string.IsNullOrWhiteSpace(dialog.FileName) ? dialog.FileName : null;

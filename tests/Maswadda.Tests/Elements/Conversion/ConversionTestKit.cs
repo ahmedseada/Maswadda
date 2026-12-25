@@ -102,6 +102,8 @@ internal sealed class ConversionTestKit
             Card(CanvasItemType.Frame, frame.Save(), "Sprint"),
             Card(CanvasItemType.FlowShape, FlowShapeElementCore.Create(FlowShapeKind.Process).Save(), "Step"),
             Card(CanvasItemType.Reminder, ReminderElementCore.CreateNew("Call mom", Clock, TimeZoneInfo.Utc).Save(), "Reminder"),
+            Card(CanvasItemType.Calendar, new CalendarElementCore(new CalendarElementData { Events = [new() { Title = "Review", StartUtc = Clock.UtcNow, DurationMinutes = 30 }] }).Save(), "Calendar"),
+            Card(CanvasItemType.Agenda, new CalendarElementCore(new CalendarElementData { Events = [new() { Title = "Trip", Day = new DateOnly(2026, 12, 30) }] }).Save(), "Agenda"),
             Card(CanvasItemType.Timer, new TimerElementCore(null, Clock).Save(), "Focus"),
             Card(CanvasItemType.Counter, counter.Save(), "Distance"),
             Card(CanvasItemType.ColorPalette, new ColorPaletteElementCore().Save(), "Palette"),

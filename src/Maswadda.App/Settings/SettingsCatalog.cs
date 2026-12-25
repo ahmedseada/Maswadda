@@ -29,6 +29,7 @@ public static class SettingsCatalog
     public const string GetGiphyKeyAction = "GetGiphyApiKey";
 
     /// <summary>Section of Integrations holding the GIPHY rows.</summary>
+    public const string OutlookSection = "Outlook";
     public const string GiphySection = "GIPHY (GIF / Sticker picker)";
     public const string CheckVoiceReadinessAction = "CheckVoiceReadiness";
     public const string CompareModelsAction = "CompareModels";
@@ -546,6 +547,12 @@ public static class SettingsCatalog
         { Section = DoctorSection, Keywords = ["doctor", "diagnose", "check", "gpu", "cpu", "models", "self-test", "problem"] });
 
         // ---------------- Integrations ----------------
+        list.Add(new ToggleSettingDescriptor(
+            nameof(AppSettings.ShowOutlookCalendar), SettingCategory.Integrations,
+            "Outlook calendar",
+            "Lets Calendar and Agenda cards show classic Outlook's appointments (title, time and place), and adds \"Add to Outlook\" to reminders and events. Nothing in Outlook is changed or sent, and nothing is stored. Not for the new Outlook app: use .ics files there.",
+            s => s.ShowOutlookCalendar, (s, v) => s with { ShowOutlookCalendar = v })
+        { Section = OutlookSection, Keywords = ["outlook", "calendar", "appointment", "meeting", "agenda"] });
         list.Add(new ActionSettingDescriptor(
             SetGiphyKeyAction, SettingCategory.Integrations,
             "GIPHY API key",

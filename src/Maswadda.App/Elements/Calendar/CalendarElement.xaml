@@ -1,0 +1,324 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements">
+
+    <!-- Slider/menu icons: a calendar page, and a list with a clock mark. -->
+    <Geometry x:Key="IconElementCalendar">M 2.5,3.5 L 13.5,3.5 L 13.5,13.5 L 2.5,13.5 Z M 2.5,6.5 L 13.5,6.5 M 5.5,1.8 L 5.5,4.6 M 10.5,1.8 L 10.5,4.6 M 5,9 L 6.5,9 M 9,9 L 10.5,9 M 5,11.3 L 6.5,11.3</Geometry>
+    <Geometry x:Key="IconElementAgenda">M 3,3 L 4.5,3 M 7,3 L 13.5,3 M 3,8 L 4.5,8 M 7,8 L 13.5,8 M 3,13 L 4.5,13 M 7,13 L 11,13</Geometry>
+
+    <!-- One entry: a colour mark for its kind, the time, the title. A click opens it. -->
+    <Style x:Key="CalendarEntryButtonStyle" TargetType="Button" BasedOn="{StaticResource ElementInlineButtonStyle}">
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="Padding" Value="3,1"/>
+        <Setter Property="Margin" Value="0,0,0,1"/>
+        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="ToolTip" Value="{Binding Details}"/>
+        <Setter Property="AutomationProperties.Name" Value="{Binding Details}"/>
+        <Setter Property="Command" Value="{Binding (elements:ElementChrome.Owner).OpenEntryCommand, RelativeSource={RelativeSource Self}}"/>
+        <Setter Property="CommandParameter" Value="{Binding}"/>
+    </Style>
+
+    <DataTemplate x:Key="CalendarEntrySmallTemplate">
+        <Button Style="{StaticResource CalendarEntryButtonStyle}" FontSize="10">
+            <DockPanel>
+                <Border DockPanel.Dock="Left" Width="3" CornerRadius="1.5" Margin="0,1,3,1" Background="{Binding KindColor, Converter={StaticResource HexToBrush}}"/>
+                <TextBlock x:Name="Text" TextTrimming="CharacterEllipsis">
+                    <Run Text="{Binding TimeText, Mode=OneWay}" FontWeight="SemiBold"/>
+                    <Run Text="{Binding Title, Mode=OneWay}"/>
+                </TextBlock>
+            </DockPanel>
+        </Button>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsDone}" Value="True">
+                <Setter TargetName="Text" Property="TextDecorations" Value="Strikethrough"/>
+                <Setter TargetName="Text" Property="Opacity" Value="0.6"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsOverdue}" Value="True">
+                <Setter TargetName="Text" Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <DataTemplate x:Key="CalendarEntryTemplate">
+        <Button Style="{StaticResource CalendarEntryButtonStyle}" Padding="4,3" FontSize="12">
+            <DockPanel>
+                <Border DockPanel.Dock="Left" Width="3" CornerRadius="1.5" Margin="0,1,6,1" Background="{Binding KindColor, Converter={StaticResource HexToBrush}}"/>
+                <StackPanel>
+                    <TextBlock x:Name="Text" Text="{Binding Title}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                    <WrapPanel>
+                        <TextBlock x:Name="Time" Text="{Binding TimeText}" FontSize="10.5" Opacity="0.75" Margin="0,0,8,0" Visibility="{Binding HasTimeText, Converter={StaticResource BoolToVisibility}}"/>
+                        <TextBlock Text="{Binding Place}" FontSize="10.5" Opacity="0.75" Visibility="{Binding HasPlace, Converter={StaticResource BoolToVisibility}}"/>
+                    </WrapPanel>
+                </StackPanel>
+            </DockPanel>
+        </Button>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsDone}" Value="True">
+                <Setter TargetName="Text" Property="TextDecorations" Value="Strikethrough"/>
+                <Setter TargetName="Text" Property="Opacity" Value="0.6"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsOverdue}" Value="True">
+                <Setter TargetName="Time" Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- Why Outlook's appointments are missing. -->
+    <DataTemplate x:Key="CalendarNoticeTemplate">
+        <StackPanel>
+            <DockPanel Margin="0,5,0,0" Visibility="{Binding HasOutlookMessage, Converter={StaticResource BoolToVisibility}}">
+                <Button DockPanel.Dock="Right" Content="Open Outlook" Command="{Binding OpenOutlookCommand}" Style="{StaticResource ElementInlineButtonStyle}"
+                        Visibility="{Binding CanOpenOutlook, Converter={StaticResource BoolToVisibility}}" ToolTip="Starts classic Outlook and reads its calendar"/>
+                <TextBlock Text="{Binding OutlookMessage}" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource WarningBrush}"/>
+            </DockPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <!-- "Show also", the form of one event and the list of a chosen file: they lie over the body while open. -->
+    <DataTemplate x:Key="CalendarOverlayTemplate">
+        <Grid>
+            <Border Style="{StaticResource ElementInsetPanelStyle}" VerticalAlignment="Top" Margin="0,28,0,0" Background="{DynamicResource SurfaceElevatedBrush}" TextElement.Foreground="{DynamicResource TextPrimaryBrush}"
+                    Visibility="{Binding ShowOptions, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <TextBlock Text="Show also" FontWeight="SemiBold" FontSize="11.5" Margin="0,0,0,4"/>
+                    <CheckBox Content="Reminders and dated tasks of all pads" IsChecked="{Binding ShowRemindersAndTasks}" FontSize="11.5" Margin="0,2"/>
+                    <CheckBox Content="Other Calendar and Agenda cards" IsChecked="{Binding ShowOtherCards}" FontSize="11.5" Margin="0,2"/>
+                    <CheckBox Content="Outlook" IsChecked="{Binding ShowOutlook}" IsEnabled="{Binding IsOutlookOn}" FontSize="11.5" Margin="0,2"/>
+                    <TextBlock Text="{Binding OutlookHint}" Style="{StaticResource ElementMutedTextStyle}" FontSize="10.5" TextWrapping="Wrap"/>
+                    <WrapPanel Margin="0,6,0,0">
+                        <Button Content="Import .ics…" Command="{Binding ImportCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Shows the events of a calendar file; you choose which to add"/>
+                        <Button Content="Export .ics…" Command="{Binding ExportCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Saves this card's own events, for Outlook, Google Calendar and others"/>
+                        <Button Content="Export what is shown…" Command="{Binding ExportShownCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Events, reminders and tasks on screen, without Outlook's"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource ElementInsetPanelStyle}" Background="{DynamicResource SurfaceElevatedBrush}" TextElement.Foreground="{DynamicResource TextPrimaryBrush}"
+                    Visibility="{Binding HasForm, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel DataContext="{Binding Form}">
+                    <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ContentPresenter}}">
+                        <Button Content="Save" Command="{Binding SaveEventCommand}" Style="{StaticResource PrimaryAccentButtonStyle}" Padding="12,4" Margin="0,0,6,0"/>
+                        <Button Content="Cancel" Command="{Binding CancelEventCommand}" Style="{StaticResource ToolbarButtonStyle}" Padding="8,4"/>
+                        <Button Content="Delete" Command="{Binding DeleteEventCommand}" Style="{StaticResource ToolbarButtonStyle}" Padding="8,4" Foreground="{DynamicResource DangerBrush}"
+                                Visibility="{Binding Form.IsNew, Converter={StaticResource InverseBoolToVisibility}, FallbackValue=Collapsed}" ToolTip="Removes the event with all its repeats (Ctrl+Z brings it back)"/>
+                        <Button Content="Add to Outlook" Command="{Binding AddToOutlookCommand}" Style="{StaticResource ToolbarButtonStyle}" Padding="8,4"
+                                Visibility="{Binding CanAddToOutlook, Converter={StaticResource BoolToVisibility}}"
+                                ToolTip="Adds the saved event to your own calendar in classic Outlook. Nobody is invited and nothing is sent."/>
+                    </WrapPanel>
+                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding Error}" Foreground="{DynamicResource DangerBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,6,0,0"
+                               Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"/>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" FontSize="12.5" Margin="0,0,0,6"/>
+                            <TextBox Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" ToolTip="Title" AutomationProperties.Name="Event title" MaxLength="300"/>
+                            <CheckBox Content="All day" IsChecked="{Binding IsAllDay}" Margin="0,8,0,4"/>
+                            <WrapPanel>
+                                <DatePicker SelectedDate="{Binding StartDate}" Language="{x:Static elements:CalendarCardViewModel.ScreenLanguage}" Width="126" Margin="0,2,4,2"
+                                            ToolTip="First day" AutomationProperties.Name="Start date"/>
+                                <ComboBox ItemsSource="{x:Static elements:ReminderElementViewModel.TimeChoices}" IsEditable="True" IsTextSearchEnabled="False" Text="{Binding StartTime, UpdateSourceTrigger=PropertyChanged}"
+                                          Width="80" Margin="0,2" ToolTip="Start time" AutomationProperties.Name="Start time"
+                                          Visibility="{Binding IsAllDay, Converter={StaticResource InverseBoolToVisibility}}"/>
+                                <TextBlock Text="–" VerticalAlignment="Center" Margin="6,0"/>
+                                <DatePicker SelectedDate="{Binding EndDate}" Language="{x:Static elements:CalendarCardViewModel.ScreenLanguage}" Width="126" Margin="0,2,4,2"
+                                            ToolTip="Last day (empty: the same day)" AutomationProperties.Name="End date"/>
+                                <ComboBox ItemsSource="{x:Static elements:ReminderElementViewModel.TimeChoices}" IsEditable="True" IsTextSearchEnabled="False" Text="{Binding EndTime, UpdateSourceTrigger=PropertyChanged}"
+                                          Width="80" Margin="0,2" ToolTip="End time (empty: no end)" AutomationProperties.Name="End time"
+                                          Visibility="{Binding IsAllDay, Converter={StaticResource InverseBoolToVisibility}}"/>
+                            </WrapPanel>
+                            <WrapPanel Margin="0,4,0,0">
+                                <ComboBox ItemsSource="{x:Static elements:CalendarCardViewModel.RepeatOptions}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Repeat}"
+                                          Width="140" Margin="0,2,4,2" ToolTip="Repeat" AutomationProperties.Name="Repeat"/>
+                                <ComboBox ItemsSource="{Binding AlertOptions}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Alert}"
+                                          Width="150" Margin="0,2" ToolTip="Alert (09:00 stands for the start of an all-day event)" AutomationProperties.Name="Alert"/>
+                            </WrapPanel>
+                            <TextBlock Text="Place" FontSize="11" Opacity="0.75" Margin="0,6,0,2"/>
+                            <TextBox Text="{Binding Place, UpdateSourceTrigger=PropertyChanged}" MaxLength="300" AutomationProperties.Name="Place"/>
+                            <TextBlock Text="Note" FontSize="11" Opacity="0.75" Margin="0,6,0,2"/>
+                            <TextBox Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" MaxLength="8000" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="46" MaxHeight="140" VerticalScrollBarVisibility="Auto"
+                                     VerticalContentAlignment="Top" AutomationProperties.Name="Note"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+            <Border Style="{StaticResource ElementInsetPanelStyle}" Background="{DynamicResource SurfaceElevatedBrush}" TextElement.Foreground="{DynamicResource TextPrimaryBrush}"
+                    Visibility="{Binding HasImport, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="Events in the file" FontWeight="SemiBold" FontSize="12.5"/>
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding ImportNotes}" FontSize="11" Opacity="0.8" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                    <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                        <Button Content="Add selected" Command="{Binding AddImportedCommand}" Style="{StaticResource PrimaryAccentButtonStyle}" Padding="12,4" Margin="0,0,6,0"/>
+                        <Button Content="Cancel" Command="{Binding CancelImportCommand}" Style="{StaticResource ToolbarButtonStyle}" Padding="8,4"/>
+                    </WrapPanel>
+                    <ListBox ItemsSource="{Binding ImportRows}" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.VirtualizationMode="Recycling">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <CheckBox IsChecked="{Binding IsSelected}">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                        <TextBlock Text="{Binding Time}" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    </StackPanel>
+                                </CheckBox>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </DataTemplate>
+
+    <Style x:Key="CalendarViewChipStyle" TargetType="Button" BasedOn="{StaticResource ElementInlineButtonStyle}">
+        <Setter Property="Opacity" Value="0.6"/>
+    </Style>
+
+    <!-- Body of the Calendar: navigation, the grid, and the list of the chosen day. -->
+    <DataTemplate DataType="{x:Type elements:CalendarElementViewModel}">
+        <Grid>
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                        <Button Content="‹" Command="{Binding PreviousCommand}" Style="{StaticResource ElementInlineButtonStyle}" FontSize="15" ToolTip="Earlier" AutomationProperties.Name="Earlier"/>
+                        <Button Content="Today" Command="{Binding TodayCommand}" Style="{StaticResource ElementInlineButtonStyle}"/>
+                        <Button Content="›" Command="{Binding NextCommand}" Style="{StaticResource ElementInlineButtonStyle}" FontSize="15" ToolTip="Later" AutomationProperties.Name="Later"/>
+                    </StackPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button Content="Month" Command="{Binding SetViewCommand}" CommandParameter="Month">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource CalendarViewChipStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsMonth}" Value="True">
+                                            <Setter Property="Opacity" Value="1"/>
+                                            <Setter Property="FontWeight" Value="Bold"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Content="Week" Command="{Binding SetViewCommand}" CommandParameter="Week">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource CalendarViewChipStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsWeek}" Value="True">
+                                            <Setter Property="Opacity" Value="1"/>
+                                            <Setter Property="FontWeight" Value="Bold"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Content="⟳" Command="{Binding RefreshCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Read the other sources again" AutomationProperties.Name="Refresh"/>
+                        <Button Content="⚙" Command="{Binding ToggleOptionsCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="What else to show, import and export" AutomationProperties.Name="Calendar options"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding HeaderText}" FontWeight="SemiBold" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+                <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource CalendarNoticeTemplate}"/>
+
+                <!-- The chosen day -->
+                <Border DockPanel.Dock="Bottom" Style="{StaticResource ElementInsetPanelStyle}" Margin="0,6,0,0" Padding="8,5">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top">
+                            <Button DockPanel.Dock="Right" Content="+ Add event" Command="{Binding AddEventCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="A new event on this day"/>
+                            <TextBlock Text="{Binding SelectedDayText}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="Nothing on this day." FontSize="11" Opacity="0.7" Visibility="{Binding HasNoSelectedEntries, Converter={StaticResource BoolToVisibility}}"/>
+                        <ScrollViewer MaxHeight="116" VerticalScrollBarVisibility="Auto" Focusable="False">
+                            <ItemsControl ItemsSource="{Binding SelectedEntries}" ItemTemplate="{StaticResource CalendarEntryTemplate}" Focusable="False"/>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
+
+                <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding DayNames}" Focusable="False" Margin="0,6,0,2">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Rows="1" Columns="7"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding}" FontSize="10.5" Opacity="0.7" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <ItemsControl ItemsSource="{Binding Days}" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="7" Rows="{Binding Rows}"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border x:Name="Cell" Margin="1" CornerRadius="5" BorderThickness="1" BorderBrush="{StaticResource ElementInsetBorderBrush}" Background="{StaticResource ElementInsetBrush}" ClipToBounds="True">
+                                <Border.InputBindings>
+                                    <MouseBinding MouseAction="LeftClick" Command="{Binding (elements:ElementChrome.Owner).SelectDayCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"/>
+                                </Border.InputBindings>
+                                <DockPanel Margin="2,1">
+                                    <DockPanel DockPanel.Dock="Top">
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="9" Opacity="0.65" Margin="0,1,2,0"/>
+                                        <Border x:Name="NumberMark" CornerRadius="7" Padding="4,0" HorizontalAlignment="Left">
+                                            <TextBlock x:Name="Number" Text="{Binding Number}" FontSize="10.5"/>
+                                        </Border>
+                                    </DockPanel>
+                                    <ItemsControl ItemsSource="{Binding Shown}" ItemTemplate="{StaticResource CalendarEntrySmallTemplate}" Focusable="False"/>
+                                </DockPanel>
+                            </Border>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsInMonth}" Value="False">
+                                    <Setter TargetName="Cell" Property="Opacity" Value="0.45"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                    <Setter TargetName="Cell" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsToday}" Value="True">
+                                    <Setter TargetName="NumberMark" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                    <Setter TargetName="Number" Property="Foreground" Value="White"/>
+                                    <Setter TargetName="Number" Property="FontWeight" Value="Bold"/>
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </DockPanel>
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CalendarOverlayTemplate}"/>
+        </Grid>
+    </DataTemplate>
+
+    <!-- Body of the Agenda: today's date, then the groups. -->
+    <DataTemplate DataType="{x:Type elements:AgendaElementViewModel}">
+        <Grid>
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button Content="+ Add event" Command="{Binding AddEventCommand}" Style="{StaticResource ElementInlineButtonStyle}"/>
+                        <Button Content="⟳" Command="{Binding RefreshCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Read the other sources again" AutomationProperties.Name="Refresh"/>
+                        <Button Content="⚙" Command="{Binding ToggleOptionsCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="What else to show, import and export" AutomationProperties.Name="Agenda options"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding HeaderText}" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+                <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource CalendarNoticeTemplate}"/>
+                <TextBlock DockPanel.Dock="Top" Text="Nothing planned. Add an event, or choose what else to show with ⚙." FontSize="11.5" Opacity="0.7" TextWrapping="Wrap" Margin="0,8,0,0"
+                           Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}"/>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Margin="0,6,0,0">
+                    <ItemsControl ItemsSource="{Binding Groups}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,0,0,8">
+                                    <TextBlock x:Name="Heading" Text="{Binding Title}" FontWeight="Bold" FontSize="11" Opacity="0.8" Margin="0,0,0,2"/>
+                                    <ItemsControl ItemsSource="{Binding Entries}" ItemTemplate="{StaticResource CalendarEntryTemplate}" Focusable="False"/>
+                                </StackPanel>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsOverdue}" Value="True">
+                                        <Setter TargetName="Heading" Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </DockPanel>
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CalendarOverlayTemplate}"/>
+        </Grid>
+    </DataTemplate>
+</ResourceDictionary>

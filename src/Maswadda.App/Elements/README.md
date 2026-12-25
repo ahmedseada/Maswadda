@@ -157,7 +157,7 @@ background via `ColorValue.ReadableForeground`), `Direction`, `Reactions`, `IsFr
 
 * **Element alerts** (`Services/ElementNotificationService.cs`, `Services/ScheduledAlertService.cs`): ONE notification
   service (in-app toast + Windows tray balloon while Maswadda is not the active window) and ONE scheduler with a single
-  UI timer that sleeps until the next due Timer/Reminder (from every pad) and drives live clocks
+  UI timer that sleeps until the next due Timer, Reminder or Calendar/Agenda event (from every pad) and drives live clocks
   (`SubscribeLive(onTick, Second | Minute)`); cards call `RequestCheck()` after changing a schedule. Notifications only
   inform; clicking one brings the card forward.
 * **Mermaid rendering** (`Services/MermaidRenderService.cs`): one hidden WebView2 with the bundled

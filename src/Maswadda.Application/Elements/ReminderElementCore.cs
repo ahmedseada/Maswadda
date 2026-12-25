@@ -45,6 +45,17 @@ public sealed record ReminderElementData
     public DateTimeOffset? DoneAtUtc { get; init; }
 
     public ReminderRepeat Repeat { get; init; } = ReminderRepeat.None;
+
+    /// <summary>How long it lasts, for the calendar; null when it has no end. An all-day reminder counts in whole days.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? DurationMinutes { get; init; }
+
+    /// <summary>It belongs to the day and not to a time. The due time is then only when the notification comes.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsAllDay { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Place { get; init; }
 }
 
 /// <summary>
@@ -54,6 +65,13 @@ public sealed record ReminderElementData
 public sealed partial class ReminderElementCore : ElementCoreBase<ReminderElementData>
 {
     public const int MorningHour = 9;
+    public const int MinutesPerDay = 24 * 60;
+
+    /// <summary>The longest time from start to end (a year): a broken value can never fill the calendar.</summary>
+    public const int MaxDurationMinutes = 366 * MinutesPerDay;
+
+    /// <summary>Repeats stop here, so date arithmetic can never run past the last date there is.</summary>
+    private static readonly DateTime LastRepeat = new(9900, 1, 1);
 
     private readonly IDateTimeProvider _clock;
     private readonly TimeZoneInfo _zone;
@@ -101,8 +119,9 @@ public sealed partial class ReminderElementCore : ElementCoreBase<ReminderElemen
     /// <summary>True when a pending reminder's time has come and its notification should be shown.</summary>
     public bool IsDue => Data.Status == ReminderStatus.Pending && EffectiveDueUtc <= _clock.UtcNow;
 
-    /// <summary>True when the due time has passed and the reminder is not done (fired or not).</summary>
-    public bool IsOverdue => Data.Status != ReminderStatus.Done && EffectiveDueUtc <= _clock.UtcNow;
+    /// <summary>True when the due time has passed and the reminder is not done (fired or not). An all-day one has its whole last day.</summary>
+    public bool IsOverdue => Data.Status != ReminderStatus.Done && EffectiveDueUtc <= _clock.UtcNow &&
+        (!Data.IsAllDay || NowLocal.Date >= DueLocal.Date.AddMinutes(DurationMinutes!.Value));
 
     /// <summary>True when the reminder fell due before <paramref name="appStartedAtUtc"/>, i.e. while the app was closed.</summary>
     public bool WasMissedBefore(DateTimeOffset appStartedAtUtc) =>
@@ -114,6 +133,45 @@ public sealed partial class ReminderElementCore : ElementCoreBase<ReminderElemen
     public DateTime DueLocal => TimeZoneInfo.ConvertTime(Data.DueAtUtc, _zone).DateTime;
 
     public void SetText(string? text) => Data = Data with { Text = text?.Trim() ?? string.Empty };
+
+    public bool IsAllDay => Data.IsAllDay;
+
+    public string Place => Data.Place ?? string.Empty;
+
+    /// <summary>The length that is used: null when there is no end, whole days for an all-day reminder.</summary>
+    public int? DurationMinutes => NormalizeDuration(Data.DurationMinutes, Data.IsAllDay);
+
+    /// <summary>When it ends on the clock of the reminder's zone; null without an end and for an all-day reminder.</summary>
+    public DateTime? EndLocal => !Data.IsAllDay && DurationMinutes is { } minutes ? DueLocal.AddMinutes(minutes) : null;
+
+    private DateTime NowLocal => TimeZoneInfo.ConvertTime(_clock.UtcNow, _zone).DateTime;
+
+    public void SetPlace(string? place) => Data = Data with { Place = string.IsNullOrWhiteSpace(place) ? null : place.Trim() };
+
+    /// <summary>Changes between a whole day and a time. The due time stays, and with it when the notification comes.</summary>
+    public void SetAllDay(bool allDay) => Data = Data with { IsAllDay = allDay, DurationMinutes = null };
+
+    /// <summary>Sets the end from a time of day; one that is not after the start means the next day. Null removes the end.</summary>
+    public void SetEndTime(TimeSpan? endOfDay)
+    {
+        int? minutes = null;
+        if (endOfDay is { } end)
+        {
+            DateTime at = DueLocal.Date + end;
+            minutes = (int)((at > DueLocal ? at : at.AddDays(1)) - DueLocal).TotalMinutes;
+        }
+
+        Data = Data with { DurationMinutes = minutes };
+    }
+
+    /// <summary>A stored length made safe: null when there is none, whole days (at least one) for an all-day entry.</summary>
+    public static int? NormalizeDuration(int? minutes, bool allDay)
+    {
+        int length = Math.Clamp(minutes ?? 0, 0, MaxDurationMinutes);
+        return allDay
+            ? Math.Max(1, (length + MinutesPerDay - 1) / MinutesPerDay) * MinutesPerDay
+            : length > 0 ? length : null;
+    }
 
     public void SetRepeat(ReminderRepeat repeat) => Data = Data with { Repeat = repeat };
 
@@ -188,23 +246,8 @@ public sealed partial class ReminderElementCore : ElementCoreBase<ReminderElemen
             return dueUtc;
         }
 
-        DateTime anchor = TimeZoneInfo.ConvertTime(dueUtc, zone).DateTime;
-        for (int step = 1; step < 100_000; step++)
+        foreach (DateTime candidate in LocalSchedule(TimeZoneInfo.ConvertTime(dueUtc, zone).DateTime, repeat).Skip(1))
         {
-            DateTime candidate = repeat switch
-            {
-                ReminderRepeat.Daily => anchor.AddDays(step),
-                ReminderRepeat.Weekdays => anchor.AddDays(step),
-                ReminderRepeat.Weekly => anchor.AddDays(7 * step),
-                ReminderRepeat.Monthly => AddMonthsKeepingDay(anchor, step),
-                _ => anchor
-            };
-
-            if (repeat == ReminderRepeat.Weekdays && candidate.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
-            {
-                continue;
-            }
-
             DateTimeOffset utc = FromLocal(candidate, zone);
             if (utc > afterUtc)
             {
@@ -213,6 +256,35 @@ public sealed partial class ReminderElementCore : ElementCoreBase<ReminderElemen
         }
 
         throw new InvalidOperationException("No next occurrence could be computed.");
+    }
+
+    /// <summary>
+    /// <paramref name="anchor"/>, then every repeat of it on the same clock. The ONE rule for repeats: reminders and the
+    /// events of the Calendar and Agenda cards use it.
+    /// </summary>
+    public static IEnumerable<DateTime> LocalSchedule(DateTime anchor, ReminderRepeat repeat)
+    {
+        yield return anchor;
+        if (repeat == ReminderRepeat.None)
+        {
+            yield break;
+        }
+
+        DateTime candidate = anchor;
+        for (int step = 1; candidate < LastRepeat; step++)
+        {
+            candidate = repeat switch
+            {
+                ReminderRepeat.Weekly => anchor.AddDays(7 * step),
+                ReminderRepeat.Monthly => AddMonthsKeepingDay(anchor, step),
+                _ => anchor.AddDays(step)
+            };
+
+            if (repeat != ReminderRepeat.Weekdays || candidate.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))
+            {
+                yield return candidate;
+            }
+        }
     }
 
     /// <summary>A short relative description, e.g. "Due in 25 min", "Overdue by 2 h", "Snoozed until 14:30", "Done".</summary>
@@ -230,11 +302,30 @@ public sealed partial class ReminderElementCore : ElementCoreBase<ReminderElemen
             return $"Snoozed until {FormatLocal(EffectiveDueUtc, includeDate: !IsSameLocalDay(EffectiveDueUtc, now))}";
         }
 
+        if (Data.IsAllDay && !IsSnoozed && !IsOverdue && DueLocal.Date <= NowLocal.Date)
+        {
+            return "Due today";
+        }
+
         return delta > TimeSpan.Zero ? $"Due in {FormatSpan(delta)}" : delta > -TimeSpan.FromMinutes(1) ? "Due now" : $"Overdue by {FormatSpan(-delta)}";
     }
 
     /// <summary>The due time in the reminder's zone, e.g. "Thu 24 Dec 2026 09:00".</summary>
-    public string FormatDueLocal() => FormatLocal(Data.DueAtUtc, includeDate: true);
+    public string FormatDueLocal()
+    {
+        if (Data.IsAllDay)
+        {
+            string first = DueLocal.ToString("ddd d MMM yyyy", CultureInfo.InvariantCulture);
+            return DurationMinutes is > MinutesPerDay and var minutes
+                ? $"{first} – {DueLocal.AddMinutes(minutes - MinutesPerDay).ToString("ddd d MMM yyyy", CultureInfo.InvariantCulture)}, all day"
+                : $"{first}, all day";
+        }
+
+        string due = FormatLocal(Data.DueAtUtc, includeDate: true);
+        return EndLocal is { } end
+            ? $"{due} – {end.ToString(end.Date == DueLocal.Date ? "HH:mm" : "ddd d MMM yyyy HH:mm", CultureInfo.InvariantCulture)}"
+            : due;
+    }
 
     /// <summary>Notification text for a due reminder.</summary>
     public string BuildNotificationMessage(bool wasMissed)
@@ -247,15 +338,17 @@ public sealed partial class ReminderElementCore : ElementCoreBase<ReminderElemen
     {
         string state = IsDone ? " (done)" : string.Empty;
         string repeat = Data.Repeat == ReminderRepeat.None ? string.Empty : $", repeats {Data.Repeat.ToString().ToLowerInvariant()}";
-        return $"Reminder: {Data.Text} - due {FormatDueLocal()}{repeat}{state}";
+        return $"Reminder: {Data.Text} - due {FormatDueLocal()}{repeat}{PlaceText}{state}";
     }
 
     public override string ToMarkdown(string title)
     {
         string repeat = Data.Repeat == ReminderRepeat.None ? string.Empty : $" (repeats {Data.Repeat.ToString().ToLowerInvariant()})";
         string text = string.IsNullOrWhiteSpace(Data.Text) ? "Reminder" : Data.Text;
-        return MarkdownBlocks.Heading(title) + MarkdownBlocks.TaskItem($"{text} - due **{FormatDueLocal()}**{repeat}", IsDone);
+        return MarkdownBlocks.Heading(title) + MarkdownBlocks.TaskItem($"{text} - due **{FormatDueLocal()}**{repeat}{PlaceText}", IsDone);
     }
+
+    private string PlaceText => Data.Place is null ? string.Empty : $", at {Data.Place}";
 
     private static DateTimeOffset DefaultDueAt(DateTimeOffset nowUtc)
     {
@@ -267,7 +360,8 @@ public sealed partial class ReminderElementCore : ElementCoreBase<ReminderElemen
 
     private DateTimeOffset FromLocal(DateTime local) => FromLocal(local, _zone);
 
-    private static DateTimeOffset FromLocal(DateTime local, TimeZoneInfo zone)
+    /// <summary>The moment of a wall-clock time. A time skipped by a clock change moves forward; one that comes twice is the first.</summary>
+    public static DateTimeOffset FromLocal(DateTime local, TimeZoneInfo zone)
     {
         DateTime unspecified = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
         if (zone.IsInvalidTime(unspecified))

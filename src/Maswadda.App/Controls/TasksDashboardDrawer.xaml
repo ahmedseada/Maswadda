@@ -147,9 +147,19 @@
                                                                     </TextBlock.Style>
                                                                 </TextBlock>
                                                                 <TextBlock Text="{Binding Context}"
-                                                                           Foreground="{DynamicResource TextMutedBrush}"
                                                                            FontSize="11"
-                                                                           Margin="0,1,0,0"/>
+                                                                           Margin="0,1,0,0">
+                                                                    <TextBlock.Style>
+                                                                        <Style TargetType="TextBlock">
+                                                                            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding IsOverdue}" Value="True">
+                                                                                    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </TextBlock.Style>
+                                                                </TextBlock>
                                                             </StackPanel>
                                                         </Button>
                                                     </DockPanel>

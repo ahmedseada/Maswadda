@@ -49,5 +49,11 @@ public enum CanvasItemType
     Contact = 45,
     Gif = 46,
     Sticker = 47,
-    VideoSticker = 48
+    VideoSticker = 48,
+
+    /// <summary>A month or week of the card's own events; it can also show reminders, dated tasks and Outlook's calendar.</summary>
+    Calendar = 49,
+
+    /// <summary>The same events as a list: Overdue, Today, Tomorrow, This week, Later.</summary>
+    Agenda = 50
 }

@@ -190,6 +190,9 @@ public sealed record AppSettings
     public string GiphyContentRating { get; init; } = "pg";
     public string GiphyLanguage { get; init; } = "en";
 
+    /// <summary>Classic Outlook's appointments in Calendar and Agenda cards, and "Add to Outlook" (off until the user turns it on).</summary>
+    public bool ShowOutlookCalendar { get; init; }
+
     /// <summary>The project folder last used by a card's "Send to Agent…" (offered first next time; not a Settings row).</summary>
     public string? ClaudeCodeFolder { get; init; }
 

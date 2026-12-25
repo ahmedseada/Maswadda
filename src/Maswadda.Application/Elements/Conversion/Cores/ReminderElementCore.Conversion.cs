@@ -1,5 +1,4 @@
-using System.Globalization;
-using System.Text.RegularExpressions;
+using Maswadda.Application.Calendar;
 using Maswadda.Application.Elements.Conversion;
 
 namespace Maswadda.Application.Elements;
@@ -10,16 +9,20 @@ namespace Maswadda.Application.Elements;
 /// </summary>
 public sealed partial class ReminderElementCore : IConvertibleElementCore<ReminderElementCore>
 {
-    public const string DueFormat = "yyyy-MM-dd HH:mm";
-
     public static ReminderElementCore LoadForConversion(string? stored, ElementConversionContext context) =>
         Load(stored, context.Clock, context.TimeZone);
 
     public ElementContent ToContent()
     {
-        string due = TimeZoneInfo.ConvertTime(Data.DueAtUtc, _zone).ToString(DueFormat, CultureInfo.InvariantCulture);
-        string repeat = Data.Repeat == ReminderRepeat.None ? string.Empty : $", repeats {Data.Repeat.ToString().ToLowerInvariant()}";
-        return new ElementContent([new ListItemBlock($"{Data.Text} (due {due}{repeat})", 0, IsDone)]);
+        DateTime start = Data.IsAllDay ? DueLocal.Date : DueLocal;
+        var line = new DatedLine(Data.Text, start, DurationMinutes is { } minutes ? start.AddMinutes(minutes) : null, Data.IsAllDay, Data.Repeat);
+        List<ContentBlock> rows = [new ListItemBlock(line.ToString(), 0, IsDone)];
+        if (Data.Place is { } place)
+        {
+            rows.Add(new ListItemBlock(CalendarElementCore.PlaceRow + place, 1));
+        }
+
+        return new ElementContent(rows);
     }
 
     public static ContentImport<ReminderElementCore> FromContent(ElementContent content, ElementConversionContext context)
@@ -38,34 +41,31 @@ public sealed partial class ReminderElementCore : IConvertibleElementCore<Remind
         }
 
         var losses = new ConversionLosses();
-        if (items.Count > 1)
+        string? readPlace = items.Count > 1 && items[1].Text.StartsWith(CalendarElementCore.PlaceRow, StringComparison.Ordinal)
+            ? items[1].Text[CalendarElementCore.PlaceRow.Length..]
+            : null;
+        if (items.Count > (readPlace is null ? 1 : 2))
         {
             losses.Add("Only the first line becomes the reminder. Use Split to make one reminder per line.");
         }
 
         OutlineItem first = items[0];
         string text = first.Text;
-        DateTimeOffset? due = null;
-        ReminderRepeat repeat = ReminderRepeat.None;
-        Match suffix = DueSuffix().Match(text);
-        if (suffix.Success &&
-            DateTime.TryParseExact(suffix.Groups["due"].Value, DueFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime local))
-        {
-            due = FromLocal(local, context.TimeZone);
-            text = text[..suffix.Index].TrimEnd();
-            if (suffix.Groups["repeat"].Success && Enum.TryParse(suffix.Groups["repeat"].Value, ignoreCase: true, out ReminderRepeat parsed))
-            {
-                repeat = parsed;
-            }
-        }
-
+        DatedLine? dated = DatedLine.Read(text);
+        text = dated?.Text ?? text;
         ReminderElementCore core = CreateNew(text, context.Clock, context.TimeZone);
-        if (due is not null)
+        if (dated is not null)
         {
-            core.Data = core.Data with { DueAtUtc = due.Value };
+            core.Data = core.Data with
+            {
+                DueAtUtc = FromLocal(dated.IsAllDay ? dated.Start.AddHours(MorningHour) : dated.Start, context.TimeZone),
+                IsAllDay = dated.IsAllDay,
+                DurationMinutes = dated.Minutes,
+                Repeat = dated.Repeat
+            };
         }
 
-        core.Data = core.Data with { Repeat = repeat };
+        core.SetPlace(readPlace);
         if (first.Checked == true)
         {
             core.Data = core.Data with { Status = ReminderStatus.Done, DoneAtUtc = context.Clock.UtcNow };
@@ -73,7 +73,4 @@ public sealed partial class ReminderElementCore : IConvertibleElementCore<Remind
 
         return ContentImport<ReminderElementCore>.Accept(core, losses, ContentText.Shorten(text, 48));
     }
-
-    [GeneratedRegex(@"\s*\(due (?<due>\d{4}-\d{2}-\d{2} \d{2}:\d{2})(?:, repeats (?<repeat>\w+))?\)\s*$")]
-    private static partial Regex DueSuffix();
 }

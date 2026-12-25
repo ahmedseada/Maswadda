@@ -1,4 +1,6 @@
+using Maswadda.Application.Calendar;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Proposals;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 
@@ -23,6 +25,7 @@ public enum TaskEntryKind
 /// <param name="CardTitle">Title of the card that holds the task.</param>
 /// <param name="ItemType">Card type.</param>
 /// <param name="IsDone">Whether the task is finished.</param>
+/// <param name="Due">When a card task is due; null when it has no date, and for checklist rows.</param>
 public sealed record TaskEntry(
     Guid BoardId,
     Guid ItemId,
@@ -31,7 +34,8 @@ public sealed record TaskEntry(
     string Text,
     string CardTitle,
     CanvasItemType ItemType,
-    bool IsDone);
+    bool IsDone,
+    ReadDate? Due = null);
 
 /// <summary>The tasks of one pad.</summary>
 public sealed record PadTaskGroup(Guid BoardId, string BoardTitle, IReadOnlyList<TaskEntry> Tasks)
@@ -93,7 +97,7 @@ public sealed class TaskDashboardService
         {
             if (item.IsTask)
             {
-                tasks.Add(new TaskEntry(boardId, item.Id, TaskEntryKind.Card, -1, item.Title, item.Title, item.ItemType, item.IsTaskDone));
+                tasks.Add(new TaskEntry(boardId, item.Id, TaskEntryKind.Card, -1, item.Title, item.Title, item.ItemType, item.IsTaskDone, TaskDue.Of(item.Metadata)));
             }
 
             if (item.ItemType == CanvasItemType.TaskList)

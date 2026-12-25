@@ -206,6 +206,12 @@ public abstract class CanvasItemViewModel : ObservableObject, IDisposable
     /// <summary>The card's common metadata (reactions, frame, per-card flags such as a Link's live page).</summary>
     protected CardMetadata Metadata => _metadata;
 
+    /// <summary>When a card marked as a task is due; null without a date.</summary>
+    public Maswadda.Application.Proposals.ReadDate? TaskDueDate => Maswadda.Application.Calendar.TaskDue.Of(_metadata);
+
+    public Task SetTaskDueDateAsync(Maswadda.Application.Proposals.ReadDate? due) =>
+        UpdateMetadataAsync(m => Maswadda.Application.Calendar.TaskDue.With(m, due));
+
     /// <summary>Changes the card's common metadata, stores it in <see cref="Model"/> and saves the card through the host.</summary>
     protected async Task UpdateMetadataAsync(Func<CardMetadata, CardMetadata> change)
     {

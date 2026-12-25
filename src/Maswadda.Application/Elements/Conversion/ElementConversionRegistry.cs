@@ -41,6 +41,8 @@ public sealed class ElementConversionRegistry
         registry.Register(frame);
         registry.Register(new CoreContentAdapter<FlowShapeElementCore>(CanvasItemType.FlowShape, "Flow shape", (190, 100), ContentShape.Single));
         registry.Register(new CoreContentAdapter<ReminderElementCore>(CanvasItemType.Reminder, "Reminder", (300, 150), ContentShape.Single));
+        registry.Register(new CoreContentAdapter<CalendarElementCore>(CanvasItemType.Calendar, "Calendar", (560, 460), ContentShape.Outline));
+        registry.Register(new CoreContentAdapter<CalendarElementCore>(CanvasItemType.Agenda, "Agenda", (340, 420), ContentShape.Outline));
         registry.Register(new CoreContentAdapter<TimerElementCore>(CanvasItemType.Timer, "Timer", (260, 160), ContentShape.Single));
         registry.Register(new CoreContentAdapter<CounterElementCore>(CanvasItemType.Counter, "Counter", (220, 140), ContentShape.Single));
         registry.Register(new CoreContentAdapter<ColorPaletteElementCore>(CanvasItemType.ColorPalette, "Colour palette", (360, 160), ContentShape.Outline));

@@ -45,6 +45,7 @@ public static partial class ConversionCommands
         ["frame"] = CanvasItemType.Frame, ["section"] = CanvasItemType.Frame,
         ["flow shape"] = CanvasItemType.FlowShape, ["shape"] = CanvasItemType.FlowShape, ["flowchart step"] = CanvasItemType.FlowShape,
         ["reminder"] = CanvasItemType.Reminder, ["reminders"] = CanvasItemType.Reminder,
+        ["calendar"] = CanvasItemType.Calendar, ["agenda"] = CanvasItemType.Agenda,
         ["timer"] = CanvasItemType.Timer, ["countdown"] = CanvasItemType.Timer,
         ["counter"] = CanvasItemType.Counter,
         ["colour palette"] = CanvasItemType.ColorPalette, ["color palette"] = CanvasItemType.ColorPalette, ["palette"] = CanvasItemType.ColorPalette,

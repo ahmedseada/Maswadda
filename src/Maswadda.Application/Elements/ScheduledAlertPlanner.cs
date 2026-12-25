@@ -1,12 +1,13 @@
+using Maswadda.Application.Calendar;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Enums;
 
 namespace Maswadda.Application.Elements;
 
-/// <summary>A Timer or Reminder card as stored, from any pad.</summary>
+/// <summary>A Timer, Reminder, Calendar or Agenda card as stored, from any pad.</summary>
 public sealed record ScheduledElementRecord(Guid ItemId, Guid BoardId, CanvasItemType ItemType, string Title, string? TextContent);
 
-/// <summary>Reads every Timer and Reminder card across all pads, so alerts fire even for pads that are not open.</summary>
+/// <summary>Reads every Timer, Reminder, Calendar and Agenda card across all pads, so alerts fire even for pads that are not open.</summary>
 public interface IScheduledElementQuery
 {
     Task<IReadOnlyList<ScheduledElementRecord>> GetScheduledElementsAsync(CancellationToken ct = default);
@@ -57,6 +58,9 @@ public static class ScheduledAlertPlanner
                 case CanvasItemType.Timer:
                     PlanTimer(item, clock, due, ref nextWake);
                     break;
+                case CanvasItemType.Calendar or CanvasItemType.Agenda:
+                    PlanEvents(item, clock, appStartedAtUtc, zone, due, ref nextWake);
+                    break;
             }
         }
 
@@ -84,6 +88,29 @@ public static class ScheduledAlertPlanner
         }
 
         Earliest(ref nextWake, reminder.NextDueUtc);
+    }
+
+    private static void PlanEvents(
+        ScheduledElementRecord item,
+        IDateTimeProvider clock,
+        DateTimeOffset? appStartedAtUtc,
+        TimeZoneInfo? zone,
+        List<ScheduledAlert> due,
+        ref DateTimeOffset? nextWake)
+    {
+        CalendarElementCore calendar = CalendarElementCore.Load(item.TextContent, zone);
+        IReadOnlyList<(CalendarEvent Event, DateTimeOffset AtUtc, DateTime Start)> alerts = calendar.TakeDueAlerts(clock.UtcNow);
+        string updated = alerts.Count == 0 ? string.Empty : calendar.Save();
+        foreach ((CalendarEvent happening, DateTimeOffset at, DateTime start) in alerts)
+        {
+            bool missed = at < appStartedAtUtc;
+            DateTime? end = happening.Length is { } minutes ? start.AddMinutes(minutes) : null;
+            string message = $"{CalendarText.Span(start, end, happening.IsAllDay)}{(happening.Place is null ? string.Empty : $", at {happening.Place}")}";
+            due.Add(new ScheduledAlert(item.ItemId, item.BoardId, item.ItemType, happening.ShownTitle,
+                missed ? $"{message} (while Maswadda was closed)" : message, at, missed, true, updated));
+        }
+
+        Earliest(ref nextWake, calendar.NextAlertUtc);
     }
 
     private static void PlanTimer(ScheduledElementRecord item, IDateTimeProvider clock, List<ScheduledAlert> due, ref DateTimeOffset? nextWake)

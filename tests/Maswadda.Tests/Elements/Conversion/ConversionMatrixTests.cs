@@ -82,6 +82,8 @@ public sealed class ConversionMatrixTests(ITestOutputHelper output)
         CanvasItemType.Frame => "Frm",
         CanvasItemType.FlowShape => "Flow",
         CanvasItemType.Reminder => "Rem",
+        CanvasItemType.Calendar => "Cal",
+        CanvasItemType.Agenda => "Agd",
         CanvasItemType.Timer => "Tmr",
         CanvasItemType.Counter => "Cnt",
         CanvasItemType.ColorPalette => "Pal",

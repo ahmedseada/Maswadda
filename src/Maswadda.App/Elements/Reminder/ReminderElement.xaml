@@ -26,6 +26,7 @@
             <WrapPanel DockPanel.Dock="Top" Margin="0,6,0,0">
                 <DatePicker SelectedDate="{Binding DueDate}"
                             SelectedDateFormat="Short"
+                            Language="{x:Static elements:CalendarCardViewModel.ScreenLanguage}"
                             Width="122"
                             FontSize="11.5"
                             ToolTip="Due date"
@@ -48,6 +49,25 @@
                           FontSize="11.5"
                           ToolTip="Repeat"
                           AutomationProperties.Name="Repeat"/>
+            </WrapPanel>
+
+            <WrapPanel DockPanel.Dock="Top" Margin="0,5,0,0">
+                <CheckBox Content="All day" IsChecked="{Binding IsAllDay}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,8,0"
+                          ToolTip="It belongs to the whole day; the time above is when the notification comes"/>
+                <StackPanel Orientation="Horizontal" Margin="0,0,8,0" Visibility="{Binding IsAllDay, Converter={StaticResource InverseBoolToVisibility}}">
+                    <TextBlock Text="until" Style="{StaticResource ElementMutedTextStyle}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                    <ComboBox ItemsSource="{x:Static elements:ReminderElementViewModel.TimeChoices}"
+                              IsEditable="True"
+                              IsTextSearchEnabled="False"
+                              Text="{Binding EndTimeText, UpdateSourceTrigger=LostFocus}"
+                              Width="74"
+                              FontSize="11.5"
+                              ToolTip="End time (optional; clear it for no end)"
+                              AutomationProperties.Name="End time"/>
+                </StackPanel>
+                <TextBlock Text="at" Style="{StaticResource ElementMutedTextStyle}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                <TextBox Text="{Binding Place, UpdateSourceTrigger=LostFocus}" Style="{StaticResource ElementRowEditorStyle}" MinWidth="90" MaxWidth="180"
+                         ToolTip="Place (optional)" AutomationProperties.Name="Place"/>
             </WrapPanel>
 
             <TextBlock DockPanel.Dock="Top" Text="{Binding TimeError}" Foreground="{DynamicResource DangerBrush}" FontSize="10.5"

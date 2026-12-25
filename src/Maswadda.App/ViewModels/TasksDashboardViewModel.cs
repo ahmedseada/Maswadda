@@ -37,7 +37,10 @@ public sealed class TaskDashboardItemViewModel : ObservableObject
     /// <summary>"in Task Checklist" for checklist rows; the card type for card tasks.</summary>
     public string Context => _entry.Kind == TaskEntryKind.ChecklistRow
         ? $"in {(_entry.CardTitle.Length > 0 ? _entry.CardTitle : "Task List")}"
-        : $"{_entry.ItemType} card";
+        : _entry.Due is { } due ? $"{_entry.ItemType} card · due {Maswadda.Application.Calendar.TaskDue.Format(due)}" : $"{_entry.ItemType} card";
+
+    /// <summary>The task is open and its due date has passed.</summary>
+    public bool IsOverdue => !_isDone && _entry.Due is { } due && Maswadda.Application.Calendar.TaskDue.IsOverdue(due, DateTime.Now);
 
     public bool IsChecklistRow => _entry.Kind == TaskEntryKind.ChecklistRow;
 
@@ -49,6 +52,7 @@ public sealed class TaskDashboardItemViewModel : ObservableObject
         {
             if (SetProperty(ref _isDone, value))
             {
+                OnPropertyChanged(nameof(IsOverdue));
                 _ = _owner.SetDoneAsync(this, value);
             }
         }
