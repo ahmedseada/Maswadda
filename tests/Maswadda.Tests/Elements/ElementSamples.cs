@@ -84,7 +84,7 @@ public static class ElementSamples
         throw new MissingMemberException(target.GetType().Name, property);
     }
 
-    private static string? TextFor(CanvasItemType type) => type switch
+    public static string? TextFor(CanvasItemType type) => type switch
     {
         CanvasItemType.Text => "Release plan\n\n1. Freeze the branch on Sunday\n2. Test the installer\nمراجعة النسخة قبل النشر",
         CanvasItemType.Code => "public int Sum(IEnumerable<int> numbers)\n{\n    int total = 0;\n    foreach (int n in numbers)\n    {\n        total += n;\n    }\n\n    return total;\n}",
