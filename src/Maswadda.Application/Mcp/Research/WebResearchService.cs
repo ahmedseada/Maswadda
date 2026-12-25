@@ -1,7 +1,9 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Maswadda.Application.Elements;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Services;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 
@@ -25,6 +27,9 @@ public sealed partial class WebResearchService
 {
     private const int ExcerptLength = 1800;
     private const double Radius = 420;
+    private const double SummaryWidth = 380;
+    private const double SummaryHeight = 280;
+    private const double CardGap = 24;
 
     private readonly IMcpClientHub _hub;
     private readonly McpBoardService _boards;
@@ -89,7 +94,7 @@ public sealed partial class WebResearchService
     /// <summary>The cards <see cref="PlaceOnBoardAsync"/> would add, for the preview.</summary>
     public static string DescribeCards(WebResearchResult result) =>
         $"1 summary card \"Research: {Shorten(result.Query, 60)}\" and {result.Sources.Count} Link cards around it, each connected from the summary:\n"
-        + string.Join('\n', result.Sources.Select((s, i) => $"  {i + 1}. {s.Title} — {s.Url}"));
+        + string.Join('\n', result.Sources.Select((s, i) => $"  {i + 1}. {s.Title}\n      {WebUrlPolicy.Readable(s.Url)}"));
 
     /// <summary>Step 3 (Apply): places the summary card (right of the board's cards) and a ring of connected Link cards.</summary>
     public async Task<WebResearchCluster> PlaceOnBoardAsync(WebResearchResult result, Guid? boardId, CancellationToken ct = default)
@@ -98,33 +103,35 @@ public sealed partial class WebResearchService
         Board board = await _boards.ResolveBoardAsync(boardId, ct).ConfigureAwait(false);
         BoardSnapshot snapshot = await _boards.LoadAsync(board.Id, ct).ConfigureAwait(false);
         (double x, double y) = McpBoardService.NextFreeSpot(snapshot.Items);
-        double centerX = x + Radius + 180;
-        double centerY = y + Radius;
+        (double linkWidth, double linkHeight) = FileTypeClassifier.GetDefaultSize(CanvasItemType.Link);
+        double radius = RingRadius(result.Sources.Count, linkWidth, linkHeight);
+        double centerX = x + radius + (linkWidth / 2);
+        double centerY = y + radius + (linkHeight / 2);
         (CanvasItem summary, _) = await _boards.UpsertCardAsync(board.Id, new CardUpsertRequest
         {
             Type = CanvasItemType.Code,
             CodeLanguage = "markdown",
             Title = $"Research: {Shorten(result.Query, 60)}",
             Text = ToMarkdown(result),
-            X = centerX - 190,
-            Y = centerY - 140,
-            Width = 380,
-            Height = 280,
+            X = centerX - (SummaryWidth / 2),
+            Y = centerY - (SummaryHeight / 2),
+            Width = SummaryWidth,
+            Height = SummaryHeight,
             AccentColor = "#2563EB"
         }, ct).ConfigureAwait(false);
 
         var links = new List<Guid>();
         for (int i = 0; i < result.Sources.Count; i++)
         {
-            double angle = (2 * Math.PI * i / Math.Max(1, result.Sources.Count)) - (Math.PI / 2);
+            (double offsetX, double offsetY) = RingOffset(i, result.Sources.Count, radius);
             WebResearchSource source = result.Sources[i];
             (CanvasItem link, _) = await _boards.UpsertCardAsync(board.Id, new CardUpsertRequest
             {
                 Type = CanvasItemType.Link,
                 Title = Shorten(source.Title, 80),
                 Text = source.Url,
-                X = centerX + (Radius * Math.Cos(angle)) - 150,
-                Y = centerY + (Radius * Math.Sin(angle)) - 65
+                X = centerX + offsetX - (linkWidth / 2),
+                Y = centerY + offsetY - (linkHeight / 2)
             }, ct).ConfigureAwait(false);
             await _boards.ConnectAsync(board.Id, summary.Id, link.Id, $"source {i + 1}", ConnectionStyle.Curved, ct).ConfigureAwait(false);
             links.Add(link.Id);
@@ -132,6 +139,32 @@ public sealed partial class WebResearchService
 
         _boards.NotifyChanged(board.Id, "web research", [summary.Id, .. links]);
         return new WebResearchCluster(board.Id, summary.Id, links);
+    }
+
+    private static (double X, double Y) RingOffset(int index, int count, double radius)
+    {
+        double angle = (2 * Math.PI * index / Math.Max(1, count)) - (Math.PI / 2);
+        return (radius * Math.Cos(angle), radius * Math.Sin(angle));
+    }
+
+    /// <summary>The smallest ring on which no link card covers another one or the summary in the middle.</summary>
+    private static double RingRadius(int count, double width, double height)
+    {
+        double radius = Radius;
+        while (Overlaps())
+        {
+            radius += 20;
+        }
+
+        return radius;
+
+        bool Overlaps()
+        {
+            (double X, double Y)[] spots = [.. Enumerable.Range(0, count).Select(i => RingOffset(i, count, radius))];
+            return spots.Any(a => Math.Abs(a.X) < ((SummaryWidth + width) / 2) + CardGap && Math.Abs(a.Y) < ((SummaryHeight + height) / 2) + CardGap)
+                || spots.Select((a, i) => (a, i)).Any(p => spots.Skip(p.i + 1)
+                    .Any(b => Math.Abs(p.a.X - b.X) < width + CardGap && Math.Abs(p.a.Y - b.Y) < height + CardGap));
+        }
     }
 
     public static string ToMarkdown(WebResearchResult result)
@@ -142,7 +175,7 @@ public sealed partial class WebResearchService
         sb.AppendLine("## Sources");
         for (int i = 0; i < result.Sources.Count; i++)
         {
-            sb.Append(i + 1).Append(". [").Append(result.Sources[i].Title.Replace("]", ")", StringComparison.Ordinal)).Append("](").Append(result.Sources[i].Url).AppendLine(")");
+            sb.Append(i + 1).Append(". [").Append(MarkdownBlocks.EscapeInline(result.Sources[i].Title)).Append("](").Append(result.Sources[i].Url).AppendLine(")");
         }
 
         if (!result.SummarizedByModel)

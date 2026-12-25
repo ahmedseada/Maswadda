@@ -1,7 +1,10 @@
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
+using System.Reflection;
+using System.Runtime.Versioning;
 using System.Text;
+using System.Windows;
 using Maswadda.App.Actions;
 using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
@@ -13,6 +16,7 @@ using Maswadda.Domain.ValueObjects;
 using Maswadda.Infrastructure.Configuration;
 using Maswadda.Infrastructure.Web;
 using Maswadda.Tests.TestDoubles;
+using Microsoft.Web.WebView2.Wpf;
 using Xunit;
 
 namespace Maswadda.Tests.Elements;
@@ -292,6 +296,34 @@ public sealed class LinkPreviewTests : IDisposable
         await ((AsyncRelayCommand)link.ToggleLivePageCommand).ExecuteAsync(null);
         Assert.True(link.ShowLivePage);
         Assert.True(CardMetadata.Parse((await fixture.Items.GetByIdAsync(link.Id))!.Metadata).GetFlag(LinkElementViewModel.LivePageFlag));
+    }
+
+    [Fact]
+    public async Task Card_ArabicPagesReadFromTheRight()
+    {
+        var previews = new FakeLinkPreviews();
+        previews.Cached["https://ar.test/"] = new LinkPreview { Url = "https://ar.test/", Title = "دليل القهوة", Description = "طرق تحضيرها \"بالهيل\"." };
+        previews.Cached["https://en.test/"] = new LinkPreview { Url = "https://en.test/", Title = "Coffee guide", Description = "Ways to make it." };
+        await using SqliteBoardFixture fixture = await SqliteBoardFixture.CreateAsync(linkPreviews: previews);
+        await fixture.LoadPadAsync("Links", Link("https://ar.test/", "a"), Link("https://en.test/", "b"));
+
+        Assert.Equal(FlowDirection.RightToLeft, Card(fixture, "https://ar.test/").PageDirection);
+        Assert.Equal(FlowDirection.LeftToRight, Card(fixture, "https://en.test/").PageDirection);
+    }
+
+    /// <summary>Without the Windows SDK projection the live page threw while WPF measured the card, so it stayed empty.</summary>
+    [Fact]
+    public void LivePage_TheAppBringsWhatTheBrowserControlNeedsToDraw()
+    {
+        string platform = typeof(CardWebView).Assembly.GetCustomAttribute<TargetPlatformAttribute>()!.PlatformName;
+        Assert.StartsWith("Windows10.0.", platform);
+
+        Exception? failure = null;
+        var thread = new Thread(() => failure = Record.Exception(() => new WebView2CompositionControl().Measure(new Size(300, 200))));
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Assert.Null(failure);
     }
 
     private static Func<Guid, CanvasItem> Link(string url, string title) => boardId =>

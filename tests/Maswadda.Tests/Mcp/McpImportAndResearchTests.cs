@@ -272,6 +272,51 @@ public sealed class McpImportAndResearchTests
     }
 
     [Fact]
+    public void SearchParsers_KeepEachResultsOwnSnippet_DropAds_AndReadMarksAsPlainText()
+    {
+        IReadOnlyList<WebSearchHit> ddg = DuckDuckGoHtmlParser.Parse("""
+            <a class="result__a" href="https://duckduckgo.com/y.js?ad_domain=ads.example&amp;u3=x">Buy now</a>
+            <a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fnone.example%2F&amp;rut=y">No snippet</a>
+            <a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fc.example%2F%25D9%2582%25D9%2587%25D9%2588%25D8%25A9%3Fq%3DC%252B%252B%2Bx&amp;rut=z"><b>قهوة</b>, <b>pre</b>fix &amp; more</a>
+            <a class="result__snippet" href="#">An <b>example</b>.</a>
+            """);
+        IReadOnlyList<WebSearchHit> tools = WebSearchResultParser.Parse("""[{"title":"<strong>Tea</strong> &amp; List<T>","url":"https://t.example","description":"It&#39;s <strong>tea</strong>."}]""");
+        WebSearchHit wiki = Assert.Single(WebSearchResultParser.Parse("- [Java](https://en.example.org/wiki/Java_(language))"));
+
+        Assert.Equal(
+            [("No snippet", "https://none.example/", null), ("قهوة, prefix & more", "https://c.example/%D9%82%D9%87%D9%88%D8%A9?q=C%2B%2B+x", "An example.")],
+            ddg.Select(h => (h.Title, h.Url, h.Snippet)));
+        Assert.Equal("https://c.example/قهوة?q=C%2B%2B+x", WebUrlPolicy.Readable(ddg[1].Url));
+        Assert.Equal([("Tea & List<T>", "It's tea.")], tools.Select(h => (h.Title, h.Snippet!)));
+        Assert.Equal("https://en.example.org/wiki/Java_(language)", wiki.Url);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    [InlineData(8)]
+    public async Task Research_PlacesCardsThatDoNotCoverEachOther(int count)
+    {
+        var context = new McpTestContext();
+        Board board = await context.AddBoardAsync();
+        var research = new WebResearchService(new FakeHub(), context.Boards, context.Settings, context.Fakes);
+        var result = new WebResearchResult("q", "s", [.. Enumerable.Range(1, count).Select(i => new WebResearchSource($"[PDF] {i}", $"https://p{i}.example/", null, null))], true);
+
+        await research.PlaceOnBoardAsync(result, board.Id);
+
+        IReadOnlyList<CanvasItem> cards = await context.Items.GetByBoardIdAsync(board.Id);
+        Assert.Equal(count + 1, cards.Count);
+        foreach (CanvasItem a in cards)
+        {
+            Assert.DoesNotContain(cards, b => b.Id != a.Id
+                && a.Bounds.X < b.Bounds.X + b.Bounds.Width && b.Bounds.X < a.Bounds.X + a.Bounds.Width
+                && a.Bounds.Y < b.Bounds.Y + b.Bounds.Height && b.Bounds.Y < a.Bounds.Y + a.Bounds.Height);
+        }
+
+        Assert.Contains(@"[\[PDF\] 1](https://p1.example/)", WebResearchService.ToMarkdown(result));
+    }
+
+    [Fact]
     public void ClientConfig_IsTheExactClaudeCodeAndStdioJson()
     {
         JsonNode claude = JsonNode.Parse(McpClientConfig.ForClaudeCode("http://127.0.0.1:47615/mcp", "T0K"))!;

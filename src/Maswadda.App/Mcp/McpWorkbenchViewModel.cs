@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using System.Windows.Input;
 using Maswadda.Ai.Idrak.Mcp;
 using Maswadda.App.ViewModels;
+using Maswadda.Application.Elements;
 using Maswadda.Application.Mcp;
 using Maswadda.Application.Mcp.Import;
 using Maswadda.Application.Mcp.Research;
@@ -299,11 +300,18 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
 
     /// <summary>The pages "Read & summarize" will fetch (shown before anything is fetched).</summary>
     public string ResearchPagesText => _researchPages is null ? string.Empty
-        : "Will read:\n" + string.Join('\n', _researchPages.Select((p, i) => $"{i + 1}. {p.Title} — {p.Url}"));
+        : "Will read:\n" + string.Join('\n', _researchPages.Select((p, i) => $"{i + 1}. {p.Title}\n    {WebUrlPolicy.Readable(p.Url)}"));
 
     /// <summary>The summary and the cards Apply will place.</summary>
     public string ResearchPreviewText => _researchPreview is null ? string.Empty
-        : $"{_researchPreview.Summary}\n\nApply adds: {WebResearchService.DescribeCards(_researchPreview)}";
+        : _researchPreview.Summary;
+
+    /// <summary>The summary is Arabic, so it reads from the right.</summary>
+    public bool IsResearchRightToLeft => TextDirectionRules.DetectRightToLeft(null, ResearchPreviewText);
+
+    /// <summary>What Apply would place.</summary>
+    public string ResearchCardsText => _researchPreview is null ? string.Empty
+        : $"Apply adds: {WebResearchService.DescribeCards(_researchPreview)}";
 
     public bool HasLegacyConfig => _legacyConfigPath is not null;
 
@@ -738,6 +746,8 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(ResearchPagesText));
         OnPropertyChanged(nameof(ResearchPreviewText));
+        OnPropertyChanged(nameof(IsResearchRightToLeft));
+        OnPropertyChanged(nameof(ResearchCardsText));
         NotifyCommands(ReadResearchCommand, ApplyResearchCommand, DiscardResearchCommand);
     }
 

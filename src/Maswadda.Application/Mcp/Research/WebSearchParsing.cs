@@ -10,6 +10,9 @@ namespace Maswadda.Application.Mcp.Research;
 /// <summary>Which URLs Maswadda fetches for research and imports: public http(s) only (no loopback or private networks).</summary>
 public static class WebUrlPolicy
 {
+    /// <summary>The address for reading: Arabic and other letters in place of their %XX codes; the rest stays as it is.</summary>
+    public static string Readable(string url) => Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) ? uri.ToString() : url;
+
     public static bool IsPublicHttpUrl(Uri? uri)
     {
         if (uri is null || !uri.IsAbsoluteUri || uri.Scheme is not ("http" or "https") || string.IsNullOrWhiteSpace(uri.Host))
@@ -68,7 +71,8 @@ public static partial class WebSearchResultParser
         List<WebSearchHit> hits = TryJson(text.Trim()) ?? FromMarkdownOrText(text);
         return [.. hits.Where(h => Uri.TryCreate(h.Url, UriKind.Absolute, out Uri? u) && WebUrlPolicy.IsPublicHttpUrl(u))
             .DistinctBy(h => h.Url.TrimEnd('/'), StringComparer.OrdinalIgnoreCase)
-            .Take(Math.Max(1, max))];
+            .Take(Math.Max(1, max))
+            .Select(h => h with { Title = SearchMarkup.Clean(h.Title), Snippet = SearchMarkup.Clean(h.Snippet) })];
     }
 
     private static List<WebSearchHit>? TryJson(string text)
@@ -173,14 +177,35 @@ public static partial class WebSearchResultParser
     private static string CleanTitle(string text) =>
         LeadingListMarkRegex().Replace(text, string.Empty).Trim().Trim('(', ')', '-', ':', '–', ' ', '"');
 
-    [GeneratedRegex(@"\[(?<title>[^\]]+)\]\((?<url>https?://[^\s)]+)\)")]
+    [GeneratedRegex(@"\[(?<title>[^\]]+)\]\((?<url>https?://(?:[^\s()]|\([^\s()]*\))+)\)")]
     private static partial Regex MarkdownLinkRegex();
 
-    [GeneratedRegex(@"https?://[^\s<>""')\]]+")]
+    [GeneratedRegex(@"https?://(?:[^\s<>""'()\]]|\([^\s<>""'()]*\))+")]
     private static partial Regex UrlRegex();
 
     [GeneratedRegex(@"^(\d+[.)]|[-*•])\s*")]
     private static partial Regex LeadingListMarkRegex();
+}
+
+/// <summary>Turns the marks search engines put in titles and snippets (bold for the words found, entities) into plain text.</summary>
+internal static partial class SearchMarkup
+{
+    [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(text))]
+    public static string? Clean(string? text) => text is null ? null : Decode(MarkRegex().Replace(text, string.Empty));
+
+    /// <summary>For text cut out of HTML: marks inside a word vanish, every other tag parts two words.</summary>
+    public static string CleanHtml(string html) => Decode(TagRegex().Replace(MarkRegex().Replace(html, string.Empty), " "));
+
+    private static string Decode(string text) => SpaceRegex().Replace(WebUtility.HtmlDecode(text), " ").Trim();
+
+    [GeneratedRegex(@"</?(?:b|strong|em|i|mark|span)(?:\s[^<>]*)?>", RegexOptions.IgnoreCase)]
+    private static partial Regex MarkRegex();
+
+    [GeneratedRegex(@"<[^>]+>")]
+    private static partial Regex TagRegex();
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex SpaceRegex();
 }
 
 /// <summary>Reads the result links of DuckDuckGo's HTML page (the built-in web_search tool's source).</summary>
@@ -194,16 +219,18 @@ public static partial class DuckDuckGoHtmlParser
         }
 
         MatchCollection links = ResultLinkRegex().Matches(html);
-        MatchCollection snippets = SnippetRegex().Matches(html);
         var hits = new List<WebSearchHit>();
         for (int i = 0; i < links.Count && hits.Count < max; i++)
         {
             string url = Unwrap(WebUtility.HtmlDecode(links[i].Groups["href"].Value));
-            string title = Clean(links[i].Groups["title"].Value);
-            string? snippet = i < snippets.Count ? Clean(snippets[i].Groups["snippet"].Value) : null;
-            if (title.Length > 0 && Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) && WebUrlPolicy.IsPublicHttpUrl(uri))
+            string title = SearchMarkup.CleanHtml(links[i].Groups["title"].Value);
+            // Not every result has a snippet, so it is looked for between this link and the next one only.
+            int from = links[i].Index + links[i].Length;
+            int to = i + 1 < links.Count ? links[i + 1].Index : html.Length;
+            string snippet = SearchMarkup.CleanHtml(SnippetRegex().Match(html, from, to - from).Groups["snippet"].Value);
+            if (title.Length > 0 && !IsAd(url) && Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) && WebUrlPolicy.IsPublicHttpUrl(uri))
             {
-                hits.Add(new WebSearchHit(title, url, string.IsNullOrWhiteSpace(snippet) ? null : snippet));
+                hits.Add(new WebSearchHit(title, url, snippet.Length == 0 ? null : snippet));
             }
         }
 
@@ -232,21 +259,13 @@ public static partial class DuckDuckGoHtmlParser
         return href;
     }
 
-    private static string Clean(string raw)
-    {
-        string text = WebUtility.HtmlDecode(TagRegex().Replace(raw, " "));
-        return SpaceRegex().Replace(text, " ").Trim();
-    }
+    /// <summary>An advertisement: its address is DuckDuckGo's click counter, not a page.</summary>
+    private static bool IsAd(string url) => Uri.TryCreate(url, UriKind.Absolute, out Uri? uri)
+        && uri.Host.EndsWith("duckduckgo.com", StringComparison.OrdinalIgnoreCase) && uri.AbsolutePath == "/y.js";
 
     [GeneratedRegex(@"<a[^>]*class=""[^""]*result__a[^""]*""[^>]*href=""(?<href>[^""]*)""[^>]*>(?<title>.*?)</a>", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
     private static partial Regex ResultLinkRegex();
 
     [GeneratedRegex(@"class=""[^""]*result__snippet[^""]*""[^>]*>(?<snippet>.*?)</(?:a|div|span)>", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
     private static partial Regex SnippetRegex();
-
-    [GeneratedRegex(@"<[^>]+>")]
-    private static partial Regex TagRegex();
-
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex SpaceRegex();
 }

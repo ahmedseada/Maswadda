@@ -1,4 +1,5 @@
 using System.IO;
+using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -137,6 +138,10 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
     public string? PageDescription => _preview?.Description;
 
     public bool HasDescription => !string.IsNullOrWhiteSpace(PageDescription);
+
+    /// <summary>The page's own reading direction: an Arabic title and description read from the right on any card.</summary>
+    public FlowDirection PageDirection =>
+        TextDirectionRules.DetectRightToLeft(PageTitle, PageDescription) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
     /// <summary>"Site name · host", or the host.</summary>
     public string SiteLabel => _preview?.SiteName is { Length: > 0 } site && !string.Equals(site, LinkHost, StringComparison.OrdinalIgnoreCase)
@@ -429,7 +434,11 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
 
     protected override void OnMetadataChanged() => OnPropertyChanged(nameof(ShowLivePage));
 
-    protected override void OnModelRefreshed() => OnPropertyChanged(nameof(PageTitle));
+    protected override void OnModelRefreshed()
+    {
+        OnPropertyChanged(nameof(PageTitle));
+        OnPropertyChanged(nameof(PageDirection));
+    }
 
     protected override void LoadElementData() => EditableUrl = Url;
 
@@ -490,6 +499,7 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
         OnPropertyChanged(nameof(PageTitle));
         OnPropertyChanged(nameof(PageDescription));
         OnPropertyChanged(nameof(HasDescription));
+        OnPropertyChanged(nameof(PageDirection));
         OnPropertyChanged(nameof(SiteLabel));
         OnPropertyChanged(nameof(ShowEmptyHint));
         OnPropertyChanged(nameof(RefreshToolTip));

@@ -34,7 +34,8 @@
                                    FlowDirection="LeftToRight"/>
                     </DockPanel>
 
-                    <!-- Page title: a link that opens the default browser. -->
+                    <!-- Page title: a link that opens the default browser. Without rounding: on a display at 125 % it takes a
+                         sliver off the height, and a trimmed title then draws one line less than it has room for. -->
                     <Button Command="{Binding OpenInBrowserCommand}"
                             ToolTip="{Binding Url}"
                             Cursor="Hand"
@@ -52,8 +53,11 @@
                                    FontFamily="{Binding EffectiveFontFamily}"
                                    FontSize="{Binding BodyFontSize}"
                                    FontWeight="SemiBold"
+                                   FlowDirection="{Binding PageDirection}"
+                                   TextAlignment="Left"
                                    TextWrapping="Wrap"
                                    MaxHeight="40"
+                                   UseLayoutRounding="False"
                                    TextTrimming="CharacterEllipsis"
                                    TextDecorations="Underline"/>
                     </Button>
@@ -62,9 +66,10 @@
                                Visibility="{Binding HasDescription, Converter={StaticResource BoolToVisibility}}"
                                Style="{StaticResource ElementSecondaryTextStyle}"
                                TextAlignment="Left"
-                               FlowDirection="LeftToRight"
+                               FlowDirection="{Binding PageDirection}"
                                Margin="0,3,0,0"
                                MaxHeight="48"
+                               UseLayoutRounding="False"
                                TextTrimming="CharacterEllipsis"/>
 
                     <!-- URL: read view, or the editor while editing ("Edit URL"; Enter or leaving the box saves). -->
@@ -109,16 +114,14 @@
                                 ToolTip="Fetch the page's title, description, icon and image (uses the network once)"/>
                     </DockPanel>
                 </StackPanel>
-                <!-- Media fills the rest of the card under the text. -->
-                <Grid>
+                <!-- Media fills the rest of the card under the text and follows the panel's round bottom corners. -->
+                <elements:BottomRoundedGrid CornerRadius="7">
                     <!-- Live page (per-card "Live Page on Card"): the WebView2 exists only while this is shown. -->
                     <elements:CardWebView Source="{Binding LinkTarget}"
                                           Visibility="{Binding ShowLivePage, Converter={StaticResource BoolToVisibility}}"/>
 
                     <!-- Preview image (og:image), cropped to fill the space the card leaves it. -->
-                    <Border CornerRadius="0,0,7,7"
-                            ClipToBounds="True"
-                            MinHeight="0">
+                    <Border ClipToBounds="True">
                         <Border.Style>
                             <Style TargetType="Border">
                                 <Setter Property="Visibility" Value="Collapsed"/>
@@ -138,7 +141,7 @@
                                VerticalAlignment="Center"
                                RenderOptions.BitmapScalingMode="HighQuality"/>
                     </Border>
-                </Grid>
+                </elements:BottomRoundedGrid>
             </DockPanel>
         </Border>
     </DataTemplate>
