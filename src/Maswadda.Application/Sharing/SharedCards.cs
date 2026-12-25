@@ -90,6 +90,9 @@ public static partial class SharedCards
     public static CanvasItemType? TypeOf(SharedCard card) =>
         Enum.TryParse(card.Kind, out CanvasItemType type) && type.ToString() == card.Kind && (PlainText.Contains(type) || Data.ContainsKey(type)) ? type : null;
 
+    /// <summary>The properties that go of a card that keeps JSON; null for plain text and for placeholders.</summary>
+    internal static IReadOnlySet<string>? DataNames(CanvasItemType type) => Data.GetValueOrDefault(type);
+
     /// <summary>The owner's card as guests may have it. <paramref name="onPad"/> are the ids of the pad's cards.</summary>
     public static SharedCard From(CanvasItem item, IReadOnlySet<Guid> onPad, SharedFile? file)
     {
@@ -387,7 +390,7 @@ public static partial class SharedCards
     };
 
     /// <summary>Cleaned text in which links to other cards lead nowhere and web addresses carry no password.</summary>
-    private static string CleanString(string text)
+    internal static string CleanString(string text)
     {
         // The start of the first line matters in lists and code; the cleaner trims it.
         string indent = text[..^text.TrimStart(' ', '\t').Length];

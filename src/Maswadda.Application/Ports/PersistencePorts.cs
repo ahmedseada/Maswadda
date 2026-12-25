@@ -118,6 +118,7 @@ public interface ICanvasItemRepository
 public interface IConnectionRepository
 {
     Task<IReadOnlyList<CanvasConnection>> GetByBoardIdAsync(Guid boardId, CancellationToken ct = default);
+    Task<CanvasConnection?> GetByIdAsync(Guid connectionId, CancellationToken ct = default);
     Task SaveAsync(CanvasConnection connection, CancellationToken ct = default);
     Task DeleteAsync(Guid connectionId, CancellationToken ct = default);
     Task DeleteForItemsAsync(IReadOnlyList<Guid> itemIds, CancellationToken ct = default);

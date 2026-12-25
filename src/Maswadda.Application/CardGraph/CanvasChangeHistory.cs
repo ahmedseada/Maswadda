@@ -54,10 +54,18 @@ public interface ICanvasChangeHistory
     /// </summary>
     bool Withdraw(CanvasChangeSet change);
 
+    /// <summary>
+    /// Somebody else changed or deleted cards or lines of a pad (a guest of a shared pad). Their changes are no steps here;
+    /// steps that touch the same cards can no longer be undone or redone, because that would take the other change back too.
+    /// </summary>
+    void ChangedByOthers(Guid padId, IReadOnlyCollection<Guid> changed, IReadOnlyCollection<Guid> deleted, string who);
+
     /// <summary>Reverts the latest change of the active pad; returns it, or null when there is nothing to undo.</summary>
+    /// <exception cref="StepChangedByOthersException">Somebody else changed its cards since. The step is dropped, so the next call takes the one before it.</exception>
     Task<CanvasChangeSet?> UndoAsync(CancellationToken ct = default);
 
     /// <summary>Re-applies the latest undone change of the active pad; returns it, or null when there is nothing to redo.</summary>
+    /// <exception cref="StepChangedByOthersException">As for <see cref="UndoAsync"/>.</exception>
     Task<CanvasChangeSet?> RedoAsync(CancellationToken ct = default);
 
     /// <summary>Forgets a pad's steps without touching storage (the pad itself was deleted).</summary>
@@ -68,6 +76,9 @@ public interface ICanvasChangeHistory
     /// </summary>
     Task ExpireAllAsync(CancellationToken ct = default);
 }
+
+/// <summary>A step was not undone or redone; <see cref="Exception.Message"/> is written for the user.</summary>
+public sealed class StepChangedByOthersException(string message) : InvalidOperationException(message);
 
 /// <summary>
 /// Bounded in-memory <see cref="ICanvasChangeHistory"/> writing through the repositories. Deleting a card never deletes
@@ -182,6 +193,49 @@ public sealed class CanvasChangeHistory : ICanvasChangeHistory
         return false;
     }
 
+    public void ChangedByOthers(Guid padId, IReadOnlyCollection<Guid> changed, IReadOnlyCollection<Guid> deleted, string who)
+    {
+        ArgumentNullException.ThrowIfNull(changed);
+        ArgumentNullException.ThrowIfNull(deleted);
+        lock (_sync)
+        {
+            if (!_pads.TryGetValue(padId, out PadStacks? stacks))
+            {
+                return;
+            }
+
+            foreach (CanvasChangeSet step in stacks.Undo.Concat(stacks.Redo).Where(Touches))
+            {
+                stacks.ByOthers.AddOrUpdate(step, who);
+            }
+        }
+
+        bool Touches(CanvasChangeSet step) =>
+            step.ItemsBefore.Concat(step.ItemsAfter).Any(i => changed.Contains(i.Id) || deleted.Contains(i.Id))
+            || step.ConnectionsBefore.Concat(step.ConnectionsAfter).Any(l => changed.Contains(l.Id) || deleted.Contains(l.SourceItemId) || deleted.Contains(l.TargetItemId));
+    }
+
+    /// <summary>Inside <see cref="_sync"/>: drops the step and says why, when somebody else changed its cards since.</summary>
+    private void DropIfChangedByOthers(PadStacks? stacks, CanvasChangeSet? step, bool undone)
+    {
+        if (stacks is null || step is null || !stacks.ByOthers.TryGetValue(step, out string? who))
+        {
+            return;
+        }
+
+        if (undone)
+        {
+            stacks.Redo.Pop();
+        }
+        else
+        {
+            stacks.Undo.RemoveLast();
+        }
+
+        _ = ReleaseSafeAsync([(step, undone)], CancellationToken.None);
+        throw new StepChangedByOthersException($"“{step.Description}” was left as it is, because {who} changed the same card since.");
+    }
+
     public async Task<CanvasChangeSet?> UndoAsync(CancellationToken ct = default)
     {
         // No ConfigureAwait(false): the caller (the UI) gets its context back, and workspace steps touch the UI.
@@ -194,6 +248,7 @@ public sealed class CanvasChangeHistory : ICanvasChangeHistory
             {
                 pad = CurrentPad();
                 change = _pads.TryGetValue(pad, out PadStacks? s) ? s.Undo.Last?.Value : null;
+                DropIfChangedByOthers(s, change, undone: false);
             }
 
             if (change is null)
@@ -239,6 +294,7 @@ public sealed class CanvasChangeHistory : ICanvasChangeHistory
             {
                 pad = CurrentPad();
                 change = _pads.TryGetValue(pad, out PadStacks? s) && s.Redo.Count > 0 ? s.Redo.Peek() : null;
+                DropIfChangedByOthers(s, change, undone: true);
             }
 
             if (change is null || !change.CanReapply)
@@ -389,5 +445,8 @@ public sealed class CanvasChangeHistory : ICanvasChangeHistory
     {
         public LinkedList<CanvasChangeSet> Undo { get; } = new();
         public Stack<CanvasChangeSet> Redo { get; } = new();
+
+        /// <summary>Steps whose cards somebody else changed since, and who. It keeps no step alive.</summary>
+        public System.Runtime.CompilerServices.ConditionalWeakTable<CanvasChangeSet, string> ByOthers { get; } = [];
     }
 }

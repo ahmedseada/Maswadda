@@ -13,6 +13,7 @@ using Maswadda.Tests.TestDoubles;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
 
 namespace Maswadda.Tests.Sharing;
 
@@ -68,9 +69,13 @@ internal sealed class ShareFixture : IAsyncDisposable
     }
 
     public Task<PadShare> StartAsync(Guid pad, ShareOptions? options = null) => PadShare.StartAsync(
-        pad, "Omar", IPAddress.Loopback, Transport, Boards, Items, Lines, new SqliteStoreChangeWatch(_services.GetRequiredService<SqliteConnectionFactory>()),
-        new SharedFiles(_services.GetRequiredService<IVaultStorageService>(), key => key.StartsWith("bg:", StringComparison.Ordinal) ? Path.Combine(Root, key[3..]) : null),
-        NullLogger.Instance, options ?? Quick);
+        pad, "Omar", IPAddress.Loopback, Transport, Boards, Items, Lines, Watch, Files, NullLogger.Instance, options ?? Quick);
+
+    public PadShares NewShares(ShareOptions? options = null) => new(Transport, Boards, Items, Lines, Watch, Files, NullLogger<PadShare>.Instance, options ?? Quick);
+
+    private SqliteStoreChangeWatch Watch => new(_services.GetRequiredService<SqliteConnectionFactory>());
+
+    private SharedFiles Files => new(_services.GetRequiredService<IVaultStorageService>(), key => key.StartsWith("bg:", StringComparison.Ordinal) ? Path.Combine(Root, key[3..]) : null);
 
     public CanvasItem NewCard(string title, CanvasItemType type = CanvasItemType.Text, string? text = null, string? file = null, string? metadata = null) => CanvasItem.Create(
         Pad.Id, type, title, CanvasRect.Create(0, 0, 300, 200), file is null ? StorageMode.Inline : StorageMode.ExternalLinked, Clock.UtcNow, text,
@@ -102,6 +107,15 @@ internal sealed class ShareFixture : IAsyncDisposable
         return visitor;
     }
 
+    /// <summary>A guest who may edit.</summary>
+    public async Task<Visitor> EnterWithControlAsync(string name = "Sara")
+    {
+        Visitor visitor = await EnterAsync(name);
+        Share.SetRight(Share.People.Single(p => p.Name == name).Id, ShareRight.Control);
+        await Until(() => visitor.Visit.MayEdit, "the right did not arrive");
+        return visitor;
+    }
+
     public static async Task Until(Func<bool> condition, string problem)
     {
         for (int i = 0; i < 1000; i++)
@@ -114,7 +128,7 @@ internal sealed class ShareFixture : IAsyncDisposable
             await Task.Delay(10);
         }
 
-        Xunit.Assert.Fail(problem);
+        Assert.Fail(problem);
     }
 
     public async ValueTask DisposeAsync()
@@ -148,6 +162,13 @@ internal sealed class Visitor
     public Visitor(PadVisit visit)
     {
         Visit = visit;
+        visit.EditRefused += refused =>
+        {
+            lock (_gate)
+            {
+                Refused = [.. Refused, refused];
+            }
+        };
         visit.Stepped += step =>
         {
             lock (_gate)
@@ -164,6 +185,18 @@ internal sealed class Visitor
     }
 
     public PadVisit Visit { get; }
+    public IReadOnlyList<RefusedEdit> Refused { get; private set; } = [];
+
+    /// <summary>Sends an edit and waits for the answer of the owner's side; null when it was taken.</summary>
+    public async Task<string?> EditAsync(IReadOnlyList<SharedCard>? cards = null, IReadOnlyList<SharedLine>? lines = null, IReadOnlyList<Guid>? drops = null)
+    {
+        int refused = Refused.Count;
+        Assert.True(Visit.Edit(cards ?? [], lines ?? [], drops ?? []), "the guest may not edit");
+        await ShareFixture.Until(() => Visit.UnsavedCount == 0, "the owner's side did not answer");
+        await Task.Delay(20); // the refusal is told right after the count
+        return Refused.Skip(refused).SingleOrDefault()?.Why;
+    }
+
     public List<PadVisitStep> Steps { get; } = [];
     public SharedPadLook? Look { get; private set; }
 

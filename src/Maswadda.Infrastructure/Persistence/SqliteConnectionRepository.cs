@@ -36,6 +36,16 @@ public sealed class SqliteConnectionRepository : IConnectionRepository
         return results;
     }
 
+    public async Task<CanvasConnection?> GetByIdAsync(Guid connectionId, CancellationToken ct = default)
+    {
+        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteCommand cmd = connection.CreateCommand();
+        cmd.CommandText = $"SELECT {SelectColumns} FROM canvas_connections WHERE id = @id;";
+        cmd.Parameters.AddWithValue("@id", connectionId.ToString("D"));
+        await using SqliteDataReader reader = await cmd.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) ? ReadConnection(reader) : null;
+    }
+
     public async Task SaveAsync(CanvasConnection connectionEntity, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(connectionEntity);

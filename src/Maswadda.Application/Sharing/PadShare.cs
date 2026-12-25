@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using Maswadda.Application.CardGraph;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
@@ -14,8 +15,14 @@ public enum SharePersonState
     Away
 }
 
-/// <summary>Somebody who opened the link, as the owner sees them.</summary>
-public sealed record SharePerson(Guid Id, string Name, SharePersonState State, string Address);
+public enum ShareRight
+{
+    Preview,
+    Control
+}
+
+/// <summary>Somebody who opened the link, as the owner sees them. <paramref name="AsksControl"/> is true while they wait for a yes or no.</summary>
+public sealed record SharePerson(Guid Id, string Name, SharePersonState State, string Address, ShareRight Right = ShareRight.Preview, bool AsksControl = false);
 
 public sealed record ShareOptions
 {
@@ -35,6 +42,17 @@ public sealed record ShareOptions
     public int MaxWaiting { get; init; } = 8;
     public int WrongKeysPerMinute { get; init; } = 10;
     public int MessagesPerSecond { get; init; } = 30;
+
+    /// <summary>A card is free again when the one who types in it has typed nothing for this long.</summary>
+    public TimeSpan LockSilence { get; init; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>How long a guest who was denied control may not ask again.</summary>
+    public TimeSpan AskAgain { get; init; } = TimeSpan.FromMinutes(1);
+    public int EditsPerSecond { get; init; } = 10;
+    public int EditCharactersPerMinute { get; init; } = 20 * 1024 * 1024;
+
+    /// <summary>Reminders and timers of a guest ring for the owner like any others, so there may not be many at once.</summary>
+    public int AlarmsPerMinute { get; init; } = 10;
 }
 
 /// <summary>
@@ -42,7 +60,7 @@ public sealed record ShareOptions
 /// <see cref="SharedCards"/> lets through. Every right is decided here: a guest's program is not trusted.
 /// Nothing of it is kept; it ends with <see cref="DisposeAsync"/>.
 /// </summary>
-public sealed class PadShare : IAsyncDisposable
+public sealed partial class PadShare : IAsyncDisposable
 {
     private const int BatchBytes = 1024 * 1024;
     private const int ChunkBytes = 256 * 1024;
@@ -72,6 +90,7 @@ public sealed class PadShare : IAsyncDisposable
     private string _key = ShareLink.NewSecret();
     private bool _askFirst = true;
     private bool _allowCopy;
+    private ShareRight _newPeopleGet;
     private IShareListener? _listener;
     private Task _watching = Task.CompletedTask;
 
@@ -111,7 +130,7 @@ public sealed class PadShare : IAsyncDisposable
         {
             lock (_gate)
             {
-                return [.. _people.Select(p => new SharePerson(p.Id, p.Name, p.State, p.Address))];
+                return [.. _people.Select(p => new SharePerson(p.Id, p.Name, p.State, p.Address, p.Right, p.Asks))];
             }
         }
     }
@@ -120,6 +139,13 @@ public sealed class PadShare : IAsyncDisposable
     {
         get => _askFirst;
         set => Set(ref _askFirst, value);
+    }
+
+    /// <summary>The right of people who are let in from now on.</summary>
+    public ShareRight NewPeopleGet
+    {
+        get => _newPeopleGet;
+        set => Set(ref _newPeopleGet, value);
     }
 
     /// <summary>Whether guests may copy cards, and so get files that are not pictures.</summary>
@@ -177,6 +203,29 @@ public sealed class PadShare : IAsyncDisposable
 
     public void Deny(Guid person) => Decide(person, ShareBye.Denied);
 
+    /// <summary>Takes effect with the next edit they send. It also answers their wish for control: with the right to look only, the answer is no.</summary>
+    public void SetRight(Guid person, ShareRight right)
+    {
+        lock (_gate)
+        {
+            if (_people.Find(p => p.Id == person) is not { } found || (found.Right == right && !found.Asks))
+            {
+                return;
+            }
+
+            found.ToldNo = right == ShareRight.Preview && found.Asks ? Stopwatch.GetTimestamp() : found.ToldNo;
+            (found.Right, found.Asks) = (right, false);
+            if (right == ShareRight.Preview)
+            {
+                Take(null, found);
+            }
+
+            PeopleChanged();
+        }
+
+        Changed?.Invoke();
+    }
+
     /// <summary>Ends the person's connection now. They have the link still, so from here on new people are asked about.</summary>
     public void Remove(Guid person)
     {
@@ -206,17 +255,21 @@ public sealed class PadShare : IAsyncDisposable
         }
 
         await _watching.ConfigureAwait(false);
+
+        // After this nothing is written any more.
+        await _storing.WaitAsync().ConfigureAwait(false);
+        _storing.Release();
         if (wasOn)
         {
             Changed?.Invoke();
         }
     }
 
-    private void Set(ref bool field, bool value)
+    private void Set<T>(ref T field, T value)
     {
         lock (_gate)
         {
-            if (field == value)
+            if (EqualityComparer<T>.Default.Equals(field, value))
             {
                 return;
             }
@@ -239,11 +292,15 @@ public sealed class PadShare : IAsyncDisposable
 
             if (bye is null)
             {
-                person.State = person.State == SharePersonState.Waiting ? SharePersonState.Here : person.State;
+                if (person.State == SharePersonState.Waiting)
+                {
+                    (person.State, person.Right) = (SharePersonState.Here, _newPeopleGet);
+                }
             }
             else
             {
                 _people.Remove(person);
+                Take(null, person);
                 person.Guest?.End(bye);
             }
 
@@ -277,6 +334,7 @@ public sealed class PadShare : IAsyncDisposable
             using var timer = new PeriodicTimer(_options.Watch);
             while (await timer.WaitForNextTickAsync(_stop.Token).ConfigureAwait(false))
             {
+                EndOldHolds();
                 try
                 {
                     // The number is read before the cards: a write in between is seen again at the next tick.
@@ -286,7 +344,7 @@ public sealed class PadShare : IAsyncDisposable
                         continue;
                     }
 
-                    if (!await ReloadAsync(_stop.Token).ConfigureAwait(false))
+                    if (!await ReloadAloneAsync(_stop.Token).ConfigureAwait(false))
                     {
                         _ = Task.Run(async () => await DisposeAsync().ConfigureAwait(false), CancellationToken.None);
                         return;
@@ -311,6 +369,20 @@ public sealed class PadShare : IAsyncDisposable
         }
     }
 
+    private async Task<bool> ReloadAloneAsync(CancellationToken ct)
+    {
+        await _storing.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            return await ReloadAsync(ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _storing.Release();
+        }
+    }
+
+    /// <summary>False when the pad is gone.</summary>
     private async Task<bool> ReloadAsync(CancellationToken ct)
     {
         if (await _boards.GetByIdAsync(BoardId, ct).ConfigureAwait(false) is not { } board)
@@ -463,6 +535,7 @@ public sealed class PadShare : IAsyncDisposable
                 if (person is not null && person.Guest == guest)
                 {
                     person.Guest = null;
+                    Take(null, person);
                     if (person.State == SharePersonState.Waiting || guest.HasLeft)
                     {
                         _people.Remove(person);
@@ -520,7 +593,11 @@ public sealed class PadShare : IAsyncDisposable
                     _people.Remove(oldest);
                 }
 
-                person = new Person(FreeName(SharedCards.CleanName(hello.Name, "Guest"))) { State = _askFirst ? SharePersonState.Waiting : SharePersonState.Here };
+                person = new Person(FreeName(SharedCards.CleanName(hello.Name, "Guest")))
+                {
+                    State = _askFirst ? SharePersonState.Waiting : SharePersonState.Here,
+                    Right = _askFirst ? ShareRight.Preview : _newPeopleGet
+                };
                 _people.Add(person);
             }
             else
@@ -560,7 +637,7 @@ public sealed class PadShare : IAsyncDisposable
         while (true)
         {
             ShareMessage? message = await ReceiveAsync(
-                guest.Channel, () => person.State == SharePersonState.Waiting ? ShareMessage.MaxFromStranger : ShareMessage.MaxFromGuest, _options.Silence, ct).ConfigureAwait(false);
+                guest.Channel, () => person.State == SharePersonState.Waiting ? ShareMessage.MaxFromStranger : person.WasEditor ? ShareMessage.MaxFromEditor : ShareMessage.MaxFromGuest, _options.Silence, ct).ConfigureAwait(false);
 
             // Read now: the owner may have allowed the guest while this waited.
             bool isStranger = person.State == SharePersonState.Waiting;
@@ -584,8 +661,13 @@ public sealed class PadShare : IAsyncDisposable
                 case ShareMessage.Ping:
                     break;
                 case ShareMessage.Edit when !isStranger:
-                    // Nobody has the right to change the pad in this version, whatever their program says.
-                    guest.Refuse();
+                    await OnEditAsync(guest, person, message).ConfigureAwait(false);
+                    break;
+                case ShareMessage.Lock when !isStranger:
+                    OnLock(person, message.Id);
+                    break;
+                case ShareMessage.Ask when !isStranger:
+                    OnAsk(person);
                     break;
                 case ShareMessage.File when !isStranger && message.Id is { } id && message.Tag is { Length: <= 64 } tag:
                     if (!guest.AskFile(id, tag))
@@ -656,11 +738,6 @@ public sealed class PadShare : IAsyncDisposable
             return new ShareMessage { T = ShareMessage.Welcome, V = ShareLink.Version, Pass = person.Pass, Epoch = _epoch, Name = person.Name };
         }
 
-        if (guest.TakeRefusal())
-        {
-            return new ShareMessage { T = ShareMessage.Refused, Why = "preview" };
-        }
-
         if (guest.PeopleRev != _peopleRev)
         {
             guest.PeopleRev = _peopleRev;
@@ -668,12 +745,20 @@ public sealed class PadShare : IAsyncDisposable
             {
                 T = ShareMessage.People,
                 Names = [OwnerName, .. _people.Where(p => p.State == SharePersonState.Here).Select(p => p.Name)],
-                Right = "preview",
+                Right = person.Right == ShareRight.Control ? "control" : "preview",
+                Asked = person.Asks ? true : null,
                 Copy = _allowCopy
             };
         }
 
-        return guest.Rev < _rev ? ChangesFor(guest) : null;
+        if (guest.LocksRev != _locksRev)
+        {
+            guest.LocksRev = _locksRev;
+            return new ShareMessage { T = ShareMessage.Locks, Held = [.. _holds.Where(h => h.Value.By != person).Select(h => new SharedLock(h.Key, h.Value.By?.Name ?? OwnerName))] };
+        }
+
+        // The answer to an edit comes after the state it led to, so the guest has the current cards when it hears no.
+        return guest.Rev < _rev ? ChangesFor(guest) : guest.TakeAnswer();
     }
 
     private ShareMessage ChangesFor(Guest guest)
@@ -801,6 +886,68 @@ public sealed class PadShare : IAsyncDisposable
         public string Address { get; set; } = string.Empty;
         public volatile Guest? Guest;
         public volatile SharePersonState State;
+        private ShareRight _right;
+        private long _second = Stopwatch.GetTimestamp();
+        private long _minute = Stopwatch.GetTimestamp();
+        private int _edits;
+        private int _alarms;
+        private long _characters;
+        private readonly LinkedList<CanvasChangeSet> _deletions = new();
+
+        public ShareRight Right
+        {
+            get => _right;
+            set => (_right, WasEditor) = (value, WasEditor || value == ShareRight.Control);
+        }
+
+        /// <summary>An edit may be on its way while the right is taken: it is refused, not cut off.</summary>
+        public bool WasEditor { get; private set; }
+        public bool Asks { get; set; }
+        public long? ToldNo { get; set; }
+
+        /// <summary>What the last edit was answered.</summary>
+        public ShareMessage? Answer { get; set; }
+
+        /// <summary>Only from the task that reads this guest's messages.</summary>
+        public bool TakesMore(ShareMessage edit, ShareOptions options)
+        {
+            if (Stopwatch.GetElapsedTime(_second) > TimeSpan.FromSeconds(1))
+            {
+                (_second, _edits) = (Stopwatch.GetTimestamp(), 0);
+            }
+
+            if (Stopwatch.GetElapsedTime(_minute) > TimeSpan.FromMinutes(1))
+            {
+                (_minute, _alarms, _characters) = (Stopwatch.GetTimestamp(), 0, 0);
+            }
+
+            _edits++;
+            _characters += (edit.Cards ?? []).Sum(c => (long)(c?.Text?.Length ?? 0) + (c?.Title?.Length ?? 0));
+            return _edits <= options.EditsPerSecond && _characters <= options.EditCharactersPerMinute;
+        }
+
+        public bool TakesAlarm(ShareOptions options) => ++_alarms <= options.AlarmsPerMinute;
+
+        /// <summary>Remembers what they deleted, for their Undo: for a while and not without end.</summary>
+        public void Keep(CanvasChangeSet change)
+        {
+            HashSet<Guid> kept = [.. change.ItemsAfter.Select(i => i.Id)];
+            CanvasChangeSet deletion = change with { ItemsBefore = [.. change.ItemsBefore.Where(i => !kept.Contains(i.Id))], ItemsAfter = [], ConnectionsAfter = [] };
+            if (deletion.IsEmpty)
+            {
+                return;
+            }
+
+            _deletions.AddLast(deletion);
+            while (_deletions.Count > 100 || (_deletions.Count > 1 && _deletions.Sum(d => d.ItemsBefore.Sum(i => (long)(i.TextContent?.Length ?? 0))) > 20_000_000))
+            {
+                _deletions.RemoveFirst();
+            }
+        }
+
+        public CanvasItem? Deleted(Guid id) => _deletions.Reverse().SelectMany(d => d.ItemsBefore).FirstOrDefault(i => i.Id == id);
+
+        public CanvasConnection? DeletedLine(Guid id) => _deletions.Reverse().SelectMany(d => d.ConnectionsBefore).FirstOrDefault(l => l.Id == id);
     }
 
     /// <summary>One connection. What it was sent is the pump's own; what others ask of it goes through the lock or the signal.</summary>
@@ -810,7 +957,7 @@ public sealed class PadShare : IAsyncDisposable
 
         private readonly SemaphoreSlim _signal = new(0, 1);
         private readonly Queue<(Guid Id, string Tag)> _asked = new();
-        private int _refused;
+        private readonly Queue<ShareMessage> _answers = new();
 
         public bool IsWaitSent;
         public bool IsWelcomeSent;
@@ -820,6 +967,7 @@ public sealed class PadShare : IAsyncDisposable
         public TaskCompletionSource Finished { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public long Rev { get; set; } = -1;
         public int PeopleRev { get; set; }
+        public int LocksRev { get; set; }
         public string? Bye { get; private set; }
         public bool HasLeft { get; set; }
         public (Guid Id, string Tag, byte[] Data, int At)? Sending { get; set; }
@@ -854,13 +1002,28 @@ public sealed class PadShare : IAsyncDisposable
             }
         }
 
-        public void Refuse()
+        public void Answer(ShareMessage answer)
         {
-            Interlocked.Exchange(ref _refused, 1);
+            lock (_answers)
+            {
+                if (_answers.Count >= 100)
+                {
+                    throw new ShareProtocolException("Asks and does not read.");
+                }
+
+                _answers.Enqueue(answer);
+            }
+
             Signal();
         }
 
-        public bool TakeRefusal() => Interlocked.Exchange(ref _refused, 0) == 1;
+        public ShareMessage? TakeAnswer()
+        {
+            lock (_answers)
+            {
+                return _answers.TryDequeue(out ShareMessage? answer) ? answer : null;
+            }
+        }
 
         public bool AskFile(Guid id, string tag)
         {

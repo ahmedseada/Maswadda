@@ -33,6 +33,8 @@ internal sealed class GuestPorts(ISettingsService settings) :
 
     Task<IReadOnlyList<CanvasConnection>> IConnectionRepository.GetByBoardIdAsync(Guid boardId, CancellationToken ct) => Task.FromResult<IReadOnlyList<CanvasConnection>>([]);
 
+    Task<CanvasConnection?> IConnectionRepository.GetByIdAsync(Guid connectionId, CancellationToken ct) => Task.FromResult<CanvasConnection?>(null);
+
     Task IConnectionRepository.SaveAsync(CanvasConnection connection, CancellationToken ct) => Task.CompletedTask;
 
     Task IConnectionRepository.DeleteAsync(Guid connectionId, CancellationToken ct) => Task.CompletedTask;

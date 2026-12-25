@@ -183,7 +183,7 @@ public sealed class PadShareTests
         Assert.Equal(ShareMessage.Changes, (await ReadUntilAsync(wire, ShareMessage.Changes)).T);
 
         await wire.SendAsync(
-            new ShareMessage { T = ShareMessage.Edit, Cards = [new SharedCard { Id = card.Id, V = 1, Kind = "Text", Title = "Mine", W = 100, H = 100 }], Right = "control" }.Write(), default);
+            new ShareMessage { T = ShareMessage.Edit, N = 1, Cards = [new SharedCard { Id = card.Id, V = 1, Kind = "Text", Title = "Mine", W = 100, H = 100 }], Right = "control" }.Write(), default);
         Assert.Equal("preview", (await ReadUntilAsync(wire, ShareMessage.Refused)).Why);
         Assert.Equal("First", (await owner.Items.GetByIdAsync(card.Id))!.Title);
         Assert.Single(await owner.Items.GetByBoardIdAsync(owner.Pad.Id));
@@ -250,7 +250,7 @@ public sealed class PadShareTests
                     await stream.WriteAsync(Framed(hello)[..20]);
                     break;
                 case "version":
-                    await stream.WriteAsync(Framed((Hello(owner) with { V = 2 }).Write()));
+                    await stream.WriteAsync(Framed((Hello(owner) with { V = ShareLink.Version + 1 }).Write()));
                     break;
             }
 
@@ -324,7 +324,7 @@ public sealed class PadShareTests
         Assert.Equal(link, ShareLink.Read($"  {link.Write()}\n", out string? none));
         Assert.Null(none);
         Assert.DoesNotContain(link.Key, link.ToString(), StringComparison.Ordinal);
-        Assert.Null(ShareLink.Read(link.Write().Replace("join/1", "join/2", StringComparison.Ordinal), out string? version));
+        Assert.Null(ShareLink.Read(link.Write().Replace($"join/{ShareLink.Version}", "join/1", StringComparison.Ordinal), out string? version));
         Assert.Equal(ShareLink.VersionProblem, version);
         Assert.Null(ShareLink.Read(link.Write()[..^5], out string? cut));
         Assert.Contains("not complete", cut);

@@ -173,6 +173,8 @@ public sealed class InMemoryConnectionRepository : IConnectionRepository
         return Task.CompletedTask;
     }
 
+    public Task<CanvasConnection?> GetByIdAsync(Guid connectionId, CancellationToken ct = default) => Task.FromResult(_connections.GetValueOrDefault(connectionId));
+
     public Task DeleteAsync(Guid connectionId, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();

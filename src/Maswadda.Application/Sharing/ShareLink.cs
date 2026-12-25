@@ -11,7 +11,7 @@ namespace Maswadda.Application.Sharing;
 public sealed record ShareLink(IPEndPoint Address, string Key, string Fingerprint)
 {
     /// <summary>Links and messages of another version are refused with a clear text.</summary>
-    public const int Version = 1;
+    public const int Version = 2;
 
     public const int MaxLength = 400;
 

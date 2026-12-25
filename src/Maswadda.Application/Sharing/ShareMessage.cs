@@ -15,8 +15,14 @@ public sealed record ShareMessage
     public const string File = "file";
     public const string Leave = "leave";
 
-    /// <summary>A change by a guest. Known, so that it is refused politely; nobody may send one yet.</summary>
+    /// <summary>A change by a guest: all of it is taken, or nothing. Answered with <see cref="Done"/> or <see cref="Refused"/>.</summary>
     public const string Edit = "edit";
+
+    /// <summary>The guest types in the card <see cref="Id"/>, or, without one, no longer types.</summary>
+    public const string Lock = "lock";
+
+    /// <summary>The guest would like to edit.</summary>
+    public const string Ask = "ask";
 
     // Owner to guest (File too, with a part of the bytes)
     public const string Wait = "wait";
@@ -24,15 +30,18 @@ public sealed record ShareMessage
     public const string Changes = "changes";
     public const string People = "people";
     public const string NoFile = "nofile";
+    public const string Done = "done";
     public const string Refused = "refused";
+    public const string Locks = "locks";
     public const string Bye = "bye";
 
     // Both
     public const string Ping = "ping";
 
-    /// <summary>A guest's messages are small; before the owner allowed them, even smaller.</summary>
+    /// <summary>A guest's messages are small, unless they may edit; before the owner allowed them, even smaller.</summary>
     public const int MaxFromStranger = 4 * 1024;
     public const int MaxFromGuest = 64 * 1024;
+    public const int MaxFromEditor = 2 * 1024 * 1024;
     public const int MaxFromOwner = 4 * 1024 * 1024;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -76,11 +85,23 @@ public sealed record ShareMessage
     /// <summary>Cards and lines that are gone.</summary>
     public IReadOnlyList<Guid>? Gone { get; init; }
 
+    /// <summary>The number of an edit, counted by the guest. The same number again is the same edit, sent again after a lost connection.</summary>
+    public long? N { get; init; }
+
+    /// <summary>Of an edit: what to delete. Of its answer: the versions the cards and lines have now.</summary>
+    public IReadOnlyList<SharedRef>? Refs { get; init; }
+
+    /// <summary>The cards that others type in now.</summary>
+    public IReadOnlyList<SharedLock>? Held { get; init; }
+
     /// <summary>The names of who is there, the owner first.</summary>
     public IReadOnlyList<string>? Names { get; init; }
 
-    /// <summary>"preview"; "control" is for later.</summary>
+    /// <summary>"preview" or "control".</summary>
     public string? Right { get; init; }
+
+    /// <summary>The owner has not answered the guest's wish to edit yet.</summary>
+    public bool? Asked { get; init; }
 
     public bool? Copy { get; init; }
 
@@ -120,6 +141,32 @@ public static class ShareBye
     public const string Stopped = "stopped";
     public const string Full = "full";
 }
+
+/// <summary>Why the owner's side did not take an edit. The guest then has the current cards.</summary>
+public static class ShareRefusal
+{
+    public const string Preview = "preview";
+
+    /// <summary>Somebody changed the card since the version the edit was made on.</summary>
+    public const string Changed = "changed";
+    public const string Gone = "gone";
+    public const string Locked = "locked";
+
+    /// <summary>A placeholder, a card that needs a file, or one that guests may not have at all.</summary>
+    public const string Kind = "kind";
+    public const string Size = "size";
+    public const string Full = "full";
+
+    /// <summary>Too much at once: the same edit may come again a moment later.</summary>
+    public const string Slow = "slow";
+    public const string Error = "error";
+}
+
+/// <summary>A card or a line in the version <paramref name="V"/>.</summary>
+public sealed record SharedRef(Guid Id, int V);
+
+/// <summary>A card and who types in it.</summary>
+public sealed record SharedLock(Guid Id, string Name);
 
 /// <summary>The pad itself: its title, and its background without the key or path of a picture.</summary>
 public sealed record SharedPadLook

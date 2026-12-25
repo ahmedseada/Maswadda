@@ -74,7 +74,16 @@ public sealed partial class BoardViewModel
         }
 
         await CommitAllEditsAsync();
-        CanvasChangeSet? change = await RunAsBoardOperationAsync(() => _history.UndoAsync());
+        CanvasChangeSet? change;
+        try
+        {
+            change = await RunAsBoardOperationAsync(() => _history.UndoAsync());
+        }
+        catch (StepChangedByOthersException ex)
+        {
+            return NotDone("Not undone", ex);
+        }
+
         if (change is null)
         {
             _notifications.Publish("Nothing to undo", "There is no change on this pad to undo.", ToastSeverity.Info, NotificationCategory.Feature);
@@ -102,7 +111,16 @@ public sealed partial class BoardViewModel
         }
 
         await CommitAllEditsAsync();
-        CanvasChangeSet? change = await RunAsBoardOperationAsync(() => _history.RedoAsync());
+        CanvasChangeSet? change;
+        try
+        {
+            change = await RunAsBoardOperationAsync(() => _history.RedoAsync());
+        }
+        catch (StepChangedByOthersException ex)
+        {
+            return NotDone("Not redone", ex);
+        }
+
         if (change is null)
         {
             _notifications.Publish("Nothing to redo", "There is no undone change on this pad.", ToastSeverity.Info, NotificationCategory.Feature);
@@ -113,6 +131,13 @@ public sealed partial class BoardViewModel
         NotifyHistoryState();
         _notifications.Publish("Redone", change.Description, ToastSeverity.Info, NotificationCategory.Feature);
         return true;
+    }
+
+    private bool NotDone(string title, StepChangedByOthersException ex)
+    {
+        NotifyHistoryState();
+        _notifications.Publish(title, ex.Message, ToastSeverity.Info, NotificationCategory.Feature);
+        return false;
     }
 
     /// <summary>

@@ -18,7 +18,11 @@ public enum VisitState
 }
 
 /// <summary>A step from one complete state of the pad to the next. With <paramref name="IsWhole"/>, forget what was there.</summary>
-public sealed record PadVisitStep(bool IsWhole, SharedPadLook? Look, IReadOnlyList<SharedCard> Cards, IReadOnlyList<SharedLine> Lines, IReadOnlyList<Guid> Gone);
+public sealed record PadVisitStep(bool IsWhole, SharedPadLook? Look, IReadOnlyList<SharedCard> Cards, IReadOnlyList<SharedLine> Lines, IReadOnlyList<Guid> Gone)
+{
+    /// <summary>Cards that somebody else changed or deleted: an older step of the guest does not fit them any more.</summary>
+    public IReadOnlyList<Guid> Foreign { get; init; } = [];
+}
 
 /// <summary>
 /// A guest's side of a shared pad: connects, keeps the connection, and hands on what the owner's side sends after
@@ -39,12 +43,14 @@ public sealed class PadVisit : IAsyncDisposable
     private readonly SemaphoreSlim _sending = new(1, 1);
     private readonly SemaphoreSlim _fetching = new(1, 1);
     private readonly Dictionary<Guid, int> _sizes = [];
+    private readonly GuestEdits _edits = new();
     private string? _pass;
     private string? _epoch;
     private long _rev = -1;
     private long _textLength;
     private volatile IShareChannel? _channel;
     private volatile Fetch? _fetch;
+    private long _sentEdit;
     private Task _running = Task.CompletedTask;
 
     public PadVisit(IShareTransport transport, ShareLink link, string name, ILogger logger, ShareOptions? options = null)
@@ -56,10 +62,13 @@ public sealed class PadVisit : IAsyncDisposable
         Name = SharedCards.CleanName(name, "Guest");
     }
 
-    /// <summary><see cref="State"/>, <see cref="People"/> or <see cref="MayCopy"/> is another one.</summary>
+    /// <summary><see cref="State"/>, <see cref="People"/>, a right, the locks or what is not saved is another one.</summary>
     public event Action? Changed;
 
     public event Action<PadVisitStep>? Stepped;
+
+    /// <summary>The owner's side did not take a change; the step before it already shows the current cards.</summary>
+    public event Action<RefusedEdit>? EditRefused;
 
     public string Name { get; private set; }
 
@@ -71,6 +80,59 @@ public sealed class PadVisit : IAsyncDisposable
     public IReadOnlyList<string> People { get; private set; } = [];
 
     public bool MayCopy { get; private set; }
+
+    /// <summary>The right the owner gave. The owner's side checks it again for every edit.</summary>
+    public ShareRight Right { get; private set; }
+
+    /// <summary>The guest asked for control and has no answer yet.</summary>
+    public bool HasAsked { get; private set; }
+
+    /// <summary>Only with a connection: without one the pad can only be looked at.</summary>
+    public bool MayEdit => State == VisitState.Live && Right == ShareRight.Control;
+
+    /// <summary>The cards that others type in, with their names.</summary>
+    public IReadOnlyDictionary<Guid, string> Locks { get; private set; } = new Dictionary<Guid, string>();
+
+    /// <summary>The cards and lines with changes that the owner's side has not confirmed.</summary>
+    public IReadOnlyList<Guid> Unsaved => _edits.Unsaved;
+
+    public int UnsavedCount => _edits.Count;
+
+    /// <summary>The pad as the guest sees it, with their own changes.</summary>
+    public IReadOnlyList<SharedCard> Cards => _edits.Cards;
+
+    public IReadOnlyList<SharedLine> Lines => _edits.Lines;
+
+    public SharedCard? Card(Guid id) => _edits.Card(id);
+
+    public Task AskForControlAsync() => TrySendAsync(new ShareMessage { T = ShareMessage.Ask });
+
+    /// <summary>The guest types in a card, or in none. Say it again while the typing goes on.</summary>
+    public Task TypeInAsync(Guid? card)
+    {
+        _edits.Typing(card);
+        return TrySendAsync(new ShareMessage { T = ShareMessage.Lock, Id = card });
+    }
+
+    /// <summary>
+    /// Sends a change, whole or not at all, after the ones before it. False when the guest may not edit now. What is on its
+    /// way stays in <see cref="Unsaved"/> until the owner's side has stored it, also over a lost connection.
+    /// </summary>
+    public bool Edit(IReadOnlyList<SharedCard> cards, IReadOnlyList<SharedLine> lines, IReadOnlyList<Guid> drops)
+    {
+        if (!MayEdit)
+        {
+            return false;
+        }
+
+        if (_edits.Add(cards, lines, drops))
+        {
+            Changed?.Invoke();
+            _ = SendNextEditAsync();
+        }
+
+        return true;
+    }
 
     public void Start() => _running = Task.Run(RunAsync);
 
@@ -132,6 +194,7 @@ public sealed class PadVisit : IAsyncDisposable
         await _stop.CancelAsync().ConfigureAwait(false);
         await _running.ConfigureAwait(false);
         Move(VisitState.Ended, null);
+        _edits.RefuseAll(ShareRefusal.Gone);
     }
 
     private async Task RunAsync()
@@ -171,7 +234,9 @@ public sealed class PadVisit : IAsyncDisposable
             if (isFinal)
             {
                 _logger.LogInformation("A visit to a shared pad ended: {Reason}", problem);
+                IReadOnlyList<RefusedEdit> lost = _edits.RefuseAll(ShareRefusal.Gone);
                 Move(VisitState.Ended, problem);
+                lost.ToList().ForEach(e => EditRefused?.Invoke(e));
                 return;
             }
 
@@ -214,6 +279,8 @@ public sealed class PadVisit : IAsyncDisposable
                     T = ShareMessage.Hello, V = ShareLink.Version, Key = _pass is null ? _link.Key : null, Pass = _pass, Name = Name, Epoch = _epoch, Since = _rev < 0 ? null : _rev
                 },
                 ct).ConfigureAwait(false);
+            Interlocked.Exchange(ref _sentEdit, 0);
+            Locks = new Dictionary<Guid, string>();
             _channel = channel;
             using var ended = CancellationTokenSource.CreateLinkedTokenSource(ct);
             Task pinging = PingAsync(channel, ended.Token);
@@ -254,6 +321,8 @@ public sealed class PadVisit : IAsyncDisposable
                 case ShareMessage.People:
                     People = [.. (message.Names ?? []).Take(100).Select(n => SharedCards.CleanName(n, "Guest"))];
                     MayCopy = message.Copy == true;
+                    Right = message.Right == "control" ? ShareRight.Control : ShareRight.Preview;
+                    HasAsked = message.Asked == true;
                     Changed?.Invoke();
                     break;
                 case ShareMessage.Changes when _pass is not null && message.Rev is { } rev:
@@ -302,9 +371,39 @@ public sealed class PadVisit : IAsyncDisposable
                     }
 
                     _rev = rev;
-                    Stepped?.Invoke(new PadVisitStep(isWhole, look, [.. cards.Values], [.. lines.Values], [.. gone]));
+                    Stepped?.Invoke(_edits.Take(new PadVisitStep(isWhole, look, [.. cards.Values], [.. lines.Values], [.. gone])));
                     (cards, lines, gone, look, isWhole) = ([], [], [], null, false);
-                    Move(VisitState.Live, null);
+                    if (State != VisitState.Live)
+                    {
+                        Move(VisitState.Live, null);
+                        _ = SendNextEditAsync();
+                    }
+
+                    break;
+                case ShareMessage.Done when message.N is { } done:
+                    if (_edits.Confirm(done, [.. (message.Refs ?? []).OfType<SharedRef>().Take(MaxEntries)]) is { } confirmed)
+                    {
+                        Stepped?.Invoke(confirmed);
+                        Changed?.Invoke();
+                        _ = SendNextEditAsync();
+                    }
+
+                    break;
+                case ShareMessage.Refused when message.N is { } number:
+                    if (message.Why == ShareRefusal.Slow)
+                    {
+                        _ = SendAgainAsync(number);
+                    }
+                    else
+                    {
+                        Refuse(number, message.Why ?? ShareRefusal.Error);
+                        _ = SendNextEditAsync();
+                    }
+
+                    break;
+                case ShareMessage.Locks:
+                    Locks = (message.Held ?? []).OfType<SharedLock>().Take(1000).DistinctBy(l => l.Id).ToDictionary(l => l.Id, l => SharedCards.CleanName(l.Name, "Somebody"));
+                    Changed?.Invoke();
                     break;
                 case ShareMessage.File:
                     Take(message);
@@ -312,11 +411,72 @@ public sealed class PadVisit : IAsyncDisposable
                 case ShareMessage.NoFile when _fetch is { } fetch && fetch.Id == message.Id:
                     fetch.Done.TrySetResult(null);
                     break;
-                case ShareMessage.Ping or ShareMessage.Refused or ShareMessage.NoFile:
+                case ShareMessage.Ping or ShareMessage.Refused or ShareMessage.Done or ShareMessage.NoFile:
                     break;
                 default:
                     throw new ShareProtocolException("Unknown message.");
             }
+        }
+    }
+
+    /// <summary>One edit at a time: the next one is made on the version that the answer to this one names.</summary>
+    private Task SendNextEditAsync()
+    {
+        while (State == VisitState.Live && _edits.Next() is { N: { } number } edit && Interlocked.Exchange(ref _sentEdit, number) != number)
+        {
+            if (edit.Write().Length <= ShareMessage.MaxFromEditor)
+            {
+                return TrySendAsync(edit);
+            }
+
+            // The owner's side would take it for an attack and end the connection.
+            Refuse(number, ShareRefusal.Size);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private void Refuse(long number, string why)
+    {
+        if (_edits.Refuse(number, why) is { } refusal)
+        {
+            Stepped?.Invoke(refusal.View);
+            Changed?.Invoke();
+            EditRefused?.Invoke(refusal.Refused);
+        }
+    }
+
+    private async Task SendAgainAsync(long number)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(1.1), _stop.Token).ConfigureAwait(false);
+            if (Interlocked.CompareExchange(ref _sentEdit, 0, number) == number)
+            {
+                await SendNextEditAsync().ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The window closed.
+        }
+    }
+
+    /// <summary>A lost connection is noticed by the one who reads; what is not confirmed is sent again after it.</summary>
+    private async Task TrySendAsync(ShareMessage message)
+    {
+        if (_channel is not { } channel)
+        {
+            return;
+        }
+
+        try
+        {
+            await SendAsync(channel, message, _stop.Token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException)
+        {
+            // See above.
         }
     }
 
