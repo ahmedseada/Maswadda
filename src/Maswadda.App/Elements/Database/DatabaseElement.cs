@@ -448,7 +448,7 @@ public sealed class DatabaseElementViewModel : CoreElementViewModel<DatabaseElem
     private async Task ForgetPasswordAsync()
     {
         _pastedPassword = null;
-        Filled filled = await FillInAsync(DatabaseElementCore.Clean(Form.Value), []);
+        FilledConnection filled = await FillInAsync(DatabaseElementCore.Clean(Form.Value), []);
         if (filled.Connection is { } connection)
         {
             _passwords?.Save(connection, null);
@@ -492,7 +492,7 @@ public sealed class DatabaseElementViewModel : CoreElementViewModel<DatabaseElem
         if (connection.NeedsPassword && TypedPassword(parameter) is { } password)
         {
             // The password belongs to the real server and user, not to the names of variables that can change.
-            Filled filled = await FillInAsync(connection, []);
+            FilledConnection filled = await FillInAsync(connection, []);
             if (filled.Connection is null)
             {
                 FormNotice = filled.Problem!;
@@ -514,7 +514,7 @@ public sealed class DatabaseElementViewModel : CoreElementViewModel<DatabaseElem
             return;
         }
 
-        Filled filled = await FillInAsync(connection, []);
+        FilledConnection filled = await FillInAsync(connection, []);
         if (filled.Connection is not { } real)
         {
             FormNotice = filled.Problem!;
@@ -611,9 +611,9 @@ public sealed class DatabaseElementViewModel : CoreElementViewModel<DatabaseElem
     private IDatabasePort? PortFor(DatabaseConnection connection) => _databases.FirstOrDefault(d => d.Kind == connection.Kind);
 
     /// <summary>Fills in the variables, finds the password and runs one call; returns why it failed, or null when it worked.</summary>
-    private async Task<string?> CallAsync(string text, DatabaseConnection connection, IReadOnlyList<string> names, Func<IDatabasePort, Filled, string?, CancellationToken, Task> work)
+    private async Task<string?> CallAsync(string text, DatabaseConnection connection, IReadOnlyList<string> names, Func<IDatabasePort, FilledConnection, string?, CancellationToken, Task> work)
     {
-        Filled filled = await FillInAsync(connection, names);
+        FilledConnection filled = await FillInAsync(connection, names);
         if (filled.Connection is not { } real || PortFor(real) is not { } database)
         {
             return filled.Problem ?? "This kind of database can't be read here.";
@@ -633,7 +633,7 @@ public sealed class DatabaseElementViewModel : CoreElementViewModel<DatabaseElem
     /// The real connection and the value of each name, for one call that the user started. They are never shown, stored or
     /// logged. Without a value for every name there is no connection, only the problem.
     /// </summary>
-    private async Task<Filled> FillInAsync(DatabaseConnection connection, IReadOnlyList<string> queryNames)
+    private async Task<FilledConnection> FillInAsync(DatabaseConnection connection, IReadOnlyList<string> queryNames)
     {
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         List<string> secrets = [];
@@ -658,23 +658,23 @@ public sealed class DatabaseElementViewModel : CoreElementViewModel<DatabaseElem
 
         if (missing.Count > 0)
         {
-            return new Filled(null, values, secrets, $"No value for {string.Join(", ", missing)}. Add the variable first.");
+            return new FilledConnection(null, values, secrets, $"No value for {string.Join(", ", missing)}. Add the variable first.");
         }
 
         if (!isServer)
         {
-            return new Filled(connection, values, secrets, null);
+            return new FilledConnection(connection, values, secrets, null);
         }
 
         string Fill(string text) => VariableSyntax.Replace(text, values.GetValueOrDefault);
         DatabaseConnection real = DatabaseElementCore.Clean(connection with { Server = Fill(connection.Server), Database = Fill(connection.Database), User = Fill(connection.User) });
-        return real.IsComplete ? new Filled(real, values, secrets, null) : new Filled(null, values, secrets, "The variables do not give a usable server or user name.");
+        return real.IsComplete ? new FilledConnection(real, values, secrets, null) : new FilledConnection(null, values, secrets, "The variables do not give a usable server or user name.");
     }
 
     private static string NameInBraces(string name) => $"{{{{{name}}}}}";
 
     /// <summary>Runs one call with the card's Cancel button; returns why it failed, or null when it worked.</summary>
-    private async Task<string?> RunJobAsync(string text, Filled filled, Func<CancellationToken, Task> work)
+    private async Task<string?> RunJobAsync(string text, FilledConnection filled, Func<CancellationToken, Task> work)
     {
         if (Job.IsRunning)
         {
@@ -697,7 +697,7 @@ public sealed class DatabaseElementViewModel : CoreElementViewModel<DatabaseElem
     }
 
     /// <summary>What one call uses: the connection without {{names}}, or the problem.</summary>
-    private sealed record Filled(DatabaseConnection? Connection, IReadOnlyDictionary<string, string> Values, IReadOnlyList<string> Secrets, string? Problem)
+    private sealed record FilledConnection(DatabaseConnection? Connection, IReadOnlyDictionary<string, string> Values, IReadOnlyList<string> Secrets, string? Problem)
     {
         private const int MaxMessage = 1_000;
 

@@ -22,10 +22,11 @@ public abstract partial class CanvasItemViewModel
     public bool MayUseVariables => PadVariables.MayUse(Title) || PadVariables.MayUse(TextContent);
 
     /// <summary>
-    /// False for cards whose body is copied and sent exactly as written: source code, where {{ }} has its own meaning, and
+    /// False for cards whose body is copied and sent exactly as written: source code and queries, where {{ }} has its own meaning, and
     /// paths, programs and secrets.
     /// </summary>
-    public bool FillsBody => ItemType is not (CanvasItemType.Code or CanvasItemType.TextDiff or CanvasItemType.DataViewer) && RenamesInBody;
+    public bool FillsBody => ItemType is not (CanvasItemType.Code or CanvasItemType.TextDiff or CanvasItemType.DataViewer
+        or CanvasItemType.Database or CanvasItemType.ApiRequest) && RenamesInBody;
 
     /// <summary>False when the body is a path, a program, an encrypted value or a drawing: renaming a variable leaves it alone.</summary>
     public bool RenamesInBody => ItemType is not (CanvasItemType.FolderShortcut or CanvasItemType.AppShortcut or CanvasItemType.BoardPortal
