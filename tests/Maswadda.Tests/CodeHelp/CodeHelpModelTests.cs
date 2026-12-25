@@ -67,14 +67,14 @@ public sealed class CodeHelpModelTests : IDisposable
         IAiModelSetupPort setup = System.Reflection.DispatchProxy.Create<IAiModelSetupPort, SetupProxy>();
         using var vm = new AiModelsSetupViewModel(setup, h.Settings, h.Bus, h.Main.Notifications);
 
-        vm.Refresh();
+        await vm.RefreshAsync();
         SlotDeviceRow row = Assert.Single(vm.CodeHelpModel);
         Assert.Equal(["The chat model (default)", "Qwen3-0.6B", "Qwen2.5-Coder-7B"], row.Options.Select(o => o.Label.Split(" · ")[0]));
         Assert.Equal(string.Empty, row.Selected!.Value);
 
         row.Selected = row.Options[2];
         Assert.Equal(@"D:\m\coder", ModelSlotBindings.TryGetPath(h.Settings.Current, ModelSlotBindings.CodeHelp));
-        vm.Refresh();
+        await vm.RefreshAsync();
         Assert.Equal(@"D:\m\coder", Assert.Single(vm.CodeHelpModel).Selected!.Value);
 
         vm.CodeHelpModel[0].Selected = vm.CodeHelpModel[0].Options[0];

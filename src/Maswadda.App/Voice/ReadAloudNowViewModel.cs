@@ -19,6 +19,7 @@ public sealed class ReadAloudNowViewModel : ICardActionProvider
     private readonly BoardViewModel _board;
     private readonly SpeechPlaybackService _player;
     private readonly IVoiceStudyReadinessPort _readiness;
+    private bool _isChecking;
     private readonly INotificationCenter _notifications;
     private readonly NarratedTourViewModel? _tour;
 
@@ -68,6 +69,12 @@ public sealed class ReadAloudNowViewModel : ICardActionProvider
 
     public async Task ToggleAsync()
     {
+        if (_isChecking)
+        {
+            _isChecking = false; // pressed again before the voice was found: the reading does not start
+            return;
+        }
+
         if (_player.IsReading)
         {
             _player.Stop();
@@ -94,7 +101,21 @@ public sealed class ReadAloudNowViewModel : ICardActionProvider
             return;
         }
 
-        CapabilityReadiness voice = _readiness.Check(SpokenLanguage.IsArabic(speech.Language) ? VoiceStudyCapability.ReadAloudArabic : VoiceStudyCapability.ReadAloudEnglish);
+        CapabilityReadiness voice;
+        _isChecking = true;
+        try
+        {
+            voice = await Task.Run(() => _readiness.Check(SpokenLanguage.IsArabic(speech.Language) ? VoiceStudyCapability.ReadAloudArabic : VoiceStudyCapability.ReadAloudEnglish));
+            if (!_isChecking)
+            {
+                return;
+            }
+        }
+        finally
+        {
+            _isChecking = false;
+        }
+
         if (!voice.CanRun)
         {
             Tell(voice.Tooltip);

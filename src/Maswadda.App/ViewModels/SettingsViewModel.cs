@@ -21,6 +21,8 @@ public sealed class SettingsViewModel : DrawerViewModelBase
 {
     private readonly ISettingsService _settingsService;
     private readonly IAiCapabilities _aiCapabilities;
+    private string? _voiceReadiness;
+    private int _voiceChecks;
     private readonly IShellLauncherPort _shellLauncher;
     private readonly IUiDeliveryBus _deliveryBus;
     private readonly INotificationCenter _notifications;
@@ -45,8 +47,8 @@ public sealed class SettingsViewModel : DrawerViewModelBase
     private SettingsCategoryViewModel _selectedCategory;
     private string _searchText = string.Empty;
     private IReadOnlyList<SettingsSectionViewModel> _visibleSections = [];
-    private string _detectedDevicesSummary = "CPU";
-    private string _loadedModelsSummary = "No models loaded";
+    private string? _detectedDevicesSummary;
+    private string? _loadedModelsSummary;
 
     public SettingsViewModel(
         ISettingsService settingsService,
@@ -84,7 +86,7 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         ResetToDefaultsCommand = new AsyncRelayCommand(ResetToDefaultsAsync, onError: ex => _notifications.ReportCrash("Reset Settings", ex));
         OpenDataFolderCommand = new RelayCommand(() => OpenDirectory(MaswaddaStorageOptions.Default.DataDirectory, "Data"), onError: ex => _notifications.ReportCrash("Open Data Folder", ex));
         OpenLogsFolderCommand = new RelayCommand(() => OpenDirectory(MaswaddaStorageOptions.Default.LogsDirectory, "Logs"), onError: ex => _notifications.ReportCrash("Open Logs Folder", ex));
-        RefreshHardwareInfoCommand = new RelayCommand(RefreshHardwareInfo, onError: ex => _notifications.ReportCrash("Detect Hardware", ex));
+        RefreshHardwareInfoCommand = new AsyncRelayCommand(RefreshHardwareInfoAsync, onError: ex => _notifications.ReportCrash("Detect Hardware", ex));
         UnloadIdleModelsCommand = new AsyncRelayCommand(UnloadIdleModelsAsync, onError: ex => _notifications.ReportCrash("Unload Idle Models", ex));
         SelectCategoryCommand = new RelayCommand<SettingsCategoryViewModel>(c =>
         {
@@ -95,7 +97,7 @@ public sealed class SettingsViewModel : DrawerViewModelBase
             }
         });
         ClearSearchCommand = new RelayCommand(() => SearchText = string.Empty);
-        CheckVoiceReadinessCommand = new RelayCommand(() => RefreshRows(SettingsCatalog.CheckVoiceReadinessAction), onError: ex => _notifications.ReportCrash("Check Voice Input", ex));
+        CheckVoiceReadinessCommand = new AsyncRelayCommand(CheckVoiceReadinessAsync, onError: ex => _notifications.ReportCrash("Check Voice Input", ex), allowReentrancy: true);
         RunAiDoctorCommand = new AsyncRelayCommand(RunAiDoctorAsync, onError: ex => _notifications.ReportCrash("AI Doctor", ex));
         ReleaseAiMemoryCommand = new RelayCommand(() =>
         {
@@ -122,7 +124,6 @@ public sealed class SettingsViewModel : DrawerViewModelBase
             }
         });
 
-        RefreshHardwareInfo();
         BuildRows();
         Categories = SettingsCatalog.Categories
             .Select(info => new SettingsCategoryViewModel(info, _rowsByCategory.TryGetValue(info.Id, out List<SettingRowViewModel>? rows) ? rows.Count : 0))
@@ -148,17 +149,34 @@ public sealed class SettingsViewModel : DrawerViewModelBase
     public ICommand CheckVoiceReadinessCommand { get; }
 
     /// <summary>Whether dictation and voice commands can run now, and the fix when they cannot.</summary>
-    public string VoiceReadinessSummary
-    {
-        get
-        {
-            if (_voiceInput is null)
-            {
-                return "Voice input is not available in this build.";
-            }
+    /// <summary>Null until the first check, which starts when Settings opens.</summary>
+    public string? VoiceReadinessSummary => _voiceInput is null ? "Voice input is not available in this build." : _voiceReadiness;
 
-            VoiceReadiness readiness = _voiceInput.CheckReadiness();
-            return readiness.CanRun ? $"Ready. {readiness.Message}" : $"Can't run: {readiness.Describe()}";
+    // The check looks through the model folders, so the window does not wait for it.
+    private async Task CheckVoiceReadinessAsync()
+    {
+        if (_voiceInput is not { } voice)
+        {
+            return;
+        }
+
+        int check = Interlocked.Increment(ref _voiceChecks);
+        string text = "The check failed; the notification says why.";
+        try
+        {
+            VoiceReadiness readiness = await Task.Run(voice.CheckReadiness);
+            text = readiness.CanRun ? $"Ready. {readiness.Message}" : $"Can't run: {readiness.Describe()}";
+        }
+        finally
+        {
+            await _deliveryBus.RunOnUiAsync(() =>
+            {
+                if (check == Volatile.Read(ref _voiceChecks)) // else a later check answers
+                {
+                    _voiceReadiness = text;
+                    RefreshRows(SettingsCatalog.CheckVoiceReadinessAction);
+                }
+            });
         }
     }
     public ICommand RunAiDoctorCommand { get; }
@@ -237,13 +255,14 @@ public sealed class SettingsViewModel : DrawerViewModelBase
             : $"{_visibleSections.Sum(s => s.Rows.Count)} setting(s) match \"{_searchText.Trim()}\"")
         : _selectedCategory.Description;
 
-    public string DetectedDevicesSummary
+    /// <summary>Null until the devices are read, which starts when Settings opens.</summary>
+    public string? DetectedDevicesSummary
     {
         get => _detectedDevicesSummary;
         private set => SetProperty(ref _detectedDevicesSummary, value);
     }
 
-    public string LoadedModelsSummary
+    public string? LoadedModelsSummary
     {
         get => _loadedModelsSummary;
         private set => SetProperty(ref _loadedModelsSummary, value);
@@ -337,6 +356,9 @@ public sealed class SettingsViewModel : DrawerViewModelBase
     public Task SetDefaultPadBackgroundAsync(string serializedBackground) =>
         UpdateAsync(s => s with { DefaultCanvasBackground = serializedBackground });
 
+    /// <summary>Whether a chat model can run has another answer.</summary>
+    internal void RefreshAiStatus() => OnPropertyChanged(nameof(AiStatusSummary));
+
     /// <summary>Re-reads every row from <paramref name="settings"/> (after a save here or a change elsewhere, such as the toolbar theme box).</summary>
     public void LoadFromModel(AppSettings settings)
     {
@@ -348,6 +370,11 @@ public sealed class SettingsViewModel : DrawerViewModelBase
             row.Refresh();
         }
 
+        if (IsOpen)
+        {
+            CheckVoiceReadinessCommand.Execute(null);
+        }
+
         OnPropertyChanged(nameof(AiStatusSummary));
         OnPropertyChanged(nameof(IsEcoActive));
         OnPropertyChanged(nameof(EcoSummary));
@@ -357,8 +384,7 @@ public sealed class SettingsViewModel : DrawerViewModelBase
     {
         LoadFromModel(_settingsService.Current);
         RefreshMicrophones();
-        RefreshHardwareInfo();
-        RefreshRows(SettingsCatalog.ProbeHardwareAction, SettingsCatalog.UnloadIdleModelsAction);
+        RefreshHardwareInfoCommand.Execute(null);
     }
 
     private void RefreshMicrophones()
@@ -704,33 +730,48 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         }
     }
 
-    public void RefreshHardwareInfo()
+    // Listing the devices starts the GPU drivers, and the model list waits while Idrak frees a model.
+    private async Task RefreshHardwareInfoAsync()
     {
-        if (_deviceCatalog is not null)
+        string devices = "The devices could not be read; the notification says why.";
+        string models = "The loaded models could not be read; the notification says why.";
+        try
         {
-            IReadOnlyList<DetectedComputeDevice> devices = _deviceCatalog.GetDetectedDevices();
-            List<string> available = devices
-                .Where(d => d.IsAvailable)
-                .Select(d => d.MemoryBytes is > 0
-                    ? string.Create(CultureInfo.InvariantCulture, $"{d.Backend}: {d.Name} ({d.MemoryBytes.Value / (1024.0 * 1024.0 * 1024.0):0.0} GB)")
-                    : $"{d.Backend}: {d.Name}")
-                .ToList();
-            DetectedDevicesSummary = available.Count > 0 ? string.Join(" | ", available) : "CPU only";
+            (devices, models) = await Task.Run(() => (DescribeDevices(), DescribeLoadedModels()));
         }
-        else
+        finally
         {
-            DetectedDevicesSummary = $"CPU ({Environment.ProcessorCount} logical cores)";
+            await _deliveryBus.RunOnUiAsync(() =>
+            {
+                DetectedDevicesSummary = devices;
+                LoadedModelsSummary = models;
+                RefreshRows(SettingsCatalog.ProbeHardwareAction, SettingsCatalog.UnloadIdleModelsAction);
+            });
+        }
+    }
+
+    private string DescribeDevices()
+    {
+        if (_deviceCatalog is null)
+        {
+            return $"CPU ({Environment.ProcessorCount} logical cores)";
         }
 
-        if (_leaseManager is not null)
-        {
-            IReadOnlyList<LoadedModelLeaseInfo> leases = _leaseManager.GetLoadedModels();
-            LoadedModelsSummary = leases.Count == 0
-                ? "No models in memory"
-                : $"{leases.Count} in memory: " + string.Join(", ", leases.Select(l => l.IsPinnedWarm ? $"{l.Name} (kept loaded)" : l.Name));
-        }
+        List<string> available = _deviceCatalog.GetDetectedDevices()
+            .Where(d => d.IsAvailable)
+            .Select(d => d.MemoryBytes is > 0
+                ? string.Create(CultureInfo.InvariantCulture, $"{d.Backend}: {d.Name} ({d.MemoryBytes.Value / (1024.0 * 1024.0 * 1024.0):0.0} GB)")
+                : $"{d.Backend}: {d.Name}")
+            .ToList();
+        return available.Count > 0 ? string.Join(" | ", available) : "CPU only";
+    }
 
-        RefreshRows(SettingsCatalog.ProbeHardwareAction, SettingsCatalog.UnloadIdleModelsAction);
+    private string DescribeLoadedModels()
+    {
+        IReadOnlyList<LoadedModelLeaseInfo> leases = _leaseManager?.GetLoadedModels() ?? [];
+        return leases.Count == 0
+            ? "No models in memory"
+            : $"{leases.Count} in memory: " + string.Join(", ", leases.Select(l => l.IsPinnedWarm ? $"{l.Name} (kept loaded)" : l.Name));
     }
 
     /// <summary>Settings › Integrations › "Set key…": asks for the GIPHY key and stores it DPAPI-encrypted.</summary>
@@ -858,7 +899,7 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         }
 
         int unloaded = await _leaseManager.UnloadIdleModelsAsync();
-        RefreshHardwareInfo();
+        await RefreshHardwareInfoAsync();
         _notifications.Publish(
             "Model Cache",
             unloaded > 0 ? $"Unloaded {unloaded} idle model(s)." : "No idle models to unload.",

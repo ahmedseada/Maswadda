@@ -22,6 +22,7 @@ public static class CanvasPngExporter
             throw new ArgumentException("Output file path is required.", nameof(outputFilePath));
         }
 
+        Elements.LateCard.DrawAll();
         Visual worldVisual = canvasControl.GetExportVisual();
         var snapshots = new List<(FrameworkElement Host, ImageSource Image)>();
         foreach (CardSnapshotSource source in CardSnapshotRegistry.Current)
@@ -59,6 +60,8 @@ public static class CanvasPngExporter
             throw new ArgumentException("Output file path is required.", nameof(outputFilePath));
         }
 
+        Elements.LateCard.DrawAll();
+        canvasControl.UpdateLayout();
         Rect worldBounds = canvasControl.ComputeExportBounds();
         const double maxDim = 4096.0;
         double scale = 1.5;

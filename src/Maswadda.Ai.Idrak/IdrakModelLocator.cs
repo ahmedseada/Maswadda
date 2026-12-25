@@ -99,6 +99,7 @@ public sealed class IdrakModelLocator : IDisposable
     private DateTimeOffset _cachedAt;
     private string _cacheKey = string.Empty;
     private string? _lastFolderSettings;
+    private AppSettings _applied;
 
     public IdrakModelLocator(
         ISettingsService settingsService,
@@ -110,6 +111,7 @@ public sealed class IdrakModelLocator : IDisposable
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _options = options ?? new IdrakAiOptions();
         _catalog = catalog ?? IdrakArchitectureCatalog.Instance;
+        _applied = _settingsService.Current;
         _settingsService.SettingsChanged += OnSettingsChanged;
     }
 
@@ -569,7 +571,10 @@ public sealed class IdrakModelLocator : IDisposable
             }
         }
 
-        ModelsChanged?.Invoke();
+        if (!AiSettingsScope.Same(Interlocked.Exchange(ref _applied, settings), settings))
+        {
+            ModelsChanged?.Invoke();
+        }
     }
 
     public void Dispose() => _settingsService.SettingsChanged -= OnSettingsChanged;

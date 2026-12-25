@@ -135,6 +135,7 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
             ReportFault);
 
         _settingsService.SettingsChanged += OnSettingsChanged;
+        _aiCapabilities.Changed += OnAiCapabilitiesChanged;
     }
 
     public IReadOnlyList<CodingIdeaOutputKind> OutputKinds { get; } =
@@ -597,6 +598,8 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
     private void OnSettingsChanged(Maswadda.Application.Models.AppSettings settings) =>
         _ = _deliveryBus.RunOnUiAsync(RefreshStatusProperties);
 
+    private void OnAiCapabilitiesChanged() => _ = _deliveryBus.RunOnUiAsync(RefreshStatusProperties);
+
     private void RefreshStatusProperties()
     {
         OnPropertyChanged(nameof(IsAiEnabled));
@@ -639,6 +642,7 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
         _liveDictationCts?.Cancel();
         _liveDictationCts?.Dispose();
         _settingsService.SettingsChanged -= OnSettingsChanged;
+        _aiCapabilities.Changed -= OnAiCapabilitiesChanged;
     }
 
     private async Task GenerateMindMapAsync()

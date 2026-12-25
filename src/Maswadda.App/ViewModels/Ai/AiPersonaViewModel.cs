@@ -267,7 +267,7 @@ public sealed class AiPersonaViewModel : ObservableObject
     private async Task OpenEditorAsync()
     {
         ErrorText = null;
-        RefreshModelStatus();
+        _ = RefreshModelStatusAsync();
         await ReloadPresetsAsync(selectId: _personas.ActivePersona?.Id);
         OnPropertyChanged(nameof(PadTitle));
         IsEditorOpen = true;
@@ -417,10 +417,19 @@ public sealed class AiPersonaViewModel : ObservableObject
         }
     }
 
-    private void RefreshModelStatus()
+    private async Task RefreshModelStatusAsync()
     {
-        _modelStatus = _textAssistant?.GetTextModelStatus()
-            ?? AiTextModelStatus.Unavailable("No AI text assistant is available in this build.");
+        try
+        {
+            _modelStatus = _textAssistant is { } assistant
+                ? await Task.Run(assistant.GetTextModelStatus)
+                : AiTextModelStatus.Unavailable("No AI text assistant is available in this build.");
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _modelStatus = AiTextModelStatus.Unavailable($"The model could not be checked: {ex.Message}");
+        }
+
         OnPropertyChanged(nameof(ModelCanRun));
         OnPropertyChanged(nameof(ModelStatusText));
     }

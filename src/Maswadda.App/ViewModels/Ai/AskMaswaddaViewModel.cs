@@ -36,6 +36,7 @@ public enum AskMaswaddaMessageKind
 public sealed class AskMaswaddaViewModel : ObservableObject
 {
     private readonly BoardCommandPlanner _planner;
+    private AiTextModelStatus _modelStatus = AiTextModelStatus.Unavailable("Checking which model can read your request…"); // the last known one
     private readonly BoardCommandExecutor _executor;
     private readonly IBoardCommandSurface _surface;
     private readonly INotificationCenter _notifications;
@@ -224,7 +225,7 @@ public sealed class AskMaswaddaViewModel : ObservableObject
     {
         get
         {
-            AiTextModelStatus status = _planner.GetModelStatus();
+            AiTextModelStatus status = _modelStatus;
             string model = ModelChoice.SelectedPath is not null
                 ? "The model you chose here reads your request, in English or Arabic."
                 : status.CanRun
@@ -251,7 +252,14 @@ public sealed class AskMaswaddaViewModel : ObservableObject
     {
         try
         {
-            AiTextModelStatus status = _planner.GetModelStatus();
+            AiTextModelStatus status = await Task.Run(_planner.GetModelStatus);
+            _modelStatus = status;
+            OnPropertyChanged(nameof(IntroText));
+            if (!IsBusy && !HasPreview && !HasMessage && !HasSuggestions)
+            {
+                ShowExamples();
+            }
+
             await ModelChoice.RefreshAsync(status.CanRun ? status.ModelName : null);
             OnPropertyChanged(nameof(IntroText));
         }
@@ -473,7 +481,7 @@ public sealed class AskMaswaddaViewModel : ObservableObject
 
     /// <summary>Examples are requests for a model, so they show only when one can read them.</summary>
     private void ShowExamples() =>
-        ShowSuggestions(ModelChoice.SelectedPath is not null || _planner.GetModelStatus().CanRun ? BoardCommandCatalog.ExamplePhrasings : []);
+        ShowSuggestions(ModelChoice.SelectedPath is not null || _modelStatus.CanRun ? BoardCommandCatalog.ExamplePhrasings : []);
 
     private void ShowSuggestions(IReadOnlyList<string> suggestions)
     {

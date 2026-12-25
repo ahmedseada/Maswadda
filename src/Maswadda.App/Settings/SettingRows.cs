@@ -429,8 +429,11 @@ public sealed class ActionSettingRow : SettingRowViewModel
     public string? StatusText
     {
         get => _statusText;
-        private set => SetProperty(ref _statusText, value);
+        private set => SetProperty(ref _statusText, value, () => OnPropertyChanged(nameof(IsLoading)));
     }
+
+    /// <summary>The row has a status and it is still being read.</summary>
+    public bool IsLoading => _status is not null && StatusText is null;
 
     protected override void RefreshValue() => StatusText = _status?.Invoke();
 }

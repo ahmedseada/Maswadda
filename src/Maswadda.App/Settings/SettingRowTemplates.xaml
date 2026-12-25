@@ -1,6 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:settings="clr-namespace:Maswadda.App.Settings"
+                    xmlns:controls="clr-namespace:Maswadda.App.Controls"
                     xmlns:canvas="clr-namespace:Maswadda.App.CanvasLayer">
 
     <!-- One template per setting row type. Every row shares the same shell (label + explanation on the left, editor
@@ -230,6 +231,7 @@
                            TextAlignment="Right"
                            MaxWidth="300"
                            Margin="0,4,0,0"/>
+                <controls:Skeleton Shape="Line" IsLoading="{Binding IsLoading}" Width="200" HorizontalAlignment="Right" Margin="0,6,0,0"/>
             </StackPanel>
         </HeaderedContentControl>
     </DataTemplate>

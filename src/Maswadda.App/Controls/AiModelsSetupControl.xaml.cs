@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using Maswadda.App.ViewModels;
 
 namespace Maswadda.App.Controls;
@@ -13,27 +14,27 @@ public partial class AiModelsSetupControl : UserControl
 {
     public AiModelsSetupControl()
     {
+        DataContext = null; // not the page's view model, which has none of what is bound here
         InitializeComponent();
         IsVisibleChanged += OnIsVisibleChanged;
     }
 
     private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (e.NewValue is not true)
+        // While the window is being built the page counts as visible until its bindings are read, so look again after that.
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
-            return;
-        }
+            if (DataContext is not AiModelsSetupViewModel
+                && IsVisible
+                && App.Services?.GetService(typeof(AiModelsSetupViewModel)) is AiModelsSetupViewModel created)
+            {
+                DataContext = created;
+            }
 
-        if (DataContext is AiModelsSetupViewModel existing)
-        {
-            existing.Refresh();
-            return;
-        }
-
-        if (App.Services?.GetService(typeof(AiModelsSetupViewModel)) is AiModelsSetupViewModel vm)
-        {
-            DataContext = vm;
-            vm.Refresh();
-        }
+            if (DataContext is AiModelsSetupViewModel vm)
+            {
+                vm.IsShown = IsVisible;
+            }
+        });
     }
 }

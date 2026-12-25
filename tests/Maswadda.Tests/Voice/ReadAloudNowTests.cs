@@ -58,7 +58,7 @@ public sealed class ReadAloudNowTests
         ReadAloudNowViewModel readAloud = ReadAloud(pad, player, messages);
 
         Task reading = readAloud.ToggleAsync();
-        Assert.True(player.IsReading);
+        Assert.True(SpinWait.SpinUntil(() => player.IsReading, Limit)); // the voice is looked for in the background
         Assert.Equal("Stop Reading", ActionOf(readAloud, card)!.Label);
         await readAloud.ToggleAsync();
         await reading.WaitAsync(Limit);
@@ -68,6 +68,22 @@ public sealed class ReadAloudNowTests
         Assert.Single(reader.Asked);
         Assert.Empty(messages.Texts);
     }
+
+    [Fact]
+    public void PressedAgain_WhileTheVoiceIsLookedFor_NothingIsRead() => Elements.ElementScreen.OnUi(async () =>
+    {
+        await using PadWorkspaceHarness pad = await PadAsync();
+        await CardAsync(pad, "A long text.");
+        var reader = new ScriptedReader();
+        using SpeechPlaybackService player = Player(pad, reader);
+        ReadAloudNowViewModel readAloud = ReadAloud(pad, player, new Messages());
+
+        Task reading = readAloud.ToggleAsync();
+        await readAloud.ToggleAsync();
+        await reading.WaitAsync(Limit);
+
+        Assert.Empty(reader.Asked);
+    });
 
     [Fact]
     public async Task WithoutAVoice_OrAfterAFailure_ItSaysWhy()

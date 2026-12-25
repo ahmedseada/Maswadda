@@ -79,6 +79,14 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
     private bool _isDownloading;
     private bool _searchPaused;
     private bool _refreshing;
+    private volatile bool _isShown;
+    private AppSettings _shownSettings;
+    private readonly Lock _refreshLock = new();
+    private Task? _reading;
+    private bool _isStale;
+    private bool _hasShown;
+    private bool _isLoading;
+    private string? _loadError;
 
     public AiModelsSetupViewModel(
         IAiModelSetupPort setup,
@@ -96,8 +104,9 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
         _leases = leases;
         _search = search;
         _dialogs = dialogs;
+        _shownSettings = settings.Current;
 
-        RefreshCommand = new RelayCommand(() => { _setup.Refresh(); Refresh(); }, onError: Report);
+        RefreshCommand = new AsyncRelayCommand(() => { _setup.Refresh(); return RefreshAsync(); }, onError: Report);
         DownloadCommand = new AsyncRelayCommand<string>(DownloadAsync, k => !IsDownloading && !string.IsNullOrWhiteSpace(k), Report);
         DownloadRecommendedCommand = new AsyncRelayCommand(DownloadRecommendedAsync, () => !IsDownloading, Report);
         CancelDownloadCommand = new RelayCommand(() => _downloadCts?.Cancel(), () => IsDownloading, Report);
@@ -150,6 +159,12 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>The first reading is under way. Later ones keep the lists on screen while they run.</summary>
+    public bool IsLoading { get => _isLoading; private set => SetProperty(ref _isLoading, value); }
+
+    /// <summary>Why nothing is listed, when the first reading failed.</summary>
+    public string? LoadError { get => _loadError; private set => SetProperty(ref _loadError, value); }
+
     public string AiStateText { get => _aiStateText; private set => SetProperty(ref _aiStateText, value); }
     public string MachineSummary { get => _machineSummary; private set => SetProperty(ref _machineSummary, value); }
     public string SearchFoldersText { get => _searchFoldersText; private set => SetProperty(ref _searchFoldersText, value); }
@@ -173,27 +188,103 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Re-reads everything from the setup port.</summary>
-    public void Refresh()
+    /// <summary>
+    /// Reads everything again from the setup port, away from the window: Idrak opens every installed model to say how it
+    /// fits, which takes seconds. A call during a reading makes that one read once more, however many calls there were.
+    /// </summary>
+    public Task RefreshAsync()
     {
-        _loaded = true;
+        lock (_refreshLock)
+        {
+            _isStale = true;
+            return _reading ??= Task.Run(ReadAndShowAsync);
+        }
+    }
+
+    private async Task ReadAndShowAsync()
+    {
+        while (true)
+        {
+            lock (_refreshLock)
+            {
+                if (!_isStale)
+                {
+                    _reading = null;
+                    return;
+                }
+
+                _isStale = false;
+            }
+
+            try
+            {
+                await _bus.RunOnUiAsync(() => (IsLoading, LoadError) = (!_hasShown, null));
+                Reading reading = Read();
+                await _bus.RunOnUiAsync(() => Show(reading));
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Report(ex);
+                await _bus.RunOnUiAsync(() => (IsLoading, LoadError) = (false, _hasShown ? null : $"The models could not be read: {ex.Message} Use Rescan to try again."));
+            }
+        }
+    }
+
+    /// <summary>All that the panel shows, read at one time.</summary>
+    private sealed record Reading(
+        AppSettings Settings,
+        MachineProfileInfo Machine,
+        IReadOnlyList<string> Folders,
+        IReadOnlyList<AiFeatureReadiness> Features,
+        IReadOnlyList<RecommendedModelInfo> Recommended,
+        IReadOnlyList<InstalledModelInfo> Installed,
+        IReadOnlyList<DetectedComputeDevice> Devices,
+        string GlobalDevice,
+        IReadOnlyList<(AiModelSlot Slot, string Label, string Device, string Effective)> SlotDevices,
+        IReadOnlyList<LoadedModelLeaseInfo> Loaded,
+        HybridSearchStatus? Search);
+
+    private Reading Read() => new(
+        _settings.Current,
+        _setup.GetMachineProfile(),
+        _setup.GetSearchFolders(),
+        _setup.GetFeatureReadiness(),
+        _setup.GetRecommendedModels(),
+        _setup.GetInstalledModels(),
+        _setup.GetDevices(),
+        _setup.GetDeviceSetting(null),
+        [.. SlotLabels.Select(s => (s.Slot, s.Label, _setup.GetDeviceSetting(s.Slot), _setup.DescribeDevice(s.Slot)))],
+        _leases?.GetLoadedModels() ?? [],
+        _search?.Status);
+
+    private static readonly (AiModelSlot Slot, string Label)[] SlotLabels =
+    [
+        (AiModelSlot.Chat, "Chat model"),
+        (AiModelSlot.Coder, "Code completion model"),
+        (AiModelSlot.Embedding, "Search embedding model"),
+        (AiModelSlot.Speech, "Speech recognition (Whisper)"),
+        (AiModelSlot.SpeechSynthesis, "Text-to-speech")
+    ];
+
+    private void Show(Reading reading)
+    {
         _refreshing = true;
         try
         {
-            AppSettings settings = _settings.Current;
+            AppSettings settings = reading.Settings;
             AiStateText = settings.EnableAiFeatures
                 ? "AI is on. Each feature uses the model you choose below; Idrak decides how it runs on this machine."
                 : $"AI is off: turn on \"{AiGuidance.EnableAiLabel}\" above. Model status is shown anyway.";
 
-            MachineProfileInfo machine = _setup.GetMachineProfile();
+            MachineProfileInfo machine = reading.Machine;
             MachineSummary = $"This machine: {machine.LogicalCores} logical cores (AI uses {machine.AiCpuThreads}), "
                 + $"{AiGuidance.FormatBytes(machine.TotalRamBytes)} RAM ({AiGuidance.FormatBytes(machine.AvailableRamBytes)} free)"
                 + GpuText(machine.Devices ?? []);
-            IReadOnlyList<string> folders = _setup.GetSearchFolders();
+            IReadOnlyList<string> folders = reading.Folders;
             SearchFoldersText = folders.Count == 0 ? "No model folder found yet." : "Model folders searched: " + string.Join("; ", folders);
 
             Features.Clear();
-            foreach (AiFeatureReadiness r in _setup.GetFeatureReadiness())
+            foreach (AiFeatureReadiness r in reading.Features)
             {
                 AiFeatureDescriptor d = AiFeatureCatalog.Get(r.Feature);
                 string status = r.State switch
@@ -211,7 +302,7 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
 
             RecommendedModels.Clear();
             long missingBytes = 0;
-            foreach (RecommendedModelInfo m in _setup.GetRecommendedModels())
+            foreach (RecommendedModelInfo m in reading.Recommended)
             {
                 if (m.CanDownload && IsInRecommendedSet(m.Key))
                 {
@@ -236,7 +327,7 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
                 : "The starter models are installed";
 
             InstalledModels.Clear();
-            foreach (InstalledModelInfo m in _setup.GetInstalledModels())
+            foreach (InstalledModelInfo m in reading.Installed)
             {
                 InstalledModels.Add(new InstalledModelRow(
                     m.Name,
@@ -251,10 +342,12 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
                     m.IsUsable && !m.IsInUse && m.Slot != AiModelSlot.None));
             }
 
-            RefreshCodeHelpModel();
-            RefreshDevices();
-            RefreshLoadedModels();
-            RefreshSearchStatus(_search?.Status);
+            ShowCodeHelpModel(reading);
+            ShowDevices(reading);
+            ShowLoadedModels(reading.Loaded);
+            RefreshSearchStatus(reading.Search);
+            _hasShown = true;
+            IsLoading = false;
         }
         finally
         {
@@ -273,12 +366,12 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
         return gpus.Count == 0 ? ", no GPU detected." : $", GPU: {string.Join("; ", gpus)}.";
     }
 
-    private void RefreshCodeHelpModel()
+    private void ShowCodeHelpModel(Reading reading)
     {
         List<DeviceOptionRow> options =
         [
             new(string.Empty, "The chat model (default)"),
-            .. _setup.GetInstalledModels()
+            .. reading.Installed
                 .Where(m => m.IsUsable && m.Slot is AiModelSlot.Chat or AiModelSlot.Coder)
                 .Select(m => new DeviceOptionRow(m.Path, string.Join(" · ", new[]
                 {
@@ -294,45 +387,36 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
             AiModelSlot.CodeHelp,
             "Model for code help",
             options,
-            ModelSlotBindings.TryGetPath(_settings.Current, ModelSlotBindings.CodeHelp) ?? string.Empty,
+            ModelSlotBindings.TryGetPath(reading.Settings, ModelSlotBindings.CodeHelp) ?? string.Empty,
             "A bigger model writes better code, but is slower and needs more memory. A coder model without \"Instruct\" in its name may not follow the instructions.",
             (slot, path) => _settings.SaveAsync(ModelSlotBindings.With(_settings.Current, slot.ToString(), path))));
     }
 
-    private void RefreshDevices()
+    private void ShowDevices(Reading reading)
     {
         DeviceOptions.Clear();
         DeviceOptions.Add(new DeviceOptionRow("auto", "Auto (Idrak chooses)"));
         DeviceOptions.Add(new DeviceOptionRow("cpu", "CPU"));
-        foreach (DetectedComputeDevice d in _setup.GetDevices().Where(d => !d.Kind.Equals("cpu", StringComparison.OrdinalIgnoreCase) && d.Id.Contains(':', StringComparison.Ordinal)))
+        foreach (DetectedComputeDevice d in reading.Devices.Where(d => !d.Kind.Equals("cpu", StringComparison.OrdinalIgnoreCase) && d.Id.Contains(':', StringComparison.Ordinal)))
         {
             string memory = d.MemoryBytes is > 0 ? $", {AiGuidance.FormatBytes(d.MemoryBytes.Value)}" : string.Empty;
             DeviceOptions.Add(new DeviceOptionRow(d.Id, d.IsAvailable ? $"{d.Name} ({d.Id}{memory})" : $"{d.Name} ({d.Id}, unavailable: {d.UnavailableReason})"));
         }
 
-        string global = _setup.GetDeviceSetting(null);
-        GlobalDevice = DeviceOptions.FirstOrDefault(o => o.Value.Equals(global, StringComparison.OrdinalIgnoreCase)) ?? DeviceOptions[0];
+        GlobalDevice = DeviceOptions.FirstOrDefault(o => o.Value.Equals(reading.GlobalDevice, StringComparison.OrdinalIgnoreCase)) ?? DeviceOptions[0];
 
         var slotOptions = new List<DeviceOptionRow> { new("global", "Use the global choice") };
         slotOptions.AddRange(DeviceOptions);
         SlotDevices.Clear();
-        foreach ((AiModelSlot slot, string label) in new[]
+        foreach ((AiModelSlot slot, string label, string device, string effective) in reading.SlotDevices)
         {
-            (AiModelSlot.Chat, "Chat model"),
-            (AiModelSlot.Coder, "Code completion model"),
-            (AiModelSlot.Embedding, "Search embedding model"),
-            (AiModelSlot.Speech, "Speech recognition (Whisper)"),
-            (AiModelSlot.SpeechSynthesis, "Text-to-speech")
-        })
-        {
-            SlotDevices.Add(new SlotDeviceRow(slot, label, slotOptions, _setup.GetDeviceSetting(slot), _setup.DescribeDevice(slot),
+            SlotDevices.Add(new SlotDeviceRow(slot, label, slotOptions, device, effective,
                 (s, v) => _setup.SetDeviceSettingAsync(s, v)));
         }
     }
 
-    private void RefreshLoadedModels()
+    private void ShowLoadedModels(IReadOnlyList<LoadedModelLeaseInfo> loaded)
     {
-        IReadOnlyList<LoadedModelLeaseInfo> loaded = _leases?.GetLoadedModels() ?? [];
         LoadedModelsText = loaded.Count == 0
             ? "No model is loaded. Models load only when you run an AI action, and unload after they sit idle."
             : "Loaded now: " + string.Join(", ", loaded.Select(l => $"{l.Name} ({l.Role}{(l.IsPinnedWarm ? ", kept warm" : l.ExpiresAt is { } e ? $", unloads {e.ToLocalTime():HH:mm}" : string.Empty)})"));
@@ -406,7 +490,7 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
             IsDownloading = false;
             _downloadCts.Dispose();
             _downloadCts = null;
-            Refresh();
+            _ = RefreshAsync();
         }
     }
 
@@ -416,7 +500,7 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
 
     private async Task UseAsync(string? path)
     {
-        AiResult<string> result = await _setup.UseModelAsync(path!);
+        AiResult<string> result = await Task.Run(() => _setup.UseModelAsync(path!));
         _notifications.Publish("AI models", result.Message ?? string.Empty, result.IsSuccess ? ToastSeverity.Success : ToastSeverity.Warning, NotificationCategory.Update);
     }
 
@@ -434,9 +518,9 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
             return;
         }
 
-        AiResult<string> result = await _setup.RemoveAsync(row.Path);
+        AiResult<string> result = await Task.Run(() => _setup.RemoveAsync(row.Path));
         _notifications.Publish("AI models", result.Message ?? string.Empty, result.IsSuccess ? ToastSeverity.Success : ToastSeverity.Warning, NotificationCategory.Update);
-        Refresh();
+        await RefreshAsync();
     }
 
     private async Task LinkFolderAsync()
@@ -447,9 +531,9 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
             return;
         }
 
-        AiResult<string> result = await _setup.LinkFolderAsync(dialog.FolderName);
+        AiResult<string> result = await Task.Run(() => _setup.LinkFolderAsync(dialog.FolderName));
         _notifications.Publish("AI models", result.Message ?? string.Empty, result.IsSuccess ? ToastSeverity.Success : ToastSeverity.Warning, NotificationCategory.Update);
-        Refresh();
+        await RefreshAsync();
     }
 
     private async Task FixAsync(AiFeatureRow? row)
@@ -483,7 +567,7 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
             await _leases.UnloadAllModelsAsync();
         }
 
-        RefreshLoadedModels();
+        ShowLoadedModels(_leases?.GetLoadedModels() ?? []);
     }
 
     private void ToggleSearchIndexing()
@@ -513,17 +597,32 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
         }
     }
 
-    private bool _loaded;
-
-    private void OnChanged()
+    /// <summary>Set by the panel. Hidden, it reads nothing: it reads everything when it is shown.</summary>
+    public bool IsShown
     {
-        if (_loaded)
+        get => _isShown;
+        set
         {
-            _ = _bus.RunOnUiAsync(Refresh);
+            _isShown = value;
+            OnChanged();
         }
     }
 
-    private void OnSettingsChanged(AppSettings settings) => OnChanged();
+    private void OnChanged()
+    {
+        if (_isShown)
+        {
+            _ = RefreshAsync();
+        }
+    }
+
+    private void OnSettingsChanged(AppSettings settings)
+    {
+        if (!AiSettingsScope.Same(Interlocked.Exchange(ref _shownSettings, settings), settings))
+        {
+            OnChanged();
+        }
+    }
 
     private void OnSearchStatus(HybridSearchStatus status) => _ = _bus.RunOnUiAsync(() => RefreshSearchStatus(status));
 

@@ -58,7 +58,7 @@ public sealed class NarratedTourViewModel : ObservableObject, IDisposable
 
     private readonly BoardViewModel _board;
     private readonly SpeechPlaybackService _player;
-    private readonly IVoiceStudyReadinessPort _readiness;
+    private readonly KnownVoiceReadiness _readiness;
     private readonly IAiTextAssistant? _chat;
     private readonly IAudioProcessingPort? _audioProcessing;
     private readonly IPcmAudioCodecPort? _audioCodec;
@@ -105,7 +105,7 @@ public sealed class NarratedTourViewModel : ObservableObject, IDisposable
     {
         _board = board ?? throw new ArgumentNullException(nameof(board));
         _player = player ?? throw new ArgumentNullException(nameof(player));
-        _readiness = readiness ?? throw new ArgumentNullException(nameof(readiness));
+        _readiness = new KnownVoiceReadiness(readiness ?? throw new ArgumentNullException(nameof(readiness)));
         _notifications = notifications ?? throw new ArgumentNullException(nameof(notifications));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _chat = chat;
@@ -277,7 +277,7 @@ public sealed class NarratedTourViewModel : ObservableObject, IDisposable
     {
         get
         {
-            CapabilityReadiness writer = _readiness.Check(VoiceStudyCapability.QuestionWriter);
+            CapabilityReadiness writer = _readiness[VoiceStudyCapability.QuestionWriter];
             return writer.CanRun
                 ? $"Read cards longer than {TourOptions.DefaultLongCardCharacters} characters as a one-line AI summary. {writer.Message}"
                 : $"Read cards longer than {TourOptions.DefaultLongCardCharacters} characters shortened to their first sentences. {writer.Tooltip}";
@@ -327,6 +327,7 @@ public sealed class NarratedTourViewModel : ObservableObject, IDisposable
 
         IsOpen = true;
         UpdateReadinessStatus();
+        _ = RefreshReadinessAsync();
         StartRun(TourPlanner.IndexOf(_plan, fromItemId));
     }
 
@@ -492,7 +493,7 @@ public sealed class NarratedTourViewModel : ObservableObject, IDisposable
     {
         TourStop stop = _plan.Stops[index];
         string language = LanguageFor(stop);
-        CapabilityReadiness voice = _readiness.Check(SpokenLanguage.IsArabic(language) ? VoiceStudyCapability.ReadAloudArabic : VoiceStudyCapability.ReadAloudEnglish);
+        CapabilityReadiness voice = await _readiness.CheckAsync(SpokenLanguage.IsArabic(language) ? VoiceStudyCapability.ReadAloudArabic : VoiceStudyCapability.ReadAloudEnglish);
         if (!voice.CanRun)
         {
             return AiResult<SpeechClip>.Fail(voice.Tooltip);
@@ -529,7 +530,7 @@ public sealed class NarratedTourViewModel : ObservableObject, IDisposable
             return stop.SpokenText;
         }
 
-        if (_chat is not null && _readiness.Check(VoiceStudyCapability.QuestionWriter).CanRun)
+        if (_chat is not null && (await _readiness.CheckAsync(VoiceStudyCapability.QuestionWriter)).CanRun)
         {
             try
             {
@@ -685,8 +686,30 @@ public sealed class NarratedTourViewModel : ObservableObject, IDisposable
         }
     }
 
+    private async Task RefreshReadinessAsync()
+    {
+        try
+        {
+            if (await _readiness.RefreshAsync() && IsOpen)
+            {
+                UpdateReadinessStatus();
+                OnPropertyChanged(nameof(SummarizeTooltip));
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Fault("Check the voices", ex);
+        }
+    }
+
     private void UpdateReadinessStatus()
     {
+        if (!_readiness.IsKnown)
+        {
+            StatusText = $"{_plan.Stops.Count} cards · checking the voices…";
+            return;
+        }
+
         bool needsArabic = _plan.Stops.Any(s => SpokenLanguage.IsArabic(LanguageFor(s)));
         bool needsEnglish = _plan.Stops.Any(s => !SpokenLanguage.IsArabic(LanguageFor(s)));
         var problems = new List<CapabilityReadiness>();
@@ -698,7 +721,7 @@ public sealed class NarratedTourViewModel : ObservableObject, IDisposable
                 continue;
             }
 
-            CapabilityReadiness r = _readiness.Check(capability);
+            CapabilityReadiness r = _readiness[capability];
             (r.CanRun ? ok : problems).Add(r);
         }
 
@@ -805,7 +828,7 @@ public sealed class NarratedTourViewModel : ObservableObject, IDisposable
 
             if (clips.Count == 0)
             {
-                CapabilityReadiness voice = _readiness.Check(VoiceStudyCapability.ReadAloudEnglish);
+                CapabilityReadiness voice = await _readiness.CheckAsync(VoiceStudyCapability.ReadAloudEnglish);
                 _notifications.Publish("Export narrated tour", $"No card could be read aloud. {voice.Tooltip}", ToastSeverity.Warning, NotificationCategory.Feature);
                 return;
             }
