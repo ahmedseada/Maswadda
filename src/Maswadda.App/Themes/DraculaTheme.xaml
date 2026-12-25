@@ -31,4 +31,14 @@
     <SolidColorBrush x:Key="MarqueeStrokeBrush" Color="#BD93F9"/>
     <SolidColorBrush x:Key="ScrollThumbBrush" Color="#44475A"/>
     <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#6272A4"/>
+    <!-- The light dotted line under the value of a variable on a card -->
+    <TextDecorationCollection x:Key="VariableMark">
+        <TextDecoration Location="Underline" PenOffset="1">
+            <TextDecoration.Pen>
+                <Pen Brush="#90BD93F9" Thickness="1" DashCap="Flat">
+                    <Pen.DashStyle><DashStyle Dashes="2,2"/></Pen.DashStyle>
+                </Pen>
+            </TextDecoration.Pen>
+        </TextDecoration>
+    </TextDecorationCollection>
 </ResourceDictionary>

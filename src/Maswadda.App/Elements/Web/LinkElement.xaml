@@ -1,6 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:elements="clr-namespace:Maswadda.App.Elements">
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements"
+                    xmlns:variables="clr-namespace:Maswadda.App.Variables">
 
     <!-- Header extras: the site's favicon (visible when folded too). -->
     <DataTemplate x:Key="LinkElementViewModel.HeaderExtras" DataType="{x:Type elements:LinkElementViewModel}">
@@ -46,7 +47,7 @@
                                 <ContentPresenter/>
                             </ControlTemplate>
                         </Button.Template>
-                        <TextBlock Text="{Binding PageTitle}"
+                        <TextBlock variables:VariableView.Text="{Binding PageTitle}"
                                    Style="{StaticResource ElementAccentTextStyle}"
                                    FontFamily="{Binding EffectiveFontFamily}"
                                    FontSize="{Binding BodyFontSize}"
@@ -67,7 +68,7 @@
                                TextTrimming="CharacterEllipsis"/>
 
                     <!-- URL: read view, or the editor while editing ("Edit URL"; Enter or leaving the box saves). -->
-                    <TextBlock Text="{Binding Url}"
+                    <TextBlock variables:VariableView.Text="{Binding Url}"
                                Visibility="{Binding IsEditing, Converter={StaticResource InverseBoolToVisibility}}"
                                Style="{StaticResource ElementMutedTextStyle}"
                                FlowDirection="LeftToRight"
@@ -111,7 +112,7 @@
                 <!-- Media fills the rest of the card under the text. -->
                 <Grid>
                     <!-- Live page (per-card "Live Page on Card"): the WebView2 exists only while this is shown. -->
-                    <elements:CardWebView Source="{Binding Url}"
+                    <elements:CardWebView Source="{Binding LinkTarget}"
                                           Visibility="{Binding ShowLivePage, Converter={StaticResource BoolToVisibility}}"/>
 
                     <!-- Preview image (og:image), cropped to fill the space the card leaves it. -->

@@ -7,6 +7,7 @@ using Maswadda.App.Actions;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Variables;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 
@@ -39,7 +40,7 @@ public sealed class QrCodeElementDefinition : ElementDefinition, ICardActionProv
     {
         ArgumentNullException.ThrowIfNull(actions);
         ArgumentNullException.ThrowIfNull(context);
-        if (element is not LinkElementViewModel link || !HttpUrl.TryParse(link.Url, assumeHttps: false, out Uri? url))
+        if (element is not LinkElementViewModel link || !HttpUrl.TryParse(link.LinkTarget, assumeHttps: false, out Uri? url))
         {
             return;
         }
@@ -236,9 +237,18 @@ public sealed class QrCodeElementViewModel : CoreElementViewModel<QrCodeElementC
         });
     }
 
+    protected override void OnVariablesChanged() => Render();
+
     private void Render()
     {
-        QrRenderResult result = ElementCore.RenderPng();
+        QrCodeElementCore drawn = ElementCore;
+        if (PadVariables.MayUse(drawn.Content))
+        {
+            drawn = QrCodeElementCore.Load(ElementCore.Save());
+            drawn.Content = Filled(ElementCore.Content);
+        }
+
+        QrRenderResult result = drawn.RenderPng();
         _png = result.IsSuccess ? result.Png : null;
         _image = null;
         _renderError = result.Error;

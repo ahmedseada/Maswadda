@@ -20,7 +20,7 @@ namespace Maswadda.App.ViewModels;
 /// and exposes virtual members with sensible defaults that each element overrides or extends.
 /// See <c>src/Maswadda.App/Elements/README.md</c>.
 /// </summary>
-public abstract class CanvasItemViewModel : ObservableObject, IDisposable
+public abstract partial class CanvasItemViewModel : ObservableObject, IDisposable
 {
     private static readonly FontFamily DefaultAppFontFamily = new("Segoe UI Variable, Segoe UI, Tahoma, Arial");
 

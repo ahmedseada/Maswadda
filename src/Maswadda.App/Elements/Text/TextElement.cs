@@ -161,7 +161,7 @@ public sealed class TextElementViewModel : CanvasItemViewModel
     /// <summary>The sticker request for this note: its text, direction and colours (card ink on the card background, else dark on white).</summary>
     public TextStickerRequest BuildStickerRequest()
     {
-        string text = string.IsNullOrWhiteSpace(TextContent) ? Title : TextContent!;
+        string text = Filled(string.IsNullOrWhiteSpace(TextContent) ? Title : TextContent);
         string ink = ColorValue.TryParse(EffectiveTextColor, out ColorValue inkColour) ? inkColour.ToHex() : "#1E1E1E";
         string background = ColorValue.TryParse(BackgroundColor, out ColorValue bg) ? bg.ToHex() : "#FFFFFF";
         return new TextStickerRequest(text, TextColorHex: ink, BackgroundHex: background, RightToLeft: IsRtl);

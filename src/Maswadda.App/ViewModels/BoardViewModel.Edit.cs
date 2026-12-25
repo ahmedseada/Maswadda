@@ -89,7 +89,7 @@ public sealed partial class BoardViewModel
         List<CanvasItemViewModel> cards = GetSelectedItems().OrderBy(i => i.Y).ThenBy(i => i.X).ToList();
         string joined = string.Join(
             "\n\n",
-            cards.Select(c => format == CardCopyFormat.Markdown ? c.ToMarkdown().TrimEnd() : c.ToPlainText().TrimEnd())
+            cards.Select(c => format == CardCopyFormat.Markdown ? c.ToFilledMarkdown().TrimEnd() : c.ToFilledPlainText().TrimEnd())
                 .Where(t => t.Length > 0));
         return format switch
         {

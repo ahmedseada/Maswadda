@@ -94,7 +94,8 @@ public sealed class ItemCaptureService
         CancellationToken ct = default)
     {
         string normalizedUrl = url?.Trim() ?? string.Empty;
-        if (!string.IsNullOrWhiteSpace(normalizedUrl) && !normalizedUrl.Contains("://", StringComparison.Ordinal))
+        if (!string.IsNullOrWhiteSpace(normalizedUrl) && !normalizedUrl.Contains("://", StringComparison.Ordinal)
+            && !normalizedUrl.StartsWith("{{", StringComparison.Ordinal)) // a variable that holds the start of the address
         {
             normalizedUrl = $"https://{normalizedUrl}";
         }

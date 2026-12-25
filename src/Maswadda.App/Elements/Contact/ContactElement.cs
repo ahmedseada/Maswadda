@@ -4,6 +4,7 @@ using System.Windows.Input;
 using Maswadda.App.Actions;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements;
+using Maswadda.Application.Variables;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 
@@ -49,10 +50,10 @@ public sealed class ContactElementViewModel : CoreElementViewModel<ContactElemen
     public ContactElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
         : base(definition, model, services)
     {
-        OpenEmailCommand = new RelayCommand(() => OpenUri(ElementCore.EmailUri), () => ElementCore.EmailUri is not null, ex => Notifications.ReportCrash("Email Contact", ex));
-        OpenPhoneCommand = new RelayCommand(() => OpenUri(ElementCore.PhoneUri), () => ElementCore.PhoneUri is not null, ex => Notifications.ReportCrash("Call Contact", ex));
-        OpenWebsiteCommand = new RelayCommand(() => OpenUri(ElementCore.WebsiteUri), () => ElementCore.WebsiteUri is not null, ex => Notifications.ReportCrash("Open Website", ex));
-        CopyVCardCommand = new RelayCommand(() => CopyText(ElementCore.ToVCard(), "vCard"), onError: ex => Notifications.ReportCrash("Copy vCard", ex));
+        OpenEmailCommand = new RelayCommand(() => OpenUri(Shown.EmailUri), () => Shown.EmailUri is not null, ex => Notifications.ReportCrash("Email Contact", ex));
+        OpenPhoneCommand = new RelayCommand(() => OpenUri(Shown.PhoneUri), () => Shown.PhoneUri is not null, ex => Notifications.ReportCrash("Call Contact", ex));
+        OpenWebsiteCommand = new RelayCommand(() => OpenUri(Shown.WebsiteUri), () => Shown.WebsiteUri is not null, ex => Notifications.ReportCrash("Open Website", ex));
+        CopyVCardCommand = new RelayCommand(() => CopyText(Shown.ToVCard(), "vCard"), onError: ex => Notifications.ReportCrash("Copy vCard", ex));
         ExportVcfCommand = new RelayCommand(ExportVcf, onError: ex => Notifications.ReportCrash("Export Contact", ex));
 
         // Leaving edit mode (Done, Escape, another card) shows the fields as stored (trimmed, one line).
@@ -91,13 +92,33 @@ public sealed class ContactElementViewModel : CoreElementViewModel<ContactElemen
     public string Website { get => _website; set => SetField(ref _website, value, (core, v) => core.Website = v); }
     public string Notes { get => _notes; set => SetField(ref _notes, value, (core, v) => core.Notes = v); }
 
+    /// <summary>The contact with its variables filled in: what is drawn, opened and exported.</summary>
+    private ContactElementCore Shown
+    {
+        get
+        {
+            ContactElementCore core = ElementCore;
+            if (!new[] { core.Name, core.Role, core.Company, core.Phone, core.Email, core.Website, core.Notes }.Any(PadVariables.MayUse))
+            {
+                return core;
+            }
+
+            ContactElementCore filled = ContactElementCore.Load(core.Save());
+            (filled.Name, filled.Role, filled.Company) = (Filled(core.Name), Filled(core.Role), Filled(core.Company));
+            (filled.Phone, filled.Email, filled.Website, filled.Notes) = (Filled(core.Phone), Filled(core.Email), Filled(core.Website), Filled(core.Notes));
+            return filled;
+        }
+    }
+
+    protected override void OnVariablesChanged() => NotifyDerived();
+
     public string DisplayName => string.IsNullOrWhiteSpace(ElementCore.Name) ? "Unnamed contact" : ElementCore.Name;
 
     public string Subtitle => ElementCore.Subtitle;
 
     public bool HasSubtitle => Subtitle.Length > 0;
 
-    public string Initials => ElementCore.Initials;
+    public string Initials => Shown.Initials;
 
     public string AvatarColor => ElementCore.AvatarColor;
 
@@ -109,11 +130,11 @@ public sealed class ContactElementViewModel : CoreElementViewModel<ContactElemen
     public bool HasNotes => !string.IsNullOrWhiteSpace(ElementCore.Notes);
 
     /// <summary>The website as it will open (https:// added when missing), or null when it is not an http(s) link.</summary>
-    public string? WebsiteLink => ElementCore.WebsiteUri?.AbsoluteUri;
+    public string? WebsiteLink => Shown.WebsiteUri?.AbsoluteUri;
 
-    public string? EmailProblem => HasEmail && ElementCore.EmailUri is null ? "Not a valid email address" : null;
-    public string? PhoneProblem => HasPhone && ElementCore.PhoneUri is null ? "No digits to dial" : null;
-    public string? WebsiteProblem => HasWebsite && ElementCore.WebsiteUri is null ? "Only http and https links can open" : null;
+    public string? EmailProblem => HasEmail && Shown.EmailUri is null ? "Not a valid email address" : null;
+    public string? PhoneProblem => HasPhone && Shown.PhoneUri is null ? "No digits to dial" : null;
+    public string? WebsiteProblem => HasWebsite && Shown.WebsiteUri is null ? "Only http and https links can open" : null;
 
     public bool ShowDetails => !IsEditing;
 
@@ -145,19 +166,19 @@ public sealed class ContactElementViewModel : CoreElementViewModel<ContactElemen
         });
         actions.Add(new ActionDescriptor("contact.copyVCard", "Copy as vCard", CopyVCardCommand) { Group = ActionGroups.Element, Order = 0, Placement = Menus, ToolTip = "Copy a vCard 3.0 that phones and mail apps import" });
         actions.Add(new ActionDescriptor("contact.exportVcf", "Export .vcf…", ExportVcfCommand) { Group = ActionGroups.Element, Order = 10, Placement = Menus, ToolTip = "Save the contact as a .vcf file" });
-        if (ElementCore.EmailUri is not null)
+        if (Shown.EmailUri is not null)
         {
-            actions.Add(new ActionDescriptor("contact.email", "Send Email", OpenEmailCommand) { Group = ActionGroups.Element, Order = 20, Placement = Menus, ToolTip = ElementCore.EmailUri.AbsoluteUri });
+            actions.Add(new ActionDescriptor("contact.email", "Send Email", OpenEmailCommand) { Group = ActionGroups.Element, Order = 20, Placement = Menus, ToolTip = Shown.EmailUri.AbsoluteUri });
         }
 
-        if (ElementCore.PhoneUri is not null)
+        if (Shown.PhoneUri is not null)
         {
-            actions.Add(new ActionDescriptor("contact.call", "Call", OpenPhoneCommand) { Group = ActionGroups.Element, Order = 30, Placement = Menus, ToolTip = ElementCore.PhoneUri.AbsoluteUri });
+            actions.Add(new ActionDescriptor("contact.call", "Call", OpenPhoneCommand) { Group = ActionGroups.Element, Order = 30, Placement = Menus, ToolTip = Shown.PhoneUri.AbsoluteUri });
         }
 
-        if (ElementCore.WebsiteUri is not null)
+        if (Shown.WebsiteUri is not null)
         {
-            actions.Add(new ActionDescriptor("contact.website", "Open Website", OpenWebsiteCommand) { Group = ActionGroups.Element, Order = 40, Placement = Menus, ToolTip = ElementCore.WebsiteUri.AbsoluteUri });
+            actions.Add(new ActionDescriptor("contact.website", "Open Website", OpenWebsiteCommand) { Group = ActionGroups.Element, Order = 40, Placement = Menus, ToolTip = Shown.WebsiteUri.AbsoluteUri });
         }
     }
 
@@ -184,5 +205,5 @@ public sealed class ContactElementViewModel : CoreElementViewModel<ContactElemen
     }
 
     private void ExportVcf() =>
-        SaveFile(new UTF8Encoding(false).GetBytes(ElementCore.ToVCard()), "Export contact", "vCard (*.vcf)|*.vcf", ElementCore.SuggestedFileName(), "Contact");
+        SaveFile(new UTF8Encoding(false).GetBytes(Shown.ToVCard()), "Export contact", "vCard (*.vcf)|*.vcf", ElementCore.SuggestedFileName(), "Contact");
 }

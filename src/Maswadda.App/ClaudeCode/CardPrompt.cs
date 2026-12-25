@@ -38,7 +38,7 @@ public sealed record CardPrompt(string Text, int Cards, int WithoutText, int Sec
 
     /// <summary>
     /// The prompt for <paramref name="cards"/> in reading order: each card's title and plain text, code in fences. A frame
-    /// brings its cards, each under the same rules. The text holds no control characters.
+    /// brings its cards, each under the same rules. Variables are filled in, secret ones stay {{name}}. The text holds no control characters.
     /// </summary>
     public static CardPrompt Build(IEnumerable<CanvasItemViewModel> cards)
     {
@@ -77,7 +77,7 @@ public sealed record CardPrompt(string Text, int Cards, int WithoutText, int Sec
     {
         ArgumentNullException.ThrowIfNull(list);
         ArgumentNullException.ThrowIfNull(task);
-        string text = string.IsNullOrWhiteSpace(task.Text) ? string.Empty : list.ToPlainText(task);
+        string text = string.IsNullOrWhiteSpace(task.Text) ? string.Empty : list.Filled(list.ToPlainText(task));
         return text.Length == 0
             ? null
             : new CardPrompt(ClaudeReviewPrompt.ToPasteText($"{IntroStart} (1 task):\n\n{Section(list, text)}"), Cards: 1, WithoutText: 0, Secrets: 0);
@@ -108,14 +108,14 @@ public sealed record CardPrompt(string Text, int Cards, int WithoutText, int Sec
     {
         string? text = card switch
         {
-            FrameElementViewModel frame => frame.FrameDescription, // its cards are listed on their own
-            _ => HasOwnText(card.ItemType) ? card.ToPlainText() : null
+            FrameElementViewModel frame => frame.Filled(frame.FrameDescription), // its cards are listed on their own
+            _ => HasOwnText(card.ItemType) ? card.ToFilledPlainText() : null
         };
         return string.IsNullOrWhiteSpace(text) ? null : text;
     }
 
     private static string Section(CanvasItemViewModel card, string text) =>
-        Section(card.Title, text, card is CodeElementViewModel, (card as CodeElementViewModel)?.EffectiveCodeLanguage, "## ");
+        Section(card.Filled(card.Title), text, card is CodeElementViewModel, (card as CodeElementViewModel)?.EffectiveCodeLanguage, "## ");
 
     /// <summary>One card in a prompt: its title as a heading, then its text, code in a fence.</summary>
     internal static string Section(string? cardTitle, string text, bool isCode, string? language, string heading)

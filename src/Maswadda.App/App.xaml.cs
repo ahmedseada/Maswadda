@@ -83,6 +83,7 @@ public partial class App : System.Windows.Application
             _serviceProvider.GetRequiredService<Proposals.ProposalHost>().Attach(window);
             _serviceProvider.GetRequiredService<CodeHelp.CodeHelpHost>().Attach(window);
             _serviceProvider.GetRequiredService<Git.GitPanelHost>().Attach(window);
+            _serviceProvider.GetRequiredService<Variables.VariablesHost>().Attach(window);
             window.Show();
 
             MainViewModel mainVm = _serviceProvider.GetRequiredService<MainViewModel>();
@@ -221,6 +222,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<CodeHelp.WhatChanged>();
         services.AddSingleton<CodeHelp.CodeHelpHost>();
         services.AddSingleton<Git.GitPanelHost>();
+        services.AddSingleton<Variables.VariablesHost>();
 
         services.AddSingleton<NotificationCenterViewModel>();
         services.AddSingleton<INotificationCenter>(sp => sp.GetRequiredService<NotificationCenterViewModel>());

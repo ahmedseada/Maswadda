@@ -127,14 +127,18 @@ public sealed class ScheduledAlertService : IDisposable
     private bool _checking;
     private bool _disposed;
 
+    private readonly Maswadda.Application.Variables.PadVariables? _variables;
+
     public ScheduledAlertService(
         IScheduledElementQuery query,
         IScheduledAlertTarget target,
         IElementNotificationService notifier,
         IDateTimeProvider clock,
         IUiWakeTimer timer,
-        ILogger<ScheduledAlertService> logger)
+        ILogger<ScheduledAlertService> logger,
+        Maswadda.Application.Variables.PadVariables? variables = null)
     {
+        _variables = variables;
         _query = query ?? throw new ArgumentNullException(nameof(query));
         _target = target ?? throw new ArgumentNullException(nameof(target));
         _notifier = notifier ?? throw new ArgumentNullException(nameof(notifier));
@@ -219,8 +223,8 @@ public sealed class ScheduledAlertService : IDisposable
                 }
 
                 _notifier.Notify(new ElementAlertNotification(
-                    alert.Title,
-                    alert.Message,
+                    _variables?.Fill(alert.Title, alert.BoardId) ?? alert.Title,
+                    _variables?.Fill(alert.Message, alert.BoardId) ?? alert.Message,
                     alert.BoardId,
                     alert.ItemId,
                     alert.ItemType,

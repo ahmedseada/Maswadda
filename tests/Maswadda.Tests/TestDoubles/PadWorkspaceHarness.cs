@@ -66,6 +66,9 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
     private IPadChatPort? _padChat;
     private ITokenCounterPort? _tokens;
     private App.AskText.AskTextViewModel? _askText;
+    private bool _withAppServices;
+
+    public IServiceProvider Services => _services;
 
     public static async Task<PadWorkspaceHarness> CreateAsync(
         Func<IBoardRepository, IBoardRepository>? wrapBoards = null,
@@ -80,7 +83,8 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
         IAskPadsPort? askPads = null,
         IPadChatPort? padChat = null,
         ITokenCounterPort? tokens = null,
-        App.AskText.AskTextViewModel? askText = null)
+        App.AskText.AskTextViewModel? askText = null,
+        bool withAppServices = false)
     {
         string root = Path.Combine(Path.GetTempPath(), $"MaswaddaPadTests_{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
@@ -105,7 +109,8 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
             _askPads = askPads,
             _padChat = padChat,
             _tokens = tokens,
-            _askText = askText
+            _askText = askText,
+            _withAppServices = withAppServices
         };
         harness.Main = harness.BuildMainViewModel();
         return harness;
@@ -189,7 +194,7 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
         History = new CanvasChangeHistory(items, connections, vault);
         var rewriter = new CardGraphRewriter(items, connections, vault, Clock, History, DefaultCardPlainTextProvider.Instance);
         var board = new BoardViewModel(Workspace, capture, selection, vault, Shell, Clock, settings, ops, Bus, notifications, preview, NullLogger<BoardViewModel>.Instance,
-            dialogService: _dialogs, cardLanguage: _cardLanguage, spatialConversation: _conversation, spatialAudio: _spatialAudio, cardClassifier: _cardClassifier, spatialVision: _spatialVision, textAssistant: _textAssistant, cardGraph: rewriter, history: History, clipboard: Clipboard, bidi: _services.GetService<IBidiTextPort>(), cleaner: _services.GetService<ITextCleanerPort>());
+            dialogService: _dialogs, cardLanguage: _cardLanguage, spatialConversation: _conversation, spatialAudio: _spatialAudio, cardClassifier: _cardClassifier, spatialVision: _spatialVision, textAssistant: _textAssistant, cardGraph: rewriter, history: History, clipboard: Clipboard, bidi: _services.GetService<IBidiTextPort>(), cleaner: _services.GetService<ITextCleanerPort>(), appServices: _withAppServices ? _services : null);
         board.AttachConversion(new Maswadda.Application.Elements.Conversion.ElementConversionService(
             Maswadda.Application.Elements.Conversion.ElementConversionRegistry.CreateDefault(), Clock));
         var settingsVm = new SettingsViewModel(settings, ai, Shell, Bus, notifications, NullLogger<SettingsViewModel>.Instance);

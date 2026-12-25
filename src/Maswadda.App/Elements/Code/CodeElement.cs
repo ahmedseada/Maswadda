@@ -376,6 +376,12 @@ public sealed class CodeElementViewModel : CanvasItemViewModel
                 Child("code.lineNumbers.hide", "Always Hide", b.SetPrimaryCodeLineNumbersOverrideCommand, "Hide", ShowCodeLineNumbersOverride == false)
             ]
         });
+        if (PiecesOf(TextContent) is not null)
+        {
+            actions.Add("code.copyFilled", "Copy with Variables Filled In", new RelayCommand(CopyWithVariables, onError: ex => Notifications.ReportCrash("Copy Code", ex)),
+                ActionGroups.Element, 9, Everywhere, iconKey: "IconPaste", toolTip: "Copies the code with the values of your variables in it. Secret variables stay {{name}}");
+        }
+
         if (CanCheckSyntax)
         {
             actions.Add("code.verifySyntax", $"Check {CheckLanguageName} Syntax", b.VerifyPrimaryCodeSyntaxCommand, ActionGroups.Element, 10, Everywhere,
@@ -409,6 +415,15 @@ public sealed class CodeElementViewModel : CanvasItemViewModel
     }
 
     protected override void OnMetadataChanged() => OnPropertyChanged(nameof(TemplateOutputId));
+
+    private void CopyWithVariables()
+    {
+        if (GetAppService<IClipboardPort>() is { } clipboard)
+        {
+            clipboard.SetText(Filled(TextContent));
+            Notifications.Publish("Copied", "Code copied with the variables filled in.", ToastSeverity.Success, NotificationCategory.Feature);
+        }
+    }
 
     // ---------------------------------------------------------------- commands
 

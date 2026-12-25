@@ -249,14 +249,27 @@ public sealed class FrameElementViewModel : CoreElementViewModel<FrameElementCor
     }
 
     /// <summary>The frame heading and description followed by each member's Markdown, top to bottom.</summary>
-    public override string ToMarkdown() =>
-        Frame.ToMarkdown(Title, OrderedMembers().Select(m => m is FrameElementViewModel nested ? nested.Frame.ToMarkdown(nested.Title) : m.ToMarkdown()));
+    public override string ToMarkdown() => MarkdownOf(m => m.ToMarkdown());
+
+    private string MarkdownOf(Func<CanvasItemViewModel, string> memberText) =>
+        Frame.ToMarkdown(Title, OrderedMembers().Select(m => m is FrameElementViewModel nested ? nested.Frame.ToMarkdown(nested.Title) : memberText(m)));
 
     /// <summary>The description followed by each member's plain text, top to bottom.</summary>
-    public override string ToPlainText() =>
+    public override string ToPlainText() => PlainTextOf(m => m.ToPlainText());
+
+    // The whole text is filled once, so a value is never read again; "{{" in code members is kept apart meanwhile.
+    public override string ToFilledMarkdown() => FilledMarkdown(MarkdownOf(m => AsWritten(m, m.ToMarkdown()))).Replace(Apart, "{{", StringComparison.Ordinal);
+
+    public override string ToFilledPlainText() => Filled(PlainTextOf(m => AsWritten(m, m.ToPlainText()))).Replace(Apart, "{{", StringComparison.Ordinal);
+
+    private const string Apart = "{\uFFFF{";
+
+    private static string AsWritten(CanvasItemViewModel member, string text) => member.FillsBody ? text : text.Replace("{{", Apart, StringComparison.Ordinal);
+
+    private string PlainTextOf(Func<CanvasItemViewModel, string> memberText) =>
         Frame.ToPlainText(OrderedMembers().Select(m => m is FrameElementViewModel nested
             ? string.Join('\n', new[] { nested.Title, nested.Frame.ToPlainText() }.Where(s => !string.IsNullOrWhiteSpace(s)))
-            : m.ToPlainText()));
+            : memberText(m)));
 
     /// <summary>Quick Open matches the frame by its title and description (members are matched on their own).</summary>
     public override string SearchText =>

@@ -1168,6 +1168,8 @@
                                                             <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,8,0,8"/>
                                                         </StackPanel>
                                                         <folders:PadProjectFolderSection DataContext="{Binding ProjectFolder}"/>
+                                                        <Button x:Name="VariablesButton" Content="Variables…" Style="{StaticResource CustomToolButtonStyle}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                                HorizontalAlignment="Left" MinHeight="28" ToolTip="Names for values you use on several cards, written {{name}}"/>
                                                         <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,8,0,8"/>
                                                         <DockPanel Margin="0,0,0,8">
                                                             <TextBlock DockPanel.Dock="Right"

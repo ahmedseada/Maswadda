@@ -86,8 +86,21 @@ public static class ConversionActions
         int start = editor.SelectionStart;
         int length = editor.SelectionLength;
         string selected = editor.SelectedText;
+        ActionDescriptor[] variable = board.NewVariable is null
+            ? []
+            :
+            [
+                new ActionDescriptor("variable.fromSelection", "Make a variable from the selection…",
+                    new AsyncRelayCommand(() => board.MakeVariableFromSelectionAsync(item, fullText, start, length)))
+                {
+                    Group = ActionGroups.Convert,
+                    IsEnabled = length > 0,
+                    ToolTip = length > 0 ? "Keeps the selected text as a variable and puts {{name}} in its place." : "Select some text first."
+                }
+            ];
         return
         [
+            .. variable,
             new ActionDescriptor(SelectionId, "Selected text to new card")
             {
                 Group = ActionGroups.Convert,

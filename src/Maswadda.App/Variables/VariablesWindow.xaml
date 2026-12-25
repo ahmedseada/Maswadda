@@ -1,0 +1,184 @@
+<Window x:Class="Maswadda.App.Variables.VariablesWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource ThemedWindowStyle}"
+        Title="Variables"
+        Width="860"
+        Height="580"
+        MinWidth="640"
+        MinHeight="460"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="{StaticResource AppFontFamily}"
+        FontSize="12.5"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display">
+    <Window.InputBindings>
+        <KeyBinding Key="N" Modifiers="Ctrl" Command="{Binding NewCommand}"/>
+        <KeyBinding Key="S" Modifiers="Ctrl" Command="{Binding SaveCommand}"/>
+        <KeyBinding Key="Return" Modifiers="Ctrl" Command="{Binding SaveCommand}"/>
+    </Window.InputBindings>
+    <Window.Resources>
+        <Style x:Key="Quiet" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="Label" TargetType="TextBlock" BasedOn="{StaticResource Quiet}">
+            <Setter Property="Margin" Value="0,10,0,3"/>
+        </Style>
+        <Style x:Key="Row" TargetType="ListBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="2,0,0,0" Padding="8,6">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <DockPanel Margin="14">
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource SurfaceElevatedBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1"
+                CornerRadius="6" Padding="12,8" Margin="0,10,0,0" Visibility="{Binding Question, Converter={StaticResource NullToVisibility}}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <Button x:Name="YesButton" Content="{Binding YesText}" Command="{Binding YesCommand}" Style="{StaticResource PrimaryAccentButtonStyle}" Margin="0,0,6,0"/>
+                    <Button Content="{Binding NoText}" Command="{Binding NoCommand}"/>
+                </StackPanel>
+                <TextBlock Text="{Binding Question}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Assertive"/>
+            </DockPanel>
+        </Border>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="5*" MinWidth="260"/>
+                <ColumnDefinition Width="14"/>
+                <ColumnDefinition Width="6*" MinWidth="320"/>
+            </Grid.ColumnDefinitions>
+
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <Button DockPanel.Dock="Right" Content="+ New" Command="{Binding NewCommand}" ToolTip="A new variable (Ctrl+N)"/>
+                    <StackPanel>
+                        <TextBlock Text="{Binding PadTitle}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="Write {{name}} on any card to use one." Style="{StaticResource Quiet}"/>
+                    </StackPanel>
+                </DockPanel>
+                <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6">
+                    <Grid>
+                        <TextBlock Text="No variables yet. A name for a value you use on several cards: a server, a version, a customer." Style="{StaticResource Quiet}"
+                                   Margin="16" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
+                                   Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}"/>
+                        <ListBox x:Name="List" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" ItemContainerStyle="{StaticResource Row}"
+                                 Background="Transparent" BorderThickness="0" Padding="2" HorizontalContentAlignment="Stretch"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Variables">
+                            <ListBox.InputBindings>
+                                <KeyBinding Key="Delete" Command="{Binding DeleteCommand}"/>
+                            </ListBox.InputBindings>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel ToolTip="{Binding ToolTip}">
+                                        <StackPanel DockPanel.Dock="Right" Margin="8,0,0,0">
+                                            <TextBlock Text="{Binding Scope}" HorizontalAlignment="Right" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                            <TextBlock Text="{Binding Used}" HorizontalAlignment="Right" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"/>
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding Value}" FlowDirection="{Binding ValueDirection}" TextTrimming="CharacterEllipsis"
+                                                       FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </Border>
+            </DockPanel>
+
+            <DockPanel Grid.Column="2">
+                <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" LastChildFill="True">
+                    <Button DockPanel.Dock="Right" Content="Save" Command="{Binding SaveCommand}" Style="{StaticResource PrimaryAccentButtonStyle}" ToolTip="Save (Ctrl+S)" MinWidth="76"/>
+                    <Button DockPanel.Dock="Right" Content="Delete" Command="{Binding DeleteCommand}" Margin="0,0,6,0"
+                            Visibility="{Binding IsNew, Converter={StaticResource InverseBoolToVisibility}}"/>
+                    <TextBlock Text="{Binding Message}" Style="{StaticResource Quiet}" VerticalAlignment="Center" Margin="0,0,8,0" AutomationProperties.LiveSetting="Polite"/>
+                </DockPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="0,0,6,0">
+                        <TextBlock Text="{Binding EditorTitle}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="Name" Style="{StaticResource Label}"/>
+                        <TextBox x:Name="NameBox" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" MaxLength="64" Padding="6,4" AutomationProperties.Name="Name"/>
+
+                        <DockPanel Margin="0,10,0,3">
+                            <CheckBox DockPanel.Dock="Right" Content="Secret" IsChecked="{Binding IsSecret}"
+                                      ToolTip="For a password or a key: encrypted, and never shown on a card or copied"/>
+                            <TextBlock Text="Value" Style="{StaticResource Quiet}" VerticalAlignment="Bottom"/>
+                        </DockPanel>
+                        <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" FlowDirection="{Binding ValueDirection}" Padding="6,4"
+                                 AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54" MaxHeight="150" VerticalScrollBarVisibility="Auto" MaxLength="20000"
+                                 Visibility="{Binding ShowsPlainValue, Converter={StaticResource BoolToVisibility}}" AutomationProperties.Name="Value"/>
+                        <PasswordBox x:Name="SecretBox" Padding="6,4" MaxLength="20000" PasswordChanged="OnSecretTyped"
+                                     Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource TextPrimaryBrush}" CaretBrush="{DynamicResource TextPrimaryBrush}"
+                                     BorderBrush="{DynamicResource BorderStrongBrush}"
+                                     Visibility="{Binding ShowsPlainValue, Converter={StaticResource InverseBoolToVisibility}}" AutomationProperties.Name="Secret value"/>
+                        <DockPanel Visibility="{Binding IsSecret, Converter={StaticResource BoolToVisibility}}" Margin="0,5,0,0">
+                            <Button DockPanel.Dock="Right" Content="{Binding RevealText}" Command="{Binding RevealCommand}" Padding="8,2" FontSize="11.5"
+                                    VerticalAlignment="Top" Margin="8,0,0,0" ToolTip="Show or hide the value in this window"/>
+                            <StackPanel>
+                                <TextBlock Text="A value is kept. Type to replace it." Style="{StaticResource Quiet}" Visibility="{Binding IsKept, Converter={StaticResource BoolToVisibility}}"/>
+                                <TextBlock Style="{StaticResource Quiet}" Foreground="{DynamicResource TextMutedBrush}"
+                                           Text="Kept in Maswadda's database, encrypted for this Windows user. Cards, copies and exports only show its name; it is used when you start something, such as an API request."/>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <TextBlock Text="Description (optional)" Style="{StaticResource Label}"/>
+                        <TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" Padding="6,4" MaxLength="500" AutomationProperties.Name="Description"/>
+
+                        <TextBlock Text="Who can use it" Style="{StaticResource Label}"/>
+                        <WrapPanel>
+                            <RadioButton Content="Only this pad" IsChecked="{Binding IsPadOnly}" IsEnabled="{Binding HasPad}" Style="{StaticResource ToolbarToggleButtonStyle}" Margin="0,0,6,0"/>
+                            <RadioButton Content="Share with the whole app" IsChecked="{Binding IsShared}" Style="{StaticResource ToolbarToggleButtonStyle}"/>
+                        </WrapPanel>
+                        <TextBlock Text="When this pad and the whole app have the same name, cards here use the pad's own." Style="{StaticResource Quiet}"
+                                   Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0"/>
+
+                        <StackPanel Visibility="{Binding IsNew, Converter={StaticResource InverseBoolToVisibility}}">
+                            <TextBlock Style="{StaticResource Label}"><Run Text="Used on this pad:"/> <Run Text="{Binding Uses.Count, Mode=OneWay}"/></TextBlock>
+                            <ItemsControl ItemsSource="{Binding Uses}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Command="{Binding DataContext.GoToCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                                HorizontalContentAlignment="Stretch" Padding="8,3" Margin="0,0,0,3" ToolTip="Go to this card" AutomationProperties.Name="{Binding Title}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Title}" MaxWidth="230" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding Times}" Margin="8,0,0,0" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</Window>

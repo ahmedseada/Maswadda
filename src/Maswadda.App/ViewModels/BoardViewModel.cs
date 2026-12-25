@@ -619,6 +619,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     public void LoadSnapshot(BoardSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
+        WatchVariables();
 
         FlushPendingViewportSave();
         ClearItemsAndConnections();
@@ -1732,8 +1733,14 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         string? target = item.HasFileOnDisk
             ? item.ResolvedFilePath
             : item.CanOpenLink
-                ? item.TextContent
+                ? item.LinkTarget
                 : null;
+
+        if (target is null && item.CanOpenLink)
+        {
+            _notifications.Publish("Could Not Open", LinkElementViewModel.NotAnAddress, ToastSeverity.Warning);
+            return;
+        }
 
         if (string.IsNullOrWhiteSpace(target) || !_shellLauncher.OpenInDefaultApp(target))
         {
@@ -2949,6 +2956,11 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         if (_tokenCounter is not null)
         {
             _tokenCounter.EstimatesChanged -= OnTokenEstimatesChanged;
+        }
+
+        if (_padVariables is not null)
+        {
+            _padVariables.Changed -= OnVariablesChanged;
         }
 
         AnswerPreviews.CancelAll();

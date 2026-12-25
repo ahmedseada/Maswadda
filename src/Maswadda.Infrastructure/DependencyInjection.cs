@@ -79,6 +79,11 @@ public static class DependencyInjection
         services.AddSingleton<Application.Outlook.IOutlookMailPort, Outlook.ClassicOutlookMail>();
         services.AddSingleton<Application.Calendar.CalendarFeedService>();
 
+        // Variables of a pad and of the whole app, {{name}}
+        services.AddSingleton<Application.Variables.IVariableRepository, SqliteVariableRepository>();
+        services.AddSingleton<Application.Variables.PadVariables>();
+        services.AddSingleton<Application.Variables.IVariableResolver>(sp => sp.GetRequiredService<Application.Variables.PadVariables>());
+
         // Local vault & OS services (IClipboardPort is registered by the WPF App layer)
         services.AddSingleton<IVaultStorageService, LocalVaultStorageService>();
         services.AddSingleton<IUiStateStore, JsonFileUiStateStore>();
@@ -171,6 +176,7 @@ public static class DependencyInjection
 
         ISettingsService settingsService = services.GetRequiredService<ISettingsService>();
         await settingsService.LoadAsync(ct);
+        await services.GetRequiredService<Application.Variables.PadVariables>().LoadAsync(ct);
 
         if (services.GetService<LoggingLevelSwitch>() is { } logLevelSwitch)
         {

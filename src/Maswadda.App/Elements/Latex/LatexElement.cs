@@ -198,15 +198,17 @@ public sealed partial class LatexElementViewModel : CoreElementViewModel<LatexEl
     private void CopyAsLatex()
     {
         Latex.SetSource(_source);
-        if (!CopyText(Latex.ToLatex(), IsDisplayMode ? @"Display formula (\[ … \])" : @"Inline formula (\( … \))"))
+        if (!CopyText(Filled(Latex.ToLatex()), IsDisplayMode ? @"Display formula (\[ … \])" : @"Inline formula (\( … \))"))
         {
             Notifications.Publish("Copy as LaTeX", "The clipboard is not available.", ToastSeverity.Warning);
         }
     }
 
+    protected override void OnVariablesChanged() => Validate();
+
     private void Validate()
     {
-        (string body, _) = LatexElementCore.StripDelimiters(_source);
+        (string body, _) = LatexElementCore.StripDelimiters(Filled(_source));
         IReadOnlyList<ElementDiagnostic> problems = ValidateFormula(body);
         Diagnostics = problems;
         if (problems.Count == 0)

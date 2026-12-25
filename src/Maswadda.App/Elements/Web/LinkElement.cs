@@ -6,6 +6,7 @@ using Maswadda.App.Actions;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Variables;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 using Microsoft.Extensions.Logging;
@@ -93,8 +94,28 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
     /// <summary>The URL (stored in TextContent).</summary>
     public string Url => TextContent ?? string.Empty;
 
+    /// <summary>Why <see cref="LinkTarget"/> is null.</summary>
+    public const string NotAnAddress = "With its variables filled in, this is not a web address that can be opened. A secret variable can't be part of one.";
+
     /// <summary>The URL's host ("example.com"), or the raw text when it is not a URL.</summary>
-    public string LinkHost => HttpUrl.TryParse(Url, assumeHttps: true, out Uri? uri) ? uri.Host : Url;
+    public string LinkHost => HttpUrl.TryParse(LinkTarget, assumeHttps: true, out Uri? uri) ? uri.Host : Url;
+
+    /// <summary>
+    /// The address with its variables filled in; it must be a web address, whatever the values are. Null when it is not, or
+    /// when a secret is in it: an address is seen by the browser's history and by every server on the way.
+    /// </summary>
+    public override string? LinkTarget
+    {
+        get
+        {
+            if (PiecesOf(Url) is not { } pieces)
+            {
+                return Url;
+            }
+
+            return !pieces.Any(p => p.IsSecret) && HttpUrl.TryParse(Filled(Url), assumeHttps: true, out Uri? uri) ? uri.AbsoluteUri : null;
+        }
+    }
 
     public override bool CanOpenLink => !string.IsNullOrWhiteSpace(TextContent);
 
@@ -230,7 +251,13 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(Url))
+        if (LinkTarget is not { } url)
+        {
+            PreviewError = NotAnAddress;
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(url))
         {
             PreviewError = "This card has no URL yet. Use Edit URL.";
             return;
@@ -240,14 +267,13 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
         _fetchCts?.Dispose();
         var cts = new CancellationTokenSource();
         _fetchCts = cts;
-        string url = Url;
         string? previousPageTitle = _preview?.Title;
         IsFetching = true;
         PreviewError = null;
         try
         {
             LinkPreview preview = await Task.Run(() => service.FetchAsync(url, cts.Token), cts.Token);
-            if (!ReferenceEquals(_fetchCts, cts) || !string.Equals(url, Url, StringComparison.Ordinal))
+            if (!ReferenceEquals(_fetchCts, cts) || !string.Equals(url, LinkTarget, StringComparison.Ordinal))
             {
                 return;
             }
@@ -338,9 +364,10 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
 
     private bool TrySetUrl(string typed, string action)
     {
-        if (HttpUrl.TryParse(typed.Trim(), assumeHttps: true, out Uri? uri))
+        if (HttpUrl.TryParse(Filled(typed.Trim()), assumeHttps: true, out Uri? uri))
         {
-            TextContent = uri.AbsoluteUri;
+            // An address with {{names}} is kept as typed: the names are filled in each time it is opened.
+            TextContent = VariableSyntax.Names(typed).Count > 0 ? typed.Trim() : uri.AbsoluteUri;
             return true;
         }
 
@@ -378,12 +405,21 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
         });
     }
 
+    /// <summary>The address may be another one now. The page is fetched again only when the user asks for it.</summary>
+    protected override void OnVariablesChanged() => NotifyAddress();
+
+    private void NotifyAddress()
+    {
+        OnPropertyChanged(nameof(LinkTarget));
+        OnPropertyChanged(nameof(LinkHost));
+        OnPropertyChanged(nameof(SiteLabel));
+    }
+
     protected override void OnTextContentChanged()
     {
         base.OnTextContentChanged();
         OnPropertyChanged(nameof(Url));
-        OnPropertyChanged(nameof(LinkHost));
-        OnPropertyChanged(nameof(SiteLabel));
+        NotifyAddress();
         OnPropertyChanged(nameof(CanOpenLink));
         if (!IsEditing)
         {
@@ -425,7 +461,7 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
         }
 
         _cacheChecked = true;
-        if (Host?.CreateActionContext().Board.LinkPreviews?.TryLoadCached(Url) is { } cached)
+        if (Host?.CreateActionContext().Board.LinkPreviews?.TryLoadCached(LinkTarget ?? Url) is { } cached)
         {
             SetPreview(cached);
         }

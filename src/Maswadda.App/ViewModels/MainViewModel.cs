@@ -1026,8 +1026,8 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
 
         StudySheetPaperStyle style = styleOverride ?? _settingsService.Current.DefaultStudySheetPaperStyle;
         var cards = Board.Items.Select(i => new BoardRasterCard(
-            i.Title,
-            i.TextContent ?? string.Empty,
+            i.Filled(i.Title),
+            i.FillsBody ? i.Filled(i.TextContent) : i.TextContent ?? string.Empty,
             i.X,
             i.Y,
             i.Width,

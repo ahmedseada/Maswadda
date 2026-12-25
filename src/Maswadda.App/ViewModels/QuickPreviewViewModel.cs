@@ -223,7 +223,7 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
     public bool CanSaveBrowserUrlToCard =>
         CurrentItem is Elements.LinkElementViewModel link &&
         Application.Elements.HttpUrl.TryParse(BrowserUrl, assumeHttps: false, out Uri? browsed) &&
-        !(Application.Elements.HttpUrl.TryParse(link.Url, assumeHttps: true, out Uri? stored) &&
+        !(Application.Elements.HttpUrl.TryParse(link.LinkTarget, assumeHttps: true, out Uri? stored) &&
           string.Equals(browsed.AbsoluteUri, stored.AbsoluteUri, StringComparison.Ordinal));
 
     public bool IsOpen
@@ -614,7 +614,7 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
             CurrentItem = item;
             Title = descriptor.Title;
             TextContent = descriptor.TextContent;
-            BrowserUrl = descriptor.Kind == PreviewKind.Web ? (descriptor.TextContent ?? string.Empty) : string.Empty;
+            BrowserUrl = descriptor.Kind == PreviewKind.Web ? (item.LinkTarget ?? string.Empty) : string.Empty;
             TextDirection = item.Direction;
             ResolvedPath = descriptor.ResolvedPath;
             StatusMessage = descriptor.StatusMessage;
@@ -709,7 +709,7 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
         string? target = HasFileOnDisk
             ? ResolvedPath
             : CurrentItem?.CanOpenLink == true
-                ? CurrentItem.TextContent
+                ? CurrentItem.LinkTarget
                 : null;
 
         if (string.IsNullOrWhiteSpace(target))

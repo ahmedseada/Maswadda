@@ -1,6 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:elements="clr-namespace:Maswadda.App.Elements">
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements"
+                    xmlns:variables="clr-namespace:Maswadda.App.Variables">
 
     <!-- Slider / menu icon: a decision diamond with a process box. -->
     <Geometry x:Key="IconElementFlowShape">M 8,1.5 L 13,5 L 8,8.5 L 3,5 Z M 3.5,10.5 L 12.5,10.5 L 12.5,14.5 L 3.5,14.5 Z M 8,8.5 L 8,10.5</Geometry>
@@ -76,7 +77,7 @@
                         <Binding Path="ActualHeight" ElementName="ShapeHost"/>
                     </MultiBinding>
                 </Grid.Margin>
-                <TextBlock Text="{Binding Text}"
+                <TextBlock variables:VariableView.Text="{Binding Text}"
                            Style="{StaticResource ElementPrimaryTextStyle}"
                            TextAlignment="Center"
                            HorizontalAlignment="Center"

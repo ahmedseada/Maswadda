@@ -261,7 +261,7 @@ public sealed class MermaidElementViewModel : CoreElementViewModel<MermaidElemen
         IsRendering = true;
         try
         {
-            MermaidRenderResult result = await render(_source, IsDarkPreview, 2, ct);
+            MermaidRenderResult result = await render(Filled(_source), IsDarkPreview, 2, ct);
             if (version == _renderVersion)
             {
                 Apply(result);
@@ -284,7 +284,7 @@ public sealed class MermaidElementViewModel : CoreElementViewModel<MermaidElemen
             return null;
         }
 
-        MermaidRenderResult result = await render(_source, IsDarkPreview, 3, ct);
+        MermaidRenderResult result = await render(Filled(_source), IsDarkPreview, 3, ct);
         return result.Image;
     }
 
@@ -303,6 +303,12 @@ public sealed class MermaidElementViewModel : CoreElementViewModel<MermaidElemen
 
         NotifyViewMode();
         RequestRender(immediate: true);
+    }
+
+    protected override void OnVariablesChanged()
+    {
+        Validate();
+        RequestRender();
     }
 
     protected override void WriteElementData()
@@ -470,7 +476,7 @@ public sealed class MermaidElementViewModel : CoreElementViewModel<MermaidElemen
         await PersistAsync();
     }
 
-    private void Validate() => Diagnostics = new MermaidElementCore(new MermaidElementData { Source = _source }).Validate();
+    private void Validate() => Diagnostics = new MermaidElementCore(new MermaidElementData { Source = Filled(_source) }).Validate();
 
     private void NotifyViewMode()
     {
