@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Input;
 using Maswadda.App.Actions;
 using Maswadda.App.Behaviors;
+using Maswadda.App.Launcher.Tools;
 using Maswadda.App.Services;
 using Maswadda.App.Terminal;
 using Maswadda.App.ViewModels;
@@ -22,7 +23,7 @@ public sealed class EnvironmentElementDefinition : ElementDefinition
     public override CanvasItemType Type => CanvasItemType.Environment;
     public override string DisplayName => "Environment";
     public override string Description => "Starts, stops and watches your services: projects, programs, scripts and web addresses";
-    public override string BadgeText => "ENVIRONMENT";
+    public override string BadgeText => "ENV";
     public override string BadgeColor => "#0F766E";
     public override string IconKey => "IconElementEnvironment";
     public override ElementCategory Category => ElementCategory.Tools;
@@ -80,7 +81,6 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
 {
     private const int MaxAdded = 50;
     private const int ManyServices = 6;
-    private const double CompactHeight = 96;
 
     private readonly LauncherRunner? _runner;
     private readonly ILauncherProcessPort? _processes;
@@ -121,7 +121,7 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
     internal DateTimeOffset Now => (GetAppService<IDateTimeProvider>() ?? ElementAppServicesRegistration.SystemClock).UtcNow;
 
     /// <summary>The last change that a field or a tick started; a test waits for it.</summary>
-    internal Task Saving { get; private set; } = Task.CompletedTask;
+    public Task Saving { get; private set; } = Task.CompletedTask;
 
     public ICommand StartAllCommand { get; }
 
@@ -151,18 +151,13 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
 
     public string EnvironmentName => Current?.Name ?? "All services";
 
-    public bool IsCompact => ElementCore.Data.IsCompact;
-
     public bool IsEmpty => _isLoaded && Rows.Count == 0 && Pick is null;
 
     public string EmptyText => Current is null || Data.Apps.Count == 0
         ? "Drop a folder, a program or a link here, or press + Add service."
         : "No service in this environment yet. Drop one here, press + Add service, or choose from your services in the menu above.";
 
-    /// <summary>The list and its buttons are shown, not the output.</summary>
-    public bool ShowsList => !IsCompact && Output is null;
-
-    public bool ShowsOutput => !IsCompact && Output is not null;
+    public bool ShowsOutput => Output is not null;
 
     public bool HasAlive => Rows.Any(r => r.IsAlive);
 
@@ -204,7 +199,7 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
             if (SetProperty(ref _output, value))
             {
                 before?.Dispose();
-                Notify(nameof(ShowsList), nameof(ShowsOutput));
+                OnPropertyChanged(nameof(ShowsOutput));
             }
         }
     }
@@ -249,7 +244,6 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
                 choices.Add(new("environment.delete", "Delete Environment…", new AsyncRelayCommand(DeleteEnvironmentAsync, onError: OnError)) { Group = ActionGroups.Edit, IsDestructive = true, IconKey = "IconTrash" });
             }
 
-            choices.Add(new("environment.compact", "One Line", new AsyncRelayCommand(ToggleCompactAsync, onError: OnError)) { Group = ActionGroups.Card, IsChecked = IsCompact });
             choices.Add(new("environment.import", "Import from EnvLauncher…", new AsyncRelayCommand(ImportAsync, onError: OnError)) { Group = ActionGroups.Card, ToolTip = "Reads its database; you see what would be added first" });
             return choices;
         }
@@ -262,15 +256,10 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
         base.ContributeActions(actions, context);
         actions.Add("environment.startAll", "Start All Services", StartAllCommand, ActionGroups.Element, 0, ActionPlacement.ContextMenu, iconKey: "IconPlay");
         actions.Add("environment.stopAll", "Stop All Services", StopAllCommand, ActionGroups.Element, 1, ActionPlacement.ContextMenu);
-        actions.Add(new ActionDescriptor("environment.compact", "One Line", new AsyncRelayCommand(ToggleCompactAsync, onError: OnError))
-        {
-            Group = ActionGroups.Element, Order = 2, Placement = ActionPlacement.ContextMenu, IsChecked = IsCompact
-        });
     }
 
     protected override void OnCoreReloaded()
     {
-        Notify(nameof(IsCompact), nameof(ShowsList), nameof(ShowsOutput));
         if (_isLoaded)
         {
             IsChoosing = false;
@@ -299,7 +288,9 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
     /// <summary>Ctrl+V on the card: files, paths and web addresses become services. Anything else is a paste for the pad.</summary>
     public async Task<bool> PasteAsync()
     {
-        ClipboardPayload? clip = GetAppService<IClipboardPort>()?.InspectClipboard();
+        // Cards that were copied on a pad are for the pad, also when their text happens to be a path.
+        IClipboardPort? clipboard = GetAppService<IClipboardPort>();
+        ClipboardPayload? clip = clipboard?.GetCards() is null ? clipboard?.InspectClipboard() : null;
         IReadOnlyList<string> found = clip?.Kind switch
         {
             ClipboardPayloadKind.Files => clip.FilePaths ?? [],
@@ -322,7 +313,8 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
         return lines.Length <= MaxAdded && lines.All(l => LauncherCommand.IsWebAddress(l) || (Path.IsPathFullyQualified(l) && (File.Exists(l) || Directory.Exists(l)))) ? lines : [];
     }
 
-    internal async Task AddAsync(IReadOnlyList<string> paths)
+    /// <summary>Adds what is certain, and asks on the card about the rest. It starts nothing.</summary>
+    public async Task AddAsync(IReadOnlyList<string> paths)
     {
         if (_runner is null || paths.Count == 0)
         {
@@ -477,6 +469,8 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
     });
 
     internal void Copy(string text, string what) => CopyText(text, what);
+
+    internal void OpenPorts(int port) => GetAppService<LauncherToolsHost>()?.OpenPorts(port);
 
     internal void ChooseIde(EnvironmentServiceRow row)
     {
@@ -776,20 +770,6 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
 
     private async Task<string?> AskNameAsync(string title, string now) =>
         Host is not null && (await Host.PromptAsync(title, "Name, for example Work", now))?.Trim() is { Length: > 0 } name ? name : null;
-
-    private async Task ToggleCompactAsync()
-    {
-        bool compact = !IsCompact;
-        double height = compact ? CompactHeight : ElementCore.Data.FullHeight ?? Definition.DefaultSize.Height;
-        double? full = compact ? Height : null;
-        Output = null;
-        UpdateSizeFromResize(Width, height, DateTimeOffset.UtcNow);
-        await ApplyAsync(c => c.SetCompact(compact, full));
-        if (Host is not null)
-        {
-            await Host.SaveElementAsync(this);
-        }
-    }
 
     /// <summary>The database of the older tool is only read; what it would add is shown first.</summary>
     private async Task ImportAsync()

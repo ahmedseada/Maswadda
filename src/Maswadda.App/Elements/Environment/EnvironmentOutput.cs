@@ -54,7 +54,7 @@ public sealed class EnvironmentOutputLines : ObservableCollection<EnvironmentOut
 public sealed class EnvironmentOutput : ObservableObject, IDisposable
 {
     /// <summary>The newest lines stay; the log on the disk has more.</summary>
-    internal const int MaxLines = 20_000;
+    public const int MaxLines = 20_000;
 
     private const int Spare = 2_000;
     private static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(200);

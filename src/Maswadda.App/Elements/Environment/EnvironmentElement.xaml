@@ -54,6 +54,34 @@
         </Style.Triggers>
     </Style>
 
+    <!-- Which environment, and how many of its services are up. -->
+    <DataTemplate x:Key="EnvironmentChooserTemplate">
+        <DockPanel>
+            <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="12" Opacity="0.85" VerticalAlignment="Center" Margin="8,0,2,0"/>
+            <Button elements:ElementBehaviors.ActionsMenuOnClick="{Binding EnvironmentChoices}" Style="{StaticResource ElementInlineButtonStyle}" Padding="4,2" HorizontalAlignment="Left" MaxWidth="170" ToolTip="Choose, add or change an environment" AutomationProperties.Name="Environment">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Text=" ▾" FontSize="12" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding EnvironmentName}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+            </Button>
+        </DockPanel>
+    </DataTemplate>
+
+    <!-- Folded, the card is this one line, so it can start and stop too. -->
+    <DataTemplate x:Key="EnvironmentElementViewModel.HeaderExtras" DataType="{x:Type elements:EnvironmentElementViewModel}">
+        <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="4,0,0,0" Visibility="{Binding IsCollapsed, Converter={StaticResource BoolToVisibility}}">
+                <Button Command="{Binding StartAllCommand}" Style="{StaticResource EnvironmentRowButtonStyle}" ToolTip="Start all" AutomationProperties.Name="Start all">
+                    <Path Data="{StaticResource IconPlay}" Style="{StaticResource EnvironmentGlyphStyle}" Fill="{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}"/>
+                </Button>
+                <Button Command="{Binding StopAllCommand}" IsEnabled="{Binding HasAlive}" Style="{StaticResource EnvironmentRowButtonStyle}" ToolTip="Stop all" AutomationProperties.Name="Stop all">
+                    <Path Data="{StaticResource IconEnvironmentStop}" Style="{StaticResource EnvironmentGlyphStyle}" Width="9" Height="9" Fill="{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}"/>
+                </Button>
+            </StackPanel>
+            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EnvironmentChooserTemplate}" Focusable="False"/>
+        </DockPanel>
+    </DataTemplate>
+
     <!-- The state: full when it is up, half while it starts, a ring when it is stopped. -->
     <DataTemplate x:Key="EnvironmentDotTemplate">
         <Grid Width="10" Height="10" ToolTip="{Binding StateText}">
@@ -178,7 +206,7 @@
                 <ContentPresenter DockPanel.Dock="Left" Content="{Binding}" ContentTemplate="{StaticResource EnvironmentDotTemplate}" VerticalAlignment="Center" Margin="0,0,7,0"/>
                 <Grid DockPanel.Dock="Left" Width="16" Height="16" Margin="0,0,7,0">
                     <Image Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality" Visibility="{Binding HasIcon, Converter={StaticResource BoolToVisibility}}"/>
-                    <Path Data="{Binding IconKey, Converter={StaticResource ResourceKeyToGeometry}}" Stretch="Uniform" Width="14" Height="14" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.2"
+                    <Path x:Name="Kind" Data="{StaticResource IconEnvironmentProject}" Stretch="Uniform" Width="14" Height="14" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.2"
                           Visibility="{Binding HasIcon, Converter={StaticResource InverseBoolToVisibility}}"/>
                 </Grid>
 
@@ -199,7 +227,7 @@
 
                 <TextBlock x:Name="Time" DockPanel.Dock="Right" Width="50" Text="{Binding TimeText}" FontSize="11" Opacity="0.75" VerticalAlignment="Center" FlowDirection="LeftToRight" Typography.NumeralAlignment="Tabular"/>
                 <TextBlock x:Name="Port" DockPanel.Dock="Right" Width="44" Text="{Binding PortText}" FontSize="11" Opacity="0.75" VerticalAlignment="Center" FlowDirection="LeftToRight"/>
-                <TextBlock x:Name="State" DockPanel.Dock="Right" Width="92" Text="{Binding StateText}" FontSize="11.5" Opacity="0.85" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="State" DockPanel.Dock="Right" Width="92" Text="{Binding StateText}" ToolTip="{Binding StateText}" FontSize="11.5" Opacity="0.85" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
 
                 <StackPanel VerticalAlignment="Center">
                     <Button Command="{Binding ToggleSetupCommand}" Style="{StaticResource ElementInlineButtonStyle}" Padding="0,1" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
@@ -250,6 +278,15 @@
             <DataTrigger Binding="{Binding (elements:ElementChrome.Owner).IsChoosing, RelativeSource={RelativeSource Self}}" Value="True">
                 <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
             </DataTrigger>
+            <DataTrigger Binding="{Binding Kind}" Value="Program">
+                <Setter TargetName="Kind" Property="Data" Value="{StaticResource IconApp}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Kind}" Value="Script">
+                <Setter TargetName="Kind" Property="Data" Value="{StaticResource IconEnvironmentScript}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Kind}" Value="Web">
+                <Setter TargetName="Kind" Property="Data" Value="{StaticResource IconEnvironmentWeb}"/>
+            </DataTrigger>
             <!-- The setup is built only when it is opened. -->
             <DataTrigger Binding="{Binding IsExpanded}" Value="True">
                 <Setter TargetName="Setup" Property="Content" Value="{Binding}"/>
@@ -297,6 +334,7 @@
                 <Button DockPanel.Dock="Right" Content="Clear" Command="{Binding ClearCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Empties this view; the log stays"/>
                 <Button DockPanel.Dock="Right" Content="Copy" Command="{Binding CopyCommand}" CommandParameter="{Binding SelectedItems, ElementName=Lines}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Copies the selected lines, or all"/>
                 <CheckBox DockPanel.Dock="Right" Content="Follow" IsChecked="{Binding Follow}" FontSize="11" VerticalAlignment="Center" Margin="8,0,4,0" ToolTip="Stays at the newest line"/>
+                <TextBlock DockPanel.Dock="Left" Text="Filter" Style="{StaticResource EnvironmentLabelStyle}"/>
                 <TextBox Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged, Delay=200}" Style="{StaticResource EnvironmentBoxStyle}" MaxLength="200" ToolTip="Shows only lines with this text" AutomationProperties.Name="Filter the output"/>
             </DockPanel>
             <Grid>
@@ -332,28 +370,13 @@
     <DataTemplate DataType="{x:Type elements:EnvironmentElementViewModel}">
         <elements:EnvironmentPanel Style="{StaticResource ElementInsetPanelStyle}" DropCommand="{Binding AddCommand}">
             <Grid>
-                <ContentPresenter Content="{Binding Output}" ContentTemplate="{StaticResource EnvironmentOutputTemplate}" Visibility="{Binding ShowsOutput, Converter={StaticResource BoolToVisibility}}"/>
+                <ContentControl Content="{Binding Output}" ContentTemplate="{StaticResource EnvironmentOutputTemplate}" Focusable="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="{Binding ShowsOutput, Converter={StaticResource BoolToVisibility}}"/>
                 <DockPanel Visibility="{Binding ShowsOutput, Converter={StaticResource InverseBoolToVisibility}}">
-                    <DockPanel DockPanel.Dock="Top">
-                        <!-- One line: the same buttons, small, beside the count. -->
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding IsCompact, Converter={StaticResource BoolToVisibility}}">
-                            <Button Command="{Binding StartAllCommand}" Style="{StaticResource EnvironmentRowButtonStyle}" ToolTip="Start all" AutomationProperties.Name="Start all">
-                                <Path Data="{StaticResource IconPlay}" Style="{StaticResource EnvironmentGlyphStyle}" Fill="{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}"/>
-                            </Button>
-                            <Button Command="{Binding StopAllCommand}" IsEnabled="{Binding HasAlive}" Style="{StaticResource EnvironmentRowButtonStyle}" ToolTip="Stop all" AutomationProperties.Name="Stop all">
-                                <Path Data="{StaticResource IconEnvironmentStop}" Style="{StaticResource EnvironmentGlyphStyle}" Width="9" Height="9" Fill="{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}"/>
-                            </Button>
-                        </StackPanel>
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="12" Opacity="0.85" VerticalAlignment="Center" Margin="8,0,2,0"/>
-                        <Button elements:ElementBehaviors.ActionsMenuOnClick="{Binding EnvironmentChoices}" Style="{StaticResource ElementInlineButtonStyle}" Padding="4,2" HorizontalAlignment="Left" ToolTip="Choose, add or change an environment" AutomationProperties.Name="Environment">
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Right" Text=" ▾" FontSize="12" VerticalAlignment="Center"/>
-                                <TextBlock Text="{Binding EnvironmentName}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                            </DockPanel>
-                        </Button>
-                    </DockPanel>
+                    <!-- Without a frame there is no header to hold it. -->
+                    <ContentControl DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource EnvironmentChooserTemplate}" HorizontalContentAlignment="Stretch" Focusable="False" Margin="0,0,0,6"
+                                    Visibility="{Binding IsFrameless, Converter={StaticResource BoolToVisibility}}"/>
 
-                    <WrapPanel DockPanel.Dock="Top" Margin="0,6,0,4" Visibility="{Binding ShowsList, Converter={StaticResource BoolToVisibility}}">
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
                         <Button Command="{Binding StartAllCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="0,0,6,4" Content="▶  Start all" ToolTip="Starts one after another: the next waits until the one before is ready"/>
                         <Button Command="{Binding StopAllCommand}" IsEnabled="{Binding HasAlive}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,0,2,4" Content="■  Stop all"/>
                         <Button Command="{Binding RestartAllCommand}" IsEnabled="{Binding HasAlive}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,0,0,4" Content="⟳  Restart" ToolTip="Restarts the services that run"/>
@@ -362,15 +385,15 @@
                     <TextBlock DockPanel.Dock="Top" Text="{Binding Notice}" FontSize="11.5" TextWrapping="Wrap" MaxHeight="80" Margin="2,2,0,4" Foreground="{DynamicResource WarningBrush}" ToolTip="{Binding Notice}"
                                Visibility="{Binding HasNotice, Converter={StaticResource BoolToVisibility}}"/>
 
-                    <StackPanel DockPanel.Dock="Bottom" Visibility="{Binding ShowsList, Converter={StaticResource BoolToVisibility}}">
-                        <ContentPresenter Content="{Binding Pick}" ContentTemplate="{StaticResource EnvironmentPickTemplate}" Visibility="{Binding HasPick, Converter={StaticResource BoolToVisibility}}"/>
+                    <StackPanel DockPanel.Dock="Bottom">
+                        <ContentControl Content="{Binding Pick}" ContentTemplate="{StaticResource EnvironmentPickTemplate}" Focusable="False" HorizontalContentAlignment="Stretch" Visibility="{Binding HasPick, Converter={StaticResource BoolToVisibility}}"/>
                         <WrapPanel Margin="0,5,0,0">
                             <Button Content="Done" Command="{Binding DoneChoosingCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="0,0,6,0" Visibility="{Binding IsChoosing, Converter={StaticResource BoolToVisibility}}"/>
                             <Button Content="+ Add service" elements:ElementBehaviors.ActionsMenuOnClick="{Binding AddChoices}" Style="{StaticResource ElementInlineButtonStyle}" Padding="4,3" FontSize="12" ToolTip="Or drop it here, or paste it. Adding starts nothing."/>
                         </WrapPanel>
                     </StackPanel>
 
-                    <Grid Visibility="{Binding ShowsList, Converter={StaticResource BoolToVisibility}}">
+                    <Grid>
                         <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
                             <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource EnvironmentRowTemplate}" Focusable="False"/>
                         </ScrollViewer>

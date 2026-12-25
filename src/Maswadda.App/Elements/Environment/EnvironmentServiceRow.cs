@@ -108,6 +108,14 @@ public sealed class EnvironmentVariableRow : ObservableObject
     internal LauncherVariableEdit KeptEdit() => new(Name, IsSecret ? null : Value, IsSecret);
 }
 
+public enum EnvironmentServiceKind
+{
+    Project,
+    Program,
+    Script,
+    Web
+}
+
 /// <summary>A service on an Environment card: what the row shows, its setup in place, and its menu.</summary>
 public sealed class EnvironmentServiceRow : ObservableObject
 {
@@ -226,11 +234,11 @@ public sealed class EnvironmentServiceRow : ObservableObject
 
     public bool HasIcon => Icon is not null;
 
-    /// <summary>The general icon of its kind, for a service without one of its own.</summary>
-    public string IconKey => LauncherCommand.IsWebAddress(App.Path) ? "IconEnvironmentWeb"
-        : App.TypeId == LauncherGuess.Script ? "IconEnvironmentScript"
-        : App.TypeId == LauncherGuess.Program || (_look is not null && !_owner.IsFolder(App.Path) && Type is not { IsProject: true }) ? "IconApp"
-        : "IconEnvironmentProject";
+    /// <summary>Chooses the general icon of a service without one of its own.</summary>
+    public EnvironmentServiceKind Kind => LauncherCommand.IsWebAddress(App.Path) ? EnvironmentServiceKind.Web
+        : App.TypeId == LauncherGuess.Script ? EnvironmentServiceKind.Script
+        : App.TypeId == LauncherGuess.Program || (_look is not null && !_owner.IsFolder(App.Path) && Type is not { IsProject: true }) ? EnvironmentServiceKind.Program
+        : EnvironmentServiceKind.Project;
 
     /// <summary>What went wrong in the last action on this row.</summary>
     public string Notice
@@ -403,7 +411,7 @@ public sealed class EnvironmentServiceRow : ObservableObject
         }
     }
 
-    /// <summary>The row's right-click menu. "Free its port" belongs in the Open group once the ports window is there.</summary>
+    /// <summary>The row's right-click menu.</summary>
     public IReadOnlyList<ActionDescriptor> BuildMenu()
     {
         bool isWeb = LauncherCommand.IsWebAddress(App.Path);
@@ -419,6 +427,11 @@ public sealed class EnvironmentServiceRow : ObservableObject
             menu.Add("service.ide", "Open in IDE", OpenInIdeCommand, ActionGroups.Open, 2, toolTip: IdeName, iconKey: "IconCode");
             menu.Add("service.terminal", "Open Terminal Here", TerminalCommand, ActionGroups.Open, 3);
             menu.Add("service.folder", "Open Folder", OpenFolderCommand, ActionGroups.Open, 4, toolTip: App.Path, iconKey: "IconFolder");
+        }
+
+        if (int.TryParse(App.Port, NumberStyles.None, CultureInfo.InvariantCulture, out int port) && port is > 0 and <= 65535)
+        {
+            menu.Add("service.port", "Free Its Port…", new RelayCommand(() => _owner.OpenPorts(port), onError: _owner.OnError), ActionGroups.Open, 5, toolTip: $"Shows which program listens on port {port}");
         }
 
         menu.Add("service.copyPath", isWeb ? "Copy Address" : "Copy Path", new RelayCommand(() => _owner.Copy(App.Path, isWeb ? "The address" : "The path")), ActionGroups.Edit, 0);

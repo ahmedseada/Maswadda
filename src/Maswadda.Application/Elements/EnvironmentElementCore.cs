@@ -5,11 +5,6 @@ public sealed record EnvironmentElementData
 {
     /// <summary>Null for all services.</summary>
     public Guid? EnvironmentId { get; init; }
-
-    public bool IsCompact { get; init; }
-
-    /// <summary>The card's height before it became one line.</summary>
-    public double? FullHeight { get; init; }
 }
 
 /// <summary>
@@ -26,8 +21,6 @@ public sealed class EnvironmentElementCore : ElementCoreBase<EnvironmentElementD
     public static EnvironmentElementCore Load(string? stored) => new(LoadData(stored, () => new EnvironmentElementData()));
 
     public void SetEnvironment(Guid? id) => Data = Data with { EnvironmentId = id };
-
-    public void SetCompact(bool isCompact, double? fullHeight) => Data = Data with { IsCompact = isCompact, FullHeight = fullHeight };
 
     public override string ToPlainText() => string.Empty;
 }

@@ -1,4 +1,5 @@
 using Maswadda.App.Actions;
+using Maswadda.App.Launcher.Tools;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Launcher;
 using Maswadda.Application.Ports;
@@ -6,11 +7,12 @@ using Maswadda.Application.Ports;
 namespace Maswadda.App.Elements;
 
 /// <summary>"Start …" for every environment and "Stop all services" in the command palette, also without a card on the pad.</summary>
-public sealed class EnvironmentCommands(MainViewModel main, LauncherCatalog catalog, LauncherRunner runner, INotificationCenter notifications)
+public sealed class EnvironmentCommands(MainViewModel main, LauncherCatalog catalog, LauncherRunner runner, INotificationCenter notifications, LauncherToolsHost tools)
 {
     public void Attach()
     {
         main.CommandEntryProviders.Add(CommandEntries);
+        tools.AppOf = id => runner.AppOf(id)?.Name;
 
         // Only reads: what was set up, and which services still run.
         _ = Task.Run(async () =>

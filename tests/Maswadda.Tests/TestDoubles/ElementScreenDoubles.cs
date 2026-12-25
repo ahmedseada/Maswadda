@@ -89,7 +89,7 @@ public sealed class ElementBoardHarness : IAsyncDisposable
     public RecordingNotificationCenter Notifications { get; } = new();
 
     /// <summary>Creates the board; <paramref name="appServices"/> receives the board so services needing it can be built.</summary>
-    public static async Task<ElementBoardHarness> CreateAsync(Func<BoardViewModel, ServiceProvider, IServiceProvider?>? appServices = null)
+    public static async Task<ElementBoardHarness> CreateAsync(Func<BoardViewModel, ServiceProvider, IServiceProvider?>? appServices = null, ElementTools? tools = null)
     {
         string root = Path.Combine(Path.GetTempPath(), $"MaswaddaElementScreens_{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
@@ -118,7 +118,7 @@ public sealed class ElementBoardHarness : IAsyncDisposable
 
         var lateServices = new LateBoundServiceProvider();
         var board = new BoardViewModel(workspace, capture, selection, vault, shell, clock, settings, ops, bus, notifications, preview,
-            NullLogger<BoardViewModel>.Instance, appServices: appServices is null ? null : lateServices);
+            NullLogger<BoardViewModel>.Instance, appServices: appServices is null ? null : lateServices, elementTools: tools);
         if (appServices is not null)
         {
             lateServices.Inner = appServices(board, provider);
