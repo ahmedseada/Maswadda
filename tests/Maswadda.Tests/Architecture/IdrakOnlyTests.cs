@@ -48,7 +48,6 @@ public sealed partial class IdrakOnlyTests
         "src/Maswadda.Ai.Idrak/Mcp/McpServiceCollectionExtensions.cs",    // the client of RemoteImportService
         "src/Maswadda.Application/Mcp/Import/RemoteImportService.cs",     // descriptions of repositories, as cards
         "src/Maswadda.Infrastructure/Giphy/GiphyApiClient.cs",            // GIPHY pictures
-        "src/Maswadda.Infrastructure/Web/HttpApiRequestPort.cs",          // the request a user sends from an API Request card
         "src/Maswadda.Infrastructure/Web/HttpLinkPreviewService.cs"       // link previews
     ];
 
