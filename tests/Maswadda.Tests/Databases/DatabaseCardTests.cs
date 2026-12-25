@@ -91,7 +91,8 @@ public sealed class DatabaseCardTests : IAsyncLifetime
         // Everything the app wrote in its data folder: the board, the password file and the log.
         string folder = _harness.Provider.GetRequiredService<MaswaddaStorageOptions>().DataDirectory;
         Assert.Contains(Directory.GetFiles(folder), f => Path.GetFileName(f) == "database-passwords.json");
-        foreach (string file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories))
+        // SQLite removes its -shm index when the last connection closes, which can be during this loop.
+        foreach (string file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories).Where(f => !f.EndsWith("-shm", StringComparison.Ordinal)))
         {
             using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var reader = new StreamReader(stream, System.Text.Encoding.Latin1);
