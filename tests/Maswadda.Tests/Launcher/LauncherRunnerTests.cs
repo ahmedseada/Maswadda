@@ -22,8 +22,8 @@ public sealed class LauncherRunnerTests : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        await _folder.DisposeAsync();
         await _provider.DisposeAsync();
+        await _folder.DisposeAsync();
     }
 
     private LauncherCatalog Catalog => _provider.GetRequiredService<LauncherCatalog>();
