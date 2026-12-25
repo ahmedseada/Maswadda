@@ -106,6 +106,7 @@ public static class DependencyInjection
         services.Replace(ServiceDescriptor.Singleton<ISpatialConversationPort>(sp => sp.GetRequiredService<IdrakSpatialConversationService>()));
         services.TryAddSingleton<IPadChatPort, IdrakPadChatService>();
         services.TryAddSingleton<IChatCardPort, IdrakChatCardService>();
+        services.TryAddSingleton<IPadAgentPort, PadAgent.IdrakPadAgentService>();
         services.Replace(ServiceDescriptor.Singleton<ISpatialVisionWorkflowPort, IdrakSpatialVisionService>());
         services.Replace(ServiceDescriptor.Singleton<IBoardRasterExportPort, IdrakBoardRasterizerService>());
         services.Replace(ServiceDescriptor.Singleton<ISpatialAudioWorkflowPort, IdrakSpatialAudioService>());

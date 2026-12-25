@@ -180,6 +180,23 @@ public sealed partial class BoardViewModel
         return result;
     }
 
+    /// <summary>
+    /// Writes an edit the agent of a Chat card was allowed to make and shows it, without touching the user's selection or caret.
+    /// It becomes one undo step with <paramref name="earlier"/>, the changes of the same request before it, while nothing else was done since.
+    /// </summary>
+    internal async Task<CanvasChangeSet?> CommitAgentEditAsync(CardGraphEdit edit, CanvasChangeSet? earlier, string description)
+    {
+        if (await CommitGraphEditAsync(edit, syncView: false) is not { } done || _history is null)
+        {
+            return null;
+        }
+
+        MirrorOthers(done.Change);
+        CanvasChangeSet step = earlier is null ? done.Change : _history.Join(earlier, done.Change, description);
+        NotifyHistoryState();
+        return step;
+    }
+
     /// <summary>Records cards (and lines) that were just created and saved, so Undo removes them and Redo restores them.</summary>
     internal CanvasChangeSet? RecordCreated(string description, IEnumerable<CanvasItem> created, IEnumerable<CanvasConnection>? lines = null)
     {

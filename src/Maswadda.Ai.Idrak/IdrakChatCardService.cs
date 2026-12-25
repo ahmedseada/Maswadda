@@ -23,6 +23,8 @@ public sealed class IdrakChatCardService(
 {
     public const string NoCardUsed = "No card of this pad was used.";
 
+    internal const string ModelGone = "The model chosen for this card is not installed any more. Choose another one on the card, or download it in Settings → AI & Models.";
+
     private const int Passages = 6;
 
     // Room for the pipeline's own prompt text and the cards' titles.
@@ -44,8 +46,7 @@ public sealed class IdrakChatCardService(
 
         if (request.ModelPath is { } own && !Directory.Exists(own) && !File.Exists(own))
         {
-            return Task.FromResult(AiResult<ChatCardReply>.Fail(
-                "The model chosen for this card is not installed any more. Choose another one on the card, or download it in Settings → AI & Models."));
+            return Task.FromResult(AiResult<ChatCardReply>.Fail(ModelGone));
         }
 
         return RunAsync(AiFeatureId.ChatCard, null, async run =>

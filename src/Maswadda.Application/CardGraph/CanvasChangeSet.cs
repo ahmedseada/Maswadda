@@ -40,6 +40,20 @@ public sealed record CanvasChangeSet(
     public CanvasChangeSet Inverse() =>
         new(Description, ItemsAfter, ItemsBefore, ConnectionsAfter, ConnectionsBefore) { Workspace = Workspace?.Inverse() };
 
+    /// <summary>This step and <paramref name="next"/>, which was made right after it, as one step.</summary>
+    public CanvasChangeSet Then(CanvasChangeSet next, string description)
+    {
+        ArgumentNullException.ThrowIfNull(next);
+        HashSet<Guid> mine = [.. ItemsBefore.Concat(ItemsAfter).Select(i => i.Id)], theirs = [.. next.ItemsBefore.Concat(next.ItemsAfter).Select(i => i.Id)];
+        HashSet<Guid> myLines = [.. ConnectionsBefore.Concat(ConnectionsAfter).Select(c => c.Id)], theirLines = [.. next.ConnectionsBefore.Concat(next.ConnectionsAfter).Select(c => c.Id)];
+        return Between(
+            description,
+            [.. ItemsBefore, .. next.ItemsBefore.Where(i => !mine.Contains(i.Id))],
+            [.. ItemsAfter.Where(i => !theirs.Contains(i.Id)), .. next.ItemsAfter],
+            [.. ConnectionsBefore, .. next.ConnectionsBefore.Where(c => !myLines.Contains(c.Id))],
+            [.. ConnectionsAfter.Where(c => !theirLines.Contains(c.Id)), .. next.ConnectionsAfter]);
+    }
+
     /// <summary>
     /// The minimal step between two snapshots of the same cards and lines (value copies taken before and after an
     /// operation): cards and lines that appeared, disappeared or changed. Unchanged cards are left out.

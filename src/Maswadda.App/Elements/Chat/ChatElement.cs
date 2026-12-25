@@ -77,6 +77,8 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
     private int _caret;
     private int _dismissed = -1;
     private int? _caretAfterPick;
+    private ChatAgentRun? _agent;
+    private AgentNumbers? _numbers;
 
     public ChatElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
         : base(definition, model, services)
@@ -93,6 +95,10 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
         AddCardCommand = new AsyncRelayCommand<ChatTurnViewModel>(AddCardAsync, onError: OnError);
         GoToCardCommand = new RelayCommand<CanvasItemViewModel>(card => { if (card is not null) { _board?.CenterOnItem(card.Id); } }, onError: OnError);
         ForgetCardCommand = new RelayCommand<ChatCardChip>(chip => { if (chip is not null) { ChangeMentions(c => c.ForgetMention(chip.Card.Id)); } }, onError: OnError);
+        AcceptCommand = new RelayCommand(() => Agent?.Answer(true), onError: OnError);
+        AcceptAllCommand = new RelayCommand(() => Agent?.Answer(true, all: true), onError: OnError);
+        SkipCommand = new RelayCommand(() => Agent?.Answer(false), onError: OnError);
+        ToggleAgentCommand = new RelayCommand(() => ChangeMentions(c => c.SetUseAgent(!UseAgent)), () => !IsAnswering, OnError);
         TogglePadCommand = new RelayCommand(() => ChangeMentions(c => c.SetUsePad(!UsePad)), onError: OnError);
         PickCommand = new RelayCommand<ChatCardChoice>(choice => { if (choice is not null) { Pick(choice.Card); } }, onError: OnError);
     }
@@ -116,6 +122,18 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
 
     /// <summary>Searches the pad for the cards, or asks the model alone.</summary>
     public ICommand TogglePadCommand { get; }
+
+    /// <summary>Lets messages change the pad, each change after a yes; or only talk about it.</summary>
+    public ICommand ToggleAgentCommand { get; }
+
+    /// <summary>Yes to the change the agent asks about.</summary>
+    public ICommand AcceptCommand { get; }
+
+    /// <summary>Yes to it and to the next ones of this request, but not to a delete.</summary>
+    public ICommand AcceptAllCommand { get; }
+
+    /// <summary>No to the change; the agent hears it.</summary>
+    public ICommand SkipCommand { get; }
 
     public ICommand PickCommand { get; }
 
@@ -151,7 +169,29 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
             if (SetProperty(ref _isAnswering, value))
             {
                 OnPropertyChanged(nameof(CanRetry));
+                OnPropertyChanged(nameof(ShowsAgentNote));
+                (ToggleAgentCommand as INotifyCanExecute)?.NotifyCanExecuteChanged();
             }
+        }
+    }
+
+    /// <summary>The agent at work for this card, else null.</summary>
+    public ChatAgentRun? Agent
+    {
+        get => _agent;
+        private set
+        {
+            if (_agent is not null)
+            {
+                _agent.PropertyChanged -= OnAgentChanged;
+            }
+
+            if (SetProperty(ref _agent, value) && value is not null)
+            {
+                value.PropertyChanged += OnAgentChanged;
+            }
+
+            OnPropertyChanged(nameof(IsAsked));
         }
     }
 
@@ -162,11 +202,38 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
 
     public bool UsePad => Chat.Data.UsePad;
 
+    /// <summary>What the agent does and how well, with the measured scores (docs/MASWADDA-AI-FEATURES.md, R5).</summary>
+    public static string AgentNote =>
+        "The agent can change the cards of this pad. It shows you every change first, and Ctrl+Z on the pad takes back what you accepted. Everything stays on this computer.\n\n"
+        + "Look at each change before you accept it: models make mistakes, and small ones make more. In our test of 40 requests, Qwen3-8B did 32 right and Qwen3-1.7B 25 to 27.";
+
+    /// <summary>A guest of a shared pad has no agent.</summary>
+    public bool CanUseAgent => _board is { IsGuestPad: false };
+
+    /// <summary>Whether a message may ask to change cards of the pad.</summary>
+    public bool UseAgent => Chat.Data.UseAgent && CanUseAgent;
+
+    /// <summary>The agent waits for a yes or a no.</summary>
+    public bool IsAsked => Agent?.Question is not null;
+
+    public bool ShowsIntroduction => IsEmpty && !UseAgent;
+
+    /// <summary>"This pad" is a choice only when no card is chosen and the agent, which works on the pad, is off.</summary>
+    public bool ShowsPadChoice => !HasCards && !UseAgent;
+
+    /// <summary>How well the agent works is said until the user has seen it work.</summary>
+    public bool ShowsAgentNote => UseAgent && !IsAnswering && !Turns.Any(t => t.IsByAgent);
+
     /// <summary>The chosen cards that have no text, and what helps; null when all have.</summary>
     public string? CardsNote
     {
         get
         {
+            if (UseAgent)
+            {
+                return null; // it can move, colour and rename them all the same
+            }
+
             List<CanvasItemViewModel> empty = [.. _cards.Where(c => !c.HasText).Select(c => c.Card)];
             return empty.Count == 0 ? null
                 : $"There is nothing to read in {string.Join(", ", empty.Select(c => $"“{TitleOf(c)}”"))}."
@@ -215,7 +282,7 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
             }
             else
             {
-                turn.Follow(answer.Preview);
+                turn.Follow(answer);
                 IsAnswering = true;
             }
         }
@@ -273,13 +340,20 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
 
     private void Send()
     {
+        if (Agent is { Question: not null } agent && ChatAgentRun.Typed(Draft) is { } answer)
+        {
+            Draft = string.Empty;
+            agent.Answer(answer);
+            return;
+        }
+
         if (IsAnswering || string.IsNullOrWhiteSpace(Draft))
         {
             return;
         }
 
         RefreshCards();
-        if (HasCards && !_cards.Any(c => c.HasText))
+        if (!UseAgent && HasCards && !_cards.Any(c => c.HasText))
         {
             return; // CardsNote says why
         }
@@ -309,6 +383,12 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
             return;
         }
 
+        if (UseAgent)
+        {
+            AskAgent(question);
+            return;
+        }
+
         bool searches = UsePad && !HasCards;
         IReadOnlyList<ConversationTurnInput> history = Chat.History();
         ChatCardText[] again = searches && Turns.LastOrDefault(t => t.IsFinished) is { } last
@@ -324,19 +404,43 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
             _settings?.Current.EnableThinkingReasoningCards ?? false,
             Chat.Data.ModelPath);
 
+        Follow(question, asked => _answers.Start(Id, asked, request));
+    }
+
+    private void OnAgentChanged(object? sender, PropertyChangedEventArgs e) => OnPropertyChanged(nameof(IsAsked));
+
+    private void AskAgent(string question)
+    {
+        IEnumerable<Guid> changed = Turns.LastOrDefault(t => t.IsFinished) is { IsByAgent: true } last ? last.CitedCards : [];
+        var request = new PadAgentRequest(
+            BoardId,
+            [.. _cards.Select(c => c.Card.Id)],
+            [.. changed.Take(MostCardsAgain)],
+            Chat.History(),
+            question,
+            _settings?.Current.EnableThinkingReasoningCards ?? false,
+            Chat.Data.ModelPath);
+        ChatAgentRun agent = _answers!.NewAgent(_board!, Id, _numbers ??= new AgentNumbers());
+        Agent = agent;
+        Follow(question, asked => _answers.Start(Id, asked, request, agent));
+    }
+
+    private void Follow(string question, Func<ChatTurnData, ChatAnswer> start)
+    {
         ChatTurnData asked = Chat.Ask(question);
         var turn = new ChatTurnViewModel(asked);
         Turns.Add(turn);
         ShowTurns();
         Save();
         IsAnswering = true;
-        turn.Follow(_answers.Start(Id, asked, request).Preview);
+        turn.Follow(start(asked));
     }
 
     /// <summary>The answer ended.</summary>
     internal void Finish(ChatTurnData finished)
     {
         IsAnswering = false;
+        Agent = null;
         if (!Chat.Finish(finished))
         {
             return;
@@ -356,6 +460,7 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
     {
         _answers?.Forget(Id);
         IsAnswering = false;
+        Agent = null;
         Chat.StartAgain();
         ShowTurns();
         Save();
@@ -381,6 +486,8 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(CanRetry));
         OnPropertyChanged(nameof(IsCut));
+        OnPropertyChanged(nameof(ShowsIntroduction));
+        OnPropertyChanged(nameof(ShowsAgentNote));
     }
 
     private void Save()
@@ -400,7 +507,11 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
 
     // The index has each card's plain text: a card that gives AI less than that must not be found through it.
     private bool IsSearchable(CanvasItemViewModel card) =>
-        IsOffered(card) && card.AiContextText is { } text && text.Contains(card.ToPlainText().Trim(), StringComparison.Ordinal);
+        IsOffered(card) && GivesAllToAi(card);
+
+    /// <summary>False when AI features may read less of a card than its text.</summary>
+    internal static bool GivesAllToAi(CanvasItemViewModel card) =>
+        card.AiContextText is { } text && text.Contains(card.ToPlainText().Trim(), StringComparison.Ordinal);
 
     /// <summary>What the model may read of a card now; null when there is nothing but its title.</summary>
     private static ChatCardText? TextOf(CanvasItemViewModel card)
@@ -444,6 +555,11 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
         OnPropertyChanged(nameof(HasCards));
         OnPropertyChanged(nameof(CardsNote));
         OnPropertyChanged(nameof(UsePad));
+        OnPropertyChanged(nameof(CanUseAgent));
+        OnPropertyChanged(nameof(UseAgent));
+        OnPropertyChanged(nameof(ShowsIntroduction));
+        OnPropertyChanged(nameof(ShowsPadChoice));
+        OnPropertyChanged(nameof(ShowsAgentNote));
     }
 
     private void OnBoardItemsChanged(object? sender, NotifyCollectionChangedEventArgs e)

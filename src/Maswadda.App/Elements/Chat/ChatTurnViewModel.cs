@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Windows;
 using Maswadda.App.AskPads;
@@ -10,11 +11,20 @@ namespace Maswadda.App.Elements;
 /// <summary>A card under an answer; a click goes to it.</summary>
 public sealed record ChatSourceRow(int Number, CanvasItemViewModel Card);
 
+/// <summary>A change under an answer of the agent; <paramref name="Outcome"/> says why it was not made.</summary>
+public sealed record ChatStepRow(string Text, string? Outcome)
+{
+    public bool IsMade => Outcome is null;
+
+    public string Line => IsMade ? $"✓ {Text}" : $"✕ {Text} ({Outcome})";
+}
+
 /// <summary>A question and its answer on a Chat card.</summary>
 public sealed class ChatTurnViewModel : ObservableObject
 {
     private ChatTurnData _data;
     private AnswerPreview? _preview;
+    private ChatAgentRun? _agent;
 
     public ChatTurnViewModel(ChatTurnData data)
     {
@@ -37,11 +47,28 @@ public sealed class ChatTurnViewModel : ObservableObject
 
     public string? Reasoning => _data.Reasoning;
 
+    public bool IsByAgent => _data.ByAgent;
+
+    /// <summary>What the agent did so far, and what the user did not want.</summary>
+    public IReadOnlyList<ChatStepRow> Steps => [.. (_agent is null ? _data.Steps : (IEnumerable<ChatStepData>)_agent.Steps).Select(s => new ChatStepRow(s.Text, s.Outcome))];
+
+    /// <summary>For a request to the agent: whether the pad was changed, whatever the answer says.</summary>
+    public string? StepsLabel => !IsByAgent ? null
+        : _data.Steps.Count(s => s.Outcome is null) switch
+        {
+            0 => "Nothing was changed on the pad.",
+            1 => "1 change was made. Ctrl+Z on the pad takes it back.",
+            int made => $"{made} changes were made. Ctrl+Z on the pad takes them back."
+        };
+
     /// <summary>What is going on, what was not read, or why there is no answer.</summary>
     public string? Status =>
-        _preview is not null ? _preview.HasText ? null : "Thinking…"
+        _preview is not null ? _agent?.Question is not null ? null : _agent?.Stage ?? (_preview.HasText ? null : "Thinking…")
         : _data is { Answer: null, Notice: null } ? "This answer was not finished. Use “Try again”."
         : _data.Notice;
+
+    /// <summary>The model is loaded or prepared, which can take minutes.</summary>
+    public bool IsPreparing => _agent is { Stage: not null, Question: null };
 
     /// <summary>The answer as it goes to the pad; null until there is one.</summary>
     public DraggedAnswer? Finished => _preview is null && _data.Answer is { } answer ? new DraggedAnswer(Question, answer) : null;
@@ -58,11 +85,18 @@ public sealed class ChatTurnViewModel : ObservableObject
 
     internal IEnumerable<Guid> CitedCards => _data.Sources.Where(s => s.Cited).Select(s => s.ItemId);
 
-    /// <summary>Shows <paramref name="preview"/> while it is written.</summary>
-    internal void Follow(AnswerPreview preview)
+    /// <summary>Shows <paramref name="answer"/> while it is written.</summary>
+    internal void Follow(ChatAnswer answer)
     {
-        _preview = preview;
-        preview.PropertyChanged += OnPreviewChanged;
+        _preview = answer.Preview;
+        _preview.PropertyChanged += OnPreviewChanged;
+        _agent = answer.Agent;
+        if (_agent is not null)
+        {
+            _agent.PropertyChanged += OnAgentChanged;
+            _agent.Steps.CollectionChanged += OnAgentStep;
+        }
+
         OnPropertyChanged(string.Empty);
     }
 
@@ -72,6 +106,13 @@ public sealed class ChatTurnViewModel : ObservableObject
         {
             _preview.PropertyChanged -= OnPreviewChanged;
             _preview = null;
+        }
+
+        if (_agent is not null)
+        {
+            _agent.PropertyChanged -= OnAgentChanged;
+            _agent.Steps.CollectionChanged -= OnAgentStep;
+            _agent = null;
         }
 
         _data = data;
@@ -86,10 +127,18 @@ public sealed class ChatTurnViewModel : ObservableObject
         string left = gone == 0 ? string.Empty : gone == 1 ? "1 card is not on this pad any more" : $"{gone} cards are not on this pad any more";
         SourcesLabel = used.Count == 0 ? null
             : Sources.Count == 0 ? $"{left}."
-            : $"{(_data.Sources.Any(s => s.Cited) ? "Sources" : "Read, but not named in the answer")}{(left.Length == 0 ? string.Empty : $" ({left})")}:";
+            : $"{(IsByAgent ? _data.Sources.Any(s => s.Cited) ? "Changed cards" : "Cards it was given" : _data.Sources.Any(s => s.Cited) ? "Sources" : "Read, but not named in the answer")}{(left.Length == 0 ? string.Empty : $" ({left})")}:";
         OnPropertyChanged(nameof(Sources));
         OnPropertyChanged(nameof(SourcesLabel));
     }
+
+    private void OnAgentChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        OnPropertyChanged(nameof(Status));
+        OnPropertyChanged(nameof(IsPreparing));
+    }
+
+    private void OnAgentStep(object? sender, NotifyCollectionChangedEventArgs e) => OnPropertyChanged(nameof(Steps));
 
     private static FlowDirection DirectionOf(string text) =>
         ScriptDriftGuard.IsPrimarilyArabic(text) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;

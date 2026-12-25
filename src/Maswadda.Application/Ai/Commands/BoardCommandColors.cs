@@ -84,6 +84,10 @@ public static class BoardCommandColors
         return part == "background" ? soft : strong;
     }
 
+    /// <summary>The palette name, or else the hex, of a stored background; "none" without one.</summary>
+    public static string NameOfBackground(string? hex) =>
+        hex is null ? None : Palette.FirstOrDefault(c => string.Equals(c.Value.Soft, hex, StringComparison.OrdinalIgnoreCase)).Key ?? hex;
+
     /// <summary>"red (#FEE2E2)", "#112233" or "no colour" for previews.</summary>
     public static string Describe(string normalized, string? hex) =>
         normalized == None ? "no colour" : normalized.StartsWith('#') ? normalized : $"{normalized} ({hex})";

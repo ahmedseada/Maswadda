@@ -23,7 +23,16 @@ public sealed record ChatTurnData
     public bool Stopped { get; init; }
 
     public IReadOnlyList<ChatSourceData> Sources { get; init; } = [];
+
+    /// <summary>The agent answered: <see cref="Steps"/> says what it changed, and the cited sources are the cards it changed.</summary>
+    public bool ByAgent { get; init; }
+
+    /// <summary>What the agent did, and what the user did not want.</summary>
+    public IReadOnlyList<ChatStepData> Steps { get; init; } = [];
 }
+
+/// <summary>A change the agent asked for; <paramref name="Outcome"/> is null when it was made, or says why not.</summary>
+public sealed record ChatStepData(string Text, string? Outcome = null);
 
 /// <summary>Persisted data of a Chat card.</summary>
 public sealed record ChatElementData
@@ -35,6 +44,9 @@ public sealed record ChatElementData
 
     /// <summary>Whether cards of the pad are searched when none is chosen.</summary>
     public bool UsePad { get; init; } = true;
+
+    /// <summary>The agent is on: a message may ask to change cards of the pad.</summary>
+    public bool UseAgent { get; init; }
 
     /// <summary>The installed model of this card; null is the one from Settings.</summary>
     public string? ModelPath { get; init; }
@@ -84,6 +96,8 @@ public sealed class ChatElementCore(ChatElementData? data = null) : ElementCoreB
     public void ForgetMention(Guid card) => Data = Data with { Mentions = [.. Data.Mentions.Where(id => id != card)] };
 
     public void SetUsePad(bool usePad) => Data = Data with { UsePad = usePad };
+
+    public void SetUseAgent(bool useAgent) => Data = Data with { UseAgent = useAgent };
 
     public void SetModel(string? path) => Data = Data with { ModelPath = path };
 

@@ -55,6 +55,13 @@ public interface ICanvasChangeHistory
     bool Withdraw(CanvasChangeSet change);
 
     /// <summary>
+    /// Makes the two newest steps of a pad one step named <paramref name="description"/>, so one Undo takes both back. They stay
+    /// apart when there is another step between them or somebody else changed their cards since. Returns the step that holds
+    /// <paramref name="last"/>.
+    /// </summary>
+    CanvasChangeSet Join(CanvasChangeSet earlier, CanvasChangeSet last, string description);
+
+    /// <summary>
     /// Somebody else changed or deleted cards or lines of a pad (a guest of a shared pad). Their changes are no steps here;
     /// steps that touch the same cards can no longer be undone or redone, because that would take the other change back too.
     /// </summary>
@@ -191,6 +198,28 @@ public sealed class CanvasChangeHistory : ICanvasChangeHistory
         }
 
         return false;
+    }
+
+    public CanvasChangeSet Join(CanvasChangeSet earlier, CanvasChangeSet last, string description)
+    {
+        ArgumentNullException.ThrowIfNull(earlier);
+        ArgumentNullException.ThrowIfNull(last);
+        lock (_sync)
+        {
+            foreach (PadStacks stacks in _pads.Values)
+            {
+                if (ReferenceEquals(stacks.Undo.Last?.Value, last) && ReferenceEquals(stacks.Undo.Last?.Previous?.Value, earlier)
+                    && !stacks.ByOthers.TryGetValue(earlier, out _) && !stacks.ByOthers.TryGetValue(last, out _))
+                {
+                    CanvasChangeSet both = earlier.Then(last, description);
+                    stacks.Undo.RemoveLast();
+                    stacks.Undo.Last!.Value = both;
+                    return both;
+                }
+            }
+        }
+
+        return last;
     }
 
     public void ChangedByOthers(Guid padId, IReadOnlyCollection<Guid> changed, IReadOnlyCollection<Guid> deleted, string who)

@@ -1,3 +1,4 @@
+using Maswadda.App.Proposals;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
@@ -5,7 +6,7 @@ using Maswadda.Application.Ports;
 namespace Maswadda.App.Elements;
 
 /// <summary>One answer being written for a Chat card.</summary>
-public sealed class ChatAnswer(ChatTurnData turn, IUiDeliveryBus bus)
+public sealed class ChatAnswer(ChatTurnData turn, IUiDeliveryBus bus, ChatAgentRun? agent)
 {
     internal CancellationTokenSource Stopped { get; } = new();
 
@@ -14,13 +15,16 @@ public sealed class ChatAnswer(ChatTurnData turn, IUiDeliveryBus bus)
     /// <summary>The answer so far.</summary>
     public AnswerPreview Preview { get; } = new(turn.Question, bus, _ => { });
 
+    /// <summary>The agent at work, when the message went to it.</summary>
+    public ChatAgentRun? Agent => agent;
+
     /// <summary>The turn as it ended; null while the answer is written.</summary>
     public ChatTurnData? Finished { get; private set; }
 
     internal void Finish(AiResult<ChatCardReply> result)
     {
         Finished = Stopped.IsCancellationRequested
-            ? turn with { Answer = Preview.HasText ? Preview.Text : null, Notice = "Stopped.", Stopped = true }
+            ? turn with { Answer = Preview.HasText ? Preview.Text : null, Notice = agent?.EndedBecause ?? "Stopped.", Stopped = true }
             : result.Value is { } reply
                 ? turn with
                 {
@@ -30,6 +34,15 @@ public sealed class ChatAnswer(ChatTurnData turn, IUiDeliveryBus bus)
                     Sources = [.. reply.Sources.Select(s => new ChatSourceData(s.Number, s.ItemId, s.IsCited))]
                 }
                 : turn with { Notice = result.Message };
+        if (agent is not null)
+        {
+            Finished = Finished with
+            {
+                ByAgent = true,
+                Steps = [.. agent.Steps],
+                Sources = [.. agent.Changed.Concat(Finished.Sources.Select(s => s.ItemId)).Distinct().Select((id, i) => new ChatSourceData(i + 1, id, agent.Changed.Contains(id)))]
+            };
+        }
     }
 }
 
@@ -39,12 +52,15 @@ public sealed class ChatAnswer(ChatTurnData turn, IUiDeliveryBus bus)
 /// for the UI thread.
 /// </summary>
 public sealed class ChatCardAnswers(
-    IChatCardPort port, ICanvasItemRepository items, IDateTimeProvider clock, IUiDeliveryBus bus, INotificationCenter notifications) : IDisposable
+    IChatCardPort port, ICanvasItemRepository items, IDateTimeProvider clock, IUiDeliveryBus bus, INotificationCenter notifications,
+    IPadAgentPort? agents = null) : IDisposable
 {
     private readonly Dictionary<Guid, ChatElementViewModel> _open = [];
     private readonly Dictionary<Guid, ChatAnswer> _answers = [];
     private readonly Dictionary<Guid, string> _drafts = [];
     private readonly SemaphoreSlim _saving = new(1, 1);
+
+    internal ChatAgentRun NewAgent(BoardViewModel board, Guid card, AgentNumbers numbers) => new(board, card, numbers, bus, clock);
 
     /// <summary>The message being typed on a card; kept until the app closes.</summary>
     public string DraftOf(Guid card) => _drafts.GetValueOrDefault(card, string.Empty);
@@ -63,14 +79,35 @@ public sealed class ChatCardAnswers(
         if (_open.GetValueOrDefault(card.Id) == card)
         {
             _open.Remove(card.Id);
+            if (_answers.GetValueOrDefault(card.Id) is { Finished: null, Agent: { } agent })
+            {
+                // It works on the open pad only, and nobody could answer its questions.
+                agent.EndBecause("The pad or this card was closed, so the agent stopped. The changes you accepted stay.");
+                Stop(card.Id);
+            }
         }
     }
 
     internal ChatAnswer Start(Guid card, ChatTurnData turn, ChatCardRequest request)
     {
-        var answer = new ChatAnswer(turn, bus);
+        var answer = new ChatAnswer(turn, bus, null);
         _answers[card] = answer;
-        _ = RunAsync(card, answer, request);
+        _ = RunAsync(card, answer, () => port.ReplyAsync(request, answer.Preview, answer.Stopped.Token));
+        return answer;
+    }
+
+    /// <summary>The same with the agent, which may also change the pad of <paramref name="desk"/>.</summary>
+    internal ChatAnswer Start(Guid card, ChatTurnData turn, PadAgentRequest request, ChatAgentRun desk)
+    {
+        var answer = new ChatAnswer(turn, bus, desk);
+        _answers[card] = answer;
+        _ = RunAsync(card, answer, async () =>
+        {
+            AiResult<PadAgentReply> result = agents is null
+                ? AiResult<PadAgentReply>.Fail("The agent is not available in this build.")
+                : await agents.RunAsync(request, desk, answer.Preview, answer.Stopped.Token).ConfigureAwait(false);
+            return result.To(r => new ChatCardReply(r.Answer, r.Reasoning, r.Notice, [.. r.Read.Select((id, i) => new ChatCardSource(i + 1, id, false))]));
+        });
         return answer;
     }
 
@@ -102,12 +139,12 @@ public sealed class ChatCardAnswers(
         }
     }
 
-    private async Task RunAsync(Guid card, ChatAnswer answer, ChatCardRequest request)
+    private async Task RunAsync(Guid card, ChatAnswer answer, Func<Task<AiResult<ChatCardReply>>> ask)
     {
         AiResult<ChatCardReply> result;
         try
         {
-            result = await Task.Run(() => port.ReplyAsync(request, answer.Preview, answer.Stopped.Token)).ConfigureAwait(false);
+            result = await Task.Run(ask).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
