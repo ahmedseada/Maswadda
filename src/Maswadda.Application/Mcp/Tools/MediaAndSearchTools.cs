@@ -67,7 +67,7 @@ public sealed class SearchBoardsTool(McpToolServices services, McpBoardService b
     {
         public static Hit From(Guid boardId, string boardTitle, Guid cardId, string title, CanvasItemType type, string? snippet, string match)
         {
-            string? excerpt = type is CanvasItemType.Secret or CanvasItemType.Mail or CanvasItemType.Database ? null : snippet;
+            string? excerpt = type is CanvasItemType.Secret or CanvasItemType.Mail or CanvasItemType.Database or CanvasItemType.Environment ? null : snippet;
             if (excerpt is { Length: > 240 })
             {
                 excerpt = excerpt[..240] + "…";

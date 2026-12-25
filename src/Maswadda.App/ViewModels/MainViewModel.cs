@@ -629,6 +629,13 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
 
     private async Task PasteAtCenterAsync()
     {
+        // A card with the focus, or the selected one, takes what is meant for it.
+        object? card = (System.Windows.Input.Keyboard.FocusedElement as DependencyObject is { } focused ? Elements.ElementChrome.GetOwner(focused) : null) ?? Board.PrimarySelectedItem;
+        if (card is Elements.IPasteTarget target && await target.PasteAsync())
+        {
+            return;
+        }
+
         Point center = Board.GetViewportCenterWorld();
         await Board.PasteAtAsync(center.X - 120, center.Y - 80);
     }

@@ -67,5 +67,8 @@ public enum CanvasItemType
     Database = 54,
 
     /// <summary>An HTTP request the user sends by a click. Tokens, passwords and answers are never in the card's text.</summary>
-    ApiRequest = 52
+    ApiRequest = 52,
+
+    /// <summary>Services of the user's computer, started and stopped by a click. The card stores only which environment it shows.</summary>
+    Environment = 55
 }

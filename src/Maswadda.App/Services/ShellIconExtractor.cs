@@ -61,6 +61,12 @@ public static class ShellIconExtractor
         }
     }
 
+    /// <summary>False for a program without an icon of its own: Windows would then give a general one.</summary>
+    public static bool HasOwnIcon(string program) => ExtractIconEx(program, -1, IntPtr.Zero, IntPtr.Zero, 0) > 0;
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint ExtractIconEx(string file, int index, IntPtr large, IntPtr small, uint count);
+
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr SHGetFileInfo(
         string pszPath,

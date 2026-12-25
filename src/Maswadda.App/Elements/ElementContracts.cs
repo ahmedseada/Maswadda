@@ -30,6 +30,13 @@ public sealed record ElementCreationContext(BoardViewModel Board, Point Center, 
     public Point TopLeftFor(Size size) => new(Center.X - (size.Width / 2.0), Center.Y - (size.Height / 2.0));
 }
 
+/// <summary>An element that takes a paste (Ctrl+V) while it is selected or has the focus.</summary>
+public interface IPasteTarget
+{
+    /// <summary>False when the clipboard has nothing for it: the pad then pastes as usual.</summary>
+    Task<bool> PasteAsync();
+}
+
 /// <summary>Board-wide settings pushed into every element (elements ignore what they do not use).</summary>
 public sealed record ElementBoardSettings(bool ShowCodeLineNumbers);
 
