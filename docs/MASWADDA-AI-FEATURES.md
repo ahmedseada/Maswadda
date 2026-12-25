@@ -8,7 +8,7 @@ Name a feature by its ID, for example "build S2". An ID is never used again for 
 
 ## Totals
 
-Maswadda has **67 AI features**: 66 done and 1 partly done. **34 more** are worth building, and 14 were tried or removed.
+Maswadda has **67 AI features**: 66 done and 1 partly done. **35 more** are worth building, and 14 were tried or removed.
 
 | Group | Done | Partly | Possible | Checked with a real model |
 |---|---|---|---|---|
@@ -19,10 +19,10 @@ Maswadda has **67 AI features**: 66 done and 1 partly done. **34 more** are wort
 | Code | 12 | 0 | 1 | 9 |
 | Organizing | 10 | 0 | 3 | 8 |
 | Learning | 5 | 0 | 5 | 2 |
-| Chat and research | 4 | 0 | 4 | 2 |
+| Chat and research | 4 | 0 | 5 | 2 |
 | Models and settings | 6 | 0 | 3 | 1 |
 | Connections | 2 | 0 | 3 | 0 |
-| **All** | 66 | 1 | 34 | 32 |
+| **All** | 66 | 1 | 35 | 32 |
 
 Of the 67 features, 32 have a recorded run with a real model. For the other 35 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 14 left out are counted apart, in their own list.
 
@@ -44,7 +44,7 @@ Of the 67 features, 32 have a recorded run with a real model. For the other 35 t
 |---|---|---|---|
 | No model | No model at all | 1 | Yes |
 | Tiny | Under 100 million parameters. Runs anywhere | 6 | Yes |
-| Small | 0.1 to 1 billion | 3 | Yes |
+| Small | 0.1 to 1 billion | 4 | Yes |
 | Medium | 1 to about 8 billion | 19 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
 | Huge | Over 8 billion | 5 | No. It would run partly in main memory, slowly |
 
@@ -168,7 +168,8 @@ Maswadda AI
 │   ├── [ ] R5 Let the local model use tools  [Medium | work M | Useful]
 │   ├── [ ] R6 Research into a comparison  [Medium | work M | Useful]
 │   ├── [ ] R7 Deep research  [Huge | work L | Good to have]
-│   └── [ ] R8 Challenge my decision  [Medium | work S | Good to have]
+│   ├── [ ] R8 Challenge my decision  [Medium | work S | Good to have]
+│   └── [ ] R9 Chat card  [Small | work M | Must have]
 ├── Models and settings
 │   ├── [x] M1 Get and manage models  [No model | done | ☑]
 │   ├── [x] M2 Choose the device for each model  [No model | done | ✅]
@@ -299,6 +300,7 @@ Maswadda AI
 - [ ] **R6 Research into a comparison** (Useful · Medium model · work M) "Compare three NAS boxes" fills a decision matrix, with the source of each cell.
 - [ ] **R7 Deep research** (Good to have · Huge model · work L) Works for an hour, reads many pages, follows new questions, writes a sourced report.
 - [ ] **R8 Challenge my decision** (Good to have · Medium model · work S) Reads a decision matrix and lists what you forgot and what would change the result.
+- [ ] **R9 Chat card** (**Must have** · Small model · work M) A conversation that lives on the pad. Type @ to talk about a card; without one it finds the right cards of this pad and names them. (Agreed by the owner on 25 December 2026)
 
 ### Models and settings
 
@@ -533,6 +535,7 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 | R6 | AI workbench | `WebTools.Fetch`, `Rag.For`, `JsonRepairs` | Medium | Should fit, not measured | M | Now | Empty cells must stay empty, not guessed |
 | R7 | AI workbench | `WebTools.Fetch`, `RetrievalIndex`, `Conversation` | Huge | No | L | Now | Could run on GPU and main memory together, slowly |
 | R8 | Decision matrix card | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | S | Now | Better with a bigger model |
+| R9 | New element: Chat | `Conversation.StreamAsync`, `ChatGenerator`, `RetrievalIndex.SearchAsync`, `RagPipeline.Messages`, `RagPipeline.CitedIn` | Small | Should fit, not measured | M | Now | Builds on R3 and S2 |
 
 ### Models and settings
 
