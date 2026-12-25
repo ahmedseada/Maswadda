@@ -1168,6 +1168,7 @@ public sealed partial class MainViewModel
             new SidebarAction("Move up", MoveBoardUpCommand, row, "Alt+↑", IsEnabled: manual && index > 0),
             new SidebarAction("Move down", MoveBoardDownCommand, row, "Alt+↓", IsEnabled: manual && index >= 0 && index < row.Section.Count - 1),
             new SidebarAction(pad.Model.ProjectFolder is null ? "Link project folder…" : "Change project folder…", LinkPadFolderCommand, pad),
+            .. ShareMenu(pad.Id),
             SidebarAction.Separator,
             new SidebarAction("Delete pad…", DeleteBoardCommand, row, "Del"),
         ];

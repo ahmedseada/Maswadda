@@ -1,0 +1,72 @@
+<Window x:Class="Maswadda.App.Sharing.SharedPadWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:Maswadda.App.Controls"
+        Style="{StaticResource ThemedWindowStyle}"
+        Title="{Binding Title, Mode=OneWay}"
+        Width="1100"
+        Height="760"
+        MinWidth="560"
+        MinHeight="360"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="{StaticResource AppFontFamily}"
+        FontSize="12.5"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="{DynamicResource ToolbarBackgroundBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="12,7">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
+                    <Button Content="Copy all to my pad" Command="{Binding CopyAllCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="0,0,8,0"
+                            ToolTip="Puts copies of these cards on the pad that is open in your Maswadda. Right-click a card to copy only that one."
+                            Visibility="{Binding MayCopy, Converter={StaticResource BoolToVisibility}}"/>
+                    <Button Content="−" Command="{Binding ZoomOutCommand}" Style="{StaticResource CustomToolButtonStyle}" MinWidth="30" ToolTip="Zoom out (mouse wheel)" AutomationProperties.Name="Zoom out"/>
+                    <Button Content="+" Command="{Binding ZoomInCommand}" Style="{StaticResource CustomToolButtonStyle}" MinWidth="30" Margin="4,0,0,0" ToolTip="Zoom in (mouse wheel)" AutomationProperties.Name="Zoom in"/>
+                    <Button Content="Fit" Command="{Binding FitCommand}" Style="{StaticResource CustomToolButtonStyle}" Margin="4,0,0,0" ToolTip="Show the whole pad (Home)"/>
+                    <Button Content="Leave" Click="OnLeave" Style="{StaticResource CustomToolButtonStyle}" Margin="12,0,0,0" ToolTip="Closes this window. The pad stays with its owner."/>
+                </StackPanel>
+                <Border DockPanel.Dock="Left" Background="{DynamicResource AccentSoftBrush}" CornerRadius="4" Padding="8,3" VerticalAlignment="Center"
+                        ToolTip="You can look around and zoom. Only the owner can change this pad.">
+                    <TextBlock Text="Preview only" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold"/>
+                </Border>
+                <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding OwnerText, Mode=OneWay}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding PeopleText, Mode=OneWay, StringFormat='Here now: {0}'}" ToolTip="{Binding PeopleText, Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5"
+                               TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource ToolbarBackgroundBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="12,6">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Message}" Value="">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <TextBlock Text="{Binding Message, Mode=OneWay}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+        </Border>
+
+        <!-- The board takes no input at all; this border moves and zooms it. -->
+        <Border x:Name="Stage" Background="{DynamicResource CanvasBackgroundBrush}" ClipToBounds="True" Focusable="True" FocusVisualStyle="{x:Null}" AutomationProperties.Name="Shared pad, preview only"
+                KeyboardNavigation.TabNavigation="None" KeyboardNavigation.DirectionalNavigation="None" KeyboardNavigation.ControlTabNavigation="None"
+                MouseLeftButtonDown="OnStageDown" MouseMove="OnStageMove" MouseLeftButtonUp="OnStageUp" LostMouseCapture="OnStageLost" MouseWheel="OnStageWheel"
+                MouseRightButtonUp="OnStageMenu" PreviewKeyDown="OnStageKey" PreviewTextInput="OnStageText">
+            <Grid>
+                <controls:SpatialCanvasControl x:Name="Canvas" DataContext="{Binding Board}" IsHitTestVisible="False" AllowDrop="False" Focusable="False"/>
+                <Border HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Padding="22,16" CornerRadius="8" Background="{DynamicResource SurfaceElevatedBrush}"
+                        BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" Visibility="{Binding Notice, Converter={StaticResource NullToVisibility}}">
+                    <StackPanel>
+                        <TextBlock Text="{Binding Notice, Mode=OneWay}" TextWrapping="Wrap" TextAlignment="Center" FontSize="14" AutomationProperties.LiveSetting="Assertive"/>
+                        <Button Content="Join again…" Click="OnJoinAgain" Style="{StaticResource CustomToolButtonStyle}" HorizontalAlignment="Center" Margin="0,12,0,0"
+                                Visibility="{Binding IsEnded, Converter={StaticResource BoolToVisibility}}"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+    </DockPanel>
+</Window>

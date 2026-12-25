@@ -124,7 +124,7 @@ public partial class SpatialCanvasControl : UserControl
     // CanvasBackgroundPresets, layout from BackgroundImageLayout, colours from the theme.
     // ---------------------------------------------------------------------------------------------------------
 
-    private readonly BackgroundImageStore _backgroundImages = BackgroundImageStore.Default;
+    private BackgroundImageStore _backgroundImages = BackgroundImageStore.Default;
     private CanvasBackgroundPreset? _patternPreset;
     private DrawingBrush? _patternMask;
     private double _patternTilePixels;
@@ -133,6 +133,9 @@ public partial class SpatialCanvasControl : UserControl
     private double _snapGridTilePixels;
     private ImageBrush? _imageBrush;
     private string? _imageKey;
+
+    /// <summary>Where background pictures come from; a shared pad of somebody else has its own place for them.</summary>
+    internal void UseBackgrounds(BackgroundImageStore store) => _backgroundImages = store;
 
     private CanvasBackgroundSpec CurrentSpec => CanvasBackgroundSpec.Parse(_board?.CanvasBackgroundStyle);
 

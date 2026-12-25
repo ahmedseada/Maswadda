@@ -496,6 +496,7 @@ public sealed partial class MainViewModel
             new SidebarAction(tab.IsPinned ? "Unpin tab" : "Pin tab", ToggleTabPinCommand, tab),
             new SidebarAction("Reopen closed tab", ReopenClosedTabCommand, null, "Ctrl+Shift+T", IsEnabled: CanReopenClosedTab),
             SidebarAction.Separator,
+            .. ShareMenu(tab.PadId),
             new SidebarAction("Copy pad name", CopyPadNameCommand, tab),
             new SidebarAction("Reveal in sidebar", RevealPadInSidebarCommand, tab),
         ];

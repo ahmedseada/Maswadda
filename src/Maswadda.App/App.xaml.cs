@@ -48,6 +48,13 @@ public partial class App : System.Windows.Application
 
         try
         {
+            string? joinLink = e.Args.FirstOrDefault(Maswadda.Application.Sharing.ShareLink.LooksLikeOne);
+            if (joinLink is not null && await Sharing.JoinLinkPipe.HandOverAsync(joinLink, Maswadda.Infrastructure.Configuration.MaswaddaStorageOptions.Default.DataDirectory))
+            {
+                Shutdown();
+                return;
+            }
+
             Behaviors.WindowFit.Register(); // every window: title bar and Close button always on the screen
 
             // Card chrome, shared element styles and every element's body template (registry-driven).
@@ -86,12 +93,18 @@ public partial class App : System.Windows.Application
             _serviceProvider.GetRequiredService<Variables.VariablesHost>().Attach(window);
             _serviceProvider.GetRequiredService<Launcher.Tools.LauncherToolsHost>().Attach(window);
             _serviceProvider.GetRequiredService<Elements.EnvironmentCommands>().Attach();
+            _serviceProvider.GetRequiredService<Sharing.SharingHost>().Attach(window);
             window.Show();
 
             MainViewModel mainVm = _serviceProvider.GetRequiredService<MainViewModel>();
             CardLinks.Open = mainVm.OpenCardLink;
             await mainVm.InitializeAsync();
             window.RefreshTaskbarIconWhenIdle();
+            if (joinLink is not null)
+            {
+                _serviceProvider.GetRequiredService<Sharing.SharingHost>().OpenJoin(joinLink);
+            }
+
             _serviceProvider.StartElementAlerts();
             _ = AttachAiDiagnosticsAsync(_serviceProvider, mainVm.Settings);
         }
@@ -227,6 +240,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<Variables.VariablesHost>();
         Launcher.Tools.LauncherToolsServiceCollectionExtensions.AddMaswaddaLauncherTools(services);
         services.AddSingleton<Elements.EnvironmentCommands>();
+        Sharing.SharingServiceCollectionExtensions.AddMaswaddaSharing(services);
 
         services.AddSingleton<NotificationCenterViewModel>();
         services.AddSingleton<INotificationCenter>(sp => sp.GetRequiredService<NotificationCenterViewModel>());

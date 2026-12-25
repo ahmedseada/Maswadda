@@ -891,6 +891,9 @@
                                                       Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.5"/>
                                             </ToggleButton>
 
+                                            <!-- Only while a pad is shared; opened by SharingHost -->
+                                            <Button x:Name="SharedNowButton" Style="{StaticResource CustomToolButtonStyle}" Foreground="{DynamicResource SuccessBrush}" Visibility="Collapsed"/>
+
                                             <!-- Git: changes, commit and history; opened by GitPanelHost -->
                                             <Button x:Name="GitButton"
                                                     Style="{StaticResource CustomToolButtonStyle}"
@@ -1168,8 +1171,12 @@
                                                             <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,8,0,8"/>
                                                         </StackPanel>
                                                         <folders:PadProjectFolderSection DataContext="{Binding ProjectFolder}"/>
-                                                        <Button x:Name="VariablesButton" Content="Variables…" Style="{StaticResource CustomToolButtonStyle}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                                                HorizontalAlignment="Left" MinHeight="28" ToolTip="Names for values you use on several cards, written {{name}}"/>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Button x:Name="VariablesButton" Content="Variables…" Style="{StaticResource CustomToolButtonStyle}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                                    MinHeight="28" ToolTip="Names for values you use on several cards, written {{name}}"/>
+                                                            <Button x:Name="SharePadButton" Content="Share pad…" Style="{StaticResource CustomToolButtonStyle}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                                    Margin="6,0,0,0" MinHeight="28" ToolTip="Let teammates on your network look at this pad, live"/>
+                                                        </StackPanel>
                                                         <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,8,0,8"/>
                                                         <DockPanel Margin="0,0,0,8">
                                                             <TextBlock DockPanel.Dock="Right"

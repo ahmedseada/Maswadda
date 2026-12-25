@@ -1,0 +1,92 @@
+<Window x:Class="Maswadda.App.Sharing.ShareWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource ThemedWindowStyle}"
+        Title="Share pad"
+        Width="520"
+        SizeToContent="Height"
+        MinWidth="420"
+        MaxHeight="760"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="{StaticResource AppFontFamily}"
+        FontSize="12.5"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display">
+    <Window.Resources>
+        <Style x:Key="Hint" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+    </Window.Resources>
+    <StackPanel Margin="18,14,18,18">
+        <TextBlock Text="{Binding PadTitle, Mode=OneTime}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+
+        <!-- Before -->
+        <StackPanel Visibility="{Binding IsSharing, Converter={StaticResource InverseBoolToVisibility}}">
+            <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,14"
+                       Text="Teammates on the same network or VPN can look at this pad in their Maswadda, live, while yours is running. Only this pad is shared. Secrets, and what apps, folders, databases, requests and accounts hold, stay hidden."/>
+            <TextBlock Text="Your name, as guests see it" Margin="0,0,0,4"/>
+            <TextBox Text="{Binding OwnerName, UpdateSourceTrigger=PropertyChanged}" MaxLength="40" AutomationProperties.Name="Your name, as guests see it"/>
+            <StackPanel Visibility="{Binding HasSeveralAddresses, Converter={StaticResource BoolToVisibility}, Mode=OneTime}">
+                <TextBlock Text="Network your teammates are on" Margin="0,12,0,4"/>
+                <ComboBox ItemsSource="{Binding Addresses, Mode=OneTime}" SelectedItem="{Binding Address}" AutomationProperties.Name="Network your teammates are on"/>
+            </StackPanel>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,12,0,0" Visibility="{Binding HasNoAddress, Converter={StaticResource BoolToVisibility}, Mode=OneTime}"
+                       Text="This computer is on no network now. Connect to one, then open this window again."/>
+            <Button Content="Start sharing" Command="{Binding StartCommand}" Style="{StaticResource PrimaryAccentButtonStyle}" HorizontalAlignment="Left" Margin="0,16,0,0" Padding="14,6"/>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,10,0,0" Text="Windows may ask whether Maswadda may use the network. Without a yes, teammates cannot reach this computer."/>
+        </StackPanel>
+
+        <!-- While sharing -->
+        <StackPanel Visibility="{Binding IsSharing, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="Shared now" Foreground="{DynamicResource SuccessBrush}" FontWeight="SemiBold" Margin="0,6,0,10"/>
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="{Binding CopyLinkText, Mode=OneWay}" Command="{Binding CopyLinkCommand}" Style="{StaticResource PrimaryAccentButtonStyle}" MinWidth="84" Margin="8,0,0,0"/>
+                <TextBox Text="{Binding Link, Mode=OneWay}" IsReadOnly="True" FlowDirection="LeftToRight" VerticalContentAlignment="Center" AutomationProperties.Name="Link"/>
+            </DockPanel>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="Send it only to people who may see this pad. They paste it in “Join a shared pad…”. Guests can only look; editing together comes in a later version."/>
+            <StackPanel Orientation="Horizontal" Margin="0,10,0,14">
+                <Button Content="New link" Command="{Binding NewLinkCommand}" Style="{StaticResource CustomToolButtonStyle}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        ToolTip="The old link stops working. People you have already let in stay."/>
+                <Button Content="Stop sharing" Command="{Binding StopCommand}" Style="{StaticResource CustomToolButtonStyle}" BorderBrush="{DynamicResource BorderSubtleBrush}" Foreground="{DynamicResource DangerBrush}" Margin="8,0,0,0"
+                        ToolTip="Everybody's connection ends now, and the link stops working"/>
+            </StackPanel>
+            <CheckBox Content="Ask me before someone new joins" IsChecked="{Binding AskFirst}" Foreground="{DynamicResource TextPrimaryBrush}"/>
+            <CheckBox Content="Guests may copy cards and their files to their own pads" IsChecked="{Binding AllowCopy}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,0"
+                      ToolTip="Off, Maswadda offers no copying. Nobody can stop a guest from taking a picture of the screen."/>
+
+            <TextBlock Text="PEOPLE" Style="{StaticResource SectionHeaderStyle}" Margin="0,16,0,4"/>
+            <TextBlock Style="{StaticResource Hint}" Text="Nobody has opened the link yet." Visibility="{Binding HasNoPeople, Converter={StaticResource BoolToVisibility}}"/>
+            <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding People}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel MinHeight="34" ToolTip="{Binding ToolTip}">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Content="Allow" Command="{Binding DataContext.AllowCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Id}"
+                                            Style="{StaticResource PrimaryAccentButtonStyle}" Visibility="{Binding IsWaiting, Converter={StaticResource BoolToVisibility}}"/>
+                                    <Button Content="Deny" Command="{Binding DataContext.DenyCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Id}" Margin="6,0,0,0"
+                                            Style="{StaticResource CustomToolButtonStyle}" Visibility="{Binding IsWaiting, Converter={StaticResource BoolToVisibility}}"/>
+                                    <Button Content="Remove" Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Id}"
+                                            Style="{StaticResource CustomToolButtonStyle}" Visibility="{Binding IsWaiting, Converter={StaticResource InverseBoolToVisibility}}"
+                                            ToolTip="Ends their connection now. You will be asked if they come back."/>
+                                </StackPanel>
+                                <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                    <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold"/>
+                                    <Run Text="{Binding StateText, Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                </TextBlock>
+                            </DockPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </StackPanel>
+
+        <TextBlock Text="{Binding Problem, Mode=OneWay}" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" Margin="0,12,0,0" AutomationProperties.LiveSetting="Assertive"
+                   Visibility="{Binding Problem, Converter={StaticResource NullToVisibility}}"/>
+    </StackPanel>
+</Window>
