@@ -63,7 +63,7 @@ public sealed class MermaidElementViewModel : CoreElementViewModel<MermaidElemen
         ToggleSourcePreviewCommand = new AsyncRelayCommand(() => SetViewModeAsync(ViewMode == MermaidViewMode.Preview ? nameof(MermaidViewMode.Source) : nameof(MermaidViewMode.Preview)), onError: onError);
         ApplyTemplateCommand = new AsyncRelayCommand<object>(ApplyTemplateAsync, onError: onError);
         UndoTemplateCommand = new AsyncRelayCommand(UndoTemplateAsync, () => _previousSource is not null, onError);
-        RenderNowCommand = new RelayCommand(() => RequestRender(immediate: true), onError: onError);
+        RenderNowCommand = new RelayCommand(() => RequestRender(immediate: true, evenIfHidden: true), onError: onError);
         PropertyChanged += OnSelfPropertyChanged;
     }
 
@@ -279,7 +279,7 @@ public sealed class MermaidElementViewModel : CoreElementViewModel<MermaidElemen
     /// <summary>A high-resolution picture of the diagram for the board's PNG export (null when it cannot render).</summary>
     public async Task<ImageSource?> CaptureExportImageAsync(CancellationToken ct)
     {
-        if (ResolveRenderer() is not { } render || string.IsNullOrWhiteSpace(_source))
+        if (IsSourceMode || ResolveRenderer() is not { } render || string.IsNullOrWhiteSpace(_source))
         {
             return null;
         }
@@ -377,9 +377,10 @@ public sealed class MermaidElementViewModel : CoreElementViewModel<MermaidElemen
         return service is null ? null : service.RenderAsync;
     }
 
-    private async void RequestRender(bool immediate = false)
+    private async void RequestRender(bool immediate = false, bool evenIfHidden = false)
     {
-        if (IsDisposed)
+        // A diagram that somebody else wrote is stored in the Source view, so that it runs only after a click on Preview.
+        if (IsDisposed || (IsSourceMode && !evenIfHidden))
         {
             return;
         }
@@ -435,7 +436,7 @@ public sealed class MermaidElementViewModel : CoreElementViewModel<MermaidElemen
 
         Mermaid.SetViewMode(parsed);
         NotifyViewMode();
-        if (parsed != MermaidViewMode.Source && !HasPreview)
+        if (parsed != MermaidViewMode.Source)
         {
             RequestRender(immediate: true);
         }

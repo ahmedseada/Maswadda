@@ -140,11 +140,14 @@ public sealed partial class MermaidElementCore : ElementCoreBase<MermaidElementD
         string background = SafeCssColor(options.BackgroundColor) ?? "transparent";
         string text = SafeCssColor(options.TextColor) ?? (options.IsDarkTheme ? "#E5E7EB" : "#1F2937");
         string scriptUrl = WebUtility.HtmlEncode(options.ScriptUrl);
+        string scriptHost = Uri.TryCreate(options.ScriptUrl, UriKind.Absolute, out Uri? script) ? WebUtility.HtmlEncode(script.GetLeftPart(UriPartial.Authority)) : "'none'";
         return $$"""
             <!DOCTYPE html>
             <html>
             <head>
             <meta charset="utf-8">
+            <!-- A diagram can name pictures and fonts on the web: nothing is loaded from there. -->
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' {{scriptHost}}; style-src 'unsafe-inline'; img-src data:; font-src data:">
             <meta name="color-scheme" content="{{(options.IsDarkTheme ? "dark" : "light")}}">
             <style>
             html, body { margin: 0; padding: 0; background: {{background}}; color: {{text}}; font-family: 'Segoe UI', sans-serif; }
