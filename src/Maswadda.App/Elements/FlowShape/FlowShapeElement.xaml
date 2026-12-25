@@ -16,7 +16,7 @@
                   SelectedItem="{Binding SelectedShape}"
                   MinWidth="104"
                   FontSize="10.5"
-                  Padding="5,1"
+                  Padding="6,2,0,2"
                   ToolTip="Change the shape"
                   AutomationProperties.Name="Shape"/>
     </DataTemplate>

@@ -38,11 +38,11 @@
                 <WrapPanel Orientation="Horizontal">
                     <TextBlock Text="Size" Style="{StaticResource ElementMutedTextStyle}" Margin="0,0,3,0"/>
                     <ComboBox ItemsSource="{x:Static elements:QrCodeElementViewModel.SizeOptions}" SelectedItem="{Binding SelectedSize}"
-                              ItemStringFormat="{}{0} px" MinWidth="70" FontSize="10.5" Margin="0,0,6,2"
+                              ItemStringFormat="{}{0} px" MinWidth="70" FontSize="10.5" Padding="8,3,0,3" Margin="0,0,6,2"
                               ToolTip="Pixel size of the copied / saved PNG" AutomationProperties.Name="QR size"/>
                     <TextBlock Text="Errors" Style="{StaticResource ElementMutedTextStyle}" Margin="0,0,3,0"/>
                     <ComboBox ItemsSource="{x:Static elements:QrCodeElementViewModel.LevelOptions}" SelectedItem="{Binding SelectedLevel}"
-                              MinWidth="96" FontSize="10.5" Margin="0,0,6,2"
+                              MinWidth="96" FontSize="10.5" Padding="8,3,0,3" Margin="0,0,6,2"
                               ToolTip="Error correction: higher survives damage or a logo, but makes a denser code" AutomationProperties.Name="Error correction"/>
                     <CheckBox Content="Margin" IsChecked="{Binding QuietZone, Mode=OneWay}" Command="{Binding ToggleQuietZoneCommand}" FontSize="10.5"
                               VerticalAlignment="Center" Margin="0,0,0,2" ToolTip="Quiet zone: the white border most scanners need"/>

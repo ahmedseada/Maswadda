@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors"
                     xmlns:elements="clr-namespace:Maswadda.App.Elements">
 
     <!-- Slider/menu icon: a stopwatch. -->
@@ -16,15 +17,16 @@
     <DataTemplate DataType="{x:Type elements:TimerElementViewModel}">
         <DockPanel>
             <DockPanel DockPanel.Dock="Top" LastChildFill="False">
-                <Grid DockPanel.Dock="Left" Width="150" ToolTip="Pick a preset (Pomodoro 25/5, 50/10, countdown, stopwatch)">
-                    <ComboBox ItemsSource="{Binding Presets}"
-                              DisplayMemberPath="Label"
-                              SelectedItem="{Binding SelectedPreset}"
-                              FontSize="11"
-                              AutomationProperties.Name="Timer presets"/>
-                    <TextBlock Text="{Binding ModeLabel}" Style="{StaticResource ElementMutedTextStyle}" Opacity="0.85" Margin="8,0,22,0"
-                               TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/>
-                </Grid>
+                <ComboBox DockPanel.Dock="Left"
+                          ItemsSource="{Binding Presets}"
+                          DisplayMemberPath="Label"
+                          SelectedItem="{Binding SelectedPreset}"
+                          behaviors:DropDownPrompt.Text="{Binding ModeLabel}"
+                          Width="150"
+                          FontSize="11"
+                          Padding="8,3,0,3"
+                          ToolTip="Pick a preset (Pomodoro 25/5, 50/10, countdown, stopwatch)"
+                          AutomationProperties.Name="Timer presets"/>
                 <TextBlock DockPanel.Dock="Right" Text="{Binding StatusLabel}" Style="{StaticResource ElementMutedTextStyle}"/>
             </DockPanel>
 

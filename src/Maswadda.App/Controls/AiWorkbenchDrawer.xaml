@@ -203,7 +203,24 @@
                                 <ComboBox Grid.Column="0"
                                           ItemsSource="{Binding OutputKinds}"
                                           SelectedItem="{Binding SelectedOutputKind}"
-                                          Padding="6,4"/>
+                                          Padding="6,4">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock>
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="Code to copy"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding}" Value="AgentPrompt">
+                                                                <Setter Property="Text" Value="Prompt for an agent"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
                                 <TextBox Grid.Column="2"
                                          Text="{Binding TargetStackHint, UpdateSourceTrigger=PropertyChanged}"
                                          Style="{StaticResource ModernSearchBoxStyle}"

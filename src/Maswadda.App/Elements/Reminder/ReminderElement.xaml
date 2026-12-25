@@ -28,6 +28,7 @@
                             SelectedDateFormat="Short"
                             Language="{x:Static elements:CalendarCardViewModel.ScreenLanguage}"
                             Width="122"
+                            Margin="0,0,4,4"
                             FontSize="11.5"
                             ToolTip="Due date"
                             AutomationProperties.Name="Due date"/>
@@ -36,7 +37,7 @@
                           IsTextSearchEnabled="False"
                           Text="{Binding DueTimeText, UpdateSourceTrigger=LostFocus}"
                           Width="74"
-                          Margin="4,0,0,0"
+                          Margin="0,0,4,4"
                           FontSize="11.5"
                           ToolTip="Due time (type any time, e.g. 14:45 or 9:30 pm)"
                           AutomationProperties.Name="Due time"/>
@@ -45,13 +46,13 @@
                           SelectedValuePath="Value"
                           SelectedValue="{Binding Repeat}"
                           Width="122"
-                          Margin="4,0,0,0"
+                          Margin="0,0,0,4"
                           FontSize="11.5"
                           ToolTip="Repeat"
                           AutomationProperties.Name="Repeat"/>
             </WrapPanel>
 
-            <WrapPanel DockPanel.Dock="Top" Margin="0,5,0,0">
+            <WrapPanel DockPanel.Dock="Top" Margin="0,1,0,0">
                 <CheckBox Content="All day" IsChecked="{Binding IsAllDay}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,8,0"
                           ToolTip="It belongs to the whole day; the time above is when the notification comes"/>
                 <StackPanel Orientation="Horizontal" Margin="0,0,8,0" Visibility="{Binding IsAllDay, Converter={StaticResource InverseBoolToVisibility}}">
