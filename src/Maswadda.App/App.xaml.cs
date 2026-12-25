@@ -84,6 +84,7 @@ public partial class App : System.Windows.Application
             _serviceProvider.GetRequiredService<CodeHelp.CodeHelpHost>().Attach(window);
             _serviceProvider.GetRequiredService<Git.GitPanelHost>().Attach(window);
             _serviceProvider.GetRequiredService<Variables.VariablesHost>().Attach(window);
+            _serviceProvider.GetRequiredService<Launcher.Tools.LauncherToolsHost>().Attach(window);
             window.Show();
 
             MainViewModel mainVm = _serviceProvider.GetRequiredService<MainViewModel>();
@@ -223,6 +224,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<CodeHelp.CodeHelpHost>();
         services.AddSingleton<Git.GitPanelHost>();
         services.AddSingleton<Variables.VariablesHost>();
+        Launcher.Tools.LauncherToolsServiceCollectionExtensions.AddMaswaddaLauncherTools(services);
 
         services.AddSingleton<NotificationCenterViewModel>();
         services.AddSingleton<INotificationCenter>(sp => sp.GetRequiredService<NotificationCenterViewModel>());

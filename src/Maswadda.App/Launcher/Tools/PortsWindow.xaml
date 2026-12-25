@@ -1,0 +1,141 @@
+<Window x:Class="Maswadda.App.Launcher.Tools.PortsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:tools="clr-namespace:Maswadda.App.Launcher.Tools"
+        Style="{StaticResource ThemedWindowStyle}"
+        Title="Ports"
+        Width="820"
+        Height="600"
+        MinWidth="560"
+        MinHeight="360"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="{StaticResource AppFontFamily}"
+        FontSize="12.5"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display">
+    <Window.InputBindings>
+        <KeyBinding Key="F5" Command="{Binding RefreshCommand}"/>
+    </Window.InputBindings>
+    <Window.Resources>
+        <Style x:Key="Cell" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="Margin" Value="0,0,10,0"/>
+        </Style>
+        <Style x:Key="Head" TargetType="TextBlock" BasedOn="{StaticResource Cell}">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+        </Style>
+        <Style x:Key="RowItem" TargetType="ListBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="2,0,0,0" Padding="10,0">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <DockPanel Margin="16,12,16,16">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <Button DockPanel.Dock="Right" Content="Refresh" Command="{Binding RefreshCommand}" Margin="8,0,0,0" ToolTip="Read the list again (F5)"/>
+            <TextBlock DockPanel.Dock="Left" Text="Filter" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
+            <TextBox x:Name="FilterBox" Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged, Delay=100}" AutomationProperties.Name="Filter"
+                     ToolTip="Whole port numbers, such as 5000, 5173, or a part of a program, address or app name (Ctrl+F)"/>
+        </DockPanel>
+
+        <tools:QuestionBar DockPanel.Dock="Bottom" DataContext="{Binding Question}" Visibility="{Binding Converter={StaticResource NullToVisibility}}"/>
+        <TextBlock DockPanel.Dock="Bottom" Text="{Binding StatusText}" TextWrapping="Wrap" Margin="0,10,0,0" AutomationProperties.LiveSetting="Polite"
+                   Visibility="{Binding StatusText, Converter={StaticResource NullToVisibility}}">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding StatusIsBad}" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+            <Button DockPanel.Dock="Right" Content="Free this port…" Command="{Binding FreeCommand}" ToolTipService.ShowOnDisabled="True"
+                    ToolTip="End the program that uses this port, after a question (Delete)"/>
+            <TextBlock Text="{Binding SelectedText}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
+        </DockPanel>
+
+        <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6">
+            <DockPanel>
+                <Grid DockPanel.Dock="Top" Margin="12,8,18,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="64"/>
+                        <ColumnDefinition Width="56"/>
+                        <ColumnDefinition Width="2*"/>
+                        <ColumnDefinition Width="76"/>
+                        <ColumnDefinition Width="2*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Port" Style="{StaticResource Head}"/>
+                    <TextBlock Grid.Column="1" Text="Type" Style="{StaticResource Head}"/>
+                    <TextBlock Grid.Column="2" Text="Program" Style="{StaticResource Head}"/>
+                    <TextBlock Grid.Column="3" Text="Process" Style="{StaticResource Head}"/>
+                    <TextBlock Grid.Column="4" Text="Address" Style="{StaticResource Head}"/>
+                    <TextBlock Grid.Column="5" Text="App" Style="{StaticResource Head}" ToolTip="The Launcher app this program belongs to"/>
+                </Grid>
+                <TextBlock DockPanel.Dock="Top" Text="{Binding FilterText}" Margin="12,8" Foreground="{DynamicResource TextSecondaryBrush}" AutomationProperties.LiveSetting="Polite"
+                           Visibility="{Binding FilterText, Converter={StaticResource NullToVisibility}}"/>
+                <ListBox x:Name="PortList" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" ItemContainerStyle="{StaticResource RowItem}" KeyDown="OnListKey"
+                         Background="Transparent" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         ScrollViewer.VerticalScrollBarVisibility="Visible" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                         AutomationProperties.Name="Ports in use. Press Delete to free one.">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Height="26">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="64"/>
+                                    <ColumnDefinition Width="56"/>
+                                    <ColumnDefinition Width="2*"/>
+                                    <ColumnDefinition Width="76"/>
+                                    <ColumnDefinition Width="2*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Use.Port}" Style="{StaticResource Cell}" FontWeight="SemiBold"/>
+                                <TextBlock Grid.Column="1" Text="{Binding ProtocolText}" Style="{StaticResource Cell}" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBlock Grid.Column="2" Text="{Binding Use.Program.Name}" Style="{StaticResource Cell}" ToolTip="{Binding Use.Program.Name}"/>
+                                <TextBlock Grid.Column="3" Text="{Binding Use.Program.Id}" Style="{StaticResource Cell}" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBlock Grid.Column="4" Text="{Binding AddressText}" Style="{StaticResource Cell}" ToolTip="{Binding AddressText}" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBlock Grid.Column="5" x:Name="Owner" Text="{Binding OwnerText}" Style="{StaticResource Cell}" ToolTip="{Binding WhyKept}"/>
+                            </Grid>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding App}" Value="{x:Null}">
+                                    <Setter TargetName="Owner" Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Border>
+    </DockPanel>
+</Window>
