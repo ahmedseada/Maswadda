@@ -296,6 +296,12 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
 
         NewNoteCommand = new AsyncRelayCommand(() => CreateElementAtCenterAsync(ElementRegistry.Default.Get(CanvasItemType.Text)), onError: ex => ReportFault("Create Note", ex));
         CreateElementCommand = new AsyncRelayCommand<ElementDefinition>(CreateElementAtCenterAsync, onError: ex => ReportFault("Create Element", ex));
+        ToggleElementsToolbarLayoutCommand = new AsyncRelayCommand(
+            () => _settingsService.SaveAsync(_settingsService.Current with
+            {
+                ElementsToolbarLayout = IsElementsToolbarGrouped ? ElementsToolbarLayout.Free : ElementsToolbarLayout.Grouped
+            }),
+            onError: ex => ReportFault("Elements Toolbar Layout", ex));
         ToggleVoiceRecordingCommand = new AsyncRelayCommand(ToggleVoiceRecordingAsync, onError: ex => ReportFault("Voice Recording", ex));
         PasteCommand = new AsyncRelayCommand(PasteAtCenterAsync, onError: ex => ReportFault("Paste", ex));
         OpenQuickOpenCommand = new AsyncRelayCommand(() => OpenQuickOpenAsync(commandMode: false), onError: ex => ReportFault("Quick Open", ex));
@@ -468,6 +474,16 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
 
     /// <summary>Elements shown in the elements slider, straight from the registry (legacy types excluded).</summary>
     public IReadOnlyList<ElementDefinition> ElementSliderEntries => ElementRegistry.Default.SliderEntries;
+
+    /// <summary>What the elements toolbar shows: every element, or the primary element and the groups.</summary>
+    public IReadOnlyList<object> ElementsToolbarEntries =>
+        IsElementsToolbarGrouped ? ElementRegistry.Default.GroupedSliderEntries : ElementSliderEntries;
+
+    public bool IsElementsToolbarGrouped => _settingsService.Current.ElementsToolbarLayout == ElementsToolbarLayout.Grouped;
+
+    /// <summary>Switches the elements toolbar between Free and Grouped; the setting is the only copy of the choice.</summary>
+    public ICommand ToggleElementsToolbarLayoutCommand { get; }
+
     public ICommand ToggleVoiceRecordingCommand { get; }
     public ICommand PasteCommand { get; }
     public ICommand OpenQuickOpenCommand { get; }
@@ -789,6 +805,8 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         SelectedTheme = settings.Theme;
         Settings.LoadFromModel(settings);
         OnPropertyChanged(nameof(AiStatusBadge));
+        OnPropertyChanged(nameof(IsElementsToolbarGrouped));
+        OnPropertyChanged(nameof(ElementsToolbarEntries));
     }
 
     private void OpenLogsFolder()

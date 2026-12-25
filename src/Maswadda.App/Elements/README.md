@@ -30,7 +30,7 @@ behaviour with defaults; an element only adds or overrides. Adding an element to
   automatic. Elements with a richer dedicated preview (image zoom/OCR, media player, WebView2) return
   `UsesSpecializedPreview => true`.
 * The elements slider and the Quick Open "New …" commands list `ElementRegistry.Default.SliderEntries` and call
-  `ElementDefinition.CreateNewAsync`.
+  `ElementDefinition.CreateNewAsync`. The grouped toolbar (`GroupedSliderEntries`) builds its groups from `Category`.
 * Inside any element template, the inherited attached property `elements:ElementChrome.Owner` is the owning element,
   so shared styles and behaviours work in row templates and in the preview.
 * Variables: the stored text keeps `{{name}}`. A read view sets `variables:VariableView.Text` in place of `Text`; text boxes

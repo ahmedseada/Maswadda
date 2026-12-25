@@ -42,6 +42,16 @@ public enum StudySheetPaperStyle
     Archive = 4
 }
 
+/// <summary>How the elements toolbar shows the element types.</summary>
+public enum ElementsToolbarLayout
+{
+    /// <summary>Every element in one scrolling row.</summary>
+    Free = 0,
+
+    /// <summary>One button per element category; each opens its list.</summary>
+    Grouped = 1
+}
+
 /// <summary>Comprehensive persisted user preferences covering UI, canvas, storage, media, and Idrak AI toggles.</summary>
 public sealed record AppSettings
 {
@@ -85,6 +95,7 @@ public sealed record AppSettings
     public bool SmartInvertImagesInDarkThemes { get; init; } = false;
 
     // Elements
+    public ElementsToolbarLayout ElementsToolbarLayout { get; init; } = ElementsToolbarLayout.Free;
     public bool DefaultShowCodeLineNumbers { get; init; } = true;
     public bool WrapCodeLines { get; init; } = false;
     public string DefaultCodeLanguage { get; init; } = "csharp";

@@ -187,6 +187,9 @@ public sealed partial class MainViewModel
             Add($"app.theme.{theme}", $"Theme: {theme}", SetThemeCommand, "Appearance", $"Switch to the {theme} theme", theme);
         }
 
+        Add("app.elementsToolbar", IsElementsToolbarGrouped ? "Elements toolbar: Free" : "Elements toolbar: Grouped", ToggleElementsToolbarLayoutCommand, "Appearance",
+            IsElementsToolbarGrouped ? "Every element in one row" : "One button per group; each opens its list");
+
         foreach (ElementDefinition element in ElementSliderEntries)
         {
             if (seen.Add($"new.{element.Type}"))

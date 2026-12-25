@@ -334,6 +334,13 @@ public partial class MainWindow : Window
                 return;
             }
 
+            // An open group of the elements toolbar has the keyboard, so it closes before any panel.
+            if (e.Key == Key.Escape && ElementsBar.CloseOpenGroup())
+            {
+                e.Handled = true;
+                return;
+            }
+
             if (e.Key == Key.Escape)
             {
                 if (isTypingInTextBox)
@@ -424,18 +431,6 @@ public partial class MainWindow : Window
         {
             open.Execute(null);
         }
-    }
-
-    private void OnElementSliderLeftClick(object sender, RoutedEventArgs e) =>
-        ElementsSliderScroll.ScrollToHorizontalOffset(Math.Max(0, ElementsSliderScroll.HorizontalOffset - 180));
-
-    private void OnElementSliderRightClick(object sender, RoutedEventArgs e) =>
-        ElementsSliderScroll.ScrollToHorizontalOffset(ElementsSliderScroll.HorizontalOffset + 180);
-
-    private void OnElementSliderMouseWheel(object sender, MouseWheelEventArgs e)
-    {
-        ElementsSliderScroll.ScrollToHorizontalOffset(Math.Max(0, ElementsSliderScroll.HorizontalOffset - (e.Delta * 0.6)));
-        e.Handled = true;
     }
 
     private async void OnExportBoardImageRequested(object? sender, EventArgs e)

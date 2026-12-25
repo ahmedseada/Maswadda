@@ -52,6 +52,13 @@ public sealed class ElementRegistry
 
         All = _byType.Values.OrderBy(d => d.Category).ThenBy(d => d.SliderOrder).ThenBy(d => d.DisplayName, StringComparer.Ordinal).ToList();
         SliderEntries = All.Where(d => d.ShowInSlider).ToList();
+        GroupedSliderEntries =
+        [
+            .. SliderEntries.Where(d => d.IsPrimaryInSlider),
+            .. SliderEntries.Where(d => !d.IsPrimaryInSlider)
+                .GroupBy(d => d.Category)
+                .Select(g => g.Count() == 1 ? (object)g.First() : new ElementGroup(g.Key, g.ToList()))
+        ];
         _fallback = new GenericElementDefinition();
     }
 
@@ -63,6 +70,12 @@ public sealed class ElementRegistry
 
     /// <summary>Definitions shown in the elements slider and as Quick Open "New …" commands.</summary>
     public IReadOnlyList<ElementDefinition> SliderEntries { get; }
+
+    /// <summary>
+    /// The grouped slider: the primary element, then one entry per category in order, either an <see cref="ElementGroup"/>
+    /// or, when the category has a single element, that <see cref="ElementDefinition"/> itself.
+    /// </summary>
+    public IReadOnlyList<object> GroupedSliderEntries { get; }
 
     /// <summary>Discovers every non-abstract <see cref="ElementDefinition"/> with a public parameterless constructor.</summary>
     public static ElementRegistry Discover(params Assembly[] assemblies)

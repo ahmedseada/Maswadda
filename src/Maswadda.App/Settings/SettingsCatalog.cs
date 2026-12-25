@@ -49,7 +49,7 @@ public static class SettingsCatalog
         new(SettingCategory.General, "General", "Notifications, deleting, previews, audio, dropped files and exports", "IconSettings"),
         new(SettingCategory.Appearance, "Appearance", "Theme, background of new pads and the look of new notes", "IconPalette"),
         new(SettingCategory.Canvas, "Canvas", "Snap grid size and zoom", "IconGrid"),
-        new(SettingCategory.Elements, "Elements", "Defaults for code blocks and other elements", "IconCode"),
+        new(SettingCategory.Elements, "Elements", "Elements toolbar, and defaults for code blocks and other elements", "IconCode"),
         new(SettingCategory.Pads, "Pads", "Snapping for new pads", "IconNote"),
         new(SettingCategory.AiModels, "AI & Models", "Idrak AI features, models and compute devices", "IconSparkle"),
         new(SettingCategory.Performance, "Performance", "Eco mode: keep the canvas smooth and save battery", "IconFit"),
@@ -288,6 +288,17 @@ public static class SettingsCatalog
         { Section = "Zoom", Keywords = ["wheel", "zoom", "scale", "speed"] });
 
         // ---------------- Elements ----------------
+        list.Add(new ChoiceSettingDescriptor(
+            nameof(AppSettings.ElementsToolbarLayout), SettingCategory.Elements,
+            "Elements toolbar",
+            "How the toolbar above the canvas shows the elements you can add. Also on that toolbar.",
+            [
+                new ChoiceOption(ElementsToolbarLayout.Free, "Free", "Every element in one row."),
+                new ChoiceOption(ElementsToolbarLayout.Grouped, "Grouped", "One button per group; each opens its list.")
+            ],
+            s => s.ElementsToolbarLayout,
+            ChoiceSettingDescriptor<AppSettings>.EnumSetter<ElementsToolbarLayout>((s, v) => s with { ElementsToolbarLayout = v }))
+        { Section = "Toolbar", Keywords = ["toolbar", "bar", "layout", "free", "grouped", "group", "category", "elements"] });
         list.Add(new ToggleSettingDescriptor(
             nameof(AppSettings.DefaultShowCodeLineNumbers), SettingCategory.Elements,
             "Show line numbers in code blocks",

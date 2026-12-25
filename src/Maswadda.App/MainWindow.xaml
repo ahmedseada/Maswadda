@@ -1375,92 +1375,9 @@
                                         </StackPanel>
                                     </Border>
 
-                                    <!-- Scrollable Slider Strip for Unique Non-Duplicate Elements -->
+                                    <!-- Elements toolbar: one row of every element, or one button per group -->
                                     <Border Style="{StaticResource ToolbarGroupBorderStyle}" Margin="0">
-                                        <DockPanel LastChildFill="True">
-                                            <Button DockPanel.Dock="Left" Click="OnElementSliderLeftClick"
-                                                    Style="{StaticResource CustomToolButtonStyle}" Padding="6,5" ToolTip="Scroll Elements Left">
-                                                <Path Data="{StaticResource IconChevronLeft}" Width="10" Height="10" Stretch="Uniform"
-                                                      Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.7"/>
-                                            </Button>
-                                            <Button DockPanel.Dock="Right" Click="OnElementSliderRightClick"
-                                                    Style="{StaticResource CustomToolButtonStyle}" Padding="6,5" ToolTip="Scroll Elements Right">
-                                                <Path Data="{StaticResource IconChevronRight}" Width="10" Height="10" Stretch="Uniform"
-                                                      Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.7"/>
-                                            </Button>
-
-                                            <ScrollViewer x:Name="ElementsSliderScroll"
-                                                          HorizontalScrollBarVisibility="Hidden"
-                                                          VerticalScrollBarVisibility="Disabled"
-                                                          PreviewMouseWheel="OnElementSliderMouseWheel">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <!-- Element buttons come from the element registry (src/Maswadda.App/Elements). -->
-                                                    <ItemsControl ItemsSource="{Binding ElementSliderEntries}" Focusable="False">
-                                                        <ItemsControl.ItemsPanel>
-                                                            <ItemsPanelTemplate>
-                                                                <StackPanel Orientation="Horizontal"/>
-                                                            </ItemsPanelTemplate>
-                                                        </ItemsControl.ItemsPanel>
-                                                        <ItemsControl.ItemTemplate>
-                                                            <DataTemplate>
-                                                                <Button Command="{Binding DataContext.CreateElementCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                                        CommandParameter="{Binding}"
-                                                                        Margin="0,0,2,0">
-                                                                    <Button.ToolTip>
-                                                                        <ToolTip>
-                                                                            <StackPanel>
-                                                                                <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold"/>
-                                                                                <TextBlock Text="{Binding Description}"/>
-                                                                                <TextBlock Text="{Binding Shortcut}" Opacity="0.7"
-                                                                                           Visibility="{Binding Shortcut, Converter={StaticResource NullToVisibility}}"/>
-                                                                            </StackPanel>
-                                                                        </ToolTip>
-                                                                    </Button.ToolTip>
-                                                                    <Button.Style>
-                                                                        <Style TargetType="Button" BasedOn="{StaticResource CustomToolButtonStyle}">
-                                                                            <Style.Triggers>
-                                                                                <DataTrigger Binding="{Binding IsPrimaryInSlider}" Value="True">
-                                                                                    <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
-                                                                                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                                                                                    <Setter Property="Foreground" Value="White"/>
-                                                                                    <Setter Property="FontWeight" Value="SemiBold"/>
-                                                                                </DataTrigger>
-                                                                            </Style.Triggers>
-                                                                        </Style>
-                                                                    </Button.Style>
-                                                                    <StackPanel Orientation="Horizontal">
-                                                                        <Path Data="{Binding IconKey, Converter={StaticResource ResourceKeyToGeometry}}"
-                                                                              Width="13" Height="13" Stretch="Uniform"
-                                                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                                                              StrokeThickness="1.5" Margin="0,0,5,0"/>
-                                                                        <TextBlock Text="{Binding DisplayName}"/>
-                                                                    </StackPanel>
-                                                                </Button>
-                                                            </DataTemplate>
-                                                        </ItemsControl.ItemTemplate>
-                                                    </ItemsControl>
-
-                                                    <Button Command="{Binding ToggleVoiceRecordingCommand}" ToolTip="Record Microphone Voice Note">
-                                                        <Button.Style>
-                                                            <Style TargetType="Button" BasedOn="{StaticResource CustomToolButtonStyle}">
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsRecording}" Value="True">
-                                                                        <Setter Property="Background" Value="{DynamicResource DangerBrush}"/>
-                                                                        <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
-                                                                        <Setter Property="Foreground" Value="White"/>
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </Button.Style>
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="{StaticResource IconMic}" Width="13" Height="13" Stretch="Uniform"
-                                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" Margin="0,0,5,0"/>
-                                                            <TextBlock Text="{Binding VoiceButtonLabel}"/>
-                                                        </StackPanel>
-                                                    </Button>
-                                                </StackPanel>
-                                            </ScrollViewer>
-                                        </DockPanel>
+                                        <controls:ElementsBar x:Name="ElementsBar"/>
                                     </Border>
                                 </DockPanel>
                             </DockPanel>
