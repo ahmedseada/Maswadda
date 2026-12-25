@@ -1,0 +1,386 @@
+<Window x:Class="Maswadda.App.Git.GitPanelWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:git="clr-namespace:Maswadda.App.Git"
+        Style="{StaticResource ThemedWindowStyle}"
+        Title="Git"
+        Width="1080"
+        Height="720"
+        MinWidth="720"
+        MinHeight="460"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="{StaticResource AppFontFamily}"
+        FontSize="12.5"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display">
+    <Window.InputBindings>
+        <KeyBinding Key="F5" Command="{Binding RefreshCommand}"/>
+        <KeyBinding Key="Return" Modifiers="Ctrl" Command="{Binding CommitCommand}"/>
+    </Window.InputBindings>
+    <Window.Resources>
+        <Style x:Key="Quiet" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="Panel" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+        </Style>
+        <Style x:Key="Small" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Padding" Value="8,2"/>
+            <Setter Property="FontSize" Value="11.5"/>
+        </Style>
+        <Style x:Key="Code" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+
+        <Style x:Key="RowItem" TargetType="ListBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="2,0,0,0" Padding="6,0">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Rows" TargetType="ListBox">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="ItemContainerStyle" Value="{StaticResource RowItem}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+            <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
+            <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+        </Style>
+
+        <!-- The kind of change, as a word and a colour -->
+        <Style x:Key="Kind" TargetType="TextBlock">
+            <Setter Property="Width" Value="58"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding File.Kind}" Value="Added">
+                    <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding File.Kind}" Value="Untracked">
+                    <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding File.Kind}" Value="Deleted">
+                    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding File.Kind}" Value="Conflict">
+                    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <DataTemplate x:Key="FileRow">
+            <DockPanel Height="26" ToolTip="{Binding ToolTip}">
+                <TextBlock Text="{Binding KindText}" Style="{StaticResource Kind}"/>
+                <Button x:Name="Move" DockPanel.Dock="Right" Style="{StaticResource Small}" Focusable="False" VerticalAlignment="Center" Content="Stage"
+                        Command="{Binding DataContext.StageCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
+                <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,6,0">
+                    <Run Text="{Binding Name, Mode=OneWay}"/>
+                    <Run Text="{Binding Folder, Mode=OneWay}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11"/>
+                </TextBlock>
+            </DockPanel>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsStaged}" Value="True">
+                    <Setter TargetName="Move" Property="Content" Value="Unstage"/>
+                    <Setter TargetName="Move" Property="Command" Value="{Binding DataContext.UnstageCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+        <DataTemplate x:Key="CommitFileRow">
+            <DockPanel Height="24" ToolTip="{Binding ToolTip}">
+                <TextBlock Text="{Binding KindText}" Style="{StaticResource Kind}"/>
+                <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                    <Run Text="{Binding Name, Mode=OneWay}"/>
+                    <Run Text="{Binding Folder, Mode=OneWay}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11"/>
+                </TextBlock>
+            </DockPanel>
+        </DataTemplate>
+
+        <!-- A file's diff: bound to a GitDiff -->
+        <DataTemplate x:Key="Diff">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="{Binding Note}" Style="{StaticResource Quiet}" Margin="10,8" Visibility="{Binding Note, Converter={StaticResource NullToVisibility}}"/>
+                <ListBox ItemsSource="{Binding Lines}" Background="Transparent" BorderThickness="0" Padding="0" Foreground="{DynamicResource TextPrimaryBrush}" FlowDirection="LeftToRight"
+                         VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="The changed lines"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto" HorizontalContentAlignment="Stretch">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Focusable" Value="False"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <ContentPresenter/>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Border x:Name="Row" Padding="4,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="44"/>
+                                        <ColumnDefinition Width="44"/>
+                                        <ColumnDefinition Width="16"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{Binding OldLine}" Style="{StaticResource Code}" Foreground="{DynamicResource TextMutedBrush}" TextAlignment="Right" Margin="0,0,6,0"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding NewLine}" Style="{StaticResource Code}" Foreground="{DynamicResource TextMutedBrush}" TextAlignment="Right" Margin="0,0,6,0"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding Mark}" Style="{StaticResource Code}"/>
+                                    <TextBlock Grid.Column="3" Text="{Binding Text}" Style="{StaticResource Code}"/>
+                                </Grid>
+                            </Border>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Kind}" Value="Added">
+                                    <Setter TargetName="Row" Property="Background" Value="#3322C55E"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Kind}" Value="Removed">
+                                    <Setter TargetName="Row" Property="Background" Value="#33EF4444"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Kind}" Value="Heading">
+                                    <Setter TargetName="Row" Property="Background" Value="#18808080"/>
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </DataTemplate>
+    </Window.Resources>
+
+    <DockPanel Margin="16,12,16,16">
+        <!-- Folder, branch and views -->
+        <DockPanel DockPanel.Dock="Top">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                <Button Content="Choose folder…" Click="OnChooseFolder" ToolTip="Show another git repository"/>
+                <Button Content="Refresh" Command="{Binding RefreshCommand}" Margin="8,0,0,0" ToolTip="Read the repository again (F5)"/>
+            </StackPanel>
+            <StackPanel Margin="0,0,12,0">
+                <TextBlock Text="{Binding FolderText}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding FolderText}"/>
+                <TextBlock Text="{Binding BranchText}" Style="{StaticResource Quiet}" Margin="0,2,0,0" ToolTip="Compared with what was last fetched. Maswadda does not fetch, pull or push."/>
+            </StackPanel>
+        </DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding StateText}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite"
+                   Visibility="{Binding StateText, Converter={StaticResource NullToVisibility}}"/>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding ProblemText}" Style="{StaticResource Quiet}" Margin="0,24,0,0" HorizontalAlignment="Center" AutomationProperties.LiveSetting="Polite"
+                   Visibility="{Binding ProblemText, Converter={StaticResource NullToVisibility}}"/>
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,10,0,10" Visibility="{Binding HasRepository, Converter={StaticResource BoolToVisibility}}">
+            <RadioButton x:Name="ChangesTab" Style="{StaticResource ToolbarToggleButtonStyle}" Content="Changes" IsChecked="{Binding ShowsChanges}" ToolTip="What is not committed yet (Ctrl+1)"/>
+            <RadioButton x:Name="HistoryTab" Style="{StaticResource ToolbarToggleButtonStyle}" Content="History" IsChecked="{Binding ShowsHistory}" Margin="6,0,0,0" ToolTip="The commits of all branches (Ctrl+2)"/>
+        </StackPanel>
+
+        <!-- A question, in place of a dialog -->
+        <Border DockPanel.Dock="Bottom" Style="{StaticResource Panel}" Background="{DynamicResource SurfaceElevatedBrush}" BorderBrush="{DynamicResource WarningBrush}" Padding="12,10" Margin="0,10,0,0"
+                Visibility="{Binding Question, Converter={StaticResource NullToVisibility}}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+                    <Button Content="Cancel" Command="{Binding Question.Cancel}" IsCancel="True"/>
+                    <Button Content="{Binding Question.NoLabel}" Command="{Binding Question.No}" Margin="8,0,0,0" Visibility="{Binding Question.NoLabel, Converter={StaticResource NullToVisibility}}"/>
+                    <Button Content="{Binding Question.YesLabel}" Command="{Binding Question.Yes}" Margin="8,0,0,0"/>
+                </StackPanel>
+                <TextBlock Text="{Binding Question.Text}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"/>
+            </DockPanel>
+        </Border>
+
+        <Grid Visibility="{Binding HasRepository, Converter={StaticResource BoolToVisibility}}">
+            <!-- Changes -->
+            <Grid Visibility="{Binding ShowsChanges, Converter={StaticResource BoolToVisibility}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="380" MinWidth="260"/>
+                    <ColumnDefinition Width="10"/>
+                    <ColumnDefinition Width="*" MinWidth="240"/>
+                </Grid.ColumnDefinitions>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <Border Style="{StaticResource Panel}">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="8,6">
+                                <Button DockPanel.Dock="Right" Content="Unstage all" Style="{StaticResource Small}" Command="{Binding UnstageAllCommand}" ToolTip="Take all files out of the next commit. The files do not change."/>
+                                <TextBlock Text="{Binding StagedTitle}" FontWeight="SemiBold" VerticalAlignment="Center" ToolTip="What the next commit takes"/>
+                            </DockPanel>
+                            <ListBox x:Name="StagedList" Style="{StaticResource Rows}" ItemsSource="{Binding Staged}" SelectedItem="{Binding SelectedStaged}" ItemTemplate="{StaticResource FileRow}"
+                                     KeyDown="OnFileKey" AutomationProperties.Name="Staged files. Press Space to unstage."/>
+                        </DockPanel>
+                    </Border>
+                    <Border Grid.Row="1" Style="{StaticResource Panel}" Margin="0,8,0,0">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="8,6">
+                                <Button DockPanel.Dock="Right" Content="Stage all" Style="{StaticResource Small}" Command="{Binding StageAllCommand}" ToolTip="Put all files into the next commit"/>
+                                <TextBlock Text="{Binding NotStagedTitle}" FontWeight="SemiBold" VerticalAlignment="Center" ToolTip="Changed files that the next commit does not take"/>
+                            </DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Text="Nothing has changed since the last commit." Style="{StaticResource Quiet}" Margin="8,4" Visibility="{Binding IsClean, Converter={StaticResource BoolToVisibility}}"/>
+                            <ListBox x:Name="NotStagedList" Style="{StaticResource Rows}" ItemsSource="{Binding NotStaged}" SelectedItem="{Binding SelectedNotStaged}" ItemTemplate="{StaticResource FileRow}"
+                                     KeyDown="OnFileKey" AutomationProperties.Name="Files that are not staged. Press Space to stage."/>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Commit -->
+                    <StackPanel Grid.Row="2" Margin="0,10,0,0">
+                        <Grid Height="104">
+                            <TextBox Text="{Binding Message, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                                     SpellCheck.IsEnabled="False" AutomationProperties.Name="Commit message" ToolTip="The first line is the title. Ctrl+Enter commits."
+                                     Visibility="{Binding IsGenerating, Converter={StaticResource InverseBoolToVisibility}}"/>
+                            <TextBox Text="{Binding Preview.Text, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                                     AutomationProperties.Name="The message so far" Visibility="{Binding IsGenerating, Converter={StaticResource BoolToVisibility}}"/>
+                        </Grid>
+                        <ProgressBar IsIndeterminate="{Binding IsGenerating}" Height="3" Margin="0,4,0,0" Visibility="{Binding IsGenerating, Converter={StaticResource BoolToVisibility}}"/>
+                        <ScrollViewer MaxHeight="96" VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="{Binding MessageNote, Converter={StaticResource NullToVisibility}}">
+                            <TextBlock Text="{Binding MessageNote}" Style="{StaticResource Quiet}" FontSize="11.5" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
+                        </ScrollViewer>
+                        <DockPanel Margin="0,8,0,0" LastChildFill="False">
+                            <Button Content="Generate message" Command="{Binding GenerateCommand}" ToolTipService.ShowOnDisabled="True"
+                                    ToolTip="A message about the staged changes, or about all changes when nothing is staged. The model is the one of Settings › AI &amp; Models › Code help (Idrak)."
+                                    Visibility="{Binding ShowsGenerate, Converter={StaticResource BoolToVisibility}}"/>
+                            <Button Content="Stop" Command="{Binding StopCommand}" ToolTip="Stop the model" Visibility="{Binding IsGenerating, Converter={StaticResource BoolToVisibility}}"/>
+                            <Button DockPanel.Dock="Right" Content="Commit" Command="{Binding CommitCommand}" Style="{StaticResource PrimaryAccentButtonStyle}" ToolTipService.ShowOnDisabled="True"
+                                    ToolTip="Commit the staged files with this message (Ctrl+Enter). Nothing is pushed." Visibility="{Binding OffersCommit, Converter={StaticResource BoolToVisibility}}"/>
+                            <Button DockPanel.Dock="Right" Content="Stage all" Command="{Binding StageAllCommand}" Style="{StaticResource PrimaryAccentButtonStyle}" ToolTipService.ShowOnDisabled="True"
+                                    ToolTip="A commit takes only staged files, and none is staged. This stages all of them; then you can commit." Visibility="{Binding OffersStageAll, Converter={StaticResource BoolToVisibility}}"/>
+                            <TextBlock DockPanel.Dock="Right" Text="Working…" Style="{StaticResource Quiet}" VerticalAlignment="Center" Margin="0,0,8,0" Visibility="{Binding IsWorking, Converter={StaticResource BoolToVisibility}}"/>
+                        </DockPanel>
+                        <TextBox Text="{Binding ResultText, Mode=OneWay}" IsReadOnly="True" MaxHeight="120" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Margin="0,8,0,0"
+                                 AutomationProperties.Name="What git said" AutomationProperties.LiveSetting="Polite" Visibility="{Binding ResultText, Converter={StaticResource NullToVisibility}}">
+                            <TextBox.Style>
+                                <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ResultIsBad}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBox.Style>
+                        </TextBox>
+                    </StackPanel>
+                </Grid>
+                <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent"/>
+                <Border Grid.Column="2" Style="{StaticResource Panel}">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding DiffTitle}" FontWeight="SemiBold" Margin="10,8" TextTrimming="CharacterEllipsis" ToolTip="{Binding DiffTitle}"
+                                   Visibility="{Binding DiffTitle, Converter={StaticResource NullToVisibility}}"/>
+                        <ContentControl Content="{Binding Diff}" ContentTemplate="{StaticResource Diff}" Focusable="False" Visibility="{Binding Diff, Converter={StaticResource NullToVisibility}}"/>
+                    </DockPanel>
+                </Border>
+            </Grid>
+
+            <!-- History -->
+            <Border Visibility="{Binding ShowsHistory, Converter={StaticResource BoolToVisibility}}">
+            <Grid DataContext="{Binding History}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="3*" MinHeight="100"/>
+                    <RowDefinition Height="10"/>
+                    <RowDefinition Height="2*" MinHeight="100"/>
+                </Grid.RowDefinitions>
+                <Border Style="{StaticResource Panel}">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding Note}" Style="{StaticResource Quiet}" Margin="10,8" Visibility="{Binding Note, Converter={StaticResource NullToVisibility}}"/>
+                        <TextBlock DockPanel.Dock="Bottom" Text="Reading the history…" Style="{StaticResource Quiet}" Margin="10,6" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}"/>
+                        <Button DockPanel.Dock="Bottom" Content="Show older commits" Command="{Binding MoreCommand}" HorizontalAlignment="Center" Margin="0,6" Visibility="{Binding HasMore, Converter={StaticResource BoolToVisibility}}"/>
+                        <ListBox x:Name="CommitList" Style="{StaticResource Rows}" ItemsSource="{Binding Commits}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Commits">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Height="26">
+                                        <git:CommitGraphCell Row="{Binding Graph}" Margin="0,0,8,0"/>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding DateText}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Width="112" TextAlignment="Right"/>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Commit.Author}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Width="120" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"/>
+                                        <ItemsControl ItemsSource="{Binding Labels}" Focusable="False" VerticalAlignment="Center">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Orientation="Horizontal"/>
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border x:Name="Label" CornerRadius="4" BorderThickness="1" Padding="5,0" Margin="0,0,5,0" Background="{DynamicResource SurfaceSubtleBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" ToolTip="{Binding Name}">
+                                                        <TextBlock x:Name="LabelText" Text="{Binding Name}" FontSize="11" MaxWidth="180" TextTrimming="CharacterEllipsis"/>
+                                                    </Border>
+                                                    <DataTemplate.Triggers>
+                                                        <DataTrigger Binding="{Binding Kind}" Value="CurrentBranch">
+                                                            <Setter TargetName="Label" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                            <Setter TargetName="Label" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                            <Setter TargetName="LabelText" Property="FontWeight" Value="SemiBold"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Kind}" Value="Head">
+                                                            <Setter TargetName="Label" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Kind}" Value="Tag">
+                                                            <Setter TargetName="Label" Property="BorderBrush" Value="{DynamicResource WarningBrush}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Kind}" Value="RemoteBranch">
+                                                            <Setter TargetName="LabelText" Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+                                                        </DataTrigger>
+                                                    </DataTemplate.Triggers>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Text="{Binding MoreLabels}" ToolTip="{Binding AllLabels}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"
+                                                   Visibility="{Binding MoreLabels, Converter={StaticResource NullToVisibility}}"/>
+                                        <TextBlock Text="{Binding Commit.Subject}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+                </Border>
+                <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeDirection="Rows" Background="Transparent"/>
+                <Grid Grid.Row="2" Visibility="{Binding Selected, Converter={StaticResource NullToVisibility}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="340" MinWidth="200"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*" MinWidth="200"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource Panel}">
+                        <DockPanel>
+                            <ScrollViewer DockPanel.Dock="Top" MaxHeight="130" VerticalScrollBarVisibility="Auto" Focusable="False">
+                                <StackPanel Margin="10,8">
+                                    <TextBox Text="{Binding Selected.Commit.Subject, Mode=OneWay}" IsReadOnly="True" FontWeight="SemiBold" TextWrapping="Wrap" BorderThickness="0" Background="Transparent" Padding="0" AutomationProperties.Name="Commit title"/>
+                                    <TextBox Text="{Binding Selected.Commit.Hash, Mode=OneWay}" IsReadOnly="True" FontFamily="Cascadia Mono, Consolas" FontSize="11" BorderThickness="0" Background="Transparent" Padding="0" Margin="0,3,0,0" AutomationProperties.Name="Commit number"/>
+                                    <TextBlock Text="{Binding DetailsNote}" Style="{StaticResource Quiet}" Margin="0,3,0,0" Visibility="{Binding DetailsNote, Converter={StaticResource NullToVisibility}}"/>
+                                    <TextBlock Text="{Binding Selected.Commit.Body}" Style="{StaticResource Quiet}" Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </ScrollViewer>
+                            <ListBox Style="{StaticResource Rows}" ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}" ItemTemplate="{StaticResource CommitFileRow}" AutomationProperties.Name="Files of the commit"/>
+                        </DockPanel>
+                    </Border>
+                    <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent"/>
+                    <Border Grid.Column="2" Style="{StaticResource Panel}">
+                        <ContentControl Content="{Binding Diff}" ContentTemplate="{StaticResource Diff}" Focusable="False" Visibility="{Binding Diff, Converter={StaticResource NullToVisibility}}"/>
+                    </Border>
+                </Grid>
+            </Grid>
+            </Border>
+        </Grid>
+    </DockPanel>
+</Window>

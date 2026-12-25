@@ -1,5 +1,6 @@
 using System.Text;
 using Maswadda.Application.Documents;
+using Maswadda.Application.Git;
 using Maswadda.Application.Ports;
 using Maswadda.Application.StagedWriting;
 using Maswadda.Application.Validation;
@@ -17,17 +18,13 @@ public sealed class FolderChangesReader(ISandboxedCommandRunner commands)
 
     private const int MaxOutput = 4_000_000;
 
-    // Nothing of the folder's own setup runs, no lock is taken in its .git folder, and git's messages are in English.
-    private static readonly string[] Safe = ["--no-pager", "-c", "core.fsmonitor=false", "-c", "core.quotepath=false"];
-
-    private static readonly Dictionary<string, string> Quiet = new() { ["GIT_OPTIONAL_LOCKS"] = "0", ["LC_ALL"] = "C" };
-
-    public Task<AiResult<FolderChanges>> ReadAsync(string folder, IProgress<string>? progress = null, CancellationToken ct = default) =>
+    /// <param name="stagedOnly">Only what is staged for the next commit, as it is staged: later edits of the same files are not read.</param>
+    public Task<AiResult<FolderChanges>> ReadAsync(string folder, IProgress<string>? progress = null, CancellationToken ct = default, bool stagedOnly = false) =>
         Directory.Exists(folder)
-            ? Task.Run(() => ReadExistingAsync(folder, progress, ct), ct)
+            ? Task.Run(() => ReadExistingAsync(folder, stagedOnly, progress, ct), ct)
             : Task.FromResult(AiResult<FolderChanges>.Fail($"The folder was not found: {folder}"));
 
-    private async Task<AiResult<FolderChanges>> ReadExistingAsync(string folder, IProgress<string>? progress, CancellationToken ct)
+    private async Task<AiResult<FolderChanges>> ReadExistingAsync(string folder, bool stagedOnly, IProgress<string>? progress, CancellationToken ct)
     {
         progress?.Report("Reading the changes…");
         SandboxRunResult where = await GitAsync(folder, ct, "rev-parse", "--show-prefix").ConfigureAwait(false);
@@ -50,10 +47,10 @@ public sealed class FolderChangesReader(ISandboxedCommandRunner commands)
         }
 
         string prefix = WithoutWarnings(where.Output).Trim();
-        List<(string Path, FileChangeKind Kind, string? OldPath)> changed = Parse(WithoutWarnings(status.Output), prefix);
+        List<(string Path, FileChangeKind Kind, string? OldPath)> changed = Parse(WithoutWarnings(status.Output), prefix, stagedOnly);
         if (changed.Count == 0)
         {
-            return AiResult<FolderChanges>.Fail("There are no uncommitted changes in this folder.");
+            return AiResult<FolderChanges>.Fail(stagedOnly ? "Nothing is staged in this folder." : "There are no uncommitted changes in this folder.");
         }
 
         var files = new List<FileChange>();
@@ -67,7 +64,9 @@ public sealed class FolderChangesReader(ISandboxedCommandRunner commands)
                 continue;
             }
 
-            (FileChange? file, string? reason) = await ReadFileAsync(folder, path, kind, oldPath, ct).ConfigureAwait(false);
+            (FileChange? file, string? reason) = stagedOnly
+                ? await ReadStagedAsync(folder, path, kind, oldPath, ct).ConfigureAwait(false)
+                : await ReadFileAsync(folder, path, kind, oldPath, ct).ConfigureAwait(false);
             if (file is null)
             {
                 notRead.Add($"{path}: {reason}");
@@ -133,6 +132,57 @@ public sealed class FolderChangesReader(ISandboxedCommandRunner commands)
         return (new FileChange(path, kind, first < 0 ? string.Empty : lines[(first + 1)..].TrimEnd(), oldPath), null);
     }
 
+    // Everything comes from the index: the file on disk can differ, or be gone.
+    private async Task<(FileChange? File, string? NotRead)> ReadStagedAsync(string folder, string path, FileChangeKind kind, string? oldPath, CancellationToken ct)
+    {
+        if (CredentialFileDetector.Detect(path) is { } secret)
+        {
+            return (null, secret);
+        }
+
+        if (kind == FileChangeKind.Deleted)
+        {
+            return (new FileChange(path, kind, string.Empty), null);
+        }
+
+        string[] paths = [.. new[] { oldPath, path }.Where(p => p is not null).Select(p => $":(literal){p}")];
+        SandboxRunResult diff = await GitAsync(folder, ct, ["diff", "--cached", "--find-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--", .. paths]).ConfigureAwait(false);
+        if (!diff.Succeeded || diff.OutputTruncated)
+        {
+            return (null, diff.OutputTruncated ? "the change is too large to read" : "git could not show the change");
+        }
+
+        string lines = WithoutWarnings(diff.Output);
+        if (CredentialFileDetector.Detect(path, lines) is { } key)
+        {
+            return (null, key);
+        }
+
+        if (lines.Contains("\nBinary files ", StringComparison.Ordinal))
+        {
+            return (null, "not a text file");
+        }
+
+        if (lines.Length > FolderText.MaxFileBytes)
+        {
+            return (null, $"larger than {FolderText.MaxFileBytes / 1024} KB");
+        }
+
+        int first = lines.IndexOf("\n@@", StringComparison.Ordinal);
+        string text = first < 0 ? string.Empty : lines[(first + 1)..].TrimEnd('\n');
+        if (kind == FileChangeKind.Added)
+        {
+            // A new file is read as its text, not as lines with a + each.
+            text = string.Concat(text.Split('\n').Where(l => l.StartsWith('+')).Select(l => l[1..] + "\n"));
+            if (CredentialFileDetector.Detect(path, text) is { } newKey)
+            {
+                return (null, newKey);
+            }
+        }
+
+        return (new FileChange(path, kind, text, oldPath), null);
+    }
+
     private static async Task<(string? Text, string? Problem)> ReadTextAsync(string path, CancellationToken ct)
     {
         try
@@ -163,7 +213,7 @@ public sealed class FolderChangesReader(ISandboxedCommandRunner commands)
     }
 
     /// <summary>The files of "git status --porcelain=v1 -z": two letters and a path, and for a rename the old path after it.</summary>
-    private static List<(string Path, FileChangeKind Kind, string? OldPath)> Parse(string status, string prefix)
+    private static List<(string Path, FileChangeKind Kind, string? OldPath)> Parse(string status, string prefix, bool stagedOnly)
     {
         var found = new List<(string Path, FileChangeKind Kind, string? OldPath)>();
         string[] entries = status.Split('\0');
@@ -179,6 +229,23 @@ public sealed class FolderChangesReader(ISandboxedCommandRunner commands)
             char folder = entry[1];
             string path = InFolder(entry[3..], prefix);
             string? oldPath = index is 'R' or 'C' && i + 1 < entries.Length ? InFolder(entries[++i].Trim('\n', '\r'), prefix) : null;
+            if (stagedOnly)
+            {
+                if (index is not (' ' or '?' or 'U') && folder != 'U' && entry[..2] is not ("AA" or "DD"))
+                {
+                    FileChangeKind staged = index switch
+                    {
+                        'A' or 'C' => FileChangeKind.Added,
+                        'D' => FileChangeKind.Deleted,
+                        'R' => FileChangeKind.Renamed,
+                        _ => FileChangeKind.Modified
+                    };
+                    found.Add((path, staged, staged == FileChangeKind.Renamed ? oldPath : null));
+                }
+
+                continue;
+            }
+
             if (index == 'A' && folder == 'D')
             {
                 continue; // added and deleted again
@@ -213,13 +280,11 @@ public sealed class FolderChangesReader(ISandboxedCommandRunner commands)
             ? path[prefix.Length..]
             : string.Concat(Enumerable.Repeat("../", prefix.Count(c => c == '/'))) + path;
 
-    // The runner joins git's messages to its answer.
-    private static string WithoutWarnings(string output) =>
-        string.Join('\n', output.ReplaceLineEndings("\n").Split('\n').Where(l => !l.StartsWith("warning: ", StringComparison.Ordinal) && !l.StartsWith("hint: ", StringComparison.Ordinal)));
+    private static string WithoutWarnings(string output) => GitOutput.WithoutWarnings(output);
 
     private async Task<SandboxRunResult> GitAsync(string folder, CancellationToken ct, params string[] arguments)
     {
-        var command = new SandboxCommand("git", [.. Safe, .. arguments], folder) { Timeout = TimeSpan.FromMinutes(1), MaxOutputChars = MaxOutput, ExtraEnvironment = Quiet };
+        var command = new SandboxCommand("git", [.. GitOutput.Safe, .. arguments], folder) { Timeout = TimeSpan.FromMinutes(1), MaxOutputChars = MaxOutput, ExtraEnvironment = GitOutput.Quiet };
         SandboxRunResult result = await commands.RunAsync(command, ct: ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
         return result;
