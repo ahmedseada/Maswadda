@@ -490,7 +490,7 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 | ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
 |---|---|---|---|---|---|---|---|
 | V11 | Open audio card | `TextEncoder`, `ChatGenerator` | Medium | Should fit, not measured | M | Now | Finding the breaks needs only MiniLM; the names need a chat model |
-| V12 | Transcript | `TranscriptSegment` | Tiny | Yes | S | Now | Idrak gives one score per sentence, not per word |
+| V12 | Transcript | `TranscriptSegment` | Tiny | Yes | S | Needs a change in Idrak | Idrak's Whisper gives one score per 30 seconds of sound and repeats it for each sentence in it (`WhisperRecognizer.Segments`, fc540d7c; measured 25 December 2026, tiny and base: the same score in all 82 windows). Needs a score per sentence from Idrak |
 | V13 | Audio player | `AudioSplitters` | No model | Yes | S | Now | – |
 | V14 | Voice hotkey | `LiveTranscriber`, `Rag.For`, `ISpeechSynthesizer.SpeakStream` | Medium | Should fit, not measured | M | Now | Build S2 first |
 | V15 | Settings › Voice | `FolderVoiceStore`, `VoiceConsent` | Tiny | Should fit, not measured | L | Now | Not tested, in Arabic least of all |
