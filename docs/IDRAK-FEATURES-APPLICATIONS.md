@@ -5,8 +5,8 @@ This document lists every AI capability described in Idrak's `docs/applications.
 ## 1. Source and legend
 
 - **Source:** `docs/applications.md` on Idrak's branch `app-catalog`, commit `12cba201` (24 Dec 2026).
-- **What Maswadda uses:** Idrak packages built from commit `7cbab46a` (Idrak's `migration`, 25 Dec 2026), since 25 December 2026.
-- **Why this matters:** each feature below was checked in the code of the version Maswadda used before, `5d718ed6`. Rows that say "newer branch" were missing there. They should now be in the packages, but check each one in the code of `7cbab46a` before you use it, because names have changed.
+- **What Maswadda uses:** Idrak packages built from commit `fc540d7c` (Idrak's `migration`, 25 Dec 2026), since 25 December 2026.
+- **Why this matters:** each feature below was checked in the code of the version Maswadda used before, `5d718ed6`. Rows that say "newer branch" were missing there. They should now be in the packages, but check each one in the code of `fc540d7c` before you use it, because names have changed.
 - **How it was checked:** library types and command names were searched in the source code. Nothing was built or run, so quality and speed are not confirmed.
 - **Coverage:** all 129 applications of the catalogue are here. 23 more entries, with IDs that start with X, come from the package descriptions in Part 1 of the source, because no single application covers them. That is 152 in all.
 - The command line has its own document. This one names commands only as pointers.
@@ -20,7 +20,7 @@ This document lists every AI capability described in Idrak's `docs/applications.
 | **Size L** | Estimate: a new subsystem or workflow |
 | **available now** | In the Idrak packages Maswadda references (checked at `5d718ed6`) |
 | **needs X** | In commit `5d718ed6`, but in Idrak package X, which Maswadda does not reference |
-| **newer branch** | Not in `5d718ed6`; look for it in the packages used now, `7cbab46a` |
+| **newer branch** | Not in `5d718ed6`; look for it in the packages used now, `fc540d7c` |
 | **planned** | Not built in Idrak on either commit |
 | **used / partly used / not used** | What Maswadda's code does today |
 | **ID** | The ID in `applications.md` (for example RS1). IDs that start with X were added here |
