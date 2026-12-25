@@ -8,7 +8,7 @@ Name a feature by its ID, for example "build S2". An ID is never used again for 
 
 ## Totals
 
-Maswadda has **67 AI features**: 65 done and 2 partly done. **34 more** are worth building, and 14 were tried or removed.
+Maswadda has **67 AI features**: 66 done and 1 partly done. **34 more** are worth building, and 14 were tried or removed.
 
 | Group | Done | Partly | Possible | Checked with a real model |
 |---|---|---|---|---|
@@ -17,12 +17,12 @@ Maswadda has **67 AI features**: 65 done and 2 partly done. **34 more** are wort
 | Voice and audio | 9 | 1 | 5 | 3 |
 | Images and documents | 4 | 0 | 4 | 0 |
 | Code | 12 | 0 | 1 | 9 |
-| Organizing | 9 | 1 | 3 | 8 |
+| Organizing | 10 | 0 | 3 | 8 |
 | Learning | 5 | 0 | 5 | 2 |
 | Chat and research | 4 | 0 | 4 | 2 |
 | Models and settings | 6 | 0 | 3 | 1 |
 | Connections | 2 | 0 | 3 | 0 |
-| **All** | 65 | 2 | 34 | 32 |
+| **All** | 66 | 1 | 34 | 32 |
 
 Of the 67 features, 32 have a recorded run with a real model. For the other 35 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 14 left out are counted apart, in their own list.
 
@@ -141,7 +141,7 @@ Maswadda AI
 │   ├── [x] O5 Suggest the right pad for a card  [Small | done | ✅]
 │   ├── [x] O6 Mind map from a prompt  [Small | done | ☑]
 │   ├── [x] O7 Read many files in the background  [Tiny | done | ☑]
-│   ├── [~] O8 Ask Maswadda to change the pad  [Medium | partly | ✅]
+│   ├── [x] O8 Ask Maswadda to change the pad  [Medium | done | ✅]
 │   ├── [x] O9 Suggest links between cards  [Small | done | ✅]
 │   ├── [x] O10 My week in one card  [Medium | done | ✅]
 │   ├── [x] O11 Break a task into steps  [Medium | done | ✅]
@@ -267,7 +267,7 @@ Maswadda AI
 - [x] **O5 Suggest the right pad for a card** ✅ Ranks your pads for a card and moves it in one click; can start by itself in a pad named "Inbox".
 - [x] **O6 Mind map from a prompt** ☑ Describe a topic and get linked cards.
 - [x] **O7 Read many files in the background** ☑ Takes the text out of many pictures and recordings in a queue you can pause.
-- [ ] **O8 Ask Maswadda to change the pad** ✅ Partly. Type "arrange the tasks in a grid", check the preview, run it, undo it. Missing: a model that plans well. The list of known phrases was removed on 24 December 2026, so every request needs a model. On 78 requests it had not seen, half English and half Arabic, the model alone got 11 right with Qwen3-0.6B, 23 with Qwen3-1.7B and 36 with Qwen3-4B.
+- [x] **O8 Ask Maswadda to change the pad** ✅ Type "arrange the tasks in a grid", check the preview, run it, undo it. Needs a model, and works best with one of about 8 billion parameters. "Think first" (on at the start) is slower and right more often. On 78 requests it had not seen, half English and half Arabic, Qwen3-8B got 71 right and Qwen3-1.7B 40.
 - [x] **O9 Suggest links between cards** ✅ Dotted lines show cards of the pad that belong together; click one to keep it as a normal connection.
 - [x] **O10 My week in one card** ✅ On one click: what changed, what you decided, which tasks are still open, with links. No automatic run on Sundays yet.
 - [x] **O11 Break a task into steps** ✅ "Move the office" becomes eight smaller tasks under it.
@@ -422,7 +422,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | O9 | Pad ▾ › "✦ Suggest links", and the palette | `VectorIndex`, `TextEncoder`, `Chunker` | Any embedding model; measured with multilingual MiniLM (118M) | ✅ | At most 12 lines, closest first; pairs already connected, frames and Secret cards are left out. Nothing is saved until you click a line or its ✓, and Undo takes it back. Made-up Arabic and English cards with MiniLM, same cut-off as S3: among 26 cards 14 pairs passed, 13 right (of 16), and the 12 closest were all right; among 16 cards about one project 10 passed, 8 right (of 12). A pad of 50 cards took 0.08 s once the cards were read (laptop, Core i7-13620H, RTX 5050, 24 GB) |
 | O10 | Tasks panel (tasks pill in the toolbar) › "✦ My week"; palette "My week in one card" | `ChatGenerator.StreamAsync` | Any chat model; tried with Qwen3-0.6B and 1.7B | ✅ | It runs only when you click: there is no automatic run on Sundays in this version. Maswadda collects the last seven days itself (decisions, finished and open tasks, changed cards) and the model writes only the short text above the lists. Without a model the lists still work and the card says that the summary needs one. One card on the open pad after a preview; its links work when the card is open. A ticked checklist row has no date of its own, so the date of its card counts, and moving a card counts as a change. A decision is a Decision Matrix, a card with the blue accent and edge of Auto-tag's Decision, or a text that starts with "Decision:" or "قرار:". One made-up week in each language: 1.7B told both correctly, 0.6B called finished and open tasks decisions in English and only copied the lists in Arabic (same laptop as O4) |
 | O13 | Pad named "Inbox": Pad ▾ › "✦ Sort this Inbox…"; palette "Sort this Inbox…" | `VectorIndex`, `TextEncoder` | Any embedding model; measured with multilingual MiniLM (118M) | ✅ | Needs the model. One list: each card, the closest pad and a tick; you can change the pad. The ticked cards move as one undo step. A tick needs a similarity of 0.40, as for related cards. Made-up Arabic and English cards, two Inboxes: 10 of 12 cards that had a pad were ticked with the right one, none of the 10 cards without a pad was ticked. Secret cards are listed but never read (same laptop as O4) |
-| O8 | Ctrl+P, then type ? and the request | `ChatGenerator.StreamAsync`, `JsonRepairs` | Medium advised; runs with Small | ✅ partly | Missing: a model that plans well. Every request goes to the model you choose; the list of known phrases was removed on 24 December 2026. Right on 78 new requests (English, Arabic of 39 each), on a laptop with an RTX 5050 (8 GB): Qwen3-0.6B 11 (5, 6), Qwen3-1.7B 23 (11, 12), Qwen3-4B 36 (19, 17). "Partly" until a model gets 80%. There is no delete action, but asked to delete something the model proposed another change instead 7, 2 and 1 times of 8 |
+| O8 | Ctrl+P, then type ? and the request | `ChatGenerator.StreamAsync`, `ChatRequest.Think`, `JsonRepairs` | Medium advised; runs with Small | ✅ done | Every request goes to the model you choose. Right on 78 new requests (English, Arabic of 39 each) with "Think first", on a laptop with an RTX 5050 (8 GB): Qwen3-8B Q4_K_M 71 (37, 34), about 12 s each; Qwen3-1.7B 40 (23, 17), about 7 s each. Before thinking and the clearer instructions: Qwen3-8B 38, Qwen3-4B 36, Qwen3-1.7B 23, Qwen3-0.6B 11; the 4B and 0.6B were not measured again. There is no delete action, but asked to delete something, the 1.7B proposed another change instead 4 times of 8 and the 8B never. Check the preview |
 | O11 | Right-click a task in the tasks list (the ✓ pill), or a row of a Task List card › "Break into steps…" | `ChatGenerator.StreamAsync`, `JsonRepairs` | Medium: Qwen3-1.7B | ✅ | You tick and edit the steps first; undo takes them back. A task that is a whole card gets its steps as a linked task list. 5 made-up tasks, English and Arabic: both Qwen3-0.6B and 1.7B always gave a list, about 1 s each (laptop, RTX 5050, 8 GB). The English lists were usable but general; the Arabic steps of 0.6B were mostly useless and those of 1.7B general |
 
 ### Learning
