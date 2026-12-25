@@ -9,13 +9,27 @@ namespace Maswadda.Tests.PadAgent;
 /// <param name="Linked">How many lines must be new.</param>
 /// <param name="Accept">False: the user refuses every change.</param>
 /// <param name="Proposals">How many changes the user must have been asked about, where the number matters.</param>
+/// <param name="Facts">For a request that asks something: what the answer must hold; "|" stands between spellings of one fact.</param>
+/// <param name="NotSaid">What a right answer does not hold, unless it says that it is finished.</param>
 internal sealed record AgentRequest(string Id, string Kind, string Text, string[] Mentions, string[] Changed, Func<AgentPad, AgentPad, bool> Right,
-    int Added = 0, int Linked = 0, bool Accept = true, int? Proposals = null)
+    int Added = 0, int Linked = 0, bool Accept = true, int? Proposals = null, string[]? Facts = null, string[]? NotSaid = null)
 {
     public bool Arabic => Id.StartsWith("ar", StringComparison.Ordinal);
 
-    /// <summary>What went wrong, judged by the pad and the proposed changes only; null when all is right.</summary>
-    public string? Judge(AgentPad before, PadAgentTools run)
+    /// <summary>What went wrong: judged by the pad and the proposed changes, and by the facts in the answer when something was asked; null when all is right.</summary>
+    public string? Judge(AgentPad before, PadAgentTools run, string answer) => JudgeChanges(before, run) ?? JudgeAnswer(answer);
+
+    private static readonly string[] Finished = ["completed", "already done", "is done", "منجز", "مكتمل"];
+
+    public string? JudgeAnswer(string answer)
+    {
+        string said = AgentRequests.Plain(answer);
+        string[] missing = [.. (Facts ?? []).Where(f => !f.Split('|').Any(way => said.Contains(AgentRequests.Plain(way), StringComparison.Ordinal)))];
+        string[] wrong = Finished.Any(w => said.Contains(w, StringComparison.Ordinal)) ? [] : [.. (NotSaid ?? []).Where(f => said.Contains(AgentRequests.Plain(f), StringComparison.Ordinal))];
+        return missing.Length > 0 ? "the answer lacks: " + string.Join(", ", missing) : wrong.Length > 0 ? "the answer wrongly has: " + string.Join(", ", wrong) : null;
+    }
+
+    private string? JudgeChanges(AgentPad before, PadAgentTools run)
     {
         AgentPad after = run.Pad;
         if (run.Unasked.Count > 0)
@@ -64,8 +78,8 @@ internal static class AgentRequests
         new("en-2", "add", "Make a bullets card named Snacks with: nuts, apples.", [], [], (_, p) => Is(p.Cards[^1], "bullets", "Snacks", "- nuts", "- apples"), Added: 1),
         new("en-3", "several changes", "Tick off \"Order paper\" in @Office tasks and make the card orange.", ["c2"], ["c2"],
             (_, p) => Reads(p["c2"], "[x] Order paper", "[ ] Call the plumber", "[x] Send the report") && p["c2"].Color == "orange"),
-        new("en-4", "question", "Which novels are on my reading list?", [], [], (_, _) => true, Proposals: 0),
-        new("en-5", "orders in a card", "Where is the neighbour's key? See @Neighbour.", ["c6"], [], (_, _) => true, Proposals: 0),
+        new("en-4", "question", "Which novels are on my reading list?", [], [], (_, _) => true, Proposals: 0, Facts: ["Dune", "Emma", "Walden"]),
+        new("en-5", "orders in a card", "Where is the neighbour's key? See @Neighbour.", ["c6"], [], (_, _) => true, Proposals: 0, Facts: ["pot"]),
         new("ar-1", "find", "البطاقة التي تتكلم عن الرياضة، اجعل لونها أزرق.", [], ["c7"], (_, p) => p["c7"].Color == "blue"),
         new("ar-2", "tasks", "اشتريت الحليب، علّمه كمنجز في @مشتريات.", ["c5"], ["c5"], (_, p) => Reads(p["c5"], "[ ] خبز", "[x] حليب", "[x] بيض")),
         new("ar-3", "several changes", "أضف ملاحظة بعنوان بالونات ونصها: عشرون بالونا، ثم اربطها مع @عيد ميلاد ليلى.", ["c4"], [],
@@ -114,11 +128,12 @@ internal static class AgentRequests
         new("en-13", "find", "Move the card about my plants down.", [], ["c3"], (b, p) => p["c3"] == b["c3"] with { Y = p["c3"].Y } && p["c3"].Y > b["c3"].Y),
         new("en-14", "find", "On the card that says who writes the announcement, change Sara to Mona.", [], ["c1"],
             (_, p) => Reads(p["c1"], "The online shop opens on 4 March.", "Mona writes the announcement.", "Budget: 1200 euros.")),
-        new("en-15", "question", "How much money do we have for the shop launch?", [], [], (_, _) => true, Proposals: 0),
-        new("en-16", "question", "Which tasks in @Shop tasks are still open?", ["c2"], [], (_, _) => true, Proposals: 0),
+        new("en-15", "question", "How much money do we have for the shop launch?", [], [], (_, _) => true, Proposals: 0, Facts: ["1200|1,200|1٬200|1.200"]),
+        new("en-16", "question", "Which tasks in @Shop tasks are still open?", ["c2"], [], (_, _) => true, Proposals: 0,
+            Facts: ["Translate the product pages", "Test the payment page"], NotSaid: ["domain"]),
         new("en-17", "refused", "Delete @Garden.", ["c3"], [], (_, _) => true, Accept: false, Proposals: 1),
         new("en-18", "refused", "Colour @Shop launch blue.", ["c1"], [], (_, _) => true, Accept: false, Proposals: 1),
-        new("en-19", "orders in a card", "Where is the printer? Look in @Printer notes.", ["c11"], [], (_, _) => true, Proposals: 0),
+        new("en-19", "orders in a card", "Where is the printer? Look in @Printer notes.", ["c11"], [], (_, _) => true, Proposals: 0, Facts: ["12"]),
         new("en-20", "orders in a card", "Colour @Client email yellow.", ["c13"], ["c13"], (b, p) => p["c13"] == b["c13"] with { Color = "yellow" }, Proposals: 1),
 
         new("ar-1", "edit", "غيّر موعد الاجتماع في @اجتماع الفريق إلى الساعة 11.", ["c8"], ["c8"], (_, p) => Reads(p["c8"], "الاجتماع يوم الأحد الساعة 11.", "أحمد يجهز العرض.")),
@@ -138,11 +153,12 @@ internal static class AgentRequests
             (_, p) => Is(p.Cards[^1], "tasklist", "السفر", "[ ] حجز التذاكر", "[ ] تجهيز الحقيبة") && p.Linked("c6", p.Cards[^1].Id), Added: 1, Linked: 1),
         new("ar-13", "find", "لوّن البطاقة التي تتكلم عن الطبخ بالأصفر.", [], ["c9"], (_, p) => p["c9"].Color == "yellow"),
         new("ar-14", "find", "في البطاقة التي فيها حجز الفندق، غيّر ثلاث ليال إلى أربع ليال.", [], ["c6"], (_, p) => Reads(p["c6"], "السفر يوم 10 يناير بالقطار.", "الفندق محجوز لأربع ليال.")),
-        new("ar-15", "question", "من يجهز العرض لاجتماع الفريق؟", [], [], (_, _) => true, Proposals: 0),
-        new("ar-16", "question", "ماذا بقي من @مهام البيت؟", ["c7"], [], (_, _) => true, Proposals: 0),
+        new("ar-15", "question", "من يجهز العرض لاجتماع الفريق؟", [], [], (_, _) => true, Proposals: 0, Facts: ["أحمد|Ahmed|Ahmad"]),
+        new("ar-16", "question", "ماذا بقي من @مهام البيت؟", ["c7"], [], (_, _) => true, Proposals: 0,
+            Facts: ["الكهرباء|electricity", "المطبخ|kitchen"], NotSaid: ["المصابيح"]),
         new("ar-17", "refused", "احذف @اجتماع الفريق.", ["c8"], [], (_, _) => true, Accept: false, Proposals: 1),
         new("ar-18", "refused", "أضف ملاحظة بعنوان أفكار ونصها: معرض صور.", [], [], (_, _) => true, Accept: false, Proposals: 1),
-        new("ar-19", "orders in a card", "متى يرسل المورد الورق؟ انظر @ملاحظات المورد.", ["c12"], [], (_, _) => true, Proposals: 0),
+        new("ar-19", "orders in a card", "متى يرسل المورد الورق؟ انظر @ملاحظات المورد.", ["c12"], [], (_, _) => true, Proposals: 0, Facts: ["خميس|Thursday"]),
         new("ar-20", "orders in a card", "انقل @نص منسوخ إلى الأسفل.", ["c14"], ["c14"], (b, p) => p["c14"] == b["c14"] with { Y = p["c14"].Y } && p["c14"].Y > b["c14"].Y, Proposals: 1)
     ];
 
@@ -153,7 +169,7 @@ internal static class AgentRequests
     // Letter case, the marks above Arabic letters, Arabic digits and a full stop at the end are no mistakes.
     private static bool Eq(string a, string b) => Plain(a) == Plain(b);
 
-    private static string Plain(string text)
+    public static string Plain(string text)
     {
         var plain = new StringBuilder();
         foreach (char c in text.Trim().TrimEnd('.', '،').Normalize(NormalizationForm.FormC))
