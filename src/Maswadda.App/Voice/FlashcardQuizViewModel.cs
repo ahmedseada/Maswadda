@@ -21,7 +21,8 @@ public sealed class FlashcardQuizViewModel : ObservableObject
     private readonly FlashcardDeckService _deck;
     private readonly SpeechPlaybackService _player;
     private readonly IVoiceInput _voiceInput;
-    private readonly IVoiceStudyReadinessPort _readiness;
+    private readonly KnownVoiceReadiness _readiness;
+    private VoiceInputAvailability _listening = new(false, "Checking the microphone and the speech model…");
     private readonly INotificationCenter _notifications;
     private readonly ILogger<FlashcardQuizViewModel> _logger;
 
@@ -60,7 +61,7 @@ public sealed class FlashcardQuizViewModel : ObservableObject
         _deck = deck ?? throw new ArgumentNullException(nameof(deck));
         _player = player ?? throw new ArgumentNullException(nameof(player));
         _voiceInput = voiceInput ?? throw new ArgumentNullException(nameof(voiceInput));
-        _readiness = readiness ?? throw new ArgumentNullException(nameof(readiness));
+        _readiness = new KnownVoiceReadiness(readiness ?? throw new ArgumentNullException(nameof(readiness)));
         _notifications = notifications ?? throw new ArgumentNullException(nameof(notifications));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
@@ -164,14 +165,14 @@ public sealed class FlashcardQuizViewModel : ObservableObject
     {
         get
         {
-            VoiceInputAvailability availability = _voiceInput.CheckAvailability();
+            VoiceInputAvailability availability = _listening;
             return availability.CanListen
                 ? $"Say your answer, then click again to stop and check (stops by itself after {MaxAnswerRecording.TotalSeconds:0} s). {availability.Message}"
                 : availability.Message;
         }
     }
 
-    public bool CanUseVoice => _voiceInput.CheckAvailability().CanListen;
+    public bool CanUseVoice => _listening.CanListen;
 
     public AnswerScore? Result
     {
@@ -257,8 +258,8 @@ public sealed class FlashcardQuizViewModel : ObservableObject
     {
         get
         {
-            CapabilityReadiness ar = _readiness.Check(VoiceStudyCapability.ReadAloudArabic);
-            CapabilityReadiness en = _readiness.Check(VoiceStudyCapability.ReadAloudEnglish);
+            CapabilityReadiness ar = _readiness[VoiceStudyCapability.ReadAloudArabic];
+            CapabilityReadiness en = _readiness[VoiceStudyCapability.ReadAloudEnglish];
             return $"Read each question aloud with the local voice.\n{en.Tooltip}\n{ar.Tooltip}";
         }
     }
@@ -269,9 +270,9 @@ public sealed class FlashcardQuizViewModel : ObservableObject
         set => SetProperty(ref _useAiJudge, value);
     }
 
-    public bool CanUseAiJudge => _readiness.Check(VoiceStudyCapability.AnswerJudge).CanRun;
+    public bool CanUseAiJudge => _readiness[VoiceStudyCapability.AnswerJudge].CanRun;
 
-    public string JudgeTooltip => $"Let the chat model mark each answer (slower; a larger model judges better). {_readiness.Check(VoiceStudyCapability.AnswerJudge).Tooltip}";
+    public string JudgeTooltip => $"Let the chat model mark each answer (slower; a larger model judges better). {_readiness[VoiceStudyCapability.AnswerJudge].Tooltip}";
 
     public bool WriteQuestionsWithAi
     {
@@ -279,15 +280,15 @@ public sealed class FlashcardQuizViewModel : ObservableObject
         set => SetProperty(ref _writeQuestionsWithAi, value);
     }
 
-    public bool CanWriteQuestionsWithAi => _readiness.Check(VoiceStudyCapability.QuestionWriter).CanRun;
+    public bool CanWriteQuestionsWithAi => _readiness[VoiceStudyCapability.QuestionWriter].CanRun;
 
-    public string WriteQuestionsTooltip => $"For cards without Q/A lines, term — definition rows or tables, let the tiny chat model write questions. {_readiness.Check(VoiceStudyCapability.QuestionWriter).Tooltip}";
+    public string WriteQuestionsTooltip => $"For cards without Q/A lines, term — definition rows or tables, let the tiny chat model write questions. {_readiness[VoiceStudyCapability.QuestionWriter].Tooltip}";
 
     public string ScoringTooltip
     {
         get
         {
-            CapabilityReadiness meaning = _readiness.Check(VoiceStudyCapability.AnswerMeaning);
+            CapabilityReadiness meaning = _readiness[VoiceStudyCapability.AnswerMeaning];
             return $"Answers are marked by meaning: a similarity of {AnswerScorer.CorrectThreshold:P0} counts as correct, {AnswerScorer.PartialThreshold:P0} as partly correct. {meaning.Tooltip}";
         }
     }
@@ -356,7 +357,7 @@ public sealed class FlashcardQuizViewModel : ObservableObject
         _correctCount = 0;
         _answeredCount = 0;
         NotifyQuestionChanged();
-        RefreshReadinessProperties();
+        _ = RefreshReadinessAsync();
         try
         {
             var notes = new List<string>();
@@ -419,7 +420,7 @@ public sealed class FlashcardQuizViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            AnswerScore score = await _deck.ScoreAsync(card.Card, AnswerText, UseAiJudge && CanUseAiJudge).ConfigureAwait(true);
+            AnswerScore score = await _deck.ScoreAsync(card.Card, AnswerText, UseAiJudge && (await _readiness.CheckAsync(VoiceStudyCapability.AnswerJudge)).CanRun).ConfigureAwait(true);
             if (score.Verdict != AnswerVerdict.Unmarked)
             {
                 await RecordAsync(card, AnswerScorer.ToQuality(score.Verdict), score.Similarity).ConfigureAwait(true);
@@ -501,7 +502,7 @@ public sealed class FlashcardQuizViewModel : ObservableObject
     {
         if (!IsListening)
         {
-            VoiceInputAvailability availability = _voiceInput.CheckAvailability();
+            VoiceInputAvailability availability = await Task.Run(_voiceInput.CheckAvailability);
             if (!availability.CanListen)
             {
                 Notice = availability.Message;
@@ -562,7 +563,15 @@ public sealed class FlashcardQuizViewModel : ObservableObject
             return;
         }
 
-        CapabilityReadiness voice = _readiness.Check(SpokenLanguage.IsArabic(language) ? VoiceStudyCapability.ReadAloudArabic : VoiceStudyCapability.ReadAloudEnglish);
+        _speechCts?.Cancel();
+        _speechCts = new CancellationTokenSource();
+        CancellationToken ct = _speechCts.Token;
+        CapabilityReadiness voice = await _readiness.CheckAsync(SpokenLanguage.IsArabic(language) ? VoiceStudyCapability.ReadAloudArabic : VoiceStudyCapability.ReadAloudEnglish);
+        if (ct.IsCancellationRequested)
+        {
+            return; // another question was asked, or the quiz closed, during the check
+        }
+
         if (!voice.CanRun)
         {
             if (!Notice.Contains(voice.Label, StringComparison.Ordinal))
@@ -573,9 +582,6 @@ public sealed class FlashcardQuizViewModel : ObservableObject
             return;
         }
 
-        _speechCts?.Cancel();
-        _speechCts = new CancellationTokenSource();
-        CancellationToken ct = _speechCts.Token;
         AiResult<string> read = await _player.ReadAloudAsync(SpeechTextNormalizer.Normalize(text, language), language, ct).ConfigureAwait(true);
         if (!read.IsSuccess && !ct.IsCancellationRequested && IsOpen)
         {
@@ -630,6 +636,23 @@ public sealed class FlashcardQuizViewModel : ObservableObject
         OnPropertyChanged(nameof(ProgressText));
         OnPropertyChanged(nameof(CorrectAnswerText));
         Requery();
+    }
+
+    private async Task RefreshReadinessAsync()
+    {
+        try
+        {
+            VoiceInputAvailability listening = await Task.Run(_voiceInput.CheckAvailability);
+            if (await _readiness.RefreshAsync())
+            {
+                _listening = listening;
+                RefreshReadinessProperties();
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Fault("Check the voices", ex);
+        }
     }
 
     private void RefreshReadinessProperties()

@@ -24,6 +24,8 @@ public sealed class SqliteSettingsService : ISettingsService, IDisposable
     private readonly IDateTimeProvider? _clock;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
+    private readonly Lock _notifyLock = new();
+    private Task _notified = Task.CompletedTask;
     private AppSettings _current = AppSettings.Default;
     private bool _disposed;
 
@@ -72,7 +74,7 @@ public sealed class SqliteSettingsService : ISettingsService, IDisposable
         ArgumentNullException.ThrowIfNull(settings);
 
         await PersistSettingsAsync(settings, ct);
-        SettingsChanged?.Invoke(settings);
+        await NotifyAsync(settings);
     }
 
     public async Task<AppSettings> ResetToDefaultsAsync(CancellationToken ct = default)
@@ -81,8 +83,17 @@ public sealed class SqliteSettingsService : ISettingsService, IDisposable
 
         AppSettings defaults = AppSettings.Default;
         await PersistSettingsAsync(defaults, ct);
-        SettingsChanged?.Invoke(defaults);
+        await NotifyAsync(defaults);
         return defaults;
+    }
+
+    // Handlers unload models, read folders and ask devices; on the caller's thread, the window's, they froze the app.
+    private Task NotifyAsync(AppSettings settings)
+    {
+        lock (_notifyLock)
+        {
+            return _notified = _notified.ContinueWith(_ => SettingsChanged?.Invoke(settings), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        }
     }
 
     public void Dispose()

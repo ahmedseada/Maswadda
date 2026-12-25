@@ -363,10 +363,11 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         _recordingSub = _deliveryBus.Subscribe<RecordingStateMessage>(OnRecordingStateReceived);
         _itemUpdatedSub = _deliveryBus.Subscribe<CanvasItemUpdatedMessage>(OnCanvasItemUpdatedReceived);
         _settingsService.SettingsChanged += OnSettingsChanged;
+        _aiCapabilities.Changed += OnAiCapabilitiesChanged;
         if (_telemetry is not null)
         {
-            _telemetrySnapshot = _telemetry.GetSnapshot();
             _telemetry.SnapshotChanged += OnTelemetrySnapshotChanged;
+            _ = ReadTelemetryAsync(_telemetry);
         }
     }
 
@@ -437,7 +438,7 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
     {
         get
         {
-            HardwareTelemetrySnapshot? s = _telemetrySnapshot ?? _telemetry?.GetSnapshot();
+            HardwareTelemetrySnapshot? s = _telemetrySnapshot;
             if (s is null)
             {
                 return "CPU";
@@ -461,7 +462,7 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
     {
         get
         {
-            HardwareTelemetrySnapshot? s = _telemetrySnapshot ?? _telemetry?.GetSnapshot();
+            HardwareTelemetrySnapshot? s = _telemetrySnapshot;
             if (s is null)
             {
                 return "Hardware Telemetry";
@@ -809,13 +810,41 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
     private void OnSettingsChanged(AppSettings updated) =>
         _ = _deliveryBus.RunOnUiAsync(() => ApplySettings(updated));
 
-    private void OnTelemetrySnapshotChanged(HardwareTelemetrySnapshot snapshot) =>
-        _ = _deliveryBus.RunOnUiAsync(() =>
+    private void OnAiCapabilitiesChanged() => _ = _deliveryBus.RunOnUiAsync(() =>
+    {
+        OnPropertyChanged(nameof(AiStatusBadge));
+        Settings.RefreshAiStatus();
+    });
+
+    // The first reading makes Idrak choose a device, which starts the GPU drivers; the badge says "CPU" until then.
+    private async Task ReadTelemetryAsync(IHardwareTelemetryPort telemetry)
+    {
+        try
         {
-            _telemetrySnapshot = snapshot;
-            OnPropertyChanged(nameof(TelemetryBadgeText));
-            OnPropertyChanged(nameof(TelemetryTooltip));
-        });
+            HardwareTelemetrySnapshot first = await Task.Run(telemetry.GetSnapshot);
+            await _deliveryBus.RunOnUiAsync(() =>
+            {
+                if (_telemetrySnapshot is null)
+                {
+                    ShowTelemetry(first);
+                }
+            });
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            ReportFault("Hardware Telemetry", ex);
+        }
+    }
+
+    private void OnTelemetrySnapshotChanged(HardwareTelemetrySnapshot snapshot) =>
+        _ = _deliveryBus.RunOnUiAsync(() => ShowTelemetry(snapshot));
+
+    private void ShowTelemetry(HardwareTelemetrySnapshot snapshot)
+    {
+        _telemetrySnapshot = snapshot;
+        OnPropertyChanged(nameof(TelemetryBadgeText));
+        OnPropertyChanged(nameof(TelemetryTooltip));
+    }
 
     private void ApplySettings(AppSettings settings)
     {
@@ -1131,6 +1160,7 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         _recordingSub.Dispose();
         _itemUpdatedSub.Dispose();
         _settingsService.SettingsChanged -= OnSettingsChanged;
+        _aiCapabilities.Changed -= OnAiCapabilitiesChanged;
         if (_telemetry is not null)
         {
             _telemetry.SnapshotChanged -= OnTelemetrySnapshotChanged;

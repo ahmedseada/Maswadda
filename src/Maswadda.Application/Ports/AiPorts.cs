@@ -29,8 +29,16 @@ public sealed record AiResult<T>(AiCapabilityStatus Status, T? Value, string? Me
 /// <summary>Reports active AI provider availability to the UI.</summary>
 public interface IAiCapabilities
 {
+    /// <summary>The last known answer; it never waits, because the window reads it.</summary>
     bool IsConfigured { get; }
     string ProviderName { get; }
+
+    /// <summary>Raised on a background thread when <see cref="IsConfigured"/> has another answer.</summary>
+    event Action? Changed
+    {
+        add { }
+        remove { }
+    }
 }
 
 /// <summary>Phase 2 Idrak port for text summarization and rewriting across canvas notes.</summary>

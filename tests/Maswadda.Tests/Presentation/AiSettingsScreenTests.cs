@@ -102,7 +102,7 @@ public sealed class AiSettingsScreenTests
         ]);
         using var vm = new AiModelsSetupViewModel(setup, h.Settings, h.Bus, h.Main.Notifications);
 
-        vm.Refresh();
+        await vm.RefreshAsync();
 
         Assert.EndsWith("GPU: Card A (8 GB); Card B (16 GB).", vm.MachineSummary, StringComparison.Ordinal);
     }

@@ -1,6 +1,7 @@
 <UserControl x:Class="Maswadda.App.Controls.AiModelsSetupControl"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Maswadda.App.Controls"
              xmlns:vm="clr-namespace:Maswadda.App.ViewModels">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="AiBoolToVisibility"/>
@@ -40,9 +41,12 @@
         <TextBlock Text="AI MODELS" Style="{StaticResource AiSectionTitle}" Margin="0,0,0,6"/>
         <TextBlock Text="{Binding AiStateText}" Style="{StaticResource AiNote}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,6"/>
         <TextBlock Text="{Binding MachineSummary}" Style="{StaticResource AiNote}"/>
+        <TextBlock Text="{Binding LoadError}" Style="{StaticResource AiNote}" Foreground="{DynamicResource DangerBrush}" AutomationProperties.LiveSetting="Assertive"
+                   Visibility="{Binding LoadError, Converter={x:Static vm:AiModelsSetupControlHelpers.NotNullToVisibility}}"/>
 
         <!-- Can each feature run here? -->
         <TextBlock Text="FEATURES ON THIS MACHINE" Style="{StaticResource AiSectionTitle}"/>
+        <controls:Skeleton IsLoading="{Binding IsLoading}" Count="4" AutomationProperties.Name="Loading the features"/>
         <ItemsControl ItemsSource="{Binding Features}">
             <ItemsControl.ItemTemplate>
                 <DataTemplate DataType="{x:Type vm:AiFeatureRow}">
@@ -93,6 +97,7 @@
                     ToolTip="Downloads only the missing starter models, after you confirm. Nothing downloads on its own."/>
         </DockPanel>
         <TextBlock Text="{Binding DownloadStatus}" Style="{StaticResource AiNote}" Margin="0,0,0,6"/>
+        <controls:Skeleton IsLoading="{Binding IsLoading}" Count="3" AutomationProperties.Name="Loading the recommended models"/>
         <ItemsControl ItemsSource="{Binding RecommendedModels}">
             <ItemsControl.ItemTemplate>
                 <DataTemplate DataType="{x:Type vm:RecommendedModelRow}">
@@ -133,6 +138,7 @@
             <TextBlock Text="MODELS ON THIS MACHINE" Style="{StaticResource AiSectionTitle}" Margin="0" VerticalAlignment="Center"/>
         </DockPanel>
         <TextBlock Text="{Binding SearchFoldersText}" Style="{StaticResource AiNote}" Margin="0,0,0,6"/>
+        <controls:Skeleton IsLoading="{Binding IsLoading}" Count="4" AutomationProperties.Name="Loading the models on this machine"/>
         <ItemsControl ItemsSource="{Binding InstalledModels}">
             <ItemsControl.ItemTemplate>
                 <DataTemplate DataType="{x:Type vm:InstalledModelRow}">

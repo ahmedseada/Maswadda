@@ -352,7 +352,7 @@
                                 Thumb.DragDelta="OnResizeThumbDragDelta"
                                 Thumb.DragCompleted="OnResizeThumbDragCompleted">
                             <Grid>
-                                <elements:ElementChrome x:Name="Chrome"/>
+                                <elements:LateCard><elements:ElementChrome x:Name="Chrome"/></elements:LateCard>
                                 <!-- On a shared pad: somebody else types in this card, or guests can never change it. It takes the clicks. -->
                                 <Border x:Name="Held" Background="Transparent" BorderBrush="{DynamicResource AccentBrush}" CornerRadius="10" Visibility="Collapsed">
                                     <Border x:Name="HeldName" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="6,-11,6,0" Padding="9,2" CornerRadius="9" Background="{DynamicResource AccentBrush}"
