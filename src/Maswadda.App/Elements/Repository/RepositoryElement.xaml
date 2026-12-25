@@ -1,0 +1,198 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements">
+
+    <!-- Slider/menu icon: a branch that leaves a line and comes back. -->
+    <Geometry x:Key="IconElementRepository">M 4,5.5 L 4,10.5 M 4,1.5 A 2,2 0 1 1 3.99,1.5 Z M 4,10.5 A 2,2 0 1 1 3.99,10.5 Z M 12,1.5 A 2,2 0 1 1 11.99,1.5 Z M 12,5.5 C 12,8.5 4,7 4,10.5</Geometry>
+
+    <!-- The word of a state in its color. Bind DataContext to a RepositoryItem or RepositoryCheck. -->
+    <Style x:Key="RepositoryStateStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Text" Value="{Binding State}"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Tone}" Value="Active">
+                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Tone}" Value="Good">
+                <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Tone}" Value="Warning">
+                <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Tone}" Value="Bad">
+                <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <DataTemplate x:Key="RepositoryRowTemplate">
+        <Button x:Name="Row" Style="{StaticResource ElementInlineButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="6,4" Margin="0,0,0,2"
+                ToolTip="{Binding Details}" AutomationProperties.Name="{Binding Details}"
+                Command="{Binding (elements:ElementChrome.Owner).OpenItemCommand, RelativeSource={RelativeSource Self}}" CommandParameter="{Binding}">
+            <StackPanel>
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" DataContext="{Binding Item}" Style="{StaticResource RepositoryStateStyle}" Margin="8,0,0,0"/>
+                    <TextBlock Text="{Binding Title}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+                <DockPanel>
+                    <TextBlock Text="{Binding Line}" FontSize="10.5" Opacity="0.75"/>
+                    <TextBlock Text="{Binding Labels}" FontSize="10.5" FontStyle="Italic" Opacity="0.75" TextTrimming="CharacterEllipsis" TextAlignment="Right" Margin="8,0,0,0"
+                               Visibility="{Binding HasLabels, Converter={StaticResource BoolToVisibility}}"/>
+                </DockPanel>
+            </StackPanel>
+        </Button>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                <Setter TargetName="Row" Property="Background" Value="{StaticResource ElementInsetBorderBrush}"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <DataTemplate x:Key="RepositoryTabTemplate">
+        <Button x:Name="Tab" Content="{Binding Label}" Style="{StaticResource ElementInlineButtonStyle}" FontSize="12" Padding="8,4" Margin="0,0,3,0"
+                Command="{Binding (elements:ElementChrome.Owner).SelectTabCommand, RelativeSource={RelativeSource Self}}" CommandParameter="{Binding}"/>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                <Setter TargetName="Tab" Property="FontWeight" Value="Bold"/>
+                <Setter TargetName="Tab" Property="Background" Value="{StaticResource ElementInsetBorderBrush}"/>
+                <Setter TargetName="Tab" Property="AutomationProperties.ItemStatus" Value="Selected"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <DataTemplate x:Key="RepositoryListTemplate">
+        <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Text="{Binding EmptyText}" FontSize="11.5" Opacity="0.7" TextWrapping="Wrap" Margin="4" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}"/>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                <StackPanel>
+                    <ItemsControl ItemsSource="{Binding Items}" ItemTemplate="{StaticResource RepositoryRowTemplate}" Focusable="False"/>
+                    <Button Content="More" Command="{Binding MoreCommand}" Style="{StaticResource ElementInlineButtonStyle}" HorizontalAlignment="Center" Visibility="{Binding HasMore, Converter={StaticResource BoolToVisibility}}"/>
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
+    </DataTemplate>
+
+    <!-- The open row. Its text is plain: nothing in it is loaded or run. -->
+    <DataTemplate x:Key="RepositoryDetailsTemplate">
+        <DockPanel DataContext="{Binding Open}">
+            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" DataContext="{Binding Row.Item}" Style="{StaticResource RepositoryStateStyle}" Margin="8,2,0,0"/>
+                    <TextBlock Text="{Binding Heading}" FontSize="11" Opacity="0.8"/>
+                </DockPanel>
+                <TextBlock Text="{Binding Row.Title}" FontWeight="SemiBold" FontSize="13.5" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding Row.Line}" FontSize="10.5" Opacity="0.75" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding Row.Labels}" FontSize="10.5" FontStyle="Italic" Opacity="0.75" TextWrapping="Wrap" Visibility="{Binding Row.HasLabels, Converter={StaticResource BoolToVisibility}}"/>
+                <TextBlock Text="{Binding Facts}" FontSize="11" Opacity="0.85" TextWrapping="Wrap" Margin="0,3,0,0" Visibility="{Binding HasFacts, Converter={StaticResource BoolToVisibility}}"/>
+            </StackPanel>
+            <WrapPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                <Button Content="Open in browser" Command="{Binding (elements:ElementChrome.Owner).OpenInBrowserCommand, RelativeSource={RelativeSource Self}}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="{Binding Row.Item.WebAddress}"/>
+                <StackPanel Orientation="Horizontal" Visibility="{Binding CanCopy, Converter={StaticResource BoolToVisibility}}">
+                    <Button Content="Make a task" Command="{Binding (elements:ElementChrome.Owner).MakeTaskCommand, RelativeSource={RelativeSource Self}}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Copies the title, number, address and start of the text to a card marked as a task"/>
+                    <Button Content="Make a note" Command="{Binding (elements:ElementChrome.Owner).MakeNoteCommand, RelativeSource={RelativeSource Self}}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Copies the title, number, address and start of the text to a normal card, which is stored and searchable"/>
+                </StackPanel>
+            </WrapPanel>
+            <TextBlock DockPanel.Dock="Bottom" Text="This text is very long. The rest is in the browser." FontSize="11" Opacity="0.7" Visibility="{Binding Details.IsCut, Converter={StaticResource BoolToVisibility}}"/>
+            <TextBlock DockPanel.Dock="Bottom" Text="{Binding Details.ChecksNote, StringFormat='Some checks are missing: {0}'}" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" Margin="0,4,0,0"
+                       Visibility="{Binding HasChecksNote, Converter={StaticResource BoolToVisibility}}"/>
+            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6" Visibility="{Binding HasChecks, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="Checks" FontSize="11" FontWeight="SemiBold" Opacity="0.85"/>
+                <ScrollViewer MaxHeight="130" VerticalScrollBarVisibility="Auto" Focusable="False">
+                    <ItemsControl ItemsSource="{Binding Details.Checks}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="0,1,4,1">
+                                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource RepositoryStateStyle}" Margin="8,0,0,0"/>
+                                    <TextBlock Text="{Binding Name}" FontSize="11.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </StackPanel>
+            <TextBox Text="{Binding Details.Text, Mode=OneWay}" Style="{StaticResource ElementEditorStyle}" IsReadOnly="True" IsUndoEnabled="False" TextWrapping="Wrap" AcceptsReturn="True"
+                     VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" FontSize="12.5" AutomationProperties.Name="Text" Visibility="{Binding HasText, Converter={StaticResource BoolToVisibility}}"/>
+        </DockPanel>
+    </DataTemplate>
+
+    <!-- On the pad the open row takes the place of the list; the preview window shows them side by side. -->
+    <DataTemplate DataType="{x:Type elements:RepositoryElementViewModel}">
+        <DockPanel x:Name="Root">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4" Visibility="{Binding HasRepository, Converter={StaticResource BoolToVisibility}}">
+                <Button DockPanel.Dock="Right" Content="⟳" Command="{Binding LoadCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Read the newest rows again" AutomationProperties.Name="Read again"/>
+                <Button DockPanel.Dock="Right" Content="Change" Command="{Binding ChangeRepositoryCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Choose another repository"/>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding ServiceName}" FontSize="11" Opacity="0.7" VerticalAlignment="Center" Margin="8,0,4,0"/>
+                <TextBlock Text="{Binding RepositoryLabel}" FontWeight="SemiBold" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding RepositoryLabel}"/>
+            </DockPanel>
+            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6" Visibility="{Binding IsChoosing, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="Address of a repository on GitHub or Azure DevOps" FontSize="11.5" Opacity="0.85" TextWrapping="Wrap" Margin="0,0,0,3"/>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Show" Command="{Binding ShowAddressCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Reads this repository"/>
+                    <Border Style="{StaticResource ElementInsetPanelStyle}" Padding="6,2">
+                        <TextBox Text="{Binding Address, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ElementRowEditorStyle}" MaxLength="2000" FlowDirection="LeftToRight" VerticalAlignment="Center" AutomationProperties.Name="Repository address">
+                            <TextBox.InputBindings>
+                                <KeyBinding Key="Enter" Command="{Binding ShowAddressCommand}"/>
+                            </TextBox.InputBindings>
+                        </TextBox>
+                    </Border>
+                </DockPanel>
+                <Button Content="Use this pad's folder" Command="{Binding UsePadFolderCommand}" Style="{StaticResource ElementInlineButtonStyle}" HorizontalAlignment="Left" Margin="0,4,0,0"
+                        ToolTip="Takes the repository that the pad's project folder, or a connected Folder card, came from"/>
+                <TextBlock Text="The card only reads, and only when you click. Private repositories need a token, which you set in Settings › Integrations and which stays encrypted on this PC." TextWrapping="Wrap" FontSize="11" Opacity="0.75" Margin="0,4,0,0"/>
+            </StackPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5" Visibility="{Binding HasNotice, Converter={StaticResource BoolToVisibility}}">
+                <Button DockPanel.Dock="Right" Content="Open settings" Command="{Binding OpenSettingsCommand}" Style="{StaticResource ElementInlineButtonStyle}" VerticalAlignment="Top" Visibility="{Binding CanOpenSettings, Converter={StaticResource BoolToVisibility}}"/>
+                <TextBlock Text="{Binding Notice}" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource WarningBrush}"/>
+            </DockPanel>
+            <DockPanel DockPanel.Dock="Bottom" Margin="0,4,0,0" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}">
+                <Button DockPanel.Dock="Right" Content="Cancel" Command="{Binding CancelCommand}" Style="{StaticResource ElementInlineButtonStyle}"/>
+                <TextBlock Text="{Binding ServiceName, StringFormat='Asking {0}…'}" FontSize="10.5" Opacity="0.75" VerticalAlignment="Center"/>
+            </DockPanel>
+            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,4" Visibility="{Binding HasRepository, Converter={StaticResource BoolToVisibility}}">
+                <ItemsControl ItemsSource="{Binding Tabs}" ItemTemplate="{StaticResource RepositoryTabTemplate}" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+                <WrapPanel Margin="0,4,0,0">
+                    <ComboBox ItemsSource="{Binding Filters}" SelectedItem="{Binding Filter}" DisplayMemberPath="Label" FontSize="12" MinWidth="96" Margin="0,0,10,0" AutomationProperties.Name="State"/>
+                    <CheckBox Content="{Binding MineLabel}" IsChecked="{Binding Mine}" FontSize="12" Foreground="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Panel}}" VerticalAlignment="Center"
+                              ToolTip="Needs a token, so that the service knows who you are" Visibility="{Binding CanShowMine, Converter={StaticResource BoolToVisibility}}"/>
+                </WrapPanel>
+            </StackPanel>
+            <Button DockPanel.Dock="Top" Content="Load" Command="{Binding LoadCommand}" Style="{StaticResource ElementActionButtonStyle}" HorizontalAlignment="Left" Visibility="{Binding IsWaiting, Converter={StaticResource BoolToVisibility}}"/>
+            <Grid Visibility="{Binding IsShown, Converter={StaticResource BoolToVisibility}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*"/>
+                    <ColumnDefinition Width="3*"/>
+                </Grid.ColumnDefinitions>
+                <ContentPresenter x:Name="List" Grid.ColumnSpan="2" Content="{Binding}" ContentTemplate="{StaticResource RepositoryListTemplate}"/>
+                <DockPanel x:Name="Open" Grid.ColumnSpan="2" Visibility="{Binding HasOpen, Converter={StaticResource BoolToVisibility}}">
+                    <Button x:Name="Back" DockPanel.Dock="Top" Content="‹ Back to the list" Command="{Binding BackCommand}" Style="{StaticResource ElementInlineButtonStyle}" HorizontalAlignment="Left" Margin="0,0,0,4"/>
+                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource RepositoryDetailsTemplate}"/>
+                </DockPanel>
+                <Border x:Name="Hint" Grid.Column="1" Visibility="Collapsed">
+                    <TextBlock Text="Choose a row to read it here." Opacity="0.6" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               Visibility="{Binding HasNoOpen, Converter={StaticResource BoolToVisibility}}"/>
+                </Border>
+            </Grid>
+        </DockPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding HasOpen}" Value="True">
+                <Setter TargetName="List" Property="Visibility" Value="Collapsed"/>
+            </DataTrigger>
+            <Trigger SourceName="Root" Property="elements:ElementChrome.IsPreview" Value="True">
+                <Setter TargetName="List" Property="Visibility" Value="Visible"/>
+                <Setter TargetName="List" Property="Grid.ColumnSpan" Value="1"/>
+                <Setter TargetName="List" Property="Margin" Value="0,0,12,0"/>
+                <Setter TargetName="Open" Property="Grid.Column" Value="1"/>
+                <Setter TargetName="Open" Property="Grid.ColumnSpan" Value="1"/>
+                <Setter TargetName="Back" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="Hint" Property="Visibility" Value="Visible"/>
+            </Trigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+</ResourceDictionary>

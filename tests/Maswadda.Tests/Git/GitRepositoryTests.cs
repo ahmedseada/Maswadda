@@ -382,6 +382,12 @@ public sealed class GitRepositoryTests
     [InlineData(false, "clean", "-fd")]
     [InlineData(false, "branch", "-D", "x")]
     [InlineData(false, "config", "user.name", "x")]
+    [InlineData(true, "config", "--local", "--get", "remote.origin.url")]
+    [InlineData(false, "config", "--get", "remote.origin.url")]
+    [InlineData(false, "config", "--local", "--get", "user.email")]
+    [InlineData(false, "config", "--local", "--get", "remote.origin.url", "x")]
+    [InlineData(false, "config", "--local", "remote.origin.url", "x")]
+    [InlineData(false, "config", "--list")]
     public void TheAllowlist_HasNothingThatPushesPullsOrThrowsAway(bool allowed, params string[] arguments)
     {
         CommandAllowlist list = GitPanelAllowlist.Create();

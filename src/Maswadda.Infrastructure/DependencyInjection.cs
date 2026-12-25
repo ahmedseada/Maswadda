@@ -84,6 +84,12 @@ public static class DependencyInjection
         services.AddSingleton<Application.Variables.PadVariables>();
         services.AddSingleton<Application.Variables.IVariableResolver>(sp => sp.GetRequiredService<Application.Variables.PadVariables>());
 
+        // Repository cards: GitHub and Azure DevOps, read only, asked only by a click.
+        services.AddSingleton<Application.Repositories.IRepositoryTokenStore, Repositories.RepositoryTokenStore>();
+        services.AddSingleton(sp => new Repositories.RepositoryApi(sp.GetRequiredService<Application.Repositories.IRepositoryTokenStore>(), sp.GetRequiredService<IDateTimeProvider>()));
+        services.AddSingleton<Application.Repositories.IRepositoryPort, Repositories.GitHubRepository>();
+        services.AddSingleton<Application.Repositories.IRepositoryPort, Repositories.AzureDevOpsRepository>();
+
         // Local vault & OS services (IClipboardPort is registered by the WPF App layer)
         services.AddSingleton<IVaultStorageService, LocalVaultStorageService>();
         services.AddSingleton<IUiStateStore, JsonFileUiStateStore>();

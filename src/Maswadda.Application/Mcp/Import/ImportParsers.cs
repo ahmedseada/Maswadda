@@ -233,7 +233,8 @@ public static partial class ImportParsers
     private static string? TitleTag(string html) =>
         TitleRegex().Match(html) is { Success: true } m ? WebUtility.HtmlDecode(m.Groups["t"].Value).Trim() : null;
 
-    private static string HtmlToText(string html)
+    /// <summary>The plain text of a piece of HTML.</summary>
+    public static string HtmlToText(string html)
     {
         string text = BreakRegex().Replace(html, "\n");
         text = TagRegex().Replace(text, string.Empty);

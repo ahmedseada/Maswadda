@@ -145,6 +145,7 @@ public static class BoardMarkdownExporter
         {
             CanvasItemType.Secret => "(secret — hidden)",
             CanvasItemType.Mail => "(mail — read in Outlook, not kept here)",
+            CanvasItemType.Repository => Elements.RepositoryElementCore.Load(text).ToPlainText(),
             CanvasItemType.Code when string.Equals(card.CodeLanguage, "markdown", StringComparison.OrdinalIgnoreCase) => text,
             CanvasItemType.Code => $"```{card.CodeLanguage ?? string.Empty}\n{text}\n```",
             CanvasItemType.BulletList => string.Join('\n', Lines(text).Select(l => "- " + l.Trim())),

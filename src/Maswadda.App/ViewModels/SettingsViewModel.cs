@@ -5,6 +5,7 @@ using Maswadda.App.Services;
 using Maswadda.App.Settings;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Repositories;
 using Maswadda.Infrastructure.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
@@ -28,6 +29,7 @@ public sealed class SettingsViewModel : DrawerViewModelBase
     private readonly IModelLeaseManagerPort? _leaseManager;
     private readonly IDialogService? _dialog;
     private readonly IGiphyApiKeyStore? _giphyKeys;
+    private readonly IRepositoryTokenStore? _repositoryTokens;
     private readonly IVoiceInputService? _voiceInput;
     private readonly IMicrophoneCapturePort? _microphones;
     private IEcoModePort? _ecoMode;
@@ -59,7 +61,8 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         IGiphyApiKeyStore? giphyKeys = null,
         IVoiceInputService? voiceInput = null,
         ModelArenaLauncher? arenaLauncher = null,
-        IMicrophoneCapturePort? microphones = null)
+        IMicrophoneCapturePort? microphones = null,
+        IRepositoryTokenStore? repositoryTokens = null)
     {
         _settingsService = settingsService;
         _aiCapabilities = aiCapabilities;
@@ -71,6 +74,7 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         _leaseManager = leaseManager;
         _dialog = dialog;
         _giphyKeys = giphyKeys;
+        _repositoryTokens = repositoryTokens;
         _voiceInput = voiceInput;
         _microphones = microphones;
         _working = settingsService.Current;
@@ -470,6 +474,10 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         SettingsCatalog.SetGiphyKeyAction => (SetGiphyKeyCommand, () => GiphyKeyStatus),
         SettingsCatalog.RemoveGiphyKeyAction => (RemoveGiphyKeyCommand, null),
         SettingsCatalog.GetGiphyKeyAction => (GetGiphyKeyCommand, null),
+        SettingsCatalog.SetGitHubTokenAction => (SetTokenCommand(RepositoryService.GitHub), () => TokenStatus(RepositoryService.GitHub)),
+        SettingsCatalog.RemoveGitHubTokenAction => (RemoveTokenCommand(RepositoryService.GitHub), null),
+        SettingsCatalog.SetAzureDevOpsTokenAction => (SetTokenCommand(RepositoryService.AzureDevOps), () => TokenStatus(RepositoryService.AzureDevOps)),
+        SettingsCatalog.RemoveAzureDevOpsTokenAction => (RemoveTokenCommand(RepositoryService.AzureDevOps), null),
         SettingsCatalog.CheckVoiceReadinessAction => (CheckVoiceReadinessCommand, () => VoiceReadinessSummary),
         SettingsCatalog.CompareModelsAction => (OpenModelArenaCommand, null),
         SettingsCatalog.ClearDefaultImageAction => (ClearDefaultImageCommand, () => CanvasLayer.CanvasBackgroundSpec.Parse(_working.DefaultCanvasBackground).HasImage ? "New pads start with an image." : "None: new pads start with a pattern only."),
@@ -789,6 +797,51 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         ((AsyncRelayCommand)RemoveGiphyKeyCommand).NotifyCanExecuteChanged();
         RefreshRows(SettingsCatalog.SetGiphyKeyAction, SettingsCatalog.RemoveGiphyKeyAction);
     }
+
+    private AsyncRelayCommand SetTokenCommand(RepositoryService service) =>
+        new(() => SetTokenAsync(service), () => _repositoryTokens is not null, ex => _notifications.ReportCrash("Set Token", ex));
+
+    private AsyncRelayCommand RemoveTokenCommand(RepositoryService service) =>
+        new(() => RemoveTokenAsync(service), () => _repositoryTokens is not null, ex => _notifications.ReportCrash("Remove Token", ex));
+
+    /// <summary>Status line of a token row (never the token itself).</summary>
+    private string TokenStatus(RepositoryService service) =>
+        _repositoryTokens?.GetToken(service) is not null ? "A token is saved, encrypted for your Windows account."
+        : string.IsNullOrWhiteSpace(service == RepositoryService.GitHub ? _settingsService.Current.GitHubTokenProtected : _settingsService.Current.AzureDevOpsTokenProtected) ? "No token yet."
+        : "The saved token cannot be read by this Windows account: set it again.";
+
+    private async Task SetTokenAsync(RepositoryService service)
+    {
+        string name = RepositoryAddress.NameOf(service);
+        if (_repositoryTokens is null || _dialog is null
+            || await _dialog.PromptAsync($"{name} token", $"Paste a personal access token of {name} that can only read. It is encrypted for your Windows account.", string.Empty, "Token", "Save token") is not { } token
+            || string.IsNullOrWhiteSpace(token))
+        {
+            return;
+        }
+
+        bool isSaved = await _repositoryTokens.SaveTokenAsync(service, token);
+        _notifications.Publish(
+            name, isSaved ? "Token saved (encrypted). Repository cards use it from now on." : "This is not a token: it has spaces or unusual characters. Nothing was saved.",
+            isSaved ? ToastSeverity.Success : ToastSeverity.Warning, NotificationCategory.System);
+        RefreshTokenRows();
+    }
+
+    private async Task RemoveTokenAsync(RepositoryService service)
+    {
+        string name = RepositoryAddress.NameOf(service);
+        if (_repositoryTokens is null
+            || (_dialog is not null && !await _dialog.ConfirmAsync($"Remove the {name} token?", $"Repository cards can no longer read what needs it. The token stays valid at {name} until you delete it there.", "Remove token")))
+        {
+            return;
+        }
+
+        await _repositoryTokens.SaveTokenAsync(service, null);
+        RefreshTokenRows();
+    }
+
+    private void RefreshTokenRows() =>
+        RefreshRows(SettingsCatalog.SetGitHubTokenAction, SettingsCatalog.RemoveGitHubTokenAction, SettingsCatalog.SetAzureDevOpsTokenAction, SettingsCatalog.RemoveAzureDevOpsTokenAction);
 
     private void RefreshRows(params string[] keys)
     {

@@ -27,9 +27,14 @@ public static class SettingsCatalog
     public const string SetGiphyKeyAction = "SetGiphyApiKey";
     public const string RemoveGiphyKeyAction = "RemoveGiphyApiKey";
     public const string GetGiphyKeyAction = "GetGiphyApiKey";
+    public const string SetGitHubTokenAction = "SetGitHubToken";
+    public const string RemoveGitHubTokenAction = "RemoveGitHubToken";
+    public const string SetAzureDevOpsTokenAction = "SetAzureDevOpsToken";
+    public const string RemoveAzureDevOpsTokenAction = "RemoveAzureDevOpsToken";
 
     /// <summary>Section of Integrations holding the GIPHY rows.</summary>
     public const string OutlookSection = "Outlook";
+    public const string RepositorySection = "GitHub and Azure DevOps (Repository card)";
     public const string GiphySection = "GIPHY (GIF / Sticker picker)";
     public const string CheckVoiceReadinessAction = "CheckVoiceReadiness";
     public const string CompareModelsAction = "CompareModels";
@@ -559,6 +564,30 @@ public static class SettingsCatalog
             "Lets Mail cards read classic Outlook's mail when you click: the folder names, and each message's subject, sender, date, text and attachment names. It can't send, delete, move or mark mail as read. Mail is not stored, searched, logged or given to AI. Outlook may ask you to allow it. Not for the new Outlook app.",
             s => s.ShowOutlookMail, (s, v) => s with { ShowOutlookMail = v })
         { Section = OutlookSection, Keywords = ["outlook", "mail", "email", "inbox", "message"] });
+        list.Add(new ActionSettingDescriptor(
+            SetGitHubTokenAction, SettingCategory.Integrations,
+            "GitHub token",
+            "Lets Repository cards read private repositories, and more often. Public ones work without it. On GitHub, make a fine-grained personal access token for your repositories with these Read-only rights: Issues, Pull requests, Actions and Commit statuses. It is encrypted for your Windows account (DPAPI), never shown again, and sent only to api.github.com.",
+            "Set token…")
+        { Section = RepositorySection, Keywords = ["github", "token", "repository", "issues", "pull request", "actions"] });
+        list.Add(new ActionSettingDescriptor(
+            RemoveGitHubTokenAction, SettingCategory.Integrations,
+            "Remove the GitHub token",
+            "Delete the saved token from this PC. It stays valid on GitHub until you delete it there too.",
+            "Remove token")
+        { Section = RepositorySection, EnabledWhen = s => !string.IsNullOrWhiteSpace(s.GitHubTokenProtected), Keywords = ["github", "token", "remove", "delete"] });
+        list.Add(new ActionSettingDescriptor(
+            SetAzureDevOpsTokenAction, SettingCategory.Integrations,
+            "Azure DevOps token",
+            "Lets Repository cards read your organization. In Azure DevOps, open User settings › Personal access tokens and make a token for that one organization with these rights only: Work Items (Read), Code (Read) and Build (Read). It is encrypted for your Windows account (DPAPI), never shown again, and sent only to dev.azure.com.",
+            "Set token…")
+        { Section = RepositorySection, Keywords = ["azure", "devops", "token", "repository", "work items", "pull request", "pipelines"] });
+        list.Add(new ActionSettingDescriptor(
+            RemoveAzureDevOpsTokenAction, SettingCategory.Integrations,
+            "Remove the Azure DevOps token",
+            "Delete the saved token from this PC. It stays valid in Azure DevOps until you revoke it there too.",
+            "Remove token")
+        { Section = RepositorySection, EnabledWhen = s => !string.IsNullOrWhiteSpace(s.AzureDevOpsTokenProtected), Keywords = ["azure", "devops", "token", "remove", "delete"] });
         list.Add(new ActionSettingDescriptor(
             SetGiphyKeyAction, SettingCategory.Integrations,
             "GIPHY API key",

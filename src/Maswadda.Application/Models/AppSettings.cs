@@ -196,6 +196,12 @@ public sealed record AppSettings
     /// <summary>Classic Outlook's mail in Mail cards, read only (off until the user turns it on).</summary>
     public bool ShowOutlookMail { get; init; }
 
+    /// <summary>The GitHub token of Repository cards, DPAPI-encrypted for the Windows user (never bound; see IRepositoryTokenStore).</summary>
+    public string? GitHubTokenProtected { get; init; }
+
+    /// <summary>The Azure DevOps token of Repository cards, kept in the same way.</summary>
+    public string? AzureDevOpsTokenProtected { get; init; }
+
     /// <summary>The project folder last used by a card's "Send to Agent…" (offered first next time; not a Settings row).</summary>
     public string? ClaudeCodeFolder { get; init; }
 

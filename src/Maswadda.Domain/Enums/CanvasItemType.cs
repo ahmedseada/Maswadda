@@ -58,5 +58,8 @@ public enum CanvasItemType
     Agenda = 50,
 
     /// <summary>Classic Outlook's mail, read only. The card stores only which folder it shows; mail is never kept.</summary>
-    Mail = 51
+    Mail = 51,
+
+    /// <summary>Issues, pull requests and builds of a repository on GitHub or Azure DevOps, read only. The card stores only its address and filters.</summary>
+    Repository = 53
 }

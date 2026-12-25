@@ -38,6 +38,7 @@ public static class GitPanelAllowlist
             "add" => pathsFromFile && options.Length == 3 && options[0] == "-A",
             "restore" => pathsFromFile && options.Length == 3 && options[0] == "--staged",
             "rm" => pathsFromFile && options.Length == 6 && options[..4] is ["--cached", "-r", "-f", "-q"],
+            "config" => rest is ["config", "--local", "--get", "remote.origin.url"], // only where the folder came from
             "commit" => rest is ["commit", "-F", _],
             _ => false
         };

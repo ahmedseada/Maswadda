@@ -39,6 +39,26 @@ public sealed class GitRepository(ISandboxedCommandRunner commands, IReadOnlyDic
             : GitResult.Fail<GitStatus>(status.Error!);
     }
 
+    /// <summary>The address of the remote "origin" as git keeps it. It can hold a user name or a token: clean it before showing or keeping it.</summary>
+    public async Task<GitResult<string>> ReadOriginAsync(string folder, CancellationToken ct = default)
+    {
+        if (!Directory.Exists(folder))
+        {
+            return GitResult.Fail<string>($"The folder was not found: {folder}");
+        }
+
+        GitResult<string> where = await ReadAsync(folder, ct, "rev-parse", "--git-dir").ConfigureAwait(false);
+        if (!where.IsSuccess)
+        {
+            return where;
+        }
+
+        GitResult<string> origin = await ReadAsync(folder, ct, "config", "--local", "--get", "remote.origin.url").ConfigureAwait(false);
+        return origin.IsSuccess && origin.Value!.Trim() is { Length: > 0 } address
+            ? GitResult.Ok(address)
+            : GitResult.Fail<string>("The repository of this folder has no remote called \"origin\".");
+    }
+
     /// <summary>The next commits of all branches and tags, children before parents.</summary>
     public async Task<GitResult<IReadOnlyList<GitCommit>>> ReadLogAsync(GitStatus status, int skip, CancellationToken ct = default)
     {
