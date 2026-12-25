@@ -32,7 +32,7 @@ public sealed class EnvironmentCardTests
         Assert.Equal([("Api", ""), ("Web", ":5199"), ("example.com", "")], card.Rows.Select(r => (r.Name, r.PortText)));
         Assert.Equal([false, true, true], card.Rows.Select(r => r.IsNew));
         await WaitAsync(() => card.CountText == "0 of 2 ready"); // nobody watches a web page
-        Assert.Equal("Add a start command.", card.Rows[0].Hint);
+        await WaitAsync(() => card.Rows[0].Hint == "Add a start command."); // once the disk was looked at
 
         kit.Clipboard.NextPayload = new ClipboardPayload(ClipboardPayloadKind.Files, FilePaths: [api]);
         Assert.True(await card.PasteAsync());
