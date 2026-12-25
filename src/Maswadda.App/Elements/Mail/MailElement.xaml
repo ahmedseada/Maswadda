@@ -44,7 +44,7 @@
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
                 <Button DockPanel.Dock="Right" Content="✕" Command="{Binding ClearSearchCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Show all mail" AutomationProperties.Name="Clear the search"/>
                 <Button DockPanel.Dock="Right" Content="Search" Command="{Binding ShowMailCommand}" Style="{StaticResource ElementInlineButtonStyle}"/>
-                <Border Style="{StaticResource ElementInsetPanelStyle}" Padding="6,2">
+                <Border Style="{StaticResource ElementFieldPanelStyle}" Padding="6,2">
                     <Grid>
                         <TextBox x:Name="SearchBox" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ElementRowEditorStyle}" variables:VariableView.InEditor="False" MaxLength="100" VerticalAlignment="Center"
                                  ToolTip="Finds words in the subject and the sender" AutomationProperties.Name="Search in subject and sender">

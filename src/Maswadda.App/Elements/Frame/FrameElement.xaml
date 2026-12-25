@@ -50,6 +50,10 @@
                 <Setter TargetName="Region" Property="Background" Value="{Binding FillTint, Converter={StaticResource HexToBrush}}"/>
                 <Setter TargetName="Region" Property="BorderBrush" Value="{Binding FillColor, Converter={StaticResource HexToBrush}}"/>
             </DataTrigger>
+            <!-- Frameless: the outline goes, the chosen fill stays (the shared panel style would fill the region). -->
+            <Trigger SourceName="Region" Property="elements:ElementChrome.IsBodyFrameless" Value="True">
+                <Setter TargetName="Region" Property="BorderBrush" Value="Transparent"/>
+            </Trigger>
             <MultiDataTrigger>
                 <MultiDataTrigger.Conditions>
                     <Condition Binding="{Binding HasDescription}" Value="False"/>

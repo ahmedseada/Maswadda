@@ -40,6 +40,20 @@ public class ElementChrome : Control
         typeof(ElementChrome),
         new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits));
 
+    /// <summary>Inherited attached property: true in the body of a card drawn frameless, where the outer panel must not show.</summary>
+    public static readonly DependencyProperty IsBodyFramelessProperty = DependencyProperty.RegisterAttached(
+        "IsBodyFrameless",
+        typeof(bool),
+        typeof(ElementChrome),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits));
+
+    /// <summary>Inherited attached property: true inside a shared panel, so that a panel can tell whether it is the outermost.</summary>
+    public static readonly DependencyProperty IsInPanelProperty = DependencyProperty.RegisterAttached(
+        "IsInPanel",
+        typeof(bool),
+        typeof(ElementChrome),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits));
+
     private ButtonBase? _foldButton;
     private ButtonBase? _taskCheck;
 
@@ -56,6 +70,14 @@ public class ElementChrome : Control
     public static bool GetIsPreview(DependencyObject element) => (bool)element.GetValue(IsPreviewProperty);
 
     public static void SetIsPreview(DependencyObject element, bool value) => element.SetValue(IsPreviewProperty, value);
+
+    public static bool GetIsBodyFrameless(DependencyObject element) => (bool)element.GetValue(IsBodyFramelessProperty);
+
+    public static void SetIsBodyFrameless(DependencyObject element, bool value) => element.SetValue(IsBodyFramelessProperty, value);
+
+    public static bool GetIsInPanel(DependencyObject element) => (bool)element.GetValue(IsInPanelProperty);
+
+    public static void SetIsInPanel(DependencyObject element, bool value) => element.SetValue(IsInPanelProperty, value);
 
     /// <summary>The element view model shown by this chrome.</summary>
     public CanvasItemViewModel? Element => DataContext as CanvasItemViewModel;

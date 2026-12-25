@@ -175,7 +175,7 @@
                     <RowDefinition Height="3*"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <Border Style="{StaticResource ElementInsetPanelStyle}" Padding="6,4">
+                <Border Style="{StaticResource ElementFieldPanelStyle}" Padding="6,4">
                     <TextBox Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ElementEditorStyle}" variables:VariableView.InEditor="False" FontFamily="Consolas, Cascadia Mono" FontSize="12.5"
                              FlowDirection="LeftToRight" TextAlignment="Left" AcceptsReturn="True" AcceptsTab="True" TextWrapping="{DynamicResource CodeEditorTextWrapping}"
                              VerticalContentAlignment="Top" HorizontalScrollBarVisibility="Auto" behaviors:VoiceDictation.ShowMic="False"

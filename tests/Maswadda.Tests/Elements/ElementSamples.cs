@@ -1,0 +1,215 @@
+using System.Reflection;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Maswadda.App.Elements;
+using Maswadda.App.ViewModels;
+using Maswadda.Application.ApiRequests;
+using Maswadda.Application.Calendar;
+using Maswadda.Application.Databases;
+using Maswadda.Application.Elements;
+using Maswadda.Application.Outlook;
+using Maswadda.Application.Ports;
+using Maswadda.Application.Repositories;
+using Maswadda.Domain.Entities;
+using Maswadda.Domain.Enums;
+using Maswadda.Domain.ValueObjects;
+using Maswadda.Tests.TestDoubles;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Maswadda.Tests.Elements;
+
+/// <summary>
+/// One filled card per element type, for tests that draw every registered type. A type without an entry here gets the
+/// content a new card starts with, so a new element is drawn without any change to this file.
+/// </summary>
+public static class ElementSamples
+{
+    private static readonly FakeDateTimeProvider Clock = new(new DateTimeOffset(2026, 12, 25, 8, 0, 0, TimeSpan.Zero));
+
+    public static async Task<CanvasItemViewModel> CreateAsync(ElementDefinition definition, string folder, string? metadata = null, string? backgroundColor = null)
+    {
+        CanvasItemType type = definition.Type;
+        string? file = FileFor(type, folder);
+        var item = CanvasItem.Create(
+            Guid.NewGuid(), type, definition.DisplayName, CanvasRect.Create(0, 0, definition.DefaultSize.Width, definition.DefaultSize.Height),
+            file is null ? StorageMode.Inline : StorageMode.ExternalLinked, Clock.UtcNow, TextFor(type) ?? definition.LoadCore(null)?.Save(),
+            filePath: file, originalFileName: file is null ? null : Path.GetFileName(file), fileSizeBytes: 184_320, backgroundColor: backgroundColor,
+            codeLanguage: type == CanvasItemType.Code ? "csharp" : null, metadata: metadata);
+
+        IServiceProvider services = new DictionaryServiceProvider()
+            .Add<IDateTimeProvider>(Clock)
+            .Add<IEnumerable<IDatabasePort>>([new SampleDatabase()])
+            .Add<IEnumerable<IRepositoryPort>>([new SampleRepository()])
+            .Add<IApiRequestPort>(new SampleServer());
+        CanvasItemViewModel card = ElementRegistry.Default.CreateViewModel(item, new ElementServices(
+            new FakeVaultStorageService(Path.Combine(folder, "Vault")), new InlineUiDeliveryBus(), new RecordingNotificationCenter(), NullLogger.Instance, services));
+
+        switch (card)
+        {
+            case CalendarCardViewModel calendar:
+                calendar.UseClock(Clock, TimeZoneInfo.Utc);
+                break;
+            case ApiRequestElementViewModel request:
+                await ((AsyncRelayCommand)request.SendCommand).ExecuteAsync(null);
+                break;
+            case DatabaseElementViewModel database:
+                await ((AsyncRelayCommand)database.RunCommand).ExecuteAsync(null);
+                break;
+            case RepositoryElementViewModel repository:
+                await ((AsyncRelayCommand)repository.LoadCommand).ExecuteAsync(null);
+                break;
+            case LinkElementViewModel or MermaidElementViewModel:
+                // These pictures come from the web or from a browser; here they are drawn.
+                SetPrivately(card, "PreviewImage", Picture(480, 240));
+                break;
+            case VideoElementViewModel:
+                SetPrivately(card, "ThumbnailSource", Picture(480, 270));
+                break;
+        }
+
+        return card;
+    }
+
+    private static void SetPrivately(object target, string property, object value)
+    {
+        for (Type? type = target.GetType(); type is not null; type = type.BaseType)
+        {
+            if (type.GetProperty(property, BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)?.GetSetMethod(nonPublic: true) is { } set)
+            {
+                set.Invoke(target, [value]);
+                return;
+            }
+        }
+
+        throw new MissingMemberException(target.GetType().Name, property);
+    }
+
+    private static string? TextFor(CanvasItemType type) => type switch
+    {
+        CanvasItemType.Text => "Release plan\n\n1. Freeze the branch on Sunday\n2. Test the installer\nمراجعة النسخة قبل النشر",
+        CanvasItemType.Code => "public int Sum(IEnumerable<int> numbers)\n{\n    int total = 0;\n    foreach (int n in numbers)\n    {\n        total += n;\n    }\n\n    return total;\n}",
+        CanvasItemType.Link => "https://example.com/articles/rivers",
+        CanvasItemType.BulletList => "Buy a cable\n  USB-C, two metres\nCall the office\nاتصل بالمكتب",
+        CanvasItemType.TaskList => "[x] Write the tests\n[ ] Review the change\n[ ] Update the notes",
+        CanvasItemType.TreeView => "src\n  App\n    Elements\n  Domain\ntests",
+        CanvasItemType.Table => new TableElementCore(new TableElementData { Cells = [["Item", "Price"], ["Cable", "12"], ["Screen", "240"], ["Desk", "310"]] }).Save(),
+        CanvasItemType.TextDiff => new TextDiffElementCore(new TextDiffElementData { Left = "one\ntwo\nthree", Right = "one\n2\nthree\nfour" }).Save(),
+        CanvasItemType.Contact => new ContactElementCore(new ContactElementData { Name = "Sample Person", Role = "Engineer", Company = "Example", Phone = "+1 555 0100", Email = "person@example.com" }).Save(),
+        CanvasItemType.Frame => new FrameElementCore(new FrameElementData { Description = "Cards of the first milestone" }).Save(),
+        CanvasItemType.Ink => new InkElementCore(new InkElementData
+        {
+            Strokes = [new InkStrokeData { Color = "#2563EB", Thickness = 4, Points = [20, 30, 60, 70, 110, 40, 160, 90, 210, 50] }]
+        }).Save(),
+        CanvasItemType.Calendar or CanvasItemType.Agenda => new CalendarElementCore(new CalendarElementData
+        {
+            Events =
+            [
+                new CalendarEvent { Title = "Review", StartUtc = Clock.UtcNow.AddHours(2), DurationMinutes = 60, Place = "Room 2" },
+                new CalendarEvent { Title = "اجتماع الفريق", StartUtc = Clock.UtcNow.AddDays(1), DurationMinutes = 30 }
+            ]
+        }, TimeZoneInfo.Utc).Save(),
+        CanvasItemType.Reminder => ReminderElementCore.CreateNew("Call the office", Clock, TimeZoneInfo.Utc).Save(),
+        CanvasItemType.Database => new DatabaseElementCore(new DatabaseElementData
+        {
+            Connection = new DatabaseConnection { Server = "localhost", Database = "Shop" },
+            Query = "SELECT Id, Name, Total\nFROM Orders"
+        }).Save(),
+        CanvasItemType.Repository => new RepositoryElementCore(new RepositoryElementData { Address = "https://github.com/octo/tools" }).Save(),
+        CanvasItemType.ApiRequest => new ApiRequestElementCore(new ApiRequestData { Address = "http://localhost:5000/api/items" }).Save(),
+        CanvasItemType.Pdf or CanvasItemType.Image or CanvasItemType.Video or CanvasItemType.Audio or CanvasItemType.File => "A caption",
+        _ => null
+    };
+
+    private static string? FileFor(CanvasItemType type, string folder)
+    {
+        string? name = type switch
+        {
+            CanvasItemType.Image => "picture.png",
+            CanvasItemType.Gif or CanvasItemType.Sticker or CanvasItemType.VideoSticker => "moving.gif",
+            CanvasItemType.Audio => "voice.wav",
+            CanvasItemType.Video => "clip.mp4",
+            CanvasItemType.Pdf => "report.pdf",
+            CanvasItemType.File => "notes.zip",
+            CanvasItemType.AppShortcut => "tool.exe",
+            CanvasItemType.FolderShortcut => string.Empty,
+            _ => null
+        };
+        if (string.IsNullOrEmpty(name))
+        {
+            return name is null ? null : folder;
+        }
+
+        string path = Path.Combine(folder, name);
+        if (!File.Exists(path))
+        {
+            BitmapEncoder? encoder = Path.GetExtension(name) switch { ".png" => new PngBitmapEncoder(), ".gif" => new GifBitmapEncoder(), _ => null };
+            using FileStream stream = File.Create(path);
+            if (encoder is null)
+            {
+                stream.Write([1, 2, 3, 4]);
+            }
+            else
+            {
+                encoder.Frames.Add(BitmapFrame.Create(Picture(320, 200)));
+                encoder.Save(stream);
+            }
+        }
+
+        return path;
+    }
+
+    /// <summary>A disc on a transparent ground: a box behind it would show.</summary>
+    private static BitmapSource Picture(int width, int height)
+    {
+        var drawing = new DrawingVisual();
+        using (DrawingContext context = drawing.RenderOpen())
+        {
+            context.DrawEllipse(Brushes.SteelBlue, null, new System.Windows.Point(width / 2.0, height / 2.0), width / 3.0, height / 3.0);
+        }
+
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(drawing);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    private sealed class SampleDatabase : IDatabasePort
+    {
+        public DatabaseKind Kind => DatabaseKind.SqlServer;
+
+        public Task TestAsync(DatabaseConnection connection, string? password, CancellationToken ct) => Task.CompletedTask;
+
+        public Task<IReadOnlyList<DatabaseTable>> GetTablesAsync(DatabaseConnection connection, string? password, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<DatabaseTable>>([]);
+
+        public Task<DatabaseResult> QueryAsync(DatabaseConnection connection, string? password, string sql, IReadOnlyDictionary<string, string> variables, DatabaseLimits limits, CancellationToken ct) =>
+            Task.FromResult(new DatabaseResult(
+                [new("Id", "int"), new("Name", "nvarchar"), new("Total", "decimal")],
+                [["1", "Sample Trading", "120.50"], ["2", "شركة النور", "80.00"]],
+                TimeSpan.FromMilliseconds(12)));
+    }
+
+    private sealed class SampleRepository : IRepositoryPort
+    {
+        public RepositoryService Service => RepositoryService.GitHub;
+
+        public bool CanShowMine(RepositoryTab tab) => true;
+
+        public Task<RepositoryResult<RepositoryPage>> GetPageAsync(RepositoryAddress repository, RepositoryQuery query, CancellationToken ct) =>
+            Task.FromResult(new RepositoryResult<RepositoryPage>(new RepositoryPage(
+                [
+                    new("42", "#42", "Issue", "Read long files faster", "Open", RepositoryTone.Good, "sample-user", Clock.UtcNow, ["enhancement"], "https://github.com/octo/tools/issues/42"),
+                    new("41", "#41", "Issue", "إصلاح الخطأ عند البدء", "Open", RepositoryTone.Neutral, "sample-user", Clock.UtcNow, [], "https://github.com/octo/tools/issues/41")
+                ],
+                null)));
+
+        public Task<RepositoryResult<RepositoryDetails>> GetDetailsAsync(RepositoryAddress repository, RepositoryTab tab, string id, CancellationToken ct) =>
+            throw new NotSupportedException();
+    }
+
+    private sealed class SampleServer : IApiRequestPort
+    {
+        public Task<ApiAnswer> SendAsync(ApiCall call, CancellationToken ct) =>
+            Task.FromResult(new ApiAnswer { Status = 200, Reason = "OK", Milliseconds = 42, Size = 40, MediaType = "application/json", IsJson = true, Body = "{\n  \"name\": \"Cable\",\n  \"price\": 12\n}" });
+    }
+}

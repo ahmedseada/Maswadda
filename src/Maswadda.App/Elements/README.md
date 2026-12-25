@@ -231,7 +231,8 @@ stored with two spaces per level (a folded tree node starts with "▸ ").
 
 ## Shared styles and behaviours (use them; do not restyle per element)
 
-Styles (in `ElementChrome.xaml`): `ElementInsetPanelStyle` (translucent inset whose border follows the card border),
+Styles (in `ElementChrome.xaml`): `ElementInsetPanelStyle` (translucent inset whose border follows the card border; the
+panel around a body or a part of it), `ElementFieldPanelStyle` (the same look for a box that must also show on a frameless card),
 `ElementSurfaceStyle`, `ElementPrimaryTextStyle`, `ElementSecondaryTextStyle`, `ElementMutedTextStyle`,
 `ElementAccentTextStyle` (card accent colour), `ElementEditorStyle`, `ElementRowEditorStyle`, `ElementInlineButtonStyle`,
 `ElementActionButtonStyle`, `ElementCaptionTemplate`, `ElementReactionStripTemplate`; converter `ResourceKeyToGeometry`.
@@ -268,6 +269,14 @@ Each card has a "Frame" property in its metadata (`"frame": "standard" | "framel
 keeps the card's own background colour (transparent otherwise), keeps the header when folded, and never applies in the
 popup. `card.frameless` (context menu, palette; Ctrl+Shift+B) toggles the whole selection through
 `BoardViewModel.ToggleSelectedFramelessCommand`; `CanvasItemViewModel.ApplyFrame/IsFrameless/EffectiveFrame` are the API.
+
+A box that the body draws would still look like a frame, so the shared parent takes it away too: the chrome sets the inherited
+`ElementChrome.IsBodyFrameless` on the body, and the outermost `ElementInsetPanelStyle` panels turn transparent. They keep their
+room, so nothing moves. An element does nothing for this except use that style for its outer box, with no background or border of
+its own on it (a size, padding, corner radius or thickness is fine). What stays: a panel inside a panel, `ElementFieldPanelStyle`
+(input fields, forms over the body) and the insides of controls, such as a data grid. `FramelessDrawnCardTests` draws every
+registered type and fails for a body that still shows a box. On a pad with a picture, frameless text has only the pad's dimming
+behind it.
 
 ## Edit
 

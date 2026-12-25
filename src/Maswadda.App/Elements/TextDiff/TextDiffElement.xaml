@@ -131,7 +131,7 @@
                     <TextBox DockPanel.Dock="Top" Text="{Binding LeftLabel, UpdateSourceTrigger=PropertyChanged}" Padding="5,1" FontSize="11" Margin="0,0,0,4"
                              ToolTip="Label of the original text" AutomationProperties.Name="Original label"
                              elements:ElementBehaviors.LostFocusCommand="{Binding PersistCommand}"/>
-                    <Border Style="{StaticResource ElementInsetPanelStyle}" Padding="4">
+                    <Border Style="{StaticResource ElementFieldPanelStyle}" Padding="4">
                         <TextBox Text="{Binding Left, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ElementEditorStyle}" variables:VariableView.InEditor="False"
                                  FontFamily="Consolas, Cascadia Mono" AcceptsTab="True"
                                  ToolTip="Original text" AutomationProperties.Name="Original text"
@@ -142,7 +142,7 @@
                     <TextBox DockPanel.Dock="Top" Text="{Binding RightLabel, UpdateSourceTrigger=PropertyChanged}" Padding="5,1" FontSize="11" Margin="0,0,0,4"
                              ToolTip="Label of the changed text" AutomationProperties.Name="Changed label"
                              elements:ElementBehaviors.LostFocusCommand="{Binding PersistCommand}"/>
-                    <Border Style="{StaticResource ElementInsetPanelStyle}" Padding="4">
+                    <Border Style="{StaticResource ElementFieldPanelStyle}" Padding="4">
                         <TextBox Text="{Binding Right, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ElementEditorStyle}" variables:VariableView.InEditor="False"
                                  FontFamily="Consolas, Cascadia Mono" AcceptsTab="True"
                                  ToolTip="Changed text" AutomationProperties.Name="Changed text"

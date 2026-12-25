@@ -10,7 +10,7 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <Border Grid.Row="0" Background="{StaticResource ElementInsetBrush}" CornerRadius="6" ClipToBounds="True">
+            <Border Grid.Row="0" Style="{StaticResource ElementInsetPanelStyle}" BorderThickness="0" Padding="0" CornerRadius="6" ClipToBounds="True">
                 <Grid>
                     <Image Source="{Binding DisplaySource}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                     <Border HorizontalAlignment="Right"

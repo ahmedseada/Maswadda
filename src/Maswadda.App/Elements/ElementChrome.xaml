@@ -18,8 +18,9 @@
     <SolidColorBrush x:Key="ElementInsetBrush" Color="#14808080"/>
     <SolidColorBrush x:Key="ElementInsetBorderBrush" Color="#33808080"/>
 
-    <!-- Inner panels: translucent fill, border follows the card's custom border colour (D16/D17). -->
-    <Style x:Key="ElementInsetPanelStyle" TargetType="Border">
+    <!-- A box with a meaning of its own (an input field, a form over the body): it stays on a frameless card.
+         Translucent fill, border follows the card's custom border colour (D16/D17). -->
+    <Style x:Key="ElementFieldPanelStyle" TargetType="Border">
         <Setter Property="Background" Value="{StaticResource ElementInsetBrush}"/>
         <Setter Property="BorderBrush" Value="{StaticResource ElementInsetBorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
@@ -29,6 +30,22 @@
             <DataTrigger Binding="{Binding (elements:ElementChrome.Owner).HasCustomBorderColor, RelativeSource={RelativeSource Self}}" Value="True">
                 <Setter Property="BorderBrush" Value="{Binding (elements:ElementChrome.Owner).BorderColor, RelativeSource={RelativeSource Self}, Converter={StaticResource HexToBrush}}"/>
             </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- The panel around a body or a part of it. On a frameless card the outermost one is not drawn; a panel inside
+         another stays. The room it takes is the same, so nothing moves. -->
+    <Style x:Key="ElementInsetPanelStyle" TargetType="Border" BasedOn="{StaticResource ElementFieldPanelStyle}">
+        <Setter Property="elements:ElementChrome.IsInPanel" Value="True"/>
+        <Style.Triggers>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding (elements:ElementChrome.IsBodyFrameless), RelativeSource={RelativeSource Self}}" Value="True"/>
+                    <Condition Binding="{Binding (elements:ElementChrome.IsInPanel), RelativeSource={RelativeSource AncestorType=FrameworkElement}}" Value="False"/>
+                </MultiDataTrigger.Conditions>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="BorderBrush" Value="Transparent"/>
+            </MultiDataTrigger>
         </Style.Triggers>
     </Style>
 
@@ -464,6 +481,7 @@
                             <Setter TargetName="PART_BodyHost" Property="Grid.Row" Value="0"/>
                             <Setter TargetName="PART_BodyHost" Property="Grid.RowSpan" Value="3"/>
                             <Setter TargetName="PART_BodyHost" Property="Margin" Value="0"/>
+                            <Setter TargetName="PART_BodyHost" Property="elements:ElementChrome.IsBodyFrameless" Value="True"/>
                             <Setter TargetName="PART_ResizeHandles" Property="Visibility" Value="Hidden"/>
                         </MultiDataTrigger>
                         <!-- A frameless card keeps its own background colour. -->
