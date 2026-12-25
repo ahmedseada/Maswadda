@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Maswadda.Infrastructure.Configuration;
+using Maswadda.Infrastructure.Launcher;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 
@@ -109,6 +110,12 @@ public sealed class SqliteSchemaMigrator
         {
             await SqliteVariableSchema.ApplyAsync(connection, ct);
             _logger.LogInformation("Applied SQLite schema migration v{Version} at {DatabasePath}", SqliteVariableSchema.MigrationVersion, _options.DatabasePath);
+        }
+
+        if (!appliedVersions.Contains(SqliteLauncherSchema.MigrationVersion))
+        {
+            await SqliteLauncherSchema.ApplyAsync(connection, ct);
+            _logger.LogInformation("Applied SQLite schema migration v{Version} at {DatabasePath}", SqliteLauncherSchema.MigrationVersion, _options.DatabasePath);
         }
     }
 

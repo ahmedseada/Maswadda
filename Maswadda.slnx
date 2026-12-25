@@ -5,9 +5,11 @@
     <Project Path="src/Maswadda.Infrastructure/Maswadda.Infrastructure.csproj" />
     <Project Path="src/Maswadda.Ai.Idrak/Maswadda.Ai.Idrak.csproj" />
     <Project Path="src/Maswadda.App/Maswadda.App.csproj" />
+    <Project Path="src/Maswadda.LauncherHost/Maswadda.LauncherHost.csproj" />
     <Project Path="src/Maswadda.McpBridge/Maswadda.McpBridge.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Maswadda.LauncherTestProgram/Maswadda.LauncherTestProgram.csproj" />
     <Project Path="tests/Maswadda.Tests/Maswadda.Tests.csproj" />
   </Folder>
 </Solution>

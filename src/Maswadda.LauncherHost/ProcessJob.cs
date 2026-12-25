@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace Maswadda.App.Terminal.Native;
+namespace Maswadda.LauncherHost;
 
 /// <summary>
 /// A Windows Job Object that contains a terminal shell and everything it starts.

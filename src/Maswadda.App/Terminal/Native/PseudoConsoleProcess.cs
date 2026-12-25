@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using Maswadda.LauncherHost;
 using Microsoft.Win32.SafeHandles;
 
 namespace Maswadda.App.Terminal.Native;

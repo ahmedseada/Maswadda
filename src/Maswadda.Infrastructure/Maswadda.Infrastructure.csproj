@@ -24,5 +24,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Maswadda.Domain\Maswadda.Domain.csproj" />
     <ProjectReference Include="..\Maswadda.Application\Maswadda.Application.csproj" />
+    <!-- The small program that keeps an app of the Launcher running; its files come with the app's output. -->
+    <ProjectReference Include="..\Maswadda.LauncherHost\Maswadda.LauncherHost.csproj" />
   </ItemGroup>
 </Project>

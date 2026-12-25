@@ -1,0 +1,47 @@
+using System.Net;
+using System.Net.Sockets;
+using Maswadda.Application.Launcher;
+using Maswadda.Infrastructure.Configuration;
+using Maswadda.Infrastructure.Launcher;
+
+// A harmless program for the Launcher's tests: it stands for the apps that are started, and for a Maswadda that ends.
+switch (args)
+{
+    case ["start", var data, var run, var app, var command, var folder]:
+        var processes = new LauncherHostProcesses(new MaswaddaStorageOptions { DataDirectory = data });
+        LauncherStartResult result = await processes.StartAsync(new LauncherStart(Guid.Parse(run), Guid.Parse(app), command, folder, new Dictionary<string, string>(), null, TimeSpan.FromSeconds(20)));
+        if (result.Ok)
+        {
+            // Ends at once, as after a crash: nothing is cleaned up.
+            System.Diagnostics.Process.GetCurrentProcess().Kill();
+        }
+
+        Console.WriteLine(result.Problem);
+        return 1;
+
+    case ["port", var file]:
+        // Windows picks the port: a test that asked for a fixed one could meet another program.
+        using (var listener = new TcpListener(IPAddress.Loopback, 0))
+        {
+            listener.Start();
+            await File.WriteAllTextAsync(file, ((IPEndPoint)listener.LocalEndpoint).Port.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            await Task.Delay(TimeSpan.FromSeconds(60));
+        }
+
+        return 0;
+
+    case ["variable", var name]:
+        Console.WriteLine($"{name} has {Environment.GetEnvironmentVariable(name)?.Length ?? 0} characters");
+        return 0;
+
+    case ["lines", var count]:
+        for (int i = 1; i <= int.Parse(count, System.Globalization.CultureInfo.InvariantCulture); i++)
+        {
+            Console.WriteLine($"line {i} {new string('x', 80)}");
+        }
+
+        return 0;
+
+    default:
+        return 2;
+}
