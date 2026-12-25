@@ -16,7 +16,7 @@ namespace Maswadda.Ai.Idrak.PadAgent;
 /// <param name="find">Finds cards of the pad, best first.</param>
 /// <param name="fit">Cuts a text to a number of tokens.</param>
 /// <param name="room">The tokens that all mentioned cards, or all cards of one search, may fill.</param>
-/// <param name="stop">Cancelled to end the request when the model asks again for what the user refused.</param>
+/// <param name="stop">Cancelled to end the request when the user refused enough.</param>
 public sealed class PadAgentTools(
     IPadAgentDesk desk, Func<string, int, CancellationToken, Task<IReadOnlyList<Guid>>> find, Func<string, int, string> fit, int room, CancellationTokenSource stop) : IRetriever
 {
@@ -35,6 +35,7 @@ public sealed class PadAgentTools(
         """;
 
     private const int Hits = 6;
+    private const int MostRefusedInRow = 3;
     private const double Step = 240;
     private const double Gap = 40;
 
@@ -43,6 +44,7 @@ public sealed class PadAgentTools(
     // What the model was given of each card; null when the card was cut. It must not write a text anew that it did not read whole.
     private readonly Dictionary<Guid, string?> _shown = [];
     private readonly HashSet<string> _refused = [];
+    private int _refusedInRow;
     private AgentPad? _pad;
     private Func<CancellationToken, Task<string>>? _next;
 
@@ -52,8 +54,8 @@ public sealed class PadAgentTools(
     /// <summary>How many changes were made.</summary>
     public int Made { get; private set; }
 
-    /// <summary>The model asked again for exactly what the user had refused, so the request was ended.</summary>
-    public bool AskedAgain { get; private set; }
+    /// <summary>Why the request was ended after a refusal; null when it was not.</summary>
+    public string? EndedBecause { get; private set; }
 
     public ToolRegistry Registry()
     {
@@ -132,21 +134,30 @@ public sealed class PadAgentTools(
         string call = change.Name + arguments.ToJsonString();
         if (_refused.Contains(call))
         {
-            AskedAgain = true;
-            await stop.CancelAsync().ConfigureAwait(false);
-            ct.ThrowIfCancellationRequested();
-            return false;
+            return await EndAsync("The model asked again for a change you had refused, so the request was ended.", ct).ConfigureAwait(false);
         }
 
         var asked = new AgentChange(change.Action, pad, after, arguments["cards"] is { } named ? Cards(after, named) : []);
         if (!await desk.AskAsync(asked, ct).ConfigureAwait(false))
         {
             _refused.Add(call);
-            return false;
+
+            // A model that varies the words of a refused change would ask until its rounds are used up.
+            return ++_refusedInRow >= MostRefusedInRow
+                && await EndAsync($"You refused {MostRefusedInRow} changes in a row, so the request was ended.", ct).ConfigureAwait(false);
         }
 
+        _refusedInRow = 0;
         _next = token => ApplyAsync(asked, token);
         return true;
+    }
+
+    private async Task<bool> EndAsync(string why, CancellationToken ct)
+    {
+        EndedBecause = why;
+        await stop.CancelAsync().ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        return false;
     }
 
     // The tool itself: only what the approval of this very call left for it.

@@ -57,6 +57,18 @@ public sealed class PadAgentTests : IDisposable
     }
 
     [Fact]
+    public async Task ThreeRefusedChangesInARow_EndTheRequest()
+    {
+        ChatMessage Note(string title) => Call("add_card", new() { ["type"] = "note", ["title"] = title });
+
+        MadeDesk desk = await RunAsync(Measured("ar-18"), Note("One"), Note("Two"), Note("Three"), Note("Four"));
+
+        Assert.Equal(3, desk.Proposed.Count);
+        Assert.Contains("in a row", _reply!.Notice, StringComparison.Ordinal);
+        Assert.Equal("توقفت هنا.", _reply.Answer);
+    }
+
+    [Fact]
     public async Task OnlyCardsThatWereShown_CanBeChanged_AndTheUserIsNotAskedAboutWhatCannotBeDone()
     {
         MadeDesk desk = await RunAsync(

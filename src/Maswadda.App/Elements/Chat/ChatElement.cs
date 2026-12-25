@@ -205,7 +205,7 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
     /// <summary>What the agent does and how well, with the measured scores (docs/MASWADDA-AI-FEATURES.md, R5).</summary>
     public static string AgentNote =>
         "The agent can change the cards of this pad. It shows you every change first, and Ctrl+Z on the pad takes back what you accepted. Everything stays on this computer.\n\n"
-        + "Look at each change before you accept it: models make mistakes, and small ones make more. In our test of 40 requests, Qwen3-8B did 32 right and Qwen3-1.7B 25 to 27.";
+        + "Look at each change before you accept it: models make mistakes, and small ones make more. In our test of 40 requests, Qwen3-8B did 32 to 33 right and Qwen3-1.7B 25 to 27.";
 
     /// <summary>A guest of a shared pad has no agent.</summary>
     public bool CanUseAgent => _board is { IsGuestPad: false };

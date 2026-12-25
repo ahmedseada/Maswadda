@@ -99,9 +99,9 @@ public sealed class IdrakPadAgentService(IdrakAiContext ai, IdrakHybridSearchSer
                 IdrakChat.Show(preview, written, piece.Content);
             }
         }
-        catch (OperationCanceledException) when (tools.AskedAgain && !ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (tools.EndedBecause is not null && !ct.IsCancellationRequested)
         {
-            return Ok(Said("I stopped here.", "توقفت هنا."), null, "The model asked again for a change you had refused, so the request was ended.");
+            return Ok(Stopped(), null, tools.EndedBecause);
         }
 
         ConversationReply reply = conversation.LastReply!;
@@ -113,11 +113,13 @@ public sealed class IdrakPadAgentService(IdrakAiContext ai, IdrakHybridSearchSer
         AiResult<PadChatReply> read = IdrakPadChatService.ToReply(reply, fitted.Notice);
         string? unfinished = reply.ToolLimitReached ? $"The agent stops after {MaxToolRounds} steps. Ask again to go on." : null;
         return read.Value is { } answer ? Ok(answer.Answer, answer.Reasoning, Join(answer.Notice, unfinished))
-            : tools.Made > 0 || unfinished is not null ? Ok(Said("Done.", "تم."), reply.Message.Thinking, Join(fitted.Notice, unfinished))
+            : tools.Made > 0 || unfinished is not null ? Ok(tools.Made > 0 ? Said("Done.", "تم.") : Stopped(), reply.Message.Thinking, Join(fitted.Notice, unfinished))
             : AiResult<PadAgentReply>.Fail(read.Message!);
 
         AiResult<PadAgentReply> Ok(string text, string? reasoning, string? notice) =>
             AiResult<PadAgentReply>.Ok(new PadAgentReply(text, string.IsNullOrWhiteSpace(reasoning) ? null : reasoning, notice, [.. tools.Shown]));
+
+        string Stopped() => Said("I stopped here.", "توقفت هنا.");
 
         string Said(string english, string arabic) => ScriptDriftGuard.IsPrimarilyArabic(request.Question) ? arabic : english;
     }
