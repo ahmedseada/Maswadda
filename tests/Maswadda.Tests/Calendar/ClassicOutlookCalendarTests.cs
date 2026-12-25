@@ -99,6 +99,19 @@ public sealed class ClassicOutlookCalendarTests
     }
 
     [Fact]
+    public async Task TwoCardsThatAskAtOnce_AreServedInTurn()
+    {
+        OutlookSession session = _program.Session();
+        OutlookResult<int>[] results = await Task.WhenAll(Enumerable.Range(0, 3).Select(i => session.RunAsync<int>(false, TimeSpan.FromSeconds(5), (_, _, _) =>
+        {
+            Thread.Sleep(10);
+            return i;
+        })));
+        Assert.Equal([0, 1, 2], results.Select(r => r.Value));
+        Assert.All(results, r => Assert.True(r.IsOk));
+    }
+
+    [Fact]
     public async Task Add_MakesOneSavedAppointment_WithItsRepeatAndAlert()
     {
         TimeZoneInfo cet = ReminderElementCoreTests.Cet;

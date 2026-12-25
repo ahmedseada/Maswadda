@@ -57,13 +57,17 @@ public sealed class OutlookSession
     private const int MapiLogonFailed = unchecked((int)0x80040111);
     private const int MapiNotFound = unchecked((int)0x8004010F);
     private const int Attempts = 5;
+    private static readonly TimeSpan DefaultTurn = TimeSpan.FromSeconds(10);
 
     private readonly IOutlookProgram _program;
     private readonly ILogger<OutlookSession> _logger;
-    private int _inUse;
+    private readonly SemaphoreSlim _turns = new(1, 1);
+    private readonly TimeSpan _turn;
 
-    public OutlookSession(IOutlookProgram program, ILogger<OutlookSession> logger)
+    /// <param name="turn">How long a call waits for the one before it, so several cards can ask at the same moment.</param>
+    public OutlookSession(IOutlookProgram program, ILogger<OutlookSession> logger, TimeSpan? turn = null)
     {
+        _turn = turn ?? DefaultTurn;
         _program = program ?? throw new ArgumentNullException(nameof(program));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
@@ -80,7 +84,7 @@ public sealed class OutlookSession
             return new OutlookResult<T>(OutlookState.NotInstalled);
         }
 
-        if (Interlocked.CompareExchange(ref _inUse, 1, 0) != 0)
+        if (!await _turns.WaitAsync(_turn, ct).ConfigureAwait(false))
         {
             return new OutlookResult<T>(OutlookState.Busy);
         }
@@ -102,7 +106,7 @@ public sealed class OutlookSession
             finally
             {
                 // After a time limit the thread may still wait for Outlook; only its end lets the next call in.
-                Volatile.Write(ref _inUse, 0);
+                _turns.Release();
             }
 
             done.TrySetResult(result);
@@ -140,17 +144,23 @@ public sealed class OutlookSession
             {
                 return new OutlookResult<T>(OutlookState.Ok, work(scope.Keep(_program.Connect()), scope, !running));
             }
-            catch (COMException ex) when (ex.HResult is ServerRejected or ServerRetryLater && attempt < Attempts)
+            catch (COMException ex) when (IsBusy(ex) && attempt < Attempts)
             {
                 Thread.Sleep(200 * attempt);
             }
         }
     }
 
+    /// <summary>The user or a policy said no to Outlook's security question.</summary>
+    internal static bool IsRefusal(COMException ex) => ex.HResult is Aborted or AccessDenied;
+
+    internal static bool IsBusy(COMException ex) => ex.HResult is ServerRejected or ServerRetryLater;
+
     private static OutlookState StateOf(Exception ex) => ex switch
     {
         UnauthorizedAccessException or OperationCanceledException => OutlookState.Refused,
-        COMException { HResult: Aborted or AccessDenied } => OutlookState.Refused,
+        COMException com when IsRefusal(com) => OutlookState.Refused,
+        KeyNotFoundException => OutlookState.NotFound,
         COMException { HResult: NotRegistered } => OutlookState.NotInstalled,
         COMException { HResult: MapiLogonFailed or MapiNotFound } => OutlookState.NoProfile,
         _ => OutlookState.Failed

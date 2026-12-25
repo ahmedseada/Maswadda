@@ -144,6 +144,7 @@ public static class BoardMarkdownExporter
         return card.ItemType switch
         {
             CanvasItemType.Secret => "(secret — hidden)",
+            CanvasItemType.Mail => "(mail — read in Outlook, not kept here)",
             CanvasItemType.Code when string.Equals(card.CodeLanguage, "markdown", StringComparison.OrdinalIgnoreCase) => text,
             CanvasItemType.Code => $"```{card.CodeLanguage ?? string.Empty}\n{text}\n```",
             CanvasItemType.BulletList => string.Join('\n', Lines(text).Select(l => "- " + l.Trim())),

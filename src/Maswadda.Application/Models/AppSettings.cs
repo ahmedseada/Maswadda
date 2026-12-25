@@ -193,6 +193,9 @@ public sealed record AppSettings
     /// <summary>Classic Outlook's appointments in Calendar and Agenda cards, and "Add to Outlook" (off until the user turns it on).</summary>
     public bool ShowOutlookCalendar { get; init; }
 
+    /// <summary>Classic Outlook's mail in Mail cards, read only (off until the user turns it on).</summary>
+    public bool ShowOutlookMail { get; init; }
+
     /// <summary>The project folder last used by a card's "Send to Agent…" (offered first next time; not a Settings row).</summary>
     public string? ClaudeCodeFolder { get; init; }
 

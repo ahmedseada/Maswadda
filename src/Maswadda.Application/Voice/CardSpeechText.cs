@@ -70,6 +70,7 @@ public static partial class CardSpeechText
             CanvasItemType.Timer => Label(ar ? "مؤقت" : "Timer", card.Title),
             CanvasItemType.Reminder => Label(ar ? "تذكير" : "Reminder", card.Title),
             CanvasItemType.Calendar => Label(ar ? "تقويم" : "Calendar", card.Title),
+            CanvasItemType.Mail => Label(ar ? "بريد" : "Mail", card.Title),
             CanvasItemType.Agenda => Label(ar ? "جدول المواعيد" : "Agenda", card.Title),
             CanvasItemType.DataViewer => Label(ar ? "بيانات" : "Data", card.Title),
             CanvasItemType.TextDiff => Label(ar ? "مقارنة نصوص" : "Text comparison", card.Title),

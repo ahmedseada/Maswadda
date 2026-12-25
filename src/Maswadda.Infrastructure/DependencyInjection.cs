@@ -71,10 +71,12 @@ public static class DependencyInjection
         // Timer/Reminder alerts read the scheduled cards of every pad (single registration).
         services.TryAddSingleton<IScheduledElementQuery, SqliteScheduledElementQuery>();
 
-        // Calendar and Agenda cards. Classic Outlook is asked only while its setting is on.
+        // Calendar, Agenda and Mail cards. Classic Outlook is asked only while its settings are on.
         services.AddSingleton<Outlook.IOutlookProgram, Outlook.ClassicOutlookProgram>();
-        services.AddSingleton<Outlook.OutlookSession>();
+        services.AddSingleton(sp => new Outlook.OutlookSession(
+            sp.GetRequiredService<Outlook.IOutlookProgram>(), sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Outlook.OutlookSession>>()));
         services.AddSingleton<Application.Outlook.IOutlookCalendarPort, Outlook.ClassicOutlookCalendar>();
+        services.AddSingleton<Application.Outlook.IOutlookMailPort, Outlook.ClassicOutlookMail>();
         services.AddSingleton<Application.Calendar.CalendarFeedService>();
 
         // Local vault & OS services (IClipboardPort is registered by the WPF App layer)

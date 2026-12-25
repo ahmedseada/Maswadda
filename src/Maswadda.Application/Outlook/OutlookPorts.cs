@@ -20,7 +20,10 @@ public enum OutlookState
     /// <summary>An earlier call still waits for Outlook.</summary>
     Busy = 5,
     TimedOut = 6,
-    Failed = 7
+    Failed = 7,
+
+    /// <summary>The folder or message is no longer where it was.</summary>
+    NotFound = 8
 }
 
 /// <summary>What Outlook answered. <see cref="Value"/> is set only when <see cref="State"/> is Ok.</summary>
@@ -38,6 +41,7 @@ public sealed record OutlookResult<T>(OutlookState State, T? Value = default)
         OutlookState.Refused => "Outlook did not allow Maswadda to read this. You can allow it when Outlook asks, or in Outlook's Trust Center under Programmatic Access.",
         OutlookState.Busy => "Outlook has not answered the last request yet. Look for a question from Outlook behind other windows.",
         OutlookState.TimedOut => "Outlook did not answer in time. Look for a question from Outlook behind other windows, then try again.",
+        OutlookState.NotFound => "This is no longer in Outlook: it was moved or deleted.",
         _ => "Outlook could not do this. Try again when Outlook is ready."
     };
 }

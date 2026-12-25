@@ -55,6 +55,7 @@ public sealed class DefaultCardPlainTextProvider : ICardPlainTextProvider
             case CanvasItemType.TreeView:
                 return string.Join('\n', CardMergeRules.SplitLines(content).Select(l => CardMergeRules.StripListMarker(l.Trim())).Where(l => l.Length > 0));
             case CanvasItemType.BoardPortal:
+            case CanvasItemType.Mail:
                 return string.Empty;
             case CanvasItemType.Image:
             case CanvasItemType.Audio:

@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Maswadda.Infrastructure.Outlook;
+using Maswadda.Tests.Mail;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -24,7 +25,7 @@ public sealed class FakeOutlookProgram : IOutlookProgram
         return OnConnect?.Invoke() ?? Application;
     }
 
-    public OutlookSession Session() => new(this, NullLogger<OutlookSession>.Instance);
+    public OutlookSession Session() => new(this, NullLogger<OutlookSession>.Instance, TimeSpan.FromMilliseconds(100));
 }
 
 public sealed class FakeOutlookApplication
@@ -50,7 +51,20 @@ public sealed class FakeOutlookNamespace
 
     public int FailWith { get; set; }
 
-    public FakeOutlookFolder GetDefaultFolder(int kind) => FailWith != 0 ? throw new COMException("x", FailWith) : Defaults[kind];
+    public FakeMailFolder? Mail { get; set; }
+
+    public object GetDefaultFolder(int kind) => FailWith != 0 ? throw new COMException("x", FailWith) : kind == 6 ? Mail! : Defaults[kind];
+
+    public FakeList Stores { get; } = new();
+
+    /// <summary>What GetFolderFromID and GetItemFromID know, by "id|store".</summary>
+    public Dictionary<string, object> ById { get; } = [];
+
+    public object GetFolderFromID(string id, string store) => Known(id, store);
+
+    public object GetItemFromID(string id, string store) => Known(id, store);
+
+    private object Known(string id, string store) => ById.TryGetValue($"{id}|{store}", out object? value) ? value : throw new COMException("x", unchecked((int)0x8004010F));
 }
 
 public sealed class FakeOutlookFolder

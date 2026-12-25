@@ -553,6 +553,12 @@ public static class SettingsCatalog
             "Lets Calendar and Agenda cards show classic Outlook's appointments (title, time and place), and adds \"Add to Outlook\" to reminders and events. Nothing in Outlook is changed or sent, and nothing is stored. Not for the new Outlook app: use .ics files there.",
             s => s.ShowOutlookCalendar, (s, v) => s with { ShowOutlookCalendar = v })
         { Section = OutlookSection, Keywords = ["outlook", "calendar", "appointment", "meeting", "agenda"] });
+        list.Add(new ToggleSettingDescriptor(
+            nameof(AppSettings.ShowOutlookMail), SettingCategory.Integrations,
+            "Outlook mail",
+            "Lets Mail cards read classic Outlook's mail when you click: the folder names, and each message's subject, sender, date, text and attachment names. It can't send, delete, move or mark mail as read. Mail is not stored, searched, logged or given to AI. Outlook may ask you to allow it. Not for the new Outlook app.",
+            s => s.ShowOutlookMail, (s, v) => s with { ShowOutlookMail = v })
+        { Section = OutlookSection, Keywords = ["outlook", "mail", "email", "inbox", "message"] });
         list.Add(new ActionSettingDescriptor(
             SetGiphyKeyAction, SettingCategory.Integrations,
             "GIPHY API key",

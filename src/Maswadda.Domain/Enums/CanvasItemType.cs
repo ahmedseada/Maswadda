@@ -55,5 +55,8 @@ public enum CanvasItemType
     Calendar = 49,
 
     /// <summary>The same events as a list: Overdue, Today, Tomorrow, This week, Later.</summary>
-    Agenda = 50
+    Agenda = 50,
+
+    /// <summary>Classic Outlook's mail, read only. The card stores only which folder it shows; mail is never kept.</summary>
+    Mail = 51
 }
