@@ -758,7 +758,8 @@ public sealed partial class PadShare : IAsyncDisposable
         }
 
         // The answer to an edit comes after the state it led to, so the guest has the current cards when it hears no.
-        return guest.Rev < _rev ? ChangesFor(guest) : guest.TakeAnswer();
+        // Also when nothing changed while a guest was away: it is what tells them that they see the pad as it is.
+        return guest.Rev < _rev | guest.Once(ref guest.IsStateSent) ? ChangesFor(guest) : guest.TakeAnswer();
     }
 
     private ShareMessage ChangesFor(Guest guest)
@@ -961,6 +962,7 @@ public sealed partial class PadShare : IAsyncDisposable
 
         public bool IsWaitSent;
         public bool IsWelcomeSent;
+        public bool IsStateSent;
 
         public IShareChannel Channel { get; } = channel;
         public CancellationTokenSource Cancel { get; } = cancel;

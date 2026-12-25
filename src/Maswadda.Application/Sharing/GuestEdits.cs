@@ -1,7 +1,7 @@
 namespace Maswadda.Application.Sharing;
 
-/// <summary>A guest's change that the owner's side did not take. <paramref name="Text"/> is what they had written, so that it is not lost.</summary>
-public sealed record RefusedEdit(string Why, IReadOnlyList<Guid> Ids, string Title, string? Text);
+/// <summary>A guest's change that the owner's side did not take. <paramref name="Text"/> is what they had written in a card of the type <paramref name="Kind"/>, so that it is not lost.</summary>
+public sealed record RefusedEdit(string Why, IReadOnlyList<Guid> Ids, string Title, string? Text, string? Kind = null);
 
 /// <summary>
 /// What a guest changed and the owner's side has not confirmed yet, over the last confirmed state of the pad. The guest
@@ -262,7 +262,7 @@ internal sealed class GuestEdits
         SharedCard? written = lost.SelectMany(w => w.Cards.Values).LastOrDefault(c => c.Text is not null && c.Text != _cards.GetValueOrDefault(c.Id)?.Text);
         string title = (written ?? lost.SelectMany(w => w.Cards.Values).FirstOrDefault() ?? ids.Select(id => _cards.GetValueOrDefault(id)).FirstOrDefault(c => c is not null))?.Title ?? "Card";
         lost.ForEach(w => _waiting.Remove(w));
-        return (new RefusedEdit(why, [.. ids], title, written?.Text), View([.. ids], [.. ids]));
+        return (new RefusedEdit(why, [.. ids], title, written?.Text, written?.Kind), View([.. ids], [.. ids]));
     }
 
     /// <summary>The state of some cards and lines as the guest sees them; what is not there is gone.</summary>

@@ -33,9 +33,10 @@ internal sealed class GuestDeletions
         List<CanvasItem> gone = [.. edit.Change.ItemsBefore.Where(i => !after.Contains(i.Id)).Select(CanvasItemCopy.Clone)];
         lock (_gate)
         {
-            // The guest took a deletion back.
+            // The guest took a deletion back. It stays the owner's card, however often it is deleted and taken back.
+            HashSet<Guid> owners = [.. _all.SelectMany(d => d.Cards).Select(c => c.Id).Where(id => !_madeByGuests.Contains(id))];
             Forget(after);
-            _madeByGuests.UnionWith(after.Except(edit.Change.ItemsBefore.Select(i => i.Id)));
+            _madeByGuests.UnionWith(after.Except(edit.Change.ItemsBefore.Select(i => i.Id)).Except(owners));
             if (gone.Count == 0)
             {
                 return;

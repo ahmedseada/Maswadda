@@ -28,7 +28,7 @@
         <!-- Before -->
         <StackPanel Visibility="{Binding IsSharing, Converter={StaticResource InverseBoolToVisibility}}">
             <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,14"
-                       Text="Teammates on the same network or VPN can look at this pad in their Maswadda, live, while yours is running. Only this pad is shared. Secrets, and what apps, folders, databases, requests and accounts hold, stay hidden."/>
+                       Text="Teammates on the same network or VPN see this pad in their Maswadda, live, while yours is running. They can only look, until you let somebody change the pad. Only this pad is shared. Secrets, and what apps, folders, databases, requests and accounts hold, stay hidden."/>
             <TextBlock Text="Your name, as guests see it" Margin="0,0,0,4"/>
             <TextBox Text="{Binding OwnerName, UpdateSourceTrigger=PropertyChanged}" MaxLength="40" AutomationProperties.Name="Your name, as guests see it"/>
             <StackPanel Visibility="{Binding HasSeveralAddresses, Converter={StaticResource BoolToVisibility}, Mode=OneTime}">
@@ -48,7 +48,7 @@
                 <Button DockPanel.Dock="Right" Content="{Binding CopyLinkText, Mode=OneWay}" Command="{Binding CopyLinkCommand}" Style="{StaticResource PrimaryAccentButtonStyle}" MinWidth="84" Margin="8,0,0,0"/>
                 <TextBox Text="{Binding Link, Mode=OneWay}" IsReadOnly="True" FlowDirection="LeftToRight" VerticalContentAlignment="Center" AutomationProperties.Name="Link"/>
             </DockPanel>
-            <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="Send it only to people who may see this pad. They paste it in “Join a shared pad…”. Guests can only look; editing together comes in a later version."/>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="Send it only to people who may see this pad. They paste it in “Join a shared pad…”."/>
             <StackPanel Orientation="Horizontal" Margin="0,10,0,14">
                 <Button Content="New link" Command="{Binding NewLinkCommand}" Style="{StaticResource CustomToolButtonStyle}" BorderBrush="{DynamicResource BorderSubtleBrush}"
                         ToolTip="The old link stops working. People you have already let in stay."/>
@@ -59,6 +59,16 @@
             <CheckBox Content="Guests may copy cards and their files to their own pads" IsChecked="{Binding AllowCopy}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,0"
                       ToolTip="Off, Maswadda offers no copying. Nobody can stop a guest from taking a picture of the screen."/>
 
+            <DockPanel Margin="0,10,0,0" HorizontalAlignment="Left">
+                <TextBlock Text="New people get" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <ComboBox SelectedIndex="{Binding NewPeopleIndex}" Width="130" AutomationProperties.Name="New people get">
+                    <ComboBoxItem Content="Preview only"/>
+                    <ComboBoxItem Content="Can control"/>
+                </ComboBox>
+            </DockPanel>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0"
+                       Text="With control, people add, change and delete ordinary cards and lines. They cannot touch the pad itself, or cards that open or run something."/>
+
             <TextBlock Text="PEOPLE" Style="{StaticResource SectionHeaderStyle}" Margin="0,16,0,4"/>
             <TextBlock Style="{StaticResource Hint}" Text="Nobody has opened the link yet." Visibility="{Binding HasNoPeople, Converter={StaticResource BoolToVisibility}}"/>
             <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
@@ -66,7 +76,22 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <DockPanel MinHeight="34" ToolTip="{Binding ToolTip}">
+                                <!-- Somebody asks for control -->
+                                <DockPanel DockPanel.Dock="Bottom" Margin="0,0,0,8" Visibility="{Binding AsksControl, Converter={StaticResource BoolToVisibility}}">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <Button Content="Allow" Command="{Binding DataContext.GiveControlCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Id}"
+                                                Style="{StaticResource PrimaryAccentButtonStyle}" AutomationProperties.Name="Allow control"/>
+                                        <Button Content="Deny" Command="{Binding DataContext.RefuseControlCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Id}" Margin="6,0,0,0"
+                                                Style="{StaticResource CustomToolButtonStyle}" AutomationProperties.Name="Deny control"/>
+                                    </StackPanel>
+                                    <TextBlock Text="Asks for control of this pad" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}"/>
+                                </DockPanel>
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <ComboBox SelectedIndex="{Binding RightIndex}" Width="118" Margin="0,0,6,0" Visibility="{Binding IsWaiting, Converter={StaticResource InverseBoolToVisibility}}"
+                                              AutomationProperties.Name="{Binding Name, StringFormat='Right of {0}'}" ToolTip="Counts at once">
+                                        <ComboBoxItem Content="Preview only"/>
+                                        <ComboBoxItem Content="Can control"/>
+                                    </ComboBox>
                                     <Button Content="Allow" Command="{Binding DataContext.AllowCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Id}"
                                             Style="{StaticResource PrimaryAccentButtonStyle}" Visibility="{Binding IsWaiting, Converter={StaticResource BoolToVisibility}}"/>
                                     <Button Content="Deny" Command="{Binding DataContext.DenyCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Id}" Margin="6,0,0,0"
@@ -84,6 +109,25 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </ScrollViewer>
+        </StackPanel>
+
+        <!-- Also after the sharing ended -->
+        <StackPanel Visibility="{Binding HasDeleted, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="DELETED BY GUESTS" Style="{StaticResource SectionHeaderStyle}" Margin="0,16,0,4"/>
+            <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding Deleted}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel MinHeight="32">
+                                <Button DockPanel.Dock="Right" Content="Bring back" Command="{Binding DataContext.BringBackCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        CommandParameter="{Binding Id}" Style="{StaticResource CustomToolButtonStyle}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding Text, Mode=OneTime}" ToolTip="{Binding Text, Mode=OneTime}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,2,0,0" Text="This list is kept until you close Maswadda."/>
         </StackPanel>
 
         <TextBlock Text="{Binding Problem, Mode=OneWay}" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" Margin="0,12,0,0" AutomationProperties.LiveSetting="Assertive"

@@ -36,6 +36,8 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
     private bool _isSelected;
     private bool _isEditing;
     private bool _isRenamingTitle;
+    private string? _heldBy;
+    private bool _isFixed;
     private FlowDirection _direction;
     private System.Windows.TextAlignment _textAlign;
     private string? _fontFamilyName;
@@ -433,19 +435,77 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
     public bool IsSelected
     {
         get => _isSelected;
-        set => SetProperty(ref _isSelected, value);
+        set => SetProperty(ref _isSelected, value && !IsHeld);
     }
 
     public bool IsEditing
     {
         get => _isEditing;
-        set => SetProperty(ref _isEditing, value);
+        set => SetProperty(ref _isEditing, value && !IsHeld);
     }
 
     public bool IsRenamingTitle
     {
         get => _isRenamingTitle;
-        set => SetProperty(ref _isRenamingTitle, value);
+        set => SetProperty(ref _isRenamingTitle, value && !IsHeld);
+    }
+
+    /// <summary>On a shared pad: the name of somebody else who types in this card now, else null.</summary>
+    public string? HeldBy
+    {
+        get => _heldBy;
+        set
+        {
+            if (SetProperty(ref _heldBy, value))
+            {
+                OnHeldChanged();
+            }
+        }
+    }
+
+    /// <summary>On another person's shared pad: a card that guests can never change.</summary>
+    public bool IsFixed
+    {
+        get => _isFixed;
+        set
+        {
+            if (SetProperty(ref _isFixed, value))
+            {
+                OnHeldChanged();
+            }
+        }
+    }
+
+    /// <summary>The card takes no input here now.</summary>
+    public bool IsHeld => _isFixed || _heldBy is not null;
+
+    private void OnHeldChanged()
+    {
+        OnPropertyChanged(nameof(IsHeld));
+        if (IsHeld)
+        {
+            IsEditing = false;
+            IsRenamingTitle = false;
+            IsSelected = false;
+        }
+    }
+
+    /// <summary>Saves what is typed so far without leaving the editor.</summary>
+    public async Task SaveWhileEditingAsync()
+    {
+        if (Host is null || (IsMinimal && string.IsNullOrWhiteSpace(TextContent)))
+        {
+            return;
+        }
+
+        if (IsRenamingTitle)
+        {
+            await Host.SaveElementTitleAsync(this);
+            return;
+        }
+
+        WriteElementData();
+        await Host.CommitElementEditAsync(this);
     }
 
     // ---------------------------------------------------------------- typography
@@ -1145,7 +1205,13 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
             Host.SelectElement(this);
         }
 
-        ActionDescriptor? action = GetPrimaryAction(Host.CreateActionContext());
+        ElementActionContext context = Host.CreateActionContext();
+        ActionDescriptor? action = GetPrimaryAction(context);
+        if (action is not null && context.Board.LimitActions([action]).Count == 0)
+        {
+            action = GetActions(context).FirstOrDefault(a => a.Id == "card.edit");
+        }
+
         if (action?.Id == "card.edit")
         {
             IsEditing = CanEditText || CanEditCaption;
@@ -1170,7 +1236,7 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
         }
 
         // AI actions that cannot run here are disabled with the reason (E1), then the popover / menu split is applied.
-        return CardActionLayout.Arrange(context.Board.AiActions.Apply(list.Build()), GetPrimaryAction(context)?.Id, context.IsAiEnabled);
+        return CardActionLayout.Arrange(context.Board.LimitActions(context.Board.AiActions.Apply(list.Build())), GetPrimaryAction(context)?.Id, context.IsAiEnabled);
     }
 
     /// <summary>The actions for one placement.</summary>

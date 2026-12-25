@@ -13,10 +13,12 @@
                 <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
                     <TextBlock Text="{Binding FormattedSize}" Opacity="0.62" FontSize="11"/>
                     <TextBlock Text="  •  Missing on disk"
-                               Visibility="{Binding HasFileOnDisk, Converter={StaticResource InverseBoolToVisibility}}"
+                               Visibility="{Binding IsFileMissing, Converter={StaticResource BoolToVisibility}}"
                                Foreground="{DynamicResource WarningBrush}"
                                FontSize="11"/>
                 </StackPanel>
+                <TextBlock Text="{Binding FileElsewhereText}" Opacity="0.62" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"
+                           Visibility="{Binding FileElsewhereText, Converter={StaticResource NullToVisibility}}"/>
             </StackPanel>
         </Border>
     </DataTemplate>

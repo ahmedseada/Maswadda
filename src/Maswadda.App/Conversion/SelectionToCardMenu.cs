@@ -53,7 +53,7 @@ public static class SelectionToCardMenu
             menu.Items.Add(new MenuItem { Command = command, CommandTarget = editor });
         }
 
-        if (editor.DataContext is CanvasItemViewModel item && FindBoard(editor) is BoardViewModel board)
+        if (editor.DataContext is CanvasItemViewModel item && FindBoard(editor) is BoardViewModel { IsGuestPad: false } board)
         {
             IReadOnlyList<ActionDescriptor> actions = ConversionActions.ForSelection(board, item, editor);
             if (actions.Count > 0)

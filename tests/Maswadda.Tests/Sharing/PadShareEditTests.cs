@@ -172,11 +172,16 @@ public sealed class PadShareEditTests
         Assert.True(sara.Visit.Edit([sara.Visit.Card(card.Id)! with { Text = "typed more" }], [], []));
         await ShareFixture.Until(() => sara.Visit.State == VisitState.Lost, "the guest did not notice");
         Assert.Equal([card.Id], sara.Visit.Unsaved);
-        Assert.False(sara.Visit.Edit([NewNote("offline", "x")], [], []));
+        Assert.False(sara.Visit.MayEdit);
+
+        // What was being typed at that moment waits too, instead of being lost.
+        SharedCard offline = NewNote("offline", "x");
+        Assert.True(sara.Visit.Edit([offline], [], []));
 
         await ShareFixture.Until(() => sara.Visit.UnsavedCount == 0, "the edits were not sent again");
         Assert.Empty(sara.Refused);
-        Assert.Equal(2, stored);
+        Assert.Equal(3, stored);
+        Assert.Equal("x", (await owner.Items.GetByIdAsync(offline.Id))!.TextContent);
         Assert.Equal("typed more", (await owner.Items.GetByIdAsync(card.Id))!.TextContent);
         await owner.Share.DisposeAsync();
     }

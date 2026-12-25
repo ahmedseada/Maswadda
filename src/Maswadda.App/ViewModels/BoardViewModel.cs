@@ -521,7 +521,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     // L1.06: Live Selection Token-Budget & Context Fit Pill
     public int SelectionTokenCount => _selectionTokenBudget?.TokenCount ?? 0;
     public int SelectionTokenLimit => _selectionTokenBudget?.ContextLimit ?? 0;
-    public bool HasSelectionTokens => _selectionHasText;
+    public bool HasSelectionTokens => _selectionHasText && !IsGuestPad;
     public bool IsSelectionNearTokenLimit => _selectionTokenBudget?.IsNearLimit == true;
     public bool IsSelectionOverTokenBudget => _selectionTokenBudget?.IsOverLimit == true;
     public string SelectionTokenBadgeText => _selectionTokenBudget is { } budget ? $"{budget.TokenCount} / {budget.ContextLimit} tok" : "tok: not available";
@@ -756,7 +756,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             vm.IsSelected = true;
         }
 
-        PrimarySelectedItem = Items.LastOrDefault();
+        PrimarySelectedItem = Items.LastOrDefault(i => i.IsSelected);
         OnPropertyChanged(nameof(HasSelection));
         ((AsyncRelayCommand)DeleteSelectedCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)AutoClassifySelectedCommand).NotifyCanExecuteChanged();
@@ -2921,7 +2921,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
 
     /// <summary>The action context elements build their actions with (board commands + current preferences).</summary>
     public ElementActionContext CreateActionContext() =>
-        new(this, _settings.Current.EnableAiFeatures, OpenPreviewOnDoubleClick);
+        new(this, _settings.Current.EnableAiFeatures && !IsGuestPad, OpenPreviewOnDoubleClick);
 
     void IElementHost.SelectElement(CanvasItemViewModel element, bool additive) => SelectItem(element, additive);
 

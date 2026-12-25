@@ -36,6 +36,13 @@ public static class VoiceDictation
         typeof(VoiceDictation),
         new PropertyMetadata(null));
 
+    /// <summary>Inherited: no dictation into the fields in here (another person's shared pad offers no AI).</summary>
+    public static readonly DependencyProperty IsOffProperty = DependencyProperty.RegisterAttached(
+        "IsOff",
+        typeof(bool),
+        typeof(VoiceDictation),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits));
+
     private static readonly DependencyProperty AdornerProperty = DependencyProperty.RegisterAttached(
         "Adorner",
         typeof(MicAdorner),
@@ -49,13 +56,17 @@ public static class VoiceDictation
 
     public static void SetShowMic(DependencyObject element, bool value) => element.SetValue(ShowMicProperty, value);
 
+    public static bool GetIsOff(DependencyObject element) => (bool)element.GetValue(IsOffProperty);
+
+    public static void SetIsOff(DependencyObject element, bool value) => element.SetValue(IsOffProperty, value);
+
     public static string? GetTargetName(DependencyObject element) => (string?)element.GetValue(TargetNameProperty);
 
     public static void SetTargetName(DependencyObject element, string? value) => element.SetValue(TargetNameProperty, value);
 
     /// <summary>A dictation target for <paramref name="element"/> when it is an editable TextBox, else null.</summary>
     public static IDictationTarget? TargetFor(object? element) =>
-        element is TextBox box && TextBoxDictationTarget.IsEditable(box) ? new TextBoxDictationTarget(box) : null;
+        element is TextBox box && !GetIsOff(box) && TextBoxDictationTarget.IsEditable(box) ? new TextBoxDictationTarget(box) : null;
 
     private static void OnShowMicChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -87,7 +98,7 @@ public static class VoiceDictation
 
     private static void Attach(TextBox box)
     {
-        if (box.GetValue(AdornerProperty) is MicAdorner || AdornerLayer.GetAdornerLayer(box) is not { } layer)
+        if (GetIsOff(box) || box.GetValue(AdornerProperty) is MicAdorner || AdornerLayer.GetAdornerLayer(box) is not { } layer)
         {
             return;
         }

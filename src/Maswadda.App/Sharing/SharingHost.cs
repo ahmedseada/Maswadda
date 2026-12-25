@@ -21,6 +21,8 @@ public sealed class SharingHost(
     private readonly Dictionary<Guid, ShareWindow> _panels = [];
     private readonly HashSet<PadShare> _followed = [];
     private readonly HashSet<Guid> _announced = [];
+    private readonly HashSet<Guid> _asking = [];
+    private readonly OwnerBoard _board = new(main.Board, shares, bus, notifications);
     private readonly List<SharedPadViewModel> _visits = [];
     private MainWindow? _mainWindow;
     private JoinWindow? _joinWindow;
@@ -37,6 +39,7 @@ public sealed class SharingHost(
         mainWindow.SharePadButton.Click += (_, _) => ShareActivePad();
         mainWindow.SharedNowButton.Click += (_, _) => ShareActivePad();
         shares.Changed += OnSharesChanged;
+        _board.Attach(mainWindow.CanvasControl);
 
         // While the program still runs, so that guests are told instead of losing the connection.
         mainWindow.Closed += (_, _) => shares.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2));
@@ -53,8 +56,8 @@ public sealed class SharingHost(
 
     public IEnumerable<QuickOpenEntry> CommandEntries() =>
     [
-        Entry("Share this pad…", "Let teammates on your network look at the open pad, live", ShareActivePad),
-        Entry("Join a shared pad…", "Look at a teammate's pad with the link they sent", () => OpenJoin(null))
+        Entry("Share this pad…", "Let teammates on your network see the open pad, live, or change it with you", ShareActivePad),
+        Entry("Join a shared pad…", "Open a teammate's pad with the link they sent", () => OpenJoin(null))
     ];
 
     /// <summary>Opens the Join window, filled with <paramref name="link"/>. Nothing connects before the user clicks Join.</summary>
@@ -96,7 +99,7 @@ public sealed class SharingHost(
         {
             string name = await NameAsync();
             string title = main.Boards.FirstOrDefault(b => b.Id == pad)?.Title ?? "Pad";
-            panel = new ShareWindow(new SharePanelViewModel(pad, title, name, shares, addresses, bus, clipboard.SetText, SaveName)) { Owner = _mainWindow, ShowActivated = activate };
+            panel = new ShareWindow(new SharePanelViewModel(pad, title, name, shares, addresses, bus, clipboard.SetText, SaveName, _board.Mirror)) { Owner = _mainWindow, ShowActivated = activate };
             if (_panels.TryAdd(pad, panel))
             {
                 panel.Closed += (_, _) => _panels.Remove(pad);
@@ -113,7 +116,7 @@ public sealed class SharingHost(
     {
         SaveName(name);
         _joinWindow?.Close();
-        var viewModel = new SharedPadViewModel(new PadVisit(transport, link, name, logger), bus, settings, clock, storage.DataDirectory, CopyToOpenPadAsync);
+        var viewModel = new SharedPadViewModel(new PadVisit(transport, link, name, logger), bus, settings, clock, storage.DataDirectory, CopyToOpenPadAsync, clipboard.SetText);
 
         // Not owned by the main window: a guest wants both side by side.
         var window = new SharedPadWindow(viewModel);
@@ -161,11 +164,13 @@ public sealed class SharingHost(
             if (shares.Of(pad.Id) is { } share && _followed.Add(share))
             {
                 share.Changed += () => _ = bus.RunOnUiAsync(() => FollowShare(share));
+                _board.Follow(share);
                 FollowShare(share);
             }
         }
 
         _followed.RemoveWhere(s => !s.IsOn);
+        _board.ShowHolds();
         ShowSharedNow();
     });
 
@@ -174,12 +179,21 @@ public sealed class SharingHost(
         foreach (SharePerson person in share.People.Where(p => p.State == SharePersonState.Waiting && _announced.Add(p.Id)))
         {
             string title = main.Boards.FirstOrDefault(b => b.Id == share.BoardId)?.Title ?? "your pad";
-            notifications.Publish("Someone wants to look at your pad", $"{person.Name} asks to see “{title}”. Allow or deny in the share panel.");
+            notifications.Publish("Someone wants to join your pad", $"{person.Name} asks to see “{title}”. Allow or deny in the share panel.");
 
             // Without taking the keyboard from what the owner is doing.
             _ = GuardAsync(() => OpenPanelAsync(share.BoardId, activate: false));
         }
 
+        _asking.IntersectWith(share.People.Where(p => p.AsksControl).Select(p => p.Id).Concat(_followed.Where(s => s != share).SelectMany(s => s.People).Select(p => p.Id)));
+        foreach (SharePerson person in share.People.Where(p => p.AsksControl && _asking.Add(p.Id)))
+        {
+            string title = main.Boards.FirstOrDefault(b => b.Id == share.BoardId)?.Title ?? "your pad";
+            notifications.Publish("Someone asks for control", $"{person.Name} would like to change “{title}”. Allow or deny in the share panel.");
+            _ = GuardAsync(() => OpenPanelAsync(share.BoardId, activate: false));
+        }
+
+        _board.ShowHolds();
         ShowSharedNow();
     }
 

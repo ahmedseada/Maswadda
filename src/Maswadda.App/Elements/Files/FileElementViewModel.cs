@@ -32,8 +32,22 @@ public abstract class FileElementViewModel : CanvasItemViewModel
         return MarkdownBlocks.Heading(Title) + caption + file;
     }
 
-    protected override void OnModelRefreshed() => OnPropertyChanged(nameof(DisplayFileName));
+    /// <summary>On another person's shared pad: where the file is. Null on the user's own pads.</summary>
+    public string? FileElsewhereText => HasFileOnDisk ? null : (Host as BoardViewModel)?.FilesElsewhereText;
 
+    public bool IsFileMissing => !HasFileOnDisk && FileElsewhereText is null;
+
+    internal void NotifyFilePlace()
+    {
+        OnPropertyChanged(nameof(FileElsewhereText));
+        OnPropertyChanged(nameof(IsFileMissing));
+    }
+
+    protected override void OnModelRefreshed()
+    {
+        OnPropertyChanged(nameof(DisplayFileName));
+        NotifyFilePlace();
+    }
 }
 
 /// <summary>Shared definition defaults of file-backed elements: no slider button (they arrive by drop, paste or recording).</summary>

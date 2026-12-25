@@ -628,7 +628,7 @@ public partial class SpatialCanvasControl : UserControl
 
     private void OnCanvasKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Space && (Keyboard.Modifiers & ModifierKeys.Control) != 0 && _board is not null)
+        if (e.Key == Key.Space && (Keyboard.Modifiers & ModifierKeys.Control) != 0 && _board is { IsGuestPad: false })
         {
             if (_board.FimCompletePrimaryCommand.CanExecute(null))
             {
@@ -669,6 +669,13 @@ public partial class SpatialCanvasControl : UserControl
 
         if (_isSpaceHeld)
         {
+            return;
+        }
+
+        if (item.IsHeld)
+        {
+            e.Handled = true;
+            Focus();
             return;
         }
 

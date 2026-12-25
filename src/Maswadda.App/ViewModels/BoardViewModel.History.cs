@@ -280,12 +280,62 @@ public sealed partial class BoardViewModel
     public void ApplyChangeToView(CanvasChangeSet applied)
     {
         ArgumentNullException.ThrowIfNull(applied);
-        Guid? boardId = ActiveBoard?.Id;
-        if (boardId is null)
+        if (ActiveBoard is null)
         {
             return;
         }
 
+        IReadOnlyList<CanvasItemViewModel> touched = MirrorChange(applied, byOthers: false);
+
+        // Show the user what changed: the touched cards become the selection.
+        ClearSelection();
+        CanvasItemViewModel? last = null;
+        foreach (CanvasItemViewModel vm in touched.Where(Items.Contains))
+        {
+            vm.IsSelected = true;
+            last = vm;
+        }
+
+        PrimarySelectedItem = last;
+        NotifyMirrored();
+    }
+
+    /// <summary>
+    /// Mirrors what somebody else changed on a shared pad. The user's selection, focus and caret stay as they are, and
+    /// so does the card <paramref name="typedIn"/>, which nobody else can change now.
+    /// </summary>
+    public void MirrorOthers(CanvasChangeSet applied, Guid? typedIn = null)
+    {
+        ArgumentNullException.ThrowIfNull(applied);
+        if (ActiveBoard is null)
+        {
+            return;
+        }
+
+        var box = Keyboard.FocusedElement as System.Windows.Controls.TextBox;
+        (int start, int length) = (box?.SelectionStart ?? 0, box?.SelectionLength ?? 0);
+        MirrorChange(applied, byOthers: true, typedIn);
+        if (box is { IsKeyboardFocused: true } && start <= box.Text.Length)
+        {
+            box.Select(start, Math.Min(length, box.Text.Length - start));
+        }
+
+        PrimarySelectedItem ??= Items.LastOrDefault(i => i.IsSelected);
+        NotifyMirrored();
+    }
+
+    private void NotifyMirrored()
+    {
+        OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(IsEmptyBoard));
+        NotifyTaskStatsChanged();
+        ((AsyncRelayCommand)DeleteSelectedCommand).NotifyCanExecuteChanged();
+        RefreshSelectionTokenBudget();
+    }
+
+    private List<CanvasItemViewModel> MirrorChange(CanvasChangeSet applied, bool byOthers, Guid? typedIn = null)
+    {
+        Guid boardId = ActiveBoard!.Id;
         Dictionary<Guid, CanvasItem> after = applied.ItemsAfter.Where(i => i.BoardId == boardId).ToDictionary(i => i.Id);
         var removedIds = applied.ItemsBefore
             .Where(i => i.BoardId == boardId && !after.ContainsKey(i.Id))
@@ -304,8 +354,18 @@ public sealed partial class BoardViewModel
             CanvasItemViewModel? existing = Items.FirstOrDefault(i => i.Id == state.Id);
             if (existing is not null && existing.ItemType == state.ItemType)
             {
-                existing.IsEditing = false;
+                if (typedIn == existing.Id)
+                {
+                    continue;
+                }
+
+                existing.IsEditing &= byOthers;
                 existing.RefreshFromModel(CanvasItemCopy.Clone(state));
+                if (existing.IsEditing)
+                {
+                    existing.TextContent = state.TextContent;
+                }
+
                 touched.Add(existing);
                 continue;
             }
@@ -359,21 +419,7 @@ public sealed partial class BoardViewModel
             }
         }
 
-        // Show the user what changed: the touched cards become the selection.
-        ClearSelection();
-        CanvasItemViewModel? last = null;
-        foreach (CanvasItemViewModel vm in touched.Where(Items.Contains))
-        {
-            vm.IsSelected = true;
-            last = vm;
-        }
-
-        PrimarySelectedItem = last;
-        OnPropertyChanged(nameof(HasSelection));
-        OnPropertyChanged(nameof(IsEmptyBoard));
-        NotifyTaskStatsChanged();
-        ((AsyncRelayCommand)DeleteSelectedCommand).NotifyCanExecuteChanged();
-        RefreshSelectionTokenBudget();
+        return touched;
     }
 
     private void RemoveItemViewModel(CanvasItemViewModel vm)

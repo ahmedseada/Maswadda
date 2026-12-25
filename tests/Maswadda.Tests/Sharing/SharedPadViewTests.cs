@@ -176,7 +176,7 @@ public sealed class SharedPadViewTests
         return Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(file));
     }
 
-    private static byte[] Picture()
+    internal static byte[] Picture()
     {
         var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
         encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(
@@ -186,7 +186,7 @@ public sealed class SharedPadViewTests
         return stream.ToArray();
     }
 
-    private sealed class Loopback : IShareAddresses
+    internal sealed class Loopback : IShareAddresses
     {
         public IReadOnlyList<ShareAddress> All() => [new ShareAddress(IPAddress.Loopback, "test")];
     }
@@ -200,7 +200,7 @@ public sealed class SharedPadViewTests
     }
 
     /// <summary>Delivers on the thread of the test's screen.</summary>
-    private sealed class DispatcherBus : IUiDeliveryBus
+    internal sealed class DispatcherBus : IUiDeliveryBus
     {
         private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
 

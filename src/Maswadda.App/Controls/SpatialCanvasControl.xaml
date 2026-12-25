@@ -351,8 +351,27 @@
                                 MouseLeftButtonUp="OnCardMouseUp"
                                 Thumb.DragDelta="OnResizeThumbDragDelta"
                                 Thumb.DragCompleted="OnResizeThumbDragCompleted">
-                            <elements:ElementChrome/>
+                            <Grid>
+                                <elements:ElementChrome x:Name="Chrome"/>
+                                <!-- On a shared pad: somebody else types in this card, or guests can never change it. It takes the clicks. -->
+                                <Border x:Name="Held" Background="Transparent" BorderBrush="{DynamicResource AccentBrush}" CornerRadius="10" Visibility="Collapsed">
+                                    <Border x:Name="HeldName" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="6,-11,6,0" Padding="9,2" CornerRadius="9" Background="{DynamicResource AccentBrush}"
+                                            Visibility="Collapsed" AutomationProperties.LiveSetting="Polite">
+                                        <TextBlock Text="{Binding HeldBy, StringFormat={}{0} is typing…}" Foreground="White" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                    </Border>
+                                </Border>
+                            </Grid>
                         </Border>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsHeld}" Value="True">
+                                <Setter TargetName="Held" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="Chrome" Property="KeyboardNavigation.TabNavigation" Value="None"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding HeldBy, Converter={StaticResource NullToVisibility}}" Value="Visible">
+                                <Setter TargetName="Held" Property="BorderThickness" Value="2"/>
+                                <Setter TargetName="HeldName" Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
@@ -543,6 +562,7 @@
                        FontSize="13"
                        Foreground="{DynamicResource TextMutedBrush}"
                        Margin="0,6,0,0"
+                       Visibility="{Binding IsGuestPad, Converter={StaticResource InverseBoolToVisibility}}"
                        HorizontalAlignment="Center"/>
         </StackPanel>
     </Grid>

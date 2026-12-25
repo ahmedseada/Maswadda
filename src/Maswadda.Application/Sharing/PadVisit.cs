@@ -115,12 +115,13 @@ public sealed class PadVisit : IAsyncDisposable
     }
 
     /// <summary>
-    /// Sends a change, whole or not at all, after the ones before it. False when the guest may not edit now. What is on its
-    /// way stays in <see cref="Unsaved"/> until the owner's side has stored it, also over a lost connection.
+    /// Sends a change, whole or not at all, after the ones before it. False when the guest may not edit. What is on its way
+    /// stays in <see cref="Unsaved"/> until the owner's side has stored it. Without a connection it waits there, so that
+    /// what the guest was typing when the connection broke is not lost.
     /// </summary>
     public bool Edit(IReadOnlyList<SharedCard> cards, IReadOnlyList<SharedLine> lines, IReadOnlyList<Guid> drops)
     {
-        if (!MayEdit)
+        if (Right != ShareRight.Control || State is not (VisitState.Live or VisitState.Lost))
         {
             return false;
         }
