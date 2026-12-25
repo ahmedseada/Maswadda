@@ -62,7 +62,11 @@ public sealed class ValidationBadgeView : Button
     private static ControlTemplate CreateTemplate()
     {
         var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
-        return new ControlTemplate(typeof(Button)) { VisualTree = presenter };
+        var template = new ControlTemplate(typeof(Button)) { VisualTree = presenter };
+
+        // Sealed, it belongs to no thread; otherwise to the first that shows a badge.
+        template.Seal();
+        return template;
     }
 
     private void Attach()

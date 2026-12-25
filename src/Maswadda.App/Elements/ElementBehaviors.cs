@@ -338,5 +338,12 @@ public sealed class HeaderExtrasTemplateSelector : DataTemplateSelector
         return EmptyTemplate;
     }
 
-    private static readonly DataTemplate EmptyTemplate = new();
+    private static readonly DataTemplate EmptyTemplate = Sealed(new DataTemplate());
+
+    /// <summary>A sealed template belongs to no thread.</summary>
+    private static DataTemplate Sealed(DataTemplate template)
+    {
+        template.Seal();
+        return template;
+    }
 }
