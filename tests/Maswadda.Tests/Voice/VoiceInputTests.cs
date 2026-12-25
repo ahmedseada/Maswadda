@@ -211,7 +211,8 @@ public sealed class VoiceInputTests : IDisposable
     [Fact]
     public async Task VoiceInputService_TranscribesPhrasesInOrder_ThroughCleanupAndMeter()
     {
-        var mic = new ScriptedMicrophone(Audio.Build(Rate, (0.4, 0), (1.0, 0.30), (1.6, 0), (0.8, 0.45), (1.6, 0)));
+        var listening = new TaskCompletionSource();
+        var mic = new ScriptedMicrophone(Audio.Build(Rate, (0.4, 0), (1.0, 0.30), (1.6, 0), (0.8, 0.45), (1.6, 0))) { Hold = listening.Task };
         var transcriber = new AmplitudeTranscriber();
         var cleanup = new CountingCleanup();
         // Live cleanup is opt-in (Settings > General > Audio); this test turns it on to check it runs.
@@ -235,6 +236,7 @@ public sealed class VoiceInputTests : IDisposable
             }
         };
 
+        listening.SetResult();
         VoiceSessionResult result = await started.Value.Completion.WaitAsync(TimeSpan.FromSeconds(20));
 
         Assert.Equal(VoiceSessionState.Completed, result.State);
@@ -632,6 +634,9 @@ public sealed class VoiceInputTests : IDisposable
         /// <summary>After the script, keep delivering a quiet room until the stream is closed.</summary>
         public bool EndlessQuiet { get; init; }
 
+        /// <summary>The script starts only after this, so a test can listen to the session first.</summary>
+        public Task Hold { get; init; } = Task.CompletedTask;
+
         public Task Drained => _drained.Task;
 
         public MicrophoneAvailability CheckAvailability() =>
@@ -642,6 +647,21 @@ public sealed class VoiceInputTests : IDisposable
             Opened++;
             float[] script = _scripts.Count > 0 ? _scripts.Dequeue() : [];
             var stream = new Stream();
+            if (Hold.IsCompleted)
+            {
+                Play(stream, script, Opened);
+            }
+            else
+            {
+                int opened = Opened;
+                _ = Hold.ContinueWith(_ => Play(stream, script, opened), TaskScheduler.Default);
+            }
+
+            return stream;
+        }
+
+        private void Play(Stream stream, float[] script, int opened)
+        {
             int block = Rate / 20;
             for (int i = 0; i < script.Length; i += block)
             {
@@ -659,13 +679,12 @@ public sealed class VoiceInputTests : IDisposable
                     }
                 });
             }
-            else if (!KeepOpen.Contains(Opened))
+            else if (!KeepOpen.Contains(opened))
             {
                 stream.Channel.Writer.TryComplete();
             }
 
             _ = WatchDrainAsync(stream);
-            return stream;
         }
 
         private async Task WatchDrainAsync(Stream stream)
