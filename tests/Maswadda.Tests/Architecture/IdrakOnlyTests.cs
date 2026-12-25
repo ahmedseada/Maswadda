@@ -32,7 +32,7 @@ public sealed partial class IdrakOnlyTests
     /// <summary>Packages that are not AI. A new one fails until someone has looked at it.</summary>
     private static readonly HashSet<string> PlainPackages =
     [
-        "DiffPlex", "Markdig", "Microsoft.Data.Sqlite", "Microsoft.Extensions.DependencyInjection",
+        "DiffPlex", "Markdig", "Microsoft.Data.SqlClient", "Microsoft.Data.Sqlite", "Microsoft.Extensions.DependencyInjection",
         "Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.Logging.Abstractions",
         "Microsoft.Web.WebView2", "QRCoder", "SQLitePCLRaw.lib.e_sqlite3", "Serilog", "Serilog.Extensions.Logging",
         "Serilog.Sinks.File", "WpfMath", "XamlAnimatedGif", "YamlDotNet"
@@ -48,6 +48,8 @@ public sealed partial class IdrakOnlyTests
         "src/Maswadda.Ai.Idrak/Mcp/McpServiceCollectionExtensions.cs",    // the client of RemoteImportService
         "src/Maswadda.Application/Mcp/Import/RemoteImportService.cs",     // descriptions of repositories, as cards
         "src/Maswadda.Infrastructure/Giphy/GiphyApiClient.cs",            // GIPHY pictures
+        "src/Maswadda.Infrastructure/Repositories/RepositoryApi.cs",      // GitHub and Azure DevOps, for Repository cards
+        "src/Maswadda.Infrastructure/Web/HttpApiRequestPort.cs",          // the request a user sends from an API Request card
         "src/Maswadda.Infrastructure/Web/HttpLinkPreviewService.cs"       // link previews
     ];
 
