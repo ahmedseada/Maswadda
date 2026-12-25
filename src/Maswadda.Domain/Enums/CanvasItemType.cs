@@ -64,5 +64,8 @@ public enum CanvasItemType
     Repository = 53,
 
     /// <summary>A database query with its result, read only. The card stores the connection without its password, and no results.</summary>
-    Database = 54
+    Database = 54,
+
+    /// <summary>An HTTP request the user sends by a click. Tokens, passwords and answers are never in the card's text.</summary>
+    ApiRequest = 52
 }

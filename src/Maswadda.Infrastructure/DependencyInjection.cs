@@ -95,6 +95,10 @@ public static class DependencyInjection
         services.AddSingleton<Application.Databases.IDatabasePort, Databases.SqliteDatabase>();
         services.AddSingleton<Application.Databases.IDatabasePasswordStore, Databases.DatabasePasswordStore>();
 
+        // API Request cards: one HTTP setup, and their private values apart from the cards.
+        services.AddSingleton<Application.ApiRequests.IApiRequestPort, Web.HttpApiRequestPort>();
+        services.AddSingleton<Application.ApiRequests.IApiSecretStore, Security.ApiSecretFileStore>();
+
         // Local vault & OS services (IClipboardPort is registered by the WPF App layer)
         services.AddSingleton<IVaultStorageService, LocalVaultStorageService>();
         services.AddSingleton<IUiStateStore, JsonFileUiStateStore>();

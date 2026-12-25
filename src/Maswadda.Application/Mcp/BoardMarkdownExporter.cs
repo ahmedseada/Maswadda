@@ -148,6 +148,7 @@ public static class BoardMarkdownExporter
             CanvasItemType.Mail => "(mail — read in Outlook, not kept here)",
             CanvasItemType.Repository => Elements.RepositoryElementCore.Load(text).ToPlainText(),
             CanvasItemType.Database => MarkdownBlocks.Fence(DatabaseElementCore.Load(card.TextContent).ToPlainText(), "sql"),
+            CanvasItemType.ApiRequest => ApiRequestElementCore.Load(text).ToMarkdown(string.Empty).Trim(),
             CanvasItemType.Code when string.Equals(card.CodeLanguage, "markdown", StringComparison.OrdinalIgnoreCase) => text,
             CanvasItemType.Code => $"```{card.CodeLanguage ?? string.Empty}\n{text}\n```",
             CanvasItemType.BulletList => string.Join('\n', Lines(text).Select(l => "- " + l.Trim())),

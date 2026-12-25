@@ -60,6 +60,8 @@ public sealed class DefaultCardPlainTextProvider : ICardPlainTextProvider
                 return string.Empty;
             case CanvasItemType.Database:
                 return DatabaseElementCore.Load(content).ToPlainText();
+            case CanvasItemType.ApiRequest:
+                return ApiRequestElementCore.Load(content).ToPlainText();
             case CanvasItemType.Image:
             case CanvasItemType.Audio:
             case CanvasItemType.Video:
