@@ -39,7 +39,7 @@ public sealed partial class IdrakOnlyTests
     ];
 
     /// <summary>Windows libraries the app calls (windows, shell, terminal, encryption, numbers as words). None runs a model.</summary>
-    private static readonly HashSet<string> NativeLibraries = ["crypt32.dll", "gdi32.dll", "icu.dll", "kernel32.dll", "shell32.dll", "user32.dll"];
+    private static readonly HashSet<string> NativeLibraries = ["crypt32.dll", "gdi32.dll", "icu.dll", "iphlpapi.dll", "kernel32.dll", "shell32.dll", "user32.dll"];
 
     /// <summary>Files that open web connections, and what for. Models are downloaded by Idrak only.</summary>
     private static readonly string[] WebFiles =
