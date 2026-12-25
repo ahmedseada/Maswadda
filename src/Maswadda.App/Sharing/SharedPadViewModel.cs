@@ -100,7 +100,7 @@ public sealed class SharedPadViewModel : ObservableObject, IAsyncDisposable
     /// <summary>Who is there, the guest marked.</summary>
     public string PeopleText => string.Join(", ", _visit.People.Select(p => p == _visit.Name ? $"{p} (you)" : p));
 
-    public bool MayCopy => _visit.MayCopy && _copy is not null && _isShown;
+    public bool MayCopy => IsLive && _visit.MayCopy && _copy is not null && _isShown;
 
     public bool IsLive => _visit.State == VisitState.Live;
 

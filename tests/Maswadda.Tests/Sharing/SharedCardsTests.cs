@@ -42,6 +42,7 @@ public sealed class SharedCardsTests
                 {
                     CanvasItemType.Text => $"See {CardLink.To(otherPad, otherCard)} and https://bob:{Planted}@example.com/x with {{{{token}}}}",
                     CanvasItemType.Secret or CanvasItemType.BoardPortal => Planted,
+                    CanvasItemType.Environment => $$"""{"environmentId":"{{otherCard}}","services":[{"command":"{{Planted}}"}]}""",
                     _ => text
                 };
                 string file = Path.Combine(folder, $"{type}.bin");
@@ -71,6 +72,8 @@ public sealed class SharedCardsTests
 
         Assert.Contains("{{token}}", sent, StringComparison.Ordinal);
         Assert.Equal("Sources", sara.Cards.Values.Single(c => c.Of == "Folder").Title);
+        SharedCard environment = sara.Cards.Values.Single(c => c.Of == "Environment");
+        Assert.Equal((SharedCard.Hidden, "Environment", null), (environment.Kind, environment.Title, environment.Text));
         SharedCard secretCard = sara.Cards.Values.Single(c => c.Of == "Secret");
         Assert.Equal((SharedCard.Hidden, null, null), (secretCard.Kind, secretCard.Title, secretCard.Text));
 
