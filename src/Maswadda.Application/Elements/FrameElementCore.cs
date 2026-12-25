@@ -130,6 +130,13 @@ public sealed partial class FrameElementCore : ElementCoreBase<FrameElementData>
         }
     }
 
+    /// <summary>For a copied frame: hides the copies of the cards instead of the originals. Cards that were not copied are dropped.</summary>
+    public void PointAtCopies(IReadOnlyDictionary<Guid, Guid> copyOf)
+    {
+        ArgumentNullException.ThrowIfNull(copyOf);
+        Data = Data with { CollapsedChildIds = [.. Data.CollapsedChildIds.Where(copyOf.ContainsKey).Select(id => copyOf[id])] };
+    }
+
     /// <summary>Every item hidden by a folded frame, for hiding cards when a board loads.</summary>
     public static IReadOnlySet<Guid> GetHiddenItemIds(IEnumerable<FrameElementCore> frames)
     {

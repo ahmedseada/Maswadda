@@ -1,6 +1,7 @@
 using System.Collections.Specialized;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows;
 using System.Windows.Media.Imaging;
 using Maswadda.Application.Ports;
@@ -116,6 +117,39 @@ public sealed class WpfClipboardPort : IClipboardPort
             return true;
         }, "SetImageFromFile");
     }
+
+    /// <inheritdoc />
+    public void SetCards(ClipboardCards cards, string text)
+    {
+        ArgumentNullException.ThrowIfNull(cards);
+        TryWithClipboardRetry(() =>
+        {
+            var data = new DataObject();
+            if (!string.IsNullOrEmpty(text))
+            {
+                data.SetText(text);
+            }
+
+            // A stream is put there byte for byte; any other object would be serialized.
+            data.SetData(ClipboardCards.Format, new MemoryStream(Encoding.ASCII.GetBytes(cards.Write() + '\0')));
+            Clipboard.SetDataObject(data, copy: true);
+            return true;
+        }, "SetCards");
+    }
+
+    /// <inheritdoc />
+    public ClipboardCards? GetCards() =>
+        TryWithClipboardRetry(() =>
+        {
+            if (!Clipboard.ContainsData(ClipboardCards.Format)
+                || Clipboard.GetData(ClipboardCards.Format) is not MemoryStream { Length: <= ClipboardCards.MaxLength } stream)
+            {
+                return null;
+            }
+
+            // Windows may hand back a longer block than was put there: the text ends at the first zero.
+            return ClipboardCards.Read(Encoding.ASCII.GetString(stream.ToArray()).Split('\0')[0]);
+        }, "GetCards");
 
     private static byte[] EncodeBitmapAsPng(BitmapSource source)
     {

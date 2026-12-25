@@ -30,8 +30,21 @@ public sealed class FakeClipboardPort : IClipboardPort
     public void SetText(string text)
     {
         LastSetText = text;
+        LastSetCards = null;
         NextPayload = new ClipboardPayload(ClipboardPayloadKind.Text, Text: text);
     }
+
+    /// <summary>What the private format holds, exactly as the real clipboard would keep it.</summary>
+    public string? LastSetCards { get; private set; }
+
+    public void SetCards(ClipboardCards cards, string text)
+    {
+        LastSetText = text;
+        LastSetCards = cards.Write();
+        NextPayload = text.Length == 0 ? new(ClipboardPayloadKind.Empty) : new(ClipboardPayloadKind.Text, Text: text);
+    }
+
+    public ClipboardCards? GetCards() => ClipboardCards.Read(LastSetCards);
 
     public void SetImageFromFile(string imagePath)
     {

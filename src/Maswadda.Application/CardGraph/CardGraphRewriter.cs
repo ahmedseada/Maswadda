@@ -1,3 +1,4 @@
+using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
@@ -253,22 +254,25 @@ public sealed class CardGraphRewriter : ICardGraphRewriter
         double minY = sources.Min(i => i.Bounds.Y);
         int z = targetItems.Count == 0 ? 1 : targetItems.Max(i => i.ZIndex) + 1;
 
-        var idMap = new Dictionary<Guid, Guid>();
+        Dictionary<Guid, Guid> idMap = sources.ToDictionary(i => i.Id, i => request.Copy ? Guid.NewGuid() : i.Id);
         var upserts = new List<CanvasItem>();
         var notes = new List<string>();
         foreach (CanvasItem item in sources.OrderBy(i => i.ZIndex))
         {
-            Guid newId = request.Copy ? Guid.NewGuid() : item.Id;
-            idMap[item.Id] = newId;
             string? filePath = await CopyVaultFileAsync(item, request.TargetBoardId, notes, ct).ConfigureAwait(false);
             CanvasItem moved = CanvasItemCopy.With(
                 item,
-                id: newId,
+                id: idMap[item.Id],
                 boardId: request.TargetBoardId,
                 bounds: CanvasRect.Create(originX + (item.Bounds.X - minX), originY + (item.Bounds.Y - minY), item.Bounds.Width, item.Bounds.Height),
                 filePath: filePath,
                 updatedAt: now);
             moved.SetZIndex(z++, now);
+            if (request.Copy)
+            {
+                PointAtCopies(moved, idMap, now);
+            }
+
             upserts.Add(moved);
         }
 
@@ -295,6 +299,24 @@ public sealed class CardGraphRewriter : ICardGraphRewriter
         }
 
         return new TransferPlan(request, sources, upserts, add, dropped, notes);
+    }
+
+    /// <summary>
+    /// Cards that name other cards by id (a folded frame its hidden cards, a template its output) name the copies when both were
+    /// copied, so the copy never acts on the originals' group.
+    /// </summary>
+    private static void PointAtCopies(CanvasItem copy, IReadOnlyDictionary<Guid, Guid> copyOf, DateTimeOffset now)
+    {
+        if (copy.ItemType == CanvasItemType.Frame && FrameElementCore.Load(copy.TextContent) is { HasHiddenChildren: true } frame)
+        {
+            frame.PointAtCopies(copyOf);
+            copy.UpdateText(frame.Save(), now);
+        }
+
+        if (copy.Metadata is { } metadata)
+        {
+            copy.SetMetadata(copyOf.Aggregate(metadata, (text, pair) => text.Replace(pair.Key.ToString("D"), pair.Value.ToString("D"), StringComparison.OrdinalIgnoreCase)), now);
+        }
     }
 
     public async Task<CardGraphResult> ApplyAsync(CardGraphEdit edit, CancellationToken ct = default)
@@ -380,7 +402,7 @@ public sealed class CardGraphRewriter : ICardGraphRewriter
 
         if (!_vault.FileExists(item.FilePath))
         {
-            notes.Add($"The file of “{item.Title}” is missing from the vault; the card was moved without it.");
+            notes.Add($"The file of “{item.Title}” is missing from the vault, so it did not come along.");
             return null;
         }
 

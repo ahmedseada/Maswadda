@@ -164,6 +164,22 @@ public sealed class ItemCaptureService
         return item;
     }
 
+    /// <summary>Those of the cards that still exist, as they are stored now, whatever pad they are on.</summary>
+    public async Task<IReadOnlyList<CanvasItem>> GetExistingCardsAsync(IEnumerable<Guid> itemIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(itemIds);
+        var found = new List<CanvasItem>();
+        foreach (Guid id in itemIds.Distinct())
+        {
+            if (await _items.GetByIdAsync(id, ct) is { } item)
+            {
+                found.Add(item);
+            }
+        }
+
+        return found;
+    }
+
     public async Task<IReadOnlyList<CanvasItem>> PasteFromClipboardAsync(
         Guid boardId,
         double targetX,

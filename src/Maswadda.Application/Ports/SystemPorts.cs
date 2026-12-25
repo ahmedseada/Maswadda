@@ -43,6 +43,12 @@ public interface IClipboardPort
     ClipboardPayload InspectClipboard();
     void SetText(string text);
     void SetImageFromFile(string imagePath);
+
+    /// <summary>Puts <paramref name="text"/> there for other programs (it may be empty), and the ids of the cards for Maswadda.</summary>
+    void SetCards(ClipboardCards cards, string text);
+
+    /// <summary>The cards of the last <see cref="SetCards"/>, or null when something else was copied since.</summary>
+    ClipboardCards? GetCards();
 }
 
 /// <summary>Microphone capture port for voice notes.</summary>

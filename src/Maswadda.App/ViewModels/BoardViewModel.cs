@@ -1145,6 +1145,12 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             return;
         }
 
+        // Clean text means text, also when the clipboard holds cards.
+        if (!clean && await TryPasteCardsAsync(x, y))
+        {
+            return;
+        }
+
         IReadOnlyList<CanvasItem> created = await _capture.PasteFromClipboardAsync(
             ActiveBoard.Id,
             SnapCoordinate(x),
