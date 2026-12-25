@@ -99,10 +99,11 @@ public static class DependencyInjection
         services.AddSingleton<Application.ApiRequests.IApiRequestPort, Web.HttpApiRequestPort>();
         services.AddSingleton<Application.ApiRequests.IApiSecretStore, Security.ApiSecretFileStore>();
 
-        // Launcher cards: apps that go on without Maswadda, started only by a click.
+        // Environment cards: services that go on without Maswadda, started only by a click.
         services.AddSingleton<Application.Launcher.ILauncherRepository, Launcher.SqliteLauncherRepository>();
         services.AddSingleton<Application.Launcher.ILauncherProcessPort, Launcher.LauncherHostProcesses>();
         services.AddSingleton<Application.Launcher.IEnvLauncherReader, Launcher.EnvLauncherReader>();
+        services.AddSingleton<Application.Launcher.IShortcutReader, Launcher.WindowsShortcutReader>();
         services.AddSingleton<Application.Launcher.LauncherCatalog>();
         services.AddSingleton<Application.Launcher.LauncherRunner>();
 

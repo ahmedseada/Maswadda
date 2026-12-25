@@ -31,7 +31,8 @@ public sealed record LauncherApp
     /// <summary>Null for the default of the type.</summary>
     public Guid? IdeId { get; init; }
 
-    public bool IsEnabled { get; init; } = true;
+    /// <summary>Its start command was guessed from unclear signs; the row asks to check it until the user changes it.</summary>
+    public bool IsUnsure { get; init; }
 
     public int Order { get; init; }
 

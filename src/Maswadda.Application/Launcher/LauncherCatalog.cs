@@ -3,7 +3,7 @@ using Maswadda.Application.Elements;
 
 namespace Maswadda.Application.Launcher;
 
-/// <summary>A variable as the form gives it. <see cref="Value"/> null keeps the stored value, which is how a stored secret is never shown.</summary>
+/// <summary>A variable as the row gives it. <see cref="Value"/> null keeps the stored value, which is how a stored secret is never shown.</summary>
 public sealed record LauncherVariableEdit(string Name, string? Value, bool IsSecret)
 {
     public override string ToString() => $"variable {Name}";
@@ -67,20 +67,7 @@ public sealed class LauncherCatalog(ILauncherRepository repository, ISecretProte
     public async Task<LauncherApp> SaveAppAsync(LauncherApp app, IReadOnlyList<LauncherVariableEdit>? variables = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(app);
-        app = app with
-        {
-            Name = Line(app.Name, MaxName),
-            Path = Line(app.Path, MaxText).Trim('"'),
-            Arguments = Line(app.Arguments, MaxText),
-            StartCommand = Line(app.StartCommand, MaxText),
-            Port = Line(app.Port, MaxName)
-        };
-        if (app.Path.Length == 0)
-        {
-            throw new LauncherException("Choose its folder, file or web address.");
-        }
-
-        app = app.Name.Length > 0 ? app : app with { Name = Path.GetFileName(Path.TrimEndingDirectorySeparator(app.Path)) is { Length: > 0 } name ? Line(name, MaxName) : "App" };
+        app = Clean(app);
         LauncherApp? saved = null;
         await ChangeAsync(now =>
         {
@@ -95,8 +82,52 @@ public sealed class LauncherCatalog(ILauncherRepository repository, ISecretProte
         return saved!;
     }
 
-    public async Task SetEnabledAsync(Guid appId, bool isEnabled, CancellationToken ct = default) =>
-        await ChangeAsync(now => now.App(appId) is { } app ? LauncherData.Empty with { Apps = [app with { IsEnabled = isEnabled }] } : LauncherData.Empty, ct).ConfigureAwait(false);
+    /// <summary>
+    /// Adds what is new, after the apps that are there, and puts all of them into the environment. An app with the same
+    /// path and command is known already: it is not there twice.
+    /// </summary>
+    /// <returns>The ids here, in the same order.</returns>
+    public async Task<IReadOnlyList<Guid>> AddAppsAsync(IReadOnlyList<LauncherApp> apps, Guid? environmentId, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(apps);
+        List<Guid> ids = [];
+        await ChangeAsync(now =>
+        {
+            ids.Clear();
+            List<LauncherApp> added = [];
+            foreach (LauncherApp app in apps)
+            {
+                LauncherApp? known = now.Apps.Concat(added).FirstOrDefault(a => IsSame(a, app));
+                if (known is null)
+                {
+                    known = Clean(app) with { Order = NextOrder(now.Apps.Concat(added).Select(a => a.Order)) };
+                    added.Add(known);
+                }
+
+                ids.Add(known.Id);
+            }
+
+            LauncherEnvironment? environment = now.Environment(environmentId);
+            List<LauncherEnvironmentApp> places = [.. ids.Distinct().Where(id => environment?.Apps.All(a => a.AppId != id) == true).Select(id => new LauncherEnvironmentApp(id))];
+            return LauncherData.Empty with { Apps = added, Environments = places.Count == 0 ? [] : [environment! with { Apps = [.. environment!.Apps, .. places] }] };
+        }, ct).ConfigureAwait(false);
+        return ids;
+
+        static bool IsSame(LauncherApp a, LauncherApp b) =>
+            string.Equals(Path.TrimEndingDirectorySeparator(a.Path), Path.TrimEndingDirectorySeparator(b.Path), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(a.StartCommand, b.StartCommand, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Makes this command the one of the type, so every app of it without its own command starts with it.</summary>
+    public async Task SetTypeCommandAsync(Guid typeId, string command, CancellationToken ct = default) =>
+        await ChangeAsync(now => now.Type(typeId) is { } type ? LauncherData.Empty with { Types = [type with { StartCommand = Line(command, MaxText) }] } : LauncherData.Empty, ct).ConfigureAwait(false);
+
+    /// <summary>Makes this IDE the default of the type.</summary>
+    public async Task SetDefaultIdeAsync(Guid ideId, Guid? typeId, CancellationToken ct = default) =>
+        await ChangeAsync(now => LauncherData.Empty with
+        {
+            Ides = [.. now.Ides.Where(i => i.TypeId == typeId || i.Id == ideId).Select(i => i with { IsDefault = i.Id == ideId })]
+        }, ct).ConfigureAwait(false);
 
     public Task DeleteAppAsync(Guid id, CancellationToken ct = default) =>
         ReplaceAsync(async now =>
@@ -203,6 +234,24 @@ public sealed class LauncherCatalog(ILauncherRepository repository, ISecretProte
         {
             return null;
         }
+    }
+
+    private static LauncherApp Clean(LauncherApp app)
+    {
+        app = app with
+        {
+            Name = Line(app.Name, MaxName),
+            Path = Line(app.Path, MaxText).Trim('"'),
+            Arguments = Line(app.Arguments, MaxText),
+            StartCommand = Line(app.StartCommand, MaxText),
+            Port = Line(app.Port, MaxName)
+        };
+        if (app.Path.Length == 0)
+        {
+            throw new LauncherException("It needs a folder, a file or a web address.");
+        }
+
+        return app.Name.Length > 0 ? app : app with { Name = Path.GetFileName(Path.TrimEndingDirectorySeparator(app.Path)) is { Length: > 0 } name ? Line(name, MaxName) : "Service" };
     }
 
     private IReadOnlyList<LauncherVariable> Store(IReadOnlyList<LauncherVariableEdit> edits, LauncherApp? before)

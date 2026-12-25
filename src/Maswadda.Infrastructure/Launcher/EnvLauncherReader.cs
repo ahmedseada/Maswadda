@@ -48,18 +48,18 @@ public sealed class EnvLauncherReader : IEnvLauncherReader
         }, ct).ConfigureAwait(false);
 
         // EnvLauncher shows its apps with the highest number first.
-        List<(string Id, LauncherApp App)> apps = [.. (await RowsAsync(connection, "SELECT Id, Name, Path, AppType, IsEnabled, RunCmdlet FROM Apps ORDER BY DisplayOrder DESC, rowid", r => (Id: Text(r, 0), App: new LauncherApp
+        List<(string Id, LauncherApp App)> apps = [.. (await RowsAsync(connection, "SELECT Id, Name, Path, AppType, RunCmdlet FROM Apps ORDER BY DisplayOrder DESC, rowid", r => (Id: Text(r, 0), App: new LauncherApp
         {
             Name = Text(r, 1, LauncherCatalog.MaxName),
             Path = Text(r, 2).Trim('"'),
             TypeId = types.GetValueOrDefault(Number(r, 3))?.Id,
-            IsEnabled = Number(r, 4) != 0,
-            Arguments = Text(r, 5),
+            Arguments = Text(r, 4),
             ImportKey = $"envlauncher:app:{Text(r, 0)}"
         }), ct).ConfigureAwait(false)).Where(a => a.App.Path.Length > 0).DistinctBy(a => a.Id)];
         Dictionary<string, Guid> appIds = apps.ToDictionary(a => a.Id, a => a.App.Id);
 
-        ILookup<string, (string App, bool IsRun)> places = (await RowsAsync(connection, "SELECT EnvId, AppId, Kind FROM EnvironmentApps ORDER BY rowid",
+        // An app that is turned off there comes along, but no environment starts it.
+        ILookup<string, (string App, bool IsRun)> places = (await RowsAsync(connection, "SELECT p.EnvId, p.AppId, p.Kind FROM EnvironmentApps p JOIN Apps a ON a.Id = p.AppId WHERE a.IsEnabled <> 0 ORDER BY p.rowid",
             r => (Environment: Text(r, 0), App: Text(r, 1), IsRun: Text(r, 2).Equals("run", StringComparison.OrdinalIgnoreCase)), ct).ConfigureAwait(false))
             .Where(p => appIds.ContainsKey(p.App)).ToLookup(p => p.Environment, p => (p.App, p.IsRun));
         List<LauncherEnvironment> environments = [.. (await RowsAsync(connection, "SELECT Id, Name FROM Environments ORDER BY CreatedOn, rowid", r => (Id: Text(r, 0), Name: Text(r, 1, LauncherCatalog.MaxName)), ct).ConfigureAwait(false))

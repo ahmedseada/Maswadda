@@ -59,6 +59,15 @@ public interface ILauncherOutput : IDisposable
     IReadOnlyList<string> ReadNew();
 }
 
+/// <summary>Where a Windows shortcut (.lnk) leads.</summary>
+public sealed record ShortcutTarget(string Path, string Arguments, string Folder);
+
+public interface IShortcutReader
+{
+    /// <summary>Null when <paramref name="path"/> is not a shortcut, or leads to something that has no path.</summary>
+    ShortcutTarget? Read(string path);
+}
+
 /// <summary>Reads what the owner's older tool EnvLauncher has. The file is opened for reading only.</summary>
 public interface IEnvLauncherReader
 {

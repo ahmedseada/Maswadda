@@ -15,7 +15,7 @@ public sealed record LauncherCommand(string CommandLine, string Folder, string? 
     /// app and returns its exit code, so a failed start does not look alive.
     /// </summary>
     /// <exception cref="LauncherException">It can't be started; the message says why.</exception>
-    public static LauncherCommand Create(LauncherApp filled, LauncherAppType? type)
+    public static LauncherCommand Create(LauncherApp filled, LauncherAppType? type, IShortcutReader? shortcuts = null)
     {
         ArgumentNullException.ThrowIfNull(filled);
         string path = filled.Path.Trim();
@@ -23,7 +23,7 @@ public sealed record LauncherCommand(string CommandLine, string Folder, string? 
         string own = filled.StartCommand.Trim();
         if (path.Length == 0)
         {
-            throw new LauncherException("It has no path yet. Edit it first.");
+            throw new LauncherException("It has no folder or file yet.");
         }
 
         if ((path + arguments + own).AsSpan().ContainsAny("\r\n\0") || path.Contains('"', StringComparison.Ordinal))
@@ -41,7 +41,13 @@ public sealed record LauncherCommand(string CommandLine, string Folder, string? 
             string command = own.Length > 0 ? own : type?.StartCommand.Trim() ?? string.Empty;
             return command.Length > 0
                 ? InShell(command, arguments, path)
-                : throw new LauncherException("A folder needs a start command. Edit the app and type one, or choose a type that has one.");
+                : throw new LauncherException("Add a start command first.");
+        }
+
+        if (own.Length == 0 && shortcuts?.Read(path) is { } target && (File.Exists(target.Path) || Directory.Exists(target.Path)) && !IsShortcut(target.Path))
+        {
+            LauncherCommand command = Create(filled with { Path = target.Path, Arguments = $"{target.Arguments} {arguments}" }, type);
+            return command.OpenTarget is null && Directory.Exists(target.Folder) ? command with { Folder = target.Folder } : command with { OpenTarget = command.OpenTarget is null ? null : path };
         }
 
         string folder = Path.GetDirectoryName(path) ?? string.Empty;
@@ -81,6 +87,8 @@ public sealed record LauncherCommand(string CommandLine, string Folder, string? 
         })));
     }
 
+    public static bool IsShortcut(string path) => Path.GetExtension(path).Equals(".lnk", StringComparison.OrdinalIgnoreCase);
+
     public static bool IsWebAddress(string path) =>
         Uri.TryCreate(path, UriKind.Absolute, out Uri? address) && (address.Scheme == Uri.UriSchemeHttp || address.Scheme == Uri.UriSchemeHttps);
 
@@ -91,7 +99,7 @@ public sealed record LauncherCommand(string CommandLine, string Folder, string? 
     private static string Join(string command, string arguments) => arguments.Length == 0 ? command : $"{command} {arguments}";
 
     /// <summary>Reads the program's header: a program for the desktop has no output to wait for.</summary>
-    private static bool HasWindows(string program)
+    public static bool HasWindows(string program)
     {
         const int WindowsProgram = 2;
         try

@@ -45,7 +45,7 @@ internal static class SqliteLauncherSchema
                     start_command TEXT NOT NULL DEFAULT '',
                     port TEXT NOT NULL DEFAULT '',
                     ide_id TEXT NULL REFERENCES launcher_ides(id) ON DELETE SET NULL,
-                    is_enabled INTEGER NOT NULL DEFAULT 1,
+                    is_unsure INTEGER NOT NULL DEFAULT 0,
                     sort_order INTEGER NOT NULL DEFAULT 0,
                     import_key TEXT NULL
                 );

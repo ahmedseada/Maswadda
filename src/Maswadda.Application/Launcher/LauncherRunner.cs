@@ -16,7 +16,7 @@ public sealed record LauncherLaunchResult(int Started, IReadOnlyList<string> Pro
 /// </summary>
 public sealed class LauncherRunner(
     LauncherCatalog catalog, ILauncherRepository repository, ILauncherProcessPort processes, IShellLauncherPort shell, IDateTimeProvider clock,
-    IVariableResolver? variables = null, ILogger<LauncherRunner>? logger = null) : IDisposable
+    IShortcutReader? shortcuts = null, IVariableResolver? variables = null, ILogger<LauncherRunner>? logger = null) : IDisposable
 {
     /// <summary>The next app waits this long for one that can say it is up. Covers a usual build before "Now listening on".</summary>
     public static readonly TimeSpan ReadyTimeout = TimeSpan.FromSeconds(20);
@@ -161,7 +161,7 @@ public sealed class LauncherRunner(
             List<string> problems = [];
             int started = 0;
             List<(LauncherApp App, LauncherEnvironmentApp Place)> apps =
-                [.. places.Select(p => (App: catalog.Data.App(p.AppId)!, Place: p)).Where(p => p.App is { IsEnabled: true })];
+                [.. places.Select(p => (App: catalog.Data.App(p.AppId)!, Place: p)).Where(p => p.App is not null)];
             foreach ((LauncherApp app, _) in apps.Where(a => a.Place.OpenInIde))
             {
                 Note(app, await OpenInIdeAsync(app.Id, boardId, linked.Token).ConfigureAwait(false));
@@ -197,6 +197,15 @@ public sealed class LauncherRunner(
         }
     }
 
+    /// <summary>Stops these apps and starts them again one after another, in this order.</summary>
+    public async Task<LauncherLaunchResult> RestartAllAsync(IReadOnlyList<Guid> appIds, Guid boardId, CancellationToken ct = default)
+    {
+        IReadOnlyList<string> problems = await StopAllAsync(appIds, ct).ConfigureAwait(false);
+        return problems.Count > 0
+            ? new LauncherLaunchResult(0, problems, WasCancelled: false)
+            : await LaunchAsync([.. appIds.Select(id => new LauncherEnvironmentApp(id))], boardId, ct).ConfigureAwait(false);
+    }
+
     /// <summary>Ends these apps, and every launch that is still going on.</summary>
     /// <returns>One line per app that could not be stopped.</returns>
     public async Task<IReadOnlyList<string>> StopAllAsync(IReadOnlyList<Guid> appIds, CancellationToken ct = default)
@@ -227,7 +236,7 @@ public sealed class LauncherRunner(
 
         if (data.IdeOf(app) is not { } ide)
         {
-            return "It has no IDE yet. Edit the app and choose one.";
+            return "It has no IDE yet. Open its setup and choose one.";
         }
 
         try
@@ -249,6 +258,11 @@ public sealed class LauncherRunner(
     {
         ArgumentNullException.ThrowIfNull(app);
         string path = await FillAsync(app.Path, "path", boardId, ct).ConfigureAwait(false);
+        if (shortcuts?.Read(path) is { Path.Length: > 0 } target)
+        {
+            path = target.Path;
+        }
+
         string? folder = LauncherCommand.IsWebAddress(path) ? null : Directory.Exists(path) ? path : Path.GetDirectoryName(path);
         return Directory.Exists(folder) ? folder : throw new LauncherException(LauncherCommand.IsWebAddress(path) ? "A web address has no folder." : $"Not found: {path}");
     }
@@ -270,7 +284,7 @@ public sealed class LauncherRunner(
             StartCommand = await FillAsync(app.StartCommand, "start command", boardId, ct).ConfigureAwait(false),
             Port = await FillAsync(app.Port, "port", boardId, ct).ConfigureAwait(false)
         };
-        LauncherCommand command = LauncherCommand.Create(filled, type);
+        LauncherCommand command = LauncherCommand.Create(filled, type, shortcuts);
         if (command.OpenTarget is { } target)
         {
             // Windows picks the program for it, often one that already runs: there is nothing of ours to watch or stop.
@@ -283,7 +297,7 @@ public sealed class LauncherRunner(
             port = int.TryParse(filled.Port, out int number) && number is > 0 and < 65_536 ? number : throw new LauncherException($"\"{app.Port}\" is not a port. Use a number from 1 to 65535.");
         }
 
-        Dictionary<string, string> environment = await EnvironmentOfAsync(app, boardId, ct).ConfigureAwait(false);
+        Dictionary<string, string> environment = await EnvironmentOfAsync(app, Directory.Exists(filled.Path), boardId, ct).ConfigureAwait(false);
         var run = new LauncherRun(Guid.NewGuid(), app.Id, app.Name, clock.UtcNow, LauncherCommand.MarkOf(app, type));
 
         // Written first: if Maswadda ends right after the start, the next one still knows the run.
@@ -331,15 +345,17 @@ public sealed class LauncherRunner(
         return false;
     }
 
-    private async Task<Dictionary<string, string>> EnvironmentOfAsync(LauncherApp app, Guid boardId, CancellationToken ct)
+    private async Task<Dictionary<string, string>> EnvironmentOfAsync(LauncherApp app, bool isProject, Guid boardId, CancellationToken ct)
     {
-        // Build servers of .NET go on after the command that started them, and would make a finished app look alive.
-        var all = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        var all = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (isProject)
         {
-            ["MSBUILDDISABLENODEREUSE"] = "1",
-            ["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0",
-            ["UseSharedCompilation"] = "false"
-        };
+            // Build servers of .NET go on after the command that started them, and would make a finished app look alive.
+            all["MSBUILDDISABLENODEREUSE"] = "1";
+            all["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
+            all["UseSharedCompilation"] = "false";
+        }
+
         foreach (LauncherVariable variable in app.Variables)
         {
             string value = catalog.Reveal(variable) ?? throw new LauncherException($"The secret {variable.Name} can't be read by this Windows user. Type its value again.");

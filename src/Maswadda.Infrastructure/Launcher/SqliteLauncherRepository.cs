@@ -18,11 +18,11 @@ public sealed class SqliteLauncherRepository(SqliteConnectionFactory connections
             r => new LauncherIde(Id(r, 0), r.GetString(1), r.GetString(2), IdOrNull(r, 3), r.GetBoolean(4), r.GetBoolean(5), Text(r, 6)), ct).ConfigureAwait(false);
         ILookup<Guid, LauncherVariable> variables = (await ReadAsync(connection, "SELECT app_id, name, value, is_secret FROM launcher_app_variables ORDER BY rowid;",
             r => (App: Id(r, 0), Variable: new LauncherVariable(r.GetString(1), r.GetString(2), r.GetBoolean(3))), ct).ConfigureAwait(false)).ToLookup(v => v.App, v => v.Variable);
-        List<LauncherApp> apps = await ReadAsync(connection, "SELECT id, name, path, type_id, arguments, start_command, port, ide_id, is_enabled, sort_order, import_key FROM launcher_apps ORDER BY sort_order, rowid;",
+        List<LauncherApp> apps = await ReadAsync(connection, "SELECT id, name, path, type_id, arguments, start_command, port, ide_id, is_unsure, sort_order, import_key FROM launcher_apps ORDER BY sort_order, rowid;",
             r => new LauncherApp
             {
                 Id = Id(r, 0), Name = r.GetString(1), Path = r.GetString(2), TypeId = IdOrNull(r, 3), Arguments = r.GetString(4), StartCommand = r.GetString(5),
-                Port = r.GetString(6), IdeId = IdOrNull(r, 7), IsEnabled = r.GetBoolean(8), Order = r.GetInt32(9), ImportKey = Text(r, 10), Variables = [.. variables[Id(r, 0)]]
+                Port = r.GetString(6), IdeId = IdOrNull(r, 7), IsUnsure = r.GetBoolean(8), Order = r.GetInt32(9), ImportKey = Text(r, 10), Variables = [.. variables[Id(r, 0)]]
             }, ct).ConfigureAwait(false);
         ILookup<Guid, LauncherEnvironmentApp> places = (await ReadAsync(connection, "SELECT environment_id, app_id, run, open_in_ide FROM launcher_environment_apps ORDER BY sort_order;",
             r => (Environment: Id(r, 0), Place: new LauncherEnvironmentApp(Id(r, 1), r.GetBoolean(2), r.GetBoolean(3))), ct).ConfigureAwait(false)).ToLookup(p => p.Environment, p => p.Place);
@@ -55,9 +55,9 @@ public sealed class SqliteLauncherRepository(SqliteConnectionFactory connections
         foreach (LauncherApp app in changed.Apps)
         {
             await RunAsync(connection, tx, """
-                INSERT INTO launcher_apps (id, name, path, type_id, arguments, start_command, port, ide_id, is_enabled, sort_order, import_key) VALUES (@0, @1, @2, @3, @4, @5, @6, @7, @8, @9, @10)
-                ON CONFLICT(id) DO UPDATE SET name = @1, path = @2, type_id = @3, arguments = @4, start_command = @5, port = @6, ide_id = @7, is_enabled = @8, sort_order = @9, import_key = @10;
-                """, ct, app.Id, app.Name, app.Path, app.TypeId, app.Arguments, app.StartCommand, app.Port, app.IdeId, app.IsEnabled, app.Order, app.ImportKey).ConfigureAwait(false);
+                INSERT INTO launcher_apps (id, name, path, type_id, arguments, start_command, port, ide_id, is_unsure, sort_order, import_key) VALUES (@0, @1, @2, @3, @4, @5, @6, @7, @8, @9, @10)
+                ON CONFLICT(id) DO UPDATE SET name = @1, path = @2, type_id = @3, arguments = @4, start_command = @5, port = @6, ide_id = @7, is_unsure = @8, sort_order = @9, import_key = @10;
+                """, ct, app.Id, app.Name, app.Path, app.TypeId, app.Arguments, app.StartCommand, app.Port, app.IdeId, app.IsUnsure, app.Order, app.ImportKey).ConfigureAwait(false);
             await RunAsync(connection, tx, "DELETE FROM launcher_app_variables WHERE app_id = @0;", ct, app.Id).ConfigureAwait(false);
             foreach (LauncherVariable variable in app.Variables)
             {
