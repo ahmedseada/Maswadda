@@ -34,7 +34,7 @@ public sealed class AiSettingsScreenTests
                 list.Measure(new Size(300, 40));
                 list.Arrange(new Rect(0, 0, 300, 40));
                 list.UpdateLayout();
-                shown = Texts(list).SingleOrDefault();
+                shown = Texts(list).SingleOrDefault(t => t.Length > 0);
             }
             catch (Exception ex)
             {
