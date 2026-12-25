@@ -14,18 +14,20 @@ public static class BoardCommandScoring
         IReadOnlyList<BoardCommandCase> cases,
         BoardCommandBoardState board,
         Action<string>? details = null,
+        bool think = false,
         CancellationToken ct = default)
     {
         var results = new List<(BoardCommandCase Case, bool Right, BoardCommandOutcome Outcome)>();
         foreach (BoardCommandCase test in cases)
         {
-            BoardCommandOutcome outcome = await planner.PlanAsync(test.Request, board, ct);
-            if (outcome.Kind == BoardCommandOutcomeKind.NoModel)
+            BoardCommandOutcome outcome = await planner.PlanAsync(test.Request, board, ct, think: think);
+            bool ranOut = think && outcome.Message.Contains("still thinking", StringComparison.Ordinal); // no answer: counted as wrong
+            if (outcome.Kind == BoardCommandOutcomeKind.NoModel && !ranOut)
             {
                 throw new InvalidOperationException(outcome.Message); // "no plan" must not count as a right refusal
             }
 
-            bool right = test.IsRight(outcome);
+            bool right = !ranOut && test.IsRight(outcome);
             results.Add((test, right, outcome));
             if (!right)
             {

@@ -47,6 +47,7 @@ public sealed class AskMaswaddaViewModel : ObservableObject
     private string? _chosenModel;
     private BoardCommandPreview? _preview;
     private bool _isBusy;
+    private bool _thinkFirst = true;
     private string _message = string.Empty;
     private AskMaswaddaMessageKind _messageKind;
     private string? _note;
@@ -108,6 +109,13 @@ public sealed class AskMaswaddaViewModel : ObservableObject
 
     /// <summary>The model that reads this request.</summary>
     public ChatModelChoiceViewModel ModelChoice { get; }
+
+    /// <summary>Lets a model that can reason do so before it plans. On at first: it is right far more often, and takes longer.</summary>
+    public bool ThinkFirst
+    {
+        get => _thinkFirst;
+        set => SetProperty(ref _thinkFirst, value);
+    }
 
     public ObservableCollection<AskMaswaddaStepRow> Steps { get; } = [];
 
@@ -270,7 +278,7 @@ public sealed class AskMaswaddaViewModel : ObservableObject
         _planCts = cts;
         ClearResult();
         IsBusy = true;
-        Message = "Planning…";
+        Message = ThinkFirst ? "Planning… A model that thinks first can take a while." : "Planning…";
         MessageKind = AskMaswaddaMessageKind.Info;
         try
         {
@@ -281,7 +289,7 @@ public sealed class AskMaswaddaViewModel : ObservableObject
                 return;
             }
 
-            BoardCommandOutcome outcome = await _planner.PlanAsync(request, board, cts.Token, ModelChoice.SelectedPath);
+            BoardCommandOutcome outcome = await _planner.PlanAsync(request, board, cts.Token, ModelChoice.SelectedPath, ThinkFirst);
             if (cts.IsCancellationRequested)
             {
                 return;

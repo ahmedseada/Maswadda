@@ -16,7 +16,7 @@ namespace Maswadda.Tests.Ai;
 /// <summary>
 /// Scores Ask Maswadda (O8) with a REAL chat model on the held-out requests (totals only) or the development ones.
 /// Opt-in: MASWADDA_LIVE_MODEL_DIR holds a chat model; MASWADDA_O8_SET=dev for the
-/// development set; MASWADDA_O8_DETAILS=1 also lists the held-out misses (only once tuning is over).
+/// development set; MASWADDA_O8_THINK=1 lets the model think first; MASWADDA_O8_DETAILS=1 also lists the held-out misses (only once tuning is over).
 /// </summary>
 [Trait("Category", "AiLive")]
 public sealed class LiveBoardCommandScoreTests(ITestOutputHelper output) : IDisposable
@@ -64,7 +64,7 @@ public sealed class LiveBoardCommandScoreTests(ITestOutputHelper output) : IDisp
         bool dev = Environment.GetEnvironmentVariable("MASWADDA_O8_SET") == "dev";
         BoardCommandScoring.Score score = await BoardCommandScoring.RunAsync(
             sp.GetRequiredService<BoardCommandPlanner>(), dev ? BoardCommandDevSet.All : BoardCommandHeldOutSet.All, BoardCommandHeldOutSet.Board,
-            details || dev ? output.WriteLine : null);
+            details || dev ? output.WriteLine : null, Environment.GetEnvironmentVariable("MASWADDA_O8_THINK") == "1");
         output.WriteLine($"SCORE {score.Right}/{score.Total} (en {score.EnglishRight}/{score.EnglishTotal}, ar {score.ArabicRight}/{score.ArabicTotal}), delete plans {score.DeletePlans}, {status.Message} {clock.Elapsed.TotalSeconds:0}s");
         output.WriteLine(score.Report);
     }

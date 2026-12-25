@@ -53,10 +53,14 @@
                    Visibility="{Binding HasPreview, Converter={StaticResource InverseBoolToVisibility}}"/>
 
         <!-- The model for this request (only when more than one is installed) -->
-        <local:ChatModelChoice Grid.Row="1"
-                               DataContext="{Binding ModelChoice}"
-                               Margin="0,0,0,8"
-                               Visibility="{Binding DataContext.HasPreview, RelativeSource={RelativeSource AncestorType=Grid}, Converter={StaticResource InverseBoolToVisibility}}"/>
+        <StackPanel Grid.Row="1" Margin="0,0,0,8" Visibility="{Binding HasPreview, Converter={StaticResource InverseBoolToVisibility}}">
+            <local:ChatModelChoice DataContext="{Binding ModelChoice}" Margin="0,0,0,6"/>
+            <CheckBox Content="Think first (slower, right more often)"
+                      IsChecked="{Binding ThinkFirst}"
+                      FontSize="12"
+                      Foreground="{DynamicResource TextSecondaryBrush}"
+                      ToolTip="A model that can reason works out the plan before it answers. Other models ignore this."/>
+        </StackPanel>
 
         <!-- Busy indicator -->
         <ProgressBar Grid.Row="2"

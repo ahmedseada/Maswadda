@@ -36,6 +36,12 @@ public sealed record AiTextRequest(string Prompt)
     /// </summary>
     public string? ModelPath { get; init; }
 
+    /// <summary>
+    /// Lets a model that can reason do so before it answers: slower and more often right. The reasoning counts in
+    /// <see cref="MaxTokens"/> and is not returned. Only with <see cref="ExpectJson"/>.
+    /// </summary>
+    public bool Think { get; init; }
+
     public int MaxTokens { get; init; } = 512;
 
     public float Temperature { get; init; } = 0.3f;

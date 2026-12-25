@@ -57,14 +57,20 @@ public sealed partial class IdrakTextAssistant :
         {
             // The same single prompt path: the request (persona, task, context) is composed once here.
             AiComposedPrompt prompt = Ai.Prompts.Compose(request);
-            int maxTokens = Math.Clamp(request.MaxTokens, 16, 1024);
+            int maxTokens = Math.Clamp(request.MaxTokens, 16, request.Think ? 2048 : 1024);
             float temperature = Math.Clamp(request.Temperature, 0f, 1.5f);
             string reply;
             if (request.ExpectJson)
             {
                 using ModelLease<PretrainedModel> lease = await run.LeaseTextAsync(request.ModelPath).ConfigureAwait(false);
                 run.Report(50, "Generating");
-                reply = await GenerateAsync(lease.Model, lease.Name, prompt.SystemPrompt, prompt.UserPrompt, maxTokens, temperature, run.Token).ConfigureAwait(false);
+                (reply, string? reason) = await GenerateReplyAsync(
+                    lease.Model, lease.Name, prompt.SystemPrompt, prompt.UserPrompt, maxTokens, temperature, run.Token, think: request.Think).ConfigureAwait(false);
+                if (request.Think && reason == "length" && string.IsNullOrWhiteSpace(reply))
+                {
+                    return AiResult<string>.Fail($"{lease.Name} was still thinking when its room for a reply ended.");
+                }
+
                 if (JsonRepairs.Parse(reply)?.Json is { } json)
                 {
                     reply = json.ToJsonString();

@@ -26,8 +26,9 @@ public sealed class BoardCommandPlanner
         _textAssistant?.GetTextModelStatus()
         ?? AiTextModelStatus.Unavailable("No AI text assistant is available in this build.");
 
-    /// <summary>Plans <paramref name="request"/>; <paramref name="modelPath"/> is an installed model chosen for this request.</summary>
-    public async Task<BoardCommandOutcome> PlanAsync(string? request, BoardCommandBoardState? board, CancellationToken ct = default, string? modelPath = null)
+    /// <summary>Plans <paramref name="request"/>; <paramref name="modelPath"/> is an installed model chosen for this request, and with
+    /// <paramref name="think"/> a model that can reason does so first.</summary>
+    public async Task<BoardCommandOutcome> PlanAsync(string? request, BoardCommandBoardState? board, CancellationToken ct = default, string? modelPath = null, bool think = false)
     {
         string text = (request ?? string.Empty).Trim();
         if (text.Length == 0)
@@ -46,7 +47,7 @@ public sealed class BoardCommandPlanner
             return BoardCommandOutcome.NoModel(status.Message);
         }
 
-        AiResult<string> reply = await _textAssistant.GenerateAsync(BuildModelRequest(text, board) with { ModelPath = modelPath }, ct).ConfigureAwait(false);
+        AiResult<string> reply = await _textAssistant.GenerateAsync(BuildModelRequest(text, board, think) with { ModelPath = modelPath }, ct).ConfigureAwait(false);
         if (!reply.IsSuccess)
         {
             return BoardCommandOutcome.NoModel($"The AI model couldn't run, so there is no plan. {reply.Message}");
@@ -72,14 +73,15 @@ public sealed class BoardCommandPlanner
     }
 
     /// <summary>The structured request sent to the chat model: the action schema, examples, the pad summary and the request.</summary>
-    public static AiTextRequest BuildModelRequest(string request, BoardCommandBoardState? board) =>
+    public static AiTextRequest BuildModelRequest(string request, BoardCommandBoardState? board, bool think = false) =>
         new(BuildUserPrompt(request, board))
         {
             SystemPrompt = SystemPrompt,
             Kind = AiPromptKind.Structured,
             UsePadPersona = false,
             ExpectJson = true,
-            MaxTokens = 360,
+            Think = think,
+            MaxTokens = think ? 2048 : 360,
             Temperature = 0f,
             OperationName = "Ask Maswadda"
         };
@@ -88,7 +90,17 @@ public sealed class BoardCommandPlanner
     public static string SystemPrompt { get; } =
         "You turn a request about the user's note board, in any language, into a JSON command plan. Use ONLY these actions:\n"
         + BoardCommandCatalog.DescribeForModel()
-        + "target: {\"scope\":\"selected|all\",\"type\":\"" + string.Join('|', BoardCommandCatalog.TargetTypes.Keys) + "\",\"filter\":\"" + string.Join('|', BoardCommandCatalog.TargetFilters.Keys) + "\",\"titleContains\":\"text\"} (type, filter and titleContains are optional).\n"
+        + "target: {\"scope\":\"all|selected\",\"type\":\"" + string.Join('|', BoardCommandCatalog.TargetTypes.Keys) + "\",\"filter\":\"" + string.Join('|', BoardCommandCatalog.TargetFilters.Keys) + "\",\"titleContains\":\"text\"} (type, filter and titleContains are optional).\n"
+        + "How to choose the target:\n"
+        + "- scope is \"all\" unless the request itself says selected, picked, chosen, these, this or the selection; that some cards are selected on the pad does not matter. A kind of card (\"the photos\", \"my code\") or a card's name always means \"all\".\n"
+        + "- type is the kind of card: photos and pictures are image, snippets are code, links and web pages are link, text cards are note, checklists are tasklist.\n"
+        + "- Tasks and to-dos are a filter, not a type: \"tasks\", unfinished ones \"open_tasks\", finished ones \"done_tasks\".\n"
+        + "- A card called by its name: titleContains with that name.\n"
+        + "How to choose the action:\n"
+        + "- card.task with state task turns cards into tasks, done finishes them, open means not done, none means it is a plain card again.\n"
+        + "- A new list with items is card.create with type tasklist and one item per line in text. card.to_tasklist is only for a note that is already there.\n"
+        + "- In card.create the title is only the name; what follows a colon or \"with\" is the text.\n"
+        + "- Hiding or showing what is inside cards is card.fold. Several changes are several steps, each with its own full target.\n"
         + "Reply with JSON only, no prose: {\"steps\":[{\"action\":\"...\",\"target\":{...},\"args\":{...}}]}\n"
         + "If the request is unclear, names cards you cannot identify, or needs anything not listed, reply {\"clarify\":\"one short question\"}.\n"
         + "You cannot delete, remove or clear cards. When any part of the request asks for that, plan nothing and reply {\"clarify\":\"...\"} saying that you can't.\n"
@@ -97,6 +109,8 @@ public sealed class BoardCommandPlanner
         + "make every image card blue -> {\"steps\":[{\"action\":\"format.color\",\"target\":{\"scope\":\"all\",\"type\":\"image\"},\"args\":{\"color\":\"blue\"}}]}\n"
         + "paint the cards that mention budget green -> {\"steps\":[{\"action\":\"format.color\",\"target\":{\"scope\":\"all\",\"titleContains\":\"budget\"},\"args\":{\"color\":\"green\"}}]}\n"
         + "collapse the selection and mark it done -> {\"steps\":[{\"action\":\"card.fold\",\"target\":{\"scope\":\"selected\"},\"args\":{\"state\":\"fold\"}},{\"action\":\"card.task\",\"target\":{\"scope\":\"selected\"},\"args\":{\"state\":\"done\"}}]}\n"
+        + "move the audio cards up and make them grey -> {\"steps\":[{\"action\":\"card.move\",\"target\":{\"scope\":\"all\",\"type\":\"audio\"},\"args\":{\"direction\":\"up\"}},{\"action\":\"format.color\",\"target\":{\"scope\":\"all\",\"type\":\"audio\"},\"args\":{\"color\":\"gray\"}}]}\n"
+        + "new checklist Packing: socks, charger -> {\"steps\":[{\"action\":\"card.create\",\"args\":{\"type\":\"tasklist\",\"title\":\"Packing\",\"text\":\"socks\\ncharger\"}}]}\n"
         + "put Physics and Notes in a folder named School -> {\"steps\":[{\"action\":\"pad.folder.create\",\"args\":{\"name\":\"School\",\"pads\":[\"Physics\",\"Notes\"]}}]}\n"
         + "get rid of the old cards -> {\"clarify\":\"Ask Maswadda doesn't delete cards. Which change did you want instead?\"}";
 
@@ -128,6 +142,8 @@ public sealed class BoardCommandPlanner
             }
         }
 
+        // Small models follow a rule best right beside the request; far above it, they aim at the selection too often.
+        sb.Append("Use scope \"all\", or \"selected\" only when the request speaks of the selection.\n");
         sb.Append("Request: ").Append(request.Trim());
         return sb.ToString();
     }
