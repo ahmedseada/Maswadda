@@ -148,8 +148,7 @@ public sealed class SettingsViewModel : DrawerViewModelBase
     /// <summary>Settings › AI &amp; Models › Voice "Check again": re-reads whether voice input can run.</summary>
     public ICommand CheckVoiceReadinessCommand { get; }
 
-    /// <summary>Whether dictation and voice commands can run now, and the fix when they cannot.</summary>
-    /// <summary>Null until the first check, which starts when Settings opens.</summary>
+    /// <summary>Whether dictation and voice commands can run now, and the fix when they cannot. Null until the first check, which starts when Settings opens.</summary>
     public string? VoiceReadinessSummary => _voiceInput is null ? "Voice input is not available in this build." : _voiceReadiness;
 
     // The check looks through the model folders, so the window does not wait for it.
