@@ -105,6 +105,7 @@ public static class DependencyInjection
         services.TryAddSingleton<IdrakSpatialConversationService>();
         services.Replace(ServiceDescriptor.Singleton<ISpatialConversationPort>(sp => sp.GetRequiredService<IdrakSpatialConversationService>()));
         services.TryAddSingleton<IPadChatPort, IdrakPadChatService>();
+        services.TryAddSingleton<IChatCardPort, IdrakChatCardService>();
         services.Replace(ServiceDescriptor.Singleton<ISpatialVisionWorkflowPort, IdrakSpatialVisionService>());
         services.Replace(ServiceDescriptor.Singleton<IBoardRasterExportPort, IdrakBoardRasterizerService>());
         services.Replace(ServiceDescriptor.Singleton<ISpatialAudioWorkflowPort, IdrakSpatialAudioService>());
@@ -125,7 +126,8 @@ public static class DependencyInjection
         services.TryAddSingleton<IRepoFileList, IdrakRepoFileList>();
 
         services.TryAddSingleton<Maswadda.Application.Documents.IPdfTextPort, IdrakPdfTextService>();
-        services.TryAddSingleton<Maswadda.Application.Documents.ILongTextAnswerPort, IdrakLongTextAnswerService>();
+        services.TryAddSingleton<IdrakLongTextAnswerService>();
+        services.TryAddSingleton<Maswadda.Application.Documents.ILongTextAnswerPort>(sp => sp.GetRequiredService<IdrakLongTextAnswerService>());
 
         return services;
     }

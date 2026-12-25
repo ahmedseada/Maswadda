@@ -83,7 +83,7 @@ public sealed record CardView(
 {
     public static CardView From(CanvasItem item, int? previewLength = null)
     {
-        string? text = item.ItemType is CanvasItemType.Secret or CanvasItemType.Mail or CanvasItemType.Database or CanvasItemType.Environment ? null : item.TextContent;
+        string? text = item.ItemType is CanvasItemType.Secret or CanvasItemType.Mail or CanvasItemType.Database or CanvasItemType.Environment or CanvasItemType.Chat ? null : item.TextContent;
         if (text is not null && previewLength is { } max && text.Length > max)
         {
             text = text[..max] + "…";
@@ -431,7 +431,7 @@ public sealed class BoardExportTool(
         Dictionary<Guid, CanvasItem> byId = snapshot.Items.ToDictionary(i => i.Id);
         List<BoardRasterCard> cards = [.. snapshot.Items.Select(i => new BoardRasterCard(
             i.Title,
-            i.ItemType is CanvasItemType.Secret or CanvasItemType.Mail or CanvasItemType.Database or CanvasItemType.Environment ? string.Empty : i.TextContent ?? string.Empty,
+            i.ItemType is CanvasItemType.Secret or CanvasItemType.Mail or CanvasItemType.Database or CanvasItemType.Environment or CanvasItemType.Chat ? string.Empty : i.TextContent ?? string.Empty,
             i.Bounds.X - minX,
             i.Bounds.Y - minY,
             i.Bounds.Width,

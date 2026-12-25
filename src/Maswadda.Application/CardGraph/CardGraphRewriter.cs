@@ -312,6 +312,14 @@ public sealed class CardGraphRewriter : ICardGraphRewriter
             frame.PointAtCopies(copyOf);
             copy.UpdateText(frame.Save(), now);
         }
+        else if (copy.ItemType == CanvasItemType.Chat)
+        {
+            ChatElementCore chat = ChatElementCore.Load(copy.TextContent);
+            if (chat.PointAtCopies(copyOf))
+            {
+                copy.UpdateText(chat.Save(), now);
+            }
+        }
 
         if (copy.Metadata is { } metadata)
         {

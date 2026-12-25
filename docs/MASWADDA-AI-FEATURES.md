@@ -4,11 +4,11 @@
 
 **Only Idrak.** This list holds only features that Idrak does. A feature that Idrak cannot do is not listed and not built. Taken off on 24 December 2026, because Idrak does not do them: N3, W14, V16, I12 and M7.
 
-Name a feature by its ID, for example "build S2". An ID is never used again for something else. Checked against the code on 24 December 2026.
+Name a feature by its ID, for example "build S2". An ID is never used again for something else. Checked against the code on 24 December 2026; R9 on 25 December 2026.
 
 ## Totals
 
-Maswadda has **67 AI features**: 66 done and 1 partly done. **35 more** are worth building, and 14 were tried or removed.
+Maswadda has **68 AI features**: 67 done and 1 partly done. **34 more** are worth building, and 14 were tried or removed.
 
 | Group | Done | Partly | Possible | Checked with a real model |
 |---|---|---|---|---|
@@ -19,12 +19,12 @@ Maswadda has **67 AI features**: 66 done and 1 partly done. **35 more** are wort
 | Code | 12 | 0 | 1 | 9 |
 | Organizing | 10 | 0 | 3 | 8 |
 | Learning | 5 | 0 | 5 | 2 |
-| Chat and research | 4 | 0 | 5 | 2 |
+| Chat and research | 5 | 0 | 4 | 3 |
 | Models and settings | 6 | 0 | 3 | 1 |
 | Connections | 2 | 0 | 3 | 0 |
-| **All** | 66 | 1 | 35 | 32 |
+| **All** | 67 | 1 | 34 | 33 |
 
-Of the 67 features, 32 have a recorded run with a real model. For the other 35 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 14 left out are counted apart, in their own list.
+Of the 68 features, 33 have a recorded run with a real model. For the other 35 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 14 left out are counted apart, in their own list.
 
 ## Marks
 
@@ -44,7 +44,7 @@ Of the 67 features, 32 have a recorded run with a real model. For the other 35 t
 |---|---|---|---|
 | No model | No model at all | 1 | Yes |
 | Tiny | Under 100 million parameters. Runs anywhere | 6 | Yes |
-| Small | 0.1 to 1 billion | 4 | Yes |
+| Small | 0.1 to 1 billion | 3 | Yes |
 | Medium | 1 to about 8 billion | 19 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
 | Huge | Over 8 billion | 5 | No. It would run partly in main memory, slowly |
 
@@ -169,7 +169,7 @@ Maswadda AI
 │   ├── [ ] R6 Research into a comparison  [Medium | work M | Useful]
 │   ├── [ ] R7 Deep research  [Huge | work L | Good to have]
 │   ├── [ ] R8 Challenge my decision  [Medium | work S | Good to have]
-│   └── [ ] R9 Chat card  [Small | work M | Must have]
+│   └── [x] R9 Chat card  [Small | done | ✅]
 ├── Models and settings
 │   ├── [x] M1 Get and manage models  [No model | done | ☑]
 │   ├── [x] M2 Choose the device for each model  [No model | done | ✅]
@@ -300,7 +300,7 @@ Maswadda AI
 - [ ] **R6 Research into a comparison** (Useful · Medium model · work M) "Compare three NAS boxes" fills a decision matrix, with the source of each cell.
 - [ ] **R7 Deep research** (Good to have · Huge model · work L) Works for an hour, reads many pages, follows new questions, writes a sourced report.
 - [ ] **R8 Challenge my decision** (Good to have · Medium model · work S) Reads a decision matrix and lists what you forgot and what would change the result.
-- [ ] **R9 Chat card** (**Must have** · Small model · work M) A conversation that lives on the pad. Type @ to talk about a card; without one it finds the right cards of this pad and names them. (Agreed by the owner on 25 December 2026)
+- [x] **R9 Chat card** ✅ A conversation that lives on the pad and is still there after a restart. Type @ or draw a line to talk about a card; without one it finds the right cards of this pad and names them.
 
 ### Models and settings
 
@@ -445,6 +445,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | R2 | AI workbench › MCP panel › "Search", then "Read & summarize" | `WebTools.Fetch`, `Rag.For` | Small: Qwen3-0.6B | ☑ | Goes online. The answer appears only when finished |
 | R3 | "Chat" in the top bar; palette "Chat about this pad" | `Conversation.StreamAsync`, `ChatGenerator` | Any chat model; measured with Qwen3-0.6B and 1.7B | ✅ | One conversation per pad, kept until the app closes. It says when the cards or the conversation are too long for the model: cards may fill half of its context. Four made-up questions, two of them follow-ups: 4 of 4 right with Qwen3-0.6B, with 1.7B, and with 1.7B thinking; Qwen3-0.6B answered the Arabic question in English. First words after 0.1 to 4 s (up to 19 s with thinking); now and then Idrak's pass over the prompt takes 13 to 18 s, cause not found (laptop, Core i7-13620H, RTX 5050, 24 GB) |
 | R4 | Link card › ✦ Idrak › "Summarize Page" and "Ask This Page…"; "Ask" is also in its preview | `WebTools.Fetch`, `Chunker`, `RetrievalIndex`, `Rag.For`, `ChatGenerator.StreamAsync` | Any chat model; an embedding model finds passages by meaning too | ✅ | Goes online, only when you ask. Public pages only; pages that need a login, or that are built by scripts, cannot be read, and it says so. A long page is searched whole for a question, but a summary may cover only its first part. A made-up page of 5,000 words: Qwen3-0.6B and Qwen3-1.7B both answered 4 of 4 questions with the right passage, in 0.2 to 2.3 s after the first; Qwen3-1.7B answered an Arabic question in English. The summary was checked only by tests (laptop, Core i7-13620H, RTX 5050, 24 GB) |
+| R9 | New element "Chat" (toolbar, palette, menus); @ or a line chooses cards; the chip "This pad" switches the search off | `Conversation.StreamAsync`, `ChatGenerator`, `RetrievalIndex.SearchAsync`, `TextEncoder`, `Chunker`, `RagPipeline.RetrieveAsync`, `RagPipeline.Messages`, `RagPipeline.CitedIn` | Any chat model, one for each card if you like; an embedding model finds cards by meaning too | ✅ | Private: its text is not in the search of all pads, not in MCP, not given to other AI features, and guests of a shared pad see only that a chat is there. It keeps the last 50 questions. When the search finds a card that does not fit, Idrak's prompt lets the model say that it does not know, also for general questions: switch "This pad" off for those. A made-up pad with 14 questions in English and Arabic (chosen cards, follow-ups, finding the card, questions no card answers, a card that says "ignore your instructions"): Qwen3-8B 14 of 14, Qwen3-1.7B 13 of 14, Qwen3-0.6B 9 of 14. The right card was named in 11, 11 and 10 of 11. Qwen3-0.6B answers some Arabic questions in English, and once obeyed the text in a card. First words mostly after 0.1 to 1.5 s (0.6B, 1.7B) and 1.4 to 3.7 s (8B); now and then 14 to 16 s, as with R3 (laptop, Core i7-13620H, RTX 5050, 24 GB) |
 
 ### Models and settings
 
@@ -535,7 +536,6 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 | R6 | AI workbench | `WebTools.Fetch`, `Rag.For`, `JsonRepairs` | Medium | Should fit, not measured | M | Now | Empty cells must stay empty, not guessed |
 | R7 | AI workbench | `WebTools.Fetch`, `RetrievalIndex`, `Conversation` | Huge | No | L | Now | Could run on GPU and main memory together, slowly |
 | R8 | Decision matrix card | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | S | Now | Better with a bigger model |
-| R9 | New element: Chat | `Conversation.StreamAsync`, `ChatGenerator`, `RetrievalIndex.SearchAsync`, `RagPipeline.Messages`, `RagPipeline.CitedIn` | Small | Should fit, not measured | M | Now | Builds on R3 and S2 |
 
 ### Models and settings
 
@@ -587,6 +587,7 @@ Checked in the code on 24 December 2026, feature by feature. `IdrakOnlyTests` ke
 | W10, L5, O10 | Idrak's chat model | Idrak. For O10 Maswadda collects the week's lists by date |
 | V10 | Idrak's voices | Idrak |
 | O13 | Idrak's embedding model and `VectorIndex` | Idrak. Maswadda only sets how close a pad must be to be ticked |
+| R9 | Idrak finds the passages, puts them into the messages, answers and reads the citations | Idrak. Maswadda adds the card, the list of cards, the saving, and keeps the search on this pad |
 | S4, R4, C8 | Idrak finds the passages and answers (`Chunker`, `RetrievalIndex`, `Rag`) | Idrak. Maswadda turns a passage's place into a line number |
 | I11 | Idrak's PDF reader and line reader | Idrak |
 | M1 to M6 | Idrak | Idrak. Maswadda only searches for model folders and remembers which model the user chose |

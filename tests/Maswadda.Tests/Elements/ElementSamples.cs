@@ -116,6 +116,14 @@ public static class ElementSamples
         }).Save(),
         CanvasItemType.Repository => new RepositoryElementCore(new RepositoryElementData { Address = "https://github.com/octo/tools" }).Save(),
         CanvasItemType.ApiRequest => new ApiRequestElementCore(new ApiRequestData { Address = "http://localhost:5000/api/items" }).Save(),
+        CanvasItemType.Chat => new ChatElementCore(new ChatElementData
+        {
+            Turns =
+            [
+                new ChatTurnData { Id = Guid.NewGuid(), Question = "Where does the shop move?", Answer = "It moves to the server in Frankfurt on 12 May [1]." },
+                new ChatTurnData { Id = Guid.NewGuid(), Question = "ومن يختبر النسخة الاحتياطية؟", Answer = "سارة تختبرها قبل النقل [1].", Notice = "The model cannot hold the whole conversation: it no longer saw the oldest messages." }
+            ]
+        }).Save(),
         CanvasItemType.Pdf or CanvasItemType.Image or CanvasItemType.Video or CanvasItemType.Audio or CanvasItemType.File => "A caption",
         _ => null
     };

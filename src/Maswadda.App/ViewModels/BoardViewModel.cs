@@ -2280,7 +2280,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         }
 
         return Items
-            .Where(i => neighborIds.Contains(i.Id) && !string.IsNullOrWhiteSpace(i.TextContent))
+            .Where(i => neighborIds.Contains(i.Id) && i.ItemType != CanvasItemType.Chat && !string.IsNullOrWhiteSpace(i.TextContent))
             .Select(i => new FimContextSnippet(i.Title, i.TextContent!, i.Model.CodeLanguage))
             .ToList();
     }
@@ -2465,7 +2465,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         foreach (CanvasItemViewModel vm in selected)
         {
             AiResult<CardClassificationResult> res = await Task.Run(() =>
-                _cardClassifier.ClassifyCardAsync(vm.Title, vm.TextContent)).ConfigureAwait(false);
+                _cardClassifier.ClassifyCardAsync(vm.Title, vm.ItemType == CanvasItemType.Chat ? null : vm.TextContent)).ConfigureAwait(false);
 
             if (!res.IsSuccess)
             {

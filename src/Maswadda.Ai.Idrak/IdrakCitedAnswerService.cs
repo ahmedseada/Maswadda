@@ -59,7 +59,7 @@ public sealed class IdrakCitedAnswerService(IdrakAiContext ai) : IdrakAiServiceB
             .AskAsync(question, ct);
 
     /// <summary>The sources the user chose, all of them in their order (so the numbers match the listed sources).</summary>
-    private sealed class GivenSources(IReadOnlyList<AnswerSource> sources) : IRetriever
+    internal sealed class GivenSources(IReadOnlyList<AnswerSource> sources) : IRetriever
     {
         public ValueTask<IReadOnlyList<RetrievedChunk>> RetrieveAsync(string query, int top, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult<IReadOnlyList<RetrievedChunk>>(

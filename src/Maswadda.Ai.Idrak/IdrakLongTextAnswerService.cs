@@ -33,7 +33,7 @@ public sealed class IdrakLongTextAnswerService(IdrakAiContext ai) : IdrakAiServi
         return RunAsync(feature, question, run => Task.Run(async () =>
         {
             preview?.Report("Finding the right passages…");
-            Prepared text = await PrepareAsync(parts, preview, run).ConfigureAwait(false);
+            Prepared text = await PrepareAsync(parts, preview, run.Token).ConfigureAwait(false);
             IReadOnlyList<LongTextSource> sources = await text.Index.FindAsync(question, PassagesRead, run.Token).ConfigureAwait(false);
             if (sources.Count == 0)
             {
@@ -58,10 +58,11 @@ public sealed class IdrakLongTextAnswerService(IdrakAiContext ai) : IdrakAiServi
             : AiResult<LongTextAnswer>.Ok(new LongTextAnswer(answer.Text.Trim(), [.. sources.Select(s => s with { IsCited = cited.Contains(s.Number) })], notice));
     }
 
-    private async Task<Prepared> PrepareAsync(IReadOnlyList<LongTextPart> parts, IProgress<string>? preview, AiRun run)
+    /// <summary>The passages of a text, ready to search. The text asked last is kept.</summary>
+    internal async Task<Prepared> PrepareAsync(IReadOnlyList<LongTextPart> parts, IProgress<string>? preview, CancellationToken ct)
     {
         (IEmbedder? embedder, string? embedderId, _, string? notice) = ResolveEmbedder(AiFeatureId.HybridSearch);
-        if (_last is { } last && ReferenceEquals(last.Parts, parts) && last.EmbedderId == embedderId)
+        if (_last is { } last && (ReferenceEquals(last.Parts, parts) || last.Parts.SequenceEqual(parts)) && last.EmbedderId == embedderId)
         {
             return last;
         }
@@ -69,14 +70,14 @@ public sealed class IdrakLongTextAnswerService(IdrakAiContext ai) : IdrakAiServi
         Prepared text;
         try
         {
-            text = new Prepared(parts, embedderId, await LongTextIndex.BuildAsync(parts, embedder, run.Token,
+            text = new Prepared(parts, embedderId, await LongTextIndex.BuildAsync(parts, embedder, ct,
                     (read, all) => preview?.Report($"Reading the text for its meaning: {read:N0} of {all:N0} passages…")).ConfigureAwait(false),
                 embedder is null ? $"Found by words only. {notice}" : null);
         }
         catch (Exception ex) when (embedder is not null && ex is InsufficientMemoryException or (not OperationCanceledException and not OutOfMemoryException))
         {
             Logger.LogWarning(ex, "Finding passages by meaning failed; using words only.");
-            text = new Prepared(parts, null, await LongTextIndex.BuildAsync(parts, null, run.Token).ConfigureAwait(false),
+            text = new Prepared(parts, null, await LongTextIndex.BuildAsync(parts, null, ct).ConfigureAwait(false),
                 $"Found by words only: search by meaning failed ({IdrakErrors.Reason(ex).TrimEnd('.')}).");
         }
 
@@ -84,5 +85,6 @@ public sealed class IdrakLongTextAnswerService(IdrakAiContext ai) : IdrakAiServi
         return text;
     }
 
-    private sealed record Prepared(IReadOnlyList<LongTextPart> Parts, string? EmbedderId, LongTextIndex Index, string? Notice);
+    /// <param name="Notice">Why the passages are found by words only, or null.</param>
+    internal sealed record Prepared(IReadOnlyList<LongTextPart> Parts, string? EmbedderId, LongTextIndex Index, string? Notice);
 }

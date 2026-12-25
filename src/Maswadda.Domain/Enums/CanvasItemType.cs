@@ -70,5 +70,8 @@ public enum CanvasItemType
     ApiRequest = 52,
 
     /// <summary>Services of the user's computer, started and stopped by a click. The card stores only which environment it shows.</summary>
-    Environment = 55
+    Environment = 55,
+
+    /// <summary>A chat with the user's model about cards of its pad. The conversation is in the card; it is private.</summary>
+    Chat = 56
 }

@@ -74,6 +74,7 @@ public static partial class CardSpeechText
             CanvasItemType.Repository => Label(ar ? "مستودع" : "Repository", card.Title),
             CanvasItemType.Database => Label(ar ? "قاعدة بيانات" : "Database", card.Title),
             CanvasItemType.Environment => Label(ar ? "بيئة" : "Environment", card.Title),
+            CanvasItemType.Chat => Label(ar ? "محادثة" : "Chat", card.Title),
             CanvasItemType.ApiRequest => Label(ar ? "طلب API" : "API request", card.Title),
             CanvasItemType.Agenda => Label(ar ? "جدول المواعيد" : "Agenda", card.Title),
             CanvasItemType.DataViewer => Label(ar ? "بيانات" : "Data", card.Title),

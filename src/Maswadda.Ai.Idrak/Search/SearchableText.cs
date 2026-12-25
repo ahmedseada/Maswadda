@@ -9,7 +9,7 @@ namespace Maswadda.Ai.Idrak.Search;
 
 /// <summary>
 /// The text a card contributes to search and AI context: its title, its plain text (structured JSON content reduced to its
-/// readable strings) and its file name. Secret cards contribute nothing, ink contributes only its title.
+/// readable strings) and its file name. Secret cards contribute nothing, chats neither (an answer of a model is not a source), ink contributes only its title.
 /// </summary>
 public static class SearchableText
 {
@@ -20,7 +20,7 @@ public static class SearchableText
     public static string For(CanvasItem item, ICardPlainTextPort? elements = null)
     {
         ArgumentNullException.ThrowIfNull(item);
-        if (item.ItemType == CanvasItemType.Secret)
+        if (item.ItemType is CanvasItemType.Secret or CanvasItemType.Chat)
         {
             return string.Empty;
         }

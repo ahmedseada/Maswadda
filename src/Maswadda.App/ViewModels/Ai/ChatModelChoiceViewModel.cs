@@ -24,6 +24,7 @@ public sealed class ChatModelChoiceViewModel : ObservableObject
     private ChatModelOption _selected;
     private bool _isLoaded;
     private bool _settingsCanRun = true;
+    private string? _kept;
 
     public ChatModelChoiceViewModel(IModelRunner? models)
     {
@@ -49,8 +50,20 @@ public sealed class ChatModelChoiceViewModel : ObservableObject
 
     public string? SelectedPath => _selected.Path;
 
-    /// <summary>Shown only when there is something to choose: a second model, or any model while Settings has none that can run.</summary>
-    public bool HasChoice => Options.Count > (_settingsCanRun ? 2 : 1);
+    /// <summary>Shown only when there is something to choose: a second model, any model while Settings has none that can run, or a kept one.</summary>
+    public bool HasChoice => _kept is not null || Options.Count > (_settingsCanRun ? 2 : 1);
+
+    /// <summary>Selects a choice that was saved before. It stays when the model is gone, and says so: Settings' model never takes its place unasked.</summary>
+    public void Keep(string? path)
+    {
+        _kept = path;
+        if (path is not null)
+        {
+            Options.Add(new ChatModelOption(path, NameOf(path), path, null));
+            Selected = Options[^1];
+            OnPropertyChanged(nameof(HasChoice));
+        }
+    }
 
     /// <summary>
     /// Lists the installed chat models, smallest first, in the background, and keeps the choice made before.
@@ -77,6 +90,11 @@ public sealed class ChatModelChoiceViewModel : ObservableObject
                 .ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
                 .Select(m => new ChatModelOption(m.Id, Label(m), m.FitReason, m.ParameterCount))
         ];
+        if (_kept is { } kept && installed.All(o => o.Path != kept))
+        {
+            installed.Add(new ChatModelOption(kept, $"{NameOf(kept)} · not installed", kept, null));
+        }
+
         ChatModelOption settings = FromSettings(settingsModel) with { Parameters = result.Value!.FirstOrDefault(m => m.Name == settingsModel)?.ParameterCount };
         Options.Clear();
         Options.Add(settings);
@@ -95,6 +113,8 @@ public sealed class ChatModelChoiceViewModel : ObservableObject
 
     private static ChatModelOption FromSettings(string? name) =>
         new(null, name is null ? "Model from Settings (none can run)" : $"From Settings: {name}", "The chat model chosen in Settings → AI & Models.", null);
+
+    private static string NameOf(string path) => System.IO.Path.GetFileName(path.TrimEnd('/', '\\'));
 
     private static string Label(ArenaModelInfo model)
     {

@@ -84,6 +84,7 @@ public sealed partial class IdrakOnlyTests
         [AiFeatureId.WeekSummary] = typeof(IWeekSummaryPort),
         [AiFeatureId.AskPads] = typeof(IAskPadsPort),
         [AiFeatureId.PadChat] = typeof(IPadChatPort),
+        [AiFeatureId.ChatCard] = typeof(IChatCardPort),
         [AiFeatureId.PdfText] = typeof(IPdfTextPort),
         [AiFeatureId.AskPdf] = typeof(ILongTextAnswerPort),
         [AiFeatureId.AskPage] = typeof(ILongTextAnswerPort),

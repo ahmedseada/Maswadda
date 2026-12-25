@@ -108,7 +108,7 @@ public sealed class IdrakScratchpadToCodePipeline : IdrakAiServiceBase, IScratch
                 }
             }
 
-            foreach (CanvasItem item in selected.Where(i => i.ItemType is not CanvasItemType.Image and not CanvasItemType.Audio))
+            foreach (CanvasItem item in selected.Where(i => i.ItemType is not (CanvasItemType.Image or CanvasItemType.Audio or CanvasItemType.Chat)))
             {
                 string block = FormatNonMediaItem(item);
                 if (!string.IsNullOrWhiteSpace(block))

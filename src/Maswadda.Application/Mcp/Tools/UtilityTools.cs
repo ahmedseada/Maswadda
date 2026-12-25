@@ -193,6 +193,6 @@ public sealed class TextUtilsMcpTool(McpToolServices services, TextUtilsTool cor
             throw new McpToolException(McpToolErrorCode.PermissionDenied, "Secret cards are never shared over MCP.");
         }
 
-        return card.ItemType is CanvasItemType.Mail or CanvasItemType.Database or CanvasItemType.Environment ? string.Empty : card.TextContent ?? string.Empty;
+        return card.ItemType is CanvasItemType.Mail or CanvasItemType.Database or CanvasItemType.Environment or CanvasItemType.Chat ? string.Empty : card.TextContent ?? string.Empty;
     }
 }

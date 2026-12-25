@@ -281,6 +281,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<QuickOpenViewModel>();
         services.AddSingleton<AskPads.AskPadsViewModel>();
         services.AddSingleton<PadChat.PadChatViewModel>();
+        services.AddSingleton<Elements.ChatCardAnswers>();
 
         services.AddSingleton<MainViewModel>();
         services.AddTransient<MainWindow>();

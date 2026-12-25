@@ -94,9 +94,9 @@ public sealed class IdrakHybridSearchService : IdrakAiServiceBase, IHybridSearch
     public Task<HybridSearchResult> SearchAsync(string query, int top = 20, Guid? boardId = null, CancellationToken ct = default) =>
         SearchAsync(query, top, boardId, everyPassage: false, ct);
 
-    /// <summary>The best passages of all pads for <paramref name="query"/>; a card can be listed for more than one.</summary>
-    internal Task<HybridSearchResult> SearchPassagesAsync(string query, int top, CancellationToken ct) =>
-        SearchAsync(query, top, null, everyPassage: true, ct);
+    /// <summary>The best passages of all pads, or of <paramref name="boardId"/>, for <paramref name="query"/>; a card can be listed for more than one.</summary>
+    internal Task<HybridSearchResult> SearchPassagesAsync(string query, int top, CancellationToken ct, Guid? boardId = null) =>
+        SearchAsync(query, top, boardId, everyPassage: true, ct);
 
     private async Task<HybridSearchResult> SearchAsync(string query, int top, Guid? boardId, bool everyPassage, CancellationToken ct)
     {

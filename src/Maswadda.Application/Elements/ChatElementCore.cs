@@ -1,0 +1,151 @@
+using System.Text;
+using Maswadda.Application.Ports;
+
+namespace Maswadda.Application.Elements;
+
+/// <summary>A card an answer was given; <paramref name="Number"/> is its [n] in the answer.</summary>
+public sealed record ChatSourceData(int Number, Guid ItemId, bool Cited);
+
+/// <summary>One question and its answer. Without an answer it failed (the notice says why) or never finished.</summary>
+public sealed record ChatTurnData
+{
+    public Guid Id { get; init; }
+
+    public string Question { get; init; } = string.Empty;
+
+    public string? Answer { get; init; }
+
+    public string? Reasoning { get; init; }
+
+    public string? Notice { get; init; }
+
+    /// <summary>The user stopped the answer: it is only the first part.</summary>
+    public bool Stopped { get; init; }
+
+    public IReadOnlyList<ChatSourceData> Sources { get; init; } = [];
+}
+
+/// <summary>Persisted data of a Chat card.</summary>
+public sealed record ChatElementData
+{
+    public IReadOnlyList<ChatTurnData> Turns { get; init; } = [];
+
+    /// <summary>The cards chosen with @.</summary>
+    public IReadOnlyList<Guid> Mentions { get; init; } = [];
+
+    /// <summary>Whether cards of the pad are searched when none is chosen.</summary>
+    public bool UsePad { get; init; } = true;
+
+    /// <summary>The installed model of this card; null is the one from Settings.</summary>
+    public string? ModelPath { get; init; }
+
+    /// <summary>True when the oldest turns were left out to keep the card small.</summary>
+    public bool Dropped { get; init; }
+}
+
+/// <summary>The conversation of a Chat card, kept within <see cref="MaxTurns"/> and <see cref="MaxCharacters"/>: the oldest turns go first.</summary>
+public sealed class ChatElementCore(ChatElementData? data = null) : ElementCoreBase<ChatElementData>(data ?? new ChatElementData())
+{
+    public const int MaxTurns = 50;
+    public const int MaxCharacters = 200_000;
+
+    public static ChatElementCore Load(string? stored) => new(LoadData(stored, () => new ChatElementData()));
+
+    /// <summary>Adds a question without an answer yet.</summary>
+    public ChatTurnData Ask(string question)
+    {
+        var turn = new ChatTurnData { Id = Guid.NewGuid(), Question = question };
+        Data = Data with { Turns = [.. Data.Turns, turn] };
+        Trim();
+        return turn;
+    }
+
+    /// <summary>Puts the end of a turn in its place; false when the turn is gone (a new chat, or tried again).</summary>
+    public bool Finish(ChatTurnData finished)
+    {
+        ArgumentNullException.ThrowIfNull(finished);
+        if (Data.Turns.All(t => t.Id != finished.Id))
+        {
+            return false;
+        }
+
+        Data = Data with { Turns = [.. Data.Turns.Select(t => t.Id == finished.Id ? finished : t)] };
+        Trim();
+        return true;
+    }
+
+    public void RemoveLastTurn() => Data = Data with { Turns = [.. Data.Turns.SkipLast(1)] };
+
+    /// <summary>Forgets the conversation; the chosen cards and the model stay.</summary>
+    public void StartAgain() => Data = Data with { Turns = [], Dropped = false };
+
+    public void Mention(Guid card) => Data = Data.Mentions.Contains(card) ? Data : Data with { Mentions = [.. Data.Mentions, card] };
+
+    public void ForgetMention(Guid card) => Data = Data with { Mentions = [.. Data.Mentions.Where(id => id != card)] };
+
+    public void SetUsePad(bool usePad) => Data = Data with { UsePad = usePad };
+
+    public void SetModel(string? path) => Data = Data with { ModelPath = path };
+
+    /// <summary>The turns with an answer, as the model gets them.</summary>
+    public IReadOnlyList<ConversationTurnInput> History() =>
+        [.. Data.Turns.Where(t => t.Answer is not null).SelectMany(t => new[] { new ConversationTurnInput("user", t.Question), new ConversationTurnInput("assistant", t.Answer!) })];
+
+    /// <summary>For a copied card: cards that were copied too are named by their copies. The others stay, and are not shown on a pad without them. False when nothing changed.</summary>
+    public bool PointAtCopies(IReadOnlyDictionary<Guid, Guid> copyOf)
+    {
+        ArgumentNullException.ThrowIfNull(copyOf);
+        if (!Data.Mentions.Concat(Data.Turns.SelectMany(t => t.Sources).Select(s => s.ItemId)).Any(copyOf.ContainsKey))
+        {
+            return false;
+        }
+
+        Data = Data with
+        {
+            Mentions = [.. Data.Mentions.Select(id => copyOf.GetValueOrDefault(id, id))],
+            Turns = [.. Data.Turns.Select(t => t with { Sources = [.. t.Sources.Select(s => s with { ItemId = copyOf.GetValueOrDefault(s.ItemId, s.ItemId) })] })]
+        };
+        return true;
+    }
+
+    /// <inheritdoc />
+    public override string ToPlainText()
+    {
+        var text = new StringBuilder();
+        foreach (ChatTurnData turn in Data.Turns)
+        {
+            text.Append(text.Length == 0 ? string.Empty : "\n\n").Append(turn.Question);
+            if (turn.Answer is not null)
+            {
+                text.Append("\n\n").Append(turn.Answer);
+            }
+        }
+
+        return text.ToString();
+    }
+
+    /// <inheritdoc />
+    public override string ToMarkdown(string title) =>
+        MarkdownBlocks.Heading(title) + string.Join("\n\n", Data.Turns.Select(t => $"**{t.Question.ReplaceLineEndings(" ")}**\n\n{t.Answer}".TrimEnd()));
+
+    private void Trim()
+    {
+        int keep = 0;
+        int characters = 0;
+        foreach (ChatTurnData turn in Data.Turns.Reverse())
+        {
+            characters += turn.Question.Length + (turn.Answer?.Length ?? 0) + (turn.Reasoning?.Length ?? 0);
+            if (keep > 0 && (keep == MaxTurns || characters > MaxCharacters))
+            {
+                break;
+            }
+
+            keep++;
+        }
+
+        if (keep < Data.Turns.Count)
+        {
+            Data = Data with { Turns = [.. Data.Turns.TakeLast(keep)], Dropped = true };
+        }
+    }
+}
