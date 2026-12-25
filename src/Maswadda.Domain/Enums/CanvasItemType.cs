@@ -61,5 +61,8 @@ public enum CanvasItemType
     Mail = 51,
 
     /// <summary>Issues, pull requests and builds of a repository on GitHub or Azure DevOps, read only. The card stores only its address and filters.</summary>
-    Repository = 53
+    Repository = 53,
+
+    /// <summary>A database query with its result, read only. The card stores the connection without its password, and no results.</summary>
+    Database = 54
 }

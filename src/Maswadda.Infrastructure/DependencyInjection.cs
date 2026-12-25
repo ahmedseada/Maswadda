@@ -90,6 +90,11 @@ public static class DependencyInjection
         services.AddSingleton<Application.Repositories.IRepositoryPort, Repositories.GitHubRepository>();
         services.AddSingleton<Application.Repositories.IRepositoryPort, Repositories.AzureDevOpsRepository>();
 
+        // Database cards: read only, and only after a click.
+        services.AddSingleton<Application.Databases.IDatabasePort, Databases.SqlServerDatabase>();
+        services.AddSingleton<Application.Databases.IDatabasePort, Databases.SqliteDatabase>();
+        services.AddSingleton<Application.Databases.IDatabasePasswordStore, Databases.DatabasePasswordStore>();
+
         // Local vault & OS services (IClipboardPort is registered by the WPF App layer)
         services.AddSingleton<IVaultStorageService, LocalVaultStorageService>();
         services.AddSingleton<IUiStateStore, JsonFileUiStateStore>();

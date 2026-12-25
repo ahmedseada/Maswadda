@@ -1,0 +1,229 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements">
+
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/ElementJob.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+
+    <!-- Slider/menu icon: a cylinder. -->
+    <Geometry x:Key="IconElementDatabase">M 3,4 A 5,2 0 1 0 13,4 A 5,2 0 1 0 3,4 M 3,4 L 3,12 A 5,2 0 0 0 13,12 L 13,4 M 3,8 A 5,2 0 0 0 13,8</Geometry>
+
+    <!-- Names, addresses and numbers read left to right on every card. -->
+    <Style x:Key="DatabaseBoxStyle" TargetType="TextBox" BasedOn="{StaticResource ModernSearchBoxStyle}">
+        <Setter Property="Padding" Value="6,3"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="FlowDirection" Value="LeftToRight"/>
+    </Style>
+
+    <Style x:Key="DatabaseLabelStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="11.5"/>
+        <Setter Property="Opacity" Value="0.8"/>
+        <Setter Property="Margin" Value="0,6,0,2"/>
+    </Style>
+
+    <Style x:Key="DatabaseCellTextStyle" TargetType="TextBlock">
+        <Setter Property="Padding" Value="6,2"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        <Setter Property="ToolTip">
+            <Setter.Value>
+                <ToolTip DataContext="{Binding PlacementTarget, RelativeSource={RelativeSource Self}}">
+                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" MaxWidth="480" MaxHeight="320"/>
+                </ToolTip>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <DataTemplate x:Key="DatabaseColumnHeaderTemplate">
+        <StackPanel>
+            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="11.5"/>
+            <TextBlock Text="{Binding TypeName}" FontSize="10" Opacity="0.65"/>
+        </StackPanel>
+    </DataTemplate>
+
+    <Style x:Key="DatabaseGridStyle" TargetType="elements:DatabaseResultGrid">
+        <Setter Property="CellTextStyle" Value="{StaticResource DatabaseCellTextStyle}"/>
+        <Setter Property="ColumnHeaderTemplate" Value="{StaticResource DatabaseColumnHeaderTemplate}"/>
+        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        <Setter Property="RowBackground" Value="Transparent"/>
+        <Setter Property="AlternatingRowBackground" Value="{DynamicResource SurfaceSubtleBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+        <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+        <Setter Property="VerticalGridLinesBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+        <Setter Property="HeadersVisibility" Value="Column"/>
+        <Setter Property="RowHeight" Value="24"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="FlowDirection" Value="LeftToRight"/>
+        <Setter Property="ColumnHeaderStyle">
+            <Setter.Value>
+                <Style TargetType="DataGridColumnHeader">
+                    <Setter Property="Background" Value="{DynamicResource SurfaceElevatedBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+                    <Setter Property="BorderThickness" Value="0,0,1,1"/>
+                    <Setter Property="Padding" Value="6,3"/>
+                    <Setter Property="HorizontalContentAlignment" Value="Left"/>
+                </Style>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="CellStyle">
+            <Setter.Value>
+                <Style TargetType="DataGridCell">
+                    <Setter Property="BorderThickness" Value="0"/>
+                    <Style.Triggers>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <DataTemplate x:Key="DatabaseTableRowTemplate">
+        <Expander Foreground="{DynamicResource TextPrimaryBrush}" ToolTip="Open to see the columns">
+            <Expander.Header>
+                <Button Style="{StaticResource ElementInlineButtonStyle}" Padding="4,2" FlowDirection="LeftToRight" ToolTip="Writes a small SELECT into the query. It does not run it."
+                        AutomationProperties.Name="{Binding Label}"
+                        Command="{Binding (elements:ElementChrome.Owner).PickTableCommand, RelativeSource={RelativeSource Self}}" CommandParameter="{Binding}">
+                    <TextBlock><Run Text="{Binding Label, Mode=OneWay}"/> <Run Text="{Binding KindText, Mode=OneWay}" FontStyle="Italic"/></TextBlock>
+                </Button>
+            </Expander.Header>
+            <TextBlock Text="{Binding ColumnsText}" FontFamily="Consolas, Cascadia Mono" FontSize="11" Opacity="0.85" Margin="28,0,0,6" FlowDirection="LeftToRight" TextWrapping="Wrap"/>
+        </Expander>
+    </DataTemplate>
+
+    <DataTemplate x:Key="DatabaseFormTemplate">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+            <StackPanel Margin="0,0,6,0">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Read from clipboard" Command="{Binding PasteConnectionCommand}" Style="{StaticResource ElementInlineButtonStyle}" Margin="6,0,0,0"
+                            ToolTip="Reads a connection string you copied into this form"/>
+                    <ComboBox SelectedIndex="{Binding Form.KindIndex}" FontSize="12" AutomationProperties.Name="Kind of database">
+                        <ComboBoxItem Content="SQL Server or Azure SQL"/>
+                        <ComboBoxItem Content="SQLite file"/>
+                    </ComboBox>
+                </DockPanel>
+
+                <StackPanel Visibility="{Binding Form.IsSqlite, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="File" Style="{StaticResource DatabaseLabelStyle}"/>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Choose…" Command="{Binding ChooseFileCommand}" Style="{StaticResource ElementInlineButtonStyle}" Margin="6,0,0,0"/>
+                        <TextBox Text="{Binding Form.FilePath, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource DatabaseBoxStyle}" AutomationProperties.Name="SQLite file"/>
+                    </DockPanel>
+                </StackPanel>
+
+                <StackPanel Visibility="{Binding Form.IsSqlServer, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="Server" Style="{StaticResource DatabaseLabelStyle}"/>
+                    <TextBox Text="{Binding Form.Server, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource DatabaseBoxStyle}" AutomationProperties.Name="Server"
+                             ToolTip="For example (localdb)\MSSQLLocalDB, localhost\SQLEXPRESS or name.database.windows.net. A variable works too: {{name}}"/>
+                    <TextBlock Text="Database" Style="{StaticResource DatabaseLabelStyle}"/>
+                    <TextBox Text="{Binding Form.Database, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource DatabaseBoxStyle}" ToolTip="Empty: the default database of the login" AutomationProperties.Name="Database"/>
+                    <CheckBox Content="Sign in with my Windows account" IsChecked="{Binding Form.UseWindowsSignIn}" FontSize="12" Margin="0,8,0,0"/>
+                    <StackPanel Visibility="{Binding Form.UsePassword, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="User" Style="{StaticResource DatabaseLabelStyle}"/>
+                        <TextBox Text="{Binding Form.User, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource DatabaseBoxStyle}" AutomationProperties.Name="User"/>
+                        <TextBlock Text="Password" Style="{StaticResource DatabaseLabelStyle}"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Forget" Command="{Binding ForgetPasswordCommand}" Style="{StaticResource ElementInlineButtonStyle}" Margin="6,0,0,0" ToolTip="Removes the stored password of this server and user"/>
+                            <PasswordBox x:Name="PasswordBox" Padding="4,3" VerticalContentAlignment="Center" Background="{DynamicResource SurfaceSubtleBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+                                         CaretBrush="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" AutomationProperties.Name="Password"/>
+                        </DockPanel>
+                        <TextBlock Text="Kept in Maswadda's data folder, encrypted for your Windows account. It is not in the card, its copies or exports." FontSize="10.5" Opacity="0.7" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                    </StackPanel>
+                    <CheckBox Content="Encrypt the connection" IsChecked="{Binding Form.Encrypt}" FontSize="12" Margin="0,8,0,0"/>
+                    <CheckBox Content="Trust the server certificate" IsChecked="{Binding Form.TrustServerCertificate}" FontSize="12" Margin="0,4,0,0"/>
+                    <TextBlock Text="Trust it without a check only for a server on this computer: over a network someone else could pose as the server." FontSize="10.5" Opacity="0.7" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                    <TextBlock Text="Best: use a login that may only read, for example one with only the db_datareader role." FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                </StackPanel>
+
+                <TextBlock Text="{Binding FormNotice}" FontSize="11.5" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{DynamicResource WarningBrush}" Visibility="{Binding HasFormNotice, Converter={StaticResource BoolToVisibility}}"/>
+                <WrapPanel Margin="0,8,0,0">
+                    <Button Content="Save" Command="{Binding SaveConnectionCommand}" CommandParameter="{Binding ElementName=PasswordBox}" Style="{StaticResource ElementActionButtonStyle}" Margin="0,0,6,0"/>
+                    <Button Content="Test connection" Command="{Binding TestConnectionCommand}" CommandParameter="{Binding ElementName=PasswordBox}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Connects now, without saving"/>
+                    <Button Content="Close" Command="{Binding CancelConnectionCommand}" CommandParameter="{Binding ElementName=PasswordBox}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Keeps the connection as it was"/>
+                </WrapPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <DataTemplate x:Key="DatabaseQueryTemplate">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <DockPanel Width="190" Margin="0,0,8,0" Visibility="{Binding ShowTables, Converter={StaticResource BoolToVisibility}}">
+                <Button DockPanel.Dock="Top" Content="Load tables" Command="{Binding LoadTablesCommand}" Style="{StaticResource ElementInlineButtonStyle}" HorizontalAlignment="Left" ToolTip="Reads the names of the tables, views and columns"/>
+                <TextBox DockPanel.Dock="Top" Text="{Binding TableFilter, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource DatabaseBoxStyle}" Margin="0,4" MaxLength="100" ToolTip="Shows only names with this text" AutomationProperties.Name="Find a table"/>
+                <TextBlock DockPanel.Dock="Top" Text="{Binding TablesText}" FontSize="10.5" Opacity="0.7" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                    <ItemsControl ItemsSource="{Binding ShownTables}" ItemTemplate="{StaticResource DatabaseTableRowTemplate}" Focusable="False"/>
+                </ScrollViewer>
+            </DockPanel>
+
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="2*" MinHeight="60" MaxHeight="220"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="3*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Border Style="{StaticResource ElementInsetPanelStyle}" Padding="6,4">
+                    <TextBox Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ElementEditorStyle}" FontFamily="Consolas, Cascadia Mono" FontSize="12.5"
+                             FlowDirection="LeftToRight" TextAlignment="Left" AcceptsReturn="True" AcceptsTab="True" TextWrapping="{DynamicResource CodeEditorTextWrapping}"
+                             VerticalContentAlignment="Top" HorizontalScrollBarVisibility="Auto" behaviors:VoiceDictation.ShowMic="False"
+                             elements:ElementBehaviors.LostFocusCommand="{Binding PersistCommand}" AutomationProperties.Name="SQL query"
+                             ToolTip="One SELECT or WITH statement. A variable stands for a value: WHERE Id = {{name}}">
+                        <TextBox.InputBindings>
+                            <KeyBinding Key="Enter" Modifiers="Control" Command="{Binding RunCommand}"/>
+                        </TextBox.InputBindings>
+                    </TextBox>
+                </Border>
+                <WrapPanel Grid.Row="1" Margin="0,6,0,4">
+                    <Button Content="▶ Run" Command="{Binding RunCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="0,0,10,0" ToolTip="Runs the query (Ctrl+Enter)"/>
+                    <TextBlock Text="Rows" FontSize="11.5" Opacity="0.8" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                    <TextBox Text="{Binding MaxRows}" Style="{StaticResource DatabaseBoxStyle}" Width="52" MaxLength="4" ToolTip="The most rows to read, up to 1000" AutomationProperties.Name="Most rows"/>
+                    <TextBlock Text="Seconds" FontSize="11.5" Opacity="0.8" VerticalAlignment="Center" Margin="10,0,4,0"/>
+                    <TextBox Text="{Binding TimeoutSeconds}" Style="{StaticResource DatabaseBoxStyle}" Width="44" MaxLength="3" ToolTip="The query stops after this time, up to 300 seconds" AutomationProperties.Name="Time limit in seconds"/>
+                </WrapPanel>
+                <TextBlock Grid.Row="2" Text="{Binding Notice}" FontSize="11.5" TextWrapping="Wrap" MaxHeight="90" Margin="0,2,0,4" Foreground="{DynamicResource WarningBrush}" ToolTip="{Binding Notice}"
+                           Visibility="{Binding HasNotice, Converter={StaticResource BoolToVisibility}}"/>
+                <elements:DatabaseResultGrid Grid.Row="3" Result="{Binding Result}" Style="{StaticResource DatabaseGridStyle}" AutomationProperties.Name="Rows"
+                                             Visibility="{Binding HasResult, Converter={StaticResource BoolToVisibility}}"/>
+                <StackPanel Grid.Row="4">
+                    <WrapPanel Margin="0,4,0,0" Visibility="{Binding HasResult, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="{Binding ResultText}" FontSize="11" Opacity="0.85" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                        <Button Content="Copy text" Command="{Binding CopyTextCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Copies the rows with tabs between the cells"/>
+                        <Button Content="Copy CSV" Command="{Binding CopyCsvCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Copies the rows as CSV. NULL becomes an empty cell."/>
+                        <Button Content="Make a table card" Command="{Binding MakeTableCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Copies the rows to a normal card, which is stored and searchable"/>
+                    </WrapPanel>
+                    <Expander Header="Reads only: what that means" FontSize="11" Margin="0,4,0,0" Foreground="{DynamicResource TextPrimaryBrush}">
+                        <TextBlock TextWrapping="Wrap" FontSize="11" Opacity="0.85" Margin="4,2,0,0"
+                                   Text="1. Only one SELECT or WITH statement is sent. Words that write or run code are refused.&#x0a;2. On SQL Server the query runs in a transaction that is always undone. This can't undo what a function does outside the database. A SQLite file is opened for reading only.&#x0a;3. Only a login that may just read is a full guarantee. Use one for a database that matters."/>
+                    </Expander>
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type elements:DatabaseElementViewModel}">
+        <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6" Visibility="{Binding IsReading, Converter={StaticResource BoolToVisibility}}">
+                <Button DockPanel.Dock="Right" Content="Connection…" Command="{Binding EditConnectionCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Choose the database this card reads"/>
+                <CheckBox DockPanel.Dock="Right" Content="Tables" IsChecked="{Binding ShowTables}" FontSize="11.5" Margin="8,0" VerticalAlignment="Center" Visibility="{Binding HasConnection, Converter={StaticResource BoolToVisibility}}"/>
+                <TextBlock Text="{Binding ConnectionText}" ToolTip="{Binding ConnectionText}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+            </DockPanel>
+            <ContentPresenter DockPanel.Dock="Top" Content="{Binding Job}"/>
+            <Grid>
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource DatabaseFormTemplate}" Visibility="{Binding IsEditingConnection, Converter={StaticResource BoolToVisibility}}"/>
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource DatabaseQueryTemplate}" Visibility="{Binding IsReading, Converter={StaticResource BoolToVisibility}}"/>
+            </Grid>
+        </DockPanel>
+    </DataTemplate>
+</ResourceDictionary>

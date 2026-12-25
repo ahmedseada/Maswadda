@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Maswadda.Application.Elements;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 
@@ -57,6 +58,8 @@ public sealed class DefaultCardPlainTextProvider : ICardPlainTextProvider
             case CanvasItemType.BoardPortal:
             case CanvasItemType.Mail:
                 return string.Empty;
+            case CanvasItemType.Database:
+                return DatabaseElementCore.Load(content).ToPlainText();
             case CanvasItemType.Image:
             case CanvasItemType.Audio:
             case CanvasItemType.Video:

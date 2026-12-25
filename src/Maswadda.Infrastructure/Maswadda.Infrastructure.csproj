@@ -6,12 +6,19 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Database card: SQL Server and Azure SQL, read only. SQLite uses the package below. -->
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.14" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.10" />
     <PackageReference Include="Serilog" Version="4.3.0" />
     <PackageReference Include="Serilog.Extensions.Logging" Version="10.0.0" />
     <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Tests prove that the Database card's read-only layers hold even without the check of the statement. -->
+    <InternalsVisibleTo Include="Maswadda.Tests" />
   </ItemGroup>
 
   <ItemGroup>
