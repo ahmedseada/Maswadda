@@ -91,14 +91,29 @@ public sealed class DatabaseCardTests : IAsyncLifetime
         // Everything the app wrote in its data folder: the board, the password file and the log.
         string folder = _harness.Provider.GetRequiredService<MaswaddaStorageOptions>().DataDirectory;
         Assert.Contains(Directory.GetFiles(folder), f => Path.GetFileName(f) == "database-passwords.json");
-        // SQLite removes its -shm index when the last connection closes, which can be during this loop.
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                await AssertNoFileHasAsync(folder, "hunter2", "private row");
+                return;
+            }
+            catch (FileNotFoundException) when (attempt < 10)
+            {
+                // SQLite moved its -wal file into the database meanwhile: read all of them again.
+            }
+        }
+    }
+
+    private static async Task AssertNoFileHasAsync(string folder, params string[] texts)
+    {
+        // SQLite removes its -shm index, which holds no data, when the last connection closes.
         foreach (string file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories).Where(f => !f.EndsWith("-shm", StringComparison.Ordinal)))
         {
-            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            await using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var reader = new StreamReader(stream, System.Text.Encoding.Latin1);
-            string text = await reader.ReadToEndAsync();
-            Assert.DoesNotContain("hunter2", text, StringComparison.Ordinal);
-            Assert.DoesNotContain("private row", text, StringComparison.Ordinal);
+            string content = await reader.ReadToEndAsync();
+            Assert.All(texts, t => Assert.False(content.Contains(t, StringComparison.Ordinal), Path.GetFileName(file)));
         }
     }
 
