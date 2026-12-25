@@ -42,27 +42,6 @@ public sealed class SendToAgentTests
     public void OnlyABareCommandName_IsAccepted(string? typed, string? expected) => Assert.Equal(expected, CliAgent.Parse(typed));
 
     [Fact]
-    public void KnownNames_AreAllUsable_AndClaudeIsFirst()
-    {
-        Assert.Equal("claude", CliAgent.Default);
-        Assert.Equal(CliAgent.Default, CliAgent.Known[0]);
-        Assert.All(CliAgent.Known, a => Assert.Equal(a, CliAgent.Parse(a)));
-    }
-
-    [Fact]
-    public void RememberedNames_LastUsedFirst_OnceEach_WithoutClaude()
-    {
-        string? saved = CliAgent.Remember(null, "agy");
-        saved = CliAgent.Remember(saved, "codex");
-        saved = CliAgent.Remember(saved, "agy");
-        Assert.Equal(saved, CliAgent.Remember(saved, "claude"));
-
-        Assert.Equal(["agy", "codex"], CliAgent.Remembered(saved));
-        Assert.Equal(["agy"], CliAgent.Remembered("agy, rm -rf x,claude,,agy"));
-        Assert.Empty(CliAgent.Remembered(null));
-    }
-
-    [Fact]
     public void Locator_FindsAnyAgent_OnPathThenInItsOwnFolder()
     {
         var env = new Dictionary<string, string?> { ["PATH"] = @"C:\Tools;C:\Bin", ["USERPROFILE"] = @"C:\Users\me", ["APPDATA"] = @"C:\Roaming" };

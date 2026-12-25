@@ -307,49 +307,32 @@ public sealed class SendToClaudeCodeTests
     // ------------------------------------------------------------------ the agent
 
     [Fact]
-    public async Task Agent_IsClaudeCodeAtFirst_AndTheInstalledAndRememberedOnesAreOffered()
+    public void Agent_IsClaudeCodeAtFirst()
     {
-        string[] missing = [.. CliAgent.Known.Except(["claude", "agy", "codex"])];
-        using var dialog = new Dialog(missing: missing);
-        await dialog.Settings.SaveAsync(dialog.Settings.Current with { SendAgentNames = "my-agent,agy" });
-        SendToClaudeCodeViewModel vm = dialog.Reopen();
-        Assert.Equal("claude", vm.AgentText);
-        Assert.StartsWith("Claude Code will work on the real files", vm.FolderWarning, StringComparison.Ordinal);
-
-        vm.Start();
-        DateTime deadline = DateTime.UtcNow.AddSeconds(5);
-        while (!vm.Agents.Contains("codex"))
-        {
-            Assert.True(DateTime.UtcNow < deadline, "the installed agents were never offered");
-            await Task.Delay(10);
-        }
-
-        Assert.Equal(["claude", "my-agent", "agy", "codex"], vm.Agents);
-        Assert.Equal("claude", vm.AgentText);
-        vm.Stop();
+        using var dialog = new Dialog();
+        Assert.Equal("claude", dialog.ViewModel.AgentText);
+        Assert.StartsWith("Claude Code will work on the real files", dialog.ViewModel.FolderWarning, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task ATypedAgent_IsStarted_AndRememberedOnceThePromptIsTyped()
+    public async Task ATypedAgent_IsStarted_AndTheNextDialogStartsWithClaudeAgain()
     {
         using var dialog = new Dialog();
         dialog.ViewModel.AgentText = " My-Agent.exe ";
         Assert.StartsWith("my-agent will work on the real files", dialog.ViewModel.FolderWarning, StringComparison.Ordinal);
         Task send = dialog.SendAsync();
         ClaudeReviewLauncherTests.ScriptedPty pty = await dialog.StartClaudeAsync("my-agent");
-        Assert.Null(dialog.Settings.Current.SendAgentNames);
         pty.Emit(PasteModeOn + "my-agent 1.0\r\n> ");
         await send;
 
         Assert.Equal("my-agent\r\u001b[200~Fix it\u001b[201~", pty.WrittenText);
         Assert.True(dialog.Closed);
-        Assert.Equal("my-agent", dialog.Settings.Current.SendAgentNames);
         Assert.Contains("typed into my-agent (not sent)", dialog.ViewModel.StatusText);
         Assert.Equal("claude", dialog.Reopen().AgentText);
     }
 
     [Fact]
-    public async Task AnAgentThatIsNotInstalled_IsNamed_AndNotRemembered()
+    public async Task AnAgentThatIsNotInstalled_IsNamed()
     {
         using var dialog = new Dialog(missing: "nope");
         dialog.ViewModel.AgentText = "nope";
@@ -357,7 +340,6 @@ public sealed class SendToClaudeCodeTests
 
         Assert.Contains("\"nope\" is not installed", dialog.ViewModel.StatusText);
         Assert.Empty(dialog.Terminals.Sessions);
-        Assert.Null(dialog.Settings.Current.SendAgentNames);
     }
 
     [Theory]

@@ -11,12 +11,6 @@ public static partial class CliAgent
     /// <summary>Claude Code: chosen until the user names another agent.</summary>
     public const string Default = "claude";
 
-    private const int MaxRemembered = 10;
-
-    /// <summary>Commands looked for on this PC, to offer the installed ones. Any other name can be typed.</summary>
-    public static IReadOnlyList<string> Known { get; } =
-        [Default, "agy", "codex", "gemini", "opencode", "copilot", "aider", "cursor-agent", "qwen", "amp", "goose", "crush", "droid", "kiro-cli"];
-
     /// <summary>
     /// The command name in what the user typed, or null when it is not one. It is written into a shell, so only a bare name
     /// passes: no folder, no space, no argument and no character a shell acts on.
@@ -38,14 +32,6 @@ public static partial class CliAgent
 
     /// <summary>The name in messages: "Claude Code" for <c>claude</c>, otherwise the command.</summary>
     public static string Label(string agent) => agent == Default ? "Claude Code" : agent;
-
-    /// <summary>The names saved by <see cref="Remember"/>, the last used first. Anything that is no command name is dropped.</summary>
-    public static IReadOnlyList<string> Remembered(string? saved) =>
-        [.. (saved ?? string.Empty).Split(',').Select(Parse).OfType<string>().Where(n => n != Default).Distinct().Take(MaxRemembered)];
-
-    /// <summary>Puts <paramref name="agent"/> first in the saved names.</summary>
-    public static string? Remember(string? saved, string agent) =>
-        agent == Default ? saved : string.Join(',', Remembered($"{agent},{saved}"));
 
     [GeneratedRegex(@"\A[a-z0-9][a-z0-9._-]{0,63}\z", RegexOptions.CultureInvariant)]
     private static partial Regex NamePattern();

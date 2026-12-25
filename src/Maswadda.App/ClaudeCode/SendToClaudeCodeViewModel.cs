@@ -80,7 +80,6 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
         _promptText = prompt.Text;
         _task = CardPrompt.WithoutIntro(prompt.Text);
         LeftOutText = prompt.LeftOutText;
-        Agents = [CliAgent.Default, .. CliAgent.Remembered(settings.Current.SendAgentNames)];
         Folders = new ObservableCollection<string>(folders);
         _selectedFolder = Folders.FirstOrDefault();
         _send = new AsyncRelayCommand(SendAsync, () => CanSend, ex => _notifications.ReportCrash("Send to Agent", ex));
@@ -91,10 +90,7 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
     /// <summary>The dialog should close: the prompt is typed, or the user cancelled.</summary>
     public event EventHandler? CloseRequested;
 
-    /// <summary>The agents to pick from: Claude Code, those sent to before, and the known ones installed here. Any other name can be typed.</summary>
-    public ObservableCollection<string> Agents { get; }
-
-    /// <summary>The command name as picked or typed.</summary>
+    /// <summary>The command name the user types.</summary>
     public string AgentText
     {
         get => _agentText;
@@ -216,7 +212,7 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
         {
             if (string.IsNullOrWhiteSpace(AgentText))
             {
-                return "Choose an agent, or type the name of its command.";
+                return "Type the name of the agent's command.";
             }
 
             if (CliAgent.Parse(AgentText) is null)
@@ -284,7 +280,6 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
         }
 
         CountTokens();
-        _ = OfferInstalledAgentsAsync(_cancel.Token);
         FindFiles();
         if (_cardFinder is not null)
         {
@@ -301,27 +296,6 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
         }
 
         _cancel.Cancel();
-    }
-
-    private async Task OfferInstalledAgentsAsync(CancellationToken ct)
-    {
-        try
-        {
-            string[] installed = await Task.Run(() => CliAgent.Known.Where(a => _launcher.Locate(a) is not null).ToArray(), ct);
-            ct.ThrowIfCancellationRequested();
-            foreach (string agent in installed.Except(Agents))
-            {
-                Agents.Add(agent);
-            }
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            // The dialog closed.
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            _notifications.ReportCrash("Find installed agents", ex); // a name can still be typed
-        }
     }
 
     /// <summary>Searches the chosen folder again. Its files go off the list at once, ticked or not: they belong to the folder before.</summary>
@@ -499,7 +473,6 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
             StatusText = result.Message;
             if (result.Outcome == ClaudeLaunchOutcome.PromptTyped)
             {
-                await SaveAsync(_settings.Current with { SendAgentNames = CliAgent.Remember(_settings.Current.SendAgentNames, agent) });
                 _notifications.Publish("Send to Agent", result.Message, ToastSeverity.Success);
                 CloseRequested?.Invoke(this, EventArgs.Empty);
             }
@@ -535,7 +508,7 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _notifications.ReportCrash("Remember the folder and the agent", ex); // sending still works
+            _notifications.ReportCrash("Remember the folder", ex); // sending still works
         }
     }
 

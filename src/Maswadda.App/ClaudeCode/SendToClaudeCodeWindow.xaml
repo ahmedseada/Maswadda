@@ -43,17 +43,13 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
                 <!-- Hidden while the agent starts, so the dialog stays out of the terminal's way -->
                 <StackPanel Visibility="{Binding IsSending, Converter={StaticResource InverseBoolToVisibility}}">
-                    <TextBlock Text="Agent" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4"/>
-                    <!-- No completion while typing: it would turn a new name into a listed one -->
-                    <ComboBox ItemsSource="{Binding Agents}"
-                              IsEditable="True"
-                              IsTextSearchEnabled="False"
-                              Text="{Binding AgentText, UpdateSourceTrigger=PropertyChanged}"
-                              FlowDirection="LeftToRight"
-                              HorizontalAlignment="Left"
-                              Width="240"
-                              AutomationProperties.Name="Agent"
-                              ToolTip="Pick an agent, or type the command name of any agent installed on this PC (claude, agy, codex…)"/>
+                    <TextBlock Text="Agent command" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4"/>
+                    <TextBox Text="{Binding AgentText, UpdateSourceTrigger=PropertyChanged}"
+                             FlowDirection="LeftToRight"
+                             HorizontalAlignment="Left"
+                             Width="240"
+                             AutomationProperties.Name="Agent command"
+                             ToolTip="The command name of any agent installed on this PC, such as claude, agy or codex"/>
                     <TextBlock Text="Project folder" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,14,0,4"/>
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Content="Browse…" Click="OnBrowseClick" Margin="8,0,0,0" ToolTip="Choose another project folder"/>
