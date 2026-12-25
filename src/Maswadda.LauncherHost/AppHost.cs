@@ -122,17 +122,14 @@ internal sealed partial class AppHost(string folder)
     {
         while (true)
         {
+            bool stop = false;
             try
             {
                 await pipe.WaitForConnectionAsync().ConfigureAwait(false);
                 using var timeout = new CancellationTokenSource(MessageTimeout);
                 HostRequest? request = await HostPipe.ReadAsync<HostRequest>(pipe, timeout.Token).ConfigureAwait(false);
-                if (request is { Stop: true })
-                {
-                    _stop.Set();
-                }
-
-                await HostPipe.WriteAsync(pipe, new HostReply(request is { Stop: true }), timeout.Token).ConfigureAwait(false);
+                stop = request is { Stop: true };
+                await HostPipe.WriteAsync(pipe, new HostReply(stop), timeout.Token).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is IOException or OperationCanceledException)
             {
@@ -144,6 +141,11 @@ internal sealed partial class AppHost(string folder)
             }
 
             Disconnect(pipe);
+            if (stop)
+            {
+                // Only now: this process may be gone a moment later, and its answer with it.
+                _stop.Set();
+            }
         }
     }
 

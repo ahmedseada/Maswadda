@@ -136,13 +136,17 @@ public sealed class LauncherHostProcesses(MaswaddaStorageOptions options, ILogge
 
         // Windows ends the app and everything in its job when the host is gone.
         using NativeProcess? app = NativeProcess.Find(state.AppId, state.AppStarted);
-        if (!host.Kill())
+        if (!host.Kill() && !await Task.Run(() => host.WaitForExit((int)StopTimeout.TotalMilliseconds), ct).ConfigureAwait(false))
         {
+            // Windows also refuses for a program that is just ending; this one is still there.
             throw new LauncherException("It could not be stopped. If it was started by a Maswadda with administrator rights, stop it there.");
         }
 
         await Task.Run(() => host.WaitForExit((int)EndTimeout.TotalMilliseconds) && app?.WaitForExit((int)EndTimeout.TotalMilliseconds) != false, ct).ConfigureAwait(false);
-        HostFiles.WriteState(runFolder, state with { Status = HostStatus.Stopped, EndedAt = DateTimeOffset.UtcNow });
+        if (HostFiles.ReadState(runFolder) is not { HasEnded: true })
+        {
+            HostFiles.WriteState(runFolder, state with { Status = HostStatus.Stopped, EndedAt = DateTimeOffset.UtcNow });
+        }
     }
 
     public ILauncherOutput OpenOutput(Guid runId) => new LauncherOutput(RunFolder(runId));
