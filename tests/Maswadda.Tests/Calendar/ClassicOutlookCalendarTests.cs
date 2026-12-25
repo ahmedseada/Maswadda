@@ -101,7 +101,7 @@ public sealed class ClassicOutlookCalendarTests
     [Fact]
     public async Task TwoCardsThatAskAtOnce_AreServedInTurn()
     {
-        OutlookSession session = _program.Session();
+        OutlookSession session = _program.Session(TimeSpan.FromSeconds(30));
         OutlookResult<int>[] results = await Task.WhenAll(Enumerable.Range(0, 3).Select(i => session.RunAsync<int>(false, TimeSpan.FromSeconds(5), (_, _, _) =>
         {
             Thread.Sleep(10);

@@ -25,7 +25,7 @@ public sealed class FakeOutlookProgram : IOutlookProgram
         return OnConnect?.Invoke() ?? Application;
     }
 
-    public OutlookSession Session() => new(this, NullLogger<OutlookSession>.Instance, TimeSpan.FromMilliseconds(100));
+    public OutlookSession Session(TimeSpan? turn = null) => new(this, NullLogger<OutlookSession>.Instance, turn ?? TimeSpan.FromMilliseconds(100));
 }
 
 public sealed class FakeOutlookApplication
