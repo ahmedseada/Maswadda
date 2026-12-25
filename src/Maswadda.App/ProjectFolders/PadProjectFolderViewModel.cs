@@ -67,7 +67,7 @@ public sealed class PadProjectFolderViewModel : ObservableObject, IDisposable
 
     public string ToolTip => IsMissing
         ? $"{FolderPath}\nThis folder was not found, so it is not used. Click to change it."
-        : $"{FolderPath}{(Branch is null ? string.Empty : $"\nGit branch: {Branch}")}\nThis pad's project folder: the default for Claude Code, the code and test writers, the Checker and new terminals.";
+        : $"{FolderPath}{(Branch is null ? string.Empty : $"\nGit branch: {Branch}")}\nThis pad's project folder: the default for Send to Agent, the code and test writers, the Checker and new terminals.";
 
     public string ChooseLabel => HasFolder ? "Change folder…" : "Choose folder…";
 

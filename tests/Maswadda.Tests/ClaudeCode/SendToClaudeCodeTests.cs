@@ -315,6 +315,24 @@ public sealed class SendToClaudeCodeTests
     }
 
     [Fact]
+    public async Task TheDefaultAgent_IsFilledIn_AndATypedOneChangesNoSetting()
+    {
+        using var dialog = new Dialog(agent: "agy");
+        await dialog.Settings.SaveAsync(dialog.Settings.Current with { DefaultAgentCommand = "agy" });
+        Assert.Equal("agy", dialog.ViewModel.AgentText);
+        Assert.StartsWith("agy will work on the real files", dialog.ViewModel.FolderWarning, StringComparison.Ordinal);
+
+        dialog.ViewModel.AgentText = "codex";
+        Task send = dialog.SendAsync();
+        ClaudeReviewLauncherTests.ScriptedPty pty = await dialog.StartClaudeAsync("codex");
+        pty.Emit(PasteModeOn + "codex 1.0\r\n> ");
+        await send;
+        Assert.True(dialog.Closed);
+        Assert.Equal("agy", dialog.Settings.Current.DefaultAgentCommand);
+        Assert.Equal("agy", dialog.Reopen("agy").AgentText);
+    }
+
+    [Fact]
     public async Task ATypedAgent_IsStarted_AndTheNextDialogStartsWithClaudeAgain()
     {
         using var dialog = new Dialog();
@@ -447,7 +465,7 @@ public sealed class SendToClaudeCodeTests
         private readonly ClaudeReviewLauncherTests.ScriptedPtyFactory _factory = new();
         private readonly ClaudeCodeReviewLauncher _launcher;
 
-        public Dialog(bool installed = true, IShellEnvironment? shell = null, TimeSpan? readyTimeout = null, params string[] missing)
+        public Dialog(bool installed = true, IShellEnvironment? shell = null, TimeSpan? readyTimeout = null, string agent = CliAgent.Default, params string[] missing)
         {
             Folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"MaswaddaSend_{Guid.NewGuid():N}")).FullName;
             Terminals = new TerminalSessionService(new ShellProfileCatalog(shell ?? new ClaudeReviewLauncherTests.PowerShellOnlyEnvironment()), _factory, _ => null);
@@ -455,7 +473,7 @@ public sealed class SendToClaudeCodeTests
                 Terminals,
                 agent => installed && !missing.Contains(agent) ? new ClaudeCliLocation($@"C:\bin\{agent}.exe", OnPath: true) : null,
                 ClaudeReviewLauncherTests.Fast with { ReadyTimeout = readyTimeout ?? TimeSpan.FromSeconds(10) });
-            ViewModel = Reopen();
+            ViewModel = Reopen(agent);
             ViewModel.CloseRequested += (_, _) =>
             {
                 Closed = true;
@@ -473,8 +491,8 @@ public sealed class SendToClaudeCodeTests
         public bool Closed { get; private set; }
 
         /// <summary>A new dialog over the same settings.</summary>
-        public SendToClaudeCodeViewModel Reopen() =>
-            new(new CardPrompt("Fix it", 1, 0, 0), [Folder], _launcher, Terminals, Clipboard, Notifications, Settings, Revealed.Add);
+        public SendToClaudeCodeViewModel Reopen(string agent = CliAgent.Default) =>
+            new(new CardPrompt("Fix it", 1, 0, 0), [Folder], _launcher, Terminals, Clipboard, Notifications, Settings, Revealed.Add, agent: agent);
 
         public Task SendAsync()
         {

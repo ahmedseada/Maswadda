@@ -37,7 +37,7 @@ public sealed class SendToClaudeCodeActions(Action<IReadOnlyList<CanvasItemViewM
             ActionGroups.Code,
             95,
             ActionPlacement.ContextMenu | ActionPlacement.CommandPalette,
-            toolTip: "Start Claude Code, or another agent you name, in a project folder with the text of this card, or of all selected cards, typed in. You press Enter yourself.");
+            toolTip: "Start an AI agent (Claude Code, agy, codex…) in a project folder with the text of this card, or of all selected cards, typed in. You press Enter yourself.");
     }
 }
 
@@ -67,7 +67,7 @@ public sealed class SendTaskToClaudeCodeActions(Action<CardPrompt, CanvasItemVie
             {
                 Group = ActionGroups.Code,
                 IconKey = "IconCodeAssistant",
-                ToolTip = "Send this task to Claude Code, or another agent you name, with its sub-tasks. You check the prompt first and press Enter yourself."
+                ToolTip = "Send this task to an AI agent (Claude Code, agy, codex…), with its sub-tasks. You check the prompt first and press Enter yourself."
             }
         ];
     }
@@ -92,7 +92,8 @@ public sealed class SendToClaudeCodeHost(
             var viewModel = new SendToClaudeCodeViewModel(
                 prompt,
                 KnownFolders(board, cards, settings.Current.ClaudeCodeFolder, checker.LinkedFolders.Where(f => f.IsRemovable).Select(f => f.Path)),
-                launcher, terminals, clipboard, notifications, settings, revealTerminal, fileFinder, tokens, cardFinder, CardPrompt.IdsOf(cards));
+                launcher, terminals, clipboard, notifications, settings, revealTerminal, fileFinder, tokens, cardFinder, CardPrompt.IdsOf(cards),
+                CliAgent.For(board.AgentCommand, settings.Current.DefaultAgentCommand));
 
             // Not modal: the user may have to answer the agent's trust question in the terminal while it waits.
             new SendToClaudeCodeWindow(viewModel) { Owner = mainWindow }.Show();

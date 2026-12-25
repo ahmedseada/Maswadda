@@ -49,7 +49,7 @@
                              HorizontalAlignment="Left"
                              Width="240"
                              AutomationProperties.Name="Agent command"
-                             ToolTip="The command name of any agent installed on this PC, such as claude, agy or codex"/>
+                             ToolTip="The command name of any agent installed on this PC, such as claude, agy or codex. A name typed here is for this send only; the default is in Settings and in Pad ▾"/>
                     <TextBlock Text="Project folder" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,14,0,4"/>
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Content="Browse…" Click="OnBrowseClick" Margin="8,0,0,0" ToolTip="Choose another project folder"/>

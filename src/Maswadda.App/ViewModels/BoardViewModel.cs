@@ -367,6 +367,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
                 OnPropertyChanged(nameof(BoardTitle));
                 OnPropertyChanged(nameof(HasActiveBoard));
                 OnPropertyChanged(nameof(ProjectFolder));
+                OnPropertyChanged(nameof(AgentCommand));
             }
         }
     }
@@ -1689,6 +1690,20 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         {
             open.SetProjectFolder(folder, _clock.UtcNow);
             OnPropertyChanged(nameof(ProjectFolder));
+        }
+    }
+
+    /// <summary>The open pad's own agent for "Send to Agent"; null: the one from Settings.</summary>
+    public string? AgentCommand => ActiveBoard?.AgentCommand;
+
+    /// <summary>Saves a pad's own agent (null: the one from Settings again). Only that column is saved.</summary>
+    public async Task SetAgentCommandAsync(Guid boardId, string? agent)
+    {
+        await _workspace.SetAgentCommandAsync(boardId, agent);
+        if (ActiveBoard is { } open && open.Id == boardId)
+        {
+            open.SetAgentCommand(agent, _clock.UtcNow);
+            OnPropertyChanged(nameof(AgentCommand));
         }
     }
 

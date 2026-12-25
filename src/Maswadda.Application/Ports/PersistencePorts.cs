@@ -61,6 +61,9 @@ public interface IBoardRepository
     Task SetProjectFolderAsync(Guid boardId, string? folder, DateTimeOffset updatedAt, CancellationToken ct = default) =>
         MutateBoardAsync(boardId, b => b.SetProjectFolder(folder, updatedAt), ct);
 
+    Task SetAgentCommandAsync(Guid boardId, string? agent, DateTimeOffset updatedAt, CancellationToken ct = default) =>
+        MutateBoardAsync(boardId, b => b.SetAgentCommand(agent, updatedAt), ct);
+
     Task RenameFolderAsync(Guid folderId, string name, DateTimeOffset updatedAt, CancellationToken ct = default) =>
         MutateFolderAsync(folderId, f => f.Rename(name, updatedAt), ct);
 

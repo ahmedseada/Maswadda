@@ -159,6 +159,9 @@ public class TextSettingDescriptor<TModel> : ValueSettingDescriptor<TModel, stri
     public bool IsPath { get; init; }
 
     public string? Placeholder { get; init; }
+
+    /// <summary>What is wrong with a typed text, or null when it can be saved. Empty text is not asked about.</summary>
+    public Func<string, string?>? Check { get; init; }
 }
 
 /// <summary>An <see cref="AppSettings"/> on/off setting.</summary>

@@ -327,8 +327,7 @@ public sealed class SettingsViewModel : DrawerViewModelBase
                 return await number.CommitAsync();
             case TextSettingRow text:
                 text.Text = value as string ?? string.Empty;
-                await text.CommitAsync();
-                return true;
+                return await text.CommitAsync();
             default:
                 return false;
         }

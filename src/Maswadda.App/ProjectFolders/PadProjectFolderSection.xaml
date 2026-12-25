@@ -15,7 +15,7 @@
                        Foreground="{DynamicResource WarningBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,0"/>
         </StackPanel>
         <TextBlock Visibility="{Binding HasFolder, Converter={StaticResource InverseBoolToVisibility}}"
-                   Text="Link a folder or a local git repository. Claude Code, the code and test writers, the Checker and new terminals then start there."
+                   Text="Link a folder or a local git repository. Send to Agent, the code and test writers, the Checker and new terminals then start there."
                    Foreground="{DynamicResource TextMutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6"/>
         <WrapPanel>
             <Button Content="{Binding ChooseLabel}" Command="{Binding ChooseCommand}"

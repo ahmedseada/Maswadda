@@ -257,8 +257,8 @@ public sealed class SettingsPageAndTasksDashboardTests : IDisposable
                     expected[c.Key] = option;
                     break;
                 case TextSettingDescriptor x:
-                    // The voice hotkey only accepts a real key chord; every other text setting takes free text.
-                    string sample = x.Key == nameof(AppSettings.VoiceHotkey) ? "Alt+V" : "C:\\Some Folder";
+                    // The voice hotkey only accepts a real key chord, and the agent a command name; every other text setting takes free text.
+                    string sample = x.Key switch { nameof(AppSettings.VoiceHotkey) => "Alt+V", nameof(AppSettings.DefaultAgentCommand) => "agy", _ => "C:\\Some Folder" };
                     changed = x.Set(changed, sample);
                     expected[x.Key] = sample;
                     break;

@@ -178,6 +178,13 @@
     <DataTemplate DataType="{x:Type settings:TextSettingRow}">
         <HeaderedContentControl Style="{StaticResource SettingRowShellStyle}">
             <DockPanel Width="300">
+                <TextBlock DockPanel.Dock="Bottom"
+                           Text="{Binding Error}"
+                           Visibility="{Binding Error, Converter={StaticResource NullToVisibility}}"
+                           Foreground="{DynamicResource DangerBrush}"
+                           FontSize="11"
+                           TextWrapping="Wrap"
+                           Margin="0,4,0,0"/>
                 <Button DockPanel.Dock="Right"
                         Content="Browse…"
                         Command="{Binding BrowseCommand}"

@@ -136,6 +136,9 @@ public sealed class BoardWorkspaceService
     public Task SetProjectFolderAsync(Guid boardId, string? folder, CancellationToken ct = default) =>
         _boards.SetProjectFolderAsync(boardId, folder, _clock.UtcNow, ct);
 
+    public Task SetAgentCommandAsync(Guid boardId, string? agent, CancellationToken ct = default) =>
+        _boards.SetAgentCommandAsync(boardId, agent, _clock.UtcNow, ct);
+
     public Task SetBoardPinnedAsync(Guid boardId, bool isPinned, CancellationToken ct = default) =>
         _boards.SetPinnedAsync(boardId, isPinned, _clock.UtcNow, ct);
 

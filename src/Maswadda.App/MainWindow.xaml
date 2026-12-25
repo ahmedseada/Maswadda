@@ -14,6 +14,7 @@
         xmlns:padchat="clr-namespace:Maswadda.App.PadChat"
         xmlns:askpads="clr-namespace:Maswadda.App.AskPads"
         xmlns:folders="clr-namespace:Maswadda.App.ProjectFolders"
+        xmlns:agents="clr-namespace:Maswadda.App.ClaudeCode"
         xmlns:ask="clr-namespace:Maswadda.App.AskText"
         Title="Maswadda • مسودة"
         Icon="pack://application:,,,/Assets/maswadda.ico"
@@ -1171,6 +1172,7 @@
                                                             <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,8,0,8"/>
                                                         </StackPanel>
                                                         <folders:PadProjectFolderSection DataContext="{Binding ProjectFolder}"/>
+                                                        <agents:PadAgentSection DataContext="{Binding PadAgent}" Margin="0,10,0,10"/>
                                                         <StackPanel Orientation="Horizontal">
                                                             <Button x:Name="VariablesButton" Content="Variables…" Style="{StaticResource CustomToolButtonStyle}" BorderBrush="{DynamicResource BorderSubtleBrush}"
                                                                     MinHeight="28" ToolTip="Names for values you use on several cards, written {{name}}"/>

@@ -233,7 +233,7 @@ public sealed partial class MainViewModel
             }
 
             Add("pad.linkFolder", ProjectFolder.HasFolder ? $"Change this pad's project folder… ({ProjectFolder.Name})" : "Link a project folder to this pad…",
-                ProjectFolder.ChooseCommand, "Pads", "The default folder for Claude Code, the code and test writers, the Checker and new terminals");
+                ProjectFolder.ChooseCommand, "Pads", "The default folder for Send to Agent, the code and test writers, the Checker and new terminals");
             if (ProjectFolder.HasFolder)
             {
                 Add("pad.openFolder", $"Open this pad's project folder in Explorer ({ProjectFolder.Name})", ProjectFolder.OpenCommand, "Pads");

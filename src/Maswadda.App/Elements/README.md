@@ -213,7 +213,7 @@ Audio `audio.transcribe`, `audio.enhance` ("Enhance ▸" presets; Clean voice re
 `audio.trimSilence`, `audio.exportMp3`, `audio.splitSilence`; Portal `portal.open`;
 Folder `folder.openTerminal` (integrated terminal, also the body's "Terminal" button).
 Feature action on every card with text, and on a selection: `claudeCode.send` ("Send to Agent…", context menu and
-palette, `ClaudeCode/`): types the cards' text into Claude Code, or an agent the user names, in a chosen project folder, never Enter; Secret cards are left out.
+palette, `ClaudeCode/`): types the cards' text into an AI agent (the pad's, else the one from Settings, else Claude Code; the user can type another) in a chosen project folder, never Enter; Secret cards are left out.
 Feature action on cards the Checker can read, and on a selection: `checker.check` ("Check…", context menu and palette, `Checker/`).
 
 Actions on one list row: `IListRowActionProvider` in `BoardViewModel.ListRowActionProviders`, shown by `ListRowActions` (row menu,

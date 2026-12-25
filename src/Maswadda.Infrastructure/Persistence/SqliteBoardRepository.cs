@@ -10,7 +10,7 @@ namespace Maswadda.Infrastructure.Persistence;
 public sealed class SqliteBoardRepository : IBoardRepository
 {
     private const string SelectColumns =
-        "id, title, description, pan_x, pan_y, zoom, is_grid_snap_enabled, folder_id, is_pinned, sort_order, show_code_line_numbers, canvas_background, created_at, updated_at, project_folder";
+        "id, title, description, pan_x, pan_y, zoom, is_grid_snap_enabled, folder_id, is_pinned, sort_order, show_code_line_numbers, canvas_background, created_at, updated_at, project_folder, agent_command";
 
     private const string BoardsTable = "boards";
     private const string FoldersTable = "board_folders";
@@ -59,12 +59,12 @@ public sealed class SqliteBoardRepository : IBoardRepository
             INSERT INTO boards (
                 id, title, description, pan_x, pan_y, zoom, is_grid_snap_enabled,
                 folder_id, is_pinned, sort_order, show_code_line_numbers, canvas_background,
-                created_at, updated_at, project_folder
+                created_at, updated_at, project_folder, agent_command
             )
             VALUES (
                 @id, @title, @description, @panX, @panY, @zoom, @gridSnap,
                 @folderId, @isPinned, @sortOrder, @showLineNumbers, @canvasBg,
-                @createdAt, @updatedAt, @projectFolder
+                @createdAt, @updatedAt, @projectFolder, @agentCommand
             )
             ON CONFLICT(id) DO UPDATE SET
                 title = excluded.title,
@@ -79,6 +79,7 @@ public sealed class SqliteBoardRepository : IBoardRepository
                 show_code_line_numbers = excluded.show_code_line_numbers,
                 canvas_background = excluded.canvas_background,
                 project_folder = excluded.project_folder,
+                agent_command = excluded.agent_command,
                 updated_at = excluded.updated_at;
             """;
 
@@ -95,6 +96,7 @@ public sealed class SqliteBoardRepository : IBoardRepository
         cmd.Parameters.AddWithValue("@showLineNumbers", board.ShowCodeLineNumbers ? 1 : 0);
         cmd.Parameters.AddWithValue("@canvasBg", SqlitePersistenceHelpers.ToDbValue(board.CanvasBackgroundStyle));
         cmd.Parameters.AddWithValue("@projectFolder", SqlitePersistenceHelpers.ToDbValue(board.ProjectFolder));
+        cmd.Parameters.AddWithValue("@agentCommand", SqlitePersistenceHelpers.ToDbValue(board.AgentCommand));
         cmd.Parameters.AddWithValue("@createdAt", SqlitePersistenceHelpers.FormatTimestamp(board.CreatedAt));
         cmd.Parameters.AddWithValue("@updatedAt", SqlitePersistenceHelpers.FormatTimestamp(board.UpdatedAt));
 
@@ -264,6 +266,9 @@ public sealed class SqliteBoardRepository : IBoardRepository
     public Task SetProjectFolderAsync(Guid boardId, string? folder, DateTimeOffset updatedAt, CancellationToken ct = default) =>
         UpdateAsync(BoardsTable, boardId, "project_folder = @v", updatedAt, ct, SqlitePersistenceHelpers.ToDbValue(string.IsNullOrWhiteSpace(folder) ? null : folder.Trim()));
 
+    public Task SetAgentCommandAsync(Guid boardId, string? agent, DateTimeOffset updatedAt, CancellationToken ct = default) =>
+        UpdateAsync(BoardsTable, boardId, "agent_command = @v", updatedAt, ct, SqlitePersistenceHelpers.ToDbValue(string.IsNullOrWhiteSpace(agent) ? null : agent.Trim()));
+
     public Task RenameFolderAsync(Guid folderId, string name, DateTimeOffset updatedAt, CancellationToken ct = default) =>
         UpdateAsync(FoldersTable, folderId, "name = @v", updatedAt, ct, name.Trim());
 
@@ -336,6 +341,7 @@ public sealed class SqliteBoardRepository : IBoardRepository
             sortOrder: reader.IsDBNull(9) ? 0 : reader.GetInt32(9),
             showCodeLineNumbers: reader.IsDBNull(10) || reader.GetInt64(10) != 0,
             canvasBackgroundStyle: SqlitePersistenceHelpers.ReadNullableString(reader, 11),
-            projectFolder: SqlitePersistenceHelpers.ReadNullableString(reader, 14));
+            projectFolder: SqlitePersistenceHelpers.ReadNullableString(reader, 14),
+            agentCommand: SqlitePersistenceHelpers.ReadNullableString(reader, 15));
     }
 }

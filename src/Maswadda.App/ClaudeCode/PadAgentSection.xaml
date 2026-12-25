@@ -1,0 +1,22 @@
+<UserControl x:Class="Maswadda.App.ClaudeCode.PadAgentSection"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:settings="clr-namespace:Maswadda.App.Settings">
+    <StackPanel>
+        <TextBlock Text="AGENT" Style="{StaticResource SectionHeaderStyle}" Margin="0,0,0,6"/>
+        <TextBlock Text="The command &quot;Send to Agent&quot; starts with on this pad, such as claude or agy. Empty: the one from Settings."
+                   Foreground="{DynamicResource TextMutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6"/>
+        <Grid FlowDirection="LeftToRight">
+            <TextBox Text="{Binding Box.Text, UpdateSourceTrigger=PropertyChanged}" settings:TextBoxCommit.Command="{Binding Box.CommitCommand}"
+                     AutomationProperties.Name="{Binding Box.Label}" AutomationProperties.HelpText="{Binding Hint}" MinHeight="28" Padding="6,4" FontSize="12" VerticalContentAlignment="Center"
+                     Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+                     CaretBrush="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                     ToolTip="Press Enter or click elsewhere to save"/>
+            <TextBlock Text="{Binding Hint}" IsHitTestVisible="False" VerticalAlignment="Center" Margin="9,0,0,0"
+                       Foreground="{DynamicResource TextMutedBrush}" FontSize="12"
+                       Visibility="{Binding Box.Text, Converter={StaticResource NullToVisibility}, ConverterParameter=Invert}"/>
+        </Grid>
+        <TextBlock Text="{Binding Box.Error}" Visibility="{Binding Box.Error, Converter={StaticResource NullToVisibility}}"
+                   Foreground="{DynamicResource WarningBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,4,0,0"/>
+    </StackPanel>
+</UserControl>

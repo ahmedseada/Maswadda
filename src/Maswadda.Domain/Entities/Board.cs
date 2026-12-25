@@ -17,6 +17,7 @@ public sealed class Board
         bool showCodeLineNumbers,
         string? canvasBackgroundStyle,
         string? projectFolder,
+        string? agentCommand,
         DateTimeOffset createdAt,
         DateTimeOffset updatedAt)
     {
@@ -31,6 +32,7 @@ public sealed class Board
         ShowCodeLineNumbers = showCodeLineNumbers;
         CanvasBackgroundStyle = canvasBackgroundStyle;
         ProjectFolder = projectFolder;
+        AgentCommand = agentCommand;
         CreatedAt = createdAt;
         UpdatedAt = updatedAt;
     }
@@ -48,6 +50,9 @@ public sealed class Board
 
     /// <summary>The project folder on this computer that work started from this pad uses by default. It may no longer exist.</summary>
     public string? ProjectFolder { get; private set; }
+
+    /// <summary>The command name of the agent that "Send to Agent" starts with on this pad; null uses the one from Settings.</summary>
+    public string? AgentCommand { get; private set; }
 
     public DateTimeOffset CreatedAt { get; }
     public DateTimeOffset UpdatedAt { get; private set; }
@@ -76,6 +81,7 @@ public sealed class Board
             showCodeLineNumbers,
             string.IsNullOrWhiteSpace(canvasBackgroundStyle) ? null : canvasBackgroundStyle.Trim(),
             projectFolder: null,
+            agentCommand: null,
             now,
             now);
     }
@@ -94,7 +100,8 @@ public sealed class Board
         int sortOrder = 0,
         bool showCodeLineNumbers = true,
         string? canvasBackgroundStyle = null,
-        string? projectFolder = null) =>
+        string? projectFolder = null,
+        string? agentCommand = null) =>
         new(
             id,
             NormalizeTitle(title),
@@ -107,6 +114,7 @@ public sealed class Board
             showCodeLineNumbers,
             string.IsNullOrWhiteSpace(canvasBackgroundStyle) ? null : canvasBackgroundStyle.Trim(),
             string.IsNullOrWhiteSpace(projectFolder) ? null : projectFolder.Trim(),
+            string.IsNullOrWhiteSpace(agentCommand) ? null : agentCommand.Trim(),
             createdAt,
             updatedAt);
 
@@ -168,6 +176,13 @@ public sealed class Board
     public void SetProjectFolder(string? folder, DateTimeOffset now)
     {
         ProjectFolder = string.IsNullOrWhiteSpace(folder) ? null : folder.Trim();
+        UpdatedAt = now;
+    }
+
+    /// <summary>Gives the pad its own agent, or with null the one from Settings again.</summary>
+    public void SetAgentCommand(string? agent, DateTimeOffset now)
+    {
+        AgentCommand = string.IsNullOrWhiteSpace(agent) ? null : agent.Trim();
         UpdatedAt = now;
     }
 

@@ -1,5 +1,6 @@
 using System.Reflection;
 using Maswadda.App.CanvasLayer;
+using Maswadda.Application.ClaudeCode;
 using Maswadda.Application.Giphy;
 using Maswadda.Application.Models;
 using Maswadda.Domain.Enums;
@@ -458,6 +459,17 @@ public static class SettingsCatalog
             "Answer \"Run this?\" with yes / نعم or no / لا.",
             s => s.VoiceSpokenConfirmations, (s, v) => s with { VoiceSpokenConfirmations = v })
         { Section = "Voice", EnabledWhen = AiOn, Keywords = [.. voiceKeywords, "confirm", "yes", "no"] });
+
+        list.Add(new TextSettingDescriptor(
+            nameof(AppSettings.DefaultAgentCommand), SettingCategory.AiModels,
+            "Agent command",
+            "The agent that \"Send to Agent…\" starts in the terminal: the command name of any agent installed on this PC, such as claude, agy or codex. A pad can have its own in Pad ▾.",
+            s => s.DefaultAgentCommand,
+            (s, v) => string.IsNullOrWhiteSpace(v) ? s with { DefaultAgentCommand = null } : s with { DefaultAgentCommand = CliAgent.Parse(v) ?? s.DefaultAgentCommand })
+        {
+            Section = "Send to Agent", Placeholder = CliAgent.Default, Check = v => CliAgent.Parse(v) is null ? CliAgent.NameProblem : null,
+            Keywords = ["agent", "claude", "agy", "codex", "terminal", "default"]
+        });
 
         // MCP: Maswadda's local MCP server (L3.17) and what MCP clients may do. The token, external servers and web
         // search tool are edited in the AI workbench's MCP panel (Start / Stop and status live there too).

@@ -117,6 +117,17 @@ public sealed class SqliteSchemaMigrator
             await SqliteLauncherSchema.ApplyAsync(connection, ct);
             _logger.LogInformation("Applied SQLite schema migration v{Version} at {DatabasePath}", SqliteLauncherSchema.MigrationVersion, _options.DatabasePath);
         }
+
+        if (!appliedVersions.Contains(329))
+        {
+            await ApplyColumnMigrationAsync(
+                connection,
+                version: 329,
+                description: "Add the pad's own agent for Send to Agent",
+                tableName: "boards",
+                columns: [("agent_command", "TEXT NULL")],
+                ct);
+        }
     }
 
     /// <summary>

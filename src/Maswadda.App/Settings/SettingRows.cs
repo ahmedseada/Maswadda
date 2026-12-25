@@ -324,6 +324,7 @@ public sealed class TextSettingRow : SettingRowViewModel
     private readonly Func<string?, Task> _write;
     private string? _committed;
     private string _text;
+    private string? _error;
 
     public TextSettingRow(string key, string label, string description, Func<string?> read, Func<string?, Task> write)
         : base(key, label, description)
@@ -332,13 +333,16 @@ public sealed class TextSettingRow : SettingRowViewModel
         _write = write ?? throw new ArgumentNullException(nameof(write));
         _committed = read();
         _text = _committed ?? string.Empty;
-        CommitCommand = new AsyncRelayCommand(CommitAsync, onError: ex => OnError?.Invoke(ex), allowReentrancy: true);
-        RevertCommand = new RelayCommand(() => Text = _committed ?? string.Empty);
+        CommitCommand = new AsyncRelayCommand(() => CommitAsync(), onError: ex => OnError?.Invoke(ex), allowReentrancy: true);
+        RevertCommand = new RelayCommand(Revert);
     }
 
     public bool IsPath { get; init; }
 
     public string? Placeholder { get; init; }
+
+    /// <summary>What is wrong with a typed text, or null when it can be saved.</summary>
+    public Func<string, string?>? Check { get; init; }
 
     /// <summary>Opens a folder picker and commits the choice (path rows only).</summary>
     public ICommand? BrowseCommand { get; init; }
@@ -346,24 +350,48 @@ public sealed class TextSettingRow : SettingRowViewModel
     public string Text
     {
         get => _text;
-        set => SetProperty(ref _text, value ?? string.Empty);
+        set
+        {
+            if (SetProperty(ref _text, value ?? string.Empty))
+            {
+                Error = null;
+            }
+        }
     }
+
+    /// <summary>Why the text was not saved; the saved one stays in use.</summary>
+    public string? Error { get => _error; private set => SetProperty(ref _error, value); }
 
     public ICommand CommitCommand { get; }
 
     public ICommand RevertCommand { get; }
 
-    public async Task CommitAsync()
+    public async Task<bool> CommitAsync()
     {
         string? normalized = TextSettingDescriptor.Normalize(Text);
         Text = normalized ?? string.Empty;
+        if (normalized is not null && Check?.Invoke(normalized) is { } problem)
+        {
+            Error = problem;
+            return false;
+        }
+
+        Error = null;
         if (string.Equals(normalized, _committed, StringComparison.Ordinal))
         {
-            return;
+            return true;
         }
 
         _committed = normalized;
         await _write(normalized);
+        return true;
+    }
+
+    /// <summary>Drops uncommitted text and shows the stored value again.</summary>
+    public void Revert()
+    {
+        Error = null;
+        Text = _committed ?? string.Empty;
     }
 
     protected override void RefreshValue()
@@ -524,6 +552,7 @@ public static class SettingRowFactory
                     OnError = onError,
                     IsPath = text.IsPath,
                     Placeholder = text.Placeholder,
+                    Check = text.Check,
                     BrowseCommand = text.IsPath && browseCommand is not null ? new LazyCommand(() => browseCommand(row!)) : null
                 };
                 return row;

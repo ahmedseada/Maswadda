@@ -8,8 +8,14 @@ namespace Maswadda.Application.ClaudeCode;
 /// </summary>
 public static partial class CliAgent
 {
-    /// <summary>Claude Code: chosen until the user names another agent.</summary>
+    /// <summary>Claude Code: used until the user names another agent in Settings, on the pad or in the dialog.</summary>
     public const string Default = "claude";
+
+    /// <summary>What a box says when <see cref="Parse"/> refuses its text.</summary>
+    public const string NameProblem = "Type only the name of the agent's command, such as claude, agy or codex: no folder, spaces or options.";
+
+    /// <summary>The agent "Send to Agent" starts with: the pad's own, else the one from Settings, else Claude Code. A saved name that is none counts as missing.</summary>
+    public static string For(string? padAgent, string? settingsAgent) => Parse(padAgent) ?? Parse(settingsAgent) ?? Default;
 
     /// <summary>
     /// The command name in what the user typed, or null when it is not one. It is written into a shell, so only a bare name

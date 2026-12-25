@@ -30,6 +30,7 @@ public sealed class SharedCardsTests
             await f.Boards.SaveAsync(other);
             f.Pad.UpdateDescription("private description", f.Clock.UtcNow);
             f.Pad.SetProjectFolder(@"C:\Users\private.user\project", f.Clock.UtcNow);
+            f.Pad.SetAgentCommand("private-agent", f.Clock.UtcNow);
             await f.Boards.SaveAsync(f.Pad);
             string folder = Directory.CreateDirectory(Path.Combine(f.Root, "private.user")).FullName;
             foreach (ElementDefinition definition in ElementRegistry.Default.All)

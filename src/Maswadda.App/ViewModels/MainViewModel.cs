@@ -229,6 +229,7 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         Tasks = tasks;
         PadOptions = padOptions;
         ProjectFolder = new ProjectFolders.PadProjectFolderViewModel(board, shellLauncher, notifications);
+        PadAgent = new ClaudeCode.PadAgentViewModel(board, settingsService, notifications);
         if (PadOptions is not null)
         {
             PadOptions.PropertyChanged += (_, e) =>
@@ -236,6 +237,7 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
                 if (e.PropertyName == nameof(PadOptionsViewModel.IsOpen) && PadOptions.IsOpen)
                 {
                     ProjectFolder.Refresh();
+                    PadAgent.Refresh();
                     OnPropertyChanged(nameof(IsInboxPadOpen));
                 }
             };
@@ -338,6 +340,10 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
             {
                 FindPad(open.Id)?.Model.SetProjectFolder(open.ProjectFolder, open.UpdatedAt);
             }
+            else if (e.PropertyName == nameof(BoardViewModel.AgentCommand) && Board.ActiveBoard is { } pad)
+            {
+                FindPad(pad.Id)?.Model.SetAgentCommand(pad.AgentCommand, pad.UpdatedAt);
+            }
         };
 
         // The Settings page takes the whole content area: close the board-level panels it would cover.
@@ -411,6 +417,9 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
 
     /// <summary>The project folder linked to the open pad (Pad ▾, its sign on the toolbar, the sidebar menu, the palette).</summary>
     public ProjectFolders.PadProjectFolderViewModel ProjectFolder { get; }
+
+    /// <summary>The open pad's own agent, in Pad ▾.</summary>
+    public ClaudeCode.PadAgentViewModel PadAgent { get; }
 
     /// <summary>Settings › General › "Include the pad background in PNG exports".</summary>
     public bool ExportIncludesBackground => _settingsService.Current.ExportIncludesBackground;
@@ -1112,6 +1121,7 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
 
         StopRecordingTimer();
         ProjectFolder.Dispose();
+        PadAgent.Dispose();
         Preview.SpawnTextCardRequested -= OnPreviewSpawnTextCardRequested;
         if (Tasks is not null)
         {

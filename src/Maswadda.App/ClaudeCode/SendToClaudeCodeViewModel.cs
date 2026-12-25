@@ -15,7 +15,7 @@ using Maswadda.Application.StagedWriting;
 
 namespace Maswadda.App.ClaudeCode;
 
-/// <summary>The "Send to Agent" dialog: the agent (Claude Code unless the user names another), the project folder, the prompt to check and edit, and how the launch goes.</summary>
+/// <summary>The "Send to Agent" dialog: the agent (its default comes from the pad or from Settings), the project folder, the prompt to check and edit, and how the launch goes.</summary>
 public sealed class SendToClaudeCodeViewModel : ObservableObject
 {
     /// <summary>
@@ -47,7 +47,7 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
     private bool _started;
     private readonly AsyncRelayCommand _send;
     private string? _selectedFolder;
-    private string _agentText = CliAgent.Default;
+    private string _agentText;
     private string _promptText;
     private string? _statusText;
     private bool _isSending;
@@ -64,7 +64,8 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
         ProjectFileFinder? fileFinder = null,
         ITokenCounterPort? tokens = null,
         RelatedCardFinder? cardFinder = null,
-        IReadOnlySet<Guid>? sentCards = null)
+        IReadOnlySet<Guid>? sentCards = null,
+        string agent = CliAgent.Default)
     {
         ArgumentNullException.ThrowIfNull(prompt);
         _launcher = launcher;
@@ -77,6 +78,7 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
         _tokens = tokens;
         _cardFinder = cardFinder;
         _sentCards = sentCards ?? new HashSet<Guid>();
+        _agentText = agent;
         _promptText = prompt.Text;
         _task = CardPrompt.WithoutIntro(prompt.Text);
         LeftOutText = prompt.LeftOutText;
@@ -90,7 +92,7 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
     /// <summary>The dialog should close: the prompt is typed, or the user cancelled.</summary>
     public event EventHandler? CloseRequested;
 
-    /// <summary>The command name the user types.</summary>
+    /// <summary>The command name the user types; for this send only.</summary>
     public string AgentText
     {
         get => _agentText;
@@ -217,7 +219,7 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
 
             if (CliAgent.Parse(AgentText) is null)
             {
-                return "Type only the name of the agent's command, such as claude, agy or codex: no folder, spaces or options.";
+                return CliAgent.NameProblem;
             }
 
             string text = ClaudeReviewPrompt.ToPasteText(PromptText);
