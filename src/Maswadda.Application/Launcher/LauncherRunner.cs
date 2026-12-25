@@ -29,6 +29,7 @@ public sealed class LauncherRunner(
 
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger.Instance;
     private readonly ConcurrentDictionary<Guid, LauncherAppStatus> _status = new();
+    private readonly ConcurrentDictionary<Guid, IReadOnlyList<int>> _processIds = new();
     private readonly ConcurrentDictionary<Guid, SemaphoreSlim> _appGates = new();
     private readonly SemaphoreSlim _loading = new(1, 1);
     private readonly SemaphoreSlim _checking = new(1, 1);
@@ -48,6 +49,10 @@ public sealed class LauncherRunner(
             ? status with { NeedsRestart = run.Definition != LauncherCommand.MarkOf(app, catalog.Data.Type(app.TypeId)) }
             : status;
     }
+
+    /// <summary>The app that a process belongs to: its own or one that it started. Answers from what was last seen.</summary>
+    public LauncherApp? AppOf(int processId) =>
+        _processIds.FirstOrDefault(p => p.Value.Contains(processId)) is { Value: not null } found ? catalog.Data.App(found.Key) : null;
 
     /// <summary>Reads the apps and finds the ones that still run. Starts nothing.</summary>
     public async Task LoadAsync(CancellationToken ct = default)
@@ -99,7 +104,7 @@ public sealed class LauncherRunner(
                 return null;
             }
 
-            return catalog.Data.App(appId) is { } app ? await StartAsync(app, boardId, ct).ConfigureAwait(false) : "This app is no longer there.";
+            return catalog.Data.App(appId) is { } app ? await StartAsync(app, boardId, ct).ConfigureAwait(false) : "This service is no longer there.";
         }
         catch (LauncherException ex)
         {
@@ -231,7 +236,7 @@ public sealed class LauncherRunner(
         LauncherData data = catalog.Data;
         if (data.App(appId) is not { } app)
         {
-            return "This app is no longer there.";
+            return "This service is no longer there.";
         }
 
         if (data.IdeOf(app) is not { } ide)
@@ -381,7 +386,7 @@ public sealed class LauncherRunner(
 
         return !filled.HasSecret || allowSecrets
             ? filled.Text
-            : throw new LauncherException($"Its {what} uses a secret variable. Other programs can read a command line, so put the secret in an environment variable of the app instead.");
+            : throw new LauncherException($"Its {what} uses a secret variable. Other programs can read a command line, so put the secret in an environment variable of the service instead.");
     }
 
     /// <summary>Looks at the running apps while there are any.</summary>
@@ -436,6 +441,7 @@ public sealed class LauncherRunner(
 
     private async Task ApplyAsync(LauncherRun run, LauncherRunState now)
     {
+        _processIds[run.AppId] = now.ProcessIds;
         if (now.Outcome == LauncherOutcome.None)
         {
             SetStatus(run.AppId, new LauncherAppStatus(now.State, run with { StartedAt = now.StartedAt ?? run.StartedAt }, PortWasTaken: now.PortWasTaken));

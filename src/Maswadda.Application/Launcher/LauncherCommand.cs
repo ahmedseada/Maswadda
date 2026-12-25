@@ -50,15 +50,15 @@ public sealed record LauncherCommand(string CommandLine, string Folder, string? 
             return command.OpenTarget is null && Directory.Exists(target.Folder) ? command with { Folder = target.Folder } : command with { OpenTarget = command.OpenTarget is null ? null : path };
         }
 
-        string folder = Path.GetDirectoryName(path) ?? string.Empty;
-        if (own.Length > 0 && Directory.Exists(folder))
-        {
-            return InShell(own, arguments, folder);
-        }
-
         if (!File.Exists(path))
         {
             throw new LauncherException($"Not found: {path}");
+        }
+
+        string folder = Path.GetDirectoryName(path) ?? string.Empty;
+        if (own.Length > 0)
+        {
+            return InShell(own, arguments, folder);
         }
 
         return Path.GetExtension(path).ToUpperInvariant() switch

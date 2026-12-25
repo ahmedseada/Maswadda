@@ -98,7 +98,10 @@ public sealed class LauncherHostProcesses(MaswaddaStorageOptions options, ILogge
             HostStatus.Running => LauncherState.Running,
             _ => outcome == LauncherOutcome.Crashed ? LauncherState.Crashed : LauncherState.Stopped
         };
-        return new LauncherRunState(now, outcome, state.StartedAt, state.EndedAt, state.ExitCode, state.PortWasTaken);
+        return new LauncherRunState(now, outcome, state.StartedAt, state.EndedAt, state.ExitCode, state.PortWasTaken)
+        {
+            ProcessIds = state.HasEnded ? [] : state.ProcessIds
+        };
     }
 
     public async Task StopAsync(Guid runId, CancellationToken ct = default)

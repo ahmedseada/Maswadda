@@ -30,7 +30,11 @@ public sealed record LauncherStart(Guid RunId, Guid AppId, string CommandLine, s
 public sealed record LauncherStartResult(bool Ok, bool AlreadyRuns = false, string? Problem = null);
 
 /// <summary>What is known of a run. <see cref="Outcome"/> is None while it runs.</summary>
-public sealed record LauncherRunState(LauncherState State, LauncherOutcome Outcome, DateTimeOffset? StartedAt = null, DateTimeOffset? EndedAt = null, int? ExitCode = null, bool PortWasTaken = false);
+public sealed record LauncherRunState(LauncherState State, LauncherOutcome Outcome, DateTimeOffset? StartedAt = null, DateTimeOffset? EndedAt = null, int? ExitCode = null, bool PortWasTaken = false)
+{
+    /// <summary>The app and everything it started, as seen in the last second or two.</summary>
+    public IReadOnlyList<int> ProcessIds { get; init; } = [];
+}
 
 /// <summary>Runs apps so that they do not depend on Maswadda: they go on when it closes, and any later Maswadda finds them.</summary>
 public interface ILauncherProcessPort

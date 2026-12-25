@@ -43,6 +43,7 @@ internal sealed partial class AppHost(string folder)
         var reader = new Thread(() => ReadOutput(plan.MaxLogBytes)) { IsBackground = true };
         reader.Start();
         new Thread(() => WatchReady(plan)) { IsBackground = true }.Start();
+        new Thread(WatchProcesses) { IsBackground = true }.Start();
 
         int? exitCode = WaitForEnd();
         _job!.Terminate();
@@ -52,6 +53,7 @@ internal sealed partial class AppHost(string folder)
         {
             Status = exitCode is null ? HostStatus.Stopped : HostStatus.Exited,
             ExitCode = exitCode,
+            ProcessIds = [],
             EndedAt = DateTimeOffset.UtcNow
         });
         _job.Dispose();
@@ -246,6 +248,17 @@ internal sealed partial class AppHost(string folder)
             }
 
             Thread.Sleep(late ? 2_000 : 200);
+        }
+    }
+
+    /// <summary>A server is often a child of the command that was started, and starts more while it runs.</summary>
+    private void WatchProcesses()
+    {
+        while (!_state.HasEnded)
+        {
+            int[] ids = [.. _job!.ProcessIds().Order()];
+            Update(s => s.HasEnded || s.ProcessIds.SequenceEqual(ids) ? s : s with { ProcessIds = ids });
+            Thread.Sleep(1_000);
         }
     }
 

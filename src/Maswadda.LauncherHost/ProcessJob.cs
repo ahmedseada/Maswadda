@@ -116,6 +116,35 @@ public sealed class ProcessJob : IDisposable
         }
     }
 
+    /// <summary>The ids of the living processes in the job (at most the first <see cref="MaxListed"/>).</summary>
+    public int[] ProcessIds()
+    {
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return [];
+        }
+
+        // Two counts of 4 bytes, then one pointer-sized id each. With more processes than fit, Windows fills what it can.
+        int size = 8 + (MaxListed * IntPtr.Size);
+        IntPtr list = Marshal.AllocHGlobal(size);
+        try
+        {
+            Marshal.WriteInt64(list, 0);
+            _ = QueryInformationJobObject(_handle, JobObjectBasicProcessIdListClass, list, (uint)size, IntPtr.Zero);
+            int[] ids = new int[Math.Min(Marshal.ReadInt32(list, 4), MaxListed)];
+            for (int i = 0; i < ids.Length; i++)
+            {
+                ids[i] = (int)Marshal.ReadIntPtr(list, 8 + (i * IntPtr.Size));
+            }
+
+            return ids;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(list);
+        }
+    }
+
     /// <summary>Ends every process in the job, including orphaned descendants.</summary>
     public void Terminate(uint exitCode = 1)
     {
@@ -156,7 +185,9 @@ public sealed class ProcessJob : IDisposable
     }
 
     private const int JobObjectBasicAccountingInformationClass = 1;
+    private const int JobObjectBasicProcessIdListClass = 3;
     private const int JobObjectExtendedLimitInformationClass = 9;
+    private const int MaxListed = 256;
     private const uint JobObjectLimitPriorityClass = 0x00000020;
     private const uint JobObjectLimitJobMemory = 0x00000200;
     private const uint JobObjectLimitDieOnUnhandledException = 0x00000400;
@@ -233,6 +264,10 @@ public sealed class ProcessJob : IDisposable
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool QueryInformationJobObject(SafeJobHandle hJob, int infoClass,
         out JobObjectBasicAccountingInformation lpInfo, uint cbInfoLength, IntPtr lpReturnLength);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryInformationJobObject(SafeJobHandle hJob, int infoClass, IntPtr lpInfo, uint cbInfoLength, IntPtr lpReturnLength);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

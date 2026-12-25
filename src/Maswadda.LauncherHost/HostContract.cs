@@ -58,6 +58,9 @@ public sealed record HostState
 
     public long AppStarted { get; init; }
 
+    /// <summary>The app and everything it started, so that the Ports window can name them.</summary>
+    public IReadOnlyList<int> ProcessIds { get; init; } = [];
+
     public HostStatus Status { get; init; }
 
     public int? ExitCode { get; init; }
