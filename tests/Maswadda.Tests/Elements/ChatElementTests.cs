@@ -146,8 +146,7 @@ public sealed class ChatElementTests : IAsyncLifetime
         Assert.Null(await _h.Items.GetByIdAsync(_id));
         await _h.Board.UndoAsync();
 
-        Assert.Equal("On 12 May.", Card.Turns[1].Text);
-        Assert.False(Card.IsAnswering);
+        await UntilAsync(() => Card.Turns[1].Text == "On 12 May." && !Card.IsAnswering);
         await UntilAsync(async () => Stored(await _h.Items.GetByIdAsync(_id)).Answer == "On 12 May.");
     }
 
