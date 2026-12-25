@@ -47,6 +47,7 @@ public sealed class ApiRequestElementViewModel : CoreElementViewModel<ApiRequest
     private readonly ApiSecretViewModel _apiKey = new(ApiRequestRules.ApiKeyKey, false);
     private readonly IApiRequestPort? _http;
     private readonly IApiSecretStore? _secrets;
+    private readonly ApiSecretGuard? _guard;
     private readonly IVariableResolver? _variables;
     private CancellationTokenSource? _sending;
     private ApiAnswerViewModel? _answer;
@@ -61,6 +62,7 @@ public sealed class ApiRequestElementViewModel : CoreElementViewModel<ApiRequest
     private bool _acceptLocalCertificate;
     private bool _keepAnswer;
     private bool _isConfirming;
+    private ApiServerQuestion? _question;
     private bool _showsHeaders;
     private string _notice = string.Empty;
 
@@ -69,11 +71,14 @@ public sealed class ApiRequestElementViewModel : CoreElementViewModel<ApiRequest
     {
         _http = GetAppService<IApiRequestPort>();
         _secrets = GetAppService<IApiSecretStore>();
+        _guard = _secrets is null ? null : new ApiSecretGuard(_secrets, Id);
         _variables = GetAppService<IVariableResolver>();
         Sections = [.. new[] { "Query", "Headers", "Body", "Sign-in", "Options" }.Select(label => new ApiSectionViewModel(label, SelectSection))];
         Sections[0].IsSelected = true;
         SendCommand = new AsyncRelayCommand(() => SendAsync(confirmed: false), onError: OnError, allowReentrancy: true);
         ConfirmSendCommand = new AsyncRelayCommand(() => SendAsync(confirmed: true), onError: OnError, allowReentrancy: true);
+        AllowServerCommand = new AsyncRelayCommand(AllowServerAsync, onError: OnError);
+        ForgetForServerCommand = new RelayCommand(ForgetForServer, onError: OnError);
         CancelCommand = new RelayCommand(Cancel, onError: OnError);
         SaveCommand = new AsyncRelayCommand(SaveAsync, onError: OnError, allowReentrancy: true);
         AddRowCommand = new RelayCommand<ApiRowList>(list => list?.Rows.Add(new ApiRowViewModel(new ApiRow(), isSaved: false)), onError: OnError);
@@ -90,7 +95,13 @@ public sealed class ApiRequestElementViewModel : CoreElementViewModel<ApiRequest
 
     public ICommand ConfirmSendCommand { get; }
 
-    /// <summary>Stops the running request, or closes the DELETE question.</summary>
+    /// <summary>The user's click that lets the secrets go to the server of <see cref="Question"/>, and sends.</summary>
+    public ICommand AllowServerCommand { get; }
+
+    /// <summary>Deletes the saved secrets that belong to another server.</summary>
+    public ICommand ForgetForServerCommand { get; }
+
+    /// <summary>Stops the running request, or closes a question.</summary>
     public ICommand CancelCommand { get; }
 
     /// <summary>Saves what was typed, when a field loses the focus.</summary>
@@ -160,6 +171,7 @@ public sealed class ApiRequestElementViewModel : CoreElementViewModel<ApiRequest
             if (SetProperty(ref _address, value ?? string.Empty))
             {
                 IsConfirming = false;
+                Question = null;
             }
         }
     }
@@ -266,6 +278,32 @@ public sealed class ApiRequestElementViewModel : CoreElementViewModel<ApiRequest
 
     public string ConfirmText => $"Send DELETE to {ElementCore.Data.Address}?";
 
+    /// <summary>Set when the request would take secrets to a server they are not for. Nothing was sent.</summary>
+    public ApiServerQuestion? Question
+    {
+        get => _question;
+        private set
+        {
+            if (SetProperty(ref _question, value))
+            {
+                Notify(nameof(HasQuestion), nameof(CanForgetForServer), nameof(QuestionText), nameof(AllowLabel));
+            }
+        }
+    }
+
+    public bool HasQuestion => Question is not null;
+
+    public bool CanForgetForServer => Question is { SavedKeys.Count: > 0 };
+
+    public string QuestionText => Question is not { } question ? string.Empty : string.Join(' ', new[]
+    {
+        question.SavedKeys.Count == 0 ? string.Empty : $"The saved secrets of this request belong to {string.Join(" and ", question.Owners)}.",
+        question.Variables.Count == 0 ? string.Empty : $"This card has not sent {string.Join(", ", question.Variables.Select(v => "{{" + v + "}}"))} to this server before.",
+        "Nothing was sent."
+    }.Where(t => t.Length > 0));
+
+    public string AllowLabel => Question is not { } question ? string.Empty : $"Use them for {(question.IsServerSecret ? ElementCore.Data.Address : question.Server)}";
+
     public bool IsSending => _sending is not null;
 
     public bool CanSend => !IsSending;
@@ -340,6 +378,8 @@ public sealed class ApiRequestElementViewModel : CoreElementViewModel<ApiRequest
     {
         ApiRequestData data = ElementCore.Data;
         IReadOnlyCollection<string> saved = SavedKeys();
+        IsConfirming = false;
+        Question = null;
         Method = data.Method;
         Address = data.Address;
         BodyKind = data.BodyKind;
@@ -384,9 +424,11 @@ public sealed class ApiRequestElementViewModel : CoreElementViewModel<ApiRequest
         TakeAddressApart();
         try
         {
-            foreach (ApiSecretViewModel secret in AllRows.Where(r => r.IsSecret).Select(r => r.Secret).Concat(SignInSecrets).Where(s => s.Input.Length > 0))
+            List<ApiSecretViewModel> typed = [.. AllRows.Where(r => r.IsSecret).Select(r => r.Secret).Concat(SignInSecrets).Where(s => s.Input.Length > 0)];
+            string? server = typed.Count == 0 ? null : await ServerAsync(Address);
+            foreach (ApiSecretViewModel secret in typed)
             {
-                Keep(secret.Key, secret.Input);
+                Keep(secret.Key, secret.Input, server);
                 secret.IsSaved = true;
                 secret.Input = string.Empty;
             }
@@ -474,6 +516,18 @@ public sealed class ApiRequestElementViewModel : CoreElementViewModel<ApiRequest
                 return;
             }
 
+            HashSet<string> usedKeys = [];
+            HashSet<string> usedVariables = [];
+            ApiCall call = await ApiRequestBuilder.BuildAsync(ElementCore.Data, SavedValue, FillWithSecretsAsync);
+            string server = ApiSecretGuard.ServerOf(call.Address);
+            bool isServerSecret = call.IsAddressSecret && await ServerAsync(ElementCore.Data.Address) != server;
+            Question = _guard?.Check(server, isServerSecret, usedKeys, usedVariables);
+            if (Question is not null)
+            {
+                IsConfirming = false;
+                return;
+            }
+
             if (Method == "DELETE" && !(confirmed && IsConfirming))
             {
                 Notify(nameof(ConfirmText));
@@ -482,7 +536,7 @@ public sealed class ApiRequestElementViewModel : CoreElementViewModel<ApiRequest
             }
 
             IsConfirming = false;
-            ApiCall call = await ApiRequestBuilder.BuildAsync(ElementCore.Data, key => _secrets?.Get(Id, key), text => FillAsync(text, withSecrets: true, sending.Token));
+            _guard?.Claim(server, isServerSecret, usedKeys);
 
             // Looking for a proxy can take a while before the first await inside.
             ApiAnswer answer = await Task.Run(() => _http.SendAsync(call, sending.Token), sending.Token);
@@ -493,6 +547,28 @@ public sealed class ApiRequestElementViewModel : CoreElementViewModel<ApiRequest
                 {
                     SaveAnswer(answer);
                 }
+            }
+
+            string? SavedValue(string key)
+            {
+                string? value = _secrets?.Get(Id, key);
+                if (value is not null)
+                {
+                    usedKeys.Add(key);
+                }
+
+                return value;
+            }
+
+            async Task<VariableText> FillWithSecretsAsync(string text)
+            {
+                VariableText filled = await FillAsync(text, withSecrets: true, sending.Token);
+                if (filled.HasSecret)
+                {
+                    usedVariables.UnionWith(ApiSecretGuard.SecretNames(await FillAsync(text, withSecrets: false, sending.Token)));
+                }
+
+                return filled;
             }
         }
         catch (ApiRequestException ex)
@@ -515,9 +591,42 @@ public sealed class ApiRequestElementViewModel : CoreElementViewModel<ApiRequest
         }
     }
 
+    private Task AllowServerAsync()
+    {
+        if (Question is not { } question || _guard is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        try
+        {
+            // Sending checks again with the address of that moment, so this allows only the server the user saw.
+            _guard.Allow(question);
+        }
+        catch (Exception ex) when (IsStoreFailure(ex))
+        {
+            Notice = "Your answer could not be saved, so nothing was sent.";
+            return Task.CompletedTask;
+        }
+
+        Question = null;
+        return SendAsync(confirmed: false);
+    }
+
+    private void ForgetForServer()
+    {
+        foreach (ApiSecretViewModel secret in AllRows.Select(r => r.Secret).Concat(SignInSecrets).Where(s => Question?.SavedKeys.Contains(s.Key) == true).ToList())
+        {
+            Forget(secret);
+        }
+
+        Question = null;
+    }
+
     private void Cancel()
     {
         IsConfirming = false;
+        Question = null;
         _sending?.Cancel();
     }
 
@@ -525,13 +634,16 @@ public sealed class ApiRequestElementViewModel : CoreElementViewModel<ApiRequest
     private Task<VariableText> FillAsync(string text, bool withSecrets, CancellationToken ct = default) =>
         _variables?.ResolveAsync(text, BoardId, withSecrets, ct) ?? Task.FromResult(new VariableText(text, [], false));
 
-    private void Keep(string key, string value) => (_secrets ?? throw new IOException("No secret store.")).Set(Id, key, value);
+    /// <summary>The server of an address, as far as it is known without secret variables.</summary>
+    private Task<string?> ServerAsync(string address) => ApiRequestBuilder.ServerAsync(address, text => FillAsync(text, withSecrets: false));
+
+    private void Keep(string key, string value, string? server) => (_guard ?? throw new IOException("No secret store.")).Keep(key, value, server);
 
     private void Forget(ApiSecretViewModel? secret)
     {
         if (secret is not null)
         {
-            _secrets?.Set(Id, secret.Key, null);
+            _guard?.Forget(secret.Key);
             secret.Input = string.Empty;
             secret.IsSaved = false;
         }
@@ -559,7 +671,7 @@ public sealed class ApiRequestElementViewModel : CoreElementViewModel<ApiRequest
             IsCut = answer.IsCut || answer.Body?.Length > ApiAnswerViewModel.MaxShown,
             Headers = [.. answer.Headers.Where(h => !ApiRequestRules.IsSecretName(h.Name))]
         };
-        Keep(ApiRequestRules.AnswerKey, ElementJson.Serialize(kept));
+        _secrets?.Set(Id, ApiRequestRules.AnswerKey, ElementJson.Serialize(kept));
     }
 
     private ApiAnswerViewModel? LoadAnswer()
@@ -633,9 +745,10 @@ public sealed class ApiRequestElementViewModel : CoreElementViewModel<ApiRequest
                 Forget(old);
             }
 
+            string? server = await ServerAsync(import.Data.Address);
             foreach ((string key, string value) in import.Secrets)
             {
-                Keep(key, value);
+                Keep(key, value, server);
             }
 
             Answer = null;

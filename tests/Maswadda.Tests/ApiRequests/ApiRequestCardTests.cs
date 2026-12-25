@@ -56,6 +56,9 @@ public sealed class ApiRequestCardTests : IAsyncLifetime
         _card.BodyKind = ApiBodyKind.Json;
         _card.Body = """{"a":"{{key}}"}""";
         await Run(_card.SendCommand);
+        Assert.Empty(_server.Seen);
+        Assert.Equal(["key"], _card.Question!.Variables);
+        await Run(_card.AllowServerCommand);
 
         Assert.Equal(string.Empty, _card.Notice);
         SeenRequest seen = Assert.Single(_server.Seen);
@@ -125,6 +128,98 @@ public sealed class ApiRequestCardTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task SavedSecrets_StayWithTheirServer_WhenTheStoredAddressChanges()
+    {
+        using var other = new ApiRequestTestServer((_, _) => Task.CompletedTask);
+        _card.Address = _server.Url;
+        _card.SignIn = ApiSignIn.Bearer;
+        _card.SignInSecret!.Input = Private;
+        await Run(_card.SendCommand);
+
+        // Only the port is another one, and it comes from outside, as with MCP or undo.
+        await ChangeStoredAsync(data => data with { Address = other.Url + "/x" });
+        await Run(_card.SendCommand);
+        Assert.Empty(other.Seen);
+        Assert.Contains($"belong to {_server.Url}.", _card.QuestionText, StringComparison.Ordinal);
+        Assert.Equal($"Use them for {other.Url}", _card.AllowLabel);
+
+        await Run(_card.AllowServerCommand);
+        Assert.Equal("Bearer " + Private, Assert.Single(other.Seen).Headers["Authorization"]);
+        await Run(_card.SendCommand);
+        Assert.Equal(2, other.Seen.Count);
+
+        // They belong to the new server now, so the old one asks again; this time the user lets them go.
+        await ChangeStoredAsync(data => data with { Address = _server.Url });
+        await Run(_card.SendCommand);
+        Assert.True(_card.HasQuestion);
+        _card.ForgetForServerCommand.Execute(null);
+        await Run(_card.SendCommand);
+        Assert.Single(_server.Seen);
+        Assert.Equal("Enter the token under Sign-in first.", _card.Notice);
+        Assert.Empty(_harness.Provider.GetRequiredService<IApiSecretStore>().Keys(_card.Id));
+    }
+
+    [Fact]
+    public async Task AQuestion_AllowsOnlyTheServerItShowed()
+    {
+        using var second = new ApiRequestTestServer((_, _) => Task.CompletedTask);
+        using var third = new ApiRequestTestServer((_, _) => Task.CompletedTask);
+        _variables.Values["base"] = _server.Url;
+        _card.Address = "{{base}}/a";
+        AddRow(_card.HeaderList, "X-Api-Key", Private);
+        await Run(_card.SendCommand);
+        Assert.Single(_server.Seen);
+
+        _variables.Values["base"] = second.Url;
+        await Run(_card.SendCommand);
+        Assert.Equal(second.Url, _card.Question!.Server);
+        _variables.Values["base"] = third.Url;
+        await Run(_card.AllowServerCommand);
+        Assert.Equal(third.Url, _card.Question!.Server);
+        Assert.Empty(second.Seen);
+        Assert.Empty(third.Seen);
+    }
+
+    [Fact]
+    public async Task ASecretVariable_AsksOnceForEachServerAndEachVariable()
+    {
+        using var other = new ApiRequestTestServer((_, _) => Task.CompletedTask);
+        _variables.Secrets["one"] = Private;
+        _variables.Secrets["two"] = Private;
+        _card.Address = _server.Url;
+        AddRow(_card.HeaderList, "X-Trace", "{{one}}");
+        await Run(_card.SendCommand);
+        Assert.False(_card.CanForgetForServer);
+        await Run(_card.AllowServerCommand);
+        await Run(_card.SendCommand);
+        Assert.Equal(2, _server.Seen.Count);
+
+        _card.HeaderList.Rows[0].Value = "{{two}}";
+        await Run(_card.SendCommand);
+        Assert.Equal(["two"], _card.Question!.Variables);
+        _card.HeaderList.Rows[0].Value = "{{one}}";
+        _card.Address = other.Url;
+        await Run(_card.SendCommand);
+        Assert.Equal(["one"], _card.Question!.Variables);
+        Assert.Equal(2, _server.Seen.Count);
+        Assert.Empty(other.Seen);
+    }
+
+    [Fact]
+    public async Task SecretsSavedBeforeAnAddress_BelongToTheFirstServer()
+    {
+        _card.SignIn = ApiSignIn.ApiKey;
+        _card.SignInSecret!.Input = Private;
+        await Run(_card.SaveCommand);
+        _card.Address = _server.Url;
+        await Run(_card.SendCommand);
+        Assert.Single(_server.Seen);
+        _card.Address = "https://localhost:" + _server.Port;
+        await Run(_card.SendCommand);
+        Assert.Equal([_server.Url], _card.Question!.Owners);
+    }
+
+    [Fact]
     public async Task AnAnswer_IsKeptOnlyWhenAsked_AndEncrypted()
     {
         IApiSecretStore store = _harness.Provider.GetRequiredService<IApiSecretStore>();
@@ -183,6 +278,16 @@ public sealed class ApiRequestCardTests : IAsyncLifetime
         Assert.Equal(string.Empty, Assert.Single(data.Headers).Value);
         Assert.Equal([string.Empty, "1"], data.Query.Select(q => q.Value));
         Assert.Equal(string.Empty, ApiRequestElementCore.Load("{broken").Data.Address);
+    }
+
+    /// <summary>Changes the card in the database and opens the pad again.</summary>
+    private async Task ChangeStoredAsync(Func<ApiRequestData, ApiRequestData> change)
+    {
+        CanvasItem stored = (await _harness.Items.GetByIdAsync(_card.Id))!;
+        stored.UpdateText(new ApiRequestElementCore(change(ApiRequestElementCore.Load(stored.TextContent).Data)).Save(), DateTimeOffset.UtcNow);
+        await _harness.Items.SaveAsync(stored);
+        _harness.Board.LoadSnapshot((await _harness.Workspace.LoadBoardAsync(_card.BoardId))!);
+        _card = Assert.IsType<ApiRequestElementViewModel>(_harness.Board.Items.Single());
     }
 
     private static void AddRow(ApiRowList list, string name, string value)

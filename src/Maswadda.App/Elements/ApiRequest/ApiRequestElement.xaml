@@ -90,6 +90,11 @@
             </DataTrigger>
             <DataTrigger Binding="{Binding (elements:ElementChrome.Owner).ShowsHeaders, RelativeSource={RelativeSource Self}}" Value="True">
                 <Setter TargetName="Text" Property="Text" Value="{Binding Headers, Mode=OneWay}"/>
+                <Setter TargetName="Text" Property="FlowDirection" Value="LeftToRight"/>
+            </DataTrigger>
+            <!-- Right to left mirrors the brackets of JSON. -->
+            <DataTrigger Binding="{Binding Answer.IsJson}" Value="True">
+                <Setter TargetName="Text" Property="FlowDirection" Value="LeftToRight"/>
             </DataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>
@@ -116,6 +121,17 @@
                 <Button DockPanel.Dock="Right" Content="Send DELETE" Command="{Binding ConfirmSendCommand}" Style="{StaticResource ElementInlineButtonStyle}" Foreground="{DynamicResource DangerBrush}"/>
                 <TextBlock Text="{Binding ConfirmText}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/>
             </DockPanel>
+            <StackPanel DockPanel.Dock="Top" Margin="0,6,0,0" Visibility="{Binding HasQuestion, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="{Binding QuestionText}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}"/>
+                <WrapPanel>
+                    <Button Command="{Binding AllowServerCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="{Binding AllowLabel}">
+                        <TextBlock Text="{Binding AllowLabel}" TextWrapping="Wrap"/>
+                    </Button>
+                    <Button Content="Forget" Command="{Binding ForgetForServerCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Deletes these saved secrets"
+                            Visibility="{Binding CanForgetForServer, Converter={StaticResource BoolToVisibility}}"/>
+                    <Button Content="Not now" Command="{Binding CancelCommand}" Style="{StaticResource ElementInlineButtonStyle}"/>
+                </WrapPanel>
+            </StackPanel>
             <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Sections}" Focusable="False" Margin="0,6,0,4">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
@@ -132,7 +148,7 @@
                 <StackPanel>
                     <ComboBox ItemsSource="{Binding BodyKinds}" SelectedIndex="{Binding BodyKindIndex}" HorizontalAlignment="Left" Width="110" MinHeight="28" FontSize="12" Margin="0,0,0,4" AutomationProperties.Name="Kind of body"
                               Visibility="{Binding IsBodyShown, Converter={StaticResource BoolToVisibility}}"/>
-                    <TextBox Text="{Binding Body, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ApiFieldStyle}" FontFamily="Cascadia Mono, Consolas" AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap"
+                    <TextBox x:Name="BodyBox" Text="{Binding Body, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ApiFieldStyle}" FontFamily="Cascadia Mono, Consolas" AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap"
                              VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" Height="120" FlowDirection="{Binding Direction}" AutomationProperties.Name="Body"
                              Visibility="{Binding IsBodyTextShown, Converter={StaticResource BoolToVisibility}}"/>
                     <Border Visibility="{Binding HasShownList, Converter={StaticResource BoolToVisibility}}">
@@ -180,6 +196,9 @@
             <Trigger SourceName="AddressBox" Property="Text" Value="">
                 <Setter TargetName="AddressHint" Property="Visibility" Value="Visible"/>
             </Trigger>
+            <DataTrigger Binding="{Binding BodyKind}" Value="Json">
+                <Setter TargetName="BodyBox" Property="FlowDirection" Value="LeftToRight"/>
+            </DataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>
 </ResourceDictionary>

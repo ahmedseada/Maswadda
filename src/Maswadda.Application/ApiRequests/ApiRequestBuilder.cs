@@ -75,6 +75,22 @@ public static partial class ApiRequestBuilder
         };
     }
 
+    /// <summary>The server of an address as <see cref="ApiSecretGuard.ServerOf"/> writes it; null when it is not known.</summary>
+    /// <param name="address">The address as typed.</param>
+    /// <param name="fill">Fills in variables, without the secret ones.</param>
+    public static async Task<string?> ServerAsync(string address, Func<string, Task<VariableText>> fill)
+    {
+        ArgumentNullException.ThrowIfNull(fill);
+        try
+        {
+            return ApiSecretGuard.ServerOf(Address((await fill(address).ConfigureAwait(false)).Text, string.Empty));
+        }
+        catch (ApiRequestException)
+        {
+            return null;
+        }
+    }
+
     private static Uri Address(string text, string addedQuery)
     {
         text = text.Trim();
