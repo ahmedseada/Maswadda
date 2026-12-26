@@ -3,9 +3,10 @@
                     xmlns:elements="clr-namespace:Maswadda.App.Elements"
                     xmlns:variables="clr-namespace:Maswadda.App.Variables">
 
-    <!-- Header extras: language chip (visible when folded too). -->
+    <!-- Header extras: the language, only while the card is folded; otherwise the list below shows it. -->
     <DataTemplate x:Key="CodeElementViewModel.HeaderExtras" DataType="{x:Type elements:CodeElementViewModel}">
-        <Border Style="{StaticResource ElementInsetPanelStyle}" CornerRadius="4" Padding="5,1">
+        <Border Style="{StaticResource ElementInsetPanelStyle}" CornerRadius="4" Padding="5,1"
+                Visibility="{Binding IsCollapsed, Converter={StaticResource BoolToVisibility}}">
             <TextBlock Text="{Binding LanguageText}" FontSize="9.5" FontWeight="SemiBold" Opacity="0.8"/>
         </Border>
     </DataTemplate>
@@ -23,16 +24,24 @@
 
                 <Border Grid.Row="0" Padding="8,4" BorderBrush="{StaticResource ElementInsetBorderBrush}" BorderThickness="0,0,0,1">
                     <WrapPanel Orientation="Horizontal">
-                        <ComboBox ItemsSource="{x:Static elements:CodeElementViewModel.LanguageChoices}"
+                        <!-- No completion: "C" and "R" must not become "C#" and "Rust". -->
+                        <ComboBox IsTextSearchEnabled="False"
                                   Text="{Binding LanguageText, Mode=OneWay}"
                                   IsEditable="True"
                                   Width="136"
                                   Padding="8,2,0,2"
                                   FontSize="11"
                                   MaxDropDownHeight="420"
-                                  ToolTip="Language of this card. Auto finds it from the text; pick another one or type any name"
+                                  ToolTip="Language of this card. Auto finds it from the text. Pick one, or type any language, file type or file name, such as Terraform, .proto or Dockerfile"
                                   AutomationProperties.Name="Language"
-                                  elements:CodeBehaviors.ChooseCommand="{Binding ChooseLanguageCommand}"/>
+                                  elements:CodeBehaviors.ChooseCommand="{Binding ChooseLanguageCommand}">
+                            <ComboBox.ItemsSource>
+                                <CompositeCollection>
+                                    <ComboBoxItem Content="Type any language or file type" IsEnabled="False" Opacity="0.65" FontSize="10.5"/>
+                                    <CollectionContainer Collection="{x:Static elements:CodeElementViewModel.LanguageChoices}"/>
+                                </CompositeCollection>
+                            </ComboBox.ItemsSource>
+                        </ComboBox>
                         <TextBlock Text="{Binding CodeLineNumbersOverrideLabel}" FontSize="10" Margin="8,0,2,0"
                                    ToolTip="Line numbers for this card: Default (Settings) follows Settings &gt; Elements; change it from the card menu">
                             <TextBlock.Style>
@@ -164,7 +173,7 @@
                                      elements:ElementBehaviors.CommitOnLostFocus="True"
                                      elements:ElementBehaviors.FocusWhenVisible="{Binding ShowMarkdownSource}"
                                      elements:CodeBehaviors.TellsFocus="True"/>
-                            <TextBlock Text="Type or paste code" Tag="{Binding ElementName=Editor}" Style="{StaticResource ElementHintStyle}" FontFamily="Consolas, Cascadia Mono" Margin="2,0"/>
+                            <TextBlock Text="{Binding TypingHint}" Tag="{Binding ElementName=Editor}" Style="{StaticResource ElementHintStyle}" FontFamily="Consolas, Cascadia Mono" Margin="2,0"/>
                         </Grid>
                     </Grid>
                 </ScrollViewer>

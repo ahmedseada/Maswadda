@@ -107,7 +107,7 @@ public static partial class CodeLanguageDetector
             ".rs" => "rust",
             ".json" => "json",
             ".yml" or ".yaml" => "yaml",
-            ".xml" or ".csproj" or ".props" or ".targets" => "xml",
+            ".xml" or ".csproj" or ".fsproj" or ".vbproj" or ".props" or ".targets" or ".slnx" or ".resx" or ".svg" => "xml",
             ".xaml" => "xaml",
             ".sql" => "sql",
             ".md" => "markdown",

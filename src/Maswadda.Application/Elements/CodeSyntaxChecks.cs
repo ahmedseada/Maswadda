@@ -60,7 +60,8 @@ public static class CodeLanguages
 
     private static readonly Dictionary<string, string> Names = new (string Id, string Name)[]
         {
-            ("mermaid", "Mermaid"), ("latex", "LaTeX"), ("php", "PHP"), ("c", "C"), ("kotlin", "Kotlin"), ("swift", "Swift"), ("ruby", "Ruby"), ("xaml", "XAML")
+            ("mermaid", "Mermaid"), ("latex", "LaTeX"), ("php", "PHP"), ("c", "C"), ("kotlin", "Kotlin"), ("swift", "Swift"), ("ruby", "Ruby"), ("xaml", "XAML"),
+            ("razor", "Razor"), ("tsx", "TSX"), ("scss", "SCSS"), ("less", "Less")
         }
         .Concat(All)
         .ToDictionary(l => l.Id, l => l.Name, StringComparer.Ordinal);
@@ -68,9 +69,31 @@ public static class CodeLanguages
     /// <summary>The name people write ("C#"); a language that is not listed keeps its own.</summary>
     public static string NameOf(string? language) => Names.GetValueOrDefault(IdOf(Normalize(language)), language?.Trim() ?? string.Empty);
 
-    /// <summary>The id to store for a chosen or typed name ("C#", "py", "Kotlin").</summary>
-    public static string IdOf(string name) =>
-        CodeLanguageDetector.Normalize(name) is not CodeLanguageDetector.PlainText and var id ? id : PlainText;
+    /// <summary>
+    /// The id to store for a chosen or typed language, file type or file name ("C#", "py", ".kt", "app.csproj"). One that is not
+    /// known stays as it was typed ("Terraform", ".proto", "Dockerfile"); the card is then plain code without a check.
+    /// </summary>
+    public static string IdOf(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        string typed = name.Trim();
+        return Known(typed) ?? (typed.Contains('.') ? Known(Path.GetExtension(typed)) ?? FileType(typed) : null) ?? typed;
+    }
+
+    private static string? Known(string name)
+    {
+        string plain = name.ToLowerInvariant().TrimStart('.');
+        if (plain.Length == 0 || Names.ContainsKey(plain))
+        {
+            return plain.Length == 0 ? null : plain;
+        }
+
+        string id = CodeLanguageDetector.Normalize(plain);
+        return id == CodeLanguageDetector.PlainText ? PlainText : Names.ContainsKey(id) ? id : null;
+    }
+
+    private static string? FileType(string file) =>
+        CodeLanguageDetector.FromExtension(file) is not CodeLanguageDetector.PlainText and var id ? id : null;
 
     public static string Normalize(string? language) =>
         string.IsNullOrWhiteSpace(language) ? Default : language.Trim().ToLowerInvariant();

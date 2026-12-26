@@ -142,6 +142,7 @@ public sealed partial class CodeElementViewModel : CanvasItemViewModel
                 OnPropertyChanged(nameof(CheckLanguage));
                 OnPropertyChanged(nameof(CanCheckSyntax));
                 OnPropertyChanged(nameof(LanguageName));
+                OnPropertyChanged(nameof(TypingHint));
                 OnPropertyChanged(nameof(CheckSyntaxToolTip));
                 OnPropertyChanged(nameof(ShowJinjaEmptyState));
                 OnPropertyChanged(nameof(ShowRepairJsonHint));
@@ -158,6 +159,8 @@ public sealed partial class CodeElementViewModel : CanvasItemViewModel
 
     /// <summary>The card's language as people write it ("C#").</summary>
     public string LanguageName => CodeLanguages.NameOf(EffectiveCodeLanguage);
+
+    public string TypingHint => IsMarkdown ? "Type or paste Markdown" : "Type or paste code";
 
     // ---------------------------------------------------------------- Auto
 
@@ -567,7 +570,7 @@ public sealed partial class CodeElementViewModel : CanvasItemViewModel
         {
             if (CheckLanguage == CodeCheckLanguage.CSharp && GetAppService<ICodeSyntaxVerifierPort>()?.VerifyCSharpSyntax(HiddenVariables().Replace(text, "v")) is { IsValid: false } check)
             {
-                return TidyResult.Broken($"The code has a mistake, so it was not formatted. {check.Summary}. “Check C#” shows where.");
+                return TidyResult.Broken($"The code has a mistake, so it was not formatted. {check.Summary}. “Check” shows where.");
             }
 
             (TidyResult formatted, bool isMissing) = await GetAppService<CodeToolFormatter>()!.FormatAsync(text, language, ct);
@@ -578,8 +581,8 @@ public sealed partial class CodeElementViewModel : CanvasItemViewModel
         }
 
         string why = CodeToolFormatter.ToolName(_codeLanguage) is { } tool
-            ? $"To format {EffectiveCodeLanguage}, {tool} must be installed on this computer. Without it"
-            : $"Maswadda has no formatter for {EffectiveCodeLanguage}, so";
+            ? $"To format {LanguageName}, {tool} must be installed on this computer. Without it"
+            : $"Maswadda has no formatter for {LanguageName}, so";
         return new TidyResult(ContentTidy.LineEnds(text), $"{why} only spaces at line ends and empty lines around the code are tidied.");
     }
 
@@ -587,6 +590,17 @@ public sealed partial class CodeElementViewModel : CanvasItemViewModel
     private static partial Regex HiddenVariables();
 
     protected override string ContentName => "its code";
+
+    /// <summary>A cleared card on Auto stays on it and forgets the language of the old text.</summary>
+    protected override void ResetContent(DateTimeOffset now)
+    {
+        bool isAuto = IsAutoLanguage;
+        base.ResetContent(now);
+        if (isAuto)
+        {
+            AutoCodeLanguage.Set(Model, CodeLanguages.PlainText, now);
+        }
+    }
 
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {

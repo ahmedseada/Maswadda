@@ -33,17 +33,28 @@ public static class CodeBehaviors
             return;
         }
 
+        box.DropDownOpened -= OnOpened;
         box.DropDownClosed -= OnClosed;
         box.LostKeyboardFocus -= OnLeft;
         box.PreviewKeyDown -= OnKeyDown;
         box.PreviewMouseWheel -= OnWheel;
         if (e.NewValue is not null)
         {
+            box.DropDownOpened += OnOpened;
             box.DropDownClosed += OnClosed;
             box.LostKeyboardFocus += OnLeft;
             box.PreviewKeyDown += OnKeyDown;
             box.PreviewMouseWheel += OnWheel;
         }
+    }
+
+    // The text may be another one than was picked last. Without this, picking that one again would change nothing.
+    private static void OnOpened(object? sender, EventArgs e)
+    {
+        var box = (ComboBox)sender!;
+        string text = box.Text;
+        box.SelectedItem = box.Items.OfType<string>().FirstOrDefault(i => i == text);
+        box.SetCurrentValue(ComboBox.TextProperty, text);
     }
 
     private static void OnClosed(object? sender, EventArgs e) => Choose((ComboBox)sender!);
