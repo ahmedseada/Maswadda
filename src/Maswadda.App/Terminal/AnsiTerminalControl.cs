@@ -238,7 +238,8 @@ public sealed class AnsiTerminalControl : FrameworkElement
     {
         if (_isSeen && Interlocked.Exchange(ref _renderQueued, 1) == 0)
         {
-            Dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
+            // Below the keyboard and the mouse: drawn first, a flood of output would keep them waiting for as long as it lasts.
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
             {
                 Volatile.Write(ref _renderQueued, 0);
                 if (_session?.Buffer.IsUpdating == true)
