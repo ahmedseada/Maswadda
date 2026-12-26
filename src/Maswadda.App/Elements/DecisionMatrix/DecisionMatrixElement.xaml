@@ -29,6 +29,7 @@
     <Style x:Key="MatrixNumberBoxStyle" TargetType="TextBox" BasedOn="{StaticResource MatrixCellBoxStyle}">
         <Setter Property="TextAlignment" Value="Right"/>
         <Setter Property="FontFamily" Value="Consolas, Cascadia Mono"/>
+        <Setter Property="variables:VariableView.InEditor" Value="False"/>
     </Style>
 
     <!--

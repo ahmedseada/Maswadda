@@ -392,6 +392,7 @@
                                                  FlowDirection="{Binding Direction}"
                                                  behaviors:VoiceDictation.ShowMic="True"
                                                  behaviors:VoiceDictation.TargetName="the card title"
+                                                 variables:VariableView.Offers="True"
                                                  behaviors:InlineRename.IsEditing="{Binding IsRenamingTitle}"
                                                  behaviors:InlineRename.CommitCommand="{Binding Host.CommitRenameItemCommand}"
                                                  behaviors:InlineRename.CancelCommand="{Binding Host.CancelRenameItemCommand}"/>

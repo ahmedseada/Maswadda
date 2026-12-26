@@ -33,7 +33,7 @@
 
             <TextBox DockPanel.Dock="Bottom"
                      Text="{Binding Source, UpdateSourceTrigger=PropertyChanged}"
-                     Style="{StaticResource ElementEditorStyle}" variables:VariableView.InEditor="False"
+                     Style="{StaticResource ElementEditorStyle}" variables:VariableView.InEditor="False" variables:VariableView.Offers="True"
                      FontFamily="Consolas, Cascadia Mono"
                      FontSize="12"
                      FlowDirection="LeftToRight"

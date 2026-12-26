@@ -98,7 +98,7 @@
 
                         <TextBox Grid.Column="1"
                                  Text="{Binding TextContent, UpdateSourceTrigger=PropertyChanged}"
-                                 Style="{StaticResource ElementEditorStyle}" variables:VariableView.InEditor="False"
+                                 Style="{StaticResource ElementEditorStyle}" variables:VariableView.InEditor="False" variables:VariableView.Offers="True"
                                  FontFamily="Consolas, Cascadia Mono"
                                  FlowDirection="LeftToRight"
                                  TextAlignment="Left"

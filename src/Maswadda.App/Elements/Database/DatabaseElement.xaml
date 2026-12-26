@@ -113,20 +113,20 @@
                     <TextBlock Text="File" Style="{StaticResource DatabaseLabelStyle}"/>
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Content="Choose…" Command="{Binding ChooseFileCommand}" Style="{StaticResource ElementInlineButtonStyle}" Margin="6,0,0,0"/>
-                        <TextBox Text="{Binding Form.FilePath, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource DatabaseBoxStyle}" AutomationProperties.Name="SQLite file"/>
+                        <TextBox Text="{Binding Form.FilePath, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource DatabaseBoxStyle}" variables:VariableView.Offers="True" ToolTip="Type {{ to use a variable" AutomationProperties.Name="SQLite file"/>
                     </DockPanel>
                 </StackPanel>
 
                 <StackPanel Visibility="{Binding Form.IsSqlServer, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="Server" Style="{StaticResource DatabaseLabelStyle}"/>
-                    <TextBox Text="{Binding Form.Server, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource DatabaseBoxStyle}" AutomationProperties.Name="Server"
-                             ToolTip="For example (localdb)\MSSQLLocalDB, localhost\SQLEXPRESS or name.database.windows.net. A variable works too: {{name}}"/>
+                    <TextBox Text="{Binding Form.Server, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource DatabaseBoxStyle}" variables:VariableView.Offers="True" AutomationProperties.Name="Server"
+                             ToolTip="For example (localdb)\MSSQLLocalDB, localhost\SQLEXPRESS or name.database.windows.net. Type {{ to use a variable."/>
                     <TextBlock Text="Database" Style="{StaticResource DatabaseLabelStyle}"/>
-                    <TextBox Text="{Binding Form.Database, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource DatabaseBoxStyle}" ToolTip="Empty: the default database of the login" AutomationProperties.Name="Database"/>
+                    <TextBox Text="{Binding Form.Database, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource DatabaseBoxStyle}" variables:VariableView.Offers="True" ToolTip="Empty: the default database of the login. Type {{ to use a variable." AutomationProperties.Name="Database"/>
                     <CheckBox Content="Sign in with my Windows account" IsChecked="{Binding Form.UseWindowsSignIn}" FontSize="12" Margin="0,8,0,0"/>
                     <StackPanel Visibility="{Binding Form.UsePassword, Converter={StaticResource BoolToVisibility}}">
                         <TextBlock Text="User" Style="{StaticResource DatabaseLabelStyle}"/>
-                        <TextBox Text="{Binding Form.User, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource DatabaseBoxStyle}" AutomationProperties.Name="User"/>
+                        <TextBox Text="{Binding Form.User, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource DatabaseBoxStyle}" variables:VariableView.Offers="True" ToolTip="Type {{ to use a variable" AutomationProperties.Name="User"/>
                         <TextBlock Text="Password" Style="{StaticResource DatabaseLabelStyle}"/>
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="Forget" Command="{Binding ForgetPasswordCommand}" Style="{StaticResource ElementInlineButtonStyle}" Margin="6,0,0,0" ToolTip="Removes the stored password of this server and user"/>
@@ -176,11 +176,11 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                 <Border Style="{StaticResource ElementFieldPanelStyle}" Padding="6,4">
-                    <TextBox Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ElementEditorStyle}" variables:VariableView.InEditor="False" FontFamily="Consolas, Cascadia Mono" FontSize="12.5"
+                    <TextBox Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ElementEditorStyle}" variables:VariableView.InEditor="False" variables:VariableView.Offers="True" FontFamily="Consolas, Cascadia Mono" FontSize="12.5"
                              FlowDirection="LeftToRight" TextAlignment="Left" AcceptsReturn="True" AcceptsTab="True" TextWrapping="{DynamicResource CodeEditorTextWrapping}"
                              VerticalContentAlignment="Top" HorizontalScrollBarVisibility="Auto" behaviors:VoiceDictation.ShowMic="False"
                              elements:ElementBehaviors.LostFocusCommand="{Binding PersistCommand}" AutomationProperties.Name="SQL query"
-                             ToolTip="One SELECT or WITH statement. A variable stands for a value: WHERE Id = {{name}}">
+                             ToolTip="One SELECT or WITH statement. Type {{ to use a variable as a value: WHERE Id = {{name}}">
                         <TextBox.InputBindings>
                             <KeyBinding Key="Enter" Modifiers="Control" Command="{Binding RunCommand}"/>
                         </TextBox.InputBindings>
@@ -218,7 +218,7 @@
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6" Visibility="{Binding IsReading, Converter={StaticResource BoolToVisibility}}">
                 <Button DockPanel.Dock="Right" Content="Connection…" Command="{Binding EditConnectionCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Choose the database this card reads"/>
                 <CheckBox DockPanel.Dock="Right" Content="Tables" IsChecked="{Binding ShowTables}" FontSize="11.5" Margin="8,0" VerticalAlignment="Center" Visibility="{Binding HasConnection, Converter={StaticResource BoolToVisibility}}"/>
-                <TextBlock Text="{Binding ConnectionText}" ToolTip="{Binding ConnectionText}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <TextBlock variables:VariableView.Text="{Binding ConnectionText}" ToolTip="{Binding ConnectionText}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
             </DockPanel>
             <ContentPresenter DockPanel.Dock="Top" Content="{Binding Job}"/>
             <Grid>

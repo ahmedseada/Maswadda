@@ -37,6 +37,7 @@
         <Setter Property="Padding" Value="4,1"/>
         <Setter Property="FontSize" Value="11"/>
         <Setter Property="Margin" Value="0,0,0,3"/>
+        <Setter Property="variables:VariableView.Offers" Value="True"/>
         <Setter Property="FlowDirection" Value="{Binding (elements:ElementChrome.Owner).Direction, RelativeSource={RelativeSource Self}}"/>
     </Style>
 

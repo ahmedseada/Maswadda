@@ -2,6 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors"
                     xmlns:elements="clr-namespace:Maswadda.App.Elements"
+                    xmlns:variables="clr-namespace:Maswadda.App.Variables"
                     xmlns:launcher="clr-namespace:Maswadda.Application.Launcher;assembly=Maswadda.Application">
 
     <ResourceDictionary.MergedDictionaries>
@@ -115,7 +116,7 @@
                     <ColumnDefinition Width="3*"/>
                 </Grid.ColumnDefinitions>
                 <TextBox Text="{Binding Name, UpdateSourceTrigger=LostFocus}" Style="{StaticResource EnvironmentBoxStyle}" Margin="0,0,4,0" MaxLength="100" AutomationProperties.Name="Variable name"/>
-                <TextBox Grid.Column="1" Text="{Binding Value, UpdateSourceTrigger=LostFocus}" Style="{StaticResource EnvironmentBoxStyle}" MaxLength="2000" AutomationProperties.Name="Variable value"
+                <TextBox Grid.Column="1" Text="{Binding Value, UpdateSourceTrigger=LostFocus}" Style="{StaticResource EnvironmentBoxStyle}" variables:VariableView.Offers="True" MaxLength="2000" ToolTip="Type {{ to use a variable of the pad" AutomationProperties.Name="Variable value"
                          Visibility="{Binding IsSecret, Converter={StaticResource InverseBoolToVisibility}}"/>
                 <DockPanel Grid.Column="1" Visibility="{Binding IsSecret, Converter={StaticResource BoolToVisibility}}">
                     <Button DockPanel.Dock="Right" Content="Set" Command="{Binding SetSecretCommand}" CommandParameter="{Binding ElementName=Secret}" Style="{StaticResource ElementInlineButtonStyle}" Margin="3,0,0,0" ToolTip="Stores what you typed, encrypted"/>
@@ -147,8 +148,8 @@
                         </TextBox.InputBindings>
                     </TextBox>
                     <TextBlock Grid.Row="1" Text="Start command" Style="{StaticResource EnvironmentLabelStyle}"/>
-                    <TextBox x:Name="CommandBox" Grid.Row="1" Grid.Column="1" Margin="0,2" MaxLength="2000" FontFamily="Consolas, Cascadia Mono" Text="{Binding StartCommand, UpdateSourceTrigger=LostFocus}" Style="{StaticResource EnvironmentBoxStyle}" AutomationProperties.Name="Start command"
-                             ToolTip="Runs in the folder of the service. Empty: the program or script itself. {{name}} takes a variable of the pad.">
+                    <TextBox x:Name="CommandBox" Grid.Row="1" Grid.Column="1" Margin="0,2" MaxLength="2000" FontFamily="Consolas, Cascadia Mono" Text="{Binding StartCommand, UpdateSourceTrigger=LostFocus}" Style="{StaticResource EnvironmentBoxStyle}" variables:VariableView.Offers="True" AutomationProperties.Name="Start command"
+                             ToolTip="Runs in the folder of the service. Empty: the program or script itself. Type {{ to use a variable of the pad.">
                         <TextBox.InputBindings>
                             <KeyBinding Key="Enter" Command="{Binding CommitBoxCommand}" CommandParameter="{Binding ElementName=CommandBox}"/>
                         </TextBox.InputBindings>
@@ -156,7 +157,7 @@
                     <TextBlock Grid.Row="2" Text="Port" Style="{StaticResource EnvironmentLabelStyle}"/>
                     <DockPanel Grid.Row="2" Grid.Column="1" Margin="0,2">
                         <Button DockPanel.Dock="Right" Content="{Binding MoreText}" Command="{Binding MoreCommand}" Style="{StaticResource ElementInlineButtonStyle}"/>
-                        <TextBox x:Name="PortBox" Width="70" HorizontalAlignment="Left" MaxLength="100" Text="{Binding Port, UpdateSourceTrigger=LostFocus}" Style="{StaticResource EnvironmentBoxStyle}" AutomationProperties.Name="Port" ToolTip="It is ready when this port answers on this computer. Empty: only its output says so.">
+                        <TextBox x:Name="PortBox" Width="70" HorizontalAlignment="Left" MaxLength="100" Text="{Binding Port, UpdateSourceTrigger=LostFocus}" Style="{StaticResource EnvironmentBoxStyle}" variables:VariableView.Offers="True" AutomationProperties.Name="Port" ToolTip="It is ready when this port answers on this computer. Empty: only its output says so.">
                             <TextBox.InputBindings>
                                 <KeyBinding Key="Enter" Command="{Binding CommitBoxCommand}" CommandParameter="{Binding ElementName=PortBox}"/>
                             </TextBox.InputBindings>
@@ -168,9 +169,9 @@
                     <Button Content="{Binding UseForTypeText}" Command="{Binding UseForTypeCommand}" Style="{StaticResource ElementInlineButtonStyle}" HorizontalAlignment="Left"
                             ToolTip="Makes this start command the one of the type" Visibility="{Binding CanUseForType, Converter={StaticResource BoolToVisibility}}"/>
                     <TextBlock Text="Folder, file or address" Style="{StaticResource EnvironmentLabelStyle}"/>
-                    <TextBox Text="{Binding Path, UpdateSourceTrigger=LostFocus}" MaxLength="2000" Style="{StaticResource EnvironmentBoxStyle}" AutomationProperties.Name="Folder, file or address"/>
+                    <TextBox Text="{Binding Path, UpdateSourceTrigger=LostFocus}" MaxLength="2000" Style="{StaticResource EnvironmentBoxStyle}" variables:VariableView.Offers="True" AutomationProperties.Name="Folder, file or address"/>
                     <TextBlock Text="Arguments" Style="{StaticResource EnvironmentLabelStyle}"/>
-                    <TextBox Text="{Binding Arguments, UpdateSourceTrigger=LostFocus}" MaxLength="2000" FontFamily="Consolas, Cascadia Mono" Style="{StaticResource EnvironmentBoxStyle}" AutomationProperties.Name="Arguments" ToolTip="Added after the start command. Other programs can read them: put secrets into a variable below."/>
+                    <TextBox Text="{Binding Arguments, UpdateSourceTrigger=LostFocus}" MaxLength="2000" FontFamily="Consolas, Cascadia Mono" Style="{StaticResource EnvironmentBoxStyle}" variables:VariableView.Offers="True" AutomationProperties.Name="Arguments" ToolTip="Added after the start command. Other programs can read them: put secrets into a variable below."/>
                     <WrapPanel Margin="0,5,0,0">
                         <TextBlock Text="Type" Style="{StaticResource EnvironmentLabelStyle}"/>
                         <Button elements:ElementBehaviors.ActionsMenuOnClick="{Binding TypeChoices}" Content="{Binding TypeButtonText}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,0,12,0" AutomationProperties.Name="Type"/>

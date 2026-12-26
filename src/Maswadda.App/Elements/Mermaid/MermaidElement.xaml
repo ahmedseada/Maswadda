@@ -81,7 +81,7 @@
             <UniformGrid Rows="1">
                 <TextBox Text="{Binding Source, UpdateSourceTrigger=PropertyChanged}"
                          Visibility="{Binding IsSourceVisible, Converter={StaticResource BoolToVisibility}}"
-                         Style="{StaticResource ElementEditorStyle}" variables:VariableView.InEditor="False"
+                         Style="{StaticResource ElementEditorStyle}" variables:VariableView.InEditor="False" variables:VariableView.Offers="True"
                          FontFamily="Consolas, Cascadia Mono"
                          FontSize="12"
                          FlowDirection="LeftToRight"
