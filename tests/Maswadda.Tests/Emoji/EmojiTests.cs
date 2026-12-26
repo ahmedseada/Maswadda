@@ -15,6 +15,7 @@ using Maswadda.Application.Elements;
 using Maswadda.Application.Variables;
 using Maswadda.Domain.Enums;
 using Maswadda.Tests.Elements;
+using Maswadda.Tests.Terminal;
 using Maswadda.Tests.TestDoubles;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -373,6 +374,34 @@ public sealed class EmojiTests : IDisposable
         Assert.InRange(box.ActualHeight, height - 1, height + 1);
         Save(stage, new Size(stage.ActualWidth, stage.ActualHeight), $"chat-{theme}");
         window.Close();
+    });
+
+    /// <summary>The terminal draws the emoji of two cells in colour, inside those cells; the letters beside them stay as they were.</summary>
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public void TheTerminal_ShowsEmojiInColour_InsideTheirCells(string theme) => HiddenDesktop.Run(async () =>
+    {
+        EmojiPictures.Reset();
+        using TerminalStage stage = await TerminalStage.OpenAsync(theme: theme, height: 260);
+        await stage.FeedAsync($"plain text, \u2713 مرحبا \u6F22\r\nab{Face}cd {Rocket} done \u2705 {Family} {Thumb}|\r\n\u001b[41m {Rocket} \u001b[0m \u001b[8m{Face}\u001b[0m\r\n");
+        await Settle(null, default);
+        await HiddenDesktop.SettleAsync();
+        var size = new Size(stage.View.ActualWidth, stage.View.ActualHeight);
+        Save(stage.View, size, $"terminal-{theme}");
+        Assert.True(EmojiPictures.Kept >= 5, $"{EmojiPictures.Kept}");
+
+        int width = (int)size.Width;
+        Color[] pixels = Pixels(stage.View, size);
+        (Point origin, Size cell) = (stage.View.Grid.Origin, stage.View.Grid.Cell);
+        Assert.Equal(0, ColouredIn(0, 0, 30)); // no emoji, no colour
+        Assert.Equal(0, ColouredIn(1, 0, 2));
+        Assert.True(ColouredIn(1, 2, 2) > 40);
+        Assert.Equal(0, ColouredIn(1, 4, 3)); // it does not reach the letters after it
+        Assert.Equal(0, ColouredIn(2, 5, 2)); // hidden stays hidden
+
+        int ColouredIn(int row, int column, int columns) => Enumerable.Range((int)(origin.Y + (row * cell.Height)), (int)cell.Height)
+            .Sum(y => Enumerable.Range((int)Math.Ceiling(origin.X + (column * cell.Width)), (int)(columns * cell.Width)).Count(x => IsColour(pixels[(y * width) + x])));
     });
 
     [Fact]

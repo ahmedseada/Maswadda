@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Windows;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
@@ -15,7 +16,7 @@ public static class EmojiPictures
     private static readonly Lock Gate = new();
     private static readonly Dictionary<(string Emoji, int Size), BitmapSource?> Drawn = [];
     private static readonly Queue<(string Emoji, int Size)> Oldest = new();
-    private static readonly Dictionary<(string Emoji, int Size), List<EmojiPicture>> Waiting = [];
+    private static readonly Dictionary<(string Emoji, int Size), List<UIElement>> Waiting = [];
     private static Task _drawing = Task.CompletedTask;
     private static ColourFont? _font;
     private static bool _cannotDraw;
@@ -37,7 +38,7 @@ public static class EmojiPictures
         (fontSize * pixelsPerDip * 4) switch { <= 32 => 32, <= 64 => 64, <= 128 => 128, _ => 256 };
 
     /// <summary>The picture, or null while it is being drawn (<paramref name="asker"/> then draws itself again) or cannot be.</summary>
-    public static BitmapSource? Get(string emoji, int size, EmojiPicture asker)
+    public static BitmapSource? Get(string emoji, int size, UIElement asker)
     {
         lock (Gate)
         {
@@ -51,7 +52,7 @@ public static class EmojiPictures
                 return picture;
             }
 
-            if (!Waiting.TryGetValue((emoji, size), out List<EmojiPicture>? askers))
+            if (!Waiting.TryGetValue((emoji, size), out List<UIElement>? askers))
             {
                 Waiting.Add((emoji, size), askers = []);
             }
@@ -111,7 +112,7 @@ public static class EmojiPictures
             }
 
             BitmapSource? picture = Draw(next.Emoji, next.Size);
-            List<EmojiPicture> askers;
+            List<UIElement> askers;
             lock (Gate)
             {
                 if (Drawn.TryAdd(next, picture))
@@ -133,9 +134,9 @@ public static class EmojiPictures
                 continue;
             }
 
-            foreach (IGrouping<Dispatcher, EmojiPicture> screen in askers.GroupBy(a => a.Dispatcher))
+            foreach (IGrouping<Dispatcher, UIElement> screen in askers.Distinct().GroupBy(a => a.Dispatcher))
             {
-                EmojiPicture[] ready = [.. screen];
+                UIElement[] ready = [.. screen];
                 screen.Key.BeginInvoke(DispatcherPriority.DataBind, () => Array.ForEach(ready, r => r.InvalidateVisual()));
             }
         }

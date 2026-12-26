@@ -4,7 +4,9 @@ using System.Text;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Maswadda.App.Emoji;
 
 namespace Maswadda.App.Terminal;
 
@@ -73,6 +75,7 @@ public sealed class AnsiTerminalControl : FrameworkElement
         Cursor = Cursors.IBeam;
         ClipToBounds = true;
         SnapsToDevicePixels = true;
+        RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality); // emoji
         MeasureCell();
         Loaded += (_, _) =>
         {
@@ -441,7 +444,7 @@ public sealed class AnsiTerminalControl : FrameworkElement
                     dc.DrawRectangle(Brush(bg), null, new Rect(x, y, span * _cellWidth + 0.5, _cellHeight));
                 }
 
-                if (cell.Rune != 0 && (cell.Attributes & CellAttributes.Hidden) == 0)
+                if (cell.Rune != 0 && (cell.Attributes & CellAttributes.Hidden) == 0 && !(span == 2 && DrawEmoji(dc, cell.Text, x, y, dip)))
                 {
                     DrawText(dc, cell.Text, cell.Attributes, fg, x, y, dip);
                 }
@@ -520,6 +523,19 @@ public sealed class AnsiTerminalControl : FrameworkElement
         }
 
         dc.DrawText(formatted, new Point(x, y));
+    }
+
+    /// <summary>An emoji in colour, inside its two cells; false when the text must be drawn.</summary>
+    private bool DrawEmoji(DrawingContext dc, string text, double x, double y, double dip)
+    {
+        if (!EmojiRules.IsEmoji(text) || EmojiPictures.Get(text, EmojiPictures.SizeFor(TerminalFontSize, dip), this) is not { } picture)
+        {
+            return false;
+        }
+
+        double width = Math.Min(2 * _cellWidth, TerminalFontSize * ColourFont.Width), height = width * ColourFont.Height / ColourFont.Width;
+        dc.DrawImage(picture, new Rect(x + (((2 * _cellWidth) - width) / 2), y + ((_cellHeight - height) / 2), width, height));
+        return true;
     }
 
     private SolidColorBrush Brush(uint argb)
