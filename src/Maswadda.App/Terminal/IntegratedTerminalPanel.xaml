@@ -1,6 +1,7 @@
 <UserControl x:Class="Maswadda.App.Terminal.IntegratedTerminalPanel"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sys="clr-namespace:System;assembly=System.Runtime"
              xmlns:terminal="clr-namespace:Maswadda.App.Terminal"
              FlowDirection="LeftToRight"
              Visibility="Collapsed">
@@ -35,12 +36,12 @@
                                TextTrimming="CharacterEllipsis"
                                VerticalAlignment="Center"
                                Foreground="{DynamicResource TextSecondaryBrush}"/>
-                    <Button Style="{StaticResource CustomToolButtonStyle}"
+                    <Button Style="{DynamicResource CustomToolButtonStyle}"
                             Padding="4"
                             Margin="5,0,0,0"
                             ToolTip="Close Tab (ends the shell and everything it started)"
                             Click="OnCloseTabClick">
-                        <Path Data="{StaticResource IconClose}"
+                        <Path Data="{DynamicResource IconClose}"
                               Width="8" Height="8" Stretch="Uniform"
                               Stroke="{DynamicResource TextMutedBrush}" StrokeThickness="1.7"/>
                     </Button>
@@ -92,20 +93,20 @@
 
                 <DockPanel Grid.Column="1" LastChildFill="True" VerticalAlignment="Center">
                     <Border DockPanel.Dock="Right"
-                            Style="{StaticResource ToolbarGroupBorderStyle}"
+                            Style="{DynamicResource ToolbarGroupBorderStyle}"
                             Padding="2"
                             Margin="4,0,8,0">
                         <StackPanel Orientation="Horizontal">
                             <Button x:Name="NewDefaultButton"
-                                    Style="{StaticResource CustomToolButtonStyle}"
+                                    Style="{DynamicResource CustomToolButtonStyle}"
                                     Padding="6,4"
                                     Click="OnNewDefaultClick">
-                                <Path Data="{StaticResource IconPlus}"
+                                <Path Data="{DynamicResource IconPlus}"
                                       Width="11" Height="11" Stretch="Uniform"
                                       Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.7"/>
                             </Button>
                             <Button x:Name="ShellMenuButton"
-                                    Style="{StaticResource CustomToolButtonStyle}"
+                                    Style="{DynamicResource CustomToolButtonStyle}"
                                     Padding="5,4"
                                     ToolTip="New tab with a specific shell (PowerShell, CMD, Git Bash, WSL)"
                                     Click="OnShellMenuClick">
@@ -143,7 +144,7 @@
                         VerticalAlignment="Center"
                         Visibility="Collapsed">
                     <StackPanel Orientation="Horizontal">
-                        <Path Data="{StaticResource IconFolder}"
+                        <Path Data="{DynamicResource IconFolder}"
                               Width="12" Height="12" Stretch="Uniform"
                               Stroke="{DynamicResource TextMutedBrush}" StrokeThickness="1.4"
                               Margin="0,0,5,0" VerticalAlignment="Center"/>
@@ -178,12 +179,12 @@
                 </Border>
 
                 <Border Grid.Column="3"
-                        Style="{StaticResource ToolbarGroupBorderStyle}"
+                        Style="{DynamicResource ToolbarGroupBorderStyle}"
                         Padding="2"
                         Margin="0"
                         VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">
-                        <Button Style="{StaticResource CustomToolButtonStyle}"
+                        <Button Style="{DynamicResource CustomToolButtonStyle}"
                                 Padding="6,4"
                                 ToolTip="Restart Shell"
                                 Click="OnRestartClick">
@@ -191,27 +192,27 @@
                                   Width="12" Height="12" Stretch="Uniform"
                                   Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"/>
                         </Button>
-                        <Button Style="{StaticResource CustomToolButtonStyle}"
+                        <Button Style="{DynamicResource CustomToolButtonStyle}"
                                 Padding="6,4"
                                 ToolTip="Clear Terminal"
                                 Click="OnClearClick">
-                            <Path Data="{StaticResource IconTrash}"
+                            <Path Data="{DynamicResource IconTrash}"
                                   Width="12" Height="12" Stretch="Uniform"
                                   Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"/>
                         </Button>
                         <Button x:Name="MaximizeButton"
-                                Style="{StaticResource CustomToolButtonStyle}"
+                                Style="{DynamicResource CustomToolButtonStyle}"
                                 Padding="6,4"
                                 ToolTip="Maximize Panel"
                                 Click="OnMaximizeClick">
                             <Path x:Name="MaximizeIcon"
-                                  Data="{StaticResource IconMax}"
+                                  Data="{DynamicResource IconMax}"
                                   Width="11" Height="11" Stretch="Uniform"
                                   Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"/>
                         </Button>
-                        <Button Style="{StaticResource CustomToolButtonStyle}"
+                        <Button Style="{DynamicResource CustomToolButtonStyle}"
                                 Padding="6,4"
-                                ToolTip="Hide Panel (Ctrl+` / Ctrl+J)"
+                                ToolTip="Hide Panel (Ctrl+`)"
                                 Click="OnHideClick">
                             <Path Data="{StaticResource TerminalChevronDownIcon}"
                                   Width="11" Height="11" Stretch="Uniform"
@@ -226,11 +227,46 @@
                     Background="{DynamicResource CanvasBackgroundBrush}"
                     BorderBrush="{DynamicResource BorderSubtleBrush}"
                     BorderThickness="0,1,0,0">
-                <terminal:AnsiTerminalControl x:Name="TerminalView"
-                                              TerminalBackground="{DynamicResource CanvasBackgroundBrush}"
-                                              TerminalForeground="{DynamicResource TextPrimaryBrush}"
-                                              CursorBrush="{DynamicResource AccentBrush}"
-                                              SelectionBrush="{DynamicResource AccentSoftBrush}"/>
+                <Grid>
+                    <terminal:AnsiTerminalControl x:Name="TerminalView"
+                                                  TerminalBackground="{DynamicResource CanvasBackgroundBrush}"
+                                                  TerminalForeground="{DynamicResource TextPrimaryBrush}"
+                                                  CursorBrush="{DynamicResource AccentBrush}"
+                                                  SelectionBrush="{DynamicResource AccentSoftBrush}"/>
+
+                    <!-- Lies in the terminal's right margin, so the text keeps its width when it appears -->
+                    <ScrollBar x:Name="TerminalScroll"
+                               HorizontalAlignment="Right"
+                               SmallChange="1"
+                               Visibility="Collapsed"
+                               Scroll="OnTerminalScroll"
+                               PreviewMouseLeftButtonDown="OnTerminalScrollMouseDown"
+                               MouseWheel="OnTerminalScrollWheel">
+                        <ScrollBar.Resources>
+                            <!-- Half of this is the shortest thumb: with thousands of lines it can still be grabbed -->
+                            <sys:Double x:Key="{x:Static SystemParameters.VerticalScrollBarButtonHeightKey}">56</sys:Double>
+                        </ScrollBar.Resources>
+                    </ScrollBar>
+
+                    <Border x:Name="ScrollToEndHost"
+                            Style="{DynamicResource ToolbarGroupBorderStyle}"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Bottom"
+                            Padding="2"
+                            Margin="0,0,18,10"
+                            Visibility="Collapsed">
+                        <Button Style="{DynamicResource CustomToolButtonStyle}"
+                                Padding="6"
+                                Focusable="False"
+                                ToolTip="Back to the End"
+                                AutomationProperties.Name="Back to the End"
+                                Click="OnScrollToEndClick">
+                            <Path Data="{StaticResource TerminalChevronDownIcon}"
+                                  Width="11" Height="11" Stretch="Uniform"
+                                  Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.7"/>
+                        </Button>
+                    </Border>
+                </Grid>
             </Border>
         </Grid>
     </Border>

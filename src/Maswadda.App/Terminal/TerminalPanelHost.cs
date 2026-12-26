@@ -67,22 +67,24 @@ public sealed class TerminalPanelHost : IDisposable
     }
 
     /// <summary>
-    /// Call first from the window's PreviewKeyDown. Handles Ctrl+` and Ctrl+J, and returns true when the key must
+    /// Call first from the window's PreviewKeyDown. Handles Ctrl+` and, outside the terminal, Ctrl+J (inside it that is
+    /// "new line" for many programs), and returns true when the key must
     /// not reach the window's own shortcuts because it belongs to the focused terminal (letters, Ctrl+V, Delete...).
     /// </summary>
     public bool HandleWindowPreviewKeyDown(KeyEventArgs e)
     {
         Key key = e.Key == Key.System ? e.SystemKey : e.Key;
         ModifierKeys modifiers = Keyboard.Modifiers;
+        bool inTerminal = _panel.IsVisible && _panel.IsTerminalFocused;
         if ((modifiers & ModifierKeys.Control) != 0 && (modifiers & (ModifierKeys.Alt | ModifierKeys.Shift)) == 0 &&
-            key is Key.Oem3 or Key.J)
+            (key == Key.Oem3 || key == Key.J && !inTerminal))
         {
             TogglePanel();
             e.Handled = true;
             return true;
         }
 
-        return _panel.IsVisible && _panel.IsTerminalFocused;
+        return inTerminal;
     }
 
     public void TogglePanel()
