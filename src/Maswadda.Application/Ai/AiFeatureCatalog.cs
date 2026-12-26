@@ -46,7 +46,8 @@ public enum AiFeatureId
     DiagramFromCode = 61,
     ImproveCode = 62,
     WhatChanged = 63,
-    PadAgent = 64
+    PadAgent = 64,
+    AgenticCode = 65
 }
 
 /// <summary>The kind of model a feature needs (one model per slot).</summary>
@@ -136,6 +137,7 @@ public static class AiFeatureCatalog
         new(AiFeatureId.DiagramFromCode, "Diagram from code", AiModelSlot.CodeHelp, AiFeatureToggle.None, true, null, "Draws the classes or the steps of a code card as a Mermaid diagram."),
         new(AiFeatureId.ImproveCode, "Improve code", AiModelSlot.CodeHelp, AiFeatureToggle.None, true, null, "Proposes a cleaner version of a code card, as a difference to accept or not."),
         new(AiFeatureId.WhatChanged, "What changed?", AiModelSlot.CodeHelp, AiFeatureToggle.None, true, null, "Tells what changed in a folder since its last commit, with a commit message to copy."),
+        new(AiFeatureId.AgenticCode, "Agentic Code", AiModelSlot.CodeHelp, AiFeatureToggle.None, true, null, "Does a coding job in a safe copy of a folder, with the model chosen in the card."),
     ];
 
     private static readonly Dictionary<AiFeatureId, AiFeatureDescriptor> ById = Descriptors.ToDictionary(d => d.Id);

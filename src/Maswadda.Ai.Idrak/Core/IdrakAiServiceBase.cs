@@ -271,9 +271,10 @@ public sealed class AiRun
 
     /// <summary>
     /// Leases the run's decoder on its slot's device, reporting the load between 10% and 40%. <paramref name="modelPath"/> is
-    /// an installed model the user chose for this one run instead of the one from Settings.
+    /// an installed model the user chose for this one run instead of the one from Settings; <paramref name="context"/> as in
+    /// <see cref="IdrakModelHost.LeaseTextAsync"/>.
     /// </summary>
-    public Task<ModelLease<PretrainedModel>> LeaseTextAsync(string? modelPath = null)
+    public Task<ModelLease<PretrainedModel>> LeaseTextAsync(string? modelPath = null, int? context = null)
     {
         string path = modelPath ?? RequireModel().Path;
         string name = modelPath is null ? RequireModel().Name : Path.GetFileName(modelPath.TrimEnd('/', '\\'));
@@ -285,7 +286,7 @@ public sealed class AiRun
             AiModelSlot.CodeHelp when Model is { } chosen => ModelRoles.SlotFor(chosen.Role), // the device of the model's own kind, so it is not loaded twice
             _ => _feature.Slot
         };
-        return _owner.HostForRun.LeaseTextAsync(path, progress, Token, slot);
+        return _owner.HostForRun.LeaseTextAsync(path, progress, Token, slot, context);
     }
 
     public Task<ModelLease<ISpeechRecognizer>> LeaseSpeechAsync()

@@ -11,6 +11,12 @@ public sealed class AgenticCodeElementData
     /// <summary>Null for the project folder of the pad.</summary>
     public string? Folder { get; set; }
 
+    /// <summary>The installed model that does the job; null for the user's own agent.</summary>
+    public string? ModelPath { get; set; }
+
+    /// <summary>What <see cref="ModelPath"/> is called.</summary>
+    public string? ModelName { get; set; }
+
     /// <summary>The last steps of the last run.</summary>
     public List<CodeStep> Steps { get; set; } = [];
 
@@ -31,6 +37,7 @@ public sealed class AgenticCodeElementCore : ElementCoreBase<AgenticCodeElementD
         Data.Job ??= string.Empty;
         Data.Job = Data.Job.Length > MaxJob ? Data.Job[..MaxJob] : Data.Job;
         Data.Folder = string.IsNullOrWhiteSpace(Data.Folder) ? null : Data.Folder.Trim();
+        Data.ModelPath = string.IsNullOrWhiteSpace(Data.ModelPath) ? null : Data.ModelPath;
         Data.Steps = [.. (Data.Steps ?? []).Where(s => s is { Text: not null }).TakeLast(MaxSteps)];
     }
 

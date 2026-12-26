@@ -97,7 +97,8 @@ public sealed partial class IdrakOnlyTests
         [AiFeatureId.TranslateCode] = typeof(ICodeHelpPort),
         [AiFeatureId.DiagramFromCode] = typeof(ICodeHelpPort),
         [AiFeatureId.ImproveCode] = typeof(ICodeHelpPort),
-        [AiFeatureId.WhatChanged] = typeof(ICodeHelpPort)
+        [AiFeatureId.WhatChanged] = typeof(ICodeHelpPort),
+        [AiFeatureId.AgenticCode] = typeof(Maswadda.Application.AgenticCode.ICodeModelWorkers)
     };
 
     /// <summary>Features that still do something without their model, and why that is no stand-in for it.</summary>

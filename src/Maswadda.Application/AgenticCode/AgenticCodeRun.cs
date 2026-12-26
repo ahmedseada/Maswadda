@@ -55,6 +55,9 @@ public sealed class AgenticCodeRun
 
     public bool EndsByUser => _worker.EndsByUser;
 
+    /// <summary>The copy is being made, or the worker gets ready.</summary>
+    public bool IsLoading => Phase is CodeRunPhase.Preparing || (Phase is CodeRunPhase.Working && _worker.IsLoading);
+
     /// <summary>The project is a draft around code of a card, so there is no folder to apply to.</summary>
     public bool IsDraft => _draft is not null;
 

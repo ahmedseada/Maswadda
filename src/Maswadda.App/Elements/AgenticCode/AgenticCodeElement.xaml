@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:ai="clr-namespace:Maswadda.App.Controls.Ai"
                     xmlns:controls="clr-namespace:Maswadda.App.Controls"
                     xmlns:elements="clr-namespace:Maswadda.App.Elements"
                     xmlns:variables="clr-namespace:Maswadda.App.Variables">
@@ -93,7 +94,8 @@
                 <Button DockPanel.Dock="Left" elements:ElementBehaviors.ActionsMenuOnClick="{Binding FolderChoices}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="{Binding FolderText}" AutomationProperties.Name="Folder">
                     <TextBlock MaxWidth="150" TextTrimming="CharacterEllipsis"><Run Text="{Binding FolderName, Mode=OneWay}"/><Run Text=" ▾"/></TextBlock>
                 </Button>
-                <TextBlock Text="{Binding WorkerName}" Style="{StaticResource ElementMutedTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="6,0"/>
+                <ai:ChatModelChoice DataContext="{Binding ModelChoice}" IsQuiet="True" IsEnabled="{Binding DataContext.CanChooseWorker, RelativeSource={RelativeSource AncestorType=DockPanel}}" VerticalAlignment="Center" Margin="2,0"
+                                    Foreground="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Panel}}"/>
             </DockPanel>
             <TextBlock Text="{Binding WorkerNote}" Style="{StaticResource ElementMutedTextStyle}" TextWrapping="Wrap" Margin="6,2,4,0"/>
         </StackPanel>
@@ -202,6 +204,7 @@
                        Visibility="{Binding HasWarnings, Converter={StaticResource BoolToVisibility}}"/>
             <TextBlock x:Name="State" DockPanel.Dock="Bottom" Text="{Binding Status}" ToolTip="{Binding FailedTests}" Style="{StaticResource ElementMutedTextStyle}" TextWrapping="Wrap" MaxHeight="48" TextTrimming="CharacterEllipsis" Margin="6,4,4,0"
                        Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" AutomationProperties.LiveSetting="Polite"/>
+            <controls:Skeleton DockPanel.Dock="Bottom" IsLoading="{Binding IsLoading}" Shape="Line" Count="3" Margin="6,4"/>
             <Grid Margin="0,4,0,0">
                 <ContentPresenter x:Name="StepsPart" Visibility="Collapsed"/>
                 <ContentPresenter x:Name="FilesPart" Visibility="Collapsed"/>

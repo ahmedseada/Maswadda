@@ -118,9 +118,22 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
         return new PretrainedOptions { Device = device, Families = IdrakFamilies.Text, ChatTemplateReader = JinjaChatTemplate.Reader };
     }
 
-    /// <summary>Leases the decoder at <paramref name="modelPath"/> for one call, on <paramref name="slot"/>'s device.</summary>
-    public Task<ModelLease<PretrainedModel>> LeaseTextAsync(string modelPath, IProgress<double>? progress = null, CancellationToken ct = default, AiModelSlot slot = AiModelSlot.Chat) =>
-        LeaseAsync(modelPath, slot, TextRole, (path, device) => LoadText(path, device, progress), ct);
+    /// <summary>
+    /// Leases the decoder at <paramref name="modelPath"/> for one call, on <paramref name="slot"/>'s device. A run that needs more
+    /// than <see cref="ContextLength"/> tokens names its <paramref name="context"/>, and Idrak chooses the weights and their place for that.
+    /// </summary>
+    public Task<ModelLease<PretrainedModel>> LeaseTextAsync(
+        string modelPath, IProgress<double>? progress = null, CancellationToken ct = default, AiModelSlot slot = AiModelSlot.Chat, int? context = null) =>
+        LeaseAsync(modelPath, slot, TextRole, (path, device) => LoadText(path, device, progress, context), ct, variant: Variant(context));
+
+    /// <summary>
+    /// The user chose the model at <paramref name="modelPath"/> for a run with <paramref name="context"/>: the text models nobody is
+    /// using are unloaded, also the same one loaded for a shorter context, so they do not keep their memory from it.
+    /// </summary>
+    internal Task UnloadForAsync(string modelPath, int context, CancellationToken ct) =>
+        UnloadAsync(m => m.Role == TextRole && !(ModelSlotBindings.SamePath(_requests[m.Key].Path, modelPath) && m.Key.EndsWith(Variant(context)!, StringComparison.Ordinal)), ct);
+
+    private static string? Variant(int? context) => context is { } tokens ? $"|{tokens}" : null;
 
     /// <summary>Leases the Whisper (or CTC) recognizer at <paramref name="modelPath"/> for one call.</summary>
     public Task<ModelLease<ISpeechRecognizer>> LeaseSpeechAsync(string modelPath, CancellationToken ct = default) =>
@@ -204,14 +217,15 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
         string role,
         Func<string, Device, T> loader,
         CancellationToken ct,
-        bool cpuOnly = false)
+        bool cpuOnly = false,
+        string? variant = null)
         where T : class, IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentException.ThrowIfNullOrWhiteSpace(modelPath);
         string fullPath = Path.GetFullPath(modelPath);
         Device on = cpuOnly ? Device.Cpu : IdrakDeviceResolver.ToDevice(_deviceResolver.ChooseFor(slot));
-        return await AcquireAsync<T>($"{role}|{fullPath}|{on}".ToUpperInvariant(), new ModelRequest(fullPath, role, on, () => loader(fullPath, on)), ct).ConfigureAwait(false);
+        return await AcquireAsync<T>($"{role}|{fullPath}|{on}{variant}".ToUpperInvariant(), new ModelRequest(fullPath, role, on, () => loader(fullPath, on)), ct).ConfigureAwait(false);
     }
 
     private async Task<ModelLease<T>> AcquireAsync<T>(string key, ModelRequest request, CancellationToken ct) where T : class
@@ -324,10 +338,11 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
         }
     }
 
-    private PretrainedModel LoadText(string path, Device device, IProgress<double>? progress)
+    private PretrainedModel LoadText(string path, Device device, IProgress<double>? progress, int? context)
     {
         PretrainedOptions options = TextOptions(device) with
         {
+            AutoWeightsContext = context,
             Progress = progress is null ? null : new Progress<PretrainedLoadProgress>(p => progress.Report(p.Fraction))
         };
 
