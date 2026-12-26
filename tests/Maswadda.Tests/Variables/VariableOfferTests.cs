@@ -154,6 +154,13 @@ public sealed class VariableOfferTests(ITestOutputHelper output) : IAsyncLifetim
         Assert.True(box.IsKeyboardFocused);
         await HiddenDesktop.TypeAsync(window, "zz");
         Assert.Equal(["New variable “zz”…"], Texts(List()));
+
+        // The mouse takes a row too, and the keyboard stays in the text.
+        await HiddenDesktop.TypeAsync(window, "}} {{");
+        FrameworkElement row = In<ListBoxItem>(List()).First();
+        row.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.PreviewMouseDownEvent });
+        Assert.EndsWith(" {{host}}", box.Text, StringComparison.Ordinal);
+        Assert.True(box.IsKeyboardFocused);
         window.Close();
     });
 
