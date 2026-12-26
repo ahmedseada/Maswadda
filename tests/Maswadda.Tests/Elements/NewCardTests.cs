@@ -228,7 +228,7 @@ public sealed class NewCardTests(ITestOutputHelper output) : IAsyncLifetime
         }
     }
 
-    private sealed class NoAnswers : IElementCreationServices
+    internal sealed class NoAnswers : IElementCreationServices
     {
         public Task<string?> PromptAsync(string title, string message, string initialValue = "", string? placeholder = null, string confirmLabel = "Add") => Task.FromResult<string?>(null);
 

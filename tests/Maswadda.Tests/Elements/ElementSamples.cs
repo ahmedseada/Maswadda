@@ -96,6 +96,7 @@ public static class ElementSamples
         CanvasItemType.Text => "Release plan\n\n1. Freeze the branch on Sunday\n2. Test the installer\nمراجعة النسخة قبل النشر",
         CanvasItemType.Code => "public int Sum(IEnumerable<int> numbers)\n{\n    int total = 0;\n    foreach (int n in numbers)\n    {\n        total += n;\n    }\n\n    return total;\n}",
         CanvasItemType.Link => "https://example.com/articles/rivers",
+        CanvasItemType.Calc => "price = 1200\nprice * 14%\ntotal",
         CanvasItemType.BulletList => "Buy a cable\n  USB-C, two metres\nCall the office\nاتصل بالمكتب",
         CanvasItemType.TaskList => "[x] Write the tests\n[ ] Review the change\n[ ] Update the notes",
         CanvasItemType.TreeView => "src\n  App\n    Elements\n  Domain\ntests",

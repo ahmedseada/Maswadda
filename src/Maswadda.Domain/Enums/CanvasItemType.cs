@@ -73,5 +73,8 @@ public enum CanvasItemType
     Environment = 55,
 
     /// <summary>A chat with the user's model about cards of its pad. The conversation is in the card; it is private.</summary>
-    Chat = 56
+    Chat = 56,
+
+    /// <summary>Lines of text; each one that is a calculation shows its answer beside it. Only the text is stored.</summary>
+    Calc = 62
 }

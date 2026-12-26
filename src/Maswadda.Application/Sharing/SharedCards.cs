@@ -29,7 +29,7 @@ public static partial class SharedCards
     /// <summary>Cards whose text is plain text.</summary>
     private static readonly FrozenSet<CanvasItemType> PlainText = new[]
     {
-        CanvasItemType.Text, CanvasItemType.Code, CanvasItemType.Link, CanvasItemType.BulletList, CanvasItemType.TreeView, CanvasItemType.TaskList,
+        CanvasItemType.Text, CanvasItemType.Code, CanvasItemType.Calc, CanvasItemType.Link, CanvasItemType.BulletList, CanvasItemType.TreeView, CanvasItemType.TaskList,
         CanvasItemType.Image, CanvasItemType.Audio, CanvasItemType.Video, CanvasItemType.Pdf, CanvasItemType.File
     }.ToFrozenSet();
 
