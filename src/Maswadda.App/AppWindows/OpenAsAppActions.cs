@@ -30,7 +30,7 @@ internal sealed class OpenAsAppActions(Func<AppTarget, Task> open, Func<AppTarge
             Children =
             [
                 new ActionDescriptor(Prefix + ".openCard", "Open as App", command) { ToolTip = Tip },
-                new ActionDescriptor(Prefix + ".exportCard", "Export as App…", exporting) { IsEnabled = whyNot is null, ToolTip = whyNot is null ? ExportTip : $"This card cannot be exported: {whyNot}." }
+                new ActionDescriptor(Prefix + ".exportCard", whyNot is null ? "Export as App…" : $"Export as App: not for this card, {whyNot}", exporting) { IsEnabled = whyNot is null, ToolTip = whyNot is null ? ExportTip : $"This card cannot be exported: {whyNot}." }
             ]
         });
         actions.Add(new ActionDescriptor(Prefix + ".openCard.palette", "Deploy: open as app", command) { Placement = ActionPlacement.CommandPalette, ToolTip = Tip, IconKey = "IconApp" });

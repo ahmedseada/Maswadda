@@ -459,7 +459,7 @@ public sealed class AppWindowsHost : IDisposable
     {
         if (window.WindowState == WindowState.Minimized)
         {
-            window.WindowState = WindowState.Normal;
+            SystemCommands.RestoreWindow(window); // to maximized when it was
         }
 
         window.Activate();

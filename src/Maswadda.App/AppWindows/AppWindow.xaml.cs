@@ -17,6 +17,7 @@ public partial class AppWindow : Window
     private Task _identity = Task.CompletedTask;
     private bool _isClosing;
     private bool _isReady;
+    private bool _isMaximized;
 
     internal AppWindow(AppWindowViewModel viewModel, AppWindowsHost host)
     {
@@ -34,6 +35,7 @@ public partial class AppWindow : Window
         When(viewModel.Preview, nameof(QuickPreviewViewModel.IsOpen), () => viewModel.Preview.IsOpen && PreviewHost.Child is null, () => PreviewHost.Child = new QuickPreviewDrawer { DataContext = viewModel.Preview });
         When(viewModel.Dialog, nameof(DialogViewModel.IsOpen), () => viewModel.Dialog.IsOpen && DialogHost.Child is null, () => DialogHost.Child = new CustomDialogOverlay { DataContext = viewModel.Dialog });
 
+        StateChanged += (_, _) => _isMaximized = WindowState == WindowState.Maximized || (WindowState == WindowState.Minimized && _isMaximized);
         viewModel.IdentityChanged += (_, _) => ApplyIdentity();
         viewModel.CloseRequested += (_, _) => Close();
         Activated += (_, _) =>
@@ -115,7 +117,7 @@ public partial class AppWindow : Window
     private AppWindowPlace PlaceNow()
     {
         Rect place = WindowState == WindowState.Normal ? new Rect(Left, Top, ActualWidth, ActualHeight) : RestoreBounds;
-        return place.IsEmpty ? new AppWindowPlace(double.NaN, 0, 0, 0, false) : new AppWindowPlace(place.X, place.Y, place.Width, place.Height, WindowState == WindowState.Maximized);
+        return place.IsEmpty ? new AppWindowPlace(double.NaN, 0, 0, 0, false) : new AppWindowPlace(place.X, place.Y, place.Width, place.Height, _isMaximized);
     }
 
     /// <summary>One after another, the newest name and icon last.</summary>

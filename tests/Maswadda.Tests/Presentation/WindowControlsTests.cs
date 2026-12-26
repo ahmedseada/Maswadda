@@ -12,6 +12,15 @@ namespace Maswadda.Tests.Presentation;
 /// <summary>No window, dialog or panel may leave the user without a way to close it.</summary>
 public sealed class WindowControlsTests
 {
+    [Theory]
+    [InlineData(1536, 816, 1228, 652)] // a laptop at 125 %, where the wanted size nearly filled the screen
+    [InlineData(2560, 1400, 1420, 880)]
+    public void TheRestoredMainWindow_IsClearlySmallerThanTheScreen(double width, double height, double expectedWidth, double expectedHeight)
+    {
+        Size normal = Maswadda.App.MainWindow.NormalSize(new Size(1420, 880), new Size(width, height));
+        Assert.Equal((expectedWidth, expectedHeight), (Math.Floor(normal.Width), Math.Floor(normal.Height)));
+    }
+
     [Fact]
     public void Fit_ShrinksAWindowTallerThanTheScreen_AndBringsItsTitleBarBack()
     {

@@ -66,6 +66,86 @@ public sealed class AppWindowTests(ITestOutputHelper output)
     private static ElementChrome Chrome(AppWindow window) => Assert.Single(AppWindowRig.In<ElementChrome>(window));
 
     [Fact]
+    public void EveryWindow_IsMinimized_ByItsButtonAndByTheTaskbar() => AppWindowRig.Run(output, async rig =>
+    {
+        List<string> wrong = [];
+        AppTarget[] targets = [AppTarget.Card((await rig.NewAsync(CanvasItemType.Environment)).Id), AppTarget.Card((await rig.NewAsync(CanvasItemType.Text, "one")).Id), AppTarget.Pad(rig.Pad.Id)];
+        foreach (AppTarget target in targets)
+        {
+            AppWindow window = await rig.OpenAsync(target);
+            IntPtr handle = new WindowInteropHelper(window).Handle;
+            Button button = AppWindowRig.In<Button>(window).Single(b => b.Name == "MinimizeButton");
+            foreach (double width in new[] { window.ActualWidth, window.MinWidth })
+            {
+                window.Width = width;
+                await HiddenDesktop.SettleAsync();
+                Point middle = button.PointToScreen(new Point(button.ActualWidth / 2, button.ActualHeight / 2));
+                nint where = SendMessage(handle, AskWhatIsAt, 0, (nint)(((int)middle.Y << 16) | ((int)middle.X & 0xFFFF)));
+                button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                await Task.Delay(200);
+                if (where != InTheWindow || !IsIconic(handle))
+                {
+                    wrong.Add($"{target.Kind} {width} button");
+                }
+
+                window.WindowState = WindowState.Normal;
+                await HiddenDesktop.SettleAsync();
+                SendMessage(handle, SystemCommand, Minimize, 0);
+                await Task.Delay(200);
+                if (!IsIconic(handle))
+                {
+                    wrong.Add($"{target.Kind} {width} taskbar");
+                }
+
+                window.WindowState = WindowState.Normal;
+                await HiddenDesktop.SettleAsync();
+            }
+        }
+
+        Assert.Empty(wrong);
+    });
+
+    [Fact]
+    public void AMaximizedWindow_ComesBackMaximized_AfterItWasMinimized_AndNextTime() => AppWindowRig.Run(output, async rig =>
+    {
+        AppTarget target = AppTarget.Card((await rig.NewAsync(CanvasItemType.Environment)).Id);
+        AppWindow window = await rig.OpenAsync(target);
+        Button Named(string name) => AppWindowRig.In<Button>(window).Single(b => b.Name == name);
+        async Task ClickAsync(string name, WindowState expected)
+        {
+            Named(name).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            await AppWindowRig.UntilAsync(() => window.WindowState == expected, $"{name}: {expected}");
+        }
+
+        await ClickAsync("MaximizeRestoreButton", WindowState.Maximized);
+        await ClickAsync("MaximizeRestoreButton", WindowState.Normal);
+        await ClickAsync("MinimizeButton", WindowState.Minimized);
+        Assert.True(await rig.Host.OpenAsync(target)); // opening it again brings it back
+        await AppWindowRig.UntilAsync(() => window.WindowState == WindowState.Normal, "back as it was");
+        await ClickAsync("MaximizeRestoreButton", WindowState.Maximized);
+        await ClickAsync("MinimizeButton", WindowState.Minimized);
+        Assert.True(await rig.Host.OpenAsync(target));
+        await AppWindowRig.UntilAsync(() => window.WindowState == WindowState.Maximized, "back to maximized");
+
+        await ClickAsync("MinimizeButton", WindowState.Minimized);
+        await AppWindowRig.CloseAsync(window);
+        window = await rig.OpenAsync(target);
+        Assert.Equal(WindowState.Maximized, window.WindowState);
+    });
+
+    private const int AskWhatIsAt = 0x84;
+    private const int InTheWindow = 1; // and not in the part that moves it
+    private const int SystemCommand = 0x112;
+    private const int Minimize = 0xF020;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern nint SendMessage(IntPtr window, int message, nint wParam, nint lParam);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool IsIconic(IntPtr window);
+
+    [Fact]
     public void ANote_IsTypedInItsWindow_ShowsOnThePad_AndOneUndoTakesItBackInBoth() => AppWindowRig.Run(output, async rig =>
     {
         CanvasItemViewModel card = await rig.NewAsync(CanvasItemType.Text, "one");

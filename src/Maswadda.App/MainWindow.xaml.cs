@@ -39,6 +39,8 @@ public partial class MainWindow : Window, AppWindows.IFullWindow
     public MainWindow(MainViewModel viewModel, TerminalSessionService terminal, VoiceInputViewModel voice, CheckerViewModel checker, ValidationPanelViewModel validation, StagedWriterHostFactory stagedWriter, ClaudeCode.SendToClaudeCodeHost sendToClaudeCode)
     {
         InitializeComponent();
+        Size normal = NormalSize(new Size(Width, Height), SystemParameters.WorkArea.Size);
+        (Width, Height) = (normal.Width, normal.Height);
         if (LaunchShowState.RequestedMinimized())
         {
             WindowState = WindowState.Minimized; // a shortcut's "Run: Minimized" (or a minimized launch) wins over the maximized default
@@ -94,6 +96,9 @@ public partial class MainWindow : Window, AppWindows.IFullWindow
         ApplyTaskbarIcon(hwnd);
     }
 
+    /// <summary>Its size when it is not maximized: clearly smaller than the screen, or Restore would seem to do nothing.</summary>
+    public static Size NormalSize(Size wanted, Size screen) => new(Math.Min(wanted.Width, screen.Width * 0.8), Math.Min(wanted.Height, screen.Height * 0.8));
+
     /// <summary>Cards and pads that are open as apps go on when this window closes.</summary>
     internal void Attach(AppWindows.AppWindowsHost appWindows)
     {
@@ -120,7 +125,7 @@ public partial class MainWindow : Window, AppWindows.IFullWindow
         Show();
         if (WindowState == WindowState.Minimized)
         {
-            WindowState = WindowState.Normal;
+            SystemCommands.RestoreWindow(this); // to maximized when it was
         }
 
         Activate();
