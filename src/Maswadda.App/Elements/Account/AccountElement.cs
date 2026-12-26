@@ -18,8 +18,8 @@ public sealed class AccountElementDefinition : ElementDefinition
     public override CanvasItemType Type => CanvasItemType.Account;
     public override string DisplayName => "Account";
     public override string? SettingsKey => SettingsCatalog.SetGitHubTokenAction;
-    public override IReadOnlyList<string> OtherNames => ["sign in", "login", "github", "gitlab", "azure devops", "cloud", "حساب", "تسجيل الدخول"];
-    public override string Description => "Signs in to GitHub and GitLab in your browser, for the Repository cards, and shows which accounts are connected";
+    public override IReadOnlyList<string> OtherNames => ["sign in", "login", "github", "gitlab", "azure devops", "microsoft", "cloud", "حساب", "تسجيل الدخول"];
+    public override string Description => "Signs in to GitHub, GitLab and Azure DevOps in your browser, for the Repository cards, and shows which accounts are connected";
     public override string BadgeColor => "#475569";
     public override string IconKey => "IconElementAccount";
     public override ElementCategory Category => ElementCategory.Tools;
@@ -44,6 +44,9 @@ public enum AccountDot
 /// <param name="canUseBrowser">Maswadda knows how to sign in there. If not, a token is the only way.</param>
 public sealed class AccountRow(RepositorySite site, bool canUseBrowser) : ObservableObject
 {
+    /// <summary>Who signs the user in: Azure DevOps leaves that to Microsoft.</summary>
+    private string Signer => Service == RepositoryService.AzureDevOps ? "Microsoft" : RepositoryAddress.NameOf(Service);
+
     public RepositorySite Site { get; } = site;
 
     public RepositoryService Service => Site.Service;
@@ -56,11 +59,13 @@ public sealed class AccountRow(RepositorySite site, bool canUseBrowser) : Observ
     /// <summary>On its page the user chooses the repositories that Maswadda may use. Only GitHub has this.</summary>
     public bool CanChooseRepositories => IsSignedIn && Service == RepositoryService.GitHub;
 
-    public string SwitchToolTip => $"Another account. {Name} takes the one your browser is signed in to: change it there first";
+    public string SwitchToolTip => $"Another account. {(Service == RepositoryService.AzureDevOps ? Signer : Name)} takes the one your browser is signed in to: change it there first";
 
-    public string SignInToolTip => $"Shows a code that you type on {Name}'s page in your browser";
+    public string SignInToolTip => Service == RepositoryService.AzureDevOps
+        ? "Shows a code that you type on Microsoft's page in your browser. For work and school accounts; a personal account needs a token"
+        : $"Shows a code that you type on {Name}'s page in your browser";
 
-    public string OpenLabel => $"Open {RepositoryAddress.NameOf(Service)}";
+    public string OpenLabel => $"Open {Signer}";
 
     /// <summary>The page the code is typed on.</summary>
     public string CodePage { get; internal set; } = string.Empty;
@@ -86,8 +91,8 @@ public sealed class AccountRow(RepositorySite site, bool canUseBrowser) : Observ
     {
         RepositorySignInStatus.SignedIn => State.Account.Length > 0 ? State.Account : "Signed in",
         RepositorySignInStatus.SignInAgain => State.Account.Length > 0 ? $"{State.Account}: sign in again" : "Sign in again",
-        RepositorySignInStatus.Starting => $"Asking {RepositoryAddress.NameOf(Service)} for a code…",
-        RepositorySignInStatus.Waiting => $"Waiting for {RepositoryAddress.NameOf(Service)}…",
+        RepositorySignInStatus.Starting => $"Asking {Signer} for a code…",
+        RepositorySignInStatus.Waiting => $"Waiting for {Signer}…",
         _ => HasToken ? "Connected with a token" : "Not connected"
     };
 
@@ -103,7 +108,7 @@ public sealed class AccountRow(RepositorySite site, bool canUseBrowser) : Observ
 
     public bool CanSignOut => State.Status is RepositorySignInStatus.SignedIn or RepositorySignInStatus.SignInAgain;
 
-    /// <summary>A pasted token is the way in while the browser is not, and always for Azure DevOps.</summary>
+    /// <summary>A pasted token is the way in while the browser is not.</summary>
     public bool CanUseToken => !IsLoading && (!CanUseBrowser || State.Status is RepositorySignInStatus.NotSetUp or RepositorySignInStatus.SignedOut);
 
     public string TokenLabel => HasToken ? "Change token" : "Use a token";
@@ -264,7 +269,7 @@ public sealed class AccountElementViewModel : CanvasItemViewModel
     [
         new(RepositoryService.GitHub, canUseBrowser: true),
         .. _signIns.Select(s => s.Site).OfType<RepositorySite>().Where(s => s.Service == RepositoryService.GitLab).Select(s => new AccountRow(s, canUseBrowser: true)),
-        new(RepositoryService.AzureDevOps, canUseBrowser: false)
+        new(RepositoryService.AzureDevOps, canUseBrowser: _signIns.Any(s => s.Site?.Service == RepositoryService.AzureDevOps))
     ];
 
     private void Open(string? address)
@@ -280,7 +285,7 @@ public sealed class AccountElementViewModel : CanvasItemViewModel
         if (row is { Code.Length: > 0 } && GetAppService<IClipboardPort>() is { } clipboard)
         {
             clipboard.SetText(row.Code);
-            Notifications.Publish("Copied", $"Paste the code on {row.Name}'s page.", ToastSeverity.Success, NotificationCategory.Feature);
+            Notifications.Publish("Copied", $"Paste the code on {(row.Service == RepositoryService.AzureDevOps ? "Microsoft" : row.Name)}'s page.", ToastSeverity.Success, NotificationCategory.Feature);
         }
     }
 
@@ -291,7 +296,7 @@ public sealed class AccountElementViewModel : CanvasItemViewModel
                 $"Sign out of {row.Name}?",
                 $"The saved sign-in{(row.State.Account.Length > 0 ? $" of {row.State.Account}" : string.Empty)} is removed from this PC. Repository cards then read only what is public, or use the token in Settings.\n\n" + (row.Service == RepositoryService.GitLab
                     ? $"Maswadda asks {row.Name} to end it too. If that does not work, its page opens, where you can revoke it."
-                    : $"{row.Name} still lists Maswadda as allowed until you revoke it there. Its page opens next."),
+                    : $"{(row.Service == RepositoryService.AzureDevOps ? "Microsoft" : row.Name)} still lists Maswadda as allowed until you revoke it there. Its page opens next."),
                 "Sign out"))
         {
             return;

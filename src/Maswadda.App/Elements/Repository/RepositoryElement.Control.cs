@@ -140,9 +140,17 @@ public sealed partial class RepositoryElementViewModel
 
     public bool CanRerunFailed => CanRunAgain(RepositoryActionKind.RerunFailedJobs) && (Open!.Details.HasFailed || Open.Details.WasStopped);
 
-    public string RerunFailedLabel => IsGitLab ? "Retry…" : "Run failed jobs…";
+    public string CloseIssueLabel => $"Close {Words.Issue}…";
 
-    public string StopLabel => IsGitLab ? "Cancel pipeline…" : "Stop…";
+    public string ReopenIssueLabel => $"Reopen {Words.Issue}…";
+
+    public string MergeLabel => IsAzure ? "Complete ▾" : "Merge ▾";
+
+    public string MergeToolTip => $"{(IsAzure ? "Completes the pull request with" : "Merges")} the commit that you see here, and nothing newer";
+
+    public string RerunFailedLabel => IsGitLab ? "Retry…" : IsAzure ? "Rerun failed jobs…" : "Run failed jobs…";
+
+    public string StopLabel => IsGitLab ? "Cancel pipeline…" : IsAzure ? "Cancel…" : "Stop…";
 
     public string LogLabel => IsGitLab ? "Log of the failed job" : "Log of the failed step";
 
@@ -156,13 +164,21 @@ public sealed partial class RepositoryElementViewModel
     /// <summary>The ways to merge that the repository allows.</summary>
     public IReadOnlyList<ActionDescriptor> MergeChoices =>
     [
-        .. (Overview?.MergeMethods ?? Enum.GetValues<RepositoryMergeMethod>()).Select(method => new ActionDescriptor(
+        .. (Overview?.MergeMethods ?? [RepositoryMergeMethod.Merge, RepositoryMergeMethod.Squash, RepositoryMergeMethod.Rebase]).Select(method => new ActionDescriptor(
             $"repository.merge.{method}",
-            method switch { RepositoryMergeMethod.Squash => "Squash and Merge…", RepositoryMergeMethod.Rebase => "Rebase and Merge…", _ => "Merge…" },
+            method switch
+            {
+                RepositoryMergeMethod.Squash => IsAzure ? "Squash Commit…" : "Squash and Merge…",
+                RepositoryMergeMethod.Rebase => IsAzure ? "Rebase and Fast-Forward…" : "Rebase and Merge…",
+                RepositoryMergeMethod.RebaseMerge => "Semi-Linear Merge…",
+                _ => IsAzure ? "Merge (No Fast Forward)…" : "Merge…"
+            },
             ChangeCommand(() => OpenAction(RepositoryActionKind.Merge) with { Method = method })))
     ];
 
     private bool IsGitLab => Repository?.Service == RepositoryService.GitLab;
+
+    private bool IsAzure => Repository?.Service == RepositoryService.AzureDevOps;
 
     private bool HasDrafts => Repository is not { } repository || _control?.Can(repository.Service, RepositoryActionKind.CreateRelease) != true;
 
@@ -255,7 +271,7 @@ public sealed partial class RepositoryElementViewModel
     private void NotifyControl() => Notify(
         nameof(CanControl), nameof(IsControlOn), nameof(CanCreate), nameof(NewLabel), nameof(CanComment), nameof(CanCloseIssue), nameof(CanReopenIssue), nameof(CanReview),
         nameof(CanRerun), nameof(CanRerunFailed), nameof(CanCancelBuild), nameof(CanReadLog), nameof(IsBranches), nameof(HasFilters), nameof(IsChanging),
-        nameof(RerunFailedLabel), nameof(StopLabel), nameof(LogLabel));
+        nameof(RerunFailedLabel), nameof(StopLabel), nameof(LogLabel), nameof(CloseIssueLabel), nameof(ReopenIssueLabel), nameof(MergeLabel), nameof(MergeToolTip), nameof(MergeChoices));
 
     private void NewForm()
     {

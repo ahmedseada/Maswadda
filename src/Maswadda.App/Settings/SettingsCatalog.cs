@@ -673,7 +673,7 @@ public static class SettingsCatalog
         list.Add(new ActionSettingDescriptor(
             SetAzureDevOpsTokenAction, SettingCategory.Integrations,
             "Azure DevOps token",
-            "Lets Repository cards read your organization. In Azure DevOps, open User settings › Personal access tokens and make a token for that one organization with these rights only: Work Items (Read), Code (Read) and Build (Read). It is encrypted for your Windows account (DPAPI), never shown again, and sent only to dev.azure.com.",
+            "Lets Repository cards read your organization. In Azure DevOps, open User settings › Personal access tokens and make a token for that one organization with these rights only: Work Items (Read), Code (Read) and Build (Read). A Repository card where you allow changes needs Work Items (Read & write), Code (Read & write) and Build (Read & execute). Signing in on an Account card goes before this token. It is encrypted for your Windows account (DPAPI), never shown again, and sent only to dev.azure.com.",
             "Set token…")
         { Section = RepositorySection, Keywords = ["azure", "devops", "token", "repository", "work items", "pull request", "pipelines"] });
         list.Add(new ActionSettingDescriptor(
@@ -682,6 +682,24 @@ public static class SettingsCatalog
             "Delete the saved token from this PC. It stays valid in Azure DevOps until you revoke it there too.",
             "Remove token")
         { Section = RepositorySection, EnabledWhen = s => !string.IsNullOrWhiteSpace(s.AzureDevOpsTokenProtected), Keywords = ["azure", "devops", "token", "remove", "delete"] });
+        list.Add(new TextSettingDescriptor(
+            nameof(AppSettings.AzureDevOpsClientId), SettingCategory.Integrations,
+            "Microsoft application ID",
+            "Lets Account cards sign in to Azure DevOps in your browser with a work or school account. It is the public application (client) ID of the app that Maswadda uses at Microsoft Entra, not a secret. Leave it empty for the one that comes with Maswadda.",
+            s => s.AzureDevOpsClientId, (s, v) => s with { AzureDevOpsClientId = TextSettingDescriptor.Normalize(v) })
+        {
+            Section = RepositorySection, Placeholder = "Built in", Keywords = ["azure", "devops", "microsoft", "entra", "application", "client", "sign in", "login", "account"],
+            Check = t => AzureDevOpsRegistration.IsClientId(t.Trim()) ? null : "This is not an application ID. It looks like 00000000-0000-0000-0000-000000000000."
+        });
+        list.Add(new TextSettingDescriptor(
+            nameof(AppSettings.AzureDevOpsTenant), SettingCategory.Integrations,
+            "Microsoft tenant",
+            "Only for an app that belongs to one organization: its tenant ID or a domain, for example contoso.com. Leave it empty for any work or school account. Personal Microsoft accounts can't sign in to Azure DevOps this way; use a token for them.",
+            s => s.AzureDevOpsTenant, (s, v) => s with { AzureDevOpsTenant = TextSettingDescriptor.Normalize(v) })
+        {
+            Section = RepositorySection, Placeholder = "Any organization", Keywords = ["azure", "devops", "microsoft", "entra", "tenant", "directory", "organization", "account"],
+            Check = t => AzureDevOpsRegistration.IsTenant(t.Trim()) ? null : "Type a tenant ID or a domain such as contoso.com."
+        });
         list.Add(new ActionSettingDescriptor(
             SetGiphyKeyAction, SettingCategory.Integrations,
             "GIPHY API key",

@@ -354,7 +354,7 @@ MCP, AI input or a shared pad.
 
 ## Account and Repository
 
-- **Account** stores nothing. `IRepositorySignIn` (`GitHubSignIn`, `GitLabSignIn`, both a `RepositoryDeviceSignIn`) owns the
+- **Account** stores nothing. `IRepositorySignIn` (`GitHubSignIn`, `GitLabSignIn`, `AzureDevOpsSignIn`, each a `RepositoryDeviceSignIn`) owns the
   sign-in of this PC: tokens are encrypted in a file of their own, renewed once at a time, and leave it only through `RepositoryApi`. Registration: `docs/SIGN-IN-REGISTRATION.md`.
 - **Repository** reads through `IRepositoryPort`, which never changes anything. Every change goes through `RepositoryControl.RunAsync`:
   it checks the switch, the account and the state, asks, checks again and sends once. A new caller uses it too, never
