@@ -197,11 +197,12 @@ public sealed class VariablesViewModel : ObservableObject, IDisposable
     {
         Guid board = _board.ActiveBoard?.Id ?? Guid.Empty;
         Guid? selected = _selected?.Variable.Id;
+        IReadOnlyDictionary<string, int> cards = _board.CardsPerVariable();
         Rows.Clear();
         foreach (PadVariable variable in _store.For(board))
         {
             bool hidden = variable.BoardId is null && _store.InScope(variable.Name, board) is not null;
-            Rows.Add(new VariableRow(variable, hidden ? 0 : _board.UsesOf(variable.Name).Count, hidden));
+            Rows.Add(new VariableRow(variable, hidden ? 0 : cards.GetValueOrDefault(variable.Name), hidden));
         }
 
         _selected = Rows.FirstOrDefault(r => r.Variable.Id == selected);

@@ -17,6 +17,9 @@ public sealed partial class PadVariables : IVariableResolver
 {
     public const int MaxValue = 20_000;
 
+    /// <summary>What the list shows without scrolling; another letter finds the rest.</summary>
+    public const int MaxQuickWords = 8;
+
     /// <summary>Stands for a filled name while a text is cut into pieces; Unicode never uses it as a character.</summary>
     private const char Cut = '\uFFFF';
 
@@ -37,7 +40,10 @@ public sealed partial class PadVariables : IVariableResolver
 
     public event Action? Changed;
 
-    public async Task LoadAsync(CancellationToken ct = default)
+    // SQLite answers on the thread that asks, whatever its methods are called, so loading and writing go to another one.
+    public Task LoadAsync(CancellationToken ct = default) => Task.Run(() => LoadCoreAsync(ct), ct);
+
+    private async Task LoadCoreAsync(CancellationToken ct)
     {
         await _writing.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -80,7 +86,7 @@ public sealed partial class PadVariables : IVariableResolver
             .Where(v => v.Name.StartsWith(typed, StringComparison.OrdinalIgnoreCase) &&
                 (v.BoardId == boardId || (v.BoardId is null && now.Find(v.Name, boardId) is null)))
             .OrderByDescending(v => v.Name.Length == typed.Length).ThenBy(v => v.Name, StringComparer.CurrentCultureIgnoreCase)
-            .Take(30)];
+            .Take(MaxQuickWords)];
     }
 
     /// <summary>The text with its values filled in, for showing, copying and exporting: the names of secrets stay.</summary>
@@ -210,9 +216,14 @@ public sealed partial class PadVariables : IVariableResolver
     /// Adds or changes a variable. <paramref name="value"/> null keeps the value it has. When another variable has the name
     /// in the same scope, it is replaced only with <paramref name="replace"/>; otherwise this throws.
     /// </summary>
-    public async Task<PadVariable> SaveAsync(PadVariable variable, string? value, bool replace = false, CancellationToken ct = default)
+    public Task<PadVariable> SaveAsync(PadVariable variable, string? value, bool replace = false, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(variable);
+        return Task.Run(() => SaveCoreAsync(variable, value, replace, ct), ct);
+    }
+
+    private async Task<PadVariable> SaveCoreAsync(PadVariable variable, string? value, bool replace, CancellationToken ct)
+    {
         if (!VariableSyntax.IsName(variable.Name))
         {
             throw new ArgumentException("A name starts with a letter and has only letters, digits, \"_\", \"-\" and \".\".", nameof(variable));
@@ -256,7 +267,9 @@ public sealed partial class PadVariables : IVariableResolver
         return saved;
     }
 
-    public async Task DeleteAsync(Guid id, CancellationToken ct = default)
+    public Task DeleteAsync(Guid id, CancellationToken ct = default) => Task.Run(() => DeleteCoreAsync(id, ct), ct);
+
+    private async Task DeleteCoreAsync(Guid id, CancellationToken ct)
     {
         await _writing.WaitAsync(ct).ConfigureAwait(false);
         try

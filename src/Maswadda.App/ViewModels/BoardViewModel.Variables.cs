@@ -42,6 +42,13 @@ public sealed partial class BoardViewModel
             .Where(u => u.Count > 0)
             .OrderBy(u => u.Card.Y).ThenBy(u => u.Card.X)];
 
+    /// <summary>How many cards of the open pad use each name; every card is read once, however many variables there are.</summary>
+    public IReadOnlyDictionary<string, int> CardsPerVariable() =>
+        Items.Where(i => i.MayUseVariables)
+            .SelectMany(i => StoredVariableText.Names(i.Title).Concat(i.RenamesInBody ? StoredVariableText.Names(i.TextContent) : []).Distinct(StringComparer.OrdinalIgnoreCase))
+            .CountBy(name => name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Writes the new name in all cards of the open pad, as one undo step; returns how many cards changed.</summary>
     public async Task<int> RenameVariableInCardsAsync(string oldName, string newName)
     {

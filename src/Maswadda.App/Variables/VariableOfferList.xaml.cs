@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Maswadda.Application.Variables;
 
 namespace Maswadda.App.Variables;
 
@@ -22,9 +23,14 @@ public partial class VariableOfferList : UserControl
     public void Show(IReadOnlyList<object> rows, bool hasNoVariables, bool chooses = true)
     {
         NoneYet.Visibility = hasNoVariables ? Visibility.Visible : Visibility.Collapsed;
-        Rows.ItemsSource = rows;
+        // Building the lines is most of what a key costs here, and the next letter often leaves them the same.
+        if (Rows.ItemsSource is not IReadOnlyList<object> shown || !shown.SequenceEqual(rows))
+        {
+            Rows.ItemsSource = rows;
+        }
+
         Rows.SelectedIndex = chooses && rows.Count > 0 && rows[0] is VariableRow ? 0 : -1;
-        if (rows.Count > 0)
+        if (rows.Count > PadVariables.MaxQuickWords)
         {
             Rows.ScrollIntoView(rows[0]);
         }

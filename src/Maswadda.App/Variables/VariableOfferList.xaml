@@ -13,7 +13,7 @@
         <DockPanel>
             <TextBlock x:Name="NoneYet" DockPanel.Dock="Top" Text="No variables yet" Margin="8,5,8,3" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
             <ListBox x:Name="Rows" MaxHeight="230" Focusable="False" Background="Transparent" BorderThickness="0" Padding="0" Foreground="{DynamicResource TextPrimaryBrush}"
-                     HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" PreviewMouseLeftButtonDown="OnClick" AutomationProperties.Name="Variables">
+                     HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.VirtualizationMode="Recycling" PreviewMouseLeftButtonDown="OnClick" AutomationProperties.Name="Variables">
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem">
                         <Setter Property="Focusable" Value="False"/>

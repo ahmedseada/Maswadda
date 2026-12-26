@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -11,6 +12,7 @@ using Maswadda.App.ViewModels;
 using Maswadda.Application.ApiRequests;
 using Maswadda.Application.CardGraph;
 using Maswadda.Application.Elements;
+using Maswadda.Application.Ports;
 using Maswadda.Application.Variables;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
@@ -401,6 +403,123 @@ public sealed class VariableOfferTests(ITestOutputHelper output) : IAsyncLifetim
         Assert.Equal((width, height), (List().ActualWidth, List().ActualHeight));
         next.Close();
     });
+
+    /// <summary>What a key costs in a note of 100 KB with 500 quick words, and that the database is never used on the UI thread.</summary>
+    [Fact]
+    public void ALongNote_AndManyVariables_DoNotHoldUpTheKeys() => HiddenDesktop.Run(async () =>
+    {
+        (Window window, TextBox box, _) = await Edit(CanvasItemType.Text);
+        string line = string.Join(' ', Enumerable.Repeat("words of a long note", 5)) + Environment.NewLine;
+        box.Text = string.Concat(Enumerable.Repeat(line, 100 * 1024 / line.Length));
+        await HiddenDesktop.SettleAsync();
+        double[] without = await Keys();
+
+        int ui = Environment.CurrentManagedThreadId;
+        var store = new PadVariables(new ThreadNoting(), _h.Services.GetRequiredService<ISecretProtector>(), _h.Clock);
+        await store.LoadAsync();
+        PadVariable one = await store.SaveAsync(new PadVariable { Name = "one" }, "1");
+        await store.DeleteAsync(one.Id);
+        Assert.Equal(3, ThreadNoting.Used.Count);
+        Assert.DoesNotContain(ui, ThreadNoting.Used);
+
+        for (int i = 0; i < 500; i++)
+        {
+            await AddQuick($"greet{i}", new string('x', 2_000), shared: i % 2 == 0);
+        }
+
+        double[] with = await Keys();
+        output.WriteLine($"{box.Text.Length:N0} characters, ms per key (median / worst): no variables {without[0]:F2} / {without[1]:F2}, 500 quick words {with[0]:F2} / {with[1]:F2}");
+        await HiddenDesktop.TypeAsync(window, " gr");
+        Assert.True(VariableOffer.IsOpen);
+        VariableOfferList list = List();
+        double same = Offer();
+        List<double> changed = [];
+        foreach (char c in "eet123")
+        {
+            // The caret stays before the letter at first, which closes the list: opening it again is in the time.
+            box.SelectedText = c.ToString();
+            box.Select(box.CaretIndex + box.SelectionLength, 0);
+            changed.Add(Offer());
+            await HiddenDesktop.SettleAsync();
+        }
+
+        double offer = changed.Max();
+        await HiddenDesktop.TypeAsync(window, " {{g");
+        List<double> names = [];
+        foreach (char c in "reet12")
+        {
+            box.SelectedText = c.ToString();
+            box.Select(box.CaretIndex + box.SelectionLength, 0);
+            names.Add(Offer());
+            await HiddenDesktop.SettleAsync();
+        }
+
+        output.WriteLine($"a key after {{{{: {string.Join(" / ", names.Select(n => n.ToString("F2")))} ms");
+        var other = Stopwatch.StartNew();
+        for (int i = 0; i < 1_000; i++)
+        {
+            _ = _variables.QuickWords("words", _pad.Id);
+        }
+
+        output.WriteLine($"a key with the list open: {same:F2} ms for the same lines, others {string.Join(" / ", changed.Select(c => c.ToString("F2")))} ms; looking up a word without a match {other.Elapsed.TotalMicroseconds / 1_000:F1} us");
+        using (var vm = new VariablesViewModel(_variables, _h.Board, ex => throw ex))
+        {
+            var watch = Stopwatch.StartNew();
+            vm.Refresh();
+            output.WriteLine($"the Variables window reads its list in {watch.Elapsed.TotalMilliseconds:F1} ms");
+        }
+
+        Assert.True(offer < 500, $"{offer} ms"); // very wide: only a real mistake fails it
+        window.Close();
+
+        double Offer()
+        {
+            var watch = Stopwatch.StartNew();
+            VariableOffer.OnTextChanged(box, UndoAction.Merge);
+            list.UpdateLayout();
+            return watch.Elapsed.TotalMilliseconds;
+        }
+
+        async Task<double[]> Keys()
+        {
+            box.CaretIndex = box.Text.Length;
+            List<double> times = [];
+            foreach (char c in "some words typed at the end of it")
+            {
+                var key = Stopwatch.StartNew();
+                box.SelectedText = c.ToString();
+                box.Select(box.CaretIndex + box.SelectionLength, 0);
+                times.Add(key.Elapsed.TotalMilliseconds);
+                await HiddenDesktop.SettleAsync();
+            }
+
+            times.Sort();
+            return [times[times.Count / 2], times[^1]];
+        }
+    });
+
+    private sealed class ThreadNoting : IVariableRepository
+    {
+        public static readonly List<int> Used = [];
+
+        public Task<IReadOnlyList<PadVariable>> LoadAllAsync(CancellationToken ct = default)
+        {
+            Used.Add(Environment.CurrentManagedThreadId);
+            return Task.FromResult<IReadOnlyList<PadVariable>>([]);
+        }
+
+        public Task SaveAsync(PadVariable variable, Guid? replacedId, DateTimeOffset now, CancellationToken ct = default)
+        {
+            Used.Add(Environment.CurrentManagedThreadId);
+            return Task.CompletedTask;
+        }
+
+        public Task DeleteAsync(Guid id, CancellationToken ct = default)
+        {
+            Used.Add(Environment.CurrentManagedThreadId);
+            return Task.CompletedTask;
+        }
+    }
 
     [Theory]
     [InlineData("greet", 5, "greet")]

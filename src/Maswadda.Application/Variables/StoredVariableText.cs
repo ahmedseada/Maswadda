@@ -14,6 +14,10 @@ public static partial class StoredVariableText
     public static int Count(string? stored, string name) =>
         PadVariables.MayUse(stored) ? Use().Matches(stored!).Count(m => IsSame(m, name)) : 0;
 
+    /// <summary>The names used in the text, each once.</summary>
+    public static IEnumerable<string> Names(string? stored) =>
+        PadVariables.MayUse(stored) ? Use().Matches(stored!).Select(NameOf).Distinct(StringComparer.OrdinalIgnoreCase) : [];
+
     public static string? Rename(string? stored, string oldName, string newName, bool isJson)
     {
         if (!PadVariables.MayUse(stored))
@@ -25,11 +29,10 @@ public static partial class StoredVariableText
         return Use().Replace(stored!, m => IsSame(m, oldName) ? written : m.Value);
     }
 
-    private static bool IsSame(Match use, string name) =>
-        string.Equals(
-            Escape().Replace(use.Groups["name"].Value, e => ((char)int.Parse(e.ValueSpan[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture)).ToString()),
-            name,
-            StringComparison.OrdinalIgnoreCase);
+    private static bool IsSame(Match use, string name) => string.Equals(NameOf(use), name, StringComparison.OrdinalIgnoreCase);
+
+    private static string NameOf(Match use) =>
+        Escape().Replace(use.Groups["name"].Value, e => ((char)int.Parse(e.ValueSpan[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture)).ToString());
 
     [GeneratedRegex(@"\{\{[ \t]*(?<name>(?:[^{}\s""\\]|\\u[0-9a-fA-F]{4})+)[ \t]*\}\}")]
     private static partial Regex Use();
