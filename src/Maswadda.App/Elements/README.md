@@ -116,6 +116,7 @@ save and reload. Do not touch `SpatialCanvasControl`, `MainWindow`, `BoardViewMo
 | `DefaultSize` | `FileTypeClassifier` size | Size of a new card |
 | `Capabilities` | TextFormatting \| Direction | `TextFormatting`, `EditableText`, `Caption`, `Direction`, `LineNumbers`, `FileBacked`, `Minimal` |
 | `ChromeMode` | `Standard` | The element's DEFAULT frame. `Frameless`: no background, border, accent or header until hovered/selected (stickers); still selectable and resizable. Every card can override it with its own "Frame" property (below) |
+| `DefaultMediaFit` | null | Fit or Cover for a picture or video body (below) |
 | `ResourceDictionaryPath` | null | The element's body-template dictionary |
 | `LoadCore(string?)` | null | Tolerant factory of the element's `IPersistedElementCore` |
 | `IsPlaceholder` | false | A real definition for the same type replaces a placeholder (Frame used one until its real definition landed) |
@@ -277,6 +278,14 @@ its own on it (a size, padding, corner radius or thickness is fine). What stays:
 (input fields, forms over the body) and the insides of controls, such as a data grid. `FramelessDrawnCardTests` draws every
 registered type and fails for a body that still shows a box. On a pad with a picture, frameless text has only the pad's dimming
 behind it.
+
+## Media fit: Fit | Cover (cards that show a picture or video)
+
+An element whose definition gives a `DefaultMediaFit` (Image, GIF, Sticker, Video sticker: Fit; Video: Cover) offers
+`card.mediaFit` under the card toolbar's Tools. The choice is `"mediaFit": "fit" | "cover"` in the metadata, absent = the
+default; `BoardViewModel.SetSelectedMediaFitCommand` sets every selected media card in one undo step. The body binds
+`MediaStretch`, centres its picture and sits in a `RoundedGrid`, which cuts it to round corners. Popup and preview always show
+the whole picture.
 
 ## Edit
 

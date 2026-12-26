@@ -24,6 +24,8 @@ public abstract class GiphyElementDefinitionBase : ElementDefinition
     /// <summary>Media cards: no text formatting, no caption (TextContent holds the GIPHY metadata).</summary>
     public override ElementCapabilities Capabilities => ElementCapabilities.FileBacked;
 
+    public override MediaFit? DefaultMediaFit => MediaFit.Fit;
+
     public override string? ResourceDictionaryPath => "Elements/Giphy/GiphyElements.xaml";
 
     /// <summary>The picker kind this element stores.</summary>

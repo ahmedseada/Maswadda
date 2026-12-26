@@ -220,6 +220,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         StartConnectFromPrimaryCommand = new RelayCommand(StartConnectFromPrimary, () => PrimarySelectedItem is not null, ex => ReportFault("Start Link", ex));
         TogglePrimaryDirectionCommand = new RelayCommand(() => PrimarySelectedItem?.ToggleDirection(), () => PrimarySelectedItem is not null, ex => ReportFault("Toggle RTL/LTR", ex));
         TogglePrimaryMinimalCommand = new AsyncRelayCommand(TogglePrimaryMinimalAsync, () => PrimarySelectedItem?.SupportsMinimal ?? false, ex => ReportFault("Toggle Minimal Card", ex));
+        SetSelectedMediaFitCommand = new AsyncRelayCommand<string>(name => SetSelectedMediaFitAsync(MediaFits.Parse(name)), onError: ex => ReportFault("Picture in Card", ex));
         ToggleSelectedFramelessCommand = new AsyncRelayCommand(ToggleSelectedFramelessAsync, () => HasSelection, ex => ReportFault("Frameless Card", ex));
         TranscribePrimaryAudioCommand = new AsyncRelayCommand(TranscribePrimaryAudioAsync, () => PrimarySelectedItem?.CanTranscribeWithIdrak ?? false, ex => ReportFault("Idrak Transcription", ex));
         OcrPrimaryItemCommand = new AsyncRelayCommand(OcrPrimaryItemAsync, () => PrimarySelectedItem?.CanOcrWithIdrak ?? false, ex => ReportFault("Idrak OCR", ex));
@@ -323,6 +324,9 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
 
     /// <summary>Toggles the per-card "Frame" property (Standard | Frameless) on every selected card (Ctrl+Shift+B).</summary>
     public ICommand ToggleSelectedFramelessCommand { get; }
+
+    /// <summary>"fit" or "cover" for every selected card that shows a picture or video.</summary>
+    public ICommand SetSelectedMediaFitCommand { get; }
     public ICommand TranscribePrimaryAudioCommand { get; }
     public ICommand OcrPrimaryItemCommand { get; }
     /// <summary>The AI answers being written now (summary, translation, rewrite, thread reply).</summary>
@@ -1829,6 +1833,24 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         // One undo step (Ctrl+Z restores the previous frame of every card toggled).
         string what = targets.Count == 1 ? $"“{targets[0].Title}”" : $"{targets.Count} cards";
         await SaveCardsAsync(next == CardFrame.Frameless ? $"Frameless {what}" : $"Standard frame for {what}", targets.Select(t => t.Model).ToList());
+    }
+
+    /// <summary>Fit or Cover for the selected cards that show a picture or video; one undo step.</summary>
+    public async Task SetSelectedMediaFitAsync(MediaFit? fit)
+    {
+        List<CanvasItemViewModel> targets = [.. GetSelectedItems().Where(i => i.EffectiveMediaFit is { } now && now != fit)];
+        if (fit is not { } next || targets.Count == 0)
+        {
+            return;
+        }
+
+        foreach (CanvasItemViewModel item in targets)
+        {
+            item.ApplyMediaFit(next, _clock.UtcNow);
+        }
+
+        string what = targets.Count == 1 ? $"“{targets[0].Title}”" : $"{targets.Count} cards";
+        await SaveCardsAsync($"{next} the picture of {what}", targets.Select(t => t.Model).ToList());
     }
 
     private async Task BringPrimaryToFrontAsync()

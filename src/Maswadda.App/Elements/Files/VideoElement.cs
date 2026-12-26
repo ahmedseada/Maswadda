@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows.Media;
 using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
+using Maswadda.Application.Elements;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 
@@ -15,6 +16,7 @@ public sealed class VideoElementDefinition : FileElementDefinition
     public override string BadgeColor => "#7C3AED";
     public override string IconKey => "IconPreview";
     public override int SliderOrder => 20;
+    public override MediaFit? DefaultMediaFit => MediaFit.Cover;
     public override string? ResourceDictionaryPath => "Elements/Files/VideoElement.xaml";
 
     protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>

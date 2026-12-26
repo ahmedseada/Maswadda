@@ -248,6 +248,7 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
     private void ApplyMetadata(CardMetadata metadata)
     {
         bool wasFrameless = IsFrameless;
+        bool wasCover = IsMediaCover;
         bool hadChosenDirection = StoredDirection(_metadata) is not null;
         _metadata = metadata;
         if (StoredDirection(metadata) is { } chosen)
@@ -269,6 +270,13 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
         {
             OnPropertyChanged(nameof(IsFrameless));
             OnPropertyChanged(nameof(EffectiveFrame));
+        }
+
+        if (wasCover != IsMediaCover)
+        {
+            OnPropertyChanged(nameof(IsMediaCover));
+            OnPropertyChanged(nameof(MediaStretch));
+            OnMediaFitChanged();
         }
 
         OnMetadataChanged();
@@ -306,6 +314,27 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
         CardMetadata next = _metadata.WithFrame(frame, DefaultFrame);
         Model.SetMetadata(next.ToJson(), now);
         ApplyMetadata(CardMetadata.Parse(Model.Metadata));
+    }
+
+    // ---------------------------------------------------------------- media fit (cards that show a picture or video)
+
+    /// <summary>How the card's picture or video lies in it: its own choice, else the element's default; null without one.</summary>
+    public MediaFit? EffectiveMediaFit => Definition.DefaultMediaFit is { } normal ? MediaFits.Of(_metadata) ?? normal : null;
+
+    public bool IsMediaCover => EffectiveMediaFit == MediaFit.Cover;
+
+    public Stretch MediaStretch => IsMediaCover ? Stretch.UniformToFill : Stretch.Uniform;
+
+    /// <summary>Sets the fit in <see cref="Model"/>'s metadata; the caller saves the model, as with <see cref="ApplyFrame"/>.</summary>
+    public void ApplyMediaFit(MediaFit fit, DateTimeOffset now)
+    {
+        Model.SetMetadata(MediaFits.With(_metadata, fit, Definition.DefaultMediaFit).ToJson(), now);
+        ApplyMetadata(CardMetadata.Parse(Model.Metadata));
+    }
+
+    /// <summary>Called after <see cref="IsMediaCover"/> changed.</summary>
+    protected virtual void OnMediaFitChanged()
+    {
     }
 
     // ---------------------------------------------------------------- capabilities
@@ -968,7 +997,8 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
         StartThumbnailLoad();
     }
 
-    private void StartThumbnailLoad()
+    /// <summary>Decodes the thumbnail again; the one shown stays until then.</summary>
+    protected void StartThumbnailLoad()
     {
         string? path = ResolvedFilePath ?? TextContent;
         if (string.IsNullOrWhiteSpace(path))
@@ -982,7 +1012,7 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
         _thumbnailCts = new CancellationTokenSource();
         CancellationToken ct = _thumbnailCts.Token;
 
-        IsThumbnailLoading = ReportsThumbnailErrors;
+        IsThumbnailLoading = ReportsThumbnailErrors && ThumbnailSource is null;
         ImageLoadError = null;
 
         _ = Task.Run(async () =>
@@ -1332,6 +1362,25 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
             Shortcut = "Ctrl+Shift+B",
             ToolTip = "Frame: Standard | Frameless. Frameless hides the border and header until you hover or select the card; the popup keeps the full frame"
         });
+
+        if (EffectiveMediaFit is { } mediaFit)
+        {
+            ActionDescriptor FitChoice(MediaFit fit, string label, string toolTip) =>
+                new($"card.mediaFit.{MediaFits.Name(fit)}", label, b.SetSelectedMediaFitCommand, MediaFits.Name(fit)) { IsChecked = mediaFit == fit, ToolTip = toolTip };
+
+            actions.Add(new ActionDescriptor("card.mediaFit", "Picture in Card")
+            {
+                Group = ActionGroups.Element,
+                Order = 50,
+                Placement = Everywhere,
+                ToolTip = "Fit shows the whole picture, Cover fills the card; applies to every selected media card",
+                Children =
+                [
+                    FitChoice(MediaFit.Fit, "Fit", "Show the whole picture; the card may have empty edges"),
+                    FitChoice(MediaFit.Cover, "Cover", "Fill the whole card; the edges that do not fit are cut off")
+                ]
+            });
+        }
 
         if (SupportsMinimal)
         {

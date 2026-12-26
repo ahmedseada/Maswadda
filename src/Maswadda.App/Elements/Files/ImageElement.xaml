@@ -11,8 +11,12 @@
             </Grid.RowDefinitions>
 
             <Border Grid.Row="0" Style="{StaticResource ElementInsetPanelStyle}" BorderThickness="0" Padding="0" CornerRadius="6" ClipToBounds="True">
-                <Grid>
-                    <Image Source="{Binding DisplaySource}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                <elements:RoundedGrid CornerRadius="6" IsRounded="{Binding IsMediaCover}">
+                    <Image Source="{Binding DisplaySource}"
+                           Stretch="{Binding MediaStretch}"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           RenderOptions.BitmapScalingMode="HighQuality"/>
                     <Border HorizontalAlignment="Right"
                             VerticalAlignment="Top"
                             Margin="6"
@@ -38,7 +42,7 @@
                                Margin="8"
                                HorizontalAlignment="Center"
                                VerticalAlignment="Center"/>
-                </Grid>
+                </elements:RoundedGrid>
             </Border>
 
             <ContentPresenter Grid.Row="1" Content="{Binding}" ContentTemplate="{StaticResource ElementCaptionTemplate}"/>

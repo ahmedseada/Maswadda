@@ -230,6 +230,7 @@ public sealed record SharedCard
     public bool? LineNumbers { get; init; }
     public string? Marker { get; init; }
     public string? Frame { get; init; }
+    public string? Fit { get; init; }
     public string? Direction { get; init; }
     public IReadOnlyList<SharedReaction>? Reactions { get; init; }
     public long? Milliseconds { get; init; }

@@ -10,7 +10,9 @@
     -->
     <Grid>
         <Image x:Name="GifImage"
-               Stretch="Uniform"
+               Stretch="{Binding Stretch, ElementName=Root}"
+               HorizontalAlignment="Center"
+               VerticalAlignment="Center"
                RenderOptions.BitmapScalingMode="HighQuality"
                Visibility="Collapsed"/>
 
@@ -19,7 +21,9 @@
                       UnloadedBehavior="Manual"
                       ScrubbingEnabled="False"
                       IsMuted="True"
-                      Stretch="Uniform"
+                      Stretch="{Binding Stretch, ElementName=Root}"
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Center"
                       Visibility="Collapsed"/>
 
         <TextBlock x:Name="MissingText"

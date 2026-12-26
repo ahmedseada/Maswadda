@@ -130,6 +130,7 @@ public static partial class SharedCards
             LineNumbers = item.ShowCodeLineNumbers,
             Marker = item.BulletMarkerStyle,
             Frame = metadata.Frame,
+            Fit = metadata.GetText(MediaFits.MetadataName),
             Direction = metadata.Direction,
             Reactions = open && !metadata.ReactionsHidden ? [.. metadata.Reactions.Select(r => new SharedReaction(r.Emoji, r.Count))] : null,
             Milliseconds = item.DurationMs,
@@ -188,6 +189,7 @@ public static partial class SharedCards
             LineNumbers = card.LineNumbers,
             Marker = Word(card.Marker),
             Frame = CardMetadata.ParseFrame(card.Frame) is { } frame ? CardMetadata.FrameName(frame) : null,
+            Fit = MediaFits.Parse(card.Fit) is { } fit ? MediaFits.Name(fit) : null,
             Direction = card.Direction is CardMetadata.RightToLeft or CardMetadata.LeftToRight ? card.Direction : null,
             Reactions = CleanReactions(card.Reactions),
             Milliseconds = card.Milliseconds is >= 0 and <= 864_000_000 ? card.Milliseconds : null,
@@ -289,7 +291,7 @@ public static partial class SharedCards
             card.Language,
             card.LineNumbers,
             card.Marker,
-            metadata.WithText(TaskDue.MetadataName, card.Due).ToJson());
+            metadata.WithText(TaskDue.MetadataName, card.Due).WithText(MediaFits.MetadataName, card.Fit).ToJson());
     }
 
     /// <summary>The ids of the cards a folded frame hides are another card's ids: they follow <paramref name="map"/>.</summary>

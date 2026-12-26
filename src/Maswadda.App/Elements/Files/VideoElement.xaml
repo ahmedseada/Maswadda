@@ -11,9 +11,11 @@
             </Grid.RowDefinitions>
 
             <Border Grid.Row="0" Style="{StaticResource ElementInsetPanelStyle}" BorderThickness="0" Padding="0" CornerRadius="8" ClipToBounds="True">
-                <Grid>
+                <elements:RoundedGrid CornerRadius="8">
                     <Image Source="{Binding ThumbnailSource}"
-                           Stretch="UniformToFill"
+                           Stretch="{Binding MediaStretch}"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
                            RenderOptions.BitmapScalingMode="HighQuality"
                            Visibility="{Binding HasVideoPoster, Converter={StaticResource BoolToVisibility}}"/>
 
@@ -42,7 +44,7 @@
                             <TextBlock Text="{Binding DisplayFileName}" Foreground="White" FontSize="11" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
                         </DockPanel>
                     </Border>
-                </Grid>
+                </elements:RoundedGrid>
             </Border>
 
             <ContentPresenter Grid.Row="1" Content="{Binding}" ContentTemplate="{StaticResource ElementCaptionTemplate}"/>

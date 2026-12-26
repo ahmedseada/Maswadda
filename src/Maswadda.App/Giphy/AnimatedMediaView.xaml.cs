@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using XamlAnimatedGif;
@@ -21,6 +22,9 @@ public partial class AnimatedMediaView : System.Windows.Controls.UserControl
 
     public static readonly DependencyProperty ShowControlsOnHoverProperty = DependencyProperty.Register(
         nameof(ShowControlsOnHover), typeof(bool), typeof(AnimatedMediaView), new PropertyMetadata(true));
+
+    public static readonly DependencyProperty StretchProperty = DependencyProperty.Register(
+        nameof(Stretch), typeof(Stretch), typeof(AnimatedMediaView), new PropertyMetadata(Stretch.Uniform));
 
     private MediaKind _kind = MediaKind.None;
     private string? _loadedPath;
@@ -60,6 +64,13 @@ public partial class AnimatedMediaView : System.Windows.Controls.UserControl
     {
         get => (bool)GetValue(HasSoundProperty);
         set => SetValue(HasSoundProperty, value);
+    }
+
+    /// <summary>Uniform shows the whole picture, UniformToFill fills the view; a change does not restart what plays.</summary>
+    public Stretch Stretch
+    {
+        get => (Stretch)GetValue(StretchProperty);
+        set => SetValue(StretchProperty, value);
     }
 
     public bool ShowControlsOnHover

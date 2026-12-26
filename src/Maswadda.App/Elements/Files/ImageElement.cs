@@ -5,6 +5,7 @@ using System.Windows.Media.Imaging;
 using Maswadda.App.Actions;
 using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
+using Maswadda.Application.Elements;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
@@ -21,6 +22,7 @@ public sealed class ImageElementDefinition : FileElementDefinition
     public override string BadgeColor => "#059669";
     public override string IconKey => "IconPreview";
     public override int SliderOrder => 0;
+    public override MediaFit? DefaultMediaFit => MediaFit.Fit;
     public override string? ResourceDictionaryPath => "Elements/Files/ImageElement.xaml";
 
     protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
@@ -35,6 +37,7 @@ public sealed class ImageElementDefinition : FileElementDefinition
 public sealed class ImageElementViewModel : FileElementViewModel
 {
     private const int ThumbnailDecodeWidth = 480;
+    private const int MaxCoverDecodeWidth = 1920;
     private const int InvertRenderSize = 960;
 
     private static readonly ConcurrentDictionary<string, InvertCacheEntry> InvertCache = new(StringComparer.OrdinalIgnoreCase);
@@ -177,15 +180,34 @@ public sealed class ImageElementViewModel : FileElementViewModel
             return null;
         }
 
+        int width = IsMediaCover ? CoverDecodeWidth(path) : ThumbnailDecodeWidth;
         var bitmap = new BitmapImage();
         bitmap.BeginInit();
         bitmap.CacheOption = BitmapCacheOption.OnLoad;
         bitmap.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
-        bitmap.DecodePixelWidth = ThumbnailDecodeWidth;
+        bitmap.DecodePixelWidth = width;
         bitmap.UriSource = new Uri(path, UriKind.Absolute);
         bitmap.EndInit();
         bitmap.Freeze();
         return bitmap;
+    }
+
+    /// <summary>A wide picture that fills a tall card is drawn by its height, so it needs more than the usual width.</summary>
+    private static int CoverDecodeWidth(string path)
+    {
+        using FileStream stream = File.OpenRead(path);
+        BitmapFrame frame = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0];
+        int wanted = (int)Math.Min((double)ThumbnailDecodeWidth * frame.PixelWidth / frame.PixelHeight, frame.PixelWidth);
+        return Math.Clamp(wanted, ThumbnailDecodeWidth, MaxCoverDecodeWidth);
+    }
+
+    /// <summary>The picture on the card stays until the sharper one is there.</summary>
+    protected override void OnMediaFitChanged()
+    {
+        if (IsMediaCover && ThumbnailSource is BitmapSource { PixelHeight: < ThumbnailDecodeWidth })
+        {
+            StartThumbnailLoad();
+        }
     }
 
     protected override void ContributeActions(ActionList actions, ElementActionContext context)

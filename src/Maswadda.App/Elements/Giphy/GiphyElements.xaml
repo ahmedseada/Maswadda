@@ -9,10 +9,32 @@
         stickers cut out of the user's own images). Stickers are frameless (StickerElementDefinition.ChromeMode).
     -->
     <DataTemplate DataType="{x:Type elements:GiphyMediaElementViewModel}">
-        <Grid>
+        <elements:RoundedGrid CornerRadius="8">
+            <elements:RoundedGrid.Style>
+                <Style TargetType="elements:RoundedGrid">
+                    <Setter Property="IsRounded" Value="{Binding IsMediaCover}"/>
+                    <Style.Triggers>
+                        <Trigger Property="elements:ElementChrome.IsPreview" Value="True">
+                            <Setter Property="IsRounded" Value="False"/>
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
+            </elements:RoundedGrid.Style>
             <giphy:AnimatedMediaView FilePath="{Binding ResolvedFilePath, Mode=OneWay}"
                                      HasSound="{Binding HasSound, Mode=OneWay}"
-                                     AutomationProperties.Name="{Binding Title}"/>
+                                     AutomationProperties.Name="{Binding Title}">
+                <!-- The popup always shows the whole picture. -->
+                <giphy:AnimatedMediaView.Style>
+                    <Style TargetType="giphy:AnimatedMediaView">
+                        <Setter Property="Stretch" Value="{Binding MediaStretch}"/>
+                        <Style.Triggers>
+                            <Trigger Property="elements:ElementChrome.IsPreview" Value="True">
+                                <Setter Property="Stretch" Value="Uniform"/>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </giphy:AnimatedMediaView.Style>
+            </giphy:AnimatedMediaView>
             <Border HorizontalAlignment="Right"
                     VerticalAlignment="Bottom"
                     Margin="0,0,4,4"
@@ -26,6 +48,6 @@
                            FontSize="9.5"
                            FontWeight="SemiBold"/>
             </Border>
-        </Grid>
+        </elements:RoundedGrid>
     </DataTemplate>
 </ResourceDictionary>

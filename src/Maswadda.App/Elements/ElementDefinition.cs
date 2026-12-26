@@ -140,6 +140,9 @@ public abstract class ElementDefinition
     /// <summary>How the chrome frames this element (default: the standard card).</summary>
     public virtual ElementChromeMode ChromeMode => ElementChromeMode.Standard;
 
+    /// <summary>How the element's picture or video lies in a card that has no choice of its own; null: there is nothing to choose.</summary>
+    public virtual MediaFit? DefaultMediaFit => null;
+
     /// <summary>
     /// Path of the element's ResourceDictionary (body DataTemplate keyed by the view-model type), relative to the
     /// App project, e.g. <c>Elements/Text/TextElement.xaml</c>. Merged into application resources at startup.
