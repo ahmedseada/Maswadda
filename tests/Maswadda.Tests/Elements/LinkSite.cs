@@ -110,6 +110,11 @@ internal sealed class LinkSite : IDisposable
         Asked.Enqueue(path);
         try
         {
+            if (path == "never")
+            {
+                return; // the connection stays open without an answer
+            }
+
             if (path == "slow")
             {
                 await Task.Delay(TimeSpan.FromSeconds(4));

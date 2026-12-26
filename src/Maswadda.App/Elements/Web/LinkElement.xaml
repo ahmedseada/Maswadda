@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:Maswadda.App.Controls"
                     xmlns:elements="clr-namespace:Maswadda.App.Elements"
                     xmlns:variables="clr-namespace:Maswadda.App.Variables">
 
@@ -13,14 +14,33 @@
     <!-- The reader is built only when it is shown: a long page takes a moment. -->
     <DataTemplate x:Key="LinkReaderTemplate" DataType="{x:Type elements:LinkElementViewModel}">
         <Grid>
-            <elements:MarkdownView Pictures="{Binding ReaderPicture}"
-                                   Markdown="{Binding ReaderText}"
-                                   IsSelectionEnabled="{Binding IsSelected}"
-                                   Foreground="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Grid}}"
-                                   FontFamily="{Binding EffectiveFontFamily}"
-                                   FontSize="{Binding BodyFontSize}"
-                                   Margin="6,0,2,4"
-                                   AutomationProperties.Name="Text of the page"/>
+            <elements:ReaderList ItemsSource="{Binding ReaderParts}" Focusable="False" Margin="6,0,2,4" AutomationProperties.Name="Text of the page">
+                <ItemsControl.Template>
+                    <ControlTemplate TargetType="ItemsControl">
+                        <ScrollViewer x:Name="Scroll" CanContentScroll="True" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ItemsPresenter/>
+                        </ScrollViewer>
+                    </ControlTemplate>
+                </ItemsControl.Template>
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <VirtualizingStackPanel IsVirtualizing="True" ScrollUnit="Pixel" CacheLengthUnit="Page" CacheLength="0,1"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <elements:MarkdownView Pictures="{Binding DataContext.ReaderPicture, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                               Direction="{Binding DataContext.ReaderDirection, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                               Markdown="{Binding}"
+                                               VerticalScrollBarVisibility="Disabled"
+                                               IsSelectionEnabled="{Binding DataContext.IsSelected, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                               Foreground="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                               FontFamily="{Binding DataContext.EffectiveFontFamily, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                               FontSize="{Binding DataContext.BodyFontSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}"/>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </elements:ReaderList>
+            <controls:Skeleton IsLoading="{Binding IsReaderLoading}" Count="4" Margin="12,8" VerticalAlignment="Top"/>
             <StackPanel VerticalAlignment="Center" Margin="16,0" Visibility="{Binding HasReaderHint, Converter={StaticResource BoolToVisibility}}">
                 <TextBlock Text="{Binding ReaderHint}" Style="{StaticResource ElementMutedTextStyle}" TextWrapping="Wrap" TextAlignment="Center"/>
                 <Button Content="Get the page" Command="{Binding RefreshPreviewCommand}" Style="{StaticResource ElementInlineButtonStyle}" HorizontalAlignment="Center" Margin="0,6,0,0"/>

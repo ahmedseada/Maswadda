@@ -283,6 +283,7 @@ Behaviours (`ElementBehaviors`): `CommitOnLostFocus`, `CommitOnEnter` (single-li
 of `ActionDescriptor`s). Also: `CodeGutter.Gutter` (line numbers that follow wrapping), `CardWebView` (a live web page in a
 card, registered with `CardSnapshotRegistry` for PNG export; `LivePages` decides which cards on screen have one of the few
 browsers, `PageBrowser` holds them and refuses what a page may not do; the others show the page's last picture),
+`ReaderList` with `ReaderParts` (a long text in short parts, of which only those on screen are laid out),
 `MarkdownView` (formatted Markdown, Markdig), `AllTrueToVisibilityConverter`.
 
 Rule: **no code-behind event handlers in element templates** (the XAML compiler cannot wire template events on

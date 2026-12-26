@@ -135,6 +135,9 @@ public sealed class CardWebView : ContentControl
     /// <summary>The page was loaded once, whether or not it gave a picture.</summary>
     internal bool HadTurn { get; private set; }
 
+    /// <summary>Its site has not answered yet. It keeps its browser until then, or until it has waited long enough.</summary>
+    internal bool IsWaiting => IsLive && !IsShown;
+
     /// <summary>The card was at the same place the last two times.</summary>
     internal bool IsStill { get; private set; }
 
@@ -548,7 +551,7 @@ public sealed class CardWebView : ContentControl
     {
         byte[]? taken = IsShown ? await CaptureBytesAsync() : null;
         ct.ThrowIfCancellationRequested();
-        return taken is null ? null : Decode(taken);
+        return taken is null ? null : await Task.Run(() => Decode(taken), ct);
     }
 
     private async Task<byte[]?> CaptureBytesAsync()

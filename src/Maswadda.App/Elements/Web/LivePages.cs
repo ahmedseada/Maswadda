@@ -10,6 +10,7 @@ namespace Maswadda.App.Elements;
 /// four together about 600 MB. So only cards on screen that are large enough to read have one, and never more than
 /// <see cref="Most"/>; the others show their last picture. It looks a few times a
 /// second and starts a page only when its card stands still, so moving and zooming the pad never waits for a browser.
+/// The window pauses about 100 ms when one of these few browsers is made, as its control sets up Direct3D on this thread.
 /// </summary>
 public static class LivePages
 {
@@ -78,7 +79,7 @@ public static class LivePages
             first.LastUsed = now;
         }
 
-        List<CardWebView> order = [.. wanted.OrderByDescending(c => c.LastUsed)];
+        List<CardWebView> order = [.. wanted.OrderByDescending(c => c.IsWaiting).ThenByDescending(c => c.LastUsed)];
         foreach (CardWebView card in order.Skip(Most).Where(c => c.IsLive))
         {
             _ = card.StopAsync();

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -74,6 +75,28 @@ internal sealed class LinkPad : IAsyncDisposable
             Assert.True(DateTime.UtcNow < end, otherwise);
             await Task.Delay(50);
         }
+    }
+
+    /// <summary>The longest time, in milliseconds, in which the window did not take input while <paramref name="work"/> went on.</summary>
+    public static async Task<double> LongestPauseAsync(Func<Task> work)
+    {
+        Dispatcher ui = Dispatcher.CurrentDispatcher;
+        double longest = 0;
+        using var stop = new CancellationTokenSource();
+        Task watch = Task.Run(async () =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                long asked = Stopwatch.GetTimestamp();
+                await ui.InvokeAsync(() => { }, DispatcherPriority.Input);
+                longest = Math.Max(longest, Stopwatch.GetElapsedTime(asked).TotalMilliseconds);
+                await Task.Delay(2);
+            }
+        });
+        await work();
+        await stop.CancelAsync();
+        await watch;
+        return longest;
     }
 
     /// <summary>What the pad looks like, with the pages drawn as the PNG export draws them.</summary>

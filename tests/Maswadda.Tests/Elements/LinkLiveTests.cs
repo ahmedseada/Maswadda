@@ -200,6 +200,30 @@ public sealed class LinkLiveTests
         await LinkPad.UntilAsync(() => pad.Browser(0).IsShown, "The page did not come back.");
     });
 
+    /// <summary>The bounds are wide, for a busy computer; what was measured is in <see cref="LivePages"/>.</summary>
+    [Fact]
+    public void TheWindow_NeverWaits_ForManyPages_ASilentServer_OrALongText() => Run(async site =>
+    {
+        site.Pages["long"] = "<main><h1>Long</h1><table>" + string.Concat(Enumerable.Range(0, 600).Select(i => $"<tr><td>{i}</td><td><a href='/{i}'>link</a></td><td>words</td></tr>")) + "</table></main>";
+        string[] pages = ["never", "article", "long", "tables", "arabic", "script", "article?2", "article?3"];
+        await using LinkPad pad = await LinkPad.OpenAsync("Dark", new Size(1540, 640), [.. pages.Select((p, i) => (site.Root + p, new Rect(10 + (i % 4 * 380), 10 + (i / 4 * 310), 370, 300), (string?)null))]);
+        await LinkPad.UntilAsync(() => pad.Links.All(l => l.Host is not null), "The cards are not there.");
+
+        double starting = await LinkPad.LongestPauseAsync(() => LinkPad.UntilAsync(() => Enumerable.Range(1, 7).All(i => pad.Browser(i).HasPicture), "One silent server held up the others.", 60));
+        double reading = await LinkPad.LongestPauseAsync(async () =>
+        {
+            await pad.Links[2].SetViewAsync(LinkView.Reader);
+            await LinkPad.UntilAsync(() => LinkPad.Find<ReaderList>(pad.Cards.Children[2]) is not null && pad.Links[2].ReaderParts.Count > 5, "The text is not there.");
+            await Task.Delay(1_000);
+        });
+
+        Assert.InRange(starting, 0, 900);
+        Assert.InRange(reading, 0, 900);
+        Assert.InRange(((ItemsControl)LinkPad.Find<ReaderList>(pad.Cards.Children[2])!).Items.Count, 6, 100);
+        Assert.NotNull(LinkPad.Find<VirtualizingStackPanel>(pad.Cards.Children[2]));
+        Assert.InRange(LinkPad.Find<VirtualizingStackPanel>(pad.Cards.Children[2])!.Children.Count, 1, 5); // only what is on screen is made
+    });
+
     private static void Run(Func<LinkSite, Task> test)
     {
         if (!HasBrowser)

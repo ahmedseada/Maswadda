@@ -6,6 +6,7 @@ using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Mcp.Research;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Services;
 using Maswadda.Application.Variables;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
@@ -197,6 +198,7 @@ public sealed class LinkElementViewModel : CanvasItemViewModel, ICardPage
                 OnPropertyChanged(nameof(ShowEmptyHint));
                 OnPropertyChanged(nameof(HasReaderHint));
                 OnPropertyChanged(nameof(ReaderHint));
+                OnPropertyChanged(nameof(IsReaderLoading));
                 ((RelayCommand)CancelFetchCommand).NotifyCanExecuteChanged();
             }
         }
@@ -269,6 +271,14 @@ public sealed class LinkElementViewModel : CanvasItemViewModel, ICardPage
 
     /// <summary>The page's content as Markdown, or null.</summary>
     public string? ReaderText => _readerText;
+
+    /// <summary>The same in short parts, of which only those on screen are laid out.</summary>
+    public IReadOnlyList<string> ReaderParts { get; private set; } = [];
+
+    /// <summary>The page's direction, for all of its parts: a table of numbers in an Arabic page is read from the right too.</summary>
+    public FlowDirection ReaderDirection { get; private set; }
+
+    public bool IsReaderLoading => ShowsReader && _readerText is null && (IsFetching || !_isReaderLooked) && CanOpenLink;
 
     /// <summary>What the reader says when it has nothing to read.</summary>
     public string? ReaderHint => _readerText is not null || !_isReaderLooked || IsFetching || HasPreviewError ? null
@@ -427,7 +437,15 @@ public sealed class LinkElementViewModel : CanvasItemViewModel, ICardPage
 
     private void SetReader(string? text)
     {
-        _readerText = text;
+        if (text != _readerText)
+        {
+            _readerText = text;
+            ReaderParts = Maswadda.Application.Elements.ReaderParts.Of(text);
+            ReaderDirection = text is not null && ScriptDriftGuard.IsPrimarilyArabic(text) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+            OnPropertyChanged(nameof(ReaderDirection));
+            OnPropertyChanged(nameof(ReaderParts));
+        }
+
         NotifyView();
     }
 
@@ -455,6 +473,7 @@ public sealed class LinkElementViewModel : CanvasItemViewModel, ICardPage
         OnPropertyChanged(nameof(ReaderText));
         OnPropertyChanged(nameof(ReaderHint));
         OnPropertyChanged(nameof(HasReaderHint));
+        OnPropertyChanged(nameof(IsReaderLoading));
         OnPropertyChanged(nameof(ShowsSoundButton));
     }
 

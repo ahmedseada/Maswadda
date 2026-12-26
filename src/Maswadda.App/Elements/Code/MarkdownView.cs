@@ -3,7 +3,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
-using System.Windows.Threading;
 using Markdig;
 using Markdig.Extensions.TaskLists;
 using Markdig.Syntax;
@@ -34,9 +33,8 @@ public sealed class MarkdownView : FlowDocumentScrollViewer
     public static readonly DependencyProperty PicturesProperty = DependencyProperty.Register(
         nameof(Pictures), typeof(Func<string, CancellationToken, Task<string?>>), typeof(MarkdownView), new PropertyMetadata(null, (d, _) => ((MarkdownView)d).Render()));
 
-    /// <summary>A shorter text is there at once; a longer one starts with some blocks and gets the others in turn.</summary>
-    private const int LongText = 12_000;
-    private const int FirstBlocks = 8;
+    public static readonly DependencyProperty DirectionProperty = DependencyProperty.Register(
+        nameof(Direction), typeof(FlowDirection?), typeof(MarkdownView), new PropertyMetadata(null, (d, _) => ((MarkdownView)d).Render()));
 
     public MarkdownView()
     {
@@ -59,46 +57,23 @@ public sealed class MarkdownView : FlowDocumentScrollViewer
         set => SetValue(PicturesProperty, value);
     }
 
+    /// <summary>The direction of a longer text that this is a part of; null takes it from the words here.</summary>
+    public FlowDirection? Direction
+    {
+        get => (FlowDirection?)GetValue(DirectionProperty);
+        set => SetValue(DirectionProperty, value);
+    }
+
     private void Render()
     {
-        IEnumerator<WpfBlock> blocks = MarkdownFlowDocumentBuilder.Blocks(Markdown ?? string.Empty, Pictures).GetEnumerator();
-        FlowDocument document = MarkdownFlowDocumentBuilder.NewDocument();
-        bool isMore = AddSome(document, blocks, Markdown is { Length: > LongText } ? FirstBlocks : int.MaxValue);
+        FlowDocument document = MarkdownFlowDocumentBuilder.Build(Markdown ?? string.Empty, Pictures);
         document.SetBinding(FlowDocument.FontFamilyProperty, new System.Windows.Data.Binding(nameof(FontFamily)) { Source = this });
         document.SetBinding(FlowDocument.FontSizeProperty, new System.Windows.Data.Binding(nameof(FontSize)) { Source = this });
-        document.FlowDirection = ScriptDriftGuard.IsPrimarilyArabic(new TextRange(document.ContentStart, document.ContentEnd).Text)
+        document.FlowDirection = Direction ?? (ScriptDriftGuard.IsPrimarilyArabic(new TextRange(document.ContentStart, document.ContentEnd).Text)
             ? FlowDirection.RightToLeft
-            : FlowDirection.LeftToRight;
+            : FlowDirection.LeftToRight);
         document.SetBinding(FlowDocument.ForegroundProperty, new System.Windows.Data.Binding(nameof(Foreground)) { Source = this });
         Document = document;
-        if (isMore)
-        {
-            Dispatcher.BeginInvoke(DispatcherPriority.Background, () => AddRest(document, blocks));
-        }
-    }
-
-    /// <summary>A long text comes in parts, behind input and painting, so that the window answers meanwhile.</summary>
-    private void AddRest(FlowDocument document, IEnumerator<WpfBlock> blocks)
-    {
-        if (ReferenceEquals(Document, document) && AddSome(document, blocks, 3))
-        {
-            Dispatcher.BeginInvoke(DispatcherPriority.Background, () => AddRest(document, blocks));
-        }
-    }
-
-    private static bool AddSome(FlowDocument document, IEnumerator<WpfBlock> blocks, int count)
-    {
-        for (; count > 0; count--)
-        {
-            if (!blocks.MoveNext())
-            {
-                return false;
-            }
-
-            document.Blocks.Add(blocks.Current);
-        }
-
-        return true;
     }
 }
 
@@ -124,18 +99,19 @@ public static class MarkdownFlowDocumentBuilder
 
     private static readonly FontFamily Mono = new(CodeFont);
 
-    public static FlowDocument Build(string markdown)
+    public static FlowDocument Build(string markdown, Func<string, CancellationToken, Task<string?>>? pictures = null)
     {
-        FlowDocument document = NewDocument();
-        document.Blocks.AddRange(Blocks(markdown).ToList());
+        var document = new FlowDocument { PagePadding = new Thickness(2), TextAlignment = TextAlignment.Left };
+        foreach ((_, Func<WpfBlock?> make) in Read(markdown, pictures))
+        {
+            if (make() is { } converted)
+            {
+                document.Blocks.Add(converted);
+            }
+        }
+
         return document;
     }
-
-    internal static FlowDocument NewDocument() => new() { PagePadding = new Thickness(2), TextAlignment = TextAlignment.Left };
-
-    /// <summary>The document's blocks, each made when it is asked for.</summary>
-    internal static IEnumerable<WpfBlock> Blocks(string? markdown, Func<string, CancellationToken, Task<string?>>? pictures = null) =>
-        Read(markdown, pictures).Select(b => b.Make()).OfType<WpfBlock>();
 
     /// <summary>The outer blocks with their source text, for a view that makes only the ones that changed.</summary>
     internal static IEnumerable<(string Source, Func<WpfBlock?> Make)> Read(string? markdown, Func<string, CancellationToken, Task<string?>>? pictures = null)
