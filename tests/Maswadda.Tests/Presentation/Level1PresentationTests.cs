@@ -137,7 +137,7 @@ public sealed class Level1PresentationTests : IDisposable
 
         // L1.12: Inline C# syntax verifier
         boardVm.SelectItem(codeVm, additive: false);
-        boardVm.VerifyPrimaryCodeSyntaxCommand.Execute(null);
+        await ((AsyncRelayCommand)boardVm.VerifyPrimaryCodeSyntaxCommand).ExecuteAsync(null);
         CodeElementViewModel codeElement = Assert.IsType<CodeElementViewModel>(codeVm);
         Assert.True(codeElement.HasSyntaxDiagnostics);
         Assert.False(codeElement.IsSyntaxValid);

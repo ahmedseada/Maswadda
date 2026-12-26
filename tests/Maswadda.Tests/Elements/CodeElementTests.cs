@@ -140,7 +140,7 @@ public sealed class CodeElementTests
         // Python runs the Python check, never the C# verifier.
         board.SelectItem(py, additive: false);
         Assert.True(board.VerifyPrimaryCodeSyntaxCommand.CanExecute(null));
-        board.VerifyPrimaryCodeSyntaxCommand.Execute(null);
+        await ((AsyncRelayCommand)board.VerifyPrimaryCodeSyntaxCommand).ExecuteAsync(null);
         Assert.Equal(0, verifier.Calls);
         Assert.False(py.IsSyntaxValid);
         Assert.Contains("Python", py.SyntaxStatusText);
@@ -155,7 +155,7 @@ public sealed class CodeElementTests
 
         // C# still uses the Roslyn verifier.
         board.SelectItem(cs, additive: false);
-        board.VerifyPrimaryCodeSyntaxCommand.Execute(null);
+        await ((AsyncRelayCommand)board.VerifyPrimaryCodeSyntaxCommand).ExecuteAsync(null);
         Assert.Equal(1, verifier.Calls);
         Assert.Equal("Check C# Syntax", cs.GetActions(board.CreateActionContext()).Single(a => a.Id == "code.verifySyntax").Label);
 

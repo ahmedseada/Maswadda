@@ -442,6 +442,7 @@ public sealed class CodeLanguageCardTests : IAsyncLifetime
         await HiddenDesktop.SettleAsync();
         await HiddenDesktop.SettleAsync();
         Assert.True(Editor(popup).IsKeyboardFocused);
+        Assert.False(card.IsEditing);
         Assert.True(In<MarkdownView>(chrome).Single().IsVisible);
         await HiddenDesktop.TypeAsync(window, "?");
         Assert.True(Editor(popup).IsKeyboardFocused);
@@ -513,10 +514,10 @@ public sealed class CodeLanguageCardTests : IAsyncLifetime
         CodeElementViewModel found = await AddAsync("python", Python, auto: true);
         await Draw("auto-found", found);
         CodeElementViewModel check = await AddAsync("typescript", "const total = (a: number, b: number): number => {\n  return a + b;\n};");
-        check.RunSyntaxCheck(null);
+        await check.RunSyntaxCheckAsync(null);
         await Draw("check-ok", check);
         CodeElementViewModel bad = await AddAsync("json", "{\n  \"name\": \"Maswadda\",\n}");
-        bad.RunSyntaxCheck(null);
+        await bad.RunSyntaxCheckAsync(null);
         await Draw("check-error", bad);
         await Draw("markdown-empty", await AddAsync("markdown", string.Empty));
         await Draw("markdown-view", await AddAsync("markdown", Notes, height: 476));
