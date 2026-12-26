@@ -119,7 +119,7 @@ public sealed class AddElementSearchTests
         quickOpen.Query = "+co";
         await quickOpen.PendingSearch;
         List<string> found = quickOpen.FilteredEntries.Select(e => e.Title).ToList();
-        Assert.Equal(["Code", "Color Palette", "Contact", "Counter"], found.Take(4).Order());
+        Assert.Equal(["Code", "Color Palette", "Command", "Contact", "Counter"], found.Take(5).Order());
         Assert.True(found.IndexOf("Counter") < found.IndexOf("QR Code"));
         Assert.DoesNotContain("Secret", found); // "copying" in its description: two letters are not looked for there
         Assert.Equal("Co", quickOpen.FilteredEntries[0].TitleParts.Match);
