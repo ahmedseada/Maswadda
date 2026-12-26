@@ -431,10 +431,6 @@ public sealed class CardGraphRewriter : ICardGraphRewriter
         await _items.GetByIdAsync(id, ct).ConfigureAwait(false)
         ?? throw new CardGraphException("That card no longer exists (it may have been deleted).");
 
-    /// <summary>
-    /// Copies a vault-managed file into the target pad's vault, so deleting either pad never deletes the other's file.
-    /// The original file stays where it was (undo still points at it).
-    /// </summary>
     /// <summary>The pictures of a clipboard shelf are named in its text; the vault of a pad goes when the pad is deleted, so each pad has its own.</summary>
     private async Task BringShelfPicturesAsync(CanvasItem moved, List<string> notes, DateTimeOffset now, CancellationToken ct)
     {
@@ -470,6 +466,10 @@ public sealed class CardGraphRewriter : ICardGraphRewriter
         }
     }
 
+    /// <summary>
+    /// Copies a vault-managed file into the target pad's vault, so deleting either pad never deletes the other's file.
+    /// The original file stays where it was (undo still points at it).
+    /// </summary>
     private async Task<string?> CopyVaultFileAsync(CanvasItem item, Guid targetBoardId, List<string> notes, CancellationToken ct)
     {
         if (item.StorageMode != StorageMode.VaultManaged || string.IsNullOrWhiteSpace(item.FilePath))
