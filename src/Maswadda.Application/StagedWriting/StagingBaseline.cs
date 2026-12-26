@@ -56,7 +56,9 @@ public sealed class StagingBaseline
         bool stagedExists = File.Exists(staged);
         bool realExists = File.Exists(real);
 
-        if (stagedExists && File.GetLastWriteTimeUtc(staged) <= StagedAtUtc)
+        // A file that is known to have changed is no base, whatever its time says: a tool can keep an old time, and Windows
+        // rounds the time of a file down, so one written right after staging can look older.
+        if (stagedExists && change != WorkspaceChangeKind.Modified && File.GetLastWriteTimeUtc(staged) <= StagedAtUtc)
         {
             return Keep(key, await FileBytes.ReadOrNullAsync(staged, ct).ConfigureAwait(false));
         }

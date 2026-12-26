@@ -86,6 +86,20 @@ public sealed class StagedWritingSessionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AChangedFileThatLooksOlderThanTheCopy_IsStillAChange()
+    {
+        StagedWritingSession session = await StageAsync();
+        string staged = Path.Combine(session.Workspace!.RootPath, "README.md");
+        File.WriteAllText(staged, "# Demo\nchanged by a tool\n");
+        File.SetLastWriteTimeUtc(staged, DateTime.UtcNow.AddMinutes(-5));
+
+        StagedFileDiff diff = Assert.Single(await session.ComputeDiffsAsync());
+
+        Assert.Equal("README.md", diff.RelativePath);
+        Assert.Contains("+changed by a tool", diff.UnifiedDiff);
+    }
+
+    [Fact]
     public async Task FileChangedOnBothSidesWithoutAKeptOriginal_IsAConflict_NeverAMerge()
     {
         StagedWritingSession session = await StageAsync();
