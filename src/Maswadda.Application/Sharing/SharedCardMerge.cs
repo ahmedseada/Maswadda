@@ -17,8 +17,6 @@ namespace Maswadda.Application.Sharing;
 /// </summary>
 internal static partial class SharedCardMerge
 {
-    private const string LivePage = "linkLivePage";
-
     /// <summary>The owner's card after the edit, or null when the edit does not make a card of the same kind.</summary>
     /// <param name="shown">What the guest was sent of <paramref name="original"/>.</param>
     /// <param name="edit">The guest's version, already cleaned.</param>
@@ -39,7 +37,7 @@ internal static partial class SharedCardMerge
             }
 
             // The page of a new address would be loaded without a click.
-            metadata = type == CanvasItemType.Link ? metadata.WithFlag(LivePage, false) : metadata;
+            metadata = type == CanvasItemType.Link ? LinkViews.With(metadata, LinkView.Summary) : metadata;
         }
 
         if (edit.Due != shown.Due)

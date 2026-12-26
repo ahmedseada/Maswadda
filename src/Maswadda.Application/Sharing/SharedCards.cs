@@ -259,6 +259,12 @@ public static partial class SharedCards
             Direction = card.Direction,
             Frame = card.Frame
         };
+        if (type == CanvasItemType.Link)
+        {
+            // Somebody else chose the address: its page is loaded only when the user asks for it.
+            metadata = LinkViews.With(metadata, LinkView.Summary);
+        }
+
         return CanvasItem.Rehydrate(
             id,
             boardId,
