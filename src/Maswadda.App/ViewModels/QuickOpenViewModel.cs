@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using Maswadda.App.Actions;
+using Maswadda.App.Elements;
 using Maswadda.App.ViewModels.Ai;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Search;
@@ -18,7 +19,10 @@ public enum QuickOpenKind
     Ask = 4,
 
     /// <summary>A Settings row (opens the Settings page on it).</summary>
-    Setting = 5
+    Setting = 5,
+
+    /// <summary>An element to add to the pad (<see cref="Element"/> is a card that is there already).</summary>
+    AddElement = 6
 }
 
 /// <summary>One result row: badge, title (with the match highlighted), subtitle or snippet, keys, and what it does.</summary>
@@ -32,6 +36,9 @@ public sealed record QuickOpenEntry(
 {
     /// <summary>The group heading the row is listed under (Pads, Cards, Commands, Settings…).</summary>
     public string Group { get; init; } = string.Empty;
+
+    /// <summary>The icon shown instead of the badge (elements to add).</summary>
+    public string? IconKey { get; init; }
 
     /// <summary>The title split around the match.</summary>
     public TextHighlight? TitleMatch { get; init; }
@@ -68,6 +75,15 @@ public sealed class QuickOpenCatalog
 
     public IReadOnlyList<ActionDescriptor> Commands { get; init; } = [];
 
+    /// <summary>The elements "Add an element" offers, in the toolbar's order.</summary>
+    public IReadOnlyList<ElementDefinition> Elements { get; init; } = [];
+
+    /// <summary>Elements added lately, newest first.</summary>
+    public IReadOnlyList<ElementDefinition> RecentElements { get; init; } = [];
+
+    /// <summary>Adds an element as the toolbar does.</summary>
+    public Action<ElementDefinition>? AddElement { get; init; }
+
     /// <summary>Command entries of features that build their own (voice commands, tour, quiz).</summary>
     public IReadOnlyList<QuickOpenEntry> ExtraCommands { get; init; } = [];
 
@@ -84,8 +100,8 @@ public sealed class QuickOpenCatalog
 }
 
 /// <summary>
-/// Quick Open (Ctrl+P), the command palette (Ctrl+Shift+P / Ctrl+K, the "&gt;" filter) and Ask Maswadda (the "?" mode):
-/// ONE search over pads, card titles and ALL card content on every pad, commands and settings. Matching and the
+/// Quick Open (Ctrl+P), the command palette (Ctrl+Shift+P / Ctrl+K, the "&gt;" filter), Ask Maswadda (the "?" mode)
+/// and "Add an element" (Ctrl+Shift+A, the "+" filter): ONE search over pads, card titles and ALL card content on every pad, commands and settings. Matching and the
 /// highlighted snippets come from <see cref="ITextSearchMatcherPort"/> (Arabic folding, romanized Arabic, typos); cards go
 /// through <see cref="ICardSearchProvider"/> (E1's hybrid search can replace the keyword one). An empty query shows recent
 /// pads, pinned pads and recent cards, so it is never empty; zero hits show a helpful message.
@@ -95,6 +111,11 @@ public sealed class QuickOpenViewModel : ObservableObject
     /// <summary>Typing this prefix switches Quick Open into Ask Maswadda mode.</summary>
     public const string AskPrefix = "?";
 
+    /// <summary>Typing this prefix lists only the elements that can be added to the pad.</summary>
+    public const string AddElementPrefix = "+";
+
+    public const string AddElementGroup = "Add an element";
+    public const string RecentElementsGroup = "Recently added";
     public const string PadsGroup = "Pads";
     public const string CardsGroup = "Cards";
     public const string CommandsGroup = "Commands";
@@ -106,6 +127,7 @@ public sealed class QuickOpenViewModel : ObservableObject
     private const int MaxPads = 6;
     private const int MaxCards = 12;
     private const int MaxCommands = 8;
+    private const int MaxElements = 5;
     private const int MaxSettings = 6;
 
     private readonly INotificationCenter _notifications;
@@ -121,6 +143,8 @@ public sealed class QuickOpenViewModel : ObservableObject
     private bool _isOpen;
     private bool _isCommandMode;
     private bool _isAskMode;
+    private bool _isAddMode;
+    private bool _askedForOtherCards;
     private bool _isSearching;
     private bool _isLoadingCards;
     private string _query = string.Empty;
@@ -192,6 +216,24 @@ public sealed class QuickOpenViewModel : ObservableObject
         }
     }
 
+    /// <summary>True while only elements to add are listed ("+" prefix).</summary>
+    public bool IsAddMode
+    {
+        get => _isAddMode;
+        private set
+        {
+            if (SetProperty(ref _isAddMode, value))
+            {
+                OnPropertyChanged(nameof(ModePlaceholder));
+                OnPropertyChanged(nameof(ModeBadge));
+                OnPropertyChanged(nameof(StatusText));
+            }
+        }
+    }
+
+    /// <summary>True while nothing is typed; in the "+" mode the prefix alone counts as nothing.</summary>
+    public bool ShowPlaceholder => Query.Length == 0 || (IsAddMode && SearchTerm.Length == 0);
+
     /// <summary>True while the cards of every pad are being searched.</summary>
     public bool IsSearching
     {
@@ -219,26 +261,30 @@ public sealed class QuickOpenViewModel : ObservableObject
         }
     }
 
-    public string StatusText => IsLoadingCards ? "Reading every pad…" : IsSearching ? "Searching…" : string.Empty;
+    public string StatusText => IsAddMode ? string.Empty : IsLoadingCards ? "Reading every pad…" : IsSearching ? "Searching…" : string.Empty;
 
     /// <summary>Zero hits for a real query: the overlay shows <see cref="EmptyStateText"/> instead of a blank list.</summary>
     public bool IsEmptyResult => !IsAskMode && !IsSearching && FilteredEntries.Count == 0 && SearchTerm.Length > 0;
 
-    public string EmptyStateText => IsCommandMode || Query.TrimStart().StartsWith('>')
+    public string EmptyStateText => IsAddMode
+        ? $"No element matches “{SearchTerm}”. Try a plain word (for example “photo”, “task” or “جدول”), or clear it to see them all."
+        : IsCommandMode || Query.TrimStart().StartsWith('>')
         ? $"No command matches “{SearchTerm}”. Try a shorter word (for example “theme”, “export” or “undo”)."
         : $"Nothing matches “{SearchTerm}” in pads, cards, commands or settings.\n"
           + "Try fewer letters or one word; Arabic also matches in Latin letters (taqrir finds تقرير)."
           + (Ask is null ? string.Empty : $"\nTo change this pad, type ? first: ? {SearchTerm}");
 
-    public string ModeBadge => IsAskMode ? "ASK MASWADDA" : IsCommandMode ? "COMMANDS" : "QUICK OPEN";
+    public string ModeBadge => IsAskMode ? "ASK MASWADDA" : IsAddMode ? "ADD AN ELEMENT" : IsCommandMode ? "COMMANDS" : "QUICK OPEN";
 
     public string ModePlaceholder => IsAskMode
         ? "Describe a change, e.g. colour the selected cards red"
-        : IsCommandMode
-            ? "Run a command (e.g. theme, export, undo, copy)…"
-            : Ask is null
-                ? "Search pads, cards, commands, settings… (> commands)"
-                : "Search pads, cards, commands, settings… (> commands, ? ask)";
+        : IsAddMode
+            ? "Find an element: table, photo, to-do, equation, مهمة…"
+            : IsCommandMode
+                ? "Run a command (e.g. theme, export, undo, copy)…"
+                : Ask is null
+                    ? "Search pads, cards, commands… (> commands, + add an element)"
+                    : "Search pads, cards, commands… (> commands, + add an element, ? ask)";
 
     public string Query
     {
@@ -248,6 +294,7 @@ public sealed class QuickOpenViewModel : ObservableObject
             if (SetProperty(ref _query, value ?? string.Empty))
             {
                 ApplyFilter();
+                OnPropertyChanged(nameof(ShowPlaceholder));
             }
         }
     }
@@ -270,7 +317,7 @@ public sealed class QuickOpenViewModel : ObservableObject
         get
         {
             string raw = Query.Trim();
-            return raw.StartsWith('>') ? raw[1..].Trim() : raw;
+            return raw.StartsWith('>') || raw.StartsWith(AddElementPrefix, StringComparison.Ordinal) ? raw[1..].Trim() : raw;
         }
     }
 
@@ -287,8 +334,9 @@ public sealed class QuickOpenViewModel : ObservableObject
         _query = commandMode ? ">" : initialQuery;
         OnPropertyChanged(nameof(Query));
         IsOpen = true;
-        StartLoadingOtherCards();
+        _askedForOtherCards = false;
         ApplyFilter();
+        OnPropertyChanged(nameof(ShowPlaceholder));
         Opened?.Invoke(this, EventArgs.Empty);
     }
 
@@ -364,6 +412,7 @@ public sealed class QuickOpenViewModel : ObservableObject
 
     private void StartLoadingOtherCards()
     {
+        _askedForOtherCards = true;
         _loadCts?.Cancel();
         if (_catalog.LoadOtherCards is not { } load)
         {
@@ -386,7 +435,10 @@ public sealed class QuickOpenViewModel : ObservableObject
                 {
                     _otherCards = cards;
                     IsLoadingCards = false;
-                    ApplyFilter();
+                    if (!IsAddMode)
+                    {
+                        ApplyFilter();
+                    }
                 }
             }
             catch (OperationCanceledException)
@@ -423,6 +475,20 @@ public sealed class QuickOpenViewModel : ObservableObject
         }
 
         IsAskMode = false;
+        IsAddMode = raw.StartsWith(AddElementPrefix, StringComparison.Ordinal);
+        if (IsAddMode)
+        {
+            _searchCts?.Cancel();
+            IsSearching = false;
+            Show(raw.Length == AddElementPrefix.Length ? AllElementEntries() : ElementEntries(SearchTerm), []);
+            return;
+        }
+
+        if (IsOpen && !_askedForOtherCards)
+        {
+            StartLoadingOtherCards();
+        }
+
         bool commandsOnly = raw.StartsWith('>');
         string term = commandsOnly ? raw[1..].Trim() : raw;
 
@@ -439,7 +505,8 @@ public sealed class QuickOpenViewModel : ObservableObject
         }
 
         List<QuickOpenEntry> pads = [.. PadEntries(term), .. _legacyEntries.Where(e => e.Kind != QuickOpenKind.Command && Matches(term, e))];
-        List<QuickOpenEntry> rest = [.. CommandEntries(term, MaxCommands), .. SettingEntries(term), .. AskEntry(term)];
+        List<QuickOpenEntry> elements = ElementEntries(term).Take(MaxElements).ToList();
+        List<QuickOpenEntry> rest = [.. elements, .. CommandEntries(term, MaxCommands, elements), .. SettingEntries(term), .. AskEntry(term)];
         if (AskPadsEntry(term) is { } askPads)
         {
             // A typed question mark says it is a question; otherwise the row waits below what was found.
@@ -495,7 +562,60 @@ public sealed class QuickOpenViewModel : ObservableObject
     private bool Matches(string term, QuickOpenEntry entry) =>
         term.Length == 0 || _matcher.Match(term, $"{entry.Title} {entry.Subtitle} {entry.Badge}", allowTypos: false) is not null;
 
-    private List<QuickOpenEntry> CommandEntries(string term, int limit)
+    /// <summary>Every element: those added lately, then the others by their toolbar group.</summary>
+    private List<QuickOpenEntry> AllElementEntries() =>
+    [
+        .. _catalog.RecentElements.Select(e => ElementEntry(e, RecentElementsGroup, null)),
+        .. _catalog.Elements.Except(_catalog.RecentElements).Select(e => ElementEntry(e, e.Category.ToString(), null))
+    ];
+
+    /// <summary>
+    /// The elements that match, best first: by name, another name, group, then description. Typing mistakes are only
+    /// forgiven when nothing matches as typed; one or two letters are not looked for in descriptions, which hold them by chance.
+    /// </summary>
+    private List<QuickOpenEntry> ElementEntries(string term)
+    {
+        // "new code" and "add code" ask for the same element as "code".
+        if (term.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) is [var verb, var name]
+            && (verb.Equals("new", StringComparison.OrdinalIgnoreCase) || verb.Equals("add", StringComparison.OrdinalIgnoreCase)))
+        {
+            term = name;
+        }
+
+        List<QuickOpenEntry> found = Find(allowTypos: false);
+        return found.Count > 0 ? found : Find(allowTypos: true);
+
+        List<QuickOpenEntry> Find(bool allowTypos) => _catalog.Elements
+            .Select(e =>
+            {
+                (int Score, TextSearchHit Hit)? title = _matcher.Match(term, e.DisplayName, allowTypos);
+                int? score = new[]
+                {
+                    title?.Score,
+                    e.OtherNames.Min(n => _matcher.Match(term, n, allowTypos)?.Score) + 50,
+                    _matcher.Match(term, e.Category.ToString(), allowTypos: false)?.Score + 400,
+                    (term.Length < 3 ? null : _matcher.Match(term, e.Description, allowTypos: false)?.Score) + 500
+                }.Min();
+                return (Element: e, Score: score, title?.Hit);
+            })
+            .Where(t => t.Score is not null)
+            .OrderBy(t => t.Score)
+            .Select(t => ElementEntry(t.Element, AddElementGroup, t.Hit) with { Detail = t.Element.Category.ToString() })
+            .ToList();
+    }
+
+    private QuickOpenEntry ElementEntry(ElementDefinition element, string group, TextSearchHit? hit) =>
+        new(QuickOpenKind.AddElement, element.BadgeText, element.DisplayName,
+            element is FileElementDefinition ? "Choose a file on this computer" : element.Description, element.Shortcut,
+            () => _catalog.AddElement?.Invoke(element))
+        {
+            Group = group,
+            IconKey = element.IconKey,
+            TitleMatch = TextHighlight.Of(element.DisplayName, hit)
+        };
+
+    /// <param name="elements">Null in the ">" list. Otherwise the elements have rows of their own, so commands that add one are left out.</param>
+    private List<QuickOpenEntry> CommandEntries(string term, int limit, IReadOnlyList<QuickOpenEntry>? elements = null)
     {
         IEnumerable<QuickOpenEntry> legacy = _extraCommands
             .Concat(_legacyEntries.Where(e => e.Kind == QuickOpenKind.Command))
@@ -508,6 +628,7 @@ public sealed class QuickOpenViewModel : ObservableObject
         return
         [
             .. _catalog.Commands
+                .Where(c => elements is null || (c.CommandParameter is not ElementDefinition && (c.Shortcut is null || elements.All(e => e.ShortcutHint != c.Shortcut))))
                 .Select(c => (Command: c, Title: _matcher.Match(term, c.Label), Other: _matcher.Match(term, $"{c.Group} {c.ToolTip}", allowTypos: false)))
                 .Where(t => t.Title is not null || t.Other is not null)
                 .OrderBy(t => t.Title?.Score ?? (t.Other!.Value.Score + 500))

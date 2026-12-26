@@ -21,10 +21,8 @@
     <Grid Background="#55090D16" MouseLeftButtonDown="OnScrimMouseDown">
         <!-- Dynamic Island Floating Capsule -->
         <Border VerticalAlignment="Top"
-                HorizontalAlignment="Center"
-                Width="640"
-                MaxWidth="720"
-                Margin="24,42,24,0"
+                MaxWidth="640"
+                Margin="24,42,24,24"
                 Background="{DynamicResource SurfaceElevatedBrush}"
                 BorderBrush="{DynamicResource AccentBrush}"
                 BorderThickness="1.5"
@@ -84,8 +82,20 @@
                                        FontSize="13.5"
                                        IsHitTestVisible="False"
                                        VerticalAlignment="Center"
-                                       Margin="6,0,0,0"
-                                       Visibility="{Binding Query, Converter={StaticResource NullToVisibility}, ConverterParameter=Invert}"/>
+                                       TextTrimming="CharacterEllipsis"
+                                       Visibility="{Binding ShowPlaceholder, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Margin" Value="6,0,0,0"/>
+                                        <Style.Triggers>
+                                            <!-- After the "+" in the box. -->
+                                            <DataTrigger Binding="{Binding IsAddMode}" Value="True">
+                                                <Setter Property="Margin" Value="20,0,0,0"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                         </Grid>
                     </DockPanel>
                 </Border>
@@ -164,7 +174,14 @@
                         <ListBox.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:QuickOpenEntry}">
                                 <DockPanel LastChildFill="True">
+                                    <Path DockPanel.Dock="Left"
+                                          Data="{Binding IconKey, Converter={StaticResource ResourceKeyToGeometry}}"
+                                          Visibility="{Binding IconKey, Converter={StaticResource NullToVisibility}}"
+                                          Width="18" Height="18" Stretch="Uniform"
+                                          Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5"
+                                          VerticalAlignment="Center" Margin="4,0,14,0"/>
                                     <Border DockPanel.Dock="Left"
+                                            Visibility="{Binding IconKey, Converter={StaticResource NullToVisibility}, ConverterParameter=Invert}"
                                             Background="{DynamicResource SurfaceSubtleBrush}"
                                             BorderBrush="{DynamicResource BorderSubtleBrush}"
                                             BorderThickness="1"

@@ -307,6 +307,7 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         ToggleVoiceRecordingCommand = new AsyncRelayCommand(ToggleVoiceRecordingAsync, onError: ex => ReportFault("Voice Recording", ex));
         PasteCommand = new AsyncRelayCommand(PasteAtCenterAsync, onError: ex => ReportFault("Paste", ex));
         OpenQuickOpenCommand = new AsyncRelayCommand(() => OpenQuickOpenAsync(commandMode: false), onError: ex => ReportFault("Quick Open", ex));
+        OpenAddElementCommand = new AsyncRelayCommand(() => OpenQuickOpenAsync(commandMode: false, QuickOpenViewModel.AddElementPrefix), onError: ex => ReportFault("Add an Element", ex));
         OpenCommandPaletteCommand = new AsyncRelayCommand(() => OpenQuickOpenAsync(commandMode: true), onError: ex => ReportFault("Command Palette", ex));
 
         ToggleThemeCommand = new AsyncRelayCommand(CycleThemeAsync, onError: ex => ReportFault("Switch Theme", ex));
@@ -498,6 +499,9 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
     public ICommand PasteCommand { get; }
     public ICommand OpenQuickOpenCommand { get; }
     public ICommand OpenCommandPaletteCommand { get; }
+
+    /// <summary>Quick Open on the elements that can be added (the toolbar's search button).</summary>
+    public ICommand OpenAddElementCommand { get; }
     public ICommand ToggleThemeCommand { get; }
     public ICommand ToggleSidebarCommand { get; }
     public ICommand OpenLogsFolderCommand { get; }
@@ -577,8 +581,39 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
             return;
         }
 
-        await definition.CreateNewAsync(new ElementCreationContext(Board, Board.GetViewportCenterWorld(), this));
+        if (!Board.HasActiveBoard)
+        {
+            Notifications.Publish("No pad is open", $"Open or create a pad first, then add “{definition.DisplayName}” to it.", ToastSeverity.Warning);
+            return;
+        }
+
+        bool added = definition is FileElementDefinition
+            ? await AddFileAtCenterAsync(definition)
+            : await definition.CreateNewAsync(new ElementCreationContext(Board, Board.GetViewportCenterWorld(), this)) is not null;
+        if (added)
+        {
+            _recentElements.Remove(definition);
+            _recentElements.Insert(0, definition);
+        }
     }
+
+    // File elements have no toolbar button; found in Quick Open they ask for the file, which is added as if it was dropped.
+    private async Task<bool> AddFileAtCenterAsync(ElementDefinition definition)
+    {
+        string types = string.Join(';', FileTypeClassifier.ExtensionsOf(definition.Type).Select(e => "*" + e));
+        string filter = types.Length == 0 ? "All files (*.*)|*.*" : $"{definition.DisplayName}|{types}|All files (*.*)|*.*";
+        if (AskForFile($"Add to the pad: {definition.DisplayName}", filter) is not { } file)
+        {
+            return false;
+        }
+
+        System.Windows.Point center = Board.GetViewportCenterWorld();
+        await Board.ImportFilesAtAsync([file], center.X - (definition.DefaultSize.Width / 2), center.Y - (definition.DefaultSize.Height / 2));
+        return true;
+    }
+
+    /// <summary>The file dialog (title, filter); tests answer it themselves.</summary>
+    public Func<string, string, string?> AskForFile { get; set; } = ShowFileDialog;
 
     // IElementCreationServices: prompts and pickers element definitions use while creating a card.
     Task<string?> IElementCreationServices.PromptAsync(string title, string message, string initialValue, string? placeholder, string confirmLabel) =>
@@ -590,7 +625,9 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         return dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.FolderName) ? dialog.FolderName : null;
     }
 
-    string? IElementCreationServices.PickFile(string title, string filter)
+    string? IElementCreationServices.PickFile(string title, string filter) => AskForFile(title, filter);
+
+    private static string? ShowFileDialog(string title, string filter)
     {
         var dialog = new OpenFileDialog { Title = title, CheckFileExists = true, Filter = filter };
         return dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.FileName) ? dialog.FileName : null;

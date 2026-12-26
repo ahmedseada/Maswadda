@@ -21,6 +21,8 @@ namespace Maswadda.App.ViewModels;
 /// </summary>
 public sealed partial class MainViewModel
 {
+    // Elements added since the app started, newest first (the top of "Add an element").
+    private readonly List<ElementDefinition> _recentElements = [];
     private IPlaceholderTextPort? _placeholderText;
     private Dictionary<string, (ICommand Command, object? Parameter)>? _shortcutCommands;
 
@@ -53,6 +55,7 @@ public sealed partial class MainViewModel
         [ShortcutCatalog.QuickOpen] = (OpenQuickOpenCommand, null),
         [ShortcutCatalog.CommandPalette] = (OpenCommandPaletteCommand, null),
         [ShortcutCatalog.Find] = (FindCommand, null),
+        [ShortcutCatalog.AddElement] = (OpenAddElementCommand, null),
         [ShortcutCatalog.Settings] = (Settings.OpenSettingsCommand, null),
         [ShortcutCatalog.Sidebar] = (ToggleSidebarCommand, null),
         [ShortcutCatalog.Theme] = (ToggleThemeCommand, null),
@@ -318,6 +321,9 @@ public sealed partial class MainViewModel
             OpenPadCards = Board.Items.Select(ToSearchableCard).ToList(),
             LoadOtherCards = ct => LoadOtherPadCardsAsync(openPad, ct),
             Commands = BuildCommandActions(),
+            Elements = ElementRegistry.Default.SearchEntries,
+            RecentElements = _recentElements.Take(5).ToList(),
+            AddElement = element => CreateElementCommand.Execute(element),
             ExtraCommands = CommandEntryProviders.SelectMany(provider => provider()).ToList(),
             Settings = SettingsCatalog.All
                 .Select(d => new QuickOpenSetting(d.Key, d.Label, SettingsCatalog.CategoryInfo(d.Category).Title, d.Description, d.Keywords))

@@ -57,6 +57,7 @@ public static class ShortcutCatalog
     public const string QuickOpen = "app.quickOpen";
     public const string CommandPalette = "app.commandPalette";
     public const string Find = "app.find";
+    public const string AddElement = "app.addElement";
     public const string Settings = "app.settings";
     public const string Sidebar = "app.sidebar";
     public const string Theme = "app.theme";
@@ -114,6 +115,7 @@ public static class ShortcutCatalog
         new("app.escape", "Close the open panel, or clear the selection", "Navigation", "Esc", When: ShortcutContext.Reference),
 
         new(NewNote, "New note at the centre of the view", "Cards", "Ctrl+N", Key.N, Ctrl),
+        new(AddElement, "Add an element: find it by name", "Cards", "Ctrl+Shift+A", Key.A, CtrlShift, ShortcutContext.Global),
         new("card.quickText", "New quick text where you click", "Cards", "Double-click empty canvas", When: ShortcutContext.Reference),
         new(Paste, "Paste as cards (copied cards, text, images, files)", "Cards", "Ctrl+V", Key.V, Ctrl),
         new(PasteClean, "Paste as clean text (no invisible characters or odd spaces)", "Cards", "Ctrl+Shift+V", Key.V, CtrlShift),

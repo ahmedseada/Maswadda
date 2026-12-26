@@ -52,6 +52,10 @@ public static class FileTypeClassifier
         return (CanvasItemType.File, "application/octet-stream");
     }
 
+    /// <summary>The file extensions that become a card of <paramref name="type"/> (".png"…); none for a plain file.</summary>
+    public static IEnumerable<string> ExtensionsOf(CanvasItemType type) =>
+        ExtensionMap.Where(e => e.Value.Type == type).Select(e => e.Key);
+
     public static bool IsWebUrl(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))

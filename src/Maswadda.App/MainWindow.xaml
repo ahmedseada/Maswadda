@@ -700,7 +700,7 @@
                                             Padding="10,0"
                                             Margin="0,0,8,0"
                                             AutomationProperties.Name="Search"
-                                            ToolTip="Search pads, the text of every card, commands and settings (Ctrl+P or Ctrl+F). Commands only: Ctrl+Shift+P. Ask Maswadda: type ?">
+                                            ToolTip="Search pads, the text of every card, commands and settings (Ctrl+P or Ctrl+F). Commands only: Ctrl+Shift+P. Add an element: type +. Ask Maswadda: type ?">
                                         <DockPanel Width="278" LastChildFill="True">
                                             <Border DockPanel.Dock="Right" Background="{DynamicResource ControlHoverBrush}" CornerRadius="4" Padding="5,1" VerticalAlignment="Center">
                                                 <TextBlock Text="Ctrl+P" FontSize="10" FontFamily="Consolas" Foreground="{DynamicResource TextMutedBrush}"/>

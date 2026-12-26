@@ -1,0 +1,211 @@
+using System.IO;
+using System.Windows.Input;
+using Maswadda.Ai.Idrak.Extras;
+using Maswadda.App.Actions;
+using Maswadda.App.Elements;
+using Maswadda.App.ViewModels;
+using Maswadda.Domain.Entities;
+using Maswadda.Domain.Enums;
+using Maswadda.Tests.TestDoubles;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace Maswadda.Tests.Presentation;
+
+/// <summary>"Add an element" in Quick Open: the toolbar's search button, Ctrl+Shift+A or "+" typed first.</summary>
+[Trait("Category", "Presentation")]
+public sealed class AddElementSearchTests
+{
+    [Fact]
+    public async Task TheButtonTheKeysAndThePlus_OpenTheList_WithEveryElementOnce()
+    {
+        await using PadWorkspaceHarness h = await StartAsync();
+        QuickOpenViewModel quickOpen = h.Main.QuickOpen;
+
+        h.Main.OpenAddElementCommand.Execute(null);
+        Assert.True(quickOpen.IsOpen);
+        Assert.True(quickOpen.IsAddMode);
+        Assert.True(quickOpen.ShowPlaceholder);
+        Assert.Equal("ADD AN ELEMENT", quickOpen.ModeBadge);
+        Assert.Equal(ElementRegistry.Default.SearchEntries.Select(e => e.DisplayName), quickOpen.FilteredEntries.Select(e => e.Title));
+        Assert.Equal(ElementRegistry.Default.SearchEntries.Select(e => e.Category.ToString()), quickOpen.FilteredEntries.Select(e => e.Group));
+        Assert.All(quickOpen.FilteredEntries, e => Assert.NotNull(e.IconKey));
+        quickOpen.Close();
+        Assert.False(quickOpen.IsAddMode);
+
+        Assert.True(h.Main.TryRunShortcut(Key.A, ModifierKeys.Control | ModifierKeys.Shift, isTyping: true, inCardEditor: true));
+        Assert.True(quickOpen.IsAddMode);
+        quickOpen.Close();
+
+        h.Main.OpenQuickOpenCommand.Execute(null);
+        Assert.False(quickOpen.IsAddMode);
+        quickOpen.Query = "+";
+        Assert.True(quickOpen.IsAddMode);
+        Assert.Equal(ElementRegistry.Default.SearchEntries.Count, quickOpen.FilteredEntries.Count);
+        quickOpen.Query = "";
+        Assert.False(quickOpen.IsAddMode);
+        Assert.DoesNotContain(quickOpen.FilteredEntries, e => e.Kind == QuickOpenKind.AddElement);
+    }
+
+    [Fact]
+    public void EveryElementOfTheToolbar_IsFoundFirst_ByItsName()
+    {
+        QuickOpenViewModel quickOpen = Open();
+        foreach (ElementDefinition element in ElementRegistry.Default.SliderEntries)
+        {
+            Assert.Equal(element.DisplayName, First(quickOpen, element.DisplayName));
+        }
+    }
+
+    [Theory]
+    [InlineData("photo", "Image")]
+    [InlineData("todo", "Task List")]
+    [InlineData("checklist", "Task List")]
+    [InlineData("http", "API Request")]
+    [InlineData("sql", "Database")]
+    [InlineData("equation", "LaTeX")]
+    [InlineData("صورة", "Image")]
+    [InlineData("صوره", "Image")] // as many people type it
+    [InlineData("مهمة", "Task List")]
+    [InlineData("ملاحظة", "Note")]
+    [InlineData("جدول", "Table")]
+    [InlineData("كود", "Code")]
+    [InlineData("new code", "Code")]
+    [InlineData("link", "Web Link")]
+    [InlineData("remindr", "Reminder")] // a typing mistake
+    [InlineData("wcag", "Color Palette")] // only in the description
+    public void OtherWords_FindTheElement(string typed, string expected) => Assert.Equal(expected, First(Open(), typed));
+
+    [Fact]
+    public void BestMatchFirst_NameStart_ThenWordStart_ThenTheRest_AndTheGroupIsSearched()
+    {
+        QuickOpenViewModel quickOpen = Open();
+        quickOpen.Query = "+co";
+        List<string> found = quickOpen.FilteredEntries.Select(e => e.Title).ToList();
+        Assert.Equal(["Code", "Color Palette", "Contact", "Counter"], found.Take(4).Order());
+        Assert.True(found.IndexOf("Counter") < found.IndexOf("QR Code"));
+        Assert.DoesNotContain("Secret", found); // "copying" in its description: two letters are not looked for there
+        Assert.Equal("Co", quickOpen.FilteredEntries[0].TitleParts.Match);
+
+        quickOpen.Query = "+media";
+        Assert.Contains(quickOpen.FilteredEntries, e => e.Title == "Video");
+
+        quickOpen.Query = "+zzqxv";
+        Assert.True(quickOpen.IsEmptyResult);
+        Assert.Contains("zzqxv", quickOpen.EmptyStateText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Enter_AddsTheElementAsTheToolbarDoes_AndItIsFirstNextTime()
+    {
+        await using PadWorkspaceHarness h = await StartAsync();
+        h.Main.OpenAddElementCommand.Execute(null);
+        h.Main.QuickOpen.Query = "+checklist";
+        await RunSelectedAsync(h);
+
+        CanvasItemViewModel card = Assert.Single(h.Board.Items);
+        Assert.Equal(CanvasItemType.TaskList, card.ItemType);
+        Assert.Same(card, h.Board.PrimarySelectedItem);
+        Assert.False(h.Main.QuickOpen.IsOpen);
+
+        h.Main.OpenAddElementCommand.Execute(null);
+        QuickOpenEntry first = h.Main.QuickOpen.FilteredEntries[0];
+        Assert.Equal(("Task List", QuickOpenViewModel.RecentElementsGroup), (first.Title, first.Group));
+        Assert.Single(h.Main.QuickOpen.FilteredEntries, e => e.Title == "Task List");
+    }
+
+    [Fact]
+    public async Task AFileElement_AsksForAFile_AndAddsItsCard()
+    {
+        await using PadWorkspaceHarness h = await StartAsync();
+        string file = Path.Combine(Path.GetTempPath(), $"maswadda-{Guid.NewGuid():N}.mp3");
+        await File.WriteAllBytesAsync(file, [1, 2, 3]);
+        try
+        {
+            string? filter = null;
+            h.Main.AskForFile = (_, f) => { filter = f; return null; };
+            h.Main.OpenAddElementCommand.Execute(null);
+            h.Main.QuickOpen.Query = "+music";
+            await RunSelectedAsync(h);
+            Assert.Contains("*.mp3", filter, StringComparison.Ordinal);
+            Assert.Empty(h.Board.Items);
+
+            h.Main.AskForFile = (_, _) => file;
+            h.Main.OpenAddElementCommand.Execute(null);
+            h.Main.QuickOpen.Query = "+music";
+            await RunSelectedAsync(h);
+            Assert.Equal(CanvasItemType.Audio, Assert.Single(h.Board.Items).ItemType);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public async Task NormalSearch_ShowsTheElementOnce_AndTheCommandsAndVoiceKeepTheirEntries()
+    {
+        await using PadWorkspaceHarness h = await StartAsync();
+        QuickOpenViewModel quickOpen = h.Main.QuickOpen;
+        h.Main.OpenQuickOpenCommand.Execute(null);
+
+        quickOpen.Query = "note";
+        QuickOpenEntry note = Assert.Single(quickOpen.FilteredEntries, e => e.ShortcutHint == "Ctrl+N");
+        Assert.Equal((QuickOpenKind.AddElement, QuickOpenViewModel.AddElementGroup), (note.Kind, note.Group));
+
+        quickOpen.Query = "code";
+        Assert.Contains(quickOpen.FilteredEntries, e => e.Kind == QuickOpenKind.AddElement && e.Title == "Code");
+        Assert.DoesNotContain(quickOpen.FilteredEntries, e => e.Title == "New Code");
+
+        quickOpen.Query = ">new code";
+        Assert.Contains(quickOpen.FilteredEntries, e => e.Title == "New Code");
+        Assert.DoesNotContain(quickOpen.FilteredEntries, e => e.Kind == QuickOpenKind.AddElement);
+        Assert.Contains(h.Main.BuildCommandEntries(), e => e.Title == "New Code"); // what voice commands match
+    }
+
+    [Fact]
+    public async Task WithNoPadOpen_ItSaysSo()
+    {
+        await using PadWorkspaceHarness h = await PadWorkspaceHarness.CreateAsync();
+        Assert.False(h.Board.HasActiveBoard);
+        h.Main.OpenAddElementCommand.Execute(null);
+        h.Main.QuickOpen.Query = "+table";
+        await RunSelectedAsync(h);
+
+        Assert.Contains(h.Main.Notifications.Notifications, n => n.Title == "No pad is open" && n.Message.Contains("Table", StringComparison.Ordinal));
+    }
+
+    private static async Task<PadWorkspaceHarness> StartAsync()
+    {
+        PadWorkspaceHarness h = await PadWorkspaceHarness.CreateAsync();
+        Board pad = await h.CreatePadAsync("Pad");
+        await h.Main.InitializeAsync();
+        await h.Main.OpenPadAsync(pad.Id);
+        return h;
+    }
+
+    private static async Task RunSelectedAsync(PadWorkspaceHarness h)
+    {
+        h.Main.QuickOpen.ExecuteSelectedCommand.Execute(null);
+        for (int i = 0; i < 500 && !h.Main.CreateElementCommand.CanExecute(ElementRegistry.Default.SliderEntries[0]); i++)
+        {
+            await Task.Delay(10);
+        }
+    }
+
+    /// <summary>Quick Open on the real elements with the app's matcher (Arabic, typing mistakes).</summary>
+    private static QuickOpenViewModel Open()
+    {
+        var notifications = new NotificationCenterViewModel(new SynchronousUiDeliveryBus(), new FakeClipboardPort(), new FakeDateTimeProvider(),
+            new InMemorySettingsService(), NullLogger<NotificationCenterViewModel>.Instance);
+        var quickOpen = new QuickOpenViewModel(notifications, matcher: new IdrakTextSearchService(NullLogger<IdrakTextSearchService>.Instance));
+        quickOpen.Open(new QuickOpenCatalog { Elements = ElementRegistry.Default.SearchEntries }, initialQuery: QuickOpenViewModel.AddElementPrefix);
+        return quickOpen;
+    }
+
+    private static string? First(QuickOpenViewModel quickOpen, string typed)
+    {
+        quickOpen.Query = QuickOpenViewModel.AddElementPrefix + typed;
+        return quickOpen.FilteredEntries.FirstOrDefault()?.Title;
+    }
+}

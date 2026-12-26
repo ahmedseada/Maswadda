@@ -105,6 +105,12 @@
     </UserControl.Resources>
 
     <DockPanel LastChildFill="True">
+        <Button DockPanel.Dock="Left" Command="{Binding OpenAddElementCommand}"
+                Style="{StaticResource CustomToolButtonStyle}" Padding="6,5"
+                ToolTip="Find an element to add (Ctrl+Shift+A)" AutomationProperties.Name="Find an element to add">
+            <Path Data="{StaticResource IconSearchGlyph}" Width="13" Height="13" Stretch="Uniform"
+                  Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"/>
+        </Button>
         <Button DockPanel.Dock="Left" Command="{Binding ToggleElementsToolbarLayoutCommand}" Padding="6,5">
             <Button.Style>
                 <Style TargetType="Button" BasedOn="{StaticResource CustomToolButtonStyle}">
