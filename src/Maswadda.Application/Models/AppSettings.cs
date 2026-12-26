@@ -249,6 +249,12 @@ public sealed record AppSettings
     /// <summary>The token for the user's own GitLab server, together with that server's name: it is sent to no other.</summary>
     public string? GitLabServerTokenProtected { get; init; }
 
+    /// <summary>The public client ID of Maswadda's app at Microsoft Entra, for Azure DevOps; null: the built-in one (see AzureDevOpsRegistration).</summary>
+    public string? AzureDevOpsClientId { get; init; }
+
+    /// <summary>The Microsoft tenant to sign in to, as an ID or a domain; null: any work or school account.</summary>
+    public string? AzureDevOpsTenant { get; init; }
+
     /// <summary>The project folder last used by a card's "Send to Agent…" (offered first next time; not a Settings row).</summary>
     public string? ClaudeCodeFolder { get; init; }
 

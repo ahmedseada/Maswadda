@@ -16,6 +16,9 @@ public sealed record RepositorySession
     /// <summary>The app it was made with; only that one can renew it.</summary>
     public string ClientId { get; init; } = string.Empty;
 
+    /// <summary>The Microsoft tenant it was made in; empty for the other services.</summary>
+    public string Tenant { get; init; } = string.Empty;
+
     public string Account { get; init; } = string.Empty;
 
     /// <summary>Null when the sign-in ended: only the name is left, to say who has to sign in again.</summary>

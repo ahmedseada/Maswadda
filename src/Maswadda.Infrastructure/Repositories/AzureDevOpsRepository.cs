@@ -10,21 +10,24 @@ namespace Maswadda.Infrastructure.Repositories;
 /// The REST API of Azure DevOps Services (learn.microsoft.com/rest/api/azure/devops, version 7.1). Work items belong to the
 /// project, not to one repository. The old name.visualstudio.com organizations are read at dev.azure.com too.
 /// </summary>
-public sealed class AzureDevOpsRepository(RepositoryApi api) : IRepositoryPort
+public sealed partial class AzureDevOpsRepository(RepositoryApi api) : IRepositoryPort
 {
     private const int PageSize = 30;
-    private const string Version = "api-version=7.1";
-    private const string WorkItems = "Work Items (Read)";
-    private const string Code = "Code (Read)";
-    private const string Build = "Build (Read)";
+    internal const string Version = "api-version=7.1";
+    internal const string WorkItems = "Work Items (Read)";
+    internal const string Code = "Code (Read)";
+    internal const string Build = "Build (Read)";
 
     // A team names its states itself; only their category says what is open. They change rarely, and the answer is large.
     private readonly ConcurrentDictionary<string, Dictionary<string, string>> _categories = new(StringComparer.OrdinalIgnoreCase);
 
     public RepositoryService Service => RepositoryService.AzureDevOps;
 
-    /// <summary>A work item query knows "me". For the rest the user's id is needed, and no documented call gives it for a token.</summary>
-    public bool CanShowMine(RepositoryTab tab) => tab == RepositoryTab.Issues;
+    /// <summary>The list of builds takes a person's name and not an id, and a name can belong to two.</summary>
+    public bool CanShowMine(RepositoryTab tab) => tab is RepositoryTab.Issues or RepositoryTab.PullRequests;
+
+    /// <summary>Azure DevOps has no releases of a repository.</summary>
+    public bool HasTab(RepositoryTab tab) => tab <= RepositoryTab.Branches;
 
     public Task<RepositoryResult<RepositoryPage>> GetPageAsync(RepositoryAddress repository, RepositoryQuery query, CancellationToken ct = default)
     {
@@ -34,6 +37,7 @@ public sealed class AzureDevOpsRepository(RepositoryApi api) : IRepositoryPort
         {
             RepositoryTab.PullRequests => PullsAsync(repository, query, ct),
             RepositoryTab.Builds => BuildsAsync(repository, query, ct),
+            RepositoryTab.Branches => BranchesAsync(repository, query, ct),
             _ => WorkItemsAsync(repository, query, ct)
         });
     }
@@ -46,6 +50,7 @@ public sealed class AzureDevOpsRepository(RepositoryApi api) : IRepositoryPort
         {
             RepositoryTab.PullRequests => PullAsync(repository, number, ct),
             RepositoryTab.Builds => BuildAsync(repository, number, ct),
+            RepositoryTab.Branches => BranchAsync(repository, id, ct),
             _ => WorkItemAsync(repository, number, ct)
         });
     }
@@ -55,7 +60,7 @@ public sealed class AzureDevOpsRepository(RepositoryApi api) : IRepositoryPort
         Dictionary<string, string> categories = await CategoriesAsync(repository, ct).ConfigureAwait(false);
         int skip = Skip(query);
         string where = "[System.TeamProject] = @project";
-        string[] closed = [.. categories.Where(c => c.Value is "Completed" or "Removed").Select(c => $"'{c.Key.Replace("'", "''", StringComparison.Ordinal)}'")];
+        string[] closed = [.. categories.Where(c => IsClosed(c.Value)).Select(c => $"'{c.Key.Replace("'", "''", StringComparison.Ordinal)}'")];
         if (query.Filter != RepositoryFilter.All && closed.Length > 0)
         {
             where += $" AND [System.State] {(query.Filter == RepositoryFilter.Open ? "NOT IN" : "IN")} ({string.Join(", ", closed)})";
@@ -108,23 +113,24 @@ public sealed class AzureDevOpsRepository(RepositoryApi api) : IRepositoryPort
                 .Select(f => ImportParsers.HtmlToText(fields.At(f).Raw())).Where(t => t.Length > 0)
         ];
         (string text, bool isCut) = RepositoryJson.Text(string.Join("\n\n", parts));
-        return new RepositoryDetails(WorkItem(repository, json, categories), text, isCut, facts, [], string.Empty);
+        return new RepositoryDetails(WorkItem(repository, json, categories), text, isCut, facts, [], string.Empty, IsOpen: !IsClosed(categories.GetValueOrDefault(fields.Line("System.State"))));
     }
 
     private async Task<RepositoryPage> PullsAsync(RepositoryAddress repository, RepositoryQuery query, CancellationToken ct)
     {
         int skip = Skip(query);
+        string mine = query.Mine ? $"&searchCriteria.creatorId={Uri.EscapeDataString((await WhoAsync(api, repository, ct).ConfigureAwait(false)).Id)}" : string.Empty;
         if (query.Filter == RepositoryFilter.Closed)
         {
             // Completed and abandoned are two states, and the service filters by one: all are read, and the open ones left out.
-            RepositoryAnswer mixed = await PullPageAsync(repository, "all", skip, ct).ConfigureAwait(false);
+            RepositoryAnswer mixed = await PullPageAsync(repository, $"all{mine}", skip, ct).ConfigureAwait(false);
             JsonElement[] both = [.. mixed.Json.Each("value")];
             return new RepositoryPage(
                 [.. both.Where(p => p.Line("status") != "active").Select(p => Pull(repository, p))],
                 both.Length == PageSize ? Next(skip + PageSize) : null);
         }
 
-        RepositoryAnswer answer = await PullPageAsync(repository, query.Filter == RepositoryFilter.Open ? "active" : "all", skip, ct).ConfigureAwait(false);
+        RepositoryAnswer answer = await PullPageAsync(repository, (query.Filter == RepositoryFilter.Open ? "active" : "all") + mine, skip, ct).ConfigureAwait(false);
         RepositoryItem[] pulls = [.. answer.Json.Each("value").Select(p => Pull(repository, p))];
         return new RepositoryPage(pulls, pulls.Length == PageSize ? Next(skip + PageSize) : null);
     }
@@ -153,7 +159,7 @@ public sealed class AzureDevOpsRepository(RepositoryApi api) : IRepositoryPort
             .Select(g => (Name: g.Key, State: g.MaxBy(s => s.Date("creationDate")).Line("state")))
             .Select(s => new RepositoryCheck(s.Name, RepositoryJson.Words(s.State), ToneOf(s.State))))).ConfigureAwait(false);
         (string text, bool isCut) = RepositoryJson.Text(json.At("description").Raw());
-        return new RepositoryDetails(Pull(repository, json), text, isCut, facts, checks, builds.Length > 0 ? builds : statuses);
+        return new RepositoryDetails(Pull(repository, json), text, isCut, facts, checks, builds.Length > 0 ? builds : statuses, IsOpen: json.Line("status") == "active", Commit: json.Line("lastMergeSourceCommit", "commitId"));
     }
 
     private async Task<RepositoryPage> BuildsAsync(RepositoryAddress repository, RepositoryQuery query, CancellationToken ct)
@@ -175,8 +181,9 @@ public sealed class AzureDevOpsRepository(RepositoryApi api) : IRepositoryPort
             (await api.GetAsync(Service, $"{Root(repository)}/_apis/build/builds/{id}/timeline?{Version}", Build, ct).ConfigureAwait(false)).Json
             .Each("records").Where(r => r.Line("type") == "Job").OrderBy(r => r.Date("startTime") ?? DateTimeOffset.MaxValue)
             .Select(r => Check(r.Line("name"), r.Line("state"), r.Line("result"))))).ConfigureAwait(false);
-        List<string> facts = [$"{json.Line("definition", "name")}, branch {Branch(json.Line("sourceBranch"))}, started by {RepositoryJson.Words(json.Line("reason"))}"];
-        return new RepositoryDetails(BuildItem(repository, json), string.Empty, false, facts, jobs, note);
+        List<string> facts = [$"{json.Line("definition", "name")}, branch {Branch(json.Line("sourceBranch"))}, started by {StarterOf(json.Line("reason"))}"];
+        return new RepositoryDetails(
+            BuildItem(repository, json), string.Empty, false, facts, jobs, note, IsOpen: json.Line("status") != "completed", HasFailed: json.Line("result") is "failed" or "partiallySucceeded", WasStopped: json.Line("result") == "canceled");
     }
 
     private async Task<Dictionary<string, string>> CategoriesAsync(RepositoryAddress repository, CancellationToken ct)
@@ -196,9 +203,18 @@ public sealed class AzureDevOpsRepository(RepositoryApi api) : IRepositoryPort
         return categories;
     }
 
-    private static string Root(RepositoryAddress repository) => $"{Uri.EscapeDataString(repository.Owner)}/{Uri.EscapeDataString(repository.Project)}";
+    private static string StarterOf(string reason) => reason switch
+    {
+        "individualCI" or "batchedCI" => "a push",
+        "pullRequest" => "a pull request",
+        "manual" => "a person",
+        "schedule" => "a schedule",
+        _ => RepositoryJson.Words(reason).ToLowerInvariant()
+    };
 
-    private static string RepositoryRoot(RepositoryAddress repository) => $"{Root(repository)}/_apis/git/repositories/{Uri.EscapeDataString(repository.Name)}";
+    internal static string Root(RepositoryAddress repository) => $"{Uri.EscapeDataString(repository.Owner)}/{Uri.EscapeDataString(repository.Project)}";
+
+    internal static string RepositoryRoot(RepositoryAddress repository) => $"{Root(repository)}/_apis/git/repositories/{Uri.EscapeDataString(repository.Name)}";
 
     private static int Skip(RepositoryQuery query) => int.TryParse(query.Start, NumberStyles.None, CultureInfo.InvariantCulture, out int skip) ? skip : 0;
 
@@ -263,5 +279,5 @@ public sealed class AzureDevOpsRepository(RepositoryApi api) : IRepositoryPort
     /// <summary>A person is an object in new answers and "Name &lt;mail&gt;" in old ones.</summary>
     private static string Person(JsonElement json) => json.ValueKind == JsonValueKind.Object ? json.Line("displayName") : json.Line().Split('<')[0].Trim();
 
-    private static string Branch(string name) => name.StartsWith("refs/heads/", StringComparison.Ordinal) ? name["refs/heads/".Length..] : name;
+    internal static string Branch(string name) => name.StartsWith(Heads, StringComparison.Ordinal) ? name[Heads.Length..] : name;
 }

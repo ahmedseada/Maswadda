@@ -346,9 +346,7 @@ public sealed partial class RepositoryElementViewModel : CoreElementViewModel<Re
             new(RepositoryTab.Issues, $"{RepositoryWords.Start(Words.Issue)}s") { IsSelected = tab == RepositoryTab.Issues },
             new(RepositoryTab.PullRequests, $"{RepositoryWords.Start(Words.Request)}s") { IsSelected = tab == RepositoryTab.PullRequests },
             new(RepositoryTab.Builds, $"{RepositoryWords.Start(Words.Build)}s") { IsSelected = tab == RepositoryTab.Builds },
-            .. Port?.HasTab(RepositoryTab.Branches) == true
-                ? (RepositoryTabViewModel[])[new(RepositoryTab.Branches, "Branches") { IsSelected = tab == RepositoryTab.Branches }, new(RepositoryTab.Releases, "Releases") { IsSelected = tab == RepositoryTab.Releases }]
-                : []
+            .. new[] { RepositoryTab.Branches, RepositoryTab.Releases }.Where(t => Port?.HasTab(t) == true).Select(t => new RepositoryTabViewModel(t, $"{t}") { IsSelected = tab == t })
         ];
         CheckControl();
         Filters = tab == RepositoryTab.Builds

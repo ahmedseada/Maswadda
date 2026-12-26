@@ -59,5 +59,5 @@ public sealed class RepositoryTokenStore(ISettingsService settings, ISecretProte
     private static string StartOf(RepositorySite site) => site.Service == RepositoryService.GitLab ? $"{site.Server} " : string.Empty;
 
     // It goes into a header, so it must be one word of plain characters.
-    internal static bool IsToken(string token) => token.Length is > 0 and <= MaxLength && token.All(c => c is > ' ' and < '\u007f');
+    internal static bool IsToken(string token, int max = MaxLength) => token.Length > 0 && token.Length <= max && token.All(c => c is > ' ' and < '\u007f');
 }

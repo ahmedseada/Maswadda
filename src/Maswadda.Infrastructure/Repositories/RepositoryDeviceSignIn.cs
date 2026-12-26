@@ -25,12 +25,14 @@ public interface IRepositoryTokenSource
 /// <summary>The addresses of one site for signing in, all on its own hosts.</summary>
 /// <param name="Code">Gives a code.</param>
 /// <param name="Token">Gives a token for the code, and a new one for an old one.</param>
-/// <param name="User">Says whose token it is, in the field <paramref name="UserName"/>.</param>
+/// <param name="User">Says whose token it is, in the field <paramref name="UserName"/>; null when the answer with the token says it.</param>
 /// <param name="CodePage">Where the user types the code.</param>
 /// <param name="RevokePage">Where the user takes Maswadda's right away.</param>
 /// <param name="Scope">What is asked for; null when the app's registration says it.</param>
 /// <param name="Revoke">Ends a token without a secret; null when the service can't.</param>
-public sealed record DeviceAddresses(Uri Code, Uri Token, Uri User, string UserName, string CodePage, string RevokePage, string? Scope = null, Uri? Revoke = null);
+/// <param name="Tenant">The part of the service that signs in; a sign-in keeps it and is renewed there.</param>
+public sealed record DeviceAddresses(
+    Uri Code, Uri Token, Uri? User, string UserName, string CodePage, string RevokePage, string? Scope = null, Uri? Revoke = null, string Tenant = "");
 
 /// <summary>
 /// The device flow (RFC 8628), the same for every service. It needs no secret of the app. A code and a token go only to the
@@ -40,6 +42,10 @@ public abstract class RepositoryDeviceSignIn : IRepositorySignIn, IRepositoryTok
 {
     private const string DeviceGrant = "urn:ietf:params:oauth:grant-type:device_code";
     private const int MaxAnswer = 256 * 1024;
+    private const int MaxDeviceCode = 4_000;
+
+    /// <summary>Microsoft's tokens are much longer than the pasted ones.</summary>
+    private const int MaxToken = 16_000;
 
     private static readonly TimeSpan CallTime = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan RevokeTime = TimeSpan.FromSeconds(10);
@@ -201,6 +207,18 @@ public abstract class RepositoryDeviceSignIn : IRepositorySignIn, IRepositoryTok
     /// <summary>Why the service gave no code, from its short word for the error.</summary>
     protected abstract string NoCode(RepositorySite site, string error);
 
+    /// <summary>The service's word for what went wrong, for <see cref="NoCode"/> and <see cref="Refusal"/>.</summary>
+    protected virtual string ErrorOf(JsonElement answer) => answer.Line("error");
+
+    /// <summary>Why the service gave no token after the user typed the code; null when its word says nothing more.</summary>
+    protected virtual string? Refusal(RepositorySite site, string error) => null;
+
+    /// <summary>The name of the account, when the answer with the token has it.</summary>
+    protected virtual string AccountIn(JsonElement answer) => string.Empty;
+
+    /// <summary>Where a sign-in is renewed, and with what besides its token.</summary>
+    protected virtual (Uri Address, KeyValuePair<string, string>[] More) RenewalOf(RepositorySession session) => (AddressesOf(SiteOf(session)).Token, []);
+
     public async Task<string?> GetTokenAsync(RepositorySite site, string? refused, CancellationToken ct)
     {
         if (site.Service != Service)
@@ -250,8 +268,9 @@ public abstract class RepositoryDeviceSignIn : IRepositorySignIn, IRepositoryTok
                 throw End(session);
             }
 
+            (Uri address, KeyValuePair<string, string>[] more) = RenewalOf(session);
             JsonElement answer = await AskAsync(
-                HttpMethod.Post, SiteOf(session), AddressesOf(SiteOf(session)).Token, [new("client_id", session.ClientId), new("grant_type", "refresh_token"), new("refresh_token", refresh)], null, CancellationToken.None).ConfigureAwait(false);
+                HttpMethod.Post, SiteOf(session), address, [new("client_id", session.ClientId), new("grant_type", "refresh_token"), new("refresh_token", refresh), .. more], null, CancellationToken.None).ConfigureAwait(false);
             if (SessionOf(answer, session) is not { } renewed)
             {
                 _logger.LogInformation("{Service} did not renew the sign-in; the user has to sign in again.", Service);
@@ -287,7 +306,7 @@ public abstract class RepositoryDeviceSignIn : IRepositorySignIn, IRepositoryTok
     /// <summary>Keeps only the name, so that nothing tries this sign-in again.</summary>
     private RepositoryException End(RepositorySession session)
     {
-        var ended = new RepositorySession { Server = session.Server, ClientId = session.ClientId, Account = session.Account };
+        var ended = new RepositorySession { Server = session.Server, ClientId = session.ClientId, Tenant = session.Tenant, Account = session.Account };
         try
         {
             Replace(session, ended);
@@ -361,9 +380,9 @@ public abstract class RepositoryDeviceSignIn : IRepositorySignIn, IRepositoryTok
 
         string device = start.At("device_code").Raw();
         string code = start.Line("user_code");
-        if (device.Length is 0 or > 500 || code.Length is 0 or > 20 || !code.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'))
+        if (device.Length is 0 or > MaxDeviceCode || code.Length is 0 or > 20 || !code.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'))
         {
-            return NoCode(site, start.Line("error"));
+            return NoCode(site, ErrorOf(start));
         }
 
         DateTimeOffset ends = _clock.UtcNow + TimeSpan.FromSeconds(Seconds(start, "expires_in", 900, 60, 3600));
@@ -397,18 +416,17 @@ public abstract class RepositoryDeviceSignIn : IRepositorySignIn, IRepositoryTok
                     continue;
                 case "expired_token":
                     return "The code has expired. Sign in again to get a new one.";
-                case "access_denied":
-                    return $"The sign-in was cancelled on {name}.";
-                case { Length: > 0 }:
-                    return $"{name} refused the sign-in. Try again with a new code.";
+                case { Length: > 0 } error:
+                    return Refusal(site, ErrorOf(answer))
+                        ?? (error is "access_denied" or "authorization_declined" ? $"The sign-in was cancelled on {name}." : $"{name} refused the sign-in. Try again with a new code.");
             }
 
-            if (SessionOf(answer, new RepositorySession { Server = site.Server, ClientId = clientId }) is not { } session)
+            if (SessionOf(answer, new RepositorySession { Server = site.Server, ClientId = clientId, Tenant = at.Tenant }) is not { } session)
             {
                 return $"{name} sent an answer that Maswadda can't read. Try again later.";
             }
 
-            session = session with { Account = await NameOfAsync(site, session.AccessToken!, ct).ConfigureAwait(false) };
+            session = session with { Account = at.User is { } user ? await NameOfAsync(site, user, at.UserName, session.AccessToken!, ct).ConfigureAwait(false) : AccountIn(answer) };
             await Task.Run(
                 () =>
                 {
@@ -425,11 +443,11 @@ public abstract class RepositoryDeviceSignIn : IRepositorySignIn, IRepositoryTok
     }
 
     /// <summary>The name of the account, for the card. The sign-in works without it.</summary>
-    private async Task<string> NameOfAsync(RepositorySite site, string token, CancellationToken ct)
+    private async Task<string> NameOfAsync(RepositorySite site, Uri user, string field, string token, CancellationToken ct)
     {
         try
         {
-            return (await AskAsync(HttpMethod.Get, site, AddressesOf(site).User, null, token, ct).ConfigureAwait(false)).Line(AddressesOf(site).UserName);
+            return (await AskAsync(HttpMethod.Get, site, user, null, token, ct).ConfigureAwait(false)).Line(field);
         }
         catch (RepositoryException)
         {
@@ -441,7 +459,7 @@ public abstract class RepositoryDeviceSignIn : IRepositorySignIn, IRepositoryTok
     {
         string access = answer.At("access_token").Raw();
         string refresh = answer.At("refresh_token").Raw();
-        if (!RepositoryTokenStore.IsToken(access) || (refresh.Length > 0 && !RepositoryTokenStore.IsToken(refresh)))
+        if (!RepositoryTokenStore.IsToken(access, MaxToken) || (refresh.Length > 0 && !RepositoryTokenStore.IsToken(refresh, MaxToken)))
         {
             return null;
         }

@@ -103,15 +103,22 @@ public static class DependencyInjection
             services.AddSingleton<Repositories.IRepositoryTokenSource>(sp => sp.GetRequiredKeyedService<Repositories.GitLabSignIn>(ofOwnServer));
         }
 
+        services.AddSingleton(sp => new Repositories.AzureDevOpsSignIn(
+            sp.GetRequiredService<Repositories.RepositorySignInStore>(), sp.GetRequiredService<ISettingsService>(), sp.GetRequiredService<IDateTimeProvider>(),
+            sp.GetRequiredService<ILogger<Repositories.AzureDevOpsSignIn>>()));
+        services.AddSingleton<Application.Repositories.IRepositorySignIn>(sp => sp.GetRequiredService<Repositories.AzureDevOpsSignIn>());
+        services.AddSingleton<Repositories.IRepositoryTokenSource>(sp => sp.GetRequiredService<Repositories.AzureDevOpsSignIn>());
+
         services.AddSingleton(sp => new Repositories.RepositoryApi(
             sp.GetRequiredService<Application.Repositories.IRepositoryTokenStore>(), sp.GetRequiredService<IDateTimeProvider>(), signIns: sp.GetServices<Repositories.IRepositoryTokenSource>(), settings: sp.GetRequiredService<ISettingsService>()));
         services.AddSingleton<Application.Repositories.IRepositoryPort, Repositories.GitHubRepository>();
         services.AddSingleton<Application.Repositories.IRepositoryPort, Repositories.GitLabRepository>();
         services.AddSingleton<Application.Repositories.IRepositoryPort, Repositories.AzureDevOpsRepository>();
 
-        // Changes are apart from reading, and go through one service that checks and asks. Azure DevOps has none yet.
+        // Changes are apart from reading, and go through one service that checks and asks.
         services.AddSingleton<Application.Repositories.IRepositoryControlPort, Repositories.GitHubControl>();
         services.AddSingleton<Application.Repositories.IRepositoryControlPort, Repositories.GitLabControl>();
+        services.AddSingleton<Application.Repositories.IRepositoryControlPort, Repositories.AzureDevOpsControl>();
         services.AddSingleton<Application.Repositories.RepositoryControl>();
 
         // Database cards: read only, and only after a click.
