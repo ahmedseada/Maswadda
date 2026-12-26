@@ -1384,6 +1384,15 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
             });
         }
 
+        if (CanSwitchMode)
+        {
+            actions.Add(new ActionDescriptor("card.mode", "Show as")
+            {
+                Group = ActionGroups.Edit, Order = -10, Placement = ActionPlacement.ContextMenu | ActionPlacement.CommandPalette, Children = ModeActions,
+                ToolTip = "The same card in another way; nothing is lost, and Ctrl+Z brings the old way back"
+            });
+        }
+
         if (SupportsMinimal)
         {
             actions.Add("card.minimal", "Toggle Minimal / Full Card", b.TogglePrimaryMinimalCommand, ActionGroups.Card, 30);

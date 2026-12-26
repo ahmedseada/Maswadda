@@ -79,8 +79,7 @@ public sealed class ElementFrameworkTests : IDisposable
         Assert.Equal(CanvasItemType.Text, slider[0]);
         Assert.Contains(CanvasItemType.Code, slider);
         Assert.Contains(CanvasItemType.BulletList, slider);
-        Assert.Contains(CanvasItemType.TaskList, slider);
-        Assert.Contains(CanvasItemType.TreeView, slider);
+        Assert.All(ElementRegistry.Default.All.Where(d => d.Modes.Count > 0), d => Assert.Equal(d.Modes[0] == d.Type, slider.Contains(d.Type))); // a mode is on the switch
         Assert.Contains(CanvasItemType.Link, slider);
         Assert.Contains(CanvasItemType.FolderShortcut, slider);
         Assert.Contains(CanvasItemType.AppShortcut, slider);

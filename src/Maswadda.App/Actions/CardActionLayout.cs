@@ -8,7 +8,7 @@ namespace Maswadda.App.Actions;
 /// <item>The floating <b>popover</b> holds the frequent, in-place controls: the primary action (and Preview/Edit), fold,
 /// task, connect, React, "Tools ▾" (the element's own options), "Text ▾", "Colours ▾" and one "✦ Idrak" button (only while
 /// AI is on).</item>
-/// <item>The right-click <b>context menu</b> holds the structural and rare actions: rename, open/show in Explorer, Copy ▸,
+/// <item>The right-click <b>context menu</b> holds the structural and rare actions: rename, Show as ▸ (an element's modes), open/show in Explorer, Copy ▸,
 /// Duplicate, Move to pad ▸, Card Options ▸ (Frameless …), Code Tools ▸, Convert ▸, Arrange ▸, Organize ▸, Study &amp; Tour ▸
 /// and Delete.</item>
 /// </list>

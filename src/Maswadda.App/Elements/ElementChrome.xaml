@@ -194,6 +194,45 @@
         <Setter Property="Foreground" Value="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Panel}}"/>
     </Style>
 
+    <!-- The switch of an element with modes: every mode's name, the shown one marked. -->
+    <Style x:Key="ElementModeSwitchStyle" TargetType="ItemsControl">
+        <Setter Property="ItemsSource" Value="{Binding ModeActions}"/>
+        <Setter Property="Visibility" Value="{Binding CanSwitchMode, Converter={StaticResource BoolToVisibility}}"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="HorizontalAlignment" Value="Right"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="ItemsPanel">
+            <Setter.Value>
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal"/>
+                </ItemsPanelTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ItemsControl">
+                    <Border CornerRadius="6" Padding="1" Background="{StaticResource ElementInsetBrush}">
+                        <ItemsPresenter/>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="ItemTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <Button x:Name="Mode" Content="{Binding Label}" Command="{Binding Command}" CommandParameter="{Binding CommandParameter}" ToolTip="{Binding ToolTip}"
+                            Style="{StaticResource ElementInlineButtonStyle}" Padding="5,1" FontSize="10.5"/>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsChecked}" Value="True">
+                            <Setter TargetName="Mode" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                            <Setter TargetName="Mode" Property="FontWeight" Value="SemiBold"/>
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- The element's main action button (Open, Launch, Browse). -->
     <Style x:Key="ElementActionButtonStyle" TargetType="Button" BasedOn="{StaticResource PrimaryAccentButtonStyle}">
         <Setter Property="Padding" Value="9,4"/>

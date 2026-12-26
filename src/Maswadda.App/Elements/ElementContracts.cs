@@ -106,6 +106,9 @@ public interface IElementHost
     /// <summary>Asks, then puts the element's content back to a new card's as one undo step. The card itself stays.</summary>
     Task ClearElementAsync(CanvasItemViewModel element);
 
+    /// <summary>Shows the element in another of its modes as one undo step.</summary>
+    Task SwitchElementModeAsync(CanvasItemViewModel element, Domain.Enums.CanvasItemType mode);
+
     /// <summary>Tidies the element's content as one undo step, or says why it can't.</summary>
     Task FormatElementAsync(CanvasItemViewModel element);
 

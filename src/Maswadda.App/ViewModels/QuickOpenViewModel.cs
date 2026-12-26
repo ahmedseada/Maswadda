@@ -707,11 +707,11 @@ public sealed class QuickOpenViewModel : ObservableObject
     private List<QuickOpenEntry> AllElementEntries() =>
     [
         .. _catalog.RecentElements.Select(e => ElementEntry(e, RecentElementsGroup, null)),
-        .. _catalog.Elements.Except(_catalog.RecentElements).Select(e => ElementEntry(e, e.Category.ToString(), null))
+        .. _catalog.Elements.Where(e => !_catalog.RecentElements.Any(r => r == e || e.Modes.Contains(r.Type))).Select(e => ElementEntry(e, e.Category.ToString(), null))
     ];
 
     /// <summary>
-    /// The elements that match, best first: by name, another name, group, then description. Typing mistakes are only
+    /// The elements that match, best first, each once: one with modes in the mode the words fit best. By name, another name, group, then description. Typing mistakes are only
     /// forgiven when nothing matches as typed; one or two letters are not looked for in descriptions, which hold them by chance.
     /// </summary>
     private List<QuickOpenEntry> ElementEntries(string term)
@@ -726,8 +726,16 @@ public sealed class QuickOpenViewModel : ObservableObject
         List<QuickOpenEntry> found = Find(allowTypos: false);
         return found.Count > 0 ? found : Find(allowTypos: true);
 
-        List<QuickOpenEntry> Find(bool allowTypos) => _catalog.Elements
-            .Select(e =>
+        List<QuickOpenEntry> Find(bool allowTypos)
+        {
+            return _catalog.Elements
+                .Select(element => element.Modes.Count == 0 ? Look(element) : element.Modes.Select(m => Look(ElementRegistry.Default.Get(m))).MinBy(m => m.Score ?? int.MaxValue))
+                .Where(t => t.Score is not null)
+                .OrderBy(t => t.Score)
+                .Select(t => ElementEntry(t.Element.SearchedAs(term), AddElementGroup, t.Hit) with { Detail = t.Element.Category.ToString() })
+                .ToList();
+
+            (ElementDefinition Element, int? Score, TextSearchHit? Hit) Look(ElementDefinition e)
             {
                 (int Score, TextSearchHit Hit)? title = _matcher.Match(term, e.DisplayName, allowTypos);
                 int? score = new[]
@@ -737,12 +745,9 @@ public sealed class QuickOpenViewModel : ObservableObject
                     _matcher.Match(term, e.Category.ToString(), allowTypos: false)?.Score + 400,
                     (term.Length < 3 ? null : _matcher.Match(term, e.Description, allowTypos: false)?.Score) + 500
                 }.Min();
-                return (Element: e, Score: score, title?.Hit);
-            })
-            .Where(t => t.Score is not null)
-            .OrderBy(t => t.Score)
-            .Select(t => ElementEntry(t.Element.SearchedAs(term), AddElementGroup, t.Hit) with { Detail = t.Element.Category.ToString() })
-            .ToList();
+                return (e, score, title?.Hit);
+            }
+        }
     }
 
     private QuickOpenEntry ElementEntry(ElementDefinition element, string group, TextSearchHit? hit) =>

@@ -10,30 +10,21 @@ public sealed class TaskListElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.TaskList;
     public override string DisplayName => "Task List";
-    public override IReadOnlyList<string> OtherNames => ["todo", "to-do", "checklist", "checkbox", "مهمة", "مهام"];
+    public override string ModeName => "Tasks";
+    public override IReadOnlyList<string> OtherNames => ["tasks", "todo", "to do", "to-do", "checklist", "checkbox", "مهمة", "مهام"];
     public override string Description => "Interactive checklist with a done counter";
     public override string BadgeText => "TASKS";
     public override string IconKey => "IconTasks";
     public override ElementCategory Category => ElementCategory.Lists;
     public override int SliderOrder => 10;
+    public override IReadOnlyList<CanvasItemType> Modes => StructuredListElementViewModel.Modes;
+    public override string NewTitle => "List";
     // Direction: Arabic lists read right-to-left (markers, checkboxes and indents on the right) and the choice is saved (D06/D09).
     public override ElementCapabilities Capabilities => ElementCapabilities.TextFormatting | ElementCapabilities.Direction;
-    public override string? ResourceDictionaryPath => "Elements/Lists/TaskListElement.xaml";
+    public override string? ResourceDictionaryPath => "Elements/Lists/ListElement.xaml";
 
     protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
         new TaskListElementViewModel(this, model, services);
-
-    public override Task<CanvasItemViewModel?> CreateNewAsync(ElementCreationContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        System.Windows.Point origin = context.TopLeftFor(DefaultSize);
-        return context.Board.CreateElementAtAsync(
-            Type,
-            origin.X,
-            origin.Y,
-            title: "Task Checklist",
-            size: DefaultSize);
-    }
 }
 
 public sealed class TaskListElementViewModel : StructuredListElementViewModel
@@ -90,8 +81,6 @@ public sealed class TaskListElementViewModel : StructuredListElementViewModel
             : StripLeadingBulletMarker(trimmed);
         return new ParsedListRow(label, depth, done);
     }
-
-    protected override string FormatLine(ListRowViewModel row) => $"{(row.IsChecked ? "[x]" : "[ ]")} {row.Text}";
 
     protected override string ToMarkdownLine(ListRowViewModel row) => MarkdownBlocks.TaskItem(row.Text, row.IsChecked);
 

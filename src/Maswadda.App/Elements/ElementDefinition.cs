@@ -93,11 +93,23 @@ public abstract class ElementDefinition
     /// <summary>Slider label and default card title ("Note", "Code").</summary>
     public abstract string DisplayName { get; }
 
+    /// <summary>The title of a new card.</summary>
+    public virtual string NewTitle => DisplayName;
+
     /// <summary>Tooltip in the slider and second line in Quick Open.</summary>
     public virtual string Description => DisplayName;
 
     /// <summary>Other plain words people search for, in English and Arabic ("photo", "صورة").</summary>
     public virtual IReadOnlyList<string> OtherNames => [];
+
+    /// <summary>
+    /// The types that are one element for the user, with a switch between them; empty for an element without modes. The first
+    /// one is what can be added, under the element's name; the others are found by their own words and by the switch.
+    /// </summary>
+    public virtual IReadOnlyList<CanvasItemType> Modes => [];
+
+    /// <summary>The name on the switch.</summary>
+    public virtual string ModeName => DisplayName;
 
     /// <summary>What Quick Open adds for somebody who found this element with <paramref name="word"/>.</summary>
     public virtual ElementDefinition SearchedAs(string word) => this;
@@ -116,8 +128,8 @@ public abstract class ElementDefinition
     /// <summary>Order inside the category (lower first).</summary>
     public virtual int SliderOrder => 100;
 
-    /// <summary>False hides the element from the slider and Quick Open "New …" (legacy or placeholder types).</summary>
-    public virtual bool ShowInSlider => true;
+    /// <summary>False hides the element from the slider and Quick Open "New …" (legacy or placeholder types, and other modes).</summary>
+    public virtual bool ShowInSlider => Modes.Count == 0 || Modes[0] == Type;
 
     /// <summary>True draws the slider button in the accent style (only Note).</summary>
     public virtual bool IsPrimaryInSlider => false;
@@ -179,7 +191,7 @@ public abstract class ElementDefinition
 
     /// <summary>
     /// Creates a new card of this type at the context's position (slider, Quick Open). The default creates an
-    /// element titled <see cref="DisplayName"/> with <see cref="CreateInitialContent"/> as its text.
+    /// element titled <see cref="NewTitle"/> with <see cref="CreateInitialContent"/> as its text.
     /// Override for prompts or pickers; return null when the user cancels.
     /// </summary>
     public virtual Task<CanvasItemViewModel?> CreateNewAsync(ElementCreationContext context)
@@ -190,7 +202,7 @@ public abstract class ElementDefinition
             Type,
             origin.X,
             origin.Y,
-            title: DisplayName,
+            title: NewTitle,
             textContent: CreateInitialContent(),
             size: DefaultSize);
     }

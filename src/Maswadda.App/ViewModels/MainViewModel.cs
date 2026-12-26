@@ -601,7 +601,7 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
             : await definition.CreateNewAsync(new ElementCreationContext(Board, Board.GetViewportCenterWorld(), this)) is not null;
         if (added)
         {
-            _recentElements.Remove(definition);
+            _recentElements.RemoveAll(e => e == definition || e.Modes.Contains(definition.Type));
             _recentElements.Insert(0, definition);
         }
     }

@@ -23,7 +23,7 @@ public static partial class CardSpeechText
     /// <summary>Titles that carry no meaning and are not read aloud.</summary>
     private static readonly HashSet<string> GenericTitles = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Untitled", "Text Note", "Note", "New Note", "Text", "Bullet List", "Task List", "Checklist", "Tree View",
+        "Untitled", "Text Note", "Note", "New Note", "Text", "Bullet List", "List", "Task List", "Checklist", "Tree View",
         "Code", "Code Snippet", "Table", "Frame", "Section", "Callout", "Markdown", "Image", "Link"
     };
 

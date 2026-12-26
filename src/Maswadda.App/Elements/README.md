@@ -113,6 +113,7 @@ save and reload. Do not touch `SpatialCanvasControl`, `MainWindow`, `BoardViewMo
 | `Type`, `DisplayName` | abstract | Persisted type; slider label and default title |
 | `Description`, `Shortcut` | name, null | Slider tooltip, Quick Open subtitle, display-only gesture |
 | `OtherNames` | none | Other plain words that find it in "Add an element", English and Arabic ("photo", "صورة") |
+| `Modes`, `ModeName`, `NewTitle` | none, name, name | Types that are one element with a switch: List (bullets, tasks, tree). The first is the element in the slider; each word finds the mode it names. The type stays the stored one; `CanvasItemViewModel.Mode.cs` switches it in one undo step and keeps in the metadata (`ModeContent`) what the new mode cannot show. Show the switch with `ElementModeSwitchStyle` |
 | `SearchedAs(word)` | this | Another way to make the card for the typed word: "markdown" gives a Code card that starts as Markdown |
 | `BadgeText`, `BadgeColor`, `IconKey` | NAME, slate, `IconNote` | Header badge and slider/menu icon |
 | `Category`, `SliderOrder`, `ShowInSlider`, `IsPrimaryInSlider` | Text, 100, true, false | Slider grouping and order |
@@ -264,8 +265,8 @@ body shows what runs and a Cancel button (`Elements/ElementJob.xaml`, host it wi
 and results that add or change content are shown for approval first (`ElementTools.ConfirmAsync`). Tools come from
 `ElementServices.Tools` (`ElementTools`: G's text/audio/image/font ports, settings, dialogs, clipboard), null in tests.
 
-Row elements (Bullets, Task List, Tree View) share `StructuredListElementViewModel` + `ListRowViewModel` (nesting,
-checks, fold) and `Elements/Lists/ListRows.xaml`: Enter adds / splits a row, Backspace on an empty row removes it,
+The modes of List (bullets, tasks, tree) share `StructuredListElementViewModel` + `ListRowViewModel` (nesting,
+checks, fold) and `Elements/Lists/ListElement.xaml`: Enter adds / splits a row, Backspace on an empty row removes it,
 Tab / Shift+Tab indent, Alt+↑/↓ or the drag grip (`RowGrip` + `DragReorder`) move a row with its children; lines are
 stored with two spaces per level (a folded tree node starts with "▸ ").
 

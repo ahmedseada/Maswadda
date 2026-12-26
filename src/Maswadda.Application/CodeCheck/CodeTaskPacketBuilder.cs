@@ -56,7 +56,7 @@ public sealed class CodeTaskPacketBuilder
     private static readonly HashSet<string> GenericTitles = new(StringComparer.OrdinalIgnoreCase)
     {
         "Task Checklist", "Task List", "Tasks", "Checklist", "TaskList", "To do", "Todo", "Note", "Quick Text", "AI Note",
-        "Code Snippet", "Bullet List", "Untitled"
+        "Code Snippet", "Bullet List", "List", "Untitled"
     };
 
     private readonly IRepoFileReader _files;

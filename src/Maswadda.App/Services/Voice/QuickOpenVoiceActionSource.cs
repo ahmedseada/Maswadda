@@ -26,7 +26,7 @@ public sealed class QuickOpenVoiceActionSource : IVoiceActionSource, IVoiceQuick
         ["Fit Pad: all cards in view"] = ["fit to screen", "fit all", "zoom to fit", "show everything", "ملاءمة الشاشة", "اعرض الكل", "ملاءمة"],
         ["New Note"] = ["new note", "new text", "add note", "note", "ملاحظة جديدة", "نص جديد", "ملاحظة"],
         ["New Code"] = ["new code", "code snippet", "code block", "كود جديد", "مقطع كود"],
-        ["New Bullets"] = ["new list", "bullet list", "bullets", "قائمة جديدة", "قائمة نقطية"],
+        ["New List"] = ["new list", "new bullets", "bullet list", "bullets", "قائمة جديدة", "قائمة نقطية"],
         ["New Task List"] = ["new task list", "new checklist", "task list", "todo list", "to do list", "قائمة مهام", "مهام جديدة"],
         ["New Tree View"] = ["new tree", "tree view", "outline", "شجرة جديدة", "مخطط شجري"],
         ["New Web Link"] = ["new link", "web link", "رابط جديد"],

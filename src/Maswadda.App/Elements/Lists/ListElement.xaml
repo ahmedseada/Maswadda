@@ -1,0 +1,170 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements"
+                    xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors">
+
+    <!-- Row container: indent, fold visibility and the drop target of the shared DragReorder behaviour. -->
+    <Style x:Key="ListRowContainerStyle" TargetType="DockPanel">
+        <Setter Property="LastChildFill" Value="True"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Margin" Value="{Binding IndentMargin}"/>
+        <Setter Property="Visibility" Value="{Binding IsVisible, Converter={StaticResource BoolToVisibility}}"/>
+        <Setter Property="behaviors:DragReorder.DropMode" Value="Insert"/>
+        <Setter Property="behaviors:DragReorder.DropCommand" Value="{Binding (elements:ElementChrome.Owner).MoveRowCommand, RelativeSource={RelativeSource Self}}"/>
+    </Style>
+
+    <!-- Drag handle: faint until the row is hovered. -->
+    <Style x:Key="ListRowGripStyle" TargetType="elements:RowGrip">
+        <Setter Property="DockPanel.Dock" Value="Left"/>
+        <Setter Property="Width" Value="14"/>
+        <Setter Property="Margin" Value="0,0,2,0"/>
+        <Setter Property="Cursor" Value="SizeNS"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="ToolTip" Value="Drag to reorder (or Alt+↑ / Alt+↓ in the row)"/>
+        <Setter Property="AutomationProperties.Name" Value="Drag to reorder row"/>
+        <Setter Property="behaviors:DragReorder.IsDragSource" Value="True"/>
+        <Setter Property="Opacity" Value="0.18"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="elements:RowGrip">
+                    <Border Background="Transparent">
+                        <TextBlock Text="⠿" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=DockPanel}}" Value="True">
+                <Setter Property="Opacity" Value="0.75"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!--
+        Row editor: the shared single-line row editor, the shared row keyboard (Enter, Backspace, Tab, arrows) and
+        save on focus loss. A row that reads as code is laid out left-to-right even on an RTL card, so its braces and
+        parentheses never come out reversed.
+    -->
+    <Style x:Key="ListRowEditorStyle" TargetType="TextBox" BasedOn="{StaticResource ElementRowEditorStyle}">
+        <Setter Property="elements:ElementBehaviors.RowEditing" Value="True"/>
+        <Setter Property="elements:ElementBehaviors.TypeHereFirst" Value="True"/>
+        <Setter Property="elements:ElementBehaviors.CommitOnLostFocus" Value="True"/>
+        <Setter Property="ToolTip" Value="Enter: new row · Backspace on empty: remove · Tab / Shift+Tab: indent / outdent · Alt+↑/↓: move"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsCodeLike}" Value="True">
+                <Setter Property="FlowDirection" Value="LeftToRight"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- The row's "×". -->
+    <Style x:Key="ListRowRemoveButtonStyle" TargetType="Button" BasedOn="{StaticResource ElementInlineButtonStyle}">
+        <Setter Property="DockPanel.Dock" Value="Right"/>
+        <Setter Property="Content" Value="×"/>
+        <Setter Property="Padding" Value="4,0"/>
+        <Setter Property="Command" Value="{Binding (elements:ElementChrome.Owner).RemoveRowCommand, RelativeSource={RelativeSource Self}}"/>
+        <Setter Property="CommandParameter" Value="{Binding}"/>
+    </Style>
+
+    <!-- Above the rows: the marker of bullets, the done counter of tasks. -->
+    <DataTemplate x:Key="BulletsTopTemplate" DataType="{x:Type elements:BulletListElementViewModel}">
+        <Button Style="{StaticResource ElementInlineButtonStyle}"
+                ToolTip="Choose the bullet marker"
+                AutomationProperties.Name="Bullet marker"
+                elements:ElementBehaviors.ActionsMenuOnClick="{Binding MarkerActions}">
+            <TextBlock>
+                <Run Text="{Binding BulletMarkerLabel, Mode=OneWay}"/>
+                <Run Text=" ▾"/>
+            </TextBlock>
+        </Button>
+    </DataTemplate>
+
+    <DataTemplate x:Key="TasksTopTemplate" DataType="{x:Type elements:TaskListElementViewModel}">
+        <TextBlock Text="{Binding TaskListSummary}" Style="{StaticResource ElementAccentTextStyle}" FontSize="10.5" FontWeight="SemiBold"/>
+    </DataTemplate>
+
+    <!--
+        Body of the List element in each mode: the switch, nested editable rows with drag handles, "+ Add". Ticks and folds are saved at
+        once. The whole body follows the card's direction, so Arabic lists put markers, checks and indents on the right.
+    -->
+    <DataTemplate DataType="{x:Type elements:StructuredListElementViewModel}">
+        <DockPanel FlowDirection="{Binding Direction}">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                <ItemsControl DockPanel.Dock="Right" Style="{StaticResource ElementModeSwitchStyle}"/>
+                <ContentControl x:Name="Top" Content="{Binding}" Focusable="False" HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed"/>
+            </DockPanel>
+
+            <Button DockPanel.Dock="Bottom"
+                    Content="{Binding RowNoun}"
+                    ContentStringFormat="+ Add {0}"
+                    Command="{Binding AddRowCommand}"
+                    Style="{StaticResource ElementInlineButtonStyle}"
+                    ToolTip="Add one at the end (or press Enter in a row)"
+                    HorizontalAlignment="Left"
+                    Margin="0,4,0,0"/>
+
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type elements:ListRowViewModel}">
+                            <DockPanel Style="{StaticResource ListRowContainerStyle}" elements:ListRowActions.IsEnabled="True">
+                                <Button Style="{StaticResource ListRowRemoveButtonStyle}" ToolTip="{Binding (elements:ElementChrome.Owner).RemoveRowToolTip, RelativeSource={RelativeSource Self}}"/>
+                                <Button DockPanel.Dock="Right" Content="+" ToolTip="Add child node"
+                                        Command="{Binding (elements:ElementChrome.Owner).AddChildCommand, RelativeSource={RelativeSource Self}}"
+                                        CommandParameter="{Binding}"
+                                        Visibility="{Binding (elements:ElementChrome.Owner).SupportsFolding, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}"
+                                        Style="{StaticResource ElementInlineButtonStyle}" Padding="4,0" Margin="2,0"/>
+                                <elements:RowGrip Style="{StaticResource ListRowGripStyle}"/>
+                                <CheckBox DockPanel.Dock="Left"
+                                          IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                          Command="{Binding (elements:ElementChrome.Owner).CommitCommand, RelativeSource={RelativeSource Self}}"
+                                          Visibility="{Binding (elements:ElementChrome.Owner).HasChecks, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}"
+                                          ToolTip="Mark done (Ctrl+Enter in the row)"
+                                          AutomationProperties.Name="Task done"
+                                          Margin="0,0,5,0"
+                                          VerticalAlignment="Center"/>
+                                <Button DockPanel.Dock="Left"
+                                        Content="{Binding ChevronGlyph}"
+                                        ToolTip="Fold / unfold node"
+                                        AutomationProperties.Name="Fold node"
+                                        Command="{Binding (elements:ElementChrome.Owner).ToggleRowFoldCommand, RelativeSource={RelativeSource Self}}"
+                                        CommandParameter="{Binding}"
+                                        Visibility="{Binding (elements:ElementChrome.Owner).SupportsFolding, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}"
+                                        Style="{StaticResource ElementInlineButtonStyle}"
+                                        Padding="4,0"
+                                        VerticalAlignment="Center"
+                                        Margin="0,0,4,0"/>
+                                <TextBlock DockPanel.Dock="Left"
+                                           Text="{Binding DisplayMarker}"
+                                           Visibility="{Binding (elements:ElementChrome.Owner).HasMarkers, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}"
+                                           Style="{StaticResource ElementAccentTextStyle}"
+                                           FontWeight="Bold"
+                                           FontSize="{Binding (elements:ElementChrome.Owner).RowFontSize, RelativeSource={RelativeSource Self}}"
+                                           MinWidth="18"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,5,0"/>
+                                <Grid>
+                                    <TextBox x:Name="Editor" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
+                                             Style="{StaticResource ListRowEditorStyle}"
+                                             elements:ListRowActions.IsEnabled="True"
+                                             AutomationProperties.Name="{Binding (elements:ElementChrome.Owner).RowNoun, RelativeSource={RelativeSource Self}}"/>
+                                    <TextBlock Text="{Binding (elements:ElementChrome.Owner).RowHint, RelativeSource={RelativeSource Self}}" Tag="{Binding ElementName=Editor}" Style="{StaticResource ElementHintStyle}"/>
+                                </Grid>
+                            </DockPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </DockPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding ItemType}" Value="BulletList">
+                <Setter TargetName="Top" Property="ContentTemplate" Value="{StaticResource BulletsTopTemplate}"/>
+                <Setter TargetName="Top" Property="Visibility" Value="Visible"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding ItemType}" Value="TaskList">
+                <Setter TargetName="Top" Property="ContentTemplate" Value="{StaticResource TasksTopTemplate}"/>
+                <Setter TargetName="Top" Property="Visibility" Value="Visible"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+</ResourceDictionary>

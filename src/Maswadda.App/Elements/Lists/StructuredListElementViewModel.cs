@@ -5,6 +5,7 @@ using Maswadda.App.Behaviors;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements;
 using Maswadda.Domain.Entities;
+using Maswadda.Domain.Enums;
 
 namespace Maswadda.App.Elements;
 
@@ -12,7 +13,7 @@ namespace Maswadda.App.Elements;
 public readonly record struct ParsedListRow(string Text, int Depth, bool IsChecked = false, bool IsExpanded = true);
 
 /// <summary>
-/// The one row-editing model shared by Bullets, Task List and Tree View: rows with nesting, parsed from and written
+/// The List element, shown as bullets, tasks or a tree (its modes): rows with nesting, parsed from and written
 /// to <see cref="CanvasItemViewModel.TextContent"/> one line per row (two spaces per level), and the editing
 /// operations the shared keyboard behaviour (<see cref="ElementBehaviors"/> RowEditing) and the drag-to-reorder grip
 /// call: Enter inserts / splits a row, Backspace on an empty row removes it, Tab / Shift+Tab indent / outdent,
@@ -24,6 +25,8 @@ public abstract class StructuredListElementViewModel : CanvasItemViewModel
     /// <summary>Deepest nesting level.</summary>
     public const int MaxDepth = 8;
 
+    public static IReadOnlyList<CanvasItemType> Modes { get; } = [CanvasItemType.BulletList, CanvasItemType.TaskList, CanvasItemType.TreeView];
+
     /// <summary>Spaces written per nesting level.</summary>
     public const int IndentWidth = 2;
 
@@ -34,6 +37,7 @@ public abstract class StructuredListElementViewModel : CanvasItemViewModel
         : base(definition, model, services)
     {
         AddRowCommand = new AsyncRelayCommand(() => EditAndSaveAsync(() => AddRowToTypeIn(null)), onError: ex => Notifications.ReportCrash("Add Row", ex));
+        AddChildCommand = new AsyncRelayCommand<ListRowViewModel>(row => EditAndSaveAsync(() => row is null ? null : AddRowToTypeIn(row)), onError: ex => Notifications.ReportCrash("Add Node", ex));
         RemoveRowCommand = new AsyncRelayCommand<ListRowViewModel>(row => EditAndSaveAsync(() => RemoveRowFromButton(row)), onError: ex => Notifications.ReportCrash("Remove Row", ex));
         ToggleRowFoldCommand = new AsyncRelayCommand<ListRowViewModel>(row => EditAndSaveAsync(() => row is not null && ToggleFold(row)), onError: ex => Notifications.ReportCrash("Fold Row", ex));
         MoveRowCommand = new AsyncRelayCommand<DropRequest>(
@@ -46,6 +50,9 @@ public abstract class StructuredListElementViewModel : CanvasItemViewModel
 
     /// <summary>"+ Add" at the bottom: appends a top-level row.</summary>
     public ICommand AddRowCommand { get; }
+
+    /// <summary>"+" on a node of a tree: adds a child at the end of its children and unfolds it.</summary>
+    public ICommand AddChildCommand { get; }
 
     /// <summary>The row's "×" (parameter: the row).</summary>
     public ICommand RemoveRowCommand { get; }
@@ -65,14 +72,31 @@ public abstract class StructuredListElementViewModel : CanvasItemViewModel
     /// <summary>True when rows carry a done check (Task List).</summary>
     public virtual bool HasChecks => false;
 
+    /// <summary>True when each row has a marker in front.</summary>
+    public bool HasMarkers => !HasChecks && !SupportsFolding;
+
+    /// <summary>What one row is called: "+ Add Task", "Type a task".</summary>
+    public string RowNoun => HasChecks ? "Task" : SupportsFolding ? "Node" : "Item";
+
+    public string RowHint => HasMarkers ? "Type an item" : $"Type a {RowNoun.ToLowerInvariant()}";
+
+    public string RemoveRowToolTip => SupportsFolding ? "Remove node and its children" : "Remove it (the rows under it move up)";
+
     /// <summary>
     /// Parses one stored line (indentation already removed: <paramref name="depth"/> holds it); return null to skip
     /// the line. <paramref name="lineCount"/> is the number of stored lines.
     /// </summary>
     protected abstract ParsedListRow? ParseLine(string content, int depth, int lineCount);
 
-    /// <summary>Formats one row as a stored line, without indentation.</summary>
-    protected abstract string FormatLine(ListRowViewModel row);
+    /// <summary>One row as a stored line, without indentation.</summary>
+    protected string FormatLine(ListRowViewModel row) => FormatLine(ItemType, row.Text, row.IsChecked, row.IsFolded);
+
+    private static string FormatLine(CanvasItemType mode, string text, bool isDone, bool isFolded) => mode switch
+    {
+        CanvasItemType.TaskList => $"{(isDone ? "[x]" : "[ ]")} {text}",
+        CanvasItemType.TreeView when isFolded => TreeViewElementViewModel.FoldedMarker + text,
+        _ => text
+    };
 
     /// <summary>Markdown for one row without indentation (e.g. "- text", "1. text", "- [x] text").</summary>
     protected abstract string ToMarkdownLine(ListRowViewModel row);
@@ -410,6 +434,62 @@ public abstract class StructuredListElementViewModel : CanvasItemViewModel
     public Task EditAndSaveAsync(Func<ListRowViewModel?> edit) => EditAndSaveAsync(() => edit() is not null);
 
     // ------------------------------------------------------------------ persistence
+
+    /// <summary>The rows as lines of the other mode. Done and fold marks it does not show are kept beside the text.</summary>
+    protected override (string? Text, CardMetadata Metadata) ContentInMode(CanvasItemType mode)
+    {
+        List<ListRowViewModel> rows = [.. KeptRows];
+        string name = ModeContent.NameOf(ItemType);
+        List<KeptRow?> earlier = Match(rows, Metadata.GetText(name));
+        List<KeptRow> now = [.. rows.Select((r, i) => new KeptRow(
+            HasChecks ? r.IsChecked : earlier[i]?.IsDone == true,
+            SupportsFolding ? r.IsFolded : earlier[i]?.IsFolded == true && r.HasChildren,
+            r.Text))];
+        bool hides = now.Exists(r => (r.IsDone && mode != CanvasItemType.TaskList) || (r.IsFolded && mode != CanvasItemType.TreeView));
+        return (rows.Count == 0 ? null : string.Join('\n', rows.Zip(now, (r, k) => Indent(r.Depth, IndentWidth) + FormatLine(mode, k.Text, k.IsDone, k.IsFolded))),
+            Metadata.WithText(name, hides ? string.Join('\n', now) : null));
+    }
+
+    protected override void ResetContent(DateTimeOffset now)
+    {
+        base.ResetContent(now);
+        Model.SetMetadata(Metadata.WithText(ModeContent.NameOf(ItemType), null).ToJson(), now);
+    }
+
+    /// <summary>The kept marks of each row: those of the row with its text, else of the one that stood after the row above (it was renamed).</summary>
+    private static List<KeptRow?> Match(List<ListRowViewModel> rows, string? stored)
+    {
+        List<KeptRow?> kept = [.. (stored ?? string.Empty).Split('\n').Where(l => l.Length >= 2).Select(l => new KeptRow(l[0] == 'x', l[1] == '>', l[2..]))];
+        List<KeptRow?> all = [.. kept];
+        ILookup<string, int> byText = Enumerable.Range(0, kept.Count).ToLookup(i => kept[i]!.Text);
+        var used = new Dictionary<string, int>();
+        int[] from = [.. rows.Select(r =>
+        {
+            int nth = used[r.Text] = used.GetValueOrDefault(r.Text, -1) + 1;
+            return byText[r.Text].Skip(nth).FirstOrDefault(-1);
+        })];
+        foreach (int i in from.Where(i => i >= 0))
+        {
+            kept[i] = null; // taken
+        }
+
+        for (int row = 0; row < from.Length; row++)
+        {
+            int next = row == 0 ? 0 : from[row - 1] + 1;
+            if (from[row] < 0 && (row == 0 || next > 0) && next < kept.Count && kept[next] is not null)
+            {
+                (from[row], kept[next]) = (next, null);
+            }
+        }
+
+        return [.. from.Select(i => i < 0 ? null : all[i])];
+    }
+
+    /// <summary>A row as it waits in the metadata: done, folded, text.</summary>
+    private sealed record KeptRow(bool IsDone, bool IsFolded, string Text)
+    {
+        public override string ToString() => $"{(IsDone ? 'x' : '.')}{(IsFolded ? '>' : '.')}{Text}";
+    }
 
     /// <summary>Raised after rows were rebuilt or changed (update summaries here).</summary>
     protected virtual void OnRowsChanged()

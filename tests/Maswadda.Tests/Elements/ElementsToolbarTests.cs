@@ -69,7 +69,7 @@ public sealed class ElementsToolbarTests
         await h.Main.InitializeAsync();
         await h.Main.OpenPadAsync(pad.Id);
         await ((AsyncRelayCommand)h.Main.ToggleElementsToolbarLayoutCommand).ExecuteAsync(null);
-        ElementDefinition chosen = h.Main.ElementsToolbarEntries.OfType<ElementGroup>().Single(g => g.Category == ElementCategory.Lists).Elements[^1];
+        ElementDefinition chosen = h.Main.ElementsToolbarEntries.OfType<ElementGroup>().First().Elements[^1];
 
         await ((AsyncRelayCommand)h.Main.CreateElementCommand).ExecuteAsync(chosen);
 

@@ -1,9 +1,11 @@
 using System.Text;
 using System.Windows.Controls;
 using Maswadda.App.Actions;
+using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements.Conversion;
 using Maswadda.Domain.Entities;
+using Maswadda.Domain.Enums;
 
 namespace Maswadda.App.Conversion;
 
@@ -43,7 +45,7 @@ public static class ConversionActions
             Group = ActionGroups.Convert,
             Order = 0,
             Placement = ActionPlacement.ContextMenu,
-            ToolTip = "Turn the card into another element type: note, bullet or task list, tree, table, code, link, diagram…",
+            ToolTip = "Turn the card into another element type: note, list, table, code, link, diagram…",
             LazyChildren = () => ConvertTargets(board, card)
         };
 
@@ -123,10 +125,8 @@ public static class ConversionActions
                 LazyChildren = () =>
                 {
                     CanvasItem card = board.SnapshotForConversion(item);
-                    return board.Conversion.GetSelectionOptions(card, selected)
-                        .Select(option => Target(option, () => board.ConvertTextSelectionAsync(item, fullText, start, length, option.Target,
-                            new SelectionOptions(_moveSelection, _leaveLink))))
-                        .ToList();
+                    return Targets(board.Conversion.GetSelectionOptions(card, selected),
+                        target => board.ConvertTextSelectionAsync(item, fullText, start, length, target, new SelectionOptions(_moveSelection, _leaveLink)));
                 }
             },
             Sticky("convert.selection.move", "Move the text out of this card", "Removes the selected text from this card (otherwise it is copied).",
@@ -145,9 +145,9 @@ public static class ConversionActions
             return [Disabled("convert.to.blocked", "Not available", blocked)];
         }
 
-        return conversion.GetConvertOptions(cards)
-            .Select(option => Target(option, () => board.ConvertCardsAsync(option.Target, clicked)))
-            .ToList();
+        // The other modes of the card's own element are on its switch.
+        IEnumerable<ConversionOption> options = conversion.GetConvertOptions(cards).Where(o => cards.Count > 1 || !clicked.Definition.Modes.Contains(o.Target));
+        return Targets(options, target => board.ConvertCardsAsync(target, clicked));
     }
 
     private static IReadOnlyList<ActionDescriptor> SplitOptions(BoardViewModel board, CanvasItemViewModel clicked)
@@ -186,9 +186,8 @@ public static class ConversionActions
             ToolTip = linesAvailable
                 ? "Split by line and make every piece the chosen type (e.g. links → Link cards, steps → Flow shapes)."
                 : "The card has a single line.",
-            LazyChildren = () => conversion.GetSplitPieceOptions(card, SplitMode.Lines)
-                .Select(option => Target(option, () => board.SplitCardAsync(clicked, new SplitOptions(SplitMode.Lines, option.Target, _connectPieces, !_replaceSource))))
-                .ToList()
+            LazyChildren = () => Targets(conversion.GetSplitPieceOptions(card, SplitMode.Lines),
+                target => board.SplitCardAsync(clicked, new SplitOptions(SplitMode.Lines, target, _connectPieces, !_replaceSource)))
         });
         entries.Add(Sticky("convert.split.connect", "Connect pieces to this card", "Draws a line from this card to every piece.",
             () => _connectPieces, v => _connectPieces = v) with { Group = "Options" });
@@ -206,13 +205,26 @@ public static class ConversionActions
             return [Disabled("convert.combine.blocked", "Not available", blocked)];
         }
 
-        var entries = conversion.GetCombineOptions(cards)
-            .Select(option => Target(option, () => board.CombineCardsAsync(option.Target, _keepOriginals)))
-            .ToList();
+        List<ActionDescriptor> entries = Targets(conversion.GetCombineOptions(cards), target => board.CombineCardsAsync(target, _keepOriginals));
         entries.Add(Sticky("convert.combine.keep", "Keep the original cards", "Otherwise the originals are replaced and their connection lines move to the new card.",
             () => _keepOriginals, v => _keepOriginals = v) with { Group = "Options" });
         return entries;
     }
+
+    /// <summary>One entry per element; an element with modes opens them.</summary>
+    private static List<ActionDescriptor> Targets(IEnumerable<ConversionOption> options, Func<CanvasItemType, Task> run) =>
+    [
+        .. options
+            .Select(o => (Option: o, Element: ElementRegistry.Default.Get(o.Target)))
+            .GroupBy(t => t.Element.Modes.Count == 0 ? t.Option.Target : t.Element.Modes[0])
+            .Select(g => g.First().Element.Modes.Count == 0
+                ? Target(g.First().Option, () => run(g.Key))
+                : new ActionDescriptor($"convert.element.{g.Key}", ElementRegistry.Default.Get(g.Key).DisplayName)
+                {
+                    IsEnabled = g.Any(t => t.Option.IsAvailable),
+                    Children = [.. g.Select(t => Target(t.Option, () => run(t.Option.Target)).WithLabel(t.Element.ModeName))]
+                })
+    ];
 
     /// <summary>One target: status on the right, live preview (or the reason it is greyed out) in the tooltip.</summary>
     private static ActionDescriptor Target(ConversionOption option, Func<Task> run) =>

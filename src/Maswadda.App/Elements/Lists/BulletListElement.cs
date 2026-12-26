@@ -10,32 +10,22 @@ namespace Maswadda.App.Elements;
 public sealed class BulletListElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.BulletList;
-    public override string DisplayName => "Bullets";
-    public override IReadOnlyList<string> OtherNames => ["bullet list", "points", "قائمة", "نقاط"];
-    public override string Description => "Bullet list with custom markers";
+    public override string DisplayName => "List";
+    public override string ModeName => "Bullets";
+    public override IReadOnlyList<string> OtherNames => ["bullets", "bullet list", "points", "قائمة", "نقاط"];
+    public override string Description => "Bullets, tasks with a done counter, or a tree that folds: one list with a switch";
     public override string BadgeText => "LIST";
     public override string IconKey => "IconBulletList";
     public override ElementCategory Category => ElementCategory.Lists;
     public override int SliderOrder => 0;
+    public override IReadOnlyList<CanvasItemType> Modes => StructuredListElementViewModel.Modes;
+    public override string NewTitle => "List";
     // Direction: Arabic lists read right-to-left (markers, checkboxes and indents on the right) and the choice is saved (D06/D09).
     public override ElementCapabilities Capabilities => ElementCapabilities.TextFormatting | ElementCapabilities.Direction;
-    public override string? ResourceDictionaryPath => "Elements/Lists/BulletListElement.xaml";
+    public override string? ResourceDictionaryPath => "Elements/Lists/ListElement.xaml";
 
     protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
         new BulletListElementViewModel(this, model, services);
-
-    public override Task<CanvasItemViewModel?> CreateNewAsync(ElementCreationContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        System.Windows.Point origin = context.TopLeftFor(DefaultSize);
-        return context.Board.CreateElementAtAsync(
-            Type,
-            origin.X,
-            origin.Y,
-            title: "Bullet List",
-            bulletMarkerStyle: "Disc",
-            size: DefaultSize);
-    }
 }
 
 public sealed class BulletListElementViewModel : StructuredListElementViewModel
@@ -90,8 +80,6 @@ public sealed class BulletListElementViewModel : StructuredListElementViewModel
         string clean = StripLeadingBulletMarker(content);
         return lineCount == 1 && string.IsNullOrWhiteSpace(clean) ? null : new ParsedListRow(clean, depth);
     }
-
-    protected override string FormatLine(ListRowViewModel row) => row.Text;
 
     protected override string ToMarkdownLine(ListRowViewModel row) =>
         BulletMarkerStyle == "Numbered" ? $"{row.Number}. {row.Text}" : $"- {row.Text}";

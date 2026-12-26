@@ -6,7 +6,7 @@
                     xmlns:launcher="clr-namespace:Maswadda.Application.Launcher;assembly=Maswadda.Application">
 
     <ResourceDictionary.MergedDictionaries>
-        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Lists/ListRows.xaml"/>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Lists/ListElement.xaml"/>
     </ResourceDictionary.MergedDictionaries>
 
     <!-- Slider/menu icon: three lines with a state dot each. -->

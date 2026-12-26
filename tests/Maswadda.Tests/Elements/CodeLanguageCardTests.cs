@@ -607,7 +607,7 @@ public sealed class CodeLanguageCardTests : IAsyncLifetime
     private static IEnumerable<object> In(DependencyObject document) =>
         LogicalTreeHelper.GetChildren(document).OfType<DependencyObject>().SelectMany(c => In(c).Prepend(c));
 
-    private static IEnumerable<T> In<T>(DependencyObject parent)
+    internal static IEnumerable<T> In<T>(DependencyObject parent)
         where T : class
     {
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)

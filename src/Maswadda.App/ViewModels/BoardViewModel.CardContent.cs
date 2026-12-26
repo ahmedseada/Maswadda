@@ -1,7 +1,11 @@
 using System.Windows.Input;
+using Maswadda.App.Elements;
+using Maswadda.App.Services;
+using Maswadda.Application.CardGraph;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
+using Maswadda.Domain.Enums;
 
 namespace Maswadda.App.ViewModels;
 
@@ -33,6 +37,32 @@ public sealed partial class BoardViewModel
         {
             RefreshSelectionTokenBudget();
         }
+    }
+
+    /// <summary>Shows the card in another of its modes. Its id stays, so its lines do too.</summary>
+    public async Task SwitchModeAsync(CanvasItemViewModel card, CanvasItemType mode)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        if (mode == card.ItemType || !card.CanSwitchMode || !card.Definition.Modes.Contains(mode) || card.IsHeld)
+        {
+            return;
+        }
+
+        await card.CommitTypedAsync();
+        if (!Items.Contains(card))
+        {
+            return;
+        }
+
+        bool wasPreviewed = _preview.IsOpen && ReferenceEquals(_preview.CurrentItem, card);
+        CanvasItem after = card.InMode(mode, _clock.UtcNow);
+        await CommitGraphEditAsync(CardGraphEdit.Of($"Show “{card.Title}” as {ElementRegistry.Default.Get(mode).ModeName}", [after]), syncView: true);
+        if (wasPreviewed && Items.FirstOrDefault(i => i.Id == after.Id) is { } shown)
+        {
+            _preview.Open(shown);
+        }
+
+        (AppServices?.GetService(typeof(ScheduledAlertService)) as ScheduledAlertService)?.RequestCheck();
     }
 
     /// <summary>The shortcut's command: formats the card that is typed in or selected.</summary>

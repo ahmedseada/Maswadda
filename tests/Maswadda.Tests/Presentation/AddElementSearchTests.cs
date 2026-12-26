@@ -62,6 +62,26 @@ public sealed class AddElementSearchTests
         }
     }
 
+    /// <summary>The names of the elements that became modes of one: each finds it once, and the card starts in that mode.</summary>
+    [Theory]
+    [InlineData("list", CanvasItemType.BulletList)]
+    [InlineData("bullets", CanvasItemType.BulletList)]
+    [InlineData("قائمة", CanvasItemType.BulletList)]
+    [InlineData("todo", CanvasItemType.TaskList)]
+    [InlineData("task list", CanvasItemType.TaskList)]
+    [InlineData("new task", CanvasItemType.TaskList)]
+    [InlineData("مهام", CanvasItemType.TaskList)]
+    [InlineData("tree", CanvasItemType.TreeView)]
+    [InlineData("outline", CanvasItemType.TreeView)]
+    [InlineData("شجرة", CanvasItemType.TreeView)]
+    public async Task OldNames_FindTheElementOnce_InTheirMode(string typed, CanvasItemType mode)
+    {
+        QuickOpenViewModel quickOpen = Open();
+        await FirstAsync(quickOpen, typed);
+        Assert.Equal(mode, ((ElementDefinition)quickOpen.FilteredEntries[0].Target!).Type);
+        Assert.Single(quickOpen.FilteredEntries, e => ((ElementDefinition)e.Target!).Modes.Contains(mode));
+    }
+
     [Theory]
     [InlineData("photo", "Image")]
     [InlineData("todo", "Task List")]

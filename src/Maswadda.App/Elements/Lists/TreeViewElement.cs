@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Windows.Input;
 using Maswadda.App.ViewModels;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
@@ -11,30 +10,21 @@ public sealed class TreeViewElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.TreeView;
     public override string DisplayName => "Tree View";
+    public override string ModeName => "Tree";
     public override IReadOnlyList<string> OtherNames => ["outline", "hierarchy", "nested list", "شجرة"];
     public override string Description => "Foldable hierarchical outline";
     public override string BadgeText => "TREE";
     public override string IconKey => "IconTree";
     public override ElementCategory Category => ElementCategory.Lists;
     public override int SliderOrder => 20;
+    public override IReadOnlyList<CanvasItemType> Modes => StructuredListElementViewModel.Modes;
+    public override string NewTitle => "List";
     // Direction: Arabic lists read right-to-left (markers, checkboxes and indents on the right) and the choice is saved (D06/D09).
     public override ElementCapabilities Capabilities => ElementCapabilities.TextFormatting | ElementCapabilities.Direction;
-    public override string? ResourceDictionaryPath => "Elements/Lists/TreeViewElement.xaml";
+    public override string? ResourceDictionaryPath => "Elements/Lists/ListElement.xaml";
 
     protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
         new TreeViewElementViewModel(this, model, services);
-
-    public override Task<CanvasItemViewModel?> CreateNewAsync(ElementCreationContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        System.Windows.Point origin = context.TopLeftFor(DefaultSize);
-        return context.Board.CreateElementAtAsync(
-            Type,
-            origin.X,
-            origin.Y,
-            title: "Project Tree",
-            size: DefaultSize);
-    }
 }
 
 /// <summary>
@@ -50,23 +40,10 @@ public sealed class TreeViewElementViewModel : StructuredListElementViewModel
     public TreeViewElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
         : base(definition, model, services)
     {
-        AddRootCommand = new AsyncRelayCommand(() => EditAndSaveAsync(() => AddRowToTypeIn(null)), onError: ex => Notifications.ReportCrash("Add Node", ex));
-        AddChildCommand = new AsyncRelayCommand<ListRowViewModel>(n => EditAndSaveAsync(() => n is null ? null : AddRowToTypeIn(n)), onError: ex => Notifications.ReportCrash("Add Node", ex));
     }
 
     /// <summary>The tree's nodes (the shared <see cref="StructuredListElementViewModel.Rows"/>).</summary>
     public ObservableCollection<ListRowViewModel> Nodes => Rows;
-
-    public ICommand AddRootCommand { get; }
-
-    /// <summary>"+" on a node: adds a child at the end of its children and unfolds it.</summary>
-    public ICommand AddChildCommand { get; }
-
-    /// <summary>"×" on a node removes it with its children (the shared remove command).</summary>
-    public ICommand RemoveNodeCommand => RemoveRowCommand;
-
-    /// <summary>The chevron (the shared fold command; the fold is saved).</summary>
-    public ICommand ToggleNodeCommand => ToggleRowFoldCommand;
 
     public override bool SupportsFolding => true;
 
@@ -100,12 +77,6 @@ public sealed class TreeViewElementViewModel : StructuredListElementViewModel
         return node;
     }
 
-    public void RemoveTreeNode(ListRowViewModel node)
-    {
-        RemoveRowWithChildren(node);
-        WriteElementData();
-    }
-
     protected override string ToMarkdownLine(ListRowViewModel row) => $"- {row.Text}";
 
     protected override string ToPlainLine(ListRowViewModel row) => row.Text;
@@ -116,8 +87,6 @@ public sealed class TreeViewElementViewModel : StructuredListElementViewModel
         string title = (folded ? content[FoldedMarker.Length..] : content).Trim();
         return new ParsedListRow(title, depth, IsExpanded: !folded);
     }
-
-    protected override string FormatLine(ListRowViewModel row) => row.IsFolded ? FoldedMarker + row.Text : row.Text;
 
     /// <summary>Blank lines at the very end are a trailing newline, not nodes; blank lines inside are empty nodes.</summary>
     protected override void OnRowsParsed()

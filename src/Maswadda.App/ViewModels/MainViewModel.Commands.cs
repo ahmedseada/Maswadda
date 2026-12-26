@@ -194,7 +194,8 @@ public sealed partial class MainViewModel
         Add("app.elementsToolbar", IsElementsToolbarGrouped ? "Elements toolbar: Free" : "Elements toolbar: Grouped", ToggleElementsToolbarLayoutCommand, "Appearance",
             IsElementsToolbarGrouped ? "Every element in one row" : "One button per group; each opens its list");
 
-        foreach (ElementDefinition element in ElementSliderEntries)
+        // An element with modes has a command for each, so "New Task List" is found and can be said.
+        foreach (ElementDefinition element in ElementSliderEntries.SelectMany(e => e.Modes.Count == 0 ? [e] : e.Modes.Select(ElementRegistry.Default.Get)))
         {
             if (seen.Add($"new.{element.Type}"))
             {

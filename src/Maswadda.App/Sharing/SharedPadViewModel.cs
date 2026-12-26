@@ -134,10 +134,10 @@ public sealed class SharedPadViewModel : ObservableObject, IAsyncDisposable, ICa
     /// <summary>Changes that were not taken. They stay until the guest has read them, because their text is nowhere else.</summary>
     public ObservableCollection<NotSaved> NotSaved { get; } = [];
 
-    /// <summary>The kinds of cards a guest can add: the basic ones.</summary>
+    /// <summary>The kinds of cards a guest can add: the basic ones. A guest has no switch on a card, so tasks have a line of their own.</summary>
     public static IReadOnlyList<ElementDefinition> Addable { get; } =
     [
-        .. new[] { CanvasItemType.Text, CanvasItemType.TaskList, CanvasItemType.BulletList, CanvasItemType.Table, CanvasItemType.Code, CanvasItemType.Frame, CanvasItemType.Link }
+        .. new[] { CanvasItemType.Text, CanvasItemType.BulletList, CanvasItemType.TaskList, CanvasItemType.Table, CanvasItemType.Code, CanvasItemType.Frame, CanvasItemType.Link }
             .Select(ElementRegistry.Default.Get)
     ];
 
