@@ -1,6 +1,7 @@
 <Window x:Class="Maswadda.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:emoji="clr-namespace:Maswadda.App.Emoji"
         xmlns:controls="clr-namespace:Maswadda.App.Controls"
         xmlns:aictl="clr-namespace:Maswadda.App.Controls.Ai"
         xmlns:models="clr-namespace:Maswadda.Application.Models;assembly=Maswadda.Application"
@@ -76,7 +77,7 @@
                             CornerRadius="6"
                             Padding="8,2"
                             VerticalAlignment="Center">
-                        <TextBlock Text="{Binding SelectedBoard.Title, FallbackValue='Workspace'}"
+                        <TextBlock emoji:EmojiText.Text="{Binding SelectedBoard.Title, FallbackValue='Workspace'}"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    FontSize="11.5"
                                    FontWeight="Medium"
@@ -152,7 +153,7 @@
                                         ToolTip="Collapse or expand this section">
                                     <Path x:Name="Chevron" Style="{StaticResource IconGlyph.Chevron}" Data="{StaticResource IconChevronRight}"/>
                                 </Button>
-                                <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="11" FontWeight="Bold"
+                                <TextBlock Grid.Column="1" emoji:EmojiText.Text="{Binding Title}" FontSize="11" FontWeight="Bold"
                                            Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="2,0,0,0"/>
                                 <Button x:Name="MoreButton" Grid.Column="2" Style="{StaticResource IconButton}" Focusable="False"
                                         Visibility="Hidden" ToolTip="{Binding SortToolTip}" Click="OnSidebarMenuButtonClick">
@@ -209,7 +210,7 @@
                                       Stroke="{DynamicResource TextMutedBrush}" Visibility="Collapsed"/>
                                 <Grid Grid.Column="1" VerticalAlignment="Center" Margin="2,0,4,0">
                                     <TextBlock x:Name="TitleText"
-                                               Text="{Binding Pad.Title}"
+                                               emoji:EmojiText.Text="{Binding Pad.Title}"
                                                Style="{StaticResource SidebarTitleStyle}"
                                                Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVisibility}}"
                                                behaviors:InlineRename.BeginCommand="{Binding DataContext.StartRenameBoardCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
@@ -314,7 +315,7 @@
                                         </Grid.ColumnDefinitions>
                                         <Ellipse Grid.Column="0" Width="9" Height="9" Margin="1,0,8,0" VerticalAlignment="Center"
                                                  Fill="{Binding AccentColor, Converter={StaticResource HexToBrush}}"/>
-                                        <TextBlock Grid.Column="1" Text="{Binding Name}" Style="{StaticResource SidebarTitleStyle}" FontWeight="SemiBold"
+                                        <TextBlock Grid.Column="1" emoji:EmojiText.Text="{Binding Name}" Style="{StaticResource SidebarTitleStyle}" FontWeight="SemiBold"
                                                    Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVisibility}}"
                                                    behaviors:InlineRename.BeginCommand="{Binding DataContext.StartRenameFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
                                         <TextBox Grid.Column="1" Text="{Binding EditableName, UpdateSourceTrigger=PropertyChanged}"
@@ -505,7 +506,7 @@
                                 behaviors:NewTabGesture.Command="{Binding DataContext.OpenBoardInNewTabCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                 ToolTip="{Binding Pad.Title}">
                             <Grid Width="38" Height="30">
-                                <TextBlock Text="{Binding Pad.ShortBadge}" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <TextBlock emoji:EmojiText.Text="{Binding Pad.ShortBadge}" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 <Ellipse Width="5" Height="5" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,2"
                                          Fill="{DynamicResource AccentBrush}"
                                          Visibility="{Binding Pad.IsOpenInTab, Converter={StaticResource BoolToVisibility}}"/>
@@ -555,7 +556,7 @@
                                         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="6,2,6,6">
                                             <Ellipse Width="9" Height="9" Margin="0,0,8,0" VerticalAlignment="Center"
                                                      Fill="{Binding AccentColor, Converter={StaticResource HexToBrush}}"/>
-                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            <TextBlock emoji:EmojiText.Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                         </StackPanel>
                                         <TextBlock DockPanel.Dock="Bottom" Text="No pads in this folder yet." FontSize="12" Margin="8,4"
                                                    Foreground="{DynamicResource TextMutedBrush}"
@@ -579,7 +580,7 @@
                                                                 </Grid.ColumnDefinitions>
                                                                 <Path Grid.Column="0" Style="{StaticResource IconGlyph.Small}" Data="{StaticResource IconPad}"
                                                                       Stroke="{Binding Pad.AccentColor, Converter={StaticResource HexToBrush}}"/>
-                                                                <TextBlock Grid.Column="1" Text="{Binding Pad.Title}" FontSize="13" VerticalAlignment="Center"
+                                                                <TextBlock Grid.Column="1" emoji:EmojiText.Text="{Binding Pad.Title}" FontSize="13" VerticalAlignment="Center"
                                                                            Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
                                                                 <Border Grid.Column="2" Style="{StaticResource IconBadge}" Margin="4,0,6,0"
                                                                         Visibility="{Binding Pad.HasOpenTasks, Converter={StaticResource BoolToVisibility}}">
@@ -972,7 +973,7 @@
                                                                                            Foreground="{DynamicResource AccentBrush}"
                                                                                            FontSize="11"
                                                                                            FontWeight="Bold"/>
-                                                                                <TextBlock Text="{Binding Title}"
+                                                                                <TextBlock emoji:EmojiText.Text="{Binding Title}"
                                                                                            Foreground="{DynamicResource TextPrimaryBrush}"
                                                                                            FontSize="12"
                                                                                            FontWeight="SemiBold"/>
@@ -1028,7 +1029,7 @@
                                                                                            HorizontalAlignment="Right"/>
                                                                             </StackPanel>
                                                                             <StackPanel Margin="0,0,8,0">
-                                                                                <TextBlock Text="{Binding Title}"
+                                                                                <TextBlock emoji:EmojiText.Text="{Binding Title}"
                                                                                            Foreground="{DynamicResource TextPrimaryBrush}"
                                                                                            FontSize="12"
                                                                                            FontWeight="Medium"/>
@@ -1295,7 +1296,7 @@
                                                                                     BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
                                                                                 <Image Source="{Binding Thumbnail}" Stretch="UniformToFill"/>
                                                                             </Border>
-                                                                            <TextBlock Text="{Binding Name}"
+                                                                            <TextBlock emoji:EmojiText.Text="{Binding Name}"
                                                                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                                                                        FontSize="11"
                                                                                        HorizontalAlignment="Center"
@@ -1499,12 +1500,12 @@
                                                 Margin="0,0,10,0"/>
 
                                         <StackPanel Grid.Column="1">
-                                            <TextBlock Text="{Binding Title}"
+                                            <TextBlock emoji:EmojiText.Text="{Binding Title}"
                                                        Foreground="{DynamicResource TextPrimaryBrush}"
                                                        FontSize="12.5"
                                                        FontWeight="SemiBold"
                                                        TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Text="{Binding Message}"
+                                            <TextBlock emoji:EmojiText.Text="{Binding Message}"
                                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                                        FontSize="12"
                                                        TextWrapping="Wrap"

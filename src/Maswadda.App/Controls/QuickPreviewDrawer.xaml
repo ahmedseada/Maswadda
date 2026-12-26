@@ -1,6 +1,7 @@
 <UserControl x:Class="Maswadda.App.Controls.QuickPreviewDrawer"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:emoji="clr-namespace:Maswadda.App.Emoji"
              xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
              xmlns:elements="clr-namespace:Maswadda.App.Elements"
              xmlns:controls="clr-namespace:Maswadda.App.Controls"
@@ -74,7 +75,7 @@
                                     ToolTip="Close Preview (Esc)"/>
                         </StackPanel>
 
-                        <TextBlock Text="{Binding Title}"
+                        <TextBlock emoji:EmojiText.Text="{Binding Title}"
                                    Foreground="{DynamicResource TextPrimaryBrush}"
                                    FontSize="14.5"
                                    FontWeight="SemiBold"
@@ -339,7 +340,7 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
-                                    <TextBlock Text="{Binding Title}"
+                                    <TextBlock emoji:EmojiText.Text="{Binding Title}"
                                                Foreground="{DynamicResource TextPrimaryBrush}"
                                                FontSize="14"
                                                FontWeight="SemiBold"

@@ -62,6 +62,8 @@ public static class CanvasPngExporter
 
         Elements.LateCard.DrawAll();
         canvasControl.UpdateLayout();
+        Emoji.EmojiPictures.Finish();
+        canvasControl.UpdateLayout();
         Rect worldBounds = canvasControl.ComputeExportBounds();
         const double maxDim = 4096.0;
         double scale = 1.5;

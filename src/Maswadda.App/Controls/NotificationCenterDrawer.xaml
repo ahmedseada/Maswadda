@@ -1,6 +1,7 @@
 <UserControl x:Class="Maswadda.App.Controls.NotificationCenterDrawer"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:emoji="clr-namespace:Maswadda.App.Emoji"
              xmlns:controls="clr-namespace:Maswadda.App.Controls"
              xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
              UseLayoutRounding="True"
@@ -117,14 +118,14 @@
                                                          Fill="{DynamicResource AccentBrush}"
                                                          Margin="0,0,6,0"
                                                          Visibility="{Binding IsRead, Converter={StaticResource InverseBoolToVisibility}}"/>
-                                                <TextBlock Text="{Binding Title}"
+                                                <TextBlock emoji:EmojiText.Text="{Binding Title}"
                                                            Foreground="{DynamicResource TextPrimaryBrush}"
                                                            FontSize="12.5"
                                                            FontWeight="SemiBold"
                                                            TextTrimming="CharacterEllipsis"/>
                                             </DockPanel>
 
-                                            <TextBlock Text="{Binding Message}"
+                                            <TextBlock emoji:EmojiText.Text="{Binding Message}"
                                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                                        FontSize="12"
                                                        TextWrapping="Wrap"

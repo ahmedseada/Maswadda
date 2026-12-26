@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:emoji="clr-namespace:Maswadda.App.Emoji">
 
     <!--
         Parts shared by the file element bodies (generic file, font file, PDF). Each file dictionary merges this file
@@ -9,7 +10,7 @@
     <DataTemplate x:Key="FileInfoPanelTemplate">
         <Border Style="{StaticResource ElementInsetPanelStyle}">
             <StackPanel>
-                <TextBlock Text="{Binding DisplayFileName}" FontSize="12" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
+                <TextBlock emoji:EmojiText.Text="{Binding DisplayFileName}" FontSize="12" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
                 <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
                     <TextBlock Text="{Binding FormattedSize}" Opacity="0.62" FontSize="11"/>
                     <TextBlock Text="  •  Missing on disk"

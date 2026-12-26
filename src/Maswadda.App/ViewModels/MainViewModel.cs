@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using Maswadda.App.Elements;
+using Maswadda.App.Emoji;
 using Maswadda.App.Services;
 using Maswadda.App.ViewModels.Ai;
 using Maswadda.App.CanvasIntelligence;
@@ -61,11 +62,19 @@ public sealed partial class BoardListItemViewModel : ObservableObject
         private set => SetProperty(ref _sortOrder, value);
     }
 
-    /// <summary>Two-letter rail badge: initials of the first two words ("Board 4" = "B4"), else the first two letters.</summary>
+    /// <summary>
+    /// Two-letter rail badge: initials of the first two words ("Board 4" = "B4"), else the first two letters. A title that
+    /// starts with an emoji has that emoji alone.
+    /// </summary>
     public string ShortBadge
     {
         get
         {
+            if (EmojiRules.Split(Title.TrimStart()) is [{ IsEmoji: true } first, ..])
+            {
+                return first.Text;
+            }
+
             string[] words = Title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             string badge = words.Length switch
             {

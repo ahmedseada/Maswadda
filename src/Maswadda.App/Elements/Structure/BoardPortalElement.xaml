@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:emoji="clr-namespace:Maswadda.App.Emoji"
                     xmlns:elements="clr-namespace:Maswadda.App.Elements">
 
     <!-- Body of the Pad Portal element: the target pad's live name, open, and change target. -->
@@ -20,7 +21,7 @@
                 </StackPanel>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="Opens pad" Style="{StaticResource ElementMutedTextStyle}"/>
-                    <TextBlock Text="{Binding TargetLabel}"
+                    <TextBlock emoji:EmojiText.Text="{Binding TargetLabel}"
                                Style="{StaticResource ElementPrimaryTextStyle}"
                                FontSize="15"
                                FontWeight="SemiBold"

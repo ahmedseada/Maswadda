@@ -7,6 +7,7 @@
 <UserControl x:Class="Maswadda.App.Controls.PadTabStrip"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:emoji="clr-namespace:Maswadda.App.Emoji"
              xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
              xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors"
              Focusable="False">
@@ -41,7 +42,7 @@
                     <Border.ToolTip>
                         <ToolTip>
                             <StackPanel MaxWidth="340">
-                                <TextBlock Text="{Binding Pad.Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock emoji:EmojiText.Text="{Binding Pad.Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                 <TextBlock Text="{Binding HintText}" TextWrapping="Wrap" Margin="0,3,0,0" Opacity="0.8"/>
                             </StackPanel>
                         </ToolTip>
@@ -59,7 +60,7 @@
                             </Grid.ColumnDefinitions>
                             <Path Grid.Column="0" Style="{StaticResource IconGlyph.Small}" Data="{StaticResource IconPad}"
                                   Stroke="{Binding Pad.AccentColor, Converter={StaticResource HexToBrush}}"/>
-                            <TextBlock x:Name="TitleText" Grid.Column="1" Text="{Binding Pad.Title}" Margin="7,0,4,0"
+                            <TextBlock x:Name="TitleText" Grid.Column="1" emoji:EmojiText.Text="{Binding Pad.Title}" Margin="7,0,4,0"
                                        FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                        Foreground="{DynamicResource TextSecondaryBrush}"/>
                             <Button x:Name="CloseButton" Grid.Column="2" Style="{StaticResource IconButton}" Focusable="False"
@@ -74,7 +75,7 @@
 
                         <!-- Pinned tab: compact initials with a small pin mark. -->
                         <Grid x:Name="Compact" Visibility="Collapsed">
-                            <TextBlock Text="{Binding Pad.ShortBadge}" FontSize="12" FontWeight="Bold"
+                            <TextBlock emoji:EmojiText.Text="{Binding Pad.ShortBadge}" FontSize="12" FontWeight="Bold"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"
                                        Foreground="{Binding Pad.AccentColor, Converter={StaticResource HexToBrush}}"/>
                             <Path Data="{StaticResource IconPinGlyph}" Width="8" Height="8" Stretch="Uniform"

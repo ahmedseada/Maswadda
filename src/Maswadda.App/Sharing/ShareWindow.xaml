@@ -1,6 +1,7 @@
 <Window x:Class="Maswadda.App.Sharing.ShareWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:emoji="clr-namespace:Maswadda.App.Emoji"
         Style="{StaticResource ThemedWindowStyle}"
         Title="Share pad"
         Width="520"
@@ -23,7 +24,7 @@
         </Style>
     </Window.Resources>
     <StackPanel Margin="18,14,18,18">
-        <TextBlock Text="{Binding PadTitle, Mode=OneTime}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+        <TextBlock emoji:EmojiText.Text="{Binding PadTitle, Mode=OneTime}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
 
         <!-- Before -->
         <StackPanel Visibility="{Binding IsSharing, Converter={StaticResource InverseBoolToVisibility}}">

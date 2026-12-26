@@ -1,7 +1,9 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using Maswadda.App.Emoji;
 
 namespace Maswadda.App.Actions;
 
@@ -47,12 +49,19 @@ public static class ActionMenuBuilder
         ArgumentNullException.ThrowIfNull(action);
         var item = new MenuItem
         {
-            Header = action.Label.Replace("_", "__", StringComparison.Ordinal), // pad and card names may contain "_"
+            Header = EmojiRules.HasEmoji(action.Label)
+                ? new TextBlock(EmojiText.ToInline(action.Label))
+                : action.Label.Replace("_", "__", StringComparison.Ordinal), // pad and card names may contain "_"
             IsEnabled = action.IsEnabled,
             InputGestureText = action.Shortcut ?? string.Empty,
             ToolTip = action.ToolTip,
             Tag = action.Id
         };
+
+        if (item.Header is TextBlock)
+        {
+            AutomationProperties.SetName(item, action.Label);
+        }
 
         // A disabled action explains why (e.g. an AI feature that cannot run on this machine).
         ToolTipService.SetShowOnDisabled(item, true);

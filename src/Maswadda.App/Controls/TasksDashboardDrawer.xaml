@@ -1,6 +1,7 @@
 <UserControl x:Class="Maswadda.App.Controls.TasksDashboardDrawer"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:emoji="clr-namespace:Maswadda.App.Emoji"
              xmlns:controls="clr-namespace:Maswadda.App.Controls"
              xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
              x:Name="Root"
@@ -102,7 +103,7 @@
                                                    Foreground="{DynamicResource TextMutedBrush}"
                                                    FontSize="11.5"
                                                    VerticalAlignment="Center"/>
-                                        <TextBlock Text="{Binding Title}"
+                                        <TextBlock emoji:EmojiText.Text="{Binding Title}"
                                                    Foreground="{DynamicResource AccentBrush}"
                                                    FontSize="12"
                                                    FontWeight="Bold"
@@ -131,7 +132,7 @@
                                                                 Style="{StaticResource TaskItemButtonStyle}"
                                                                 ToolTip="Open the pad and go to this card">
                                                             <StackPanel HorizontalAlignment="Left">
-                                                                <TextBlock Text="{Binding Text}"
+                                                                <TextBlock emoji:EmojiText.Text="{Binding Text}"
                                                                            FontSize="12.5"
                                                                            TextWrapping="Wrap">
                                                                     <TextBlock.Style>
@@ -146,7 +147,7 @@
                                                                         </Style>
                                                                     </TextBlock.Style>
                                                                 </TextBlock>
-                                                                <TextBlock Text="{Binding Context}"
+                                                                <TextBlock emoji:EmojiText.Text="{Binding Context}"
                                                                            FontSize="11"
                                                                            Margin="0,1,0,0">
                                                                     <TextBlock.Style>

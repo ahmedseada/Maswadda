@@ -1,6 +1,7 @@
 <UserControl x:Class="Maswadda.App.Controls.QuickOpenOverlay"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:emoji="clr-namespace:Maswadda.App.Emoji"
              xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
              xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors"
              xmlns:aictl="clr-namespace:Maswadda.App.Controls.Ai"
@@ -216,10 +217,10 @@
                                                    FontSize="13"
                                                    FontWeight="SemiBold"
                                                    TextTrimming="CharacterEllipsis">
-                                            <Run Text="{Binding TitleParts.Before, Mode=OneWay}"/><Run Text="{Binding TitleParts.Match, Mode=OneWay}"
-                                                 Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource AccentSoftBrush}"/><Run Text="{Binding TitleParts.After, Mode=OneWay}"/>
+                                            <Span emoji:EmojiText.Text="{Binding TitleParts.Before}"/><Span emoji:EmojiText.Text="{Binding TitleParts.Match}"
+                                                 Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource AccentSoftBrush}"/><Span emoji:EmojiText.Text="{Binding TitleParts.After}"/>
                                         </TextBlock>
-                                        <TextBlock Text="{Binding Subtitle}"
+                                        <TextBlock emoji:EmojiText.Text="{Binding Subtitle}"
                                                    Visibility="{Binding ShowSubtitle, Converter={StaticResource BoolToVisibility}}"
                                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                                    FontSize="11"
@@ -229,8 +230,8 @@
                                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                                    FontSize="11"
                                                    TextTrimming="CharacterEllipsis">
-                                            <Run Text="{Binding Snippet.Before, Mode=OneWay}"/><Run Text="{Binding Snippet.Match, Mode=OneWay}"
-                                                 Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" Background="{DynamicResource AccentSoftBrush}"/><Run Text="{Binding Snippet.After, Mode=OneWay}"/>
+                                            <Span emoji:EmojiText.Text="{Binding Snippet.Before}"/><Span emoji:EmojiText.Text="{Binding Snippet.Match}"
+                                                 Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" Background="{DynamicResource AccentSoftBrush}"/><Span emoji:EmojiText.Text="{Binding Snippet.After}"/>
                                         </TextBlock>
                                     </StackPanel>
                                 </DockPanel>

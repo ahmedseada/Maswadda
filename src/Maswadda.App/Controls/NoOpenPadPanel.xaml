@@ -5,6 +5,7 @@
 <UserControl x:Class="Maswadda.App.Controls.NoOpenPadPanel"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:emoji="clr-namespace:Maswadda.App.Emoji"
              xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
              Visibility="{Binding HasNoOpenTabs, Converter={StaticResource BoolToVisibility}}">
     <Grid Background="{DynamicResource CanvasBackgroundBrush}">
@@ -48,7 +49,7 @@
                                     <StackPanel Orientation="Horizontal">
                                         <Path Style="{StaticResource IconGlyph.Small}" Data="{StaticResource IconPad}" Margin="0,0,8,0"
                                               Stroke="{Binding Pad.AccentColor, Converter={StaticResource HexToBrush}}"/>
-                                        <TextBlock Text="{Binding Pad.Title}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="340"/>
+                                        <TextBlock emoji:EmojiText.Text="{Binding Pad.Title}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="340"/>
                                     </StackPanel>
                                 </Button>
                             </DataTemplate>
