@@ -10,6 +10,8 @@
     <RootNamespace>Maswadda.App</RootNamespace>
     <AssemblyName>Maswadda.App</AssemblyName>
     <ApplicationIcon>Assets\maswadda.ico</ApplicationIcon>
+    <!-- LauncherHost runs from a copy of only its own files, so it uses the PC's .NET also when Maswadda brings its own. -->
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
   </PropertyGroup>
 
   <ItemGroup>
@@ -36,4 +38,24 @@
     <PackageReference Include="WpfMath" Version="2.1.0" />
     <PackageReference Include="XamlAnimatedGif" Version="2.3.2" />
   </ItemGroup>
+
+  <!--
+    The program that starts an exported card or pad (see AppExport). It is Microsoft's own start program, made to look for
+    Maswadda in the folder Program and for .NET there too. Exporting copies it under the app's name, so no SDK is needed then.
+  -->
+  <Target Name="MakeAppStarter" AfterTargets="CoreCompile" DependsOnTargets="_GetAppHostPaths"
+          Inputs="@(IntermediateAssembly);$(AppHostSourcePath);$(MSBuildProjectFullPath)" Outputs="$(IntermediateOutputPath)Maswadda.AppStarter.exe">
+    <CreateAppHost AppHostSourcePath="$(AppHostSourcePath)"
+                   AppHostDestinationPath="$(IntermediateOutputPath)Maswadda.AppStarter.exe"
+                   AppBinaryName="Program\$(AssemblyName).dll"
+                   IntermediateAssembly="@(IntermediateAssembly->'%(FullPath)')"
+                   WindowsGraphicalUserInterface="true"
+                   DotNetSearchLocations="AppLocal;AppRelative;EnvironmentVariable;Global"
+                   AppRelativeDotNet="dotnet"/>
+  </Target>
+  <Target Name="CopyAppStarter" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <None Include="$(IntermediateOutputPath)Maswadda.AppStarter.exe" Link="Maswadda.AppStarter.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
+    </ItemGroup>
+  </Target>
 </Project>
