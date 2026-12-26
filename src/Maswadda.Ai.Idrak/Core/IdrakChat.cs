@@ -62,13 +62,12 @@ public static class IdrakChat
             {
                 var chat = new ChatGenerator(generator, model.ChatTemplate);
                 var request = new ChatRequest([new ChatMessage("system", system), new ChatMessage("user", fitted)], Think: think, Options: options);
-                IProgress<string>? shown = StartsInReasoning(chat, request) ? null : preview;
-                var answer = new StringBuilder();
+                var shown = new LiveAnswer(preview, StartsInReasoning(chat, request));
                 ChatChunk? response = null;
                 await foreach (ChatChunk chunk in chat.StreamAsync(request, ct).ConfigureAwait(false))
                 {
                     response = chunk;
-                    Show(shown, answer, chunk.Delta.Content);
+                    shown.Add(chunk.Delta);
                 }
 
                 return (StripThinking(response?.Message?.Content ?? string.Empty), response?.Stats, response?.DoneReason);
@@ -79,7 +78,11 @@ public static class IdrakChat
             await foreach (GenerationChunk chunk in generator.StreamAsync($"{system}\n\n{fitted}\n\nResponse:\n", options, ct).ConfigureAwait(false))
             {
                 last = chunk;
-                Show(preview, text, chunk.Text);
+                text.Append(chunk.Text);
+                if (chunk.Text.Length > 0)
+                {
+                    preview?.Report(StripThinking(text.ToString()));
+                }
             }
 
             return (StripThinking(text.ToString()), last?.Stats, last?.DoneReason);
@@ -96,16 +99,6 @@ public static class IdrakChat
     /// </summary>
     public static bool StartsInReasoning(ChatGenerator chat, ChatRequest request) =>
         chat.RenderPrompt(request).TrimEnd().EndsWith(chat.Template.ThinkTags.Open, StringComparison.Ordinal);
-
-    /// <summary>Adds a streamed piece of the answer and shows the answer so far.</summary>
-    internal static void Show(IProgress<string>? preview, StringBuilder answer, string piece)
-    {
-        answer.Append(piece);
-        if (piece.Length > 0)
-        {
-            preview?.Report(StripThinking(answer.ToString()));
-        }
-    }
 
     /// <summary>
     /// <paramref name="user"/> cut (with the tokenizer, from the end) so that system + user + the reply fit

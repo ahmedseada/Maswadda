@@ -1,5 +1,6 @@
 using Maswadda.Application.Validation;
 using Maswadda.Application.Models;
+using Maswadda.Application.Ports;
 
 namespace Maswadda.Application.CodeCheck;
 
@@ -100,7 +101,30 @@ public sealed record CodeTaskStepResult(
     ValidationResult? Validation = null);
 
 /// <summary>Progress line for the visible progress indicator (rule 8: long work is always visible and cancellable).</summary>
-public sealed record CodeTaskProgress(string Message, double? Percent = null);
+public sealed record CodeTaskProgress(string Message, double? Percent = null)
+{
+    /// <summary>What the model has written so far; null when this step writes nothing.</summary>
+    public string? Text { get; init; }
+
+    /// <summary>What the model reasoned so far.</summary>
+    public string? Reasoning { get; init; }
+
+    /// <summary>A preview that reports <paramref name="message"/> with the text so far to <paramref name="progress"/>.</summary>
+    public static IAnswerPreview? Live(IProgress<CodeTaskProgress>? progress, string message) => progress is null ? null : new LiveText(progress, message);
+
+    private sealed class LiveText(IProgress<CodeTaskProgress> progress, string message) : IAnswerPreview
+    {
+        private string? _reasoning;
+
+        public void Report(string value) => progress.Report(new CodeTaskProgress(message) { Text = value, Reasoning = _reasoning });
+
+        public void ReportReasoning(string value)
+        {
+            _reasoning = value;
+            progress.Report(new CodeTaskProgress(message) { Reasoning = value });
+        }
+    }
+}
 
 /// <summary>Everything an executor gets for one step.</summary>
 public sealed record CodeTaskStepContext(

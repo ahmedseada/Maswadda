@@ -220,7 +220,9 @@ public sealed class McpImportAndResearchTests
         Assert.Equal(2, pages.Count);
         Assert.Empty(hub.Fetched);
 
-        WebResearchResult preview = await research.ReadAndSummarizeAsync("tiny models", [pages[0]]);
+        var live = new Live();
+        WebResearchResult preview = await research.ReadAndSummarizeAsync("tiny models", [pages[0]], preview: live);
+        Assert.Equal(["answer from"], live.Texts);
         Assert.Equal(["https://a.example.com/tiny"], hub.Fetched);
         Assert.True(preview.SummarizedByModel);
         Assert.Equal("answer from 1 sources [1]", preview.Summary);
@@ -237,6 +239,13 @@ public sealed class McpImportAndResearchTests
         Assert.Single(cluster.LinkCardIds);
         Assert.Equal("source 1", (await context.Connections.GetByBoardIdAsync(board.Id)).Single().Label);
         Assert.Contains(context.Bus.Posted, m => m is BoardContentChangedMessage);
+    }
+
+    private sealed class Live : IProgress<string>
+    {
+        public List<string> Texts { get; } = [];
+
+        public void Report(string value) => Texts.Add(value);
     }
 
     [Fact]

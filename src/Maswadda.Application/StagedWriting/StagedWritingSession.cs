@@ -200,10 +200,10 @@ public sealed partial class StagedWritingSession
     /// Writes one planned file into the staging copy: the model writes create/modify steps (a delete step needs no model).
     /// <paramref name="tier"/> may be null only for delete steps.
     /// </summary>
-    public Task<AiResult<string>> WriteFileAsync(string relativePath, AiModelTier? tier, string? extraInstruction = null, CancellationToken ct = default) =>
-        Locked(() => WriteFileCoreAsync(relativePath, tier, extraInstruction, ct), ct);
+    public Task<AiResult<string>> WriteFileAsync(string relativePath, AiModelTier? tier, string? extraInstruction = null, CancellationToken ct = default, IProgress<string>? preview = null) =>
+        Locked(() => WriteFileCoreAsync(relativePath, tier, extraInstruction, preview, ct), ct);
 
-    private async Task<AiResult<string>> WriteFileCoreAsync(string relativePath, AiModelTier? tier, string? extraInstruction, CancellationToken ct)
+    private async Task<AiResult<string>> WriteFileCoreAsync(string relativePath, AiModelTier? tier, string? extraInstruction, IProgress<string>? preview, CancellationToken ct)
     {
         IIsolatedWorkspace workspace = RequireWorkspace();
         StagedFileEntry entry = Find(relativePath) ?? throw new InvalidOperationException($"{relativePath} is not in the plan.");
@@ -254,7 +254,7 @@ public sealed partial class StagedWritingSession
         try
         {
             // Purpose WriteCode: the adapter picks an instruct coder or a chat model of the tier (base coders echo prompts).
-            reply = await _model.GenerateAsync(new CodeModelRequest(tier.Value, CodeModelPurpose.WriteCode, system, user, MaxTokens: 2048, Temperature: 0.1f), ct).ConfigureAwait(false);
+            reply = await _model.GenerateAsync(new CodeModelRequest(tier.Value, CodeModelPurpose.WriteCode, system, user, MaxTokens: 2048, Temperature: 0.1f) { Preview = preview }, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {

@@ -76,18 +76,7 @@
                                                FontSize="13"
                                                TextWrapping="Wrap"/>
                                 </Border>
-                                <Expander Header="Reasoning"
-                                          Visibility="{Binding Reasoning, Converter={StaticResource NullToVisibility}}"
-                                          Foreground="{DynamicResource TextMutedBrush}"
-                                          FontSize="11.5"
-                                          Margin="0,0,0,6">
-                                    <TextBlock Text="{Binding Reasoning}"
-                                               FlowDirection="{Binding QuestionDirection}"
-                                               Foreground="{DynamicResource TextSecondaryBrush}"
-                                               FontSize="12"
-                                               TextWrapping="Wrap"
-                                               Margin="4,6,0,0"/>
-                                </Expander>
+                                <controls:ReasoningView DataContext="{Binding Answer.Reasoning}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6"/>
                                 <Border Background="{DynamicResource SurfaceSubtleBrush}"
                                         BorderBrush="{DynamicResource BorderSubtleBrush}"
                                         BorderThickness="1"

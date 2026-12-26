@@ -187,9 +187,10 @@ public sealed class TestWriterExecutor : StagedCodeTaskExecutorBase
             plan = TestPlan.Empty;
             if (Model is not null && readiness is { CanRun: true })
             {
-                progress?.Report(new CodeTaskProgress($"Asking {readiness.ModelName ?? "the local model"} for a test plan…", 35));
+                string asking = $"Asking {readiness.ModelName ?? "the local model"} for a test plan…";
+                progress?.Report(new CodeTaskProgress(asking, 35));
                 (string system, string user) = TestWriterPrompts.Plan(request.Packet, analysis, criteria, feedback);
-                AiResult<CodeModelReply> reply = await Model.GenerateAsync(new CodeModelRequest(request.Tier, CodeModelPurpose.WriteCode, system, user, MaxTokens: 900, Temperature: 0.1f), ct).ConfigureAwait(false);
+                AiResult<CodeModelReply> reply = await Model.GenerateAsync(new CodeModelRequest(request.Tier, CodeModelPurpose.WriteCode, system, user, MaxTokens: 900, Temperature: 0.1f) { Preview = CodeTaskProgress.Live(progress, asking) }, ct).ConfigureAwait(false);
                 if (reply is { IsSuccess: true, Value: { } value })
                 {
                     var problems = new List<string>();
@@ -334,9 +335,10 @@ public sealed class TestWriterExecutor : StagedCodeTaskExecutorBase
                     "Choose a model in Settings → AI & Models, or Skip this step and write the file yourself (or let Claude Code write it in the review step).");
             }
 
-            progress?.Report(new CodeTaskProgress($"Writing {path} with {readiness.ModelName ?? "the local model"}…"));
+            string doing = $"Writing {path} with {readiness.ModelName ?? "the local model"}…";
+            progress?.Report(new CodeTaskProgress(doing));
             (string system, string user) = TestWriterPrompts.WriteTestFile(context.Request.Packet, run.Analysis!, run.Plan, path, before, context.Feedback);
-            AiResult<CodeModelReply> reply = await Model.GenerateAsync(new CodeModelRequest(context.Request.Tier, CodeModelPurpose.WriteCode, system, user, MaxTokens: 2048, Temperature: 0.1f), ct).ConfigureAwait(false);
+            AiResult<CodeModelReply> reply = await Model.GenerateAsync(new CodeModelRequest(context.Request.Tier, CodeModelPurpose.WriteCode, system, user, MaxTokens: 2048, Temperature: 0.1f) { Preview = CodeTaskProgress.Live(progress, doing) }, ct).ConfigureAwait(false);
             if (reply is not { IsSuccess: true, Value: { } value } || string.IsNullOrWhiteSpace(value.Text))
             {
                 return new CodeTaskStepResult(step.Id, false, reply.Message ?? "The model returned nothing.", [], "Redo it (optionally with an instruction), or Skip it.");
@@ -485,9 +487,10 @@ public sealed class TestWriterExecutor : StagedCodeTaskExecutorBase
                 continue;
             }
 
-            progress?.Report(new CodeTaskProgress($"Fixing the tests in {file} with {readiness.ModelName ?? "the local model"}…"));
+            string doing = $"Fixing the tests in {file} with {readiness.ModelName ?? "the local model"}…";
+            progress?.Report(new CodeTaskProgress(doing));
             (string system, string user) = TestWriterPrompts.FixTests(context.Request.Packet, run.Analysis!, file, current, failures, instruction);
-            AiResult<CodeModelReply> reply = await Model.GenerateAsync(new CodeModelRequest(context.Request.Tier, CodeModelPurpose.WriteCode, system, user, MaxTokens: 2048, Temperature: 0.1f), ct).ConfigureAwait(false);
+            AiResult<CodeModelReply> reply = await Model.GenerateAsync(new CodeModelRequest(context.Request.Tier, CodeModelPurpose.WriteCode, system, user, MaxTokens: 2048, Temperature: 0.1f) { Preview = CodeTaskProgress.Live(progress, doing) }, ct).ConfigureAwait(false);
             string code = reply is { IsSuccess: true, Value: { } value } ? StagedWriterPrompts.ExtractCode(value.Text) : string.Empty;
             if (string.IsNullOrWhiteSpace(code))
             {

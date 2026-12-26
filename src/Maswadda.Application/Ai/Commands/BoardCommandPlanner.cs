@@ -28,7 +28,7 @@ public sealed class BoardCommandPlanner
 
     /// <summary>Plans <paramref name="request"/>; <paramref name="modelPath"/> is an installed model chosen for this request, and with
     /// <paramref name="think"/> a model that can reason does so first.</summary>
-    public async Task<BoardCommandOutcome> PlanAsync(string? request, BoardCommandBoardState? board, CancellationToken ct = default, string? modelPath = null, bool think = false)
+    public async Task<BoardCommandOutcome> PlanAsync(string? request, BoardCommandBoardState? board, CancellationToken ct = default, string? modelPath = null, bool think = false, IProgress<string>? preview = null)
     {
         string text = (request ?? string.Empty).Trim();
         if (text.Length == 0)
@@ -47,7 +47,7 @@ public sealed class BoardCommandPlanner
             return BoardCommandOutcome.NoModel(status.Message);
         }
 
-        AiResult<string> reply = await _textAssistant.GenerateAsync(BuildModelRequest(text, board, think) with { ModelPath = modelPath }, ct).ConfigureAwait(false);
+        AiResult<string> reply = await _textAssistant.GenerateAsync(BuildModelRequest(text, board, think) with { ModelPath = modelPath, Preview = preview }, ct).ConfigureAwait(false);
         if (!reply.IsSuccess)
         {
             return BoardCommandOutcome.NoModel($"The AI model couldn't run, so there is no plan. {reply.Message}");

@@ -52,6 +52,10 @@ public interface IAiTextAssistant
 
     Task<AiResult<string>> RewriteAsync(string text, string instruction, CancellationToken ct = default);
 
+    /// <summary>The same rewrite; <paramref name="preview"/> gets the text so far while it is written.</summary>
+    Task<AiResult<string>> RewriteAsync(string text, string instruction, IProgress<string>? preview, CancellationToken ct = default) =>
+        RewriteAsync(text, instruction, ct);
+
     /// <summary>Free-form generation with the pad persona applied (L3.26); used by Ask Maswadda (S-D2).</summary>
     Task<AiResult<string>> GenerateAsync(AiTextRequest request, CancellationToken ct = default) =>
         Task.FromResult(AiResult<string>.NotConfigured("Idrak"));
@@ -68,6 +72,10 @@ public sealed record AnswerSource(string Label, string Text);
 public interface ICitedAnswerPort
 {
     Task<AiResult<string>> AnswerAsync(string question, IReadOnlyList<AnswerSource> sources, CancellationToken ct = default);
+
+    /// <summary>The same answer; <paramref name="preview"/> gets the text so far while it is written.</summary>
+    Task<AiResult<string>> AnswerAsync(string question, IReadOnlyList<AnswerSource> sources, IProgress<string>? preview, CancellationToken ct = default) =>
+        AnswerAsync(question, sources, ct);
 }
 
 /// <summary>Phase 2 Idrak port for transcribing voice notes into card text.</summary>

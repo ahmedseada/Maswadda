@@ -46,6 +46,9 @@ public sealed record AiTextRequest(string Prompt)
 
     public float Temperature { get; init; } = 0.3f;
 
+    /// <summary>Gets the text so far while it is written; with <see cref="ExpectJson"/> only the reasoning.</summary>
+    public IProgress<string>? Preview { get; init; }
+
     /// <summary>Label shown in the operations progress list.</summary>
     public string OperationName { get; init; } = "Idrak Generate";
 }

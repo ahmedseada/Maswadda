@@ -1,3 +1,4 @@
+using System.Text;
 using Idrak.Abstraction.Generation;
 using Idrak.Generation;
 using Idrak.Models;
@@ -38,18 +39,37 @@ public static class IdrakFim
         PretrainedModel model,
         string prompt,
         GenerationOptions options,
-        CancellationToken ct)
+        CancellationToken ct,
+        IProgress<string>? preview = null)
     {
         ArgumentNullException.ThrowIfNull(model);
         TextGenerator transient = model.CreateGenerator();
         try
         {
-            var (text, _, stats) = await transient.GenerateAsync(prompt, options, ct).ConfigureAwait(false);
-            return (text, stats);
+            return await StreamAsync(transient, prompt, options, preview, ct).ConfigureAwait(false);
         }
         finally
         {
             transient.ReleaseCache();
         }
+    }
+
+    /// <summary>One FIM generation on <paramref name="generator"/>; <paramref name="preview"/> gets the cleaned text so far.</summary>
+    internal static async Task<(string Text, GenerationStats Stats)> StreamAsync(
+        TextGenerator generator, string prompt, GenerationOptions options, IProgress<string>? preview, CancellationToken ct)
+    {
+        var text = new StringBuilder();
+        GenerationStats? stats = null;
+        await foreach (GenerationChunk chunk in generator.StreamAsync(prompt, options, ct).ConfigureAwait(false))
+        {
+            text.Append(chunk.Text);
+            stats = chunk.Stats ?? stats;
+            if (chunk.Text.Length > 0)
+            {
+                preview?.Report(ModelOutputCleaner.CleanFim(text.ToString()));
+            }
+        }
+
+        return (text.ToString(), stats ?? throw new InvalidOperationException("Generation ended without a final chunk."));
     }
 }

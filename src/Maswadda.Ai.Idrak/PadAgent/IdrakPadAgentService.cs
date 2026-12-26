@@ -86,17 +86,13 @@ public sealed class IdrakPadAgentService(IdrakAiContext ai, IdrakHybridSearchSer
         IdrakPadChatService.FittedChat fitted = IdrakPadChatService.Fit(chat, system, new PadChatRequest([], request.History, prompt, request.Think), context / 2);
         Conversation conversation = Conversation.For(model).Messages(fitted.Messages).Tools(tools.Registry()).MaxToolRounds(MaxToolRounds)
             .Think(request.Think).Options(ReplyOptions(request.Think, context)).Build();
-        var written = new StringBuilder();
+        var shown = new LiveAnswer(
+            preview, IdrakChat.StartsInReasoning(chat, new ChatRequest([.. fitted.Messages, new ChatMessage("user", fitted.Prompt)], Think: request.Think)));
         try
         {
-            if (IdrakChat.StartsInReasoning(chat, new ChatRequest([.. fitted.Messages, new ChatMessage("user", fitted.Prompt)], Think: request.Think)))
-            {
-                preview = null;
-            }
-
             await foreach (ChatDelta piece in conversation.StreamAsync(fitted.Prompt, stop.Token).ConfigureAwait(false))
             {
-                IdrakChat.Show(preview, written, piece.Content);
+                shown.Add(piece);
             }
         }
         catch (OperationCanceledException) when (tools.EndedBecause is not null && !ct.IsCancellationRequested)

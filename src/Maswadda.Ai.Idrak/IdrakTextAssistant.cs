@@ -65,7 +65,7 @@ public sealed partial class IdrakTextAssistant :
                 using ModelLease<PretrainedModel> lease = await run.LeaseTextAsync(request.ModelPath).ConfigureAwait(false);
                 run.Report(50, "Generating");
                 (reply, string? reason) = await GenerateReplyAsync(
-                    lease.Model, lease.Name, prompt.SystemPrompt, prompt.UserPrompt, maxTokens, temperature, run.Token, think: request.Think).ConfigureAwait(false);
+                    lease.Model, lease.Name, prompt.SystemPrompt, prompt.UserPrompt, maxTokens, temperature, run.Token, preview: ReasoningPreview.Of(request.Preview), think: request.Think).ConfigureAwait(false);
                 if (request.Think && reason == "length" && string.IsNullOrWhiteSpace(reply))
                 {
                     return AiResult<string>.Fail($"{lease.Name} was still thinking when its room for a reply ended.");
@@ -79,7 +79,7 @@ public sealed partial class IdrakTextAssistant :
             else
             {
                 reply = await run.ChatAsync(prompt.SystemPrompt, prompt.UserPrompt, maxTokens, temperature,
-                    referenceText: request.Prompt, expectedScript: prompt.ExpectedScript, personaKind: null, modelPath: request.ModelPath).ConfigureAwait(false);
+                    referenceText: request.Prompt, expectedScript: prompt.ExpectedScript, personaKind: null, preview: request.Preview, modelPath: request.ModelPath).ConfigureAwait(false);
             }
 
             return NonEmpty(reply, "The model returned an empty reply.");
@@ -113,7 +113,11 @@ public sealed partial class IdrakTextAssistant :
     }
 
     /// <inheritdoc />
-    public Task<AiResult<string>> RewriteAsync(string text, string instruction, CancellationToken ct = default)
+    public Task<AiResult<string>> RewriteAsync(string text, string instruction, CancellationToken ct = default) =>
+        RewriteAsync(text, instruction, preview: null, ct);
+
+    /// <inheritdoc />
+    public Task<AiResult<string>> RewriteAsync(string text, string instruction, IProgress<string>? preview, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -132,7 +136,8 @@ public sealed partial class IdrakTextAssistant :
                 $"Instruction: {instruction.Trim()}\n\nText:\n{text}",
                 maxTokens: 768,
                 temperature: 0.3f,
-                referenceText: text).ConfigureAwait(false);
+                referenceText: text,
+                preview: preview).ConfigureAwait(false);
             return NonEmpty(reply, "The model returned an empty rewrite.");
         }, ct);
     }
@@ -148,6 +153,17 @@ public sealed partial class IdrakTextAssistant :
         string? languageHint,
         IReadOnlyList<FimContextSnippet>? neighborSnippets,
         bool useKeepCache = false,
+        CancellationToken ct = default) =>
+        CompleteMiddleAsync(prefix, suffix, languageHint, neighborSnippets, useKeepCache, preview: null, ct);
+
+    /// <inheritdoc />
+    public Task<AiResult<string>> CompleteMiddleAsync(
+        string prefix,
+        string suffix,
+        string? languageHint,
+        IReadOnlyList<FimContextSnippet>? neighborSnippets,
+        bool useKeepCache,
+        IProgress<string>? preview,
         CancellationToken ct = default) =>
         RunAsync(AiFeatureId.CodeCompletion, null, async run =>
         {
@@ -187,7 +203,7 @@ public sealed partial class IdrakTextAssistant :
             });
 
             run.Report(50, $"Completing ({format})");
-            (string raw, GenerationStats stats) = await GenerateFimAsync(model, prompt.Text, options, useKeepCache, run.Token).ConfigureAwait(false);
+            (string raw, GenerationStats stats) = await GenerateFimAsync(model, prompt.Text, options, useKeepCache, preview, run.Token).ConfigureAwait(false);
             Ai.Telemetry?.RecordGenerationMetrics(stats.TokensPerSecond, lease.Name);
             string middle = ModelOutputCleaner.CleanFim(raw);
             return string.IsNullOrWhiteSpace(middle)
@@ -196,7 +212,11 @@ public sealed partial class IdrakTextAssistant :
         }, ct);
 
     /// <inheritdoc />
-    public Task<AiResult<IReadOnlyList<string>>> SuggestBulletsAsync(string title, int maxItems = 6, CancellationToken ct = default)
+    public Task<AiResult<IReadOnlyList<string>>> SuggestBulletsAsync(string title, int maxItems = 6, CancellationToken ct = default) =>
+        SuggestBulletsAsync(title, maxItems, preview: null, ct);
+
+    /// <inheritdoc />
+    public Task<AiResult<IReadOnlyList<string>>> SuggestBulletsAsync(string title, int maxItems, IProgress<string>? preview, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(title))
         {
@@ -211,7 +231,8 @@ public sealed partial class IdrakTextAssistant :
                 $"Suggest up to {capped} concise bullet points for the topic:\n{title.Trim()}",
                 maxTokens: 320,
                 temperature: 0.4f,
-                referenceText: title).ConfigureAwait(false);
+                referenceText: title,
+                preview: preview).ConfigureAwait(false);
             IReadOnlyList<string> bullets = ParseBullets(reply, capped);
             return bullets.Count == 0
                 ? AiResult<IReadOnlyList<string>>.Fail("The model did not return any bullet points.")
@@ -249,7 +270,11 @@ public sealed partial class IdrakTextAssistant :
     }
 
     /// <inheritdoc />
-    public Task<AiResult<string>> CondenseTitleAsync(string text, int maxWords = 6, CancellationToken ct = default)
+    public Task<AiResult<string>> CondenseTitleAsync(string text, int maxWords = 6, CancellationToken ct = default) =>
+        CondenseTitleAsync(text, maxWords, preview: null, ct);
+
+    /// <inheritdoc />
+    public Task<AiResult<string>> CondenseTitleAsync(string text, int maxWords, IProgress<string>? preview, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -264,7 +289,8 @@ public sealed partial class IdrakTextAssistant :
                 text,
                 maxTokens: 32,
                 temperature: 0.2f,
-                referenceText: text).ConfigureAwait(false);
+                referenceText: text,
+                preview: preview).ConfigureAwait(false);
             string title = CleanTitleLine(reply);
             return string.IsNullOrWhiteSpace(title) ? AiResult<string>.Fail("The model did not return a title.") : AiResult<string>.Ok(title);
         }, ct);
@@ -334,11 +360,12 @@ public sealed partial class IdrakTextAssistant :
         string prompt,
         GenerationOptions options,
         bool keepCache,
+        IProgress<string>? preview,
         CancellationToken ct)
     {
         if (!keepCache)
         {
-            return await IdrakFim.GenerateOnceAsync(model, prompt, options, ct).ConfigureAwait(false);
+            return await IdrakFim.GenerateOnceAsync(model, prompt, options, ct, preview).ConfigureAwait(false);
         }
 
         // One kept generator per loaded coder: consecutive completions in the same card reuse the prompt's common prefix.
@@ -352,8 +379,7 @@ public sealed partial class IdrakTextAssistant :
                 _fimModel = model;
             }
 
-            var (text, _, stats) = await _fimGenerator.GenerateAsync(prompt, options, ct).ConfigureAwait(false);
-            return (text, stats);
+            return await IdrakFim.StreamAsync(_fimGenerator, prompt, options, preview, ct).ConfigureAwait(false);
         }
         finally
         {

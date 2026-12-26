@@ -42,6 +42,16 @@ public sealed class IdrakScratchpadToCodePipeline : IdrakAiServiceBase, IScratch
         CodingIdeaOutputKind outputKind,
         string? targetStackOrLanguage = null,
         CancellationToken ct = default) =>
+        ConvertBoardSelectionAsync(boardId, selectedItemIds, outputKind, targetStackOrLanguage, preview: null, ct);
+
+    /// <inheritdoc />
+    public Task<AiResult<CodingIdeaPipelineResult>> ConvertBoardSelectionAsync(
+        Guid boardId,
+        IReadOnlyList<Guid> selectedItemIds,
+        CodingIdeaOutputKind outputKind,
+        string? targetStackOrLanguage,
+        IProgress<string>? preview,
+        CancellationToken ct = default) =>
         RunAsync(AiFeatureId.ScratchpadToCode, "Preparing the selection", async run =>
         {
             IReadOnlyList<CanvasItem> boardItems = await _itemRepository.GetByBoardIdAsync(boardId, run.Token).ConfigureAwait(false);
@@ -123,7 +133,7 @@ public sealed class IdrakScratchpadToCodePipeline : IdrakAiServiceBase, IScratch
             }
 
             run.Report(55, "Step 3/4: summarizing the notes");
-            AiResult<string> summary = await _textAssistant.SummarizeAsync(allTexts, run.Token).ConfigureAwait(false);
+            AiResult<string> summary = await _textAssistant.SummarizeAsync(allTexts, preview, run.Token).ConfigureAwait(false);
             IReadOnlyList<string> bullets = summary.IsSuccess ? IdrakTextAssistant.ParseBullets(summary.Value!, 12) : [];
             if (bullets.Count == 0)
             {
@@ -138,7 +148,8 @@ public sealed class IdrakScratchpadToCodePipeline : IdrakAiServiceBase, IScratch
                     $"Target stack: {stack}\n\nRequirements and notes:\n{context}\n\nWrite the {stack} code.")
                 : ("You are a software architect writing a clear, actionable prompt for an AI coding agent. Include Objective, Requirements, Technical Plan, Edge Cases and Verification Criteria.",
                     $"Target stack: {stack}\n\nRequirements and notes:\n{context}\n\nWrite the coding-agent prompt.");
-            string generated = await run.ChatAsync(system, user, maxTokens: 512, temperature: 0.25f).ConfigureAwait(false);
+            preview?.Report(string.Empty);
+            string generated = await run.ChatAsync(system, user, maxTokens: 512, temperature: 0.25f, preview: preview).ConfigureAwait(false);
             return string.IsNullOrWhiteSpace(generated)
                 ? AiResult<CodingIdeaPipelineResult>.Fail("The model returned an empty response.")
                 : AiResult<CodingIdeaPipelineResult>.Ok(new CodingIdeaPipelineResult(imageTexts, audioTexts, bullets, generated.Trim(), outputKind));

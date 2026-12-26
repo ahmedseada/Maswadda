@@ -100,6 +100,7 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
                 request.Temperature,
                 IdrakModelHost.ContextLength,
                 ct,
+                preview: request.Preview,
                 think: request.Think).ConfigureAwait(false);
             double tokensPerSecond = stats?.TokensPerSecond ?? 0;
             Ai.Telemetry?.RecordGenerationMetrics(tokensPerSecond, name);

@@ -23,7 +23,7 @@ public sealed class CodeTaskChecker
         ?? AiModelReadiness.Unavailable(tier, "The local AI layer (Idrak) is not installed.", "Install Maswadda with Idrak.");
 
     /// <summary>Runs <paramref name="mode"/> on <paramref name="packet"/> with <paramref name="tier"/>'s model; fails with what is missing when it cannot run.</summary>
-    public async Task<AiResult<CheckerResult>> RunAsync(CodeTaskPacket packet, CheckerMode mode, AiModelTier tier, CancellationToken ct = default)
+    public async Task<AiResult<CheckerResult>> RunAsync(CodeTaskPacket packet, CheckerMode mode, AiModelTier tier, CancellationToken ct = default, IProgress<string>? preview = null)
     {
         ArgumentNullException.ThrowIfNull(packet);
         AiModelReadiness readiness = CheckReadiness(tier);
@@ -35,7 +35,7 @@ public sealed class CodeTaskChecker
         CheckerPrompt prompt = CheckerPromptBuilder.Build(packet, mode, readiness.ContextTokens);
         // Measured with RealModelValidateTests: without thinking Qwen3-1.7B caught 1 of 5 crashes, with it 5 of 5.
         AiResult<CodeModelReply> reply = await _model.GenerateAsync(
-            new CodeModelRequest(tier, CodeModelPurpose.Analyze, prompt.SystemPrompt, prompt.UserPrompt, prompt.MaxTokens, 0.1f, Think: mode == CheckerMode.Validate),
+            new CodeModelRequest(tier, CodeModelPurpose.Analyze, prompt.SystemPrompt, prompt.UserPrompt, prompt.MaxTokens, 0.1f, Think: mode == CheckerMode.Validate) { Preview = preview },
             ct).ConfigureAwait(false);
 
         if (!reply.IsSuccess)

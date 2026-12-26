@@ -107,6 +107,7 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
     private AiModelReadiness? _writeReadiness;
     private bool _isBusy;
     private string _busyText = string.Empty;
+    private AnswerPreview? _live;
     private CheckerResult? _result;
     private string _claudePrompt = string.Empty;
     private string _selectedSnippetLanguage = "auto";
@@ -383,6 +384,13 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
         }
     }
 
+    /// <summary>What the model writes now; null when it writes nothing.</summary>
+    public AnswerPreview? Live
+    {
+        get => _live;
+        private set => SetProperty(ref _live, value);
+    }
+
     public string BusyText
     {
         get => _busyText;
@@ -637,7 +645,8 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
         {
             await EnsurePacketAsync(force: false);
             CodeTaskPacket packet = CurrentPacket()!;
-            GoalDraftOutcome outcome = await Task.Run(() => _drafter.DraftWithModelAsync(packet, ct), ct);
+            AnswerPreview live = Live = _board.AnswerPreviews.InPlace("Goal and criteria");
+            GoalDraftOutcome outcome = await Task.Run(() => _drafter.DraftWithModelAsync(packet, ct, live), ct);
             SetPacket(outcome.Packet, keepEdits: true);
             StatusText = outcome.Message;
         }, commandToken);
@@ -657,7 +666,8 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
             }
 
             AiModelTier tier = AiModelTier.Tiny;
-            AiResult<CheckerResult> result = await Task.Run(() => _checker.RunAsync(packet, mode, tier, ct), ct);
+            AnswerPreview live = Live = _board.AnswerPreviews.InPlace(label);
+            AiResult<CheckerResult> result = await Task.Run(() => _checker.RunAsync(packet, mode, tier, ct, live), ct);
             SetResult(result.Value);
             StatusText = result.Value is { } answer
                 ? $"{label} finished · {answer.EngineNote}"
@@ -773,7 +783,8 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
         {
             await EnsurePacketAsync(force: false);
             CodeTaskPacket packet = CurrentPacket()!;
-            SnippetWriteOutcome outcome = await Task.Run(() => _writer.WriteAsync(packet, _result, AiModelTier.Tiny, SelectedSnippetLanguage, ct), ct);
+            AnswerPreview live = Live = _board.AnswerPreviews.InPlace("Snippet");
+            SnippetWriteOutcome outcome = await Task.Run(() => _writer.WriteAsync(packet, _result, AiModelTier.Tiny, SelectedSnippetLanguage, ct, live), ct);
             SetProposal(outcome.Proposal);
             StatusText = outcome.Message;
         }, commandToken);
@@ -949,6 +960,8 @@ public sealed class CheckerViewModel : DrawerViewModelBase, ICardActionProvider,
         finally
         {
             _cts = null;
+            Live?.Close();
+            Live = null;
             IsBusy = false;
             BusyText = string.Empty;
         }

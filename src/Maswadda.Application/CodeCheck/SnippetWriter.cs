@@ -173,7 +173,8 @@ public sealed partial class SnippetWriter
         CheckerResult? findings,
         AiModelTier tier,
         string? languageOverride = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        IProgress<string>? preview = null)
     {
         ArgumentNullException.ThrowIfNull(packet);
         if (_model is null)
@@ -196,7 +197,7 @@ public sealed partial class SnippetWriter
         var target = FindTarget(packet);
         CheckerPrompt prompt = CheckerPromptBuilder.BuildSnippet(packet, findings, language, readiness.ContextTokens, target?.Code);
         AiResult<CodeModelReply> reply = await _model.GenerateAsync(
-            new CodeModelRequest(tier, CodeModelPurpose.WriteCode, prompt.SystemPrompt, prompt.UserPrompt, prompt.MaxTokens, 0.15f),
+            new CodeModelRequest(tier, CodeModelPurpose.WriteCode, prompt.SystemPrompt, prompt.UserPrompt, prompt.MaxTokens, 0.15f) { Preview = preview },
             ct).ConfigureAwait(false);
         if (!reply.IsSuccess)
         {

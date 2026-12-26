@@ -135,6 +135,8 @@ internal sealed class QueuedCodeModel : ICodeCheckModelPort
         ct.ThrowIfCancellationRequested();
         Requests.Add(request);
         string reply = Replies.Count > 0 ? Replies.Dequeue() : string.Empty;
+        (request.Preview as IAnswerPreview)?.ReportReasoning("Let me see.");
+        request.Preview?.Report(reply);
         return Task.FromResult(reply.Length == 0
             ? AiResult<CodeModelReply>.Fail("empty")
             : AiResult<CodeModelReply>.Ok(new CodeModelReply(reply, ModelName, request.Tier, 10)));

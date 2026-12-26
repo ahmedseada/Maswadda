@@ -97,8 +97,18 @@ public sealed class CheckerViewModelTests : IDisposable
 
         vm.InputText = SampleRepo.Trace;
         vm.IsTextAndSelection = true;
+        var live = new List<AnswerPreview>();
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(CheckerViewModel.Live) && vm.Live is { } shown)
+            {
+                live.Add(shown);
+            }
+        };
         await ((AsyncRelayCommand)vm.DiagnoseCommand).ExecuteAsync(null);
 
+        Assert.StartsWith("The customer", Assert.Single(live).Text, StringComparison.Ordinal);
+        Assert.Null(vm.Live);
         Assert.True(vm.HasPacket);
         Assert.Equal(_repo.Root, vm.TargetRepoFolder);
         Assert.Single(vm.Packet!.Snippets);

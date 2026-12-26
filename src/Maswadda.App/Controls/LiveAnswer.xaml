@@ -1,0 +1,28 @@
+<UserControl x:Class="Maswadda.App.Controls.LiveAnswer"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Maswadda.App.Controls"
+             xmlns:elements="clr-namespace:Maswadda.App.Elements"
+             Foreground="{DynamicResource TextSecondaryBrush}">
+
+    <StackPanel>
+        <TextBlock Text="Waiting for the first words…"
+                   Foreground="{DynamicResource TextMutedBrush}"
+                   FontSize="12.5"
+                   Visibility="{Binding IsWaiting, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"/>
+        <ScrollViewer MaxHeight="220"
+                      VerticalScrollBarVisibility="Auto"
+                      Focusable="False"
+                      elements:ChatView.FollowsEnd="True">
+            <StackPanel>
+                <controls:ReasoningView DataContext="{Binding Reasoning}"/>
+                <TextBlock Text="{Binding Text}"
+                           FlowDirection="{Binding Direction}"
+                           FontSize="13"
+                           LineHeight="19"
+                           TextWrapping="Wrap"
+                           Visibility="{Binding HasText, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"/>
+            </StackPanel>
+        </ScrollViewer>
+    </StackPanel>
+</UserControl>

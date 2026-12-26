@@ -125,15 +125,11 @@ public sealed class IdrakPadChatService(IdrakAiContext ai, IdrakSpatialConversat
         ArgumentNullException.ThrowIfNull(chat);
         Conversation conversation = Conversation.For(model).Messages(chat.Messages).Think(think).Options(options).Build();
         IAsyncEnumerable<ChatDelta> pieces = conversation.StreamAsync(chat.Prompt, ct);
-        if (model is ChatGenerator generator && IdrakChat.StartsInReasoning(generator, new ChatRequest([.. conversation.Messages], Think: think)))
-        {
-            preview = null;
-        }
-
-        var written = new StringBuilder();
+        var shown = new LiveAnswer(
+            preview, model is ChatGenerator generator && IdrakChat.StartsInReasoning(generator, new ChatRequest([.. conversation.Messages], Think: think)));
         await foreach (ChatDelta piece in pieces.ConfigureAwait(false))
         {
-            IdrakChat.Show(preview, written, piece.Content);
+            shown.Add(piece);
         }
 
         return conversation.LastReply!;

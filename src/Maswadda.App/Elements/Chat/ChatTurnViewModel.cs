@@ -30,6 +30,7 @@ public sealed class ChatTurnViewModel : ObservableObject
     {
         _data = data;
         QuestionDirection = DirectionOf(data.Question);
+        ShowReasoning(data.Reasoning);
     }
 
     public Guid Id => _data.Id;
@@ -45,7 +46,8 @@ public sealed class ChatTurnViewModel : ObservableObject
 
     public FlowDirection Direction => DirectionOf(Text);
 
-    public string? Reasoning => _data.Reasoning;
+    /// <summary>What the model reasoned, live and after.</summary>
+    public ReasoningFold Reasoning { get; private set; } = new();
 
     public bool IsByAgent => _data.ByAgent;
 
@@ -63,7 +65,7 @@ public sealed class ChatTurnViewModel : ObservableObject
 
     /// <summary>What is going on, what was not read, or why there is no answer.</summary>
     public string? Status =>
-        _preview is not null ? _agent?.Question is not null ? null : _agent?.Stage ?? (_preview.HasText ? null : "Thinking…")
+        _preview is not null ? _agent?.Question is not null ? null : _agent?.Stage ?? (_preview.IsWaiting ? "Thinking…" : null)
         : _data is { Answer: null, Notice: null } ? "This answer was not finished. Use “Try again”."
         : _data.Notice;
 
@@ -89,6 +91,7 @@ public sealed class ChatTurnViewModel : ObservableObject
     internal void Follow(ChatAnswer answer)
     {
         _preview = answer.Preview;
+        Reasoning = _preview.Reasoning;
         _preview.PropertyChanged += OnPreviewChanged;
         _agent = answer.Agent;
         if (_agent is not null)
@@ -116,7 +119,14 @@ public sealed class ChatTurnViewModel : ObservableObject
         }
 
         _data = data;
+        ShowReasoning(data.Reasoning);
         OnPropertyChanged(string.Empty);
+    }
+
+    private void ShowReasoning(string? text)
+    {
+        Reasoning.Show(text ?? string.Empty);
+        Reasoning.End();
     }
 
     internal void FindSources(Func<Guid, CanvasItemViewModel?> cardOf)

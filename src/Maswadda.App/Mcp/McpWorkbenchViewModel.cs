@@ -51,6 +51,7 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
     private readonly McpBoardService _boards;
     private readonly IClipboardPort _clipboard;
     private readonly IUiDeliveryBus _bus;
+    private AnswerPreview? _researchLive;
     private readonly INotificationCenter _notifications;
     private readonly ILogger<McpWorkbenchViewModel> _logger;
     private readonly IIdrakModelCatalogPort? _modelCatalog;
@@ -709,6 +710,13 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
         NotifyResearch();
     }
 
+    /// <summary>What the model writes now; null when it writes nothing.</summary>
+    public AnswerPreview? ResearchLive
+    {
+        get => _researchLive;
+        private set => SetProperty(ref _researchLive, value);
+    }
+
     private async Task ReadResearchAsync()
     {
         if (_researchPages is not { Count: > 0 } pages)
@@ -717,7 +725,18 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
         }
 
         ResearchStatus = $"Reading {pages.Count} pages…";
-        _researchPreview = await _research.ReadAndSummarizeAsync(ResearchQuery, pages);
+        var live = new AnswerPreview(ResearchQuery, _bus, _ => { });
+        ResearchLive = live;
+        try
+        {
+            _researchPreview = await _research.ReadAndSummarizeAsync(ResearchQuery, pages, preview: live);
+        }
+        finally
+        {
+            live.Close();
+            ResearchLive = null;
+        }
+
         ResearchStatus = _researchPreview.SummarizedByModel ? "Preview ready. Apply places the cards; Discard drops them." : "Preview ready (digest: no local text model set up). Apply or Discard.";
         NotifyResearch();
     }

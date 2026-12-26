@@ -110,6 +110,8 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
     private bool _recordSaved;
     private string _statusMessage = "Check the task and the target folder, then propose a plan. Your folder is not changed until you apply.";
     private string _busyText = string.Empty;
+    private AnswerPreview? _live;
+    private AnswerPreview? _writing;
     private StagedFileViewModel? _selectedFile;
     private IReadOnlyList<DiffLineViewModel> _diffLines = [];
     private bool _changesOnly = true;
@@ -310,6 +312,13 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
 
     /// <summary>Busy and not just waiting for the user to finish the Claude Code review.</summary>
     public bool IsWorking => IsBusy && !IsAwaitingReview;
+
+    /// <summary>What the model writes now; null when it writes nothing.</summary>
+    public AnswerPreview? Live
+    {
+        get => _live;
+        private set => SetProperty(ref _live, value);
+    }
 
     public string BusyText
     {
@@ -749,8 +758,42 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
         StatusMessage = "Cancelled. The staging copy is kept until you discard it or propose a new plan.";
     }
 
-    private void OnExecutionProgress(CodeTaskProgress progress) =>
-        _post(() => BusyText = progress.Message);
+    // Called by the executor on any thread, one report after another.
+    private void OnExecutionProgress(CodeTaskProgress progress)
+    {
+        if (progress.Text is null && progress.Reasoning is null)
+        {
+            _writing = null;
+            _post(() =>
+            {
+                BusyText = progress.Message;
+                Live = null;
+            });
+            return;
+        }
+
+        if (_writing is not { } writing)
+        {
+            _writing = writing = new AnswerPreview(progress.Message, Shown, _ => { });
+            _post(() => Live = writing);
+        }
+
+        if (progress.Reasoning is { } reasoning)
+        {
+            writing.ReportReasoning(reasoning);
+        }
+
+        if (progress.Text is { } text)
+        {
+            writing.Report(text);
+        }
+
+        Task Shown(Action show) => _runOnUi(() =>
+        {
+            show();
+            return Task.CompletedTask;
+        });
+    }
 
     private void OnExecutionChanged(CodeTaskExecutionSession session) =>
         _post(() =>
@@ -819,6 +862,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
         if (s?.IsBusy != true)
         {
             BusyText = string.Empty;
+            Live = null;
         }
 
         OnPropertyChanged(nameof(State));

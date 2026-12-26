@@ -49,6 +49,9 @@ public sealed class AnswerPreviewsViewModel(IUiDeliveryBus bus)
         return cancel.IsCancellationRequested ? AiResult<T>.Fail(AiGuidance.Cancelled(feature)) : result;
     }
 
+    /// <summary>A preview for a panel that shows the answer in its own place.</summary>
+    internal AnswerPreview InPlace(string title) => new(title, bus, _ => { });
+
     /// <summary>Cancels every running answer (the window is closing).</summary>
     public void CancelAll()
     {
@@ -59,23 +62,28 @@ public sealed class AnswerPreviewsViewModel(IUiDeliveryBus bus)
     }
 }
 
-/// <summary>One answer being written: the text so far (an empty report clears it), at most one view update per <see cref="Pace"/>.</summary>
-public sealed class AnswerPreview : ObservableObject, IProgress<string>
+/// <summary>One answer being written: the reasoning and the text so far (an empty report clears the text), at most one view update per <see cref="Pace"/>.</summary>
+public sealed class AnswerPreview : ObservableObject, IAnswerPreview
 {
     /// <summary>The time between two view updates.</summary>
     public static readonly TimeSpan Pace = TimeSpan.FromMilliseconds(80);
 
-    private readonly IUiDeliveryBus _bus;
+    private readonly Func<Action, Task> _onUi;
     private readonly Lock _gate = new();
-    private string _latest = string.Empty;
+    private (string Text, string Reasoning) _latest = (string.Empty, string.Empty);
     private string _text = string.Empty;
     private bool _updating;
     private bool _closed;
 
     public AnswerPreview(string title, IUiDeliveryBus bus, Action<AnswerPreview> cancel)
+        : this(title, action => bus.RunOnUiAsync(action), cancel)
+    {
+    }
+
+    public AnswerPreview(string title, Func<Action, Task> onUi, Action<AnswerPreview> cancel)
     {
         Title = title;
-        _bus = bus;
+        _onUi = onUi;
         CancelCommand = new RelayCommand(() =>
         {
             Close();
@@ -94,7 +102,9 @@ public sealed class AnswerPreview : ObservableObject, IProgress<string>
         {
             if (SetProperty(ref _text, value))
             {
+                Reasoning.AnswerStarted(HasText);
                 OnPropertyChanged(nameof(HasText));
+                OnPropertyChanged(nameof(IsWaiting));
                 OnPropertyChanged(nameof(Direction));
             }
         }
@@ -102,14 +112,25 @@ public sealed class AnswerPreview : ObservableObject, IProgress<string>
 
     public bool HasText => Text.Length > 0;
 
+    /// <summary>What the model reasoned before the text.</summary>
+    public ReasoningFold Reasoning { get; } = new();
+
+    /// <summary>Nothing came yet.</summary>
+    public bool IsWaiting => !HasText && !Reasoning.HasText;
+
     public FlowDirection Direction => ScriptDriftGuard.IsPrimarilyArabic(Text) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
     /// <summary>The whole text so far, from any thread.</summary>
-    public void Report(string value)
+    public void Report(string value) => Update(latest => latest with { Text = value });
+
+    /// <summary>The whole reasoning so far, from any thread.</summary>
+    public void ReportReasoning(string value) => Update(latest => latest with { Reasoning = value });
+
+    private void Update(Func<(string Text, string Reasoning), (string Text, string Reasoning)> change)
     {
         lock (_gate)
         {
-            _latest = value;
+            _latest = change(_latest);
             if (_updating || _closed)
             {
                 return;
@@ -132,10 +153,10 @@ public sealed class AnswerPreview : ObservableObject, IProgress<string>
 
     private async Task UpdateAsync()
     {
-        string? shown = null;
+        (string Text, string Reasoning)? shown = null;
         while (true)
         {
-            string next;
+            (string Text, string Reasoning) next;
             lock (_gate)
             {
                 if (_closed || _latest == shown)
@@ -147,7 +168,12 @@ public sealed class AnswerPreview : ObservableObject, IProgress<string>
                 next = _latest;
             }
 
-            await _bus.RunOnUiAsync(() => Text = next).ConfigureAwait(false);
+            await _onUi(() =>
+            {
+                Reasoning.Show(next.Reasoning);
+                Text = next.Text;
+                OnPropertyChanged(nameof(IsWaiting));
+            }).ConfigureAwait(false);
             shown = next;
             await Task.Delay(Pace).ConfigureAwait(false);
         }

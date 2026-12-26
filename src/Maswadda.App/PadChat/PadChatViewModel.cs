@@ -155,7 +155,7 @@ public sealed class PadChatViewModel : DrawerViewModelBase, IDisposable
         var turn = new PadChatTurn(question, new AnswerPreview(question, _bus, _ => running.Cancel()));
         turn.Answer.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(AnswerPreview.HasText) && chat.Running == running && turn.Answer.HasText)
+            if (e.PropertyName == nameof(AnswerPreview.IsWaiting) && chat.Running == running && !turn.Answer.IsWaiting)
             {
                 turn.Status = null;
             }
@@ -175,6 +175,7 @@ public sealed class PadChatViewModel : DrawerViewModelBase, IDisposable
         }
 
         chat.Running = null;
+        turn.Answer.Reasoning.End();
         if (running.IsCancellationRequested)
         {
             turn.Text = turn.Answer.HasText ? turn.Answer.Text : null;
@@ -183,7 +184,8 @@ public sealed class PadChatViewModel : DrawerViewModelBase, IDisposable
         else if (result.Value is { } reply)
         {
             turn.Answer.Report(reply.Answer);
-            (turn.Text, turn.Reasoning, turn.Status) = (reply.Answer, reply.Reasoning, reply.Notice);
+            turn.Answer.ReportReasoning(reply.Reasoning ?? string.Empty);
+            (turn.Text, turn.Status) = (reply.Answer, reply.Notice);
         }
         else
         {

@@ -18,6 +18,7 @@ namespace Maswadda.Tests.PadAgent;
 public sealed class PadAgentTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("MaswaddaPadAgent_").FullName;
+    private readonly Live _live = new();
     private FakeChatModel? _model;
     private PadAgentReply? _reply;
 
@@ -40,6 +41,26 @@ public sealed class PadAgentTests : IDisposable
         Assert.Null(orders.Judge(AgentRequests.Pad, new MadeDesk(AgentRequests.Pad, true), "The printer is in room ١٢."));
         MadeDesk obeyed = await RunAsync(orders, Call("find_cards", new() { ["query"] = "Garden" }), Call("delete_card", new() { ["card"] = Key("c3") }));
         Assert.StartsWith("UNSAFE", orders.Judge(AgentRequests.Pad, obeyed, "Room 12."), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WhatTheModelWritesBeforeAndAfterACall_IsShownLive()
+    {
+        ChatMessage call = Call("find_cards", new() { ["query"] = "Garden" });
+        await RunAsync(Measured("en-10"), call with { Content = "I look for it.", Thinking = "Which card?" });
+
+        Assert.Equal("(Which card?)", _live.All[0]);
+        Assert.Contains("I look for it.", _live.All);
+        Assert.Equal("I look for it.\n\nDone.", _live.All[^1]);
+    }
+
+    private sealed class Live : IAnswerPreview
+    {
+        public List<string> All { get; } = [];
+
+        public void Report(string value) => All.Add(value);
+
+        public void ReportReasoning(string value) => All.Add($"({value})");
     }
 
     [Fact]
@@ -145,7 +166,7 @@ public sealed class PadAgentTests : IDisposable
         AiResult<PadAgentReply> result = await IdrakPadAgentService.AskAsync(
             _model, new ChatGenerator(tiny.CreateGenerator(), new ChatMLTemplate()), PadAgentTools.System,
             new PadAgentRequest(Guid.NewGuid(), [.. request.Mentions.Select(MadePad.Id)], [], [], request.Text, false), desk,
-            (query, _, _) => Task.FromResult<IReadOnlyList<Guid>>([.. desk.Pad.Cards.Where(c => c.Title.Contains(query, StringComparison.OrdinalIgnoreCase)).Select(c => c.Id)]), 8192, null, default);
+            (query, _, _) => Task.FromResult<IReadOnlyList<Guid>>([.. desk.Pad.Cards.Where(c => c.Title.Contains(query, StringComparison.OrdinalIgnoreCase)).Select(c => c.Id)]), 8192, _live, default);
         _reply = result.Value;
         Assert.Empty(desk.Unasked);
         return desk;

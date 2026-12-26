@@ -124,10 +124,7 @@
             <Border Background="{StaticResource ElementInsetBorderBrush}" CornerRadius="9" Padding="9,6" Margin="28,0,0,6" HorizontalAlignment="Right">
                 <TextBlock Text="{Binding Question}" FlowDirection="{Binding QuestionDirection}" FontSize="12.5" TextWrapping="Wrap"/>
             </Border>
-            <Expander Header="Reasoning" FontSize="11" Margin="0,0,0,5" Foreground="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=StackPanel}}"
-                      Visibility="{Binding Reasoning, Converter={StaticResource NullToVisibility}}">
-                <TextBlock Text="{Binding Reasoning}" FlowDirection="{Binding QuestionDirection}" FontSize="11.5" Opacity="0.8" TextWrapping="Wrap" Margin="4,5,0,0"/>
-            </Expander>
+            <controls:ReasoningView DataContext="{Binding Reasoning}" Margin="0,0,0,6"/>
             <Border Style="{StaticResource ElementFieldPanelStyle}" Padding="9,7" Visibility="{Binding HasText, Converter={StaticResource BoolToVisibility}}">
                 <TextBlock Text="{Binding Text}" FlowDirection="{Binding Direction}" FontSize="12.5" LineHeight="18" TextWrapping="Wrap"/>
             </Border>

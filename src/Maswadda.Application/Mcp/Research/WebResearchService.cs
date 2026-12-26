@@ -71,7 +71,7 @@ public sealed partial class WebResearchService
     }
 
     /// <summary>Step 2 (explicit click): reads exactly the chosen pages and summarizes them; nothing is placed yet (preview).</summary>
-    public async Task<WebResearchResult> ReadAndSummarizeAsync(string query, IReadOnlyList<WebSearchHit> pages, CancellationToken ct = default)
+    public async Task<WebResearchResult> ReadAndSummarizeAsync(string query, IReadOnlyList<WebSearchHit> pages, CancellationToken ct = default, IProgress<string>? preview = null)
     {
         ArgumentNullException.ThrowIfNull(pages);
         string q = query.Trim();
@@ -86,7 +86,7 @@ public sealed partial class WebResearchService
         }
 
         op?.Report(75, "Summarizing");
-        (string summary, bool byModel) = await SummarizeAsync(q, sources, ct).ConfigureAwait(false);
+        (string summary, bool byModel) = await SummarizeAsync(q, sources, preview, ct).ConfigureAwait(false);
         op?.Complete(byModel ? "Summarized by the local model" : "Digest ready");
         return new WebResearchResult(q, summary, sources, byModel);
     }
@@ -186,12 +186,12 @@ public sealed partial class WebResearchService
         return sb.ToString().TrimEnd();
     }
 
-    private async Task<(string Summary, bool ByModel)> SummarizeAsync(string query, IReadOnlyList<WebResearchSource> sources, CancellationToken ct)
+    private async Task<(string Summary, bool ByModel)> SummarizeAsync(string query, IReadOnlyList<WebResearchSource> sources, IProgress<string>? preview, CancellationToken ct)
     {
         if (_answers is not null)
         {
             AiResult<string> answer = await _answers.AnswerAsync(
-                query, [.. sources.Select(s => new AnswerSource($"{s.Title}, {s.Url}", s.Excerpt ?? s.Snippet ?? string.Empty))], ct).ConfigureAwait(false);
+                query, [.. sources.Select(s => new AnswerSource($"{s.Title}, {s.Url}", s.Excerpt ?? s.Snippet ?? string.Empty))], preview, ct).ConfigureAwait(false);
             if (answer.IsSuccess && !string.IsNullOrWhiteSpace(answer.Value))
             {
                 return (answer.Value.Trim(), true);

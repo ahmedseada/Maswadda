@@ -68,7 +68,11 @@ public sealed record CodeModelRequest(
     string UserPrompt,
     int MaxTokens = 640,
     float Temperature = 0.1f,
-    bool Think = false);
+    bool Think = false)
+{
+    /// <summary>Gets the reasoning and the text so far while they are written.</summary>
+    public IProgress<string>? Preview { get; init; }
+}
 
 /// <summary>The model's reply and which model produced it.</summary>
 public sealed record CodeModelReply(string Text, string ModelName, AiModelTier Tier, double TokensPerSecond);

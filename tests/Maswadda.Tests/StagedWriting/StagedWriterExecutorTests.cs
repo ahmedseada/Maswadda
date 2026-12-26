@@ -59,7 +59,8 @@ public sealed class StagedWriterExecutorTests : IDisposable
         _model.Replies.Enqueue("[{\"path\":\"src/Calc.cs\",\"action\":\"create\",\"reason\":\"add Sub\"},{\"path\":\"tests/CalcTests.cs\",\"action\":\"modify\",\"reason\":\"test it\"}]");
         string statusBefore = _repo.Git("status", "--porcelain");
 
-        CodeTaskPlan plan = await executor.PlanAsync(Request(Packet()), null, null, CancellationToken.None);
+        var seen = new Seen();
+        CodeTaskPlan plan = await executor.PlanAsync(Request(Packet()), null, seen, CancellationToken.None);
 
         Assert.False(Directory.Exists(_repo.StagingRoot));                        // no staging copy yet
         Assert.Equal(statusBefore, _repo.Git("status", "--porcelain"));
@@ -69,6 +70,15 @@ public sealed class StagedWriterExecutorTests : IDisposable
             plan.Steps.Select(s => s.Kind));
         Assert.Equal(new[] { "src/Calc.cs" }, plan.Steps[0].TargetFiles);                  // exists, so "create" became an edit
         Assert.Equal(new[] { "tests/CalcTests.cs" }, plan.Steps[1].TargetFiles);           // missing, so "modify" became a write
+        Assert.Contains(seen.All, p => p.Reasoning == "Let me see.");
+        Assert.DoesNotContain(seen.All, p => p.Text is not null);                          // the plan is JSON: nobody reads that
+    }
+
+    private sealed class Seen : IProgress<CodeTaskProgress>
+    {
+        public List<CodeTaskProgress> All { get; } = [];
+
+        public void Report(CodeTaskProgress value) => All.Add(value);
     }
 
     [Fact]
@@ -141,8 +151,11 @@ public sealed class StagedWriterExecutorTests : IDisposable
         Assert.Equal(CodeTaskSessionState.AwaitingPlanApproval, session.State);
         session.ApprovePlan();
 
-        // Step 1: the model edits Calc.cs in the staging copy only.
+        // Step 1: the model edits Calc.cs in the staging copy only, and it is shown while it is written.
+        var live = new List<string?>();
+        session.ProgressReported += p => live.Add(p.Text);
         await session.RunNextStepAsync();
+        Assert.Contains(live, t => t?.Contains("int Sub", StringComparison.Ordinal) == true);
         Assert.Equal(CodeTaskSessionState.AwaitingStepApproval, session.State);
         CodeFileChange edit = Assert.Single(session.PendingResult!.Changes);
         Assert.Equal(("src/Calc.cs", CodeFileChangeKind.Modify), (edit.RelativePath, edit.Kind));

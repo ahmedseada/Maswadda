@@ -31,7 +31,7 @@ public sealed partial class CodeTaskGoalDrafter
         IsReplaceable(packet.GoalSource) || IsReplaceable(packet.CriteriaSource);
 
     /// <summary>Drafts with the tiny model (user-started, cancellable), or says why it could not.</summary>
-    public async Task<GoalDraftOutcome> DraftWithModelAsync(CodeTaskPacket packet, CancellationToken ct = default)
+    public async Task<GoalDraftOutcome> DraftWithModelAsync(CodeTaskPacket packet, CancellationToken ct = default, IProgress<string>? preview = null)
     {
         ArgumentNullException.ThrowIfNull(packet);
         if (!NeedsDraft(packet))
@@ -49,7 +49,7 @@ public sealed partial class CodeTaskGoalDrafter
             "Read this coding request. Write one line that starts with 'GOAL:' and states the goal in one short sentence. "
             + "Then write 2 to 4 lines that start with '- ', each a short, testable acceptance criterion. Write nothing else.";
 
-        AiResult<string> reply = await _textAssistant.RewriteAsync(context, instruction, ct).ConfigureAwait(false);
+        AiResult<string> reply = await _textAssistant.RewriteAsync(context, instruction, preview, ct).ConfigureAwait(false);
         if (!reply.IsSuccess)
         {
             ct.ThrowIfCancellationRequested();

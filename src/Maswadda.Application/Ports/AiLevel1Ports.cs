@@ -32,6 +32,10 @@ public interface ICardLanguagePort
         int maxWords = 6,
         CancellationToken ct = default);
 
+    /// <summary>The same title; <paramref name="preview"/> gets the text so far while it is written.</summary>
+    Task<AiResult<string>> CondenseTitleAsync(string text, int maxWords, IProgress<string>? preview, CancellationToken ct = default) =>
+        CondenseTitleAsync(text, maxWords, ct);
+
     Task<AiResult<string>> RewriteWithPresetAsync(
         string text,
         CardRewritePreset preset,

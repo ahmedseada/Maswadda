@@ -47,6 +47,7 @@ public sealed class AskMaswaddaViewModel : ObservableObject
     private string? _chosenModel;
     private BoardCommandPreview? _preview;
     private bool _isBusy;
+    private AnswerPreview? _live;
     private bool _thinkFirst = true;
     private string _message = string.Empty;
     private AskMaswaddaMessageKind _messageKind;
@@ -272,6 +273,13 @@ public sealed class AskMaswaddaViewModel : ObservableObject
     public Task SubmitAsync() =>
         CanRun ? RunAsync() : PlanAsync();
 
+    /// <summary>What the model reasons while it plans; the plan itself is not text to read.</summary>
+    public AnswerPreview? Live
+    {
+        get => _live;
+        private set => SetProperty(ref _live, value);
+    }
+
     private async Task PlanAsync()
     {
         string request = Request.Trim();
@@ -296,7 +304,8 @@ public sealed class AskMaswaddaViewModel : ObservableObject
                 return;
             }
 
-            BoardCommandOutcome outcome = await _planner.PlanAsync(request, board, cts.Token, ModelChoice.SelectedPath, ThinkFirst);
+            Live = _board?.AnswerPreviews.InPlace(request);
+            BoardCommandOutcome outcome = await _planner.PlanAsync(request, board, cts.Token, ModelChoice.SelectedPath, ThinkFirst, Live);
             if (cts.IsCancellationRequested)
             {
                 return;
@@ -326,6 +335,7 @@ public sealed class AskMaswaddaViewModel : ObservableObject
         {
             if (ReferenceEquals(_planCts, cts))
             {
+                Live = null;
                 IsBusy = false;
             }
         }

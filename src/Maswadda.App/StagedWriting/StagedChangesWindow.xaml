@@ -96,6 +96,7 @@
                 <StackPanel>
                     <TextBlock Text="{Binding BusyText}" TextTrimming="CharacterEllipsis"/>
                     <ProgressBar Height="4" Margin="0,4,0,0" IsIndeterminate="True"/>
+                    <controls:LiveAnswer DataContext="{Binding Live}" Margin="0,8,0,2" Visibility="{Binding DataContext, RelativeSource={RelativeSource Self}, Converter={StaticResource NullToVisibility}}"/>
                 </StackPanel>
             </DockPanel>
         </Border>

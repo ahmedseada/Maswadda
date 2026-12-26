@@ -2151,7 +2151,8 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         }
 
         using IOperationHandle op = _operations.Begin("Suggesting bullets (Idrak)", item.Title);
-        AiResult<IReadOnlyList<string>> result = await Task.Run(() => _bulletSuggestion.SuggestBulletsAsync(item.Title)).ConfigureAwait(false);
+        AiResult<IReadOnlyList<string>> result = await AnswerPreviews.RunAsync(
+            "Suggest Bullets", (preview, ct) => _bulletSuggestion.SuggestBulletsAsync(item.Title, 6, preview, ct)).ConfigureAwait(false);
 
         await _deliveryBus.RunOnUiAsync(async () =>
         {
@@ -2211,9 +2212,8 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         IReadOnlyList<FimContextSnippet> neighbors = GatherConnectedNeighborSnippets(item);
 
         using IOperationHandle op = _operations.Begin("FIM autocomplete (Idrak)", item.Title);
-        AiResult<string> result = await Task.Run(() =>
-            _fimPort.CompleteMiddleAsync(prefix, suffix, item.Model.CodeLanguage, neighbors, useKeepCache: true))
-            .ConfigureAwait(false);
+        AiResult<string> result = await AnswerPreviews.RunAsync(
+            "FIM Autocomplete", (preview, ct) => _fimPort.CompleteMiddleAsync(prefix, suffix, item.Model.CodeLanguage, neighbors, useKeepCache: true, preview, ct)).ConfigureAwait(false);
 
         await _deliveryBus.RunOnUiAsync(async () =>
         {
@@ -2334,7 +2334,8 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         }
 
         using IOperationHandle op = _operations.Begin("Generating crisp title (Idrak)", item.Title);
-        AiResult<string> result = await Task.Run(() => _cardLanguage.CondenseTitleAsync(sourceText, maxWords: 6)).ConfigureAwait(false);
+        AiResult<string> result = await AnswerPreviews.RunAsync(
+            "Auto-Title Card", (preview, ct) => _cardLanguage.CondenseTitleAsync(sourceText, maxWords: 6, preview, ct)).ConfigureAwait(false);
 
         await _deliveryBus.RunOnUiAsync(async () =>
         {

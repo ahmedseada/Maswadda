@@ -16,12 +16,27 @@ public interface IFillInTheMiddlePort
         bool useKeepCache = false,
         CancellationToken ct = default) =>
         CompleteMiddleAsync(prefix, suffix, languageHint, ct);
+
+    /// <summary>The same completion; <paramref name="preview"/> gets the text so far while it is written.</summary>
+    Task<AiResult<string>> CompleteMiddleAsync(
+        string prefix,
+        string suffix,
+        string? languageHint,
+        IReadOnlyList<FimContextSnippet>? neighborSnippets,
+        bool useKeepCache,
+        IProgress<string>? preview,
+        CancellationToken ct = default) =>
+        CompleteMiddleAsync(prefix, suffix, languageHint, neighborSnippets, useKeepCache, ct);
 }
 
 /// <summary>Phase 2 Idrak port for generating bullet-list suggestions from a card title.</summary>
 public interface IBulletSuggestionPort
 {
     Task<AiResult<IReadOnlyList<string>>> SuggestBulletsAsync(string title, int maxItems = 6, CancellationToken ct = default);
+
+    /// <summary>The same bullets; <paramref name="preview"/> gets the text so far while it is written.</summary>
+    Task<AiResult<IReadOnlyList<string>>> SuggestBulletsAsync(string title, int maxItems, IProgress<string>? preview, CancellationToken ct = default) =>
+        SuggestBulletsAsync(title, maxItems, ct);
 }
 
 /// <summary>Output format for the Scratchpad-to-Coding-Idea pipeline.</summary>
@@ -51,6 +66,16 @@ public interface IScratchpadToCodePipeline
         CodingIdeaOutputKind outputKind,
         string? targetStackOrLanguage = null,
         CancellationToken ct = default);
+
+    /// <summary>The same; <paramref name="preview"/> gets the summary and then the code or prompt while they are written.</summary>
+    Task<AiResult<CodingIdeaPipelineResult>> ConvertBoardSelectionAsync(
+        Guid boardId,
+        IReadOnlyList<Guid> selectedItemIds,
+        CodingIdeaOutputKind outputKind,
+        string? targetStackOrLanguage,
+        IProgress<string>? preview,
+        CancellationToken ct = default) =>
+        ConvertBoardSelectionAsync(boardId, selectedItemIds, outputKind, targetStackOrLanguage, ct);
 }
 
 /// <summary>Phase 2 Idrak.Mcp port for MCP web search/filter/summarize and external MCP server tools.</summary>

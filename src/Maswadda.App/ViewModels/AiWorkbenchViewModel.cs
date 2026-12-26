@@ -374,8 +374,8 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
         string? hint = string.IsNullOrWhiteSpace(TargetStackHint) ? null : TargetStackHint.Trim();
 
         using IOperationHandle op = _operations.Begin("Scratchpad → Code (Idrak)", $"Processing {targetIds.Count} card(s)");
-        AiResult<CodingIdeaPipelineResult> result = await Task.Run(() =>
-            _scratchpadPipeline.ConvertBoardSelectionAsync(boardId, targetIds, kind, hint)).ConfigureAwait(false);
+        AiResult<CodingIdeaPipelineResult> result = await _board.AnswerPreviews.RunAsync(
+            "Scratchpad → Code", (preview, ct) => _scratchpadPipeline.ConvertBoardSelectionAsync(boardId, targetIds, kind, hint, preview, ct)).ConfigureAwait(false);
 
         await _deliveryBus.RunOnUiAsync(() =>
         {
@@ -416,7 +416,8 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
 
         string title = BulletTitleInput.Trim();
         using IOperationHandle op = _operations.Begin("Suggesting bullets (Idrak)", title);
-        AiResult<IReadOnlyList<string>> result = await Task.Run(() => _bulletPort.SuggestBulletsAsync(title)).ConfigureAwait(false);
+        AiResult<IReadOnlyList<string>> result = await _board.AnswerPreviews.RunAsync(
+            "Bullet Suggestions", (preview, ct) => _bulletPort.SuggestBulletsAsync(title, 6, preview, ct)).ConfigureAwait(false);
 
         await _deliveryBus.RunOnUiAsync(() =>
         {
@@ -451,7 +452,8 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
         string? lang = string.IsNullOrWhiteSpace(FimLanguageHint) ? null : FimLanguageHint.Trim();
 
         using IOperationHandle op = _operations.Begin("FIM completion (Idrak)", lang ?? "code");
-        AiResult<string> result = await Task.Run(() => _fimPort.CompleteMiddleAsync(prefix, suffix, lang)).ConfigureAwait(false);
+        AiResult<string> result = await _board.AnswerPreviews.RunAsync(
+            "FIM Code Scratch", (preview, ct) => _fimPort.CompleteMiddleAsync(prefix, suffix, lang, neighborSnippets: null, useKeepCache: false, preview, ct)).ConfigureAwait(false);
 
         await _deliveryBus.RunOnUiAsync(() =>
         {

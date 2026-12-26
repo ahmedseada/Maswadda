@@ -152,6 +152,12 @@ internal sealed class FakeMediaPorts : IVisionOcrPort, IAudioTranscriptionPort, 
         return Task.FromResult(SummarizeWorks ? AiResult<string>.Ok($"answer from {sources.Count} sources [1]") : AiResult<string>.NotConfigured());
     }
 
+    public Task<AiResult<string>> AnswerAsync(string question, IReadOnlyList<AnswerSource> sources, IProgress<string>? preview, CancellationToken ct = default)
+    {
+        preview?.Report("answer from");
+        return AnswerAsync(question, sources, ct);
+    }
+
     public Task<AiResult<string>> RewriteAsync(string text, string instruction, CancellationToken ct = default) =>
         Task.FromResult(AiResult<string>.Ok($"{instruction}: {text}"));
 }

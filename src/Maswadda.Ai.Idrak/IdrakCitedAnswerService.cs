@@ -18,7 +18,11 @@ public sealed class IdrakCitedAnswerService(IdrakAiContext ai) : IdrakAiServiceB
     private const int PromptReserve = 256;
 
     /// <inheritdoc />
-    public Task<AiResult<string>> AnswerAsync(string question, IReadOnlyList<AnswerSource> sources, CancellationToken ct = default)
+    public Task<AiResult<string>> AnswerAsync(string question, IReadOnlyList<AnswerSource> sources, CancellationToken ct = default) =>
+        AnswerAsync(question, sources, preview: null, ct);
+
+    /// <inheritdoc />
+    public Task<AiResult<string>> AnswerAsync(string question, IReadOnlyList<AnswerSource> sources, IProgress<string>? preview, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(sources);
         if (sources.Count == 0 || string.IsNullOrWhiteSpace(question))
@@ -28,7 +32,7 @@ public sealed class IdrakCitedAnswerService(IdrakAiContext ai) : IdrakAiServiceB
 
         return RunAsync(AiFeatureId.Summarize, question, async run =>
         {
-            RagAnswer answer = await AnswerAsync(this, run, question, sources, preview: null).ConfigureAwait(false);
+            RagAnswer answer = await AnswerAsync(this, run, question, sources, preview).ConfigureAwait(false);
             return string.IsNullOrWhiteSpace(answer.Text)
                 ? AiResult<string>.Fail("The model returned an empty answer.")
                 : AiResult<string>.Ok(answer.Text);

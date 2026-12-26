@@ -261,6 +261,7 @@
                                     <TextBlock Text="{Binding BusyText}" FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
                                     <ProgressBar IsIndeterminate="True" Height="3" Margin="0,4,0,0"
                                                  Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource BorderSubtleBrush}" BorderThickness="0"/>
+                                    <controls:LiveAnswer DataContext="{Binding Live}" Margin="0,8,0,0" Visibility="{Binding DataContext, RelativeSource={RelativeSource Self}, Converter={StaticResource NullToVisibility}}"/>
                                 </StackPanel>
                             </DockPanel>
 

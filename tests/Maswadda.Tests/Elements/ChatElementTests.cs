@@ -75,7 +75,7 @@ public sealed class ChatElementTests : IAsyncLifetime
         Assert.Equal(["Hosting\nParis on 1 June", "Joined\na line leads here"], sent.Mentioned.Select(m => m.Text));
         Assert.Null(sent.Searchable); // nothing else is read
         Assert.Equal(string.Empty, Card.Draft);
-        Assert.Equal(("In Paris [1].", "It says so."), (Card.Turns[0].Text, Card.Turns[0].Reasoning));
+        Assert.Equal(("In Paris [1].", "It says so."), (Card.Turns[0].Text, Card.Turns[0].Reasoning.Text));
         await UntilAsync(() => Card.Turns[0].Sources.Count > 0); // found just after the answer ends
         Assert.Equal([(1, "Hosting")], Card.Turns[0].Sources.Select(s => (s.Number, s.Card.Title)));
 

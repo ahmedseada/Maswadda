@@ -57,6 +57,43 @@ public sealed class AnswerPreviewTests
     }
 
     [Fact]
+    public async Task TheReasoning_IsOpenUntilTheAnswerStarts_AndStaysAsTheUserSetIt()
+    {
+        var preview = new AnswerPreview("Chat", new SynchronousUiDeliveryBus(), _ => { });
+        Assert.True(preview.IsWaiting);
+        preview.ReportReasoning("Let me see.");
+        await UntilAsync(() => preview.Reasoning.Text == "Let me see.");
+        Assert.Equal((false, true, "Thinking…"), (preview.IsWaiting, preview.Reasoning.IsOpen, preview.Reasoning.Label));
+
+        preview.Report("On 12 May.");
+        await UntilAsync(() => preview.HasText);
+        Assert.Equal((false, "Reasoning"), (preview.Reasoning.IsOpen, preview.Reasoning.Label));
+
+        preview.Reasoning.IsOpen = true;
+        preview.Report(string.Empty);
+        await UntilAsync(() => !preview.HasText);
+        preview.Report("On 12 May, at nine.");
+        await UntilAsync(() => preview.HasText);
+        Assert.True(preview.Reasoning.IsOpen);
+    }
+
+    [Fact]
+    public async Task ATitle_IsShownWhileItIsWritten()
+    {
+        var steps = new Steps();
+        await using PadWorkspaceHarness h = await StartAsync(steps, accept: true);
+
+        Task run = ((AsyncRelayCommand)h.Board.AutoTitlePrimaryCardCommand).ExecuteAsync(null);
+        AnswerPreview shown = await steps.StartedAsync(h.Board.AnswerPreviews);
+        steps.Preview.Report("A better");
+        await UntilAsync(() => shown.Text == "A better");
+        steps.Finish.SetResult("A better title");
+        await run;
+
+        await UntilAsync(() => h.Board.PrimarySelectedItem!.Title == "A better title");
+    }
+
+    [Fact]
     public async Task Cancel_ClosesThePreviewAtOnce_StopsTheGeneration_AndChangesNothing()
     {
         var steps = new Steps();
@@ -217,6 +254,9 @@ public sealed class AnswerPreviewTests
 
         public Task<AiResult<string>> TranslateAsync(string text, TranslationTargetLanguage targetLanguage = TranslationTargetLanguage.AutoFlip, CancellationToken ct = default) =>
             throw new NotSupportedException();
+
+        public Task<AiResult<string>> CondenseTitleAsync(string text, int maxWords, IProgress<string>? preview, CancellationToken ct = default) =>
+            GenerateAsync(preview, ct);
 
         public Task<AiResult<string>> CondenseTitleAsync(string text, int maxWords = 6, CancellationToken ct = default) => throw new NotSupportedException();
 

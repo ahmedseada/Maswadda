@@ -108,15 +108,10 @@ public sealed class IdrakSpatialConversationService : IdrakAiServiceBase, ISpati
                     .Build();
 
                 IAsyncEnumerable<ChatDelta> pieces = conversation.StreamAsync(prompt.Trim(), run.Token);
-                if (IdrakChat.StartsInReasoning(chat, new ChatRequest([.. conversation.Messages], Think: enableThinking)))
-                {
-                    preview = null;
-                }
-
-                var written = new StringBuilder();
+                var shown = new LiveAnswer(preview, IdrakChat.StartsInReasoning(chat, new ChatRequest([.. conversation.Messages], Think: enableThinking)));
                 await foreach (ChatDelta piece in pieces.ConfigureAwait(false))
                 {
-                    IdrakChat.Show(preview, written, piece.Content);
+                    shown.Add(piece);
                 }
 
                 ConversationReply reply = conversation.LastReply!;

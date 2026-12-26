@@ -34,7 +34,9 @@ public sealed class PadChatPanelTests
         Assert.Contains("Frankfurt on 12 May", Assert.Single(port.Requests[0].Cards), StringComparison.Ordinal);
         Assert.Empty(port.Requests[0].History);
         Assert.Equal([new("user", "Where?"), new("assistant", "Frankfurt.")], port.Requests[1].History);
-        Assert.Equal(["It says so.", null], chat.Current.Turns.Select(t => t.Reasoning));
+        await AskPadsPanelTests.UntilAsync(() => chat.Current.Turns[0].Answer.Reasoning.Text == "It says so.");
+        Assert.False(chat.Current.Turns[0].Answer.Reasoning.IsOpen);
+        Assert.False(chat.Current.Turns[1].Answer.Reasoning.HasText);
         Assert.Equal(["a notice", null], chat.Current.Turns.Select(t => t.Status));
         await AskPadsPanelTests.UntilAsync(() => chat.Current.Turns[1].Answer.Text == "On 12 May.");
         Assert.Equal(2, h.Board.Items.Count); // nothing is written before the user asks for it

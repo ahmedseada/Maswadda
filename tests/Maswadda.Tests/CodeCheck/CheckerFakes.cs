@@ -30,6 +30,8 @@ public sealed class FakeCodeModel(string reply, bool canRun = true, bool analyze
     {
         ct.ThrowIfCancellationRequested();
         Requests.Add(request);
+        request.Preview?.Report(reply[..(reply.Length / 2)]);
+        request.Preview?.Report(reply);
         return Task.FromResult(canRun
             ? AiResult<CodeModelReply>.Ok(new CodeModelReply(reply, "Qwen2.5-Coder-0.5B", request.Tier, 12))
             : AiResult<CodeModelReply>.Fail("can't run"));

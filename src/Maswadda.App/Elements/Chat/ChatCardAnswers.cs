@@ -24,7 +24,7 @@ public sealed class ChatAnswer(ChatTurnData turn, IUiDeliveryBus bus, ChatAgentR
     internal void Finish(AiResult<ChatCardReply> result)
     {
         Finished = Stopped.IsCancellationRequested
-            ? turn with { Answer = Preview.HasText ? Preview.Text : null, Notice = agent?.EndedBecause ?? "Stopped.", Stopped = true }
+            ? turn with { Answer = Preview.HasText ? Preview.Text : null, Reasoning = Preview.Reasoning.HasText ? Preview.Reasoning.Text : null, Notice = agent?.EndedBecause ?? "Stopped.", Stopped = true }
             : result.Value is { } reply
                 ? turn with
                 {

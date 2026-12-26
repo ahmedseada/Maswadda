@@ -11,7 +11,6 @@ namespace Maswadda.App.PadChat;
 public sealed class PadChatTurn(string question, AnswerPreview answer) : ObservableObject
 {
     private string? _status = "Thinking…";
-    private string? _reasoning;
     private string? _text;
 
     public string Question { get; } = question;
@@ -26,13 +25,6 @@ public sealed class PadChatTurn(string question, AnswerPreview answer) : Observa
     {
         get => _status;
         internal set => SetProperty(ref _status, value);
-    }
-
-    /// <summary>What the model thought before it answered (shown folded).</summary>
-    public string? Reasoning
-    {
-        get => _reasoning;
-        internal set => SetProperty(ref _reasoning, value);
     }
 
     /// <summary>The answer that counts: whole, or as far as it was when it was stopped. Null while it is written and when it failed.</summary>

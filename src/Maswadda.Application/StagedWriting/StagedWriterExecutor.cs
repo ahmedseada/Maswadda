@@ -98,9 +98,10 @@ public sealed partial class StagedWriterExecutor : StagedCodeTaskExecutorBase
         AiModelReadiness? readiness = Model?.CheckReadiness(request.Tier, CodeModelPurpose.Analyze);
         if (Model is not null && readiness is { CanRun: true })
         {
-            progress?.Report(new CodeTaskProgress($"Asking {readiness.ModelName ?? "the local model"} for a plan…", 30));
+            string asking = $"Asking {readiness.ModelName ?? "the local model"} for a plan…";
+            progress?.Report(new CodeTaskProgress(asking, 30));
             (string system, string user) = StagedWriterPrompts.Plan(request.Packet, repoFiles, Path.GetFileName(root.TrimEnd('\\', '/')), feedback);
-            AiResult<CodeModelReply> reply = await Model.GenerateAsync(new CodeModelRequest(request.Tier, CodeModelPurpose.Analyze, system, user, MaxTokens: 768, Temperature: 0.1f), ct).ConfigureAwait(false);
+            AiResult<CodeModelReply> reply = await Model.GenerateAsync(new CodeModelRequest(request.Tier, CodeModelPurpose.Analyze, system, user, MaxTokens: 768, Temperature: 0.1f) { Preview = ReasoningPreview.Of(CodeTaskProgress.Live(progress, asking)) }, ct).ConfigureAwait(false);
             if (reply is { IsSuccess: true, Value: { } value })
             {
                 plan = [.. StagedPlanParser.Parse(value.Text)];
@@ -211,9 +212,10 @@ public sealed partial class StagedWriterExecutor : StagedCodeTaskExecutorBase
         string path = step.TargetFiles.FirstOrDefault() ?? throw new InvalidOperationException($"Step \"{step.Title}\" names no file.");
         StagedWritingSession session = run.Session;
         string? before = await session.ReadStagedTextAsync(path, ct).ConfigureAwait(false);
-        progress?.Report(new CodeTaskProgress(step.Kind == CodeTaskStepKind.DeleteFile ? $"Deleting {path} in the staging copy…" : $"Writing {path} with the local model…"));
+        string doing = step.Kind == CodeTaskStepKind.DeleteFile ? $"Deleting {path} in the staging copy…" : $"Writing {path} with the local model…";
+        progress?.Report(new CodeTaskProgress(doing));
         AiModelTier? tier = step.Kind == CodeTaskStepKind.DeleteFile ? null : context.Request.Tier;
-        AiResult<string> written = await session.WriteFileAsync(path, tier, context.Feedback, ct).ConfigureAwait(false);
+        AiResult<string> written = await session.WriteFileAsync(path, tier, context.Feedback, ct, CodeTaskProgress.Live(progress, doing)).ConfigureAwait(false);
         run.WritesByStep[step.Id] = [path];
         if (!written.IsSuccess)
         {
