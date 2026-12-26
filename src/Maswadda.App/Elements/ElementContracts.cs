@@ -77,7 +77,7 @@ public interface IElementHost
     /// <summary>Selects the element (Ctrl adds to the selection) without starting a drag.</summary>
     void SelectElement(CanvasItemViewModel element, bool additive = false);
 
-    /// <summary>Ends an edit: discards an empty minimal note, otherwise saves the element's text.</summary>
+    /// <summary>Ends an edit: saves the element's text.</summary>
     Task CommitElementEditAsync(CanvasItemViewModel element);
 
     /// <summary>Persists every column of the element's model (after the element mutated it).</summary>

@@ -280,7 +280,7 @@ public sealed partial class BoardViewModel
 
         if (cards.Count == 0)
         {
-            return null; // the only selected card was an empty quick note, which was just discarded
+            return null;
         }
 
         List<CanvasItem> copied = cards.Where(c => c.ItemType != CanvasItemType.Secret).ToList();

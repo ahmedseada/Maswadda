@@ -74,7 +74,6 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     private double _viewportWidth = 1100;
     private double _viewportHeight = 720;
     private int _disposed;
-    private readonly Dictionary<Guid, CanvasChangeSet> _quickNoteSteps = [];
 
     public BoardViewModel(
         BoardWorkspaceService workspace,
@@ -980,11 +979,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             fontSize: DefaultNoteFontSize);
 
         CanvasItemViewModel vm = AddItemViewModel(item);
-        if (RecordCreated(isMinimal ? "Add quick text" : $"Add “{item.Title}”", [item]) is { } step && isMinimal)
-        {
-            // An empty quick note is discarded when editing ends; its creation step goes with it.
-            _quickNoteSteps[item.Id] = step;
-        }
+        RecordCreated(isMinimal ? "Add quick text" : $"Add “{item.Title}”", [item]);
 
         if (_settings.Current.DefaultRtlText)
         {
@@ -1094,52 +1089,14 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         return definition.CreateNewAsync(new ElementCreationContext(this, center, services));
     }
 
-    public async Task DiscardEmptyMinimalNoteAsync(CanvasItemViewModel item)
-    {
-        if (!item.IsMinimal || !string.IsNullOrWhiteSpace(item.TextContent))
-        {
-            await SaveItemTextAsync(item);
-            return;
-        }
-
-        if (_preview.CurrentItem?.Id == item.Id)
-        {
-            _preview.Close();
-        }
-
-        await _selectionService.DeleteItemsAsync([item.Model]);
-        if (_quickNoteSteps.Remove(item.Id, out CanvasChangeSet? step))
-        {
-            _history?.Withdraw(step);
-            NotifyHistoryState();
-        }
-
-        Items.Remove(item);
-        item.Dispose();
-        if (ReferenceEquals(PrimarySelectedItem, item))
-        {
-            PrimarySelectedItem = null;
-        }
-
-        OnPropertyChanged(nameof(HasSelection));
-        OnPropertyChanged(nameof(IsEmptyBoard));
-    }
-
     public async Task CommitAllEditsAsync()
     {
         List<CanvasItemViewModel> editing = Items.Where(i => i.IsEditing).ToList();
         foreach (CanvasItemViewModel item in editing)
         {
             item.IsEditing = false;
-            if (item.IsMinimal && string.IsNullOrWhiteSpace(item.TextContent))
-            {
-                await DiscardEmptyMinimalNoteAsync(item);
-            }
-            else
-            {
-                await SaveItemTitleAsync(item);
-                await SaveItemTextAsync(item);
-            }
+            await SaveItemTitleAsync(item);
+            await SaveItemTextAsync(item);
         }
     }
 
@@ -2948,9 +2905,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     void IElementHost.SelectElement(CanvasItemViewModel element, bool additive) => SelectItem(element, additive);
 
     Task IElementHost.CommitElementEditAsync(CanvasItemViewModel element) =>
-        RunGuardedAsync("Save Card", () => element.IsMinimal && string.IsNullOrWhiteSpace(element.TextContent)
-            ? DiscardEmptyMinimalNoteAsync(element)
-            : SaveItemTextAsync(element));
+        RunGuardedAsync("Save Card", () => SaveItemTextAsync(element));
 
     Task IElementHost.SaveElementAsync(CanvasItemViewModel element) =>
         RunGuardedAsync("Save Card", () => SaveCardsAsync($"Edit “{element.Title}”", [element.Model]));

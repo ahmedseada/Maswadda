@@ -132,7 +132,7 @@ save and reload. Do not touch `SpatialCanvasControl`, `MainWindow`, `BoardViewMo
 | `LoadElementData()` | nothing | read element state from `Model` / `TextContent` (called after construction and refresh) |
 | `WriteElementData()` | saves `PersistedCore` into `TextContent` | serialize your own state before persisting |
 | `OnTextContentChanged()` | forces LTR without the Direction capability | rebuild rows, clear diagnostics (call base) |
-| `CommitEditsAsync()` | `IsEditing = false`, `WriteElementData()`, host saves (or discards an empty minimal note) | rarely |
+| `CommitEditsAsync()` | `IsEditing = false`, `WriteElementData()`, host saves | rarely |
 | `Core` / `PersistedCore` | the core from `Definition.LoadCore`, reloaded when the text changes from outside | supply a core built differently |
 | `ToPlainText()` | core's text, else `TextContent` | "Copy plain", search, AI context |
 | `ToMarkdown()` | core's Markdown, else `MarkdownBlocks.Heading(Title) + ToPlainText()` | "Copy with format" (code fenced, `- [ ]` tasks, `[title](url)` links…) |

@@ -49,12 +49,6 @@ public interface ICanvasChangeHistory
     void Record(CanvasChangeSet change);
 
     /// <summary>
-    /// Drops <paramref name="change"/> when it is still the newest step of its pad (an action abandoned right after it was
-    /// recorded, such as an empty quick note that was discarded). Returns whether it was dropped.
-    /// </summary>
-    bool Withdraw(CanvasChangeSet change);
-
-    /// <summary>
     /// Makes the two newest steps of a pad one step named <paramref name="description"/>, so one Undo takes both back. They stay
     /// apart when there is another step between them or somebody else changed their cards since. Returns the step that holds
     /// <paramref name="last"/>.
@@ -180,24 +174,6 @@ public sealed class CanvasChangeHistory : ICanvasChangeHistory
         {
             _ = ReleaseSafeAsync(expired, CancellationToken.None);
         }
-    }
-
-    public bool Withdraw(CanvasChangeSet change)
-    {
-        ArgumentNullException.ThrowIfNull(change);
-        lock (_sync)
-        {
-            foreach (PadStacks stacks in _pads.Values)
-            {
-                if (ReferenceEquals(stacks.Undo.Last?.Value, change))
-                {
-                    stacks.Undo.RemoveLast();
-                    return true;
-                }
-            }
-        }
-
-        return false;
     }
 
     public CanvasChangeSet Join(CanvasChangeSet earlier, CanvasChangeSet last, string description)

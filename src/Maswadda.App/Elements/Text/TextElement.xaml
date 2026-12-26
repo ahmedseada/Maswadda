@@ -34,6 +34,26 @@
                     </Style>
                 </TextBlock.Style>
             </TextBlock>
+            <!-- An empty quick text has no header, so without this nothing of it would show. -->
+            <TextBlock Grid.Row="1" Text="Empty text" IsHitTestVisible="False">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource ElementSecondaryTextStyle}">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Setter Property="Opacity" Value="0.45"/>
+                        <Style.Triggers>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsMinimal}" Value="True"/>
+                                    <Condition Binding="{Binding TextContent, TargetNullValue=''}" Value=""/>
+                                    <Condition Binding="{Binding IsEditing}" Value="False"/>
+                                    <Condition Binding="{Binding (elements:ElementChrome.IsPreview), RelativeSource={RelativeSource Self}}" Value="False"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Visibility" Value="Visible"/>
+                            </MultiDataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
             <TextBox Grid.Row="1"
                      Text="{Binding TextContent, UpdateSourceTrigger=PropertyChanged}"
                      elements:ElementBehaviors.FocusWhenVisible="True"
