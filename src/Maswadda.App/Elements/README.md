@@ -352,7 +352,7 @@ MCP, AI input or a shared pad.
   computer wrote or allowed; any other command is asked about once. Output, exit code and duration are never stored.
 - `PrivateCards.Has` names the types whose content no model, agent, export or guest gets. Add a type there when it holds such.
 
-## Account and Repository
+## Account, Repository and Project
 
 - **Account** stores nothing. `IRepositorySignIn` (`GitHubSignIn`, `GitLabSignIn`, `AzureDevOpsSignIn`, each a `RepositoryDeviceSignIn`) owns the
   sign-in of this PC: tokens are encrypted in a file of their own, renewed once at a time, and leave it only through `RepositoryApi`. Registration: `docs/SIGN-IN-REGISTRATION.md`.
@@ -363,6 +363,9 @@ MCP, AI input or a shared pad.
   the GitLab server in Settings (`GitLabServers`). `RepositoryAddress.ParseStored` shows a card of an unknown server, and
   `RepositoryApi` sends nothing to it. What a service calls its things is in `RepositoryWords`; what it can't change, in
   `IRepositoryControlPort.Can`.
+- **Project** reads through `IProjectPort`: columns are the states of the current sprint (Azure DevOps), the lists of a board
+  (GitLab) or milestones (GitHub). It stores only the address (`ProjectAddress`) and the filters. What it shares with the
+  Repository card (calls, rows, the form, the switch and the question) is in `RepositoryCardViewModel`.
 
 ## Event and Hook
 
