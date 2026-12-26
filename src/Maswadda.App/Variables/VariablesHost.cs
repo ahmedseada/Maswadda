@@ -20,11 +20,16 @@ public sealed class VariablesHost(MainViewModel main, PadVariables store, INotif
         mainWindow.VariablesButton.Click += (_, _) => Open();
         main.CommandEntryProviders.Add(CommandEntries);
         main.Board.NewVariable = NewAsync;
+        main.Board.NewQuickWord = NewQuickWordAsync;
     }
 
     public IEnumerable<QuickOpenEntry> CommandEntries() =>
     [
         new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Variables", "Names for values you use on several cards, written {{name}}", null, () => Open())
+        {
+            Group = QuickOpenViewModel.CommandsGroup
+        },
+        new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Quick words", "Type a word, get a sentence: snippet, shortcut, abbreviation, expand, اختصار", null, () => Open())
         {
             Group = QuickOpenViewModel.CommandsGroup
         }
@@ -37,17 +42,31 @@ public sealed class VariablesHost(MainViewModel main, PadVariables store, INotif
         string? saved = await Open().NewFromSelectionAsync(value, name);
         if (saved is not null && value.Length == 0)
         {
-            if (wasOpen)
-            {
-                _mainWindow?.Activate();
-            }
-            else
-            {
-                _window?.Close();
-            }
+            GoBack(wasOpen);
         }
 
         return saved;
+    }
+
+    private async Task NewQuickWordAsync(string text)
+    {
+        bool wasOpen = _window is not null;
+        if (await Open().NewFromSelectionAsync(text, isQuickWord: true) is not null)
+        {
+            GoBack(wasOpen);
+        }
+    }
+
+    private void GoBack(bool wasOpen)
+    {
+        if (wasOpen)
+        {
+            _mainWindow?.Activate();
+        }
+        else
+        {
+            _window?.Close();
+        }
     }
 
     private VariablesViewModel Open()

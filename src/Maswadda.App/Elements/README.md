@@ -35,7 +35,8 @@ behaviour with defaults; an element only adds or overrides. Adding an element to
   so shared styles and behaviours work in row templates and in the preview.
 * Variables: the stored text keeps `{{name}}`. A read view sets `variables:VariableView.Text` in place of `Text`; text boxes
   with `ElementEditorStyle` show the values by themselves (`VariableView.InEditor="False"` for source code). An element that
-  draws or opens its text itself uses `Filled(text)` and overrides `OnVariablesChanged`.
+  draws or opens its text itself uses `Filled(text)` and overrides `OnVariablesChanged`. A box that offers the names (`VariableView.Offers`)
+  also offers quick words: typing the name of one and Tab puts its text there.
 
 ## How to add an element (example: a "Counter")
 

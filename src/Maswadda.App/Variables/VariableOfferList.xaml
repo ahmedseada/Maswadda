@@ -7,7 +7,7 @@
              Foreground="{DynamicResource TextPrimaryBrush}"
              Focusable="False"
              UseLayoutRounding="True">
-    <!-- The names that "{{" offers. Only DynamicResource: a popup finds the theme at the app, not at a parent. -->
+    <!-- The names that "{{" offers, or the quick words. Only DynamicResource: a popup finds the theme at the app, not at a parent. -->
     <Border Background="{DynamicResource SurfaceElevatedBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" CornerRadius="6" Padding="2"
             MinWidth="190" MaxWidth="360">
         <DockPanel>
@@ -37,9 +37,21 @@
                     </Style>
                 </ListBox.ItemContainerStyle>
                 <ListBox.Resources>
+                    <BooleanToVisibilityConverter x:Key="TabVisibility"/>
                     <DataTemplate DataType="{x:Type variables:VariableRow}">
                         <DockPanel ToolTip="{Binding ToolTip}">
                             <TextBlock DockPanel.Dock="Right" Text="{Binding Scope}" Margin="12,0,0,0" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}"/>
+                            <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" MaxWidth="170" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding Value}" FlowDirection="{Binding ValueDirection}" HorizontalAlignment="Left" Margin="10,0,0,0" FontSize="11.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        </DockPanel>
+                    </DataTemplate>
+                    <DataTemplate DataType="{x:Type variables:QuickWordRow}">
+                        <DockPanel ToolTip="{Binding Value}">
+                            <Border DockPanel.Dock="Right" Margin="12,0,0,0" Padding="5,0" CornerRadius="3" BorderThickness="1" BorderBrush="{DynamicResource BorderStrongBrush}" VerticalAlignment="Center"
+                                    Visibility="{Binding TakesTab, Converter={StaticResource TabVisibility}}">
+                                <TextBlock Text="Tab" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            </Border>
                             <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" MaxWidth="170" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                             <TextBlock Text="{Binding Value}" FlowDirection="{Binding ValueDirection}" HorizontalAlignment="Left" Margin="10,0,0,0" FontSize="11.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                        Foreground="{DynamicResource TextSecondaryBrush}"/>

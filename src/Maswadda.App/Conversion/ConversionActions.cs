@@ -98,9 +98,21 @@ public static class ConversionActions
                     ToolTip = length > 0 ? "Keeps the selected text as a variable and puts {{name}} in its place." : "Select some text first."
                 }
             ];
+        ActionDescriptor[] quickWord = board.NewQuickWord is not { } save
+            ? []
+            :
+            [
+                new ActionDescriptor("variable.quickWord", "Save as quick word…", new AsyncRelayCommand(() => save(selected)))
+                {
+                    Group = ActionGroups.Convert,
+                    IsEnabled = length > 0,
+                    ToolTip = length > 0 ? "Gives the selected text a short word: typing it on a card offers the text." : "Select some text first."
+                }
+            ];
         return
         [
             .. variable,
+            .. quickWord,
             new ActionDescriptor(SelectionId, "Selected text to new card")
             {
                 Group = ActionGroups.Convert,

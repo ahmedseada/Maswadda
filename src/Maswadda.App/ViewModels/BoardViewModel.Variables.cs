@@ -13,6 +13,9 @@ public sealed partial class BoardViewModel
     /// <summary>Set by <see cref="VariablesHost"/>: starts a new variable with this value and name (both may be empty) and gives back its saved name, or null.</summary>
     public Func<string, string, Task<string?>>? NewVariable { get; set; }
 
+    /// <summary>Set by <see cref="VariablesHost"/>: starts a new quick word for this text and ends when it is saved or given up.</summary>
+    public Func<string, Task>? NewQuickWord { get; set; }
+
     private void WatchVariables()
     {
         if (_padVariables is null && AppServices?.GetService(typeof(PadVariables)) is PadVariables variables)

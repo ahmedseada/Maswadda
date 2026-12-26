@@ -13,6 +13,9 @@ public sealed record PadVariable
     public string? Description { get; init; }
     public bool IsSecret { get; init; }
 
+    /// <summary>Typing its name on a card offers to put the value in its place. Never true for a secret.</summary>
+    public bool IsQuickWord { get; init; }
+
     /// <summary>Name only: a record's own text would put the value in logs.</summary>
     public override string ToString() => $"variable {Name}";
 }

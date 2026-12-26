@@ -13,6 +13,8 @@ public partial class VariableOfferList : UserControl
 
     public object? Selected => Rows.SelectedItem;
 
+    public object? First => Rows.Items.Count > 0 ? Rows.Items[0] : null;
+
     /// <summary>
     /// With <paramref name="chooses"/> a known name is chosen at once; "New variable…" alone never is, so Enter still means
     /// what it does in the text.
@@ -28,12 +30,13 @@ public partial class VariableOfferList : UserControl
         }
     }
 
-    public void Move(int by)
+    /// <param name="canLeave">Going up from the first line chooses none again.</param>
+    public void Move(int by, bool canLeave = false)
     {
         if (Rows.Items.Count > 0)
         {
-            Rows.SelectedIndex = Math.Clamp(Rows.SelectedIndex + by, 0, Rows.Items.Count - 1);
-            Rows.ScrollIntoView(Rows.SelectedItem);
+            Rows.SelectedIndex = Math.Clamp(Rows.SelectedIndex + by, canLeave ? -1 : 0, Rows.Items.Count - 1);
+            Rows.ScrollIntoView(Rows.SelectedItem ?? Rows.Items[0]);
         }
     }
 

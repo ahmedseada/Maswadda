@@ -63,6 +63,26 @@ public sealed partial class PadVariables : IVariableResolver
     /// <summary>The variable that has this name in exactly this scope.</summary>
     public PadVariable? InScope(string name, Guid? boardId) => _now.Find(name, boardId);
 
+    /// <summary>
+    /// The quick words of the pad that begin with <paramref name="typed"/>, the complete one first. Runs for each typed letter.
+    /// A pad's own variable hides a shared quick word with its name, also when it is no quick word itself.
+    /// </summary>
+    public IReadOnlyList<PadVariable> QuickWords(string typed, Guid boardId)
+    {
+        ArgumentNullException.ThrowIfNull(typed);
+        Snapshot now = _now;
+        if (now.QuickWords.Length == 0 || typed.Count(char.IsLetterOrDigit) < 2)
+        {
+            return [];
+        }
+
+        return [.. now.QuickWords
+            .Where(v => v.Name.StartsWith(typed, StringComparison.OrdinalIgnoreCase) &&
+                (v.BoardId == boardId || (v.BoardId is null && now.Find(v.Name, boardId) is null)))
+            .OrderByDescending(v => v.Name.Length == typed.Length).ThenBy(v => v.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Take(30)];
+    }
+
     /// <summary>The text with its values filled in, for showing, copying and exporting: the names of secrets stay.</summary>
     public string Fill(string? text, Guid boardId) => MayUse(text) ? FillKnown(text!, boardId) : text ?? string.Empty;
 
@@ -221,6 +241,7 @@ public sealed partial class PadVariables : IVariableResolver
             saved = variable with
             {
                 Stored = variable.IsSecret && plain.Length > 0 ? _protector.Protect(plain) : plain,
+                IsQuickWord = variable.IsQuickWord && !variable.IsSecret,
                 Description = string.IsNullOrWhiteSpace(variable.Description) ? null : variable.Description.Trim()
             };
             await _repository.SaveAsync(saved, other?.Id, _clock.UtcNow, ct).ConfigureAwait(false);
@@ -260,6 +281,7 @@ public sealed partial class PadVariables : IVariableResolver
         public Snapshot(IReadOnlyList<PadVariable> all)
         {
             All = all;
+            QuickWords = [.. all.Where(v => v is { IsQuickWord: true, IsSecret: false, Stored.Length: > 0 })];
             // The database only knows upper and lower case of Latin letters, so a name could in theory be there twice.
             _byScope = all.GroupBy(v => v.BoardId ?? Guid.Empty).ToFrozenDictionary(
                 g => g.Key,
@@ -267,6 +289,8 @@ public sealed partial class PadVariables : IVariableResolver
         }
 
         public IReadOnlyList<PadVariable> All { get; }
+
+        public PadVariable[] QuickWords { get; }
 
         public PadVariable? Find(string name, Guid? boardId) =>
             _byScope.TryGetValue(boardId ?? Guid.Empty, out FrozenDictionary<string, PadVariable>? scope) && scope.TryGetValue(name, out PadVariable? found)

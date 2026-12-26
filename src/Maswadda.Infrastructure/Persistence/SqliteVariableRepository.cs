@@ -47,7 +47,7 @@ public sealed class SqliteVariableRepository(SqliteConnectionFactory connections
     {
         await using SqliteConnection connection = await connections.CreateOpenConnectionAsync(ct);
         await using SqliteCommand cmd = connection.CreateCommand();
-        cmd.CommandText = "SELECT id, board_id, name, value, description, is_secret FROM variables ORDER BY rowid;";
+        cmd.CommandText = "SELECT id, board_id, name, value, description, is_secret, is_quick_word FROM variables ORDER BY rowid;";
         List<PadVariable> all = [];
         await using SqliteDataReader reader = await cmd.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
@@ -59,7 +59,8 @@ public sealed class SqliteVariableRepository(SqliteConnectionFactory connections
                 Name = reader.GetString(2),
                 Stored = reader.GetString(3),
                 Description = SqlitePersistenceHelpers.ReadNullableString(reader, 4),
-                IsSecret = reader.GetInt32(5) != 0
+                IsSecret = reader.GetInt32(5) != 0,
+                IsQuickWord = reader.GetInt32(6) != 0
             });
         }
 
@@ -76,14 +77,15 @@ public sealed class SqliteVariableRepository(SqliteConnectionFactory connections
             cmd.Transaction = tx;
             cmd.CommandText = """
                 DELETE FROM variables WHERE id = @replaced;
-                INSERT INTO variables (id, board_id, name, value, description, is_secret, updated_at)
-                VALUES (@id, @board, @name, @value, @description, @secret, @now)
+                INSERT INTO variables (id, board_id, name, value, description, is_secret, is_quick_word, updated_at)
+                VALUES (@id, @board, @name, @value, @description, @secret, @quick, @now)
                 ON CONFLICT(id) DO UPDATE SET
                     board_id = excluded.board_id,
                     name = excluded.name,
                     value = excluded.value,
                     description = excluded.description,
                     is_secret = excluded.is_secret,
+                    is_quick_word = excluded.is_quick_word,
                     updated_at = excluded.updated_at;
                 """;
             cmd.Parameters.AddWithValue("@replaced", SqlitePersistenceHelpers.ToDbValue(replacedId?.ToString("D")));
@@ -93,6 +95,7 @@ public sealed class SqliteVariableRepository(SqliteConnectionFactory connections
             cmd.Parameters.AddWithValue("@value", variable.Stored);
             cmd.Parameters.AddWithValue("@description", SqlitePersistenceHelpers.ToDbValue(variable.Description));
             cmd.Parameters.AddWithValue("@secret", variable.IsSecret ? 1 : 0);
+            cmd.Parameters.AddWithValue("@quick", variable.IsQuickWord ? 1 : 0);
             cmd.Parameters.AddWithValue("@now", SqlitePersistenceHelpers.FormatTimestamp(now));
             await cmd.ExecuteNonQueryAsync(ct);
         }

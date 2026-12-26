@@ -13,12 +13,18 @@ namespace Maswadda.App.Variables;
 public sealed record VariableRow(PadVariable Variable, int Cards, bool IsHidden)
 {
     public string Name => Variable.Name;
-    public string Value => Variable.IsSecret ? "••••••••" : Variable.Stored.ReplaceLineEndings(" ");
-    public FlowDirection ValueDirection =>
-        !Variable.IsSecret && TextDirectionRules.IsPrimarilyArabic(Variable.Stored) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+    public string Value { get; } = StartOf(Variable);
+    public FlowDirection ValueDirection => DirectionOf(Value);
     public string Scope => Variable.BoardId is null ? "Whole app" : "This pad";
+    public string Kind => Variable.IsQuickWord ? $"Quick word · {Scope}" : Scope;
     public string Used => IsHidden ? "Hidden by this pad's own" : Cards switch { 0 => "Not used here", 1 => "1 card", _ => $"{Cards} cards" };
     public string ToolTip => Variable.Description ?? "{{" + Name + "}}";
+
+    /// <summary>What a line of a list can show of the value.</summary>
+    public static string StartOf(PadVariable variable) =>
+        variable.IsSecret ? "••••••••" : (variable.Stored.Length > 400 ? variable.Stored[..400] + "…" : variable.Stored).ReplaceLineEndings(" ");
+
+    public static FlowDirection DirectionOf(string value) => TextDirectionRules.IsPrimarilyArabic(value) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 }
 
 /// <summary>A card of the open pad that uses the selected variable.</summary>
@@ -38,6 +44,7 @@ public sealed class VariablesViewModel : ObservableObject, IDisposable
     private string _description = string.Empty;
     private string? _value;
     private bool _isSecret;
+    private bool _isQuickWord;
     private bool _isShared;
     private bool _isRevealed;
     private string? _message;
@@ -130,10 +137,16 @@ public sealed class VariablesViewModel : ObservableObject, IDisposable
                     ShowKept();
                 }
 
+                IsQuickWord &= !value;
+                OnPropertyChanged(nameof(CanBeQuickWord));
                 NotifyValueBox();
             }
         }
     }
+
+    public bool IsQuickWord { get => _isQuickWord; set => SetProperty(ref _isQuickWord, value); }
+
+    public bool CanBeQuickWord => !IsSecret;
 
     public bool IsShared
     {
@@ -170,10 +183,11 @@ public sealed class VariablesViewModel : ObservableObject, IDisposable
     public string NoText { get => _noText; private set => SetProperty(ref _noText, value); }
 
     /// <summary>Starts a new variable with this value (a selection on a card) or name (typed after "{{") and waits until it is saved or given up.</summary>
-    public Task<string?> NewFromSelectionAsync(string value, string name = "")
+    public Task<string?> NewFromSelectionAsync(string value, string name = "", bool isQuickWord = false)
     {
         New(value);
         Name = name;
+        IsQuickWord = isQuickWord;
         _fromSelection = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         return _fromSelection.Task;
     }
@@ -240,10 +254,12 @@ public sealed class VariablesViewModel : ObservableObject, IDisposable
         _value = _editing is null ? string.Empty : _editing.IsSecret ? null : _editing.Stored;
         Name = _editing?.Name ?? string.Empty;
         Description = _editing?.Description ?? string.Empty;
+        IsQuickWord = _editing?.IsQuickWord ?? false;
         IsShared = _editing is null ? !HasPad : _editing.BoardId is null;
         Message = null;
         OnPropertyChanged(nameof(Selected));
         OnPropertyChanged(nameof(IsSecret));
+        OnPropertyChanged(nameof(CanBeQuickWord));
         OnPropertyChanged(nameof(IsNew));
         OnPropertyChanged(nameof(EditorTitle));
         NotifyValueBox();
@@ -305,6 +321,12 @@ public sealed class VariablesViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (IsQuickWord && name.Length < 2)
+        {
+            Message = "A quick word needs a name of at least 2 letters.";
+            return;
+        }
+
         PadVariable? before = _editing;
         Guid? scope = IsShared ? null : _board.ActiveBoard?.Id;
         if (!IsShared && scope is null)
@@ -336,7 +358,7 @@ public sealed class VariablesViewModel : ObservableObject, IDisposable
         try
         {
             saved = await _store.SaveAsync(
-                (before ?? new PadVariable { Name = name }) with { Name = name, BoardId = scope, Description = Description, IsSecret = IsSecret },
+                (before ?? new PadVariable { Name = name }) with { Name = name, BoardId = scope, Description = Description, IsSecret = IsSecret, IsQuickWord = IsQuickWord },
                 IsKept ? null : Value ?? string.Empty, replace);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)

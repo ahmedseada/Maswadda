@@ -80,7 +80,7 @@
                     <Button DockPanel.Dock="Right" Content="+ New" Command="{Binding NewCommand}" ToolTip="A new variable (Ctrl+N)"/>
                     <StackPanel>
                         <TextBlock Text="{Binding PadTitle}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock Text="Write {{name}} on any card to use one." Style="{StaticResource Quiet}"/>
+                        <TextBlock Text="Write {{name}} on any card, or just a quick word." Style="{StaticResource Quiet}"/>
                     </StackPanel>
                 </DockPanel>
                 <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6">
@@ -98,7 +98,7 @@
                                 <DataTemplate>
                                     <DockPanel ToolTip="{Binding ToolTip}">
                                         <StackPanel DockPanel.Dock="Right" Margin="8,0,0,0">
-                                            <TextBlock Text="{Binding Scope}" HorizontalAlignment="Right" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                            <TextBlock Text="{Binding Kind}" HorizontalAlignment="Right" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                             <TextBlock Text="{Binding Used}" HorizontalAlignment="Right" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"/>
                                         </StackPanel>
                                         <StackPanel>
@@ -126,6 +126,10 @@
                         <TextBlock Text="{Binding EditorTitle}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                         <TextBlock Text="Name" Style="{StaticResource Label}"/>
                         <TextBox x:Name="NameBox" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" MaxLength="64" Padding="6,4" AutomationProperties.Name="Name"/>
+                        <CheckBox Content="Suggest when I type its name" IsChecked="{Binding IsQuickWord}" IsEnabled="{Binding CanBeQuickWord}" Margin="0,6,0,0"
+                                  ToolTip="A secret is never suggested" ToolTipService.ShowOnDisabled="True" ToolTipService.IsEnabled="{Binding IsSecret}"/>
+                        <TextBlock Text="A quick word: type the name on a card, press Tab, and the value takes its place." Style="{StaticResource Quiet}"
+                                   Foreground="{DynamicResource TextMutedBrush}" Margin="0,3,0,0"/>
 
                         <DockPanel Margin="0,10,0,3">
                             <CheckBox DockPanel.Dock="Right" Content="Secret" IsChecked="{Binding IsSecret}"
@@ -133,7 +137,7 @@
                             <TextBlock Text="Value" Style="{StaticResource Quiet}" VerticalAlignment="Bottom"/>
                         </DockPanel>
                         <TextBox x:Name="ValueBox" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" FlowDirection="{Binding ValueDirection}" Padding="6,4"
-                                 AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54" MaxHeight="150" VerticalScrollBarVisibility="Auto" MaxLength="20000"
+                                 AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54" MaxHeight="240" VerticalScrollBarVisibility="Auto" MaxLength="20000"
                                  Visibility="{Binding ShowsPlainValue, Converter={StaticResource BoolToVisibility}}" AutomationProperties.Name="Value"/>
                         <PasswordBox x:Name="SecretBox" Padding="6,4" MaxLength="20000" PasswordChanged="OnSecretTyped"
                                      Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource TextPrimaryBrush}" CaretBrush="{DynamicResource TextPrimaryBrush}"

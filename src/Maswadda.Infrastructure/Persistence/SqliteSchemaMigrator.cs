@@ -128,6 +128,17 @@ public sealed class SqliteSchemaMigrator
                 columns: [("agent_command", "TEXT NULL")],
                 ct);
         }
+
+        if (!appliedVersions.Contains(330))
+        {
+            await ApplyColumnMigrationAsync(
+                connection,
+                version: 330,
+                description: "Add quick words (a variable offered when its name is typed)",
+                tableName: "variables",
+                columns: [("is_quick_word", "INTEGER NOT NULL DEFAULT 0")],
+                ct);
+        }
     }
 
     /// <summary>

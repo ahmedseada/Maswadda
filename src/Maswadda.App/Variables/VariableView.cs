@@ -21,7 +21,7 @@ public static class VariableView
     public static readonly DependencyProperty TextProperty = DependencyProperty.RegisterAttached(
         "Text", typeof(string), typeof(VariableView), new PropertyMetadata(null, OnTextChanged));
 
-    /// <summary>A text box of a card where {{names}} are used: its values are shown, and typing "{{" offers the names.</summary>
+    /// <summary>A text box of a card where {{names}} are used: its values are shown, and typing "{{" offers the names, or a quick word its text.</summary>
     public static readonly DependencyProperty InEditorProperty = DependencyProperty.RegisterAttached(
         "InEditor", typeof(bool), typeof(VariableView), new PropertyMetadata(false, OnInEditorChanged));
 
@@ -101,14 +101,14 @@ public static class VariableView
         }
     }
 
-    private static void OnOfferTextChanged(object sender, TextChangedEventArgs e) => VariableOffer.OnTextChanged((TextBox)sender);
+    private static void OnOfferTextChanged(object sender, TextChangedEventArgs e) => VariableOffer.OnTextChanged((TextBox)sender, e.UndoAction);
 
     private static void OnEditorTextChanged(object sender, TextChangedEventArgs e)
     {
         var box = (TextBox)sender;
         Listen(box, box.Text);
         Update(box);
-        VariableOffer.OnTextChanged(box);
+        VariableOffer.OnTextChanged(box, e.UndoAction);
     }
 
     private static void OnEditorLostFocus(object sender, KeyboardFocusChangedEventArgs e) => Update((TextBox)sender);

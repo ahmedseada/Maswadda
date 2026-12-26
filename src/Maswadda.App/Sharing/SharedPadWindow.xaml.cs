@@ -230,7 +230,7 @@ public partial class SharedPadWindow : Window
         bool isTyping = Behaviors.VisualTreeQueries.IsTextInput(Keyboard.FocusedElement);
         if (e.Key == Key.Escape)
         {
-            if (Variables.VariableOffer.Close() || Elements.ChatInputBox.CloseList())
+            if (Variables.VariableOffer.Dismiss() || Elements.ChatInputBox.CloseList())
             {
                 return true;
             }
