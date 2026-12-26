@@ -88,13 +88,14 @@ public sealed class EmojiTests : IDisposable
         Assert.Equal(DependencyProperty.UnsetValue, block.ReadLocalValue(AutomationProperties.NameProperty));
 
         EmojiText.SetText(block, $"one {Face}");
-        Assert.Equal(2, block.Inlines.Count);
+        Assert.Equal([Face], In<EmojiPicture>(block).Select(p => p.Emoji));
         Assert.Equal($"one {Face}", AutomationProperties.GetName(block));
 
         foreach (string? next in new[] { "", $"two {Face}", "two", null })
         {
             EmojiText.SetText(block, next);
-            Assert.Equal(next?.Contains(Face, StringComparison.Ordinal) == true ? 2 : string.IsNullOrEmpty(next) ? 0 : 1, block.Inlines.Count);
+            Assert.Equal(next?.Contains(Face, StringComparison.Ordinal) == true ? 1 : 0, In<EmojiPicture>(block).Count());
+            Assert.Equal(string.IsNullOrEmpty(next) ? 0 : 1, block.Inlines.Count);
             Assert.Equal(next?.Contains(Face, StringComparison.Ordinal) == true ? next : "", AutomationProperties.GetName(block));
         }
 
@@ -137,6 +138,41 @@ public sealed class EmojiTests : IDisposable
             EmojiText.SetText(block, text);
             return block;
         }
+    });
+
+    /// <summary>What keeps a long text from holding up the app: few pictures, none made for a hidden text, and none that disturbs the text it left.</summary>
+    [Fact]
+    public void ALongText_StaysCheap() => HiddenDesktop.Run(async () =>
+    {
+        EmojiPictures.Reset();
+        string text = string.Concat(Enumerable.Repeat($"word {Face} ", 300));
+        var block = new TextBlock { FontSize = 20, TextWrapping = TextWrapping.Wrap };
+        var window = new Window { Content = block, Width = 400, Height = 400 };
+        window.Show();
+        await HiddenDesktop.SettleAsync();
+        EmojiText.SetText(block, text);
+        await HiddenDesktop.SettleAsync();
+        List<EmojiPicture> pictures = [.. In<EmojiPicture>(block)];
+        Assert.Equal(200, pictures.Count);
+        Assert.Equal(text, AutomationProperties.GetName(block));
+
+        block.Visibility = Visibility.Collapsed;
+        EmojiText.SetText(block, $"other {Face}");
+        Assert.Equal(200, In<EmojiPicture>(block).Count()); // nobody sees it
+        Size size = pictures[0].DesiredSize;
+        block.Visibility = Visibility.Visible;
+        Assert.NotSame(pictures[0], Assert.Single(In<EmojiPicture>(block)));
+        await HiddenDesktop.SettleAsync();
+        pictures[0].InvalidateMeasure();
+        pictures[0].Measure(new Size(1000, 1000));
+        Assert.Equal(size, pictures[0].DesiredSize); // another size would lay out the text it left again
+
+        block.Visibility = Visibility.Collapsed;
+        EmojiText.SetText(block, $"never shown {Rocket}");
+        EmojiText.SetText(block, "plain");
+        block.Visibility = Visibility.Visible;
+        Assert.Equal("plain", block.Text);
+        window.Close();
     });
 
     /// <summary>A picture is not mirrored in right-to-left text: the mirrored one would differ.</summary>

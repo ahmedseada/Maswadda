@@ -33,7 +33,7 @@ public sealed class ChatInputBox : TextBox
     protected override void OnTextChanged(TextChangedEventArgs e)
     {
         base.OnTextChanged(e);
-        SetValue(HasEmojiKey, EmojiRules.HasEmoji(Text));
+        SetValue(HasEmojiKey, EmojiText.IsInColour(Text));
         if (Message?.TakeCaret() is { } caret)
         {
             CaretIndex = caret;

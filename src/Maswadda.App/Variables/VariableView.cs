@@ -148,7 +148,7 @@ public static class VariableView
                 break;
             case TextBox box when !box.IsKeyboardFocused:
                 // While someone types, the template must not change under the caret; losing the focus comes back here.
-                box.SetValue(HasValuesProperty, EmojiRules.HasEmoji(box.Text) || ElementChrome.GetOwner(box)?.PiecesOf(box.Text) is not null);
+                box.SetValue(HasValuesProperty, EmojiText.IsInColour(box.Text) || ElementChrome.GetOwner(box)?.PiecesOf(box.Text) is not null);
                 break;
         }
     }
@@ -156,6 +156,11 @@ public static class VariableView
     private static void Show(TextBlock block)
     {
         string? text = GetText(block);
+        if (EmojiText.IsLater(block, text, () => Show(block)))
+        {
+            return;
+        }
+
         if (!PadVariables.MayUse(text) || ElementChrome.GetOwner(block)?.PiecesOf(text) is not { } pieces)
         {
             if (GetHasValues(block))

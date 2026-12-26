@@ -24,35 +24,28 @@ public static class EmojiRules
     private const char AsText = '\uFE0E';
     private const char AsPicture = '\uFE0F';
 
-    /// <summary>The text cut at its emoji, or null when it has none. A text that cannot have any costs one scan.</summary>
-    public static IReadOnlyList<EmojiPiece>? Split(string? text)
-    {
-        if (!MayHave(text))
-        {
-            return null;
-        }
+    // No emoji is without one of these characters: the first halves of the emoji planes, the symbols, and "as a picture".
+    private static readonly SearchValues<char> Signs = SearchValues.Create(
+        [.. Between('\uD83C', '\uD83E'), .. Between('\u231A', '\u24FF'), .. Between('\u25A0', '\u27BF'), .. Between('\u2900', '\u2B55'), AsPicture]);
 
+    /// <summary>The text cut at its first <paramref name="most"/> emoji, or null when it has none. Only the places that can have one are looked at.</summary>
+    public static IReadOnlyList<EmojiPiece>? Split(string? text, int most = int.MaxValue)
+    {
         List<EmojiPiece>? pieces = null;
         int from = 0;
-        for (int at = 0, length; at < text!.Length; at += length)
+        for (int at = 0, length, found = 0; found < most && Next(text, at, out at, out length); at += length, found++)
         {
-            length = StringInfo.GetNextTextElementLength(text.AsSpan(at));
-            if (!IsEmoji(text.AsSpan(at, length)))
-            {
-                continue;
-            }
-
             pieces ??= [];
             if (at > from)
             {
-                pieces.Add(new EmojiPiece(text[from..at], false));
+                pieces.Add(new EmojiPiece(text![from..at], false));
             }
 
-            pieces.Add(new EmojiPiece(text.Substring(at, length), true));
+            pieces.Add(new EmojiPiece(text!.Substring(at, length), true));
             from = at + length;
         }
 
-        if (pieces is not null && from < text.Length)
+        if (pieces is not null && from < text!.Length)
         {
             pieces.Add(new EmojiPiece(text[from..], false));
         }
@@ -60,12 +53,35 @@ public static class EmojiRules
         return pieces;
     }
 
-    public static bool HasEmoji(string? text) => Split(text) is not null;
+    public static bool HasEmoji(string? text) => Next(text, 0, out _, out _);
+
+    private static bool Next(ReadOnlySpan<char> text, int from, out int at, out int length)
+    {
+        for (at = from, length = 0; at < text.Length; at += length)
+        {
+            int sign = text[at..].IndexOfAny(Signs);
+            if (sign < 0)
+            {
+                return false;
+            }
+
+            // The selector stands behind its character, all the others begin one.
+            int back = text[at + sign] != AsPicture ? 0 : sign > 1 && char.IsLowSurrogate(text[at + sign - 1]) ? 2 : Math.Min(sign, 1);
+            at += sign - back;
+            length = StringInfo.GetNextTextElementLength(text[at..]);
+            if (IsEmoji(text.Slice(at, length)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>Whether one whole character (grapheme cluster) is shown as a picture.</summary>
     public static bool IsEmoji(ReadOnlySpan<char> character)
     {
-        if (!MayHave(character) || character.Contains(AsText) || Rune.DecodeFromUtf16(character, out Rune first, out _) != OperationStatus.Done)
+        if (!character.ContainsAny(Signs) || character.Contains(AsText) || Rune.DecodeFromUtf16(character, out Rune first, out _) != OperationStatus.Done)
         {
             return false;
         }
@@ -93,9 +109,7 @@ public static class EmojiRules
         return false;
     }
 
-    /// <summary>The quick look: no emoji is without one of these characters.</summary>
-    private static bool MayHave(ReadOnlySpan<char> text) =>
-        text.IndexOfAnyInRange('\uD83C', '\uD83E') >= 0 || text.IndexOfAnyInRange('\u231A', '\u2B55') >= 0 || text.Contains(AsPicture);
+    private static IEnumerable<char> Between(char first, char last) => Enumerable.Range(first, last - first + 1).Select(c => (char)c);
 
     private static bool Has(Rune rune, int property)
     {

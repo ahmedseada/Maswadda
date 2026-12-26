@@ -11,14 +11,16 @@ namespace Maswadda.App.Emoji;
 public sealed class EmojiPicture : FrameworkElement
 {
     private static readonly DependencyProperty FontFamilyProperty = TextElement.FontFamilyProperty.AddOwner(typeof(EmojiPicture),
-        new FrameworkPropertyMetadata(SystemFonts.MessageFontFamily, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender, OnFontChanged));
+        new FrameworkPropertyMetadata(SystemFonts.MessageFontFamily, FrameworkPropertyMetadataOptions.Inherits, OnFontChanged));
 
     private static readonly DependencyProperty FontSizeProperty = TextElement.FontSizeProperty.AddOwner(typeof(EmojiPicture),
-        new FrameworkPropertyMetadata(SystemFonts.MessageFontSize, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender, OnFontChanged));
+        new FrameworkPropertyMetadata(SystemFonts.MessageFontSize, FrameworkPropertyMetadataOptions.Inherits, OnFontChanged));
 
     // Only the one-colour drawing uses it.
     private static readonly DependencyProperty ForegroundProperty = TextElement.ForegroundProperty.AddOwner(typeof(EmojiPicture),
         new FrameworkPropertyMetadata(Brushes.Black, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
+
+    private Size _size;
 
     public EmojiPicture(string emoji)
     {
@@ -26,7 +28,7 @@ public sealed class EmojiPicture : FrameworkElement
         FlowDirection = FlowDirection.LeftToRight; // right-to-left text would mirror it
         IsHitTestVisible = false;
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
-        SetBaseline();
+        SetSize();
     }
 
     public string Emoji { get; }
@@ -38,12 +40,41 @@ public sealed class EmojiPicture : FrameworkElement
 
     private FontFamily FontFamily => (FontFamily)GetValue(FontFamilyProperty);
 
-    private static void OnFontChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) => ((EmojiPicture)d).SetBaseline();
+    // A picture that was taken out of a text gets the default font. That must not reach the text: it would be laid out again
+    // for every picture it lost, which took seconds for a long one.
+    private static void OnFontChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var picture = (EmojiPicture)d;
+        if (picture.IsInText)
+        {
+            picture.SetSize();
+            picture.InvalidateMeasure();
+            picture.InvalidateVisual();
+        }
+    }
 
-    private void SetBaseline() => TextBlock.SetBaselineOffset(this, FontSize * FontFamily.Baseline);
+    private bool IsInText
+    {
+        get
+        {
+            DependencyObject? above = Parent;
+            while (above is Inline inline)
+            {
+                above = inline.Parent;
+            }
+
+            return above is not null;
+        }
+    }
 
     /// <summary>As high as a line of its text, so the line keeps its height and an emoji alone stands where a letter would.</summary>
-    protected override Size MeasureOverride(Size availableSize) => new(FontSize * ColourFont.Width, FontSize * FontFamily.LineSpacing);
+    private void SetSize()
+    {
+        _size = new Size(FontSize * ColourFont.Width, FontSize * FontFamily.LineSpacing);
+        TextBlock.SetBaselineOffset(this, FontSize * FontFamily.Baseline);
+    }
+
+    protected override Size MeasureOverride(Size availableSize) => _size;
 
     protected override void OnRender(DrawingContext drawingContext)
     {
