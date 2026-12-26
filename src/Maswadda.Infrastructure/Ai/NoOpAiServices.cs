@@ -156,6 +156,8 @@ public sealed class NoOpAiServices :
 
     public Task UnloadAllModelsAsync(CancellationToken ct = default) => Task.CompletedTask;
 
+    public Task UnloadOtherTextModelsAsync(string? modelPath, CancellationToken ct = default) => Task.CompletedTask;
+
     // Level 2 Spatial Conversation (L2.01-L2.03)
     public Task<AiResult<MindMapGraphResult>> GenerateMindMapGraphAsync(string prompt, int maxNodes = 8, CancellationToken ct = default) =>
         NotConfiguredAsync<MindMapGraphResult>();

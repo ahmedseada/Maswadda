@@ -70,6 +70,8 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
         }
     }
 
+    private const string TextRole = "Text";
+
     private readonly ISettingsService _settingsService;
     private readonly IdrakDeviceResolver _deviceResolver;
     private readonly IdrakVoiceHost _voices;
@@ -118,7 +120,7 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
 
     /// <summary>Leases the decoder at <paramref name="modelPath"/> for one call, on <paramref name="slot"/>'s device.</summary>
     public Task<ModelLease<PretrainedModel>> LeaseTextAsync(string modelPath, IProgress<double>? progress = null, CancellationToken ct = default, AiModelSlot slot = AiModelSlot.Chat) =>
-        LeaseAsync(modelPath, slot, "Text", (path, device) => LoadText(path, device, progress), ct);
+        LeaseAsync(modelPath, slot, TextRole, (path, device) => LoadText(path, device, progress), ct);
 
     /// <summary>Leases the Whisper (or CTC) recognizer at <paramref name="modelPath"/> for one call.</summary>
     public Task<ModelLease<ISpeechRecognizer>> LeaseSpeechAsync(string modelPath, CancellationToken ct = default) =>
@@ -159,6 +161,10 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
 
     /// <inheritdoc />
     public Task UnloadAllModelsAsync(CancellationToken ct = default) => UnloadAsync(_ => true, ct);
+
+    /// <inheritdoc />
+    public Task UnloadOtherTextModelsAsync(string? modelPath, CancellationToken ct = default) =>
+        UnloadAsync(m => m.Role == TextRole && (modelPath is null || !ModelSlotBindings.SamePath(_requests[m.Key].Path, modelPath)), ct);
 
     // Models in use stay: Idrak's Unload refuses them. Waits until the unloads are announced and their memory returned.
     private async Task<int> UnloadAsync(Func<LoadedModelLeaseInfo, bool> which, CancellationToken ct)
@@ -369,11 +375,19 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
         AppSettings before = Interlocked.Exchange(ref _applied, updated);
         bool all = !updated.EnableAiFeatures || DeviceSignature(updated) != DeviceSignature(before)
             || KeepAlive(updated) != KeepAlive(before);
-        foreach (LoadedModel model in all ? _host.Loaded : [])
+        bool rebound = updated.AiSlotModels != before.AiSlotModels;
+        foreach (LoadedModel model in all || rebound ? _host.Loaded : [])
         {
-            _host.Unload(model.Name);
+            // A text model the user switched away from would keep its memory from the one that takes its place.
+            if (all || (_requests[model.Name] is { Role: TextRole } request && !IsBound(updated, request.Path)))
+            {
+                _host.Unload(model.Name);
+            }
         }
     }
+
+    private static bool IsBound(AppSettings settings, string path) =>
+        ModelSlotBindings.All(settings).Values.Any(bound => ModelSlotBindings.SamePath(bound, path));
 
     private static string DeviceSignature(AppSettings s) =>
         $"{s.PreferredIdrakDevice}|{s.TextModelDevice}|{s.VisionModelDevice}|{s.SpeechModelDevice}|{s.EmbeddingModelDevice}";

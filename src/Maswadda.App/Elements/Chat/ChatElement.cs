@@ -671,6 +671,22 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
         {
             Chat.SetModel(ModelChoice.SelectedPath);
             Save();
+            _ = UnloadOthersAsync(ModelChoice.SelectedPath);
+        }
+    }
+
+    private async Task UnloadOthersAsync(string? chosen)
+    {
+        try
+        {
+            if (GetAppService<IModelLeaseManagerPort>() is { } models)
+            {
+                await Task.Run(() => models.UnloadOtherTextModelsAsync(chosen));
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            OnError(ex);
         }
     }
 

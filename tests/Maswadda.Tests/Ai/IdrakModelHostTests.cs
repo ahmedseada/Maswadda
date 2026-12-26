@@ -169,6 +169,45 @@ public sealed class IdrakModelHostTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ChoosingAnotherModel_UnloadsTheTextModelNoSlotUsesAnyMore()
+    {
+        await _settings.SaveAsync(ModelSlotBindings.With(_settings.Current, ModelSlotBindings.Chat, PathOf("small")));
+        ModelLease<FakeModel> small = await LeaseAsync("small", _ => new FakeModel(), role: "Text");
+        ModelLease<FakeModel> encoder = await LeaseAsync("encoder", _ => new FakeModel());
+        encoder.Dispose();
+
+        await _settings.SaveAsync(ModelSlotBindings.With(_settings.Current, ModelSlotBindings.Coder, PathOf("coder")));
+        await _settings.SaveAsync(ModelSlotBindings.With(_settings.Current, ModelSlotBindings.Chat, PathOf("big")));
+        Assert.False(small.Model.Disposed);                                     // it was answering
+        small.Dispose();
+
+        await _settings.SaveAsync(ModelSlotBindings.With(_settings.Current, ModelSlotBindings.Chat, PathOf("small")));
+        Assert.False(small.Model.Disposed);                                     // chosen again
+        await _settings.SaveAsync(ModelSlotBindings.With(_settings.Current, ModelSlotBindings.Chat, PathOf("big")));
+        Assert.True(small.Model.Disposed);
+        Assert.Equal("encoder", Assert.Single(_host.GetLoadedModels()).Name);   // the slots' choice is about text models
+    }
+
+    [Fact]
+    public async Task SwitchingTheModelOfAChat_UnloadsTheOtherIdleTextModels()
+    {
+        ModelLease<FakeModel> small = await LeaseAsync("small", _ => new FakeModel(), role: "Text");
+        ModelLease<FakeModel> big = await LeaseAsync("big", _ => new FakeModel(), role: "Text");
+        ModelLease<FakeModel> busy = await LeaseAsync("busy", _ => new FakeModel(), role: "Text");
+        ModelLease<FakeModel> encoder = await LeaseAsync("encoder", _ => new FakeModel());
+        small.Dispose();
+        big.Dispose();
+        encoder.Dispose();
+
+        await _host.UnloadOtherTextModelsAsync(PathOf("big"));
+        Assert.Equal((true, false, false, false), (small.Model.Disposed, big.Model.Disposed, busy.Model.Disposed, encoder.Model.Disposed));
+
+        await _host.UnloadOtherTextModelsAsync(null);
+        Assert.Equal((true, false, false), (big.Model.Disposed, busy.Model.Disposed, encoder.Model.Disposed));
+        busy.Dispose();
+    }
+
+    [Fact]
     public async Task AModelThatFailsToLoad_IsNotTriedOnAnotherDevice()
     {
         var tried = new List<Device>();
@@ -230,8 +269,8 @@ public sealed class IdrakModelHostTests : IAsyncLifetime
 
     private string PathOf(string name) => Path.Combine(_root, name);
 
-    private Task<ModelLease<FakeModel>> LeaseAsync(string name, Func<Device, FakeModel> load, CancellationToken ct = default) =>
-        _host.LeaseAsync(PathOf(name), AiModelSlot.Chat, "Test", (_, device) => load(device), ct);
+    private Task<ModelLease<FakeModel>> LeaseAsync(string name, Func<Device, FakeModel> load, CancellationToken ct = default, string role = "Test") =>
+        _host.LeaseAsync(PathOf(name), AiModelSlot.Chat, role, (_, device) => load(device), ct);
 
     private sealed class FakeModel : IDisposable
     {

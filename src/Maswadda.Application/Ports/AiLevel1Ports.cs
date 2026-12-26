@@ -261,4 +261,10 @@ public interface IModelLeaseManagerPort
     IReadOnlyList<LoadedModelLeaseInfo> GetLoadedModels();
     Task<int> UnloadIdleModelsAsync(CancellationToken ct = default);
     Task UnloadAllModelsAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// The user switched to the model at <paramref name="modelPath"/> (null: the automatic one): the other text models nobody
+    /// is using are unloaded, so they do not keep their memory from it.
+    /// </summary>
+    Task UnloadOtherTextModelsAsync(string? modelPath, CancellationToken ct = default);
 }

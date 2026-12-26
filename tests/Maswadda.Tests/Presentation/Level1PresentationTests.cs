@@ -329,6 +329,8 @@ public sealed class Level1PresentationTests : IDisposable
 
         public Task UnloadAllModelsAsync(CancellationToken ct = default) => Task.CompletedTask;
 
+        public Task UnloadOtherTextModelsAsync(string? modelPath, CancellationToken ct = default) => Task.CompletedTask;
+
         public HardwareTelemetrySnapshot GetSnapshot() =>
             new("CPU", "Test CPU", 1024 * 1024 * 128, null, _tokPerSec, 0, DateTimeOffset.UtcNow);
 
