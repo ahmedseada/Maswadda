@@ -376,6 +376,25 @@ public sealed class ApiRequestElementViewModel : CoreElementViewModel<ApiRequest
         });
     }
 
+    public override bool CanFormat => true;
+
+    /// <summary>Only a JSON body: names and values of the request are sent as typed.</summary>
+    protected override TidyResult Tidy(string text)
+    {
+        ApiRequestElementCore core = ApiRequestElementCore.Load(text);
+        if (core.Data.BodyKind != ApiBodyKind.Json || string.IsNullOrWhiteSpace(core.Data.Body))
+        {
+            return new TidyResult(text);
+        }
+
+        TidyResult body = ContentTidy.Json(core.Data.Body);
+        return body.Text is null ? TidyResult.Broken("The body: " + body.Note) : TidyCore(core, text, c =>
+        {
+            c.Set(c.Data with { Body = body.Text });
+            return body.Note;
+        });
+    }
+
     protected override string ContentName => "its request, its saved tokens and passwords, and the answer";
 
     protected override void StopWork()

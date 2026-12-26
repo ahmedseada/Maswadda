@@ -93,6 +93,12 @@ public abstract class StructuredListElementViewModel : CanvasItemViewModel
 
     protected override string ContentName => HasChecks ? Counted(FilledRows, "task", "tasks") : Counted(FilledRows, "row", "rows");
 
+    public override bool CanFormat => true;
+
+    /// <summary>Trims the rows. Empty ones are gone already, except those with others under them.</summary>
+    protected override Task<TidyResult> TidyAsync(string text, CancellationToken ct) => Task.FromResult(new TidyResult(string.Join('\n', KeptRows.Select(r =>
+        Indent(r.Depth, IndentWidth) + FormatLine(r)[..^r.Text.Length] + r.Text.Trim()))));
+
     protected override bool HasUnsavedEdits => base.HasUnsavedEdits || RowsText() != _savedRows;
 
     /// <summary>Each code row is laid out LTR on its own, so the whole list keeps its direction.</summary>

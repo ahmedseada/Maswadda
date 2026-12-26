@@ -94,6 +94,18 @@ public sealed partial class ContactElementCore : ElementCoreBase<ContactElementD
         set => Data.Notes = (value ?? string.Empty).Trim();
     }
 
+    /// <summary>No spaces around the values; what is in them stays as typed.</summary>
+    public void Tidy()
+    {
+        Name = Name;
+        Role = Role;
+        Company = Company;
+        Phone = Phone;
+        Email = Email;
+        Website = Website;
+        Notes = Notes;
+    }
+
     /// <summary>"Role, Company", "Role" or "Company".</summary>
     public string Subtitle => string.Join(", ", new[] { Data.Role, Data.Company }.Where(s => !string.IsNullOrWhiteSpace(s)));
 

@@ -238,8 +238,8 @@
                     <Button Content="Repair…" Command="{Binding RepairCommand}" Style="{StaticResource DataViewerChipStyle}"
                             Visibility="{Binding CanRepair, Converter={StaticResource BoolToVisibility}}"
                             ToolTip="Fix trailing commas, quotes, comments, unquoted keys and truncation; you see the result first"/>
-                    <Button Content="Pretty" Command="{Binding PrettyPrintCommand}" Style="{StaticResource DataViewerChipStyle}"
-                            ToolTip="Re-indent the document"/>
+                    <Button Content="Pretty" Command="{Binding FormatContentCommand}" IsEnabled="{Binding HasFormat}" Style="{StaticResource DataViewerChipStyle}"
+                            ToolTip="{Binding FormatToolTip}" ToolTipService.ShowOnDisabled="True"/>
                     <Button Content="Minify" Command="{Binding MinifyCommand}" Style="{StaticResource DataViewerChipStyle}"
                             ToolTip="One-line JSON / flow YAML"/>
                     <Button Content="{Binding ConvertLabel}" Command="{Binding ConvertCommand}" Style="{StaticResource DataViewerChipStyle}"

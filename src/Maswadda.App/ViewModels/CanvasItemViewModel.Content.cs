@@ -72,6 +72,8 @@ public abstract partial class CanvasItemViewModel
     {
         OnPropertyChanged(nameof(HasContent));
         OnPropertyChanged(nameof(ClearToolTip));
+        NotifyFormatState();
+        _ = LookAtFormatAsync();
     }
 
     protected static string Counted(int count, string one, string many) => count == 1 ? $"its {one}" : $"its {count} {many}";

@@ -130,7 +130,7 @@ public sealed class NewElementScreensTests : IDisposable, IClassFixture<ElementS
         Assert.NotNull(vm.ErrorColumn);
         Assert.StartsWith("Line 3, column", vm.ErrorText, StringComparison.Ordinal);
         Assert.True(vm.CanRepair);
-        Assert.False(vm.PrettyPrintCommand.CanExecute(null));
+        Assert.False(vm.MinifyCommand.CanExecute(null));
 
         vm.RepairCommand.Execute(null);
         Assert.True(vm.HasRepairPreview);

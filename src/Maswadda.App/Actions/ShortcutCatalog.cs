@@ -71,6 +71,7 @@ public static class ShortcutCatalog
     public const string CopyFormatted = "card.copyFormatted";
     public const string Duplicate = "card.duplicate";
     public const string Frameless = "card.frameless";
+    public const string Format = "card.format";
     public const string Bold = "card.bold";
     public const string Italic = "card.italic";
     public const string ReadAloud = "card.readAloud";
@@ -132,6 +133,7 @@ public static class ShortcutCatalog
 
         new(Bold, "Bold", "Editing", "Ctrl+B", Key.B, Ctrl, ShortcutContext.CardEditorOrSelection),
         new(Italic, "Italic", "Editing", "Ctrl+I", Key.I, Ctrl, ShortcutContext.CardEditorOrSelection),
+        new(Format, "Tidy up the content of the selected card", "Editing", "Shift+Alt+F", Key.F, ModifierKeys.Shift | ModifierKeys.Alt, ShortcutContext.CardEditorOrSelection),
         // Always, so the same keys stop the voice wherever the keyboard is.
         new(ReadAloud, "Read the selected text or card aloud, or stop reading (Idrak)", "Editing", "Ctrl+Shift+U", Key.U, CtrlShift, ShortcutContext.Global),
         new("card.fim", "AI completion at the cursor (Idrak)", "Editing", "Ctrl+Space", When: ShortcutContext.Reference),

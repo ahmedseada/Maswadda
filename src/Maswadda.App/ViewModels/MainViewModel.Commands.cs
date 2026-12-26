@@ -68,6 +68,7 @@ public sealed partial class MainViewModel
         [ShortcutCatalog.Copy] = (Board.CopyPlainCommand, null),
         [ShortcutCatalog.CopyFormatted] = (Board.CopyFormattedCommand, null),
         [ShortcutCatalog.Duplicate] = (Board.DuplicateSelectedCommand, null),
+        [ShortcutCatalog.Format] = (Board.FormatSelectedCommand, null),
         [ShortcutCatalog.Frameless] = (Board.ToggleSelectedFramelessCommand, null),
         [ShortcutCatalog.Bold] = (Board.TogglePrimaryBoldCommand, null),
         [ShortcutCatalog.Italic] = (Board.TogglePrimaryItalicCommand, null),

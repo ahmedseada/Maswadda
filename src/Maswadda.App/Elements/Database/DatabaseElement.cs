@@ -375,6 +375,14 @@ public sealed class DatabaseElementViewModel : CoreElementViewModel<DatabaseElem
         });
     }
 
+    public override bool CanFormat => true;
+
+    protected override TidyResult Tidy(string text) => TidyCore(DatabaseElementCore.Load(text), text, core =>
+    {
+        core.SetQuery(ContentTidy.LineEnds(core.Data.Query));
+        return string.IsNullOrWhiteSpace(core.Data.Query) ? null : "Maswadda can't read SQL, so only spaces at line ends and empty lines around the query are tidied.";
+    });
+
     protected override string ContentName => "its connection and query";
 
     protected override string? ClearNote => "The database isn't touched, and its saved password stays for other cards.";

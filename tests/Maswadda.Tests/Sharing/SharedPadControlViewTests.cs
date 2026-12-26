@@ -112,7 +112,7 @@ public sealed class SharedPadControlViewTests
         });
         await using SharedPadViewModel view = await EnterAsync(owner);
         Assert.True(view.Board.Items.Count > 15);
-        string[] basic = ["card.edit", "card.rename", "card.connect", "card.direction", "card.delete", "card.clear", "edit.duplicate"];
+        string[] basic = ["card.edit", "card.rename", "card.connect", "card.direction", "card.delete", "card.clear", "card.format", "edit.duplicate"];
         foreach (CanvasItemViewModel item in view.Board.Items)
         {
             IReadOnlyList<ActionDescriptor> actions = [.. All(item.GetActions(view.Board.CreateActionContext()))];

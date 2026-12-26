@@ -176,6 +176,34 @@ public sealed partial class TableElementCore : ElementCoreBase<TableElementData>
         }
     }
 
+    /// <summary>Trims the cells and drops the empty rows and columns at the ends. A table without any text keeps its size.</summary>
+    public void Tidy()
+    {
+        foreach (List<string> row in Data.Cells)
+        {
+            for (int column = 0; column < row.Count; column++)
+            {
+                row[column] = row[column].Trim();
+            }
+        }
+
+        if (Data.Cells.TrueForAll(r => r.TrueForAll(c => c.Length == 0)))
+        {
+            return;
+        }
+
+        int fewest = HasHeaderRow ? 2 : 1;
+        while (RowCount > fewest && Data.Cells[^1].TrueForAll(c => c.Length == 0))
+        {
+            RemoveRow(RowCount - 1);
+        }
+
+        while (ColumnCount > 1 && Data.Cells.TrueForAll(r => r[^1].Length == 0))
+        {
+            RemoveColumn(ColumnCount - 1);
+        }
+    }
+
     /// <summary>
     /// Moves from <paramref name="current"/>. Moving past the last cell (Tab) or the last row (Enter) appends a row when
     /// <paramref name="growAtEnd"/> is set; otherwise the position stays put. Moving before the first cell stays put.

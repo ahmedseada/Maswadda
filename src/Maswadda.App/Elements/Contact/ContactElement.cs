@@ -157,6 +157,14 @@ public sealed class ContactElementViewModel : CoreElementViewModel<ContactElemen
         NotifyDerived();
     }
 
+    public override bool CanFormat => true;
+
+    protected override TidyResult Tidy(string text) => TidyCore(ContactElementCore.Load(text), text, core =>
+    {
+        core.Tidy();
+        return null;
+    });
+
     protected override string ContentName => "its contact details";
 
     protected override void ContributeActions(ActionList actions, ElementActionContext context)

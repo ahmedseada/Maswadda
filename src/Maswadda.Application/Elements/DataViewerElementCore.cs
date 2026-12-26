@@ -125,6 +125,45 @@ public sealed partial class DataViewerElementCore : ElementCoreBase<DataViewerEl
     /// <summary>Re-indents the source in its format. Returns false (and changes nothing) when the source is invalid.</summary>
     public bool PrettyPrint() => Rewrite(Data.Format, compact: false);
 
+    /// <summary>Lays the source out without changing a value. The result's text is the source; null when it has a mistake.</summary>
+    public TidyResult Tidy()
+    {
+        DataParseResult parsed = Parse();
+        if (parsed.IsEmpty)
+        {
+            return new TidyResult(Source);
+        }
+
+        if (parsed.Root is null)
+        {
+            return TidyResult.Broken($"{(Format == DataFormat.Yaml ? "YAML" : "JSON")} has an error: {parsed.Error}" + (Format == DataFormat.Json ? " Repair can mend many of them." : string.Empty));
+        }
+
+        TidyResult result;
+        if (Format == DataFormat.Json)
+        {
+            result = ContentTidy.Json(Source);
+        }
+        else if (!ContentTidy.CanRewriteYaml(Source))
+        {
+            result = new TidyResult(Source, "YAML with comments, anchors, text blocks or several documents stays as it is: writing it anew would lose them.");
+        }
+        else
+        {
+            string yaml = RenderAs(DataFormat.Yaml)!;
+            result = DataDocumentParser.Parse(yaml, DataFormat.Yaml).Root is { } root && DataDocumentWriter.Write(root, DataFormat.Json, compact: true) == RenderAs(DataFormat.Json, compact: true)
+                ? new TidyResult(yaml.TrimEnd())
+                : new TidyResult(Source, "This YAML can't be written anew without changing a value, so it stays as it is.");
+        }
+
+        if (result.Text is { } text)
+        {
+            Source = text;
+        }
+
+        return result;
+    }
+
     /// <summary>Minifies the source (JSON) or writes it as one-line flow YAML. Returns false when the source is invalid.</summary>
     public bool Minify() => Rewrite(Data.Format, compact: true);
 

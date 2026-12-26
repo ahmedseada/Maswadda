@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Windows.Input;
 using Maswadda.App.Actions;
 using Maswadda.App.ViewModels;
@@ -49,7 +50,7 @@ public sealed class CodeElementDefinition : ElementDefinition
 /// Roslyn; JSON, YAML, Python, JavaScript light checks; none for Markdown), "Repair JSON" on JSON cards, a Jinja
 /// "Template mode" that renders into a linked output card, and formatted Markdown in the popup for Markdown cards.
 /// </summary>
-public sealed class CodeElementViewModel : CanvasItemViewModel
+public sealed partial class CodeElementViewModel : CanvasItemViewModel
 {
     /// <summary>Common-metadata key holding the id of the card a Jinja template renders into.</summary>
     public const string TemplateOutputKey = "templateOutput";
@@ -117,6 +118,7 @@ public sealed class CodeElementViewModel : CanvasItemViewModel
                 ((AsyncRelayCommand)RenderTemplateCommand).NotifyCanExecuteChanged();
                 ((AsyncRelayCommand)InsertTemplateExampleCommand).NotifyCanExecuteChanged();
                 ClearSyntaxDiagnostics();
+                ForgetFormat();
             }
         }
     }
@@ -351,6 +353,62 @@ public sealed class CodeElementViewModel : CanvasItemViewModel
             ClearSyntaxDiagnostics();
         }
     }
+
+    public override bool CanFormat => true;
+
+    protected override bool FormatsWithProgram => CodeToolFormatter.Knows(_codeLanguage) && !string.IsNullOrWhiteSpace(TextContent) && GetAppService<CodeToolFormatter>() is not null;
+
+    protected override async Task<TidyResult> TidyAsync(string text, CancellationToken ct)
+    {
+        string language = CodeLanguages.Normalize(_codeLanguage);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return new TidyResult(text);
+        }
+
+        if (IsMarkdown || language is "text" or "plaintext" or "txt")
+        {
+            return new TidyResult(ContentTidy.Note(text, keepHardBreaks: IsMarkdown));
+        }
+
+        if (language is "diff" or "patch")
+        {
+            return new TidyResult(text, "Spaces mean something in a patch, so it stays as it is.");
+        }
+
+        if (language == "json")
+        {
+            TidyResult json = await Task.Run(() => ContentTidy.Json(text), ct);
+            return json.Text is null ? json with { Note = json.Note + " “Repair JSON” in the card's menu can mend many of these." } : json;
+        }
+
+        if (language is "xml" or "html" or "htm" or "xhtml" or "xaml" or "svg" or "csproj" or "props" or "targets" or "config")
+        {
+            return await Task.Run(() => ContentTidy.Xml(text, isHtml: language is "html" or "htm" or "xhtml"), ct);
+        }
+
+        if (FormatsWithProgram)
+        {
+            if (CheckLanguage == CodeCheckLanguage.CSharp && GetAppService<ICodeSyntaxVerifierPort>()?.VerifyCSharpSyntax(HiddenVariables().Replace(text, "v")) is { IsValid: false } check)
+            {
+                return TidyResult.Broken($"The code has a mistake, so it was not formatted. {check.Summary}. “Check C#” shows where.");
+            }
+
+            (TidyResult formatted, bool isMissing) = await GetAppService<CodeToolFormatter>()!.FormatAsync(text, language, ct);
+            if (!isMissing)
+            {
+                return formatted;
+            }
+        }
+
+        string why = CodeToolFormatter.ToolName(_codeLanguage) is { } tool
+            ? $"To format {EffectiveCodeLanguage}, {tool} must be installed on this computer. Without it"
+            : $"Maswadda has no formatter for {EffectiveCodeLanguage}, so";
+        return new TidyResult(ContentTidy.LineEnds(text), $"{why} only spaces at line ends and empty lines around the code are tidied.");
+    }
+
+    [GeneratedRegex(@"\{\{[^{}\r\n]*\}\}")]
+    private static partial Regex HiddenVariables();
 
     protected override string ContentName => "its code";
 

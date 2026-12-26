@@ -166,6 +166,14 @@ public sealed class TableElementViewModel : CoreElementViewModel<TableElementCor
         return new ActionDescriptor("card.preview", "Quick Preview", context.Board.PreviewPrimaryCommand);
     }
 
+    public override bool CanFormat => true;
+
+    protected override TidyResult Tidy(string text) => TidyCore(TableElementCore.Load(text), text, core =>
+    {
+        core.Tidy();
+        return null;
+    });
+
     protected override string ContentName => Counted(Table.RowCount, "row", "rows");
 
     protected override void ContributeActions(ActionList actions, ElementActionContext context)

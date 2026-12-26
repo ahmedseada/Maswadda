@@ -13,7 +13,7 @@ internal static class GuestActions
     public const string CopyToMyPad = "share.copyToMyPad";
 
     private static readonly FrozenSet<string> Allowed =
-        new[] { "card.edit", "card.rename", "card.connect", "card.direction", "card.clear", "card.delete", "edit.duplicate", CopyToMyPad }.ToFrozenSet();
+        new[] { "card.edit", "card.rename", "card.connect", "card.direction", "card.clear", "card.format", "card.delete", "edit.duplicate", CopyToMyPad }.ToFrozenSet();
 
     public static bool Allows(ActionDescriptor action) => Allowed.Contains(action.Id);
 }

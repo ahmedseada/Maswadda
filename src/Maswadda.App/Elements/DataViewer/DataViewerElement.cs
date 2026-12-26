@@ -83,7 +83,6 @@ public sealed class DataViewerElementViewModel : CoreElementViewModel<DataViewer
         ToggleRowCommand = CoreCommand<DataTreeRowViewModel>((core, row) => core.ToggleCollapsed(row.Path), "Fold Data Node");
         CollapseAllCommand = CoreCommand(core => core.CollapseAll(), "Collapse All", () => IsValid);
         ExpandAllCommand = CoreCommand(core => core.ExpandAll(), "Expand All", () => IsValid);
-        PrettyPrintCommand = new AsyncRelayCommand(() => RewriteAsync(core => core.PrettyPrint(), "Pretty-printed"), () => IsValid, ex => Notifications.ReportCrash("Pretty Print", ex));
         MinifyCommand = new AsyncRelayCommand(() => RewriteAsync(core => core.Minify(), "Minified"), () => IsValid, ex => Notifications.ReportCrash("Minify", ex));
         ConvertCommand = new AsyncRelayCommand(
             () => RewriteAsync(core => core.ConvertTo(core.Format == DataFormat.Json ? DataFormat.Yaml : DataFormat.Json), "Converted"),
@@ -100,7 +99,6 @@ public sealed class DataViewerElementViewModel : CoreElementViewModel<DataViewer
     public ICommand ToggleRowCommand { get; }
     public ICommand CollapseAllCommand { get; }
     public ICommand ExpandAllCommand { get; }
-    public ICommand PrettyPrintCommand { get; }
     public ICommand MinifyCommand { get; }
     public ICommand ConvertCommand { get; }
     public ICommand ToggleSourceCommand { get; }
@@ -242,6 +240,15 @@ public sealed class DataViewerElementViewModel : CoreElementViewModel<DataViewer
             nameof(FormatLabel), nameof(ConvertLabel), nameof(ShowSource), nameof(ShowTree), nameof(ToggleSourceLabel));
     }
 
+    public override bool CanFormat => true;
+
+    protected override TidyResult Tidy(string text)
+    {
+        DataViewerElementCore core = DataViewerElementCore.Load(text);
+        TidyResult source = core.Tidy();
+        return source.Text is null ? source : source with { Text = source.Text == DataViewerElementCore.Load(text).Source ? text : core.Save() };
+    }
+
     protected override string ContentName => "its document";
 
     protected override bool HasOwnContent => !string.IsNullOrWhiteSpace(Source);
@@ -254,7 +261,10 @@ public sealed class DataViewerElementViewModel : CoreElementViewModel<DataViewer
         {
             Group = ActionGroups.Element, Order = 0, Placement = Menus, ToolTip = "Switch between the collapsible tree and the source text"
         });
-        actions.Add(new ActionDescriptor("data.pretty", "Pretty Print", PrettyPrintCommand) { Group = ActionGroups.Element, Order = 10, Placement = Menus, IsEnabled = IsValid, ToolTip = IsValid ? "Re-indent the document" : "Fix the error first" });
+        actions.Add(new ActionDescriptor("card.format", "Pretty Print", FormatContentCommand)
+        {
+            Group = ActionGroups.Element, Order = 10, Placement = Menus, IsEnabled = HasFormat, Shortcut = ShortcutCatalog.KeysOf(ShortcutCatalog.Format), ToolTip = FormatToolTip
+        });
         actions.Add(new ActionDescriptor("data.minify", "Minify", MinifyCommand) { Group = ActionGroups.Element, Order = 20, Placement = Menus, IsEnabled = IsValid, ToolTip = IsValid ? "One-line JSON / flow YAML" : "Fix the error first" });
         actions.Add(new ActionDescriptor("data.convert", IsYaml ? "Convert to JSON" : "Convert to YAML", ConvertCommand) { Group = ActionGroups.Element, Order = 30, Placement = Menus, IsEnabled = IsValid, ToolTip = IsValid ? "Rewrite the document in the other format" : "Fix the error first" });
         actions.Add(new ActionDescriptor("data.collapseAll", "Collapse All", CollapseAllCommand) { Group = ActionGroups.Element, Order = 40, Placement = Menus, IsEnabled = IsValid });
@@ -278,7 +288,7 @@ public sealed class DataViewerElementViewModel : CoreElementViewModel<DataViewer
 
         Notify(nameof(IsValid), nameof(IsEmptyDocument), nameof(NothingText), nameof(HasError), nameof(ErrorText), nameof(ErrorLine), nameof(ErrorColumn),
             nameof(StatusText), nameof(CanRepair), nameof(FilterSummary));
-        RaiseCanExecute(CollapseAllCommand, ExpandAllCommand, PrettyPrintCommand, MinifyCommand, ConvertCommand, RepairCommand);
+        RaiseCanExecute(CollapseAllCommand, ExpandAllCommand, MinifyCommand, ConvertCommand, RepairCommand);
     }
 
     private void RebuildRows() => Rows = ElementCore.GetRows().Select(r => new DataTreeRowViewModel(r)).ToList();

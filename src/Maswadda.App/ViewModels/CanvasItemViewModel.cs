@@ -1454,6 +1454,15 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
             toolTip: "Branch DAG conversation + collapsible Reasoning Trace (L2.02/L2.03)", requiresAi: true);
         actions.Add("ai.batchEnrich", "Extract Text from Selected (Background)", b.BatchEnrichSelectedCommand, ActionGroups.Ai, 920, requiresAi: true);
 
+        if (CanFormat)
+        {
+            actions.Add(new ActionDescriptor("card.format", "Format Content", FormatContentCommand)
+            {
+                Group = ActionGroups.Card, Order = 95, Placement = ActionPlacement.ContextMenu | ActionPlacement.CommandPalette, IsEnabled = HasFormat, IconKey = "IconFormat",
+                Shortcut = ShortcutCatalog.KeysOf(ShortcutCatalog.Format), ToolTip = FormatToolTip
+            });
+        }
+
         if (CanClear)
         {
             actions.Add(new ActionDescriptor("card.clear", "Clear Content…", ClearContentCommand)

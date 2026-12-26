@@ -176,6 +176,14 @@ public sealed partial class LatexElementViewModel : CoreElementViewModel<LatexEl
         return new ActionDescriptor("card.preview", "Quick Preview", context.Board.PreviewPrimaryCommand);
     }
 
+    public override bool CanFormat => true;
+
+    protected override TidyResult Tidy(string text) => TidyCore(LatexElementCore.Load(text), text, core =>
+    {
+        core.SetSource(ContentTidy.Latex(core.Source));
+        return null;
+    });
+
     protected override string ContentName => "its formula";
 
     /// <summary>The size and the display mode stay: they are how a formula looks.</summary>

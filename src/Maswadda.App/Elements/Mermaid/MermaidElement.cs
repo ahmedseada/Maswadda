@@ -345,6 +345,14 @@ public sealed class MermaidElementViewModel : CoreElementViewModel<MermaidElemen
         return new ActionDescriptor("card.preview", "Quick Preview", context.Board.PreviewPrimaryCommand);
     }
 
+    public override bool CanFormat => true;
+
+    protected override TidyResult Tidy(string text) => TidyCore(MermaidElementCore.Load(text), text, core =>
+    {
+        core.SetSource(ContentTidy.Mermaid(core.Source));
+        return null;
+    });
+
     protected override string ContentName => "its diagram";
 
     /// <summary>The chosen view stays.</summary>

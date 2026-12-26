@@ -173,6 +173,20 @@ board asks, saves what is typed, and makes one undo step. An element only overri
 | `StopWork()` | cancels the card's job, stops media | end what runs and drop a shown answer |
 | `ResetContent(now)` | sets `EmptyContent` on the model | content that is kept outside the text |
 
+### Format
+
+The button beside Clear, "Format Content" in the menu, and Shift+Alt+F tidy a card as one undo step. An element that has
+something to lay out overrides `CanFormat` and one of these; the rules themselves are in `ContentTidy` (Application):
+
+| Member | Override to… |
+|---|---|
+| `Tidy(text)` | turn the stored text into the tidied stored text. It runs off the UI thread: read nothing of the view model. `TidyCore` helps cards with a core |
+| `TidyAsync(text, ct)` | do it with the view model, or with a program (Code: `CodeToolFormatter`, only what is installed; set `FormatsWithProgram`) |
+
+Never change a word, a number, a text in quotes, a `{{variable}}` or the order. Broken content: return
+`TidyResult.Broken(why)`, nothing changes and the user reads why. Tidying twice must give the same as once. The button is off
+when a try in the background found nothing to do.
+
 Common (non-virtual) state on the base: `Id`, `Model`, `ItemType`, `Definition`, `Host`, `Title` + `IsRenamingTitle`,
 `X/Y/Width/Height`, `EffectiveHeight` (use it for all geometry: connections, fit, marquee, toolbar placement),
 `ZIndex`, `IsSelected`, `IsEditing`, `IsCollapsed`, `IsTask`/`IsTaskDone`, typography, `TextColor`/`BackgroundColor`/

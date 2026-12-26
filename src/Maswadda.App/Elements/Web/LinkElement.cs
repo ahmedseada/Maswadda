@@ -381,6 +381,10 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
         return false;
     }
 
+    public override bool CanFormat => true;
+
+    protected override TidyResult Tidy(string text) => new(text.Trim());
+
     protected override string ContentName => "its address and page preview";
 
     protected override void StopWork()

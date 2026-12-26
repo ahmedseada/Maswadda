@@ -106,6 +106,9 @@ public interface IElementHost
     /// <summary>Asks, then puts the element's content back to a new card's as one undo step. The card itself stays.</summary>
     Task ClearElementAsync(CanvasItemViewModel element);
 
+    /// <summary>Tidies the element's content as one undo step, or says why it can't.</summary>
+    Task FormatElementAsync(CanvasItemViewModel element);
+
     /// <summary>Asks the user for a line of text (e.g. a custom emoji); null when cancelled or unavailable.</summary>
     Task<string?> PromptAsync(string title, string message, string initialValue = "");
 

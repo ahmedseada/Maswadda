@@ -1,4 +1,6 @@
 using Maswadda.App.Services;
+using Maswadda.App.Validation;
+using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
 using Maswadda.Infrastructure.SystemServices;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,6 +26,7 @@ public static class ElementAppServicesRegistration
         services.AddSingleton<IUiWakeTimer, DispatcherWakeTimer>();
         services.AddSingleton<ScheduledAlertService>();
         services.AddSingleton<MermaidRenderService>();
+        services.AddSingleton(_ => new CodeToolFormatter(new ProcessSandboxedCommandRunner(CodeToolFormatter.Allowed)));
         services.AddSingleton<ISecretClipboard, WpfSecretClipboard>();
         return services;
     }

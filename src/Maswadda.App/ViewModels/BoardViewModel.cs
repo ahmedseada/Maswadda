@@ -2934,6 +2934,9 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     Task IElementHost.ClearElementAsync(CanvasItemViewModel element) =>
         RunGuardedAsync("Clear Card", () => ClearCardAsync(element));
 
+    Task IElementHost.FormatElementAsync(CanvasItemViewModel element) =>
+        RunGuardedAsync("Format Card", () => FormatCardAsync(element));
+
     Task<string?> IElementHost.PromptAsync(string title, string message, string initialValue) =>
         _dialogService is null
             ? Task.FromResult<string?>(null)
