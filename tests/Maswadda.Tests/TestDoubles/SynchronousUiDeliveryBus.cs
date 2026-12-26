@@ -15,8 +15,16 @@ public sealed class SynchronousUiDeliveryBus : IUiDeliveryBus
         return Task.CompletedTask;
     }
 
+    /// <summary>The thread of the window, for a test that has one: work from the background goes there, as in the app.</summary>
+    public System.Windows.Threading.Dispatcher? Window { get; set; }
+
     public Task RunOnUiAsync(Action uiAction, CancellationToken ct = default)
     {
+        if (Window is { } window && !window.CheckAccess())
+        {
+            return window.InvokeAsync(uiAction, System.Windows.Threading.DispatcherPriority.Normal, ct).Task;
+        }
+
         uiAction();
         return Task.CompletedTask;
     }

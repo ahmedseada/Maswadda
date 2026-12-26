@@ -43,7 +43,7 @@ public sealed class GitLabOnThePadTests(ITestOutputHelper output) : IAsyncLifeti
     }
 
     [Fact]
-    public async Task TheAccountCard_HasARowForEachServer_AndSignsInAndOut()
+    public void TheAccountCard_HasARowForEachServer_AndSignsInAndOut() => ElementScreen.OnUi(async () =>
     {
         AccountElementViewModel card = await AccountAsync();
         Assert.Equal(["GitHub", "GitLab", "GitLab (git.example.com)", "Azure DevOps"], card.Rows.Select(r => r.Name));
@@ -81,7 +81,22 @@ public sealed class GitLabOnThePadTests(ITestOutputHelper output) : IAsyncLifeti
         Assert.Contains("has no application ID for it. A pasted token works", card.Rows[1].Note, StringComparison.Ordinal);
         await _kit.Tokens.SaveTokenAsync(RepositoryService.GitLab, "pasted-token");
         await Eventually.TrueAsync(() => card.Rows[1].Text == "Connected with a token");
-    }
+    });
+
+    [Fact]
+    public void AnOlderAnswer_DoesNotBringBackTheOldRows() => ElementScreen.OnUi(async () =>
+    {
+        AccountElementViewModel card = await AccountAsync();
+        for (int i = 0; i < 40; i++)
+        {
+            await _kit.Settings.SaveAsync(_kit.Settings.Current with { GitLabServer = i % 2 == 0 ? null : GitLabKit.OwnHost });
+        }
+
+        await _kit.Settings.SaveAsync(_kit.Settings.Current with { GitLabServer = null });
+        await Eventually.TrueAsync(() => card.Rows.Count == 3);
+        await Task.Delay(300);
+        Assert.Equal(3, card.Rows.Count);
+    });
 
     [Fact]
     public async Task TheRepositoryCard_UsesGitLabsWords_AndChangesOnlyWhenAllowed()
@@ -237,6 +252,7 @@ public sealed class GitLabOnThePadTests(ITestOutputHelper output) : IAsyncLifeti
         _open = await PadWorkspaceHarness.CreateAsync(tools: new ElementTools(dialogs: _dialogs), appServices: h => new DictionaryServiceProvider(h.Services)
             .Add<IDateTimeProvider>(_kit.Clock).Add<IEnumerable<IRepositoryPort>>([_kit.Port]).Add(_kit.Control)
             .Add<IEnumerable<IRepositorySignIn>>([_kit.SignIn, _kit.OwnSignIn]).Add<IRepositoryTokenStore>(_kit.Tokens).Add<ISettingsService>(_kit.Settings).Add<IClipboardPort>(h.Clipboard));
+        H.Bus.Window = WindowOrNone();
         _pad = await H.CreatePadAsync("Pad");
         await H.Main.InitializeAsync();
         await H.Main.OpenPadAsync(_pad.Id);
@@ -262,7 +278,7 @@ public sealed class GitLabOnThePadTests(ITestOutputHelper output) : IAsyncLifeti
     {
         AccountElementViewModel card = await AddAsync<AccountElementViewModel>(CanvasItemType.Account, null);
         card.OpenAddress = _opened.Add;
-        await card.Loading;
+        await Eventually.TrueAsync(() => card.Rows.All(r => !r.IsLoading));
         return card;
     }
 

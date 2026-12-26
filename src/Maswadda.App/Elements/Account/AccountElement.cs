@@ -136,6 +136,7 @@ public sealed class AccountElementViewModel : CanvasItemViewModel
     private readonly IRepositorySignIn[] _signIns;
     private readonly IRepositoryTokenStore? _tokens;
     private readonly ISettingsService? _settings;
+    private int _refresh;
 
     public AccountElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
         : base(definition, model, services)
@@ -310,6 +311,7 @@ public sealed class AccountElementViewModel : CanvasItemViewModel
     /// <summary>Reads what is saved in the background: decrypting asks Windows.</summary>
     private async Task RefreshAsync()
     {
+        int refresh = ++_refresh;
         try
         {
             IReadOnlyList<AccountRow> rows = NewRows();
@@ -323,8 +325,9 @@ public sealed class AccountElementViewModel : CanvasItemViewModel
                 await Task.WhenAll(_signIns.Select(s => s.LoadAsync()));
                 return rows.Select(r => _tokens?.GetToken(r.Site) is not null).ToArray();
             });
-            if (IsDisposed)
+            if (IsDisposed || refresh != _refresh)
             {
+                // A newer one is on its way: an older answer must not bring back rows that are gone.
                 return;
             }
 

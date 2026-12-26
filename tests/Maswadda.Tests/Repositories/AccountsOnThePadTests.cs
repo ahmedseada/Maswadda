@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Maswadda.App.AskPads;
 using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
@@ -45,6 +46,7 @@ public sealed class AccountsOnThePadTests(ITestOutputHelper output) : IAsyncLife
         _open = await PadWorkspaceHarness.CreateAsync(tools: new ElementTools(dialogs: _dialogs), appServices: h => new DictionaryServiceProvider(h.Services)
             .Add<IDateTimeProvider>(_kit.Clock).Add<IEnumerable<IRepositoryPort>>([_kit.Port]).Add(_kit.Control)
             .Add<IEnumerable<IRepositorySignIn>>([_kit.SignIn]).Add<IRepositoryTokenStore>(_kit.Tokens).Add<ISettingsService>(_kit.Settings).Add<IClipboardPort>(h.Clipboard));
+        H.Bus.Window = WindowOrNone();
         _pad = await H.CreatePadAsync("Pad");
         await H.Main.InitializeAsync();
         await H.Main.OpenPadAsync(_pad.Id);
@@ -62,7 +64,7 @@ public sealed class AccountsOnThePadTests(ITestOutputHelper output) : IAsyncLife
     }
 
     [Fact]
-    public async Task TheAccountCard_ShowsTheCode_SignsIn_SwitchesAndSignsOut_AndStoresNothing()
+    public void TheAccountCard_ShowsTheCode_SignsIn_SwitchesAndSignsOut_AndStoresNothing() => ElementScreen.OnUi(async () =>
     {
         AccountElementViewModel card = await AccountAsync();
         AccountRow row = card.Rows[0];
@@ -106,10 +108,10 @@ public sealed class AccountsOnThePadTests(ITestOutputHelper output) : IAsyncLife
         CanvasItem stored = (await H.Items.GetByIdAsync(card.Id))!;
         Assert.True(string.IsNullOrEmpty(stored.TextContent));
         Assert.Equal(string.Empty, card.ToPlainText() + card.AiContextText);
-    }
+    });
 
     [Fact]
-    public async Task WithoutAClientId_TheCardSaysSo_AndATokenWorks()
+    public void WithoutAClientId_TheCardSaysSo_AndATokenWorks() => ElementScreen.OnUi(async () =>
     {
         await _kit.Settings.SaveAsync(_kit.Settings.Current with { GitHubAppClientId = null });
         AccountElementViewModel card = await AccountAsync();
@@ -121,7 +123,7 @@ public sealed class AccountsOnThePadTests(ITestOutputHelper output) : IAsyncLife
         await _kit.Tokens.SaveTokenAsync(RepositoryService.AzureDevOps, "azure-token");
         await Eventually.TrueAsync(() => card.Rows.All(r => r.Dot == AccountDot.On));
         Assert.All(card.Rows, r => Assert.Equal("Connected with a token", r.Text));
-    }
+    });
 
     [Fact]
     public async Task Changes_AreOff_UntilTurnedOnHere_AndOffAgainAfterCopyPasteUndoReloadAndAnotherRepository()
@@ -270,7 +272,7 @@ public sealed class AccountsOnThePadTests(ITestOutputHelper output) : IAsyncLife
     }
 
     [Fact]
-    public async Task AGuest_GetsNeitherCard_AndTheTokenIsNowhere()
+    public void AGuest_GetsNeitherCard_AndTheTokenIsNowhere() => ElementScreen.OnUi(async () =>
     {
         await _kit.SignInAsync();
         AccountElementViewModel account = await AccountAsync();
@@ -287,7 +289,7 @@ public sealed class AccountsOnThePadTests(ITestOutputHelper output) : IAsyncLife
         string all = string.Join('\n', stored.Select(i => i.Title + i.TextContent + i.Metadata)) + card.ToMarkdown() + card.SearchText + card.Notice + account.ToMarkdown() + account.SearchText
             + _kit.Log.Text + string.Join('\n', account.Rows.Select(r => r.Text + r.Note + r.State)) + _kit.Settings.Current;
         Assert.All(GitHubKit.Secrets, s => Assert.DoesNotContain(s, all, StringComparison.Ordinal));
-    }
+    });
 
     [Fact]
     public void ASlowGitHubAndASlowDisk_DoNotStopTheWindow() => ElementScreen.OnUi(async () =>
@@ -424,7 +426,7 @@ public sealed class AccountsOnThePadTests(ITestOutputHelper output) : IAsyncLife
     {
         AccountElementViewModel card = await AddAsync<AccountElementViewModel>(CanvasItemType.Account, null);
         card.OpenAddress = _opened.Add;
-        await card.Loading;
+        await Eventually.TrueAsync(() => card.Rows.All(r => !r.IsLoading));
         return card;
     }
 
@@ -457,6 +459,9 @@ public sealed class AccountsOnThePadTests(ITestOutputHelper output) : IAsyncLife
     }
 
     internal static Task Run(ICommand command, object? parameter = null) => ((AsyncRelayCommand)command).ExecuteAsync(parameter);
+
+    /// <summary>The window's thread, when the test runs on one.</summary>
+    internal static Dispatcher? WindowOrNone() => SynchronizationContext.Current is DispatcherSynchronizationContext ? Dispatcher.CurrentDispatcher : null;
 
     /// <summary>Draws the card with the pointer nowhere on it, and gives its visible words.</summary>
     internal static async Task<string> DrawAsync(CanvasItemViewModel card, string name, string theme, FlowDirection direction = FlowDirection.LeftToRight)
