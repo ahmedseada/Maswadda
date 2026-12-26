@@ -73,7 +73,13 @@ public sealed record ExportedPad(
                 }
             }
 
-            if (item.ItemType == CanvasItemType.Repository && RepositoryElementCore.Load(item.TextContent).Data.Address is { } address && text.Clean(address) != address)
+            string? address = item.ItemType switch
+            {
+                CanvasItemType.Repository => RepositoryElementCore.Load(item.TextContent).Data.Address,
+                CanvasItemType.Project => ProjectElementCore.Load(item.TextContent).Data.Address,
+                _ => null
+            };
+            if (address is not null && text.Clean(address) != address)
             {
                 leftOut.Add(new ExportNote(item.Title, "its address holds your name"));
                 continue;
@@ -228,6 +234,9 @@ public sealed record ExportedPad(
 
             case CanvasItemType.Repository:
                 return new RepositoryElementCore(new RepositoryElementData { Address = RepositoryElementCore.Load(item.TextContent).Data.Address }).Save();
+
+            case CanvasItemType.Project:
+                return new ProjectElementCore(new ProjectElementData { Address = ProjectElementCore.Load(item.TextContent).Data.Address }).Save();
 
             case CanvasItemType.ApiRequest:
                 ApiRequestElementCore request = ApiRequestElementCore.Load(item.TextContent); // which drops secret values

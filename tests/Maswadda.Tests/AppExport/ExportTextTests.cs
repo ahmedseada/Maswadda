@@ -33,7 +33,7 @@ public sealed class ExportTextTests
             CanvasItemType.Hook, CanvasItemType.ClipboardShelf, CanvasItemType.Terminal, CanvasItemType.AgenticCode, CanvasItemType.FolderShortcut, CanvasItemType.AppShortcut
         ];
         Assert.All(stay, t => Assert.False(ExportRules.Goes(t)));
-        Assert.Equal([CanvasItemType.BoardPortal, CanvasItemType.ApiRequest, CanvasItemType.Repository, CanvasItemType.Chat], Enum.GetValues<CanvasItemType>().Where(t => ExportRules.WhatGoes(t) is not null).OrderBy(t => (int)t));
+        Assert.Equal([CanvasItemType.BoardPortal, CanvasItemType.ApiRequest, CanvasItemType.Repository, CanvasItemType.Chat, CanvasItemType.Project], Enum.GetValues<CanvasItemType>().Where(t => ExportRules.WhatGoes(t) is not null).OrderBy(t => (int)t));
         Assert.False(ExportRules.Goes((CanvasItemType)9999)); // a type nobody thought about
     }
 

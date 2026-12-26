@@ -23,6 +23,7 @@ public static class ExportRules
     {
         [CanvasItemType.ApiRequest] = "without its secrets and answers",
         [CanvasItemType.Repository] = "only its address",
+        [CanvasItemType.Project] = "only its address",
         [CanvasItemType.BoardPortal] = "without the pad it opens",
         [CanvasItemType.Chat] = "only its text, as a note"
     }.ToFrozenDictionary();

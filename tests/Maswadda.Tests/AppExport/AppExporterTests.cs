@@ -70,6 +70,7 @@ public sealed class AppExporterTests : IAsyncLifetime
         CanvasItem api = await AddAsync(CanvasItemType.ApiRequest, "Weather", ApiText());
         CanvasItem chat = await AddAsync(CanvasItemType.Chat, "Talk", JsonSerializer.Serialize(new ChatElementData { Turns = [new ChatTurnData { Id = Guid.NewGuid(), Question = "What is " + Folder, Answer = "A plan" }], ModelPath = Folder }, ElementJson.Options));
         CanvasItem repository = await AddAsync(CanvasItemType.Repository, "Code", new RepositoryElementCore(new RepositoryElementData { Address = "https://github.com/example/app" }).Save());
+        CanvasItem project = await AddAsync(CanvasItemType.Project, "Sprint", new ProjectElementCore(new ProjectElementData { Address = "https://github.com/example/app", Column = "planted-column", Mine = true }).Save());
         CanvasItem calendar = await AddAsync(CanvasItemType.Calendar, "Plan", new CalendarElementCore(new CalendarElementData { ShowOutlook = true, Events = [new CalendarEvent { Title = "Fly", Place = "Gate 4", Note = "from " + Folder }] }).Save());
         CanvasItem picture = await AddFileAsync(CanvasItemType.Image, "Map", "map.png", [0x89, 0x50, 0x4E, 0x47, 1, 2, 3]);
         await AddFileAsync(CanvasItemType.File, "Keys", "id_rsa", Encoding.ASCII.GetBytes("planted-key-file"));
@@ -85,10 +86,10 @@ public sealed class AppExporterTests : IAsyncLifetime
         AppExporter exporter = Exporter();
         ExportPlan plan = await exporter.PlanAsync(AppTarget.Pad(_pad.Id));
         Assert.Null(plan.Problem);
-        Assert.Equal(9, plan.Pad.Cards.Count);
+        Assert.Equal(10, plan.Pad.Cards.Count);
         Assert.Equal(16, plan.Pad.LeftOut.Count); // 14 types and 2 files
         Assert.Contains(plan.Pad.LeftOut, n => n is { Card: "Keys", Why: "its file holds keys or passwords" });
-        Assert.Equal(new[] { "Code", "planted-other-pad", "Talk", "Weather" }.Order(), plan.Pad.WithLess.Select(n => n.Card).Order());
+        Assert.Equal(new[] { "Code", "planted-other-pad", "Sprint", "Talk", "Weather" }.Order(), plan.Pad.WithLess.Select(n => n.Card).Order());
         Assert.Equal("Door", Assert.Single(plan.Pad.SecretVariables));
         Assert.Equal(7, plan.FileBytes);
         Assert.True(plan.Pad.Gaps > 5);
@@ -124,6 +125,8 @@ public sealed class AppExporterTests : IAsyncLifetime
         Assert.Equal(["Accept"], request.Headers.Select(h => h.Name));
         Assert.Equal((CanvasItemType.Text, true), (Of(chat).ItemType, Of(chat).TextContent!.Contains("A plan", StringComparison.Ordinal)));
         Assert.Equal("https://github.com/example/app", RepositoryElementCore.Load(Of(repository).TextContent).Data.Address);
+        ProjectElementData sprint = ProjectElementCore.Load(Of(project).TextContent).Data;
+        Assert.Equal(("https://github.com/example/app/milestones", null, false), (sprint.Address, sprint.Column, sprint.Mine));
         CalendarElementData plans = CalendarElementCore.Load(Of(calendar).TextContent).Data;
         Assert.Equal((false, "Gate 4"), (plans.ShowOutlook, Assert.Single(plans.Events).Place));
         IVaultStorageService vault = there.GetRequiredService<IVaultStorageService>();
