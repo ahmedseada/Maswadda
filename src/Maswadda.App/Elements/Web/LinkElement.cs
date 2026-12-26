@@ -272,6 +272,7 @@ public sealed class LinkElementViewModel : CanvasItemViewModel, ICardPage
 
     /// <summary>What the reader says when it has nothing to read.</summary>
     public string? ReaderHint => _readerText is not null || !_isReaderLooked || IsFetching || HasPreviewError ? null
+        : string.IsNullOrWhiteSpace(Url) ? "No address yet. Edit URL gives this card one."
         : _preview is null ? "The text of this page is not on this computer yet."
         : "This page has no text until its scripts have run. Choose Page once; then it can be read here too.";
 
@@ -395,8 +396,9 @@ public sealed class LinkElementViewModel : CanvasItemViewModel, ICardPage
     {
         try
         {
+            string? url = LinkTarget;
             await LookForReaderAsync();
-            if (!IsDisposed)
+            if (!IsDisposed && url == LinkTarget)
             {
                 _pageProblem = reason;
                 NotifyView();
@@ -427,6 +429,14 @@ public sealed class LinkElementViewModel : CanvasItemViewModel, ICardPage
     {
         _readerText = text;
         NotifyView();
+    }
+
+    /// <summary>The text and trouble of the page before; the page itself goes with the address.</summary>
+    private void ForgetPage()
+    {
+        _pageProblem = null;
+        _isReaderLooked = false;
+        SetReader(null);
     }
 
     private Task<string?> LoadReaderPictureAsync(string picture, CancellationToken ct) =>
@@ -644,6 +654,8 @@ public sealed class LinkElementViewModel : CanvasItemViewModel, ICardPage
         PreviewError = null;
         ClearPreview();
         _cacheChecked = false;
+        IsSoundOn = false;
+        ForgetPage();
     }
 
     /// <summary>Keeps a typed address without fetching its page.</summary>
@@ -716,9 +728,7 @@ public sealed class LinkElementViewModel : CanvasItemViewModel, ICardPage
     protected override void OnTextContentChanged()
     {
         base.OnTextContentChanged();
-        _pageProblem = null;
-        _isReaderLooked = false;
-        SetReader(null);
+        ForgetPage();
         OnPropertyChanged(nameof(Url));
         NotifyAddress();
         OnPropertyChanged(nameof(CanOpenLink));
@@ -731,6 +741,11 @@ public sealed class LinkElementViewModel : CanvasItemViewModel, ICardPage
     protected override void OnMetadataChanged()
     {
         NotifyView();
+        LookForReaderIfShown();
+    }
+
+    private void LookForReaderIfShown()
+    {
         if (View == LinkView.Reader && !_isReaderLooked && Host is not null)
         {
             _ = LookForReaderAsync();
@@ -744,6 +759,7 @@ public sealed class LinkElementViewModel : CanvasItemViewModel, ICardPage
 
         // Undo gave a cleared card its address back.
         EnsureCacheLoaded();
+        LookForReaderIfShown();
     }
 
     protected override void LoadElementData() => EditableUrl = Url;

@@ -182,12 +182,13 @@
                                           Visibility="{Binding ShowsPage, Converter={StaticResource BoolToVisibility}}"/>
 
                     <!-- Its text. Selected, the text can be marked and copied; before that, dragging moves the card. -->
-                    <ContentControl Focusable="False" Content="{Binding}">
+                    <ContentControl Focusable="False">
                         <ContentControl.Style>
                             <Style TargetType="ContentControl">
                                 <Setter Property="Visibility" Value="Collapsed"/>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding ShowsReader}" Value="True">
+                                        <Setter Property="Content" Value="{Binding}"/>
                                         <Setter Property="ContentTemplate" Value="{StaticResource LinkReaderTemplate}"/>
                                         <Setter Property="Visibility" Value="Visible"/>
                                     </DataTrigger>

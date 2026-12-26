@@ -203,7 +203,7 @@ public sealed class CardWebView : ContentControl
 
         _wasOver = IsMouseOver;
         _skeleton.IsLoading = isSeen && isWanted && !HasPicture && !IsShown;
-        _hint.Text = isSeen && !isWanted && !HasPicture && !IsShown && place.Width >= ReadableWidth ? "Zoom in, or make the card larger, to load this page." : string.Empty;
+        _hint.Text = string.IsNullOrWhiteSpace(Source) ? "No address yet. Edit URL gives this card one." : isSeen && !isWanted && !HasPicture && !IsShown && place.Width >= ReadableWidth ? "Zoom in, or make the card larger, to load this page." : string.Empty;
         _hint.Visibility = _hint.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         return isWanted;
     }
@@ -385,6 +385,7 @@ public sealed class CardWebView : ContentControl
 
     private void Navigate()
     {
+        _load++; // what still comes from the page before is not this one's
         if (Core is not { } core)
         {
             return;
@@ -397,7 +398,6 @@ public sealed class CardWebView : ContentControl
         }
 
         _isOurStep = true;
-        _load++;
         _navigation = 0;
         _navigations.Clear();
         _host.Opacity = 0;
@@ -472,10 +472,11 @@ public sealed class CardWebView : ContentControl
             await ShowPageAsync(core); // some pages never tell that their content is there
         }
 
+        int shown = _load;
         await Task.Delay(Settle);
         try
         {
-            if (!ReferenceEquals(Core, core) || !_isFirstPage)
+            if (!ReferenceEquals(Core, core) || !_isFirstPage || shown != _load)
             {
                 return;
             }
@@ -484,7 +485,7 @@ public sealed class CardWebView : ContentControl
             {
                 string json = await core.ExecuteScriptAsync($"document.documentElement.outerHTML.slice(0, {MaxHtml})");
                 string? html = await Task.Run(() => JsonSerializer.Deserialize<string>(json));
-                if (!string.IsNullOrEmpty(html))
+                if (!string.IsNullOrEmpty(html) && shown == _load)
                 {
                     page.PageLoaded(html, address);
                 }
@@ -535,7 +536,8 @@ public sealed class CardWebView : ContentControl
 
     private async Task TakePictureAsync()
     {
-        if (await CaptureBytesAsync() is { } taken && await Task.Run(() => Decode(taken)) is { } picture)
+        int load = _load;
+        if (await CaptureBytesAsync() is { } taken && await Task.Run(() => Decode(taken)) is { } picture && load == _load)
         {
             _picture.Source = picture;
             Page?.KeepPicture(taken);

@@ -1,7 +1,9 @@
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Maswadda.App.Elements;
+using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
@@ -163,6 +165,39 @@ public sealed class LinkLiveTests
         Assert.False(pad.Browser(1).Core!.CanGoBack);
         Assert.StartsWith("# Rivers", pad.Links[1].ReaderText, StringComparison.Ordinal);
         Assert.Null(pad.Links[0].PageProblem);
+    });
+
+    [Fact]
+    public void Clear_StopsThePage_AndLeavesNothingOfIt_InAnyView() => Run(async site =>
+    {
+        await using LinkPad pad = await LinkPad.OpenAsync("Dark", new Size(1500, 600),
+            (site.Root + "article", Place, null), (site.Root + "slow", new Rect(550, 10, 440, 480), null), (site.Root + "tables", new Rect(1010, 10, 440, 480), Reader));
+        LinkElementViewModel shown = pad.Links[0], loading = pad.Links[1], read = pad.Links[2];
+        await read.RefreshPreviewAsync();
+        await LinkPad.UntilAsync(() => shown.ReaderText is not null && pad.Browser(0).HasPicture && read.ReaderText is not null, "The pages were not shown.");
+        await LinkPad.UntilAsync(() => site.Asked.Contains("slow"), "The slow page was not asked for.");
+        string text = read.ReaderText!;
+
+        foreach (LinkElementViewModel link in pad.Links)
+        {
+            // What the board does after its question; this pad has no dialogs.
+            typeof(CanvasItemViewModel).GetMethod("ClearContent", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(link, [DateTimeOffset.UtcNow]);
+        }
+
+        Assert.Equal(0, pad.Live);
+        await Task.Delay(5_000); // longer than the slow page takes
+        Assert.Equal(0, pad.Live);
+        Assert.False(pad.Browser(0).HasPicture);
+        Assert.All(pad.Links, l => Assert.True(l is { Url: "", ReaderText: null, PageProblem: null, Preview: null, IsFetching: false, IsSoundOn: false }));
+        Assert.Equal(LinkView.Reader, read.View); // how the card looks is not its content
+
+        // As undo does it: the address comes back, and with it what was kept.
+        read.Model.UpdateText(site.Root + "tables", DateTimeOffset.UtcNow);
+        read.RefreshFromModel();
+        await LinkPad.UntilAsync(() => read.ReaderText == text && read.HasPreview, "The kept text did not come back.");
+        shown.Model.UpdateText(site.Root + "article", DateTimeOffset.UtcNow);
+        shown.RefreshFromModel();
+        await LinkPad.UntilAsync(() => pad.Browser(0).IsShown, "The page did not come back.");
     });
 
     private static void Run(Func<LinkSite, Task> test)
