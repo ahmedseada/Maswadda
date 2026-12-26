@@ -79,6 +79,17 @@ public sealed class LongCodeCardTests(ITestOutputHelper output) : IAsyncLifetime
             await card.LanguageSearch;
         });
         await Measure("type again", () => HiddenDesktop.TypeAsync(window, "c"));
+        await Measure("the rest", async () =>
+        {
+            TextBox box = In<TextBox>(chrome).Single(b => b.AcceptsReturn);
+            for (int i = 0; i < 1000 && box.Text.Length < card.TextContent!.Length; i++)
+            {
+                await Task.Delay(10);
+            }
+
+            await Task.Delay(500);
+        });
+        await Measure("type at the end", () => HiddenDesktop.TypeAsync(window, "d"));
         await Measure("save", card.CommitEditsAsync);
         await Measure("select", async () =>
         {
@@ -179,8 +190,7 @@ public sealed class LongCodeCardTests(ITestOutputHelper output) : IAsyncLifetime
         var window = new Window { Content = new StackPanel { Children = { gutter, box } }, Width = 300, Height = 400 };
         window.Show();
         await HiddenDesktop.SettleAsync();
-        Assert.Equal([" 1", " 2", " 3", "  ", "  "], gutter.Text.Split('\n').Take(5));
-        Assert.Contains(" 4", gutter.Text.Split('\n'));
+        Assert.Equal([" 1", " 2", " 3", "  ", " 4"], gutter.Text.Split('\n').Take(5));
 
         box.ScrollToEnd();
         await HiddenDesktop.SettleAsync();
