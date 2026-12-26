@@ -1,6 +1,7 @@
 <Window x:Class="Maswadda.App.Variables.VariablesWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:emoji="clr-namespace:Maswadda.App.Emoji"
         Style="{StaticResource ThemedWindowStyle}"
         Title="Variables"
         Width="860"
@@ -79,7 +80,7 @@
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                     <Button DockPanel.Dock="Right" Content="+ New" Command="{Binding NewCommand}" ToolTip="A new variable (Ctrl+N)"/>
                     <StackPanel>
-                        <TextBlock Text="{Binding PadTitle}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock emoji:EmojiText.Text="{Binding PadTitle}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                         <TextBlock Text="Write {{name}} on any card, or just a quick word." Style="{StaticResource Quiet}"/>
                     </StackPanel>
                 </DockPanel>
@@ -103,7 +104,7 @@
                                         </StackPanel>
                                         <StackPanel>
                                             <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Text="{Binding Value}" FlowDirection="{Binding ValueDirection}" TextTrimming="CharacterEllipsis"
+                                            <TextBlock emoji:EmojiText.Text="{Binding Value}" FlowDirection="{Binding ValueDirection}" TextTrimming="CharacterEllipsis"
                                                        FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                         </StackPanel>
                                     </DockPanel>
@@ -137,7 +138,7 @@
                             <TextBlock Text="Value" Style="{StaticResource Quiet}" VerticalAlignment="Bottom"/>
                         </DockPanel>
                         <TextBox x:Name="ValueBox" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" FlowDirection="{Binding ValueDirection}" Padding="6,4"
-                                 AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54" MaxHeight="240" VerticalScrollBarVisibility="Auto" MaxLength="20000"
+                                 AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54" MaxHeight="240" VerticalScrollBarVisibility="Auto" MaxLength="20000" emoji:EmojiButton.Show="True"
                                  Visibility="{Binding ShowsPlainValue, Converter={StaticResource BoolToVisibility}}" AutomationProperties.Name="Value"/>
                         <PasswordBox x:Name="SecretBox" Padding="6,4" MaxLength="20000" PasswordChanged="OnSecretTyped"
                                      Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource TextPrimaryBrush}" CaretBrush="{DynamicResource TextPrimaryBrush}"
@@ -172,7 +173,7 @@
                                         <Button Command="{Binding DataContext.GoToCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
                                                 HorizontalContentAlignment="Stretch" Padding="8,3" Margin="0,0,0,3" ToolTip="Go to this card" AutomationProperties.Name="{Binding Title}">
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="{Binding Title}" MaxWidth="230" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock emoji:EmojiText.Text="{Binding Title}" MaxWidth="230" TextTrimming="CharacterEllipsis"/>
                                                 <TextBlock Text="{Binding Times}" Margin="8,0,0,0" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}"/>
                                             </StackPanel>
                                         </Button>

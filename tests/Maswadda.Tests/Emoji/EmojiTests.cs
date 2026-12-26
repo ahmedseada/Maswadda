@@ -440,6 +440,34 @@ public sealed class EmojiTests : IDisposable
             .Sum(y => Enumerable.Range((int)Math.Ceiling(origin.X + (column * cell.Width)), (int)(columns * cell.Width)).Count(x => IsColour(pixels[(y * width) + x])));
     });
 
+    /// <summary>The list of quick words opens and closes while someone types; its values are in colour each time.</summary>
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public void TheOfferedQuickWords_ShowEmojiInColour(string theme) => HiddenDesktop.Run(async () =>
+    {
+        EmojiPictures.Reset();
+        ResourceDictionary resources = ElementScreen.LoadResources(theme);
+        var list = new VariableOfferList { Resources = resources };
+        var popup = new System.Windows.Controls.Primitives.Popup { Child = list, Placement = System.Windows.Controls.Primitives.PlacementMode.Relative };
+        var window = new Window { Resources = resources, Content = new Grid { Children = { popup } }, Width = 400, Height = 300 };
+        window.Show();
+        foreach (string emoji in new[] { Face, Rocket })
+        {
+            PadVariable Word(string name, string value) => new() { Name = name, Stored = value, IsQuickWord = true };
+            list.Show([new QuickWordRow(Word("greet", $"Hello from me {emoji} and welcome"), true), new QuickWordRow(Word("شكر", $"شكرا لك {emoji} جزيلا"), false)], hasNoVariables: false, chooses: false);
+            popup.IsOpen = true;
+            await Settle(null, default);
+            Assert.Equal([emoji, emoji], In<EmojiPicture>(list).Select(p => p.Emoji));
+            Assert.All(In<EmojiPicture>(list), p => Assert.True(p.IsVisible && p.IsInColour));
+            Save(list, new Size(list.ActualWidth, list.ActualHeight), $"quick-words-{theme}", 2);
+            popup.IsOpen = false;
+            await HiddenDesktop.SettleAsync();
+        }
+
+        window.Close();
+    });
+
     [Fact]
     public void TheButton_OpensTheWindowsList_AtTheBoxInUse_AndFailsQuietly() => HiddenDesktop.Run(async () =>
     {
