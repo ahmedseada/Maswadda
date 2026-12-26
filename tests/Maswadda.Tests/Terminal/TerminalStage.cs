@@ -1,0 +1,218 @@
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using Maswadda.App.Terminal;
+using Maswadda.Tests.Elements;
+using Maswadda.Tests.TestDoubles;
+
+namespace Maswadda.Tests.Terminal;
+
+/// <summary>The terminal panel in a window on the hidden desktop, with a mouse and keys of its own. Never copies or pastes: the clipboard is the user's.</summary>
+internal sealed class TerminalStage : IDisposable
+{
+    private readonly TerminalSessionService _service;
+    private bool _leftIsDown;
+
+    private TerminalStage(Window window, IntegratedTerminalPanel panel, TerminalSessionService service)
+    {
+        (Window, Panel, _service) = (window, panel, service);
+        View = (AnsiTerminalControl)panel.FindName("TerminalView");
+        ScrollBar = (ScrollBar)panel.FindName("TerminalScroll");
+        ToEnd = (FrameworkElement)panel.FindName("ScrollToEndHost");
+        Session = service.ActiveSession!;
+    }
+
+    /// <summary>The web addresses that a click would have opened in the browser.</summary>
+    public IReadOnlyList<string> Opened { get; private init; } = [];
+
+    public Window Window { get; }
+
+    public IntegratedTerminalPanel Panel { get; }
+
+    public AnsiTerminalControl View { get; }
+
+    public ScrollBar ScrollBar { get; }
+
+    public FrameworkElement ToEnd { get; }
+
+    public TerminalSession Session { get; }
+
+    public static async Task<TerminalStage> OpenAsync(IPseudoTerminalFactory? factory = null, string theme = "Dark", double width = 900, double height = 420)
+    {
+        var environment = new SystemShellEnvironment();
+        var service = new TerminalSessionService(new ShellProfileCatalog(environment), factory ?? new QuietPtyFactory(), _ => null);
+        string cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+        service.CreateSession(new ShellProfile(TerminalShellKind.Cmd, "Command Prompt", "CMD", cmd, string.Empty), Path.GetTempPath());
+        var window = new Window { Left = 0, Top = 0, Resources = ElementScreen.LoadResources(theme), Width = width, Height = height, WindowStyle = WindowStyle.None, ShowInTaskbar = false, ShowActivated = true };
+        var opened = new List<string>();
+        var panel = new IntegratedTerminalPanel { Visibility = Visibility.Visible, OpenAddress = opened.Add };
+        window.Content = panel;
+        window.Show();
+        window.Activate();
+        panel.Initialize(service);
+        panel.FocusTerminal();
+        await HiddenDesktop.SettleAsync();
+        return new TerminalStage(window, panel, service) { Opened = opened };
+    }
+
+    public async Task FeedAsync(string output)
+    {
+        ((QuietPtyFactory.Pty)QuietPtyFactory.Last!).Show(output);
+        await HiddenDesktop.SettleAsync();
+    }
+
+    /// <summary>What the program was sent since the last call.</summary>
+    public string Sent() => ((QuietPtyFactory.Pty)QuietPtyFactory.Last!).TakeSent();
+
+    /// <summary>The middle of a cell, in the terminal.</summary>
+    public Point Cell(int column, int row) =>
+        new(View.Grid.Origin.X + (column + 0.5) * View.Grid.Cell.Width, View.Grid.Origin.Y + (row + 0.5) * View.Grid.Cell.Height);
+
+    public Task MoveAsync(Point to, ModifierKeys held = ModifierKeys.None) => PostAsync(0x0200, to, _leftIsDown ? 1 : 0, held);
+
+    public Task PressAsync(Point at, MouseButton button = MouseButton.Left, ModifierKeys held = ModifierKeys.None)
+    {
+        _leftIsDown |= button == MouseButton.Left;
+        return PostAsync(button == MouseButton.Left ? 0x0201u : button == MouseButton.Right ? 0x0204u : 0x0207u, at, button == MouseButton.Left ? 1 : button == MouseButton.Right ? 2 : 0x10, held);
+    }
+
+    public Task ReleaseAsync(Point at, MouseButton button = MouseButton.Left, ModifierKeys held = ModifierKeys.None)
+    {
+        _leftIsDown &= button != MouseButton.Left;
+        return PostAsync(button == MouseButton.Left ? 0x0202u : button == MouseButton.Right ? 0x0205u : 0x0208u, at, 0, held);
+    }
+
+    public Task WheelAsync(Point at, int delta, ModifierKeys held = ModifierKeys.None) => PostAsync(0x020A, at, delta << 16, held);
+
+    private async Task PostAsync(uint message, Point at, nint wParam, ModifierKeys held)
+    {
+        Hold(held);
+        Point client = View.TranslatePoint(at, Window);
+        var dpi = VisualTreeHelper.GetDpi(Window);
+        var pixel = new NativePoint { X = (int)Math.Round(client.X * dpi.DpiScaleX), Y = (int)Math.Round(client.Y * dpi.DpiScaleY) };
+        nint handle = new WindowInteropHelper(Window).Handle;
+        _ = SetCapture(handle); // or WPF asks Windows whose window is under the user's mouse
+        nint place = ((pixel.Y & 0xFFFF) << 16) | (pixel.X & 0xFFFF);
+        if (message == 0x020A)
+        {
+            // Goes to the place first, and gives its own place on the screen, not in the window.
+            _ = PostMessageW(handle, 0x0200, 0, place);
+            _ = ClientToScreen(handle, ref pixel);
+            place = ((pixel.Y & 0xFFFF) << 16) | (pixel.X & 0xFFFF);
+        }
+
+        _ = PostMessageW(handle, message, wParam, place);
+        await HiddenDesktop.SettleAsync();
+        Hold(ModifierKeys.None);
+    }
+
+    /// <summary>A key as Windows posts it, with modifiers held on this thread only.</summary>
+    public async Task KeyAsync(Key key, ModifierKeys held = ModifierKeys.None)
+    {
+        Hold(held);
+        nint handle = new WindowInteropHelper(Window).Handle;
+        bool system = held == ModifierKeys.Alt;
+        _ = PostMessageW(handle, system ? 0x0104u : 0x0100u, KeyInterop.VirtualKeyFromKey(key), system ? 0x20000001 : 1);
+        await HiddenDesktop.SettleAsync();
+        Hold(ModifierKeys.None);
+    }
+
+    private void Hold(ModifierKeys held)
+    {
+        var keys = new byte[256];
+        keys[0x01] = (byte)(_leftIsDown ? 0x80 : 0);
+        void Down(ModifierKeys modifier, int key, int left)
+        {
+            keys[key] = keys[left] = (byte)((held & modifier) != 0 ? 0x80 : 0);
+        }
+
+        Down(ModifierKeys.Shift, 0x10, 0xA0);
+        Down(ModifierKeys.Control, 0x11, 0xA2);
+        Down(ModifierKeys.Alt, 0x12, 0xA4);
+        _ = SetKeyboardState(keys);
+    }
+
+    public void Dispose()
+    {
+        Panel.Detach();
+        _service.Dispose();
+        Window.Close();
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint
+    {
+        public int X;
+        public int Y;
+    }
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetKeyboardState(byte[] keys);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern nint SetCapture(nint window);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ClientToScreen(nint window, ref NativePoint point);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PostMessageW(nint window, uint message, nint wParam, nint lParam);
+}
+
+/// <summary>A shell that says only what the test tells it to, and keeps what it is sent.</summary>
+internal sealed class QuietPtyFactory : IPseudoTerminalFactory
+{
+    [ThreadStatic]
+    private static Pty? _last;
+
+    public static IPseudoTerminal? Last => _last;
+
+    public IPseudoTerminal Start(TerminalLaunchSpec spec, short columns, short rows) => _last = new Pty();
+
+    internal sealed class Pty : IPseudoTerminal
+    {
+        private readonly StringBuilder _sent = new();
+
+        public event Action<byte[], int>? OutputReceived;
+
+        public event Action<int>? Exited;
+
+        public int ProcessId => 0;
+
+        public void StartReading()
+        {
+        }
+
+        public void Show(string output)
+        {
+            byte[] bytes = Encoding.UTF8.GetBytes(output);
+            OutputReceived?.Invoke(bytes, bytes.Length);
+        }
+
+        public void Exit(int code) => Exited?.Invoke(code);
+
+        public string TakeSent()
+        {
+            string sent = _sent.ToString();
+            _sent.Clear();
+            return sent;
+        }
+
+        public void Write(byte[] data) => _sent.Append(Encoding.UTF8.GetString(data));
+
+        public void Resize(short columns, short rows)
+        {
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+}

@@ -4,7 +4,7 @@ using Maswadda.Application.Launcher;
 using Maswadda.Infrastructure.Configuration;
 using Maswadda.Infrastructure.Launcher;
 
-// A harmless program for the Launcher's tests: it stands for the apps that are started, and for a Maswadda that ends.
+// A harmless program for the Launcher's and the terminal's tests: it stands for the apps that are started, and for a Maswadda that ends.
 switch (args)
 {
     case ["start", var data, var run, var app, var command, var folder]:
@@ -41,6 +41,9 @@ switch (args)
         }
 
         return 0;
+
+    case ["terminal", var kind, var log, var modes]:
+        return TerminalProgram.Run(kind, log, modes);
 
     default:
         return 2;
