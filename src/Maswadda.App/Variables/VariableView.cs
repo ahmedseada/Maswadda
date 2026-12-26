@@ -5,6 +5,7 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using Maswadda.App.Elements;
+using Maswadda.App.Emoji;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Variables;
 
@@ -15,6 +16,7 @@ namespace Maswadda.App.Variables;
 /// <c>TextBlock.Text</c>; the shared editor style covers the text boxes that also serve as the read view (rows, cells,
 /// shapes): without the keyboard they show the values, with it the {{names}}. The card is found through
 /// <see cref="ElementChrome.OwnerProperty"/>. A text without "{{" costs one search in it and nothing else.
+/// Emoji are shown in colour in the same places (<see cref="EmojiText"/>).
 /// </summary>
 public static class VariableView
 {
@@ -32,7 +34,7 @@ public static class VariableView
     public static readonly DependencyProperty OffersProperty = DependencyProperty.RegisterAttached(
         "Offers", typeof(bool), typeof(VariableView), new PropertyMetadata(false, OnOffersChanged));
 
-    /// <summary>True while a known variable is used; the editor style then lays the values over a text box.</summary>
+    /// <summary>True while a known variable or an emoji is used; the editor style then lays the values over a text box.</summary>
     public static readonly DependencyProperty HasValuesProperty = DependencyProperty.RegisterAttached(
         "HasValues", typeof(bool), typeof(VariableView), new PropertyMetadata(false));
 
@@ -146,7 +148,7 @@ public static class VariableView
                 break;
             case TextBox box when !box.IsKeyboardFocused:
                 // While someone types, the template must not change under the caret; losing the focus comes back here.
-                box.SetValue(HasValuesProperty, ElementChrome.GetOwner(box)?.PiecesOf(box.Text) is not null);
+                box.SetValue(HasValuesProperty, EmojiRules.HasEmoji(box.Text) || ElementChrome.GetOwner(box)?.PiecesOf(box.Text) is not null);
                 break;
         }
     }
@@ -162,7 +164,7 @@ public static class VariableView
                 SetHasValues(block, false);
             }
 
-            block.Text = text ?? string.Empty;
+            EmojiText.Show(block, text);
             return;
         }
 
@@ -172,7 +174,7 @@ public static class VariableView
         SetHasValues(block, true);
         foreach (VariablePiece piece in pieces)
         {
-            var run = new Run(piece.Text);
+            Inline run = EmojiText.ToInline(piece.Text);
             block.Inlines.Add(run);
             if (piece.Name is null)
             {
