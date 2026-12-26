@@ -66,6 +66,7 @@ public static class IdrakChat
                 ChatChunk? response = null;
                 await foreach (ChatChunk chunk in chat.StreamAsync(request, ct).ConfigureAwait(false))
                 {
+                    ct.ThrowIfCancellationRequested(); // pieces may be waiting already
                     response = chunk;
                     shown.Add(chunk.Delta);
                 }
@@ -77,6 +78,7 @@ public static class IdrakChat
             GenerationChunk? last = null;
             await foreach (GenerationChunk chunk in generator.StreamAsync($"{system}\n\n{fitted}\n\nResponse:\n", options, ct).ConfigureAwait(false))
             {
+                ct.ThrowIfCancellationRequested();
                 last = chunk;
                 text.Append(chunk.Text);
                 if (chunk.Text.Length > 0)
