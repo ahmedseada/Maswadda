@@ -328,8 +328,8 @@ public partial class MainWindow : Window
                 return;
             }
 
-            // The window sees Escape before the box does: the first one only closes the list of variables.
-            if (e.Key == Key.Escape && Variables.VariableOffer.Close())
+            // The window sees Escape before the box does: the first one only closes the list of variables, or of cards in a chat.
+            if (e.Key == Key.Escape && (Variables.VariableOffer.Close() || Elements.ChatInputBox.CloseList()))
             {
                 e.Handled = true;
                 return;

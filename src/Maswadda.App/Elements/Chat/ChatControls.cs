@@ -70,6 +70,9 @@ public sealed class ChatInputBox : TextBox
         }
     }
 
+    /// <summary>Escape for a window, which sees it before the box: true when it closed the @ list of the box with the keyboard.</summary>
+    public static bool CloseList() => Keyboard.FocusedElement is ChatInputBox { Message: { IsListOpen: true } message } && Press(message, Key.Escape, shift: false);
+
     private void Follow(ChatMessageBox? message)
     {
         if (_followed is not null)

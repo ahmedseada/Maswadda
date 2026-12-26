@@ -57,6 +57,8 @@ public sealed class ChatTypingTests
     {
         await press("@");
         Assert.Equal("This pad has no other cards yet.", chat.Message.Nothing);
+        Assert.True(ChatInputBox.CloseList()); // the window asks first, before it closes a panel
+        Assert.False(ChatInputBox.CloseList());
     }, others: false);
 
     [Fact]
