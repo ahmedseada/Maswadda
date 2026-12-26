@@ -94,6 +94,52 @@ public sealed record RepositoryAddress(RepositoryService Service, string Owner, 
     /// <param name="ownServer">The GitLab server that the user has set. An address on any other server is not taken for GitLab.</param>
     public static RepositoryAddress? Parse(string? text, string? ownServer = null)
     {
+        if (Read(text) is not var (host, path))
+        {
+            return null;
+        }
+
+        RepositoryAddress? found = host switch
+        {
+            "github.com" or "www.github.com" or "ssh.github.com" when path.Length >= 2 => new(RepositoryService.GitHub, path[0], string.Empty, WithoutGit(path[1])),
+            "ssh.dev.azure.com" or "vs-ssh.visualstudio.com" when path is ["v3", var owner, var project, var name] => new(RepositoryService.AzureDevOps, owner, project, name),
+            GitLabServers.Home or "altssh.gitlab.com" => GitLab(GitLabServers.Home, path),
+            _ when host == ownServer => GitLab(host, path),
+            _ when AzureParts(host, path) is var (organization, rest) => Azure(organization, rest),
+            _ => null
+        };
+        return found is { Service: RepositoryService.GitLab } ? found : found is not null && IsName(found.Owner) && IsName(found.Name) && (found.Service == RepositoryService.GitHub || IsName(found.Project)) ? found : null;
+    }
+
+    /// <summary>
+    /// Reads the address of a project, with what follows its name. An Azure DevOps project needs no repository in it. The
+    /// projects and boards that GitHub and GitLab have outside of a repository are none.
+    /// </summary>
+    internal static (RepositoryAddress Project, string[] Pages)? ParseProject(string? text, string? ownServer)
+    {
+        if (Read(text) is not var (host, path))
+        {
+            return null;
+        }
+
+        if (AzureParts(host, path) is var (organization, rest) && rest is [var project, ..])
+        {
+            project = project == "_git" && rest.Length > 1 ? rest[1] : project;
+            return IsName(organization) && IsName(project) && project[0] != '_' ? (new(RepositoryService.AzureDevOps, organization, project, project), rest[1..]) : null;
+        }
+
+        if (Parse(text, ownServer) is not { } found || (found.Service == RepositoryService.GitHub ? found.Owner is "orgs" or "users" : path is ["groups", ..]))
+        {
+            return null;
+        }
+
+        int end = Array.IndexOf(path, "-");
+        return (found.Service == RepositoryService.AzureDevOps ? found with { Name = found.Project } : found, end < 0 ? [] : path[(end + 1)..]);
+    }
+
+    /// <summary>The host and the parts of the path.</summary>
+    private static (string Host, string[] Path)? Read(string? text)
+    {
         string address = text?.Trim() ?? string.Empty;
         if (address.Length is 0 or > MaxLength)
         {
@@ -115,35 +161,27 @@ public sealed record RepositoryAddress(RepositoryService Service, string Owner, 
             return null;
         }
 
-        string[] path = [.. uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries).Select(Uri.UnescapeDataString)];
-        string host = uri.IdnHost.ToLowerInvariant();
-        RepositoryAddress? found = host switch
-        {
-            "github.com" or "www.github.com" or "ssh.github.com" when path.Length >= 2 => new(RepositoryService.GitHub, path[0], string.Empty, WithoutGit(path[1])),
-            "ssh.dev.azure.com" or "vs-ssh.visualstudio.com" when path is ["v3", var owner, var project, var name] => new(RepositoryService.AzureDevOps, owner, project, name),
-            "dev.azure.com" when path.Length > 1 => Azure(path[0], path[1..]),
-            GitLabServers.Home or "altssh.gitlab.com" => GitLab(GitLabServers.Home, path),
-            _ when host == ownServer => GitLab(host, path),
-            _ when host.EndsWith(OldAzureHost, StringComparison.Ordinal) && host != "vs-ssh.visualstudio.com" => Azure(host[..^OldAzureHost.Length], path),
-            _ => null
-        };
-        return found is { Service: RepositoryService.GitLab } ? found : found is not null && IsName(found.Owner) && IsName(found.Name) && (found.Service == RepositoryService.GitHub || IsName(found.Project)) ? found : null;
+        return (uri.IdnHost.ToLowerInvariant(), [.. uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries).Select(Uri.UnescapeDataString)]);
     }
 
-    private static RepositoryAddress? Azure(string owner, string[] path)
+    /// <summary>The organization in the new and the old kind of address, with what follows it.</summary>
+    private static (string Organization, string[] After)? AzureParts(string host, string[] path)
     {
-        if (path is ["DefaultCollection", ..])
+        (string organization, string[] rest) = host switch
         {
-            path = path[1..];
-        }
-
-        return path switch
-        {
-            ["_git", var name, ..] => new(RepositoryService.AzureDevOps, owner, name, name), // a project's first repository has its name
-            [var project, "_git", var name, ..] => new(RepositoryService.AzureDevOps, owner, project, name),
-            _ => null
+            "dev.azure.com" when path.Length > 1 => (path[0], path[1..]),
+            _ when host.EndsWith(OldAzureHost, StringComparison.Ordinal) && host != "vs-ssh.visualstudio.com" => (host[..^OldAzureHost.Length], path),
+            _ => (string.Empty, path)
         };
+        return organization.Length == 0 ? null : (organization, rest is ["DefaultCollection", ..] ? rest[1..] : rest);
     }
+
+    private static RepositoryAddress? Azure(string owner, string[] path) => path switch
+    {
+        ["_git", var name, ..] => new(RepositoryService.AzureDevOps, owner, name, name), // a project's first repository has its name
+        [var project, "_git", var name, ..] => new(RepositoryService.AzureDevOps, owner, project, name),
+        _ => null
+    };
 
     /// <summary>A project's address has all its groups; what follows "-" is one of its pages.</summary>
     private static RepositoryAddress? GitLab(string server, string[] path)
@@ -162,7 +200,7 @@ public sealed record RepositoryAddress(RepositoryService Service, string Owner, 
     private static string WithoutGit(string name) => name.EndsWith(".git", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
 
     // A name becomes one part of an address, so it must not be able to change the rest of it.
-    private static bool IsName(string name) =>
+    internal static bool IsName(string name) =>
         name.Length is > 0 and <= 200 && name is not ("." or "..") && !name.Any(c => char.IsControl(c) || c is '/' or '\\' or '?' or '#' or '@' or ':' || char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format);
 
     private static string Escape(string name) => Uri.EscapeDataString(name);

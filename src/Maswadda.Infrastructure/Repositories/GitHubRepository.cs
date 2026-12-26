@@ -142,7 +142,7 @@ public sealed partial class GitHubRepository(RepositoryApi api) : IRepositoryPor
                     break;
             }
 
-            string assigned = string.Join(", ", json.Each("assignees").Select(a => a.Line("login")));
+            string assigned = AssignedIn(json);
             if (assigned.Length > 0)
             {
                 facts.Add($"Assigned to {assigned}");
@@ -150,7 +150,8 @@ public sealed partial class GitHubRepository(RepositoryApi api) : IRepositoryPor
 
             (string text, bool isCut) = RepositoryJson.Text(json.At("body").Raw());
             bool isOpen = tab == RepositoryTab.Builds ? json.Line("status") != "completed" : json.Line("state") == "open";
-            return new RepositoryDetails(item, text, isCut, facts, checks, note, isOpen, head, hasFailed);
+            return new RepositoryDetails(item, text, isCut, facts, checks, note, isOpen, head, hasFailed, Assigned: assigned,
+                Milestone: json.At("milestone") is { ValueKind: JsonValueKind.Object } milestone ? GitHubProject.ColumnOf(milestone) : null);
         });
     }
 
@@ -166,7 +167,7 @@ public sealed partial class GitHubRepository(RepositoryApi api) : IRepositoryPor
         });
     }
 
-    private async Task<string> UserAsync(CancellationToken ct)
+    internal async Task<string> UserAsync(CancellationToken ct)
     {
         if (!await api.HasTokenAsync(Service, ct).ConfigureAwait(false))
         {
@@ -181,7 +182,9 @@ public sealed partial class GitHubRepository(RepositoryApi api) : IRepositoryPor
     private static RepositoryPage Page(IReadOnlyList<RepositoryItem> items, RepositoryAnswer answer, int page) =>
         new(items, answer.HasNextLink ? (page + 1).ToString(CultureInfo.InvariantCulture) : null);
 
-    private static RepositoryItem Issue(RepositoryAddress repository, JsonElement json)
+    internal static string AssignedIn(JsonElement json) => string.Join(", ", json.Each("assignees").Select(a => a.Line("login")).Where(a => a.Length > 0));
+
+    internal static RepositoryItem Issue(RepositoryAddress repository, JsonElement json)
     {
         string number = json.Line("number");
         (string state, RepositoryTone tone) = json.Line("state") == "open" ? ("Open", RepositoryTone.Good)

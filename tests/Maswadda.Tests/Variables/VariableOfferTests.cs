@@ -71,7 +71,7 @@ public sealed class VariableOfferTests(ITestOutputHelper output) : IAsyncLifetim
             "TextDiff: Original label", "TextDiff: Original text", "TextDiff: Changed label", "TextDiff: Changed text", "DataViewer: Data source",
             // Numbers and colours.
             "Counter: Step", "Counter: Target", "Counter: Reset value",
-            "Database: Most rows", "Database: Time limit in seconds", "ApiRequest: Time limit in seconds", "QrCode: Dark colour", "QrCode: Light colour", "ColorPalette: New colour",
+            "Database: Most rows", "Database: Time limit in seconds", "ApiRequest: Time limit in seconds", "Project: BranchBox", "Project: Search the titles", "Project: TargetBox", "QrCode: Dark colour", "QrCode: Light colour", "ColorPalette: New colour",
             // Names of things, which decide how the value is kept or what it is for.
             "ApiRequest: Name", "ApiRequest: Header", "Environment: Name", "Environment: Variable name",
             // The value of a secret must have nothing to do with variables; the chat is a conversation, not a text of the pad.

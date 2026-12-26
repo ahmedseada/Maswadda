@@ -127,6 +127,21 @@ public sealed class IsolatedWorkspaceTests : IDisposable
     }
 
     [Fact]
+    public async Task AChange_IsSeen_WhileTheFileIsStillOpen()
+    {
+        _repo.Write("a.txt", "one\ntwo\nthree\n");
+        await using IIsolatedWorkspace workspace = await _factory.CreateFromFolderAsync(_repo.Path);
+
+        // The list of a folder keeps the old size and time until the last program has closed the file.
+        await using FileStream open = new(Path.Combine(workspace.RootPath, "a.txt"), FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+        open.SetLength(0);
+        await open.WriteAsync("one\n2\nthree\n"u8.ToArray());
+        await open.FlushAsync();
+
+        Assert.Equal([new WorkspaceFileChange("a.txt", WorkspaceChangeKind.Modified)], await workspace.GetChangesAsync());
+    }
+
+    [Fact]
     public async Task StartupCleanup_RemovesCrashLeftovers_KeepsLiveWorkspaces()
     {
         if (!TestGit.IsAvailable)

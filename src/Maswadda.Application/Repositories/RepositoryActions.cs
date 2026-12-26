@@ -19,7 +19,11 @@ public enum RepositoryActionKind
     CreateDraftRelease = 11,
 
     /// <summary>A release that everyone sees at once, for a service without drafts.</summary>
-    CreateRelease = 12
+    CreateRelease = 12,
+
+    /// <summary>Puts an issue or work item into another column of its board.</summary>
+    MoveItem = 13,
+    AssignToMe = 14
 }
 
 public enum RepositoryMergeMethod
@@ -61,6 +65,15 @@ public sealed record RepositoryAction(RepositoryActionKind Kind)
 
     public RepositoryMergeMethod Method { get; init; }
 
+    /// <summary>The column that an item leaves; null when it is in none.</summary>
+    public ProjectColumn? From { get; init; }
+
+    /// <summary>The column that an item goes to, or that a new one starts in.</summary>
+    public ProjectColumn? To { get; init; }
+
+    /// <summary>The Azure DevOps sprint of a new work item.</summary>
+    public string Sprint { get; init; } = string.Empty;
+
     /// <summary>What is wrong with it, or null.</summary>
     public string? Problem() => Problem(RepositoryWords.For(RepositoryService.GitHub));
 
@@ -76,6 +89,7 @@ public sealed record RepositoryAction(RepositoryActionKind Kind)
         RepositoryActionKind.CreateDraftRelease or RepositoryActionKind.CreateRelease => IsRefName(Branch) ? BranchProblem(Target) : "Type a tag, for example v1.2.0.",
         _ when !IsNumber(Id) => $"Open the {words.Issue}, {words.Request} or {words.Build} first.",
         RepositoryActionKind.Comment => string.IsNullOrWhiteSpace(Text) ? "Type a comment." : null,
+        RepositoryActionKind.MoveItem => To is null || To == From ? "Choose where to move it." : null,
         RepositoryActionKind.Approve or RepositoryActionKind.Merge => IsCommit(Commit) ? null : $"Read the {words.Request} again first.",
         _ => null
     };

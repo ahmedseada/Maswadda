@@ -43,6 +43,7 @@ public static class ElementSamples
             .Add<IDateTimeProvider>(Clock)
             .Add<IEnumerable<IDatabasePort>>([new SampleDatabase()])
             .Add<IEnumerable<IRepositoryPort>>([new SampleRepository()])
+            .Add<IEnumerable<IProjectPort>>([new SampleProject()])
             .Add<IApiRequestPort>(new SampleServer());
         if (variables is not null)
         {
@@ -65,6 +66,9 @@ public static class ElementSamples
                 break;
             case RepositoryElementViewModel repository:
                 await ((AsyncRelayCommand)repository.LoadCommand).ExecuteAsync(null);
+                break;
+            case ProjectElementViewModel project:
+                await ((AsyncRelayCommand)project.LoadCommand).ExecuteAsync(null);
                 break;
             case LinkElementViewModel or MermaidElementViewModel:
                 // These pictures come from the web or from a browser; here they are drawn.
@@ -127,6 +131,7 @@ public static class ElementSamples
             Query = "SELECT Id, Name, Total\nFROM Orders"
         }).Save(),
         CanvasItemType.Repository => new RepositoryElementCore(new RepositoryElementData { Address = "https://github.com/octo/tools" }).Save(),
+        CanvasItemType.Project => new ProjectElementCore(new ProjectElementData { Address = "https://dev.azure.com/octo/tools" }).Save(),
         CanvasItemType.ApiRequest => new ApiRequestElementCore(new ApiRequestData { Address = "http://localhost:5000/api/items" }).Save(),
         CanvasItemType.McpTool => new McpToolElementCore(new McpToolData
         {
@@ -234,6 +239,30 @@ public static class ElementSamples
 
         public Task<RepositoryResult<RepositoryDetails>> GetDetailsAsync(RepositoryAddress repository, RepositoryTab tab, string id, CancellationToken ct) =>
             throw new NotSupportedException();
+    }
+
+    private sealed class SampleProject : IProjectPort
+    {
+        private const string Address = "https://dev.azure.com/octo/tools/_workitems/edit";
+
+        public RepositoryService Service => RepositoryService.AzureDevOps;
+
+        public bool CanListMine => false;
+
+        public Task<RepositoryResult<IReadOnlyList<ProjectAddress>>> GetMineAsync(RepositorySite site, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<RepositoryResult<ProjectBoard>> GetBoardAsync(ProjectAddress project, CancellationToken ct) =>
+            Task.FromResult(new RepositoryResult<ProjectBoard>(new ProjectBoard("Sprint 12", "state", [new("s:New", "New"), new("s:Doing", "Doing")])));
+
+        public Task<RepositoryResult<RepositoryPage>> GetPageAsync(ProjectAddress project, ProjectBoard board, ProjectQuery query, CancellationToken ct) =>
+            Task.FromResult(new RepositoryResult<RepositoryPage>(new RepositoryPage(
+                [
+                    new("42", "#42", "User Story", "Read long files faster", "Doing", RepositoryTone.Active, "Sample Person", null, [], $"{Address}/42"),
+                    new("41", "#41", "Bug", "إصلاح الخطأ عند البدء", "New", RepositoryTone.Neutral, string.Empty, null, [], $"{Address}/41")
+                ],
+                null)));
+
+        public Task<RepositoryResult<ProjectDetails>> GetDetailsAsync(ProjectAddress project, ProjectBoard board, string id, CancellationToken ct) => throw new NotSupportedException();
     }
 
     private sealed class SampleServer : IApiRequestPort

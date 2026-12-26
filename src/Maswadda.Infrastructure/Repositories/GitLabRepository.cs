@@ -208,7 +208,7 @@ public sealed class GitLabRepository(RepositoryApi api) : IRepositoryPort
         (await ReadAsync(repository, $"{project}/pipelines/{Uri.EscapeDataString(pipeline)}/jobs?per_page=100", ct).ConfigureAwait(false)).Each().Reverse()
         .Select(j => Check($"{j.Line("stage")} › {j.Line("name")}", j.Line("status")));
 
-    private async Task<string> UserAsync(RepositoryAddress repository, CancellationToken ct)
+    internal async Task<string> UserAsync(RepositoryAddress repository, CancellationToken ct)
     {
         if (!await api.HasTokenAsync(repository.Site, ct).ConfigureAwait(false))
         {
@@ -224,9 +224,9 @@ public sealed class GitLabRepository(RepositoryApi api) : IRepositoryPort
     private static RepositoryDetails Details(
         RepositoryItem item, JsonElement json, IReadOnlyList<string> facts, IReadOnlyList<RepositoryCheck> checks, string note, bool isOpen)
     {
-        string assigned = string.Join(", ", json.Each("assignees").Select(a => a.Line("username")).Where(a => a.Length > 0));
+        string assigned = AssignedIn(json);
         (string text, bool isCut) = RepositoryJson.Text(json.At("description").Raw());
-        return new RepositoryDetails(item, text, isCut, assigned.Length > 0 ? [.. facts, $"Assigned to {assigned}"] : facts, checks, note, isOpen);
+        return new RepositoryDetails(item, text, isCut, assigned.Length > 0 ? [.. facts, $"Assigned to {assigned}"] : facts, checks, note, isOpen, Assigned: assigned);
     }
 
     private static string Differences(JsonElement json)
@@ -259,7 +259,9 @@ public sealed class GitLabRepository(RepositoryApi api) : IRepositoryPort
         _ => [RepositoryMergeMethod.Merge, RepositoryMergeMethod.Squash]
     };
 
-    private static RepositoryItem Issue(RepositoryAddress repository, JsonElement json)
+    internal static string AssignedIn(JsonElement json) => string.Join(", ", json.Each("assignees").Select(a => a.Line("username")).Where(a => a.Length > 0));
+
+    internal static RepositoryItem Issue(RepositoryAddress repository, JsonElement json)
     {
         string number = json.Line("iid");
         (string state, RepositoryTone tone) = json.Line("state") == "opened" ? ("Open", RepositoryTone.Good) : ("Closed", RepositoryTone.Active);

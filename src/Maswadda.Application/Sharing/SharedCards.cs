@@ -64,6 +64,7 @@ public static partial class SharedCards
         [CanvasItemType.ApiRequest] = "API request",
         [CanvasItemType.McpTool] = "MCP tool",
         [CanvasItemType.Repository] = "Repository",
+        [CanvasItemType.Project] = "Project",
         [CanvasItemType.Environment] = "Environment",
         [CanvasItemType.Mail] = "Mail",
         [CanvasItemType.Chat] = "Chat",

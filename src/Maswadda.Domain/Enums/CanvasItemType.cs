@@ -99,6 +99,9 @@ public enum CanvasItemType
     /// <summary>A job for a coding agent. It works in a safe copy of a folder; the card shows its steps, the changes and the test result.</summary>
     AgenticCode = 69,
 
+    /// <summary>The work of one project: a sprint, a board, or issues by milestone. The card stores the address and the filters.</summary>
+    Project = 70,
+
     /// <summary>The built-in terminal in a card. It stores only which shell and folder; a shell starts only by a click.</summary>
     Terminal = 71
 }

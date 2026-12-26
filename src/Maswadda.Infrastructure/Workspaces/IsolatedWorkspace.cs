@@ -343,6 +343,13 @@ internal sealed class IsolatedWorkspace : IIsolatedWorkspace
                 }
                 else if (entry is FileInfo file && !(file.Name == ".git" && dir.Equals(root, StringComparison.OrdinalIgnoreCase)))
                 {
+                    // The folder can still list the old size and time of a file that was just written.
+                    file.Refresh();
+                    if (!file.Exists)
+                    {
+                        continue;
+                    }
+
                     stamps[Path.GetRelativePath(root, file.FullName)] = new FileStamp(file.Length, file.LastWriteTimeUtc.Ticks);
                 }
             }

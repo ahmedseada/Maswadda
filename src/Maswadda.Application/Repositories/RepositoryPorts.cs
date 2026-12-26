@@ -76,9 +76,11 @@ public sealed record RepositoryCheck(string Name, string State, RepositoryTone T
 /// <param name="Commit">The newest commit of a pull request when it was read; empty for the rest.</param>
 /// <param name="HasFailed">A build that ended with a failure.</param>
 /// <param name="WasStopped">A build that was stopped before its end, whose stopped jobs can run again on their own.</param>
+/// <param name="Assigned">Who an issue is assigned to; empty for nobody.</param>
+/// <param name="Milestone">The milestone of a GitHub issue.</param>
 public sealed record RepositoryDetails(
     RepositoryItem Item, string Text, bool IsCut, IReadOnlyList<string> Facts, IReadOnlyList<RepositoryCheck> Checks, string ChecksNote,
-    bool IsOpen = false, string Commit = "", bool HasFailed = false, bool WasStopped = false);
+    bool IsOpen = false, string Commit = "", bool HasFailed = false, bool WasStopped = false, string Assigned = "", ProjectColumn? Milestone = null);
 
 /// <summary>What the top of the card shows. What could not be read is null.</summary>
 /// <param name="Branch">The main branch.</param>

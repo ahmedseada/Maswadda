@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
@@ -6,13 +5,11 @@ using System.Windows.Input;
 using Maswadda.App.Actions;
 using Maswadda.App.AskPads;
 using Maswadda.App.ProjectFolders;
-using Maswadda.App.Services;
 using Maswadda.App.Settings;
 using Maswadda.App.Validation;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Git;
-using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Repositories;
 using Maswadda.Domain.Entities;
@@ -121,48 +118,26 @@ public sealed record RepositoryFilterChoice(RepositoryFilter Filter, string Labe
 }
 
 /// <summary>
-/// The Repository card. It asks the service only after a click on the card. Answers live in this object until the card or the
-/// pad closes: the stored card, search, copies, the log and AI get the repository's address and nothing more. What changes the
-/// repository is in RepositoryElement.Control.cs.
+/// The Repository card. It asks the service only after a click on the card. The stored card, search, copies, the log and AI get
+/// the repository's address and nothing more. What changes the repository is in RepositoryElement.Control.cs.
 /// </summary>
-public sealed partial class RepositoryElementViewModel : CoreElementViewModel<RepositoryElementCore>
+public sealed partial class RepositoryElementViewModel : RepositoryCardViewModel<RepositoryElementCore>
 {
-    /// <summary>A task or note takes the start of the text; the rest stays behind its address.</summary>
-    public const int MaxCopiedText = 2_000;
-
-    private readonly CultureInfo _culture = CultureInfo.CurrentCulture;
     private readonly IReadOnlyList<IRepositoryPort> _ports;
-    private readonly IDateTimeProvider _clock;
-    private CancellationTokenSource? _call;
-    private RepositoryDetailsViewModel? _open;
     private string _address = string.Empty;
-    private string _notice = string.Empty;
-    private RepositoryProblem _problem;
-    private string? _next;
-    private bool _isLoading;
-    private bool _isShown;
     private bool _isChoosing;
 
     public RepositoryElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
         : base(definition, model, services)
     {
         _ports = [.. GetAppService<IEnumerable<IRepositoryPort>>() ?? []];
-        _clock = GetAppService<IDateTimeProvider>() ?? ElementAppServicesRegistration.SystemClock;
         ShowAddressCommand = new AsyncRelayCommand(ShowAddressAsync, onError: OnError, allowReentrancy: true);
         UsePadFolderCommand = new AsyncRelayCommand(UsePadFolderAsync, onError: OnError);
         ChangeRepositoryCommand = new RelayCommand(() => IsChoosing = !IsChoosing, onError: OnError);
         LoadCommand = new AsyncRelayCommand(() => LoadAsync(null), onError: OnError, allowReentrancy: true);
-        MoreCommand = new AsyncRelayCommand(() => _next is { } next ? LoadAsync(next) : Task.CompletedTask, onError: OnError);
+        MoreCommand = new AsyncRelayCommand(() => Next is { } next ? LoadAsync(next) : Task.CompletedTask, onError: OnError);
         SelectTabCommand = new AsyncRelayCommand<RepositoryTabViewModel>(tab => tab is null ? Task.CompletedTask : ChooseAsync(core => core.SetTab(tab.Tab), alwaysLoad: true), onError: OnError, allowReentrancy: true);
         OpenItemCommand = new AsyncRelayCommand<RepositoryRowViewModel>(OpenItemAsync, onError: OnError, allowReentrancy: true);
-        BackCommand = new RelayCommand(CloseItem, onError: OnError);
-        CancelCommand = new RelayCommand(Cancel, onError: OnError);
-        OpenInBrowserCommand = new RelayCommand(() => { if (Open is { } open) { OpenAddress(open.Row.Item.WebAddress); } }, onError: OnError);
-        OpenSettingsCommand = new RelayCommand(
-            () => GetAppService<SettingsViewModel>()?.OpenAt(
-                Repository is { Site.IsOwnServer: true } own && own.Server != OwnGitLab ? nameof(AppSettings.GitLabServer) : SettingsCatalog.SetTokenActionOf(Repository?.Site ?? RepositoryService.GitHub)), onError: OnError);
-        MakeNoteCommand = new AsyncRelayCommand(() => MakeAsync(asTask: false), onError: OnError);
-        MakeTaskCommand = new AsyncRelayCommand(() => MakeAsync(asTask: true), onError: OnError);
         SetUpControl();
     }
 
@@ -181,36 +156,17 @@ public sealed partial class RepositoryElementViewModel : CoreElementViewModel<Re
 
     public ICommand OpenItemCommand { get; }
 
-    public ICommand BackCommand { get; }
-
-    public ICommand CancelCommand { get; }
-
-    public ICommand OpenInBrowserCommand { get; }
-
-    public ICommand OpenSettingsCommand { get; }
-
-    public ICommand MakeNoteCommand { get; }
-
-    public ICommand MakeTaskCommand { get; }
-
-    /// <summary>Opens an address in the browser; tests replace it. The addresses are made by <see cref="RepositoryAddress"/>.</summary>
-    public Action<string> OpenAddress { get; set; } = Browser.Open;
-
     /// <summary>Asks git where a folder came from; tests replace it. Its own runner, with the Git window's short list of commands.</summary>
     public Func<string, Task<GitResult<string>>> ReadOrigin { get; set; } =
         folder => new GitRepository(new ProcessSandboxedCommandRunner(GitPanelAllowlist.Create())).ReadOriginAsync(folder);
-
-    public ObservableCollection<RepositoryRowViewModel> Items { get; } = [];
 
     public IReadOnlyList<RepositoryTabViewModel> Tabs { get; private set; } = [];
 
     public IReadOnlyList<RepositoryFilterChoice> Filters { get; private set; } = [];
 
-    public RepositoryAddress? Repository => ElementCore.Repository;
+    public override RepositoryAddress? Repository => ElementCore.Repository;
 
     public string RepositoryLabel => Repository?.Label ?? string.Empty;
-
-    public string ServiceName => Repository?.ServiceName ?? string.Empty;
 
     /// <summary>The text in the address box. It is not stored: a pasted address can hold a token.</summary>
     public string Address
@@ -218,8 +174,6 @@ public sealed partial class RepositoryElementViewModel : CoreElementViewModel<Re
         get => _address;
         set => SetProperty(ref _address, value ?? string.Empty);
     }
-
-    public bool HasRepository => Repository is not null;
 
     /// <summary>The address box is open: at the start, or to change the repository.</summary>
     public bool IsChoosing
@@ -231,28 +185,6 @@ public sealed partial class RepositoryElementViewModel : CoreElementViewModel<Re
             Notify(nameof(IsChoosing));
         }
     }
-
-    public bool IsShown => _isShown;
-
-    /// <summary>Nothing was asked yet: the card shows its "Load" button.</summary>
-    public bool IsWaiting => HasRepository && !_isShown && !_isLoading;
-
-    public bool IsLoading => _isLoading;
-
-    public bool IsFirstLoading => _isLoading && !_isShown;
-
-    public bool IsEmpty => _isShown && !_isLoading && Items.Count == 0;
-
-    public string EmptyText => HasMore ? "Nothing in this part. Click More to look further." : "Nothing here with these filters.";
-
-    public bool HasMore => _isShown && _next is not null;
-
-    public string Notice => _notice;
-
-    public bool HasNotice => _notice.Length > 0;
-
-    /// <summary>A token may solve the problem.</summary>
-    public bool CanOpenSettings => _problem is RepositoryProblem.NeedsToken or RepositoryProblem.TokenRefused or RepositoryProblem.NoAccess or RepositoryProblem.NotFound;
 
     public RepositoryFilterChoice? Filter
     {
@@ -287,27 +219,6 @@ public sealed partial class RepositoryElementViewModel : CoreElementViewModel<Re
             }
         }
     }
-
-    public RepositoryDetailsViewModel? Open
-    {
-        get => _open;
-        private set
-        {
-            if (SetProperty(ref _open, value))
-            {
-                Reading = null;
-                Notify(nameof(HasOpen), nameof(HasNoOpen));
-                NotifyControl();
-            }
-        }
-    }
-
-    public bool HasOpen => Open is not null;
-
-    public bool HasNoOpen => Open is null;
-
-    /// <summary>The GitLab server that the user has typed in Settings, or null. No card can set one.</summary>
-    private string? OwnGitLab => GetAppService<ISettingsService>() is { } settings ? GitLabServers.OwnServerOf(settings.Current) : null;
 
     private IRepositoryPort? Port => Repository is { } repository ? _ports.FirstOrDefault(p => p.Service == repository.Service) : null;
 
@@ -353,13 +264,6 @@ public sealed partial class RepositoryElementViewModel : CoreElementViewModel<Re
             ? [new(RepositoryFilter.All, "All"), new(RepositoryFilter.Open, "Running"), new(RepositoryFilter.Closed, "Finished")]
             : [new(RepositoryFilter.Open, "Open"), new(RepositoryFilter.Closed, "Closed"), new(RepositoryFilter.All, "All")];
         Notify(nameof(Tabs), nameof(Filters), nameof(Filter), nameof(CanShowMine), nameof(MineLabel), nameof(Mine), nameof(Repository), nameof(RepositoryLabel), nameof(ServiceName), nameof(HasRepository), nameof(IsChoosing), nameof(IsWaiting), nameof(HasFilters));
-    }
-
-    protected override void OnDisposing()
-    {
-        StopControl();
-        Forget();
-        base.OnDisposing();
     }
 
     private async Task ShowAddressAsync()
@@ -432,7 +336,7 @@ public sealed partial class RepositoryElementViewModel : CoreElementViewModel<Re
     /// <summary>Stores another tab or filter. A filter reads again only when the user has already loaded the list.</summary>
     private async Task ChooseAsync(Action<RepositoryElementCore> change, bool alwaysLoad)
     {
-        bool load = alwaysLoad || _isShown || _isLoading;
+        bool load = alwaysLoad || IsShown || IsLoading;
         Forget();
         await ApplyAsync(change);
         NotifyShown();
@@ -460,20 +364,13 @@ public sealed partial class RepositoryElementViewModel : CoreElementViewModel<Re
         {
             Items.Clear();
             Open = null;
-            _isShown = result.Value is not null;
-            _next = null;
+            IsShown = result.Value is not null;
+            Next = null;
         }
 
         if (result.Value is { } page)
         {
-            // New rows move the older ones down, so a next part can start with rows that are already here.
-            HashSet<string> known = [.. Items.Select(i => i.Item.Id)];
-            foreach (RepositoryItem item in page.Items.Where(i => known.Add(i.Id)))
-            {
-                Items.Add(new RepositoryRowViewModel(item, _culture));
-            }
-
-            _next = page.Next == start ? null : page.Next;
+            AddRows(page, start);
         }
 
         NotifyShown();
@@ -493,121 +390,14 @@ public sealed partial class RepositoryElementViewModel : CoreElementViewModel<Re
         RepositoryTab tab = ElementCore.Data.Tab;
         if (await CallAsync(ct => port.GetDetailsAsync(repository, tab, row.Item.Id, ct)) is { Value: { } details })
         {
-            Open = new RepositoryDetailsViewModel(details, _culture);
-            foreach (RepositoryRowViewModel other in Items)
-            {
-                other.IsSelected = other == row;
-            }
+            Open = new RepositoryDetailsViewModel(details, Culture);
+            Select(row);
         }
     }
 
-    /// <summary>Runs one call, off the UI thread, in place of the one before. Null when it was cancelled or is no longer wanted.</summary>
-    private async Task<RepositoryResult<T>?> CallAsync<T>(Func<CancellationToken, Task<RepositoryResult<T>>> ask)
+    protected override void NotifyShown()
     {
-        _call?.Cancel();
-        using var call = new CancellationTokenSource();
-        _call = call;
-        _isLoading = true;
-        Say(string.Empty, RepositoryProblem.None);
-        try
-        {
-            RepositoryResult<T> result = await Task.Run(() => ask(call.Token), call.Token);
-            if (_call != call || IsDisposed)
-            {
-                return null;
-            }
-
-            Say(result.Message, result.Problem);
-            return result;
-        }
-        catch (OperationCanceledException) when (call.IsCancellationRequested)
-        {
-            return null;
-        }
-        finally
-        {
-            if (_call == call)
-            {
-                _call = null;
-                _isLoading = false;
-                NotifyShown();
-            }
-        }
+        base.NotifyShown();
+        Notify(nameof(IsChoosing), nameof(CanCreate));
     }
-
-    private void Cancel()
-    {
-        _call?.Cancel();
-        _call = null;
-        _isLoading = false;
-        NotifyShown();
-    }
-
-    private void CloseItem()
-    {
-        Open = null;
-        foreach (RepositoryRowViewModel row in Items)
-        {
-            row.IsSelected = false;
-        }
-    }
-
-    /// <summary>Makes a card beside this one from the open row: the one way an answer gets into the pad, always by a click.</summary>
-    private async Task MakeAsync(bool asTask)
-    {
-        if (Open is not { CanCopy: true } open || Host?.CreateActionContext().Board is not { } board)
-        {
-            return;
-        }
-
-        RepositoryItem item = open.Row.Item;
-        string start = open.Details.Text;
-        if (start.Length > MaxCopiedText)
-        {
-            start = $"{start[..(char.IsHighSurrogate(start[MaxCopiedText - 1]) ? MaxCopiedText - 1 : MaxCopiedText)]}…";
-        }
-
-        string text = $"{open.Row.Title}\n{open.Heading}\n{item.WebAddress}\n\n{start}".Trim();
-        Point at = board.FreeSpotBeside(this, CanvasItemType.Text);
-        await board.RunAsOneStepAsync("Card from repository", async () =>
-        {
-            CanvasItemViewModel? card = await board.CreateElementAtAsync(CanvasItemType.Text, at.X, at.Y, title: open.Row.Title, textContent: text, enterEditMode: false);
-            if (card is not null && asTask)
-            {
-                card.Model.SetTask(true, _clock.UtcNow);
-                card.RefreshFromModel();
-                await ((IElementHost)board).SaveElementAsync(card);
-            }
-        });
-        Notifications.Publish("Card made", $"The title, address and start of the text were copied to a normal card. Nothing changed on {ServiceName}.", ToastSeverity.Success, NotificationCategory.Feature);
-    }
-
-    /// <summary>Drops everything that was read.</summary>
-    private void Forget()
-    {
-        _call?.Cancel();
-        _call = null;
-        _isLoading = false;
-        _isShown = false;
-        _next = null;
-        _notice = string.Empty;
-        _problem = RepositoryProblem.None;
-        Items.Clear();
-        Open = null;
-        Form = null;
-    }
-
-    private void Tell(string notice) => Say(notice, RepositoryProblem.None);
-
-    private void Say(string notice, RepositoryProblem problem)
-    {
-        _notice = notice;
-        _problem = problem;
-        NotifyShown();
-    }
-
-    private void NotifyShown() =>
-        Notify(nameof(IsShown), nameof(IsWaiting), nameof(IsLoading), nameof(IsEmpty), nameof(EmptyText), nameof(HasMore), nameof(Notice), nameof(HasNotice), nameof(CanOpenSettings), nameof(IsChoosing), nameof(IsFirstLoading), nameof(CanCreate));
-
-    private void OnError(Exception ex) => Notifications.ReportCrash("Repository", ex);
 }
