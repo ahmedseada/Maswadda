@@ -221,6 +221,7 @@ internal sealed class FolderWatcher : IDisposable
             if (!_isDisposed)
             {
                 _watcher = watcher;
+                Queue(); // what changed since the folder was read, before anybody watched, is only seen by reading it again
                 return true;
             }
         }
