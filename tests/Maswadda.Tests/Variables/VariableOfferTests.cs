@@ -73,7 +73,7 @@ public sealed class VariableOfferTests(ITestOutputHelper output) : IAsyncLifetim
             "Counter: Step", "Counter: Target", "Counter: Reset value", "DecisionMatrix: Maximum score", "DecisionMatrix: Criterion weight", "DecisionMatrix: Score",
             "Database: Most rows", "Database: Time limit in seconds", "ApiRequest: Time limit in seconds", "QrCode: Dark colour", "QrCode: Light colour", "ColorPalette: New colour",
             // Names of things, which decide how the value is kept or what it is for.
-            "ApiRequest: Name", "ApiRequest: Header", "Environment: Name", "Environment: Variable name", "Code: Language (csharp, json, yaml, python, js, markdown, jinja…)",
+            "ApiRequest: Name", "ApiRequest: Header", "Environment: Name", "Environment: Variable name",
             // The value of a secret must have nothing to do with variables; the chat is a conversation, not a text of the pad.
             "Secret: Label (e.g. Password, API key). The value itself is never shown here unless you reveal it.", "Chat: Message"
         ];
