@@ -158,7 +158,7 @@ public sealed class MediaFitTests : IDisposable
                 var size = new Size(card.Width, card.Height);
                 await ElementScreen.ShowAsync(pad, size);
                 RoundedGrid body = Find<RoundedGrid>(chrome).Single();
-                await UntilAsync(() => PictureOf(body) is { Source: not null, ActualWidth: > 0 });
+                await UntilAsync(() => PictureOf(body) is { ActualWidth: > 0, Source: BitmapSource source } && IsDrawn(source));
                 await ElementScreen.ShowAsync(pad, size);
                 Image image = PictureOf(body)!;
                 ImageSource before = image.Source;
@@ -319,6 +319,14 @@ public sealed class MediaFitTests : IDisposable
     }
 
     private static Image? PictureOf(DependencyObject body) => Find<Image>(body).SingleOrDefault();
+
+    /// <summary>A GIF's bitmap is there before its first frame is in it.</summary>
+    private static bool IsDrawn(BitmapSource picture)
+    {
+        byte[] pixel = new byte[4];
+        new FormatConvertedBitmap(picture, PixelFormats.Bgra32, null, 0).CopyPixels(new Int32Rect(0, 0, 1, 1), pixel, 4, 0);
+        return pixel[3] != 0;
+    }
 
     private static Rect BoundsIn(FrameworkElement element, Visual body) =>
         element.TransformToAncestor(body).TransformBounds(new Rect(element.RenderSize));
