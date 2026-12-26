@@ -339,7 +339,7 @@ public sealed class RepositoryElementViewModel : CoreElementViewModel<Repository
 
     private async Task ShowAddressAsync()
     {
-        if (await SetRepositoryAsync(Address, "This is not the address of a repository on GitHub or Azure DevOps. Example: https://github.com/owner/name"))
+        if (await SetRepositoryAsync(Filled(Address), "This is not the address of a repository on GitHub or Azure DevOps. Example: https://github.com/owner/name"))
         {
             await LoadAsync(null);
         }

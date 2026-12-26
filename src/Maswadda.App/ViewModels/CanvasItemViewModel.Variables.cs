@@ -38,8 +38,8 @@ public abstract partial class CanvasItemViewModel
     /// <summary>What a link card opens; null when it can't be opened.</summary>
     public virtual string? LinkTarget => TextContent;
 
-    /// <summary><paramref name="text"/> with the values filled in.</summary>
-    public string Filled(string? text) => PadVariables.MayUse(text) ? Variables?.Fill(text, BoardId) ?? text! : text ?? string.Empty;
+    /// <summary><paramref name="text"/> with the values filled in, those of <paramref name="pad"/> when it comes from another pad.</summary>
+    public string Filled(string? text, Guid? pad = null) => PadVariables.MayUse(text) ? Variables?.Fill(text, pad ?? BoardId) ?? text! : text ?? string.Empty;
 
     /// <summary>The pieces of a shown text, or null when it uses no variable.</summary>
     public IReadOnlyList<VariablePiece>? PiecesOf(string? text) => PadVariables.MayUse(text) ? Variables?.Split(text, BoardId) : null;

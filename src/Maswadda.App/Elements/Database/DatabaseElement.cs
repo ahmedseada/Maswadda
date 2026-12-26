@@ -641,7 +641,7 @@ public sealed class DatabaseElementViewModel : CoreElementViewModel<DatabaseElem
         List<string> missing = [];
         IVariableResolver? variables = GetAppService<IVariableResolver>();
         bool isServer = connection.Kind == DatabaseKind.SqlServer;
-        foreach (string name in VariableSyntax.Names(isServer ? $"{connection.Server} {connection.Database} {connection.User}" : null).Concat(queryNames).Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (string name in VariableSyntax.Names(isServer ? $"{connection.Server} {connection.Database} {connection.User}" : connection.FilePath).Concat(queryNames).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             VariableText? found = variables is null ? null : await variables.ResolveAsync(NameInBraces(name), BoardId, withSecrets: true);
             if (found is null || found.Missing.Count > 0)
@@ -662,14 +662,11 @@ public sealed class DatabaseElementViewModel : CoreElementViewModel<DatabaseElem
             return new FilledConnection(null, values, secrets, $"No value for {string.Join(", ", missing)}. Add the variable first.");
         }
 
-        if (!isServer)
-        {
-            return new FilledConnection(connection, values, secrets, null);
-        }
-
         string Fill(string text) => VariableSyntax.Replace(text, values.GetValueOrDefault);
-        DatabaseConnection real = DatabaseElementCore.Clean(connection with { Server = Fill(connection.Server), Database = Fill(connection.Database), User = Fill(connection.User) });
-        return real.IsComplete ? new FilledConnection(real, values, secrets, null) : new FilledConnection(null, values, secrets, "The variables do not give a usable server or user name.");
+        DatabaseConnection real = DatabaseElementCore.Clean(isServer
+            ? connection with { Server = Fill(connection.Server), Database = Fill(connection.Database), User = Fill(connection.User) }
+            : connection with { FilePath = Fill(connection.FilePath) });
+        return real.IsComplete ? new FilledConnection(real, values, secrets, null) : new FilledConnection(null, values, secrets, isServer ? "The variables do not give a usable server or user name." : "The variables do not give a usable file.");
     }
 
     private static string NameInBraces(string name) => $"{{{{{name}}}}}";

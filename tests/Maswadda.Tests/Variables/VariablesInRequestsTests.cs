@@ -45,6 +45,27 @@ public sealed class VariablesInRequestsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TheFileOfADatabase_CanBeAVariable()
+    {
+        using var file = new TempSqlite();
+        var card = await OpenAsync<DatabaseElementViewModel>(CanvasItemType.Database, new DatabaseElementCore().Save());
+        await Store.SaveAsync(new PadVariable { Name = "db" }, file.Connection.FilePath);
+        await Run(card.EditConnectionCommand);
+        card.Form.Value = file.Connection with { FilePath = "{{db}}" };
+        await Run(card.SaveConnectionCommand);
+        card.Query = "SELECT count(*) FROM people";
+        await Run(card.RunCommand);
+        Assert.Equal(string.Empty, card.Notice);
+        Assert.Single(card.Result!.Rows);
+        Assert.DoesNotContain(file.Connection.FilePath, card.ConnectionText + card.Model.TextContent, StringComparison.Ordinal);
+
+        card.Form.Value = file.Connection with { FilePath = "{{nobody}}" };
+        await Run(card.SaveConnectionCommand);
+        await Run(card.RunCommand);
+        Assert.Equal("No value for {{nobody}}. Add the variable first.", card.Notice);
+    }
+
+    [Fact]
     public async Task AnApiRequest_UsesThePadsOwnValue_AndASecretOnlyAfterTheUsersYes()
     {
         using var server = new ApiRequestTestServer((_, response) => ApiRequestTestServer.WriteAsync(response, "{}"));

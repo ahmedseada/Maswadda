@@ -280,7 +280,7 @@ public abstract class CalendarCardViewModel : CoreElementViewModel<CalendarEleme
         ImportCommand = new AsyncRelayCommand(ImportAsync, onError: OnError);
         AddImportedCommand = new AsyncRelayCommand(AddImportedAsync, onError: OnError);
         CancelImportCommand = new RelayCommand(() => ImportRows = null, onError: OnError);
-        ExportCommand = new RelayCommand(() => Export(ElementCore.Events), onError: OnError);
+        ExportCommand = new RelayCommand(() => Export([.. ElementCore.Events.Select(e => CalendarExchange.Filled(e, this))]), onError: OnError);
         ExportShownCommand = new RelayCommand(() => Export(ShownEvents()), onError: OnError);
         AddToOutlookCommand = new AsyncRelayCommand(AddToOutlookAsync, onError: OnError);
     }
@@ -420,6 +420,17 @@ public abstract class CalendarCardViewModel : CoreElementViewModel<CalendarEleme
 
     /// <summary>Puts the entries on screen.</summary>
     protected abstract void Show(IReadOnlyList<CalendarEntry> entries);
+
+    /// <summary>One line with the values of its {{names}}, from the pad the entry is on. Outlook's texts stay as they are.</summary>
+    protected CalendarEntryViewModel Line(CalendarEntry entry, bool withDay) => new(
+        entry.Kind == CalendarEntryKind.Outlook ? entry : entry with
+        {
+            Title = Filled(entry.Title, entry.BoardId),
+            Place = entry.Place is null ? null : Filled(entry.Place, entry.BoardId),
+            Source = entry.Source is null ? null : Filled(entry.Source, entry.BoardId)
+        }, Culture, withDay);
+
+    protected override void OnVariablesChanged() => Redraw();
 
     protected virtual void OnClockChanged()
     {
@@ -698,7 +709,7 @@ public abstract class CalendarCardViewModel : CoreElementViewModel<CalendarEleme
 
     private Task AddToOutlookAsync() =>
         _form is { IsNew: false } form && ElementCore.Find(form.Id) is { } happening
-            ? CalendarExchange.AddToOutlookAsync(happening, _zone, AppServices, Notifications)
+            ? CalendarExchange.AddToOutlookAsync(CalendarExchange.Filled(happening, this), _zone, AppServices, Notifications)
             : Task.CompletedTask;
 
     private async Task ImportAsync()
@@ -760,12 +771,13 @@ public abstract class CalendarCardViewModel : CoreElementViewModel<CalendarEleme
     private void PublishFull() =>
         Notifications.Publish("The card is full", $"One card holds {CalendarElementCore.MaxEvents:N0} events.", ToastSeverity.Warning, NotificationCategory.Feature);
 
-    private void Export(IReadOnlyList<CalendarEvent> events) => CalendarExchange.Save(events, Title, AppServices, Notifications, _zone);
+    private void Export(IReadOnlyList<CalendarEvent> events) => CalendarExchange.Save(events, Filled(Title), AppServices, Notifications, _zone);
 
     /// <summary>What is on screen, each series once. Outlook's appointments have no event and stay out.</summary>
     private IReadOnlyList<CalendarEvent> ShownEvents()
     {
         (DateTime from, DateTime to) = Range;
-        return [.. ElementCore.Events.Where(e => e.Occurrences(from, to, _zone).Any()), .. _shared.Select(e => e.Event).OfType<CalendarEvent>().DistinctBy(e => e.Id)];
+        return [.. ElementCore.Events.Where(e => e.Occurrences(from, to, _zone).Any()).Select(e => CalendarExchange.Filled(e, this)),
+            .. _shared.Where(e => e.Event is not null).DistinctBy(e => e.Event!.Id).Select(e => CalendarExchange.Filled(e.Event!, this, e.BoardId))];
     }
 }

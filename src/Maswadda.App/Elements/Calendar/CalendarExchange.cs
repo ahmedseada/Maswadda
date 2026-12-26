@@ -12,6 +12,14 @@ internal static class CalendarExchange
 {
     public static bool IsOutlookOn(IServiceProvider? services) => Get<CalendarFeedService>(services)?.IsOutlookOn == true;
 
+    /// <summary>The event with the values of its {{names}}, as every copy of a card has them; names of secrets stay.</summary>
+    public static CalendarEvent Filled(CalendarEvent happening, CanvasItemViewModel card, Guid? pad = null) => happening with
+    {
+        Title = card.Filled(happening.Title, pad),
+        Place = happening.Place is null ? null : card.Filled(happening.Place, pad),
+        Note = happening.Note is null ? null : card.Filled(happening.Note, pad)
+    };
+
     /// <summary>Asks where to save and writes the events as an .ics file.</summary>
     public static bool Save(IReadOnlyList<CalendarEvent> events, string name, IServiceProvider? services, INotificationCenter notifications, TimeZoneInfo? zone = null)
     {

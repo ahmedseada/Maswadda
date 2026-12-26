@@ -58,14 +58,14 @@ public sealed class CalendarElementDefinition : ElementDefinition, ICardActionPr
         }
 
         actions.Add(new ActionDescriptor("reminder.ics", "Export as Calendar File…", new RelayCommand(
-            () => CalendarExchange.Save([reminder.ToCalendarEvent()], reminder.Title, services, notifications), onError: ex => notifications.ReportCrash("Export Reminder", ex)))
+            () => CalendarExchange.Save([CalendarExchange.Filled(reminder.ToCalendarEvent(), reminder)], reminder.Filled(reminder.Title), services, notifications), onError: ex => notifications.ReportCrash("Export Reminder", ex)))
         {
             Group = ActionGroups.Element, Order = 20, Placement = Menus, ToolTip = "Saves an .ics file for Outlook, Google Calendar and others"
         });
         if (CalendarExchange.IsOutlookOn(services))
         {
             actions.Add(new ActionDescriptor("reminder.outlook", "Add to Outlook", new AsyncRelayCommand(
-                () => CalendarExchange.AddToOutlookAsync(reminder.ToCalendarEvent(), TimeZoneInfo.Local, services, notifications), onError: ex => notifications.ReportCrash("Add to Outlook", ex)))
+                () => CalendarExchange.AddToOutlookAsync(CalendarExchange.Filled(reminder.ToCalendarEvent(), reminder), TimeZoneInfo.Local, services, notifications), onError: ex => notifications.ReportCrash("Add to Outlook", ex)))
             {
                 Group = ActionGroups.Element, Order = 21, Placement = Menus, ToolTip = "Adds an appointment to your own calendar in classic Outlook. Nobody is invited and nothing is sent."
             });
@@ -231,7 +231,7 @@ public sealed class CalendarElementViewModel : CalendarCardViewModel
         {
             DateTime day = RangeStart.AddDays(i);
             return new CalendarDayViewModel(day, day == today, IsWeek || day.Month == _anchor.Month,
-                [.. sorted.Where(e => e.IsOn(day)).Select(e => new CalendarEntryViewModel(e, Culture, withDay: false))], day.Day.ToString(Culture))
+                [.. sorted.Where(e => e.IsOn(day)).Select(e => Line(e, withDay: false))], day.Day.ToString(Culture))
             { IsSelected = day == _selected };
         })];
         Notify(nameof(IsWeek), nameof(IsMonth), nameof(Rows), nameof(HeaderText));
@@ -319,7 +319,7 @@ public sealed class AgendaElementViewModel : CalendarCardViewModel
     protected override void Show(IReadOnlyList<CalendarEntry> entries)
     {
         Groups = [.. AgendaGroup.Build(entries, Now, FirstDay).Select(g => new AgendaGroupViewModel(g.Title, g.Kind == AgendaGroupKind.Overdue,
-            [.. g.Entries.Select(e => new CalendarEntryViewModel(e, Culture, withDay: g.Kind is not (AgendaGroupKind.Today or AgendaGroupKind.Tomorrow)))]))];
+            [.. g.Entries.Select(e => Line(e, withDay: g.Kind is not (AgendaGroupKind.Today or AgendaGroupKind.Tomorrow)))]))];
         Notify(nameof(IsEmpty), nameof(HeaderText));
     }
 }

@@ -7,6 +7,7 @@ using Maswadda.Application.Outlook;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Proposals;
 using Maswadda.Application.Services;
+using Maswadda.Application.Variables;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 using Maswadda.Domain.ValueObjects;
@@ -33,10 +34,43 @@ public sealed class CalendarCardTests : IAsyncLifetime
         _harness = await ElementBoardHarness.CreateAsync((_, provider) =>
         {
             _feed = new CalendarFeedService(provider.GetRequiredService<IScheduledElementQuery>(), provider.GetRequiredService<TaskDashboardService>(), _clock, _settings, _outlook);
-            return new DictionaryServiceProvider().Add(_feed).Add<IDateTimeProvider>(_clock).Add<ISettingsService>(_settings).Add<IOutlookCalendarPort>(_outlook).Add<IElementFilePicker>(_files);
+            return new DictionaryServiceProvider().Add(_feed).Add<IDateTimeProvider>(_clock).Add<ISettingsService>(_settings).Add<IOutlookCalendarPort>(_outlook).Add<IElementFilePicker>(_files)
+                .Add(provider.GetRequiredService<PadVariables>());
         });
 
     public async Task DisposeAsync() => await _harness.DisposeAsync();
+
+    [Fact]
+    public async Task Variables_ShowTheirValues_AndTheEventKeepsTheNames()
+    {
+        PadVariables variables = _harness.Provider.GetRequiredService<PadVariables>();
+        PadVariable room = await variables.SaveAsync(new PadVariable { Name = "room" }, "Hall 2");
+        await variables.SaveAsync(new PadVariable { Name = "pin", IsSecret = true }, "s3cret");
+        (_, CalendarElementViewModel calendar) = await OpenAsync<CalendarElementViewModel>(CanvasItemType.Calendar);
+        calendar.BeginNew(Today);
+        (calendar.Form!.Title, calendar.Form.Place) = ("Review in {{room}}", "{{room}} {{pin}}");
+        await Run(calendar.SaveEventCommand);
+
+        CalendarEntryViewModel Line() => calendar.Days.SelectMany(d => d.Entries).Single();
+        Assert.Equal(("Review in Hall 2", "Hall 2 {{pin}}"), (Line().Title, Line().Place));
+        Assert.Contains("Review in Hall 2", Line().Details, StringComparison.Ordinal);
+        room = await variables.SaveAsync(room, "Hall 3");
+        for (int i = 0; i < 100 && Line().Title != "Review in Hall 3"; i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.Equal("Review in Hall 3", Line().Title);
+        calendar.OpenEntryCommand.Execute(Line());
+        Assert.Equal("Review in {{room}}", calendar.Form!.Title);
+
+        using var folder = new Validation.TempFolder("MswCalendar");
+        _files.Path = Path.Combine(folder.Path, "own.ics");
+        calendar.ExportCommand.Execute(null);
+        string file = await File.ReadAllTextAsync(_files.Path);
+        Assert.Contains("Review in Hall 3", file, StringComparison.Ordinal);
+        Assert.DoesNotContain("s3cret", file, StringComparison.Ordinal);
+    }
 
     [Fact]
     public async Task OwnEvents_AreAddedEditedAndDeletedOnTheCard_AndSurviveAReload()
