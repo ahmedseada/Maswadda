@@ -10,6 +10,7 @@ using Maswadda.Application.Elements;
 using Maswadda.Application.Outlook;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Repositories;
+using Maswadda.Application.Variables;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 using Maswadda.Domain.ValueObjects;
@@ -26,21 +27,27 @@ public static class ElementSamples
 {
     private static readonly FakeDateTimeProvider Clock = new(new DateTimeOffset(2026, 12, 25, 8, 0, 0, TimeSpan.Zero));
 
-    public static async Task<CanvasItemViewModel> CreateAsync(ElementDefinition definition, string folder, string? metadata = null, string? backgroundColor = null)
+    public static async Task<CanvasItemViewModel> CreateAsync(ElementDefinition definition, string folder, string? metadata = null, string? backgroundColor = null,
+        PadVariables? variables = null, string? text = null)
     {
         CanvasItemType type = definition.Type;
         string? file = FileFor(type, folder);
         var item = CanvasItem.Create(
             Guid.NewGuid(), type, definition.DisplayName, CanvasRect.Create(0, 0, definition.DefaultSize.Width, definition.DefaultSize.Height),
-            file is null ? StorageMode.Inline : StorageMode.ExternalLinked, Clock.UtcNow, TextFor(type) ?? definition.LoadCore(null)?.Save(),
+            file is null ? StorageMode.Inline : StorageMode.ExternalLinked, Clock.UtcNow, text ?? TextFor(type) ?? definition.LoadCore(null)?.Save(),
             filePath: file, originalFileName: file is null ? null : Path.GetFileName(file), fileSizeBytes: 184_320, backgroundColor: backgroundColor,
             codeLanguage: type == CanvasItemType.Code ? "csharp" : null, metadata: metadata);
 
-        IServiceProvider services = new DictionaryServiceProvider()
+        DictionaryServiceProvider services = new DictionaryServiceProvider()
             .Add<IDateTimeProvider>(Clock)
             .Add<IEnumerable<IDatabasePort>>([new SampleDatabase()])
             .Add<IEnumerable<IRepositoryPort>>([new SampleRepository()])
             .Add<IApiRequestPort>(new SampleServer());
+        if (variables is not null)
+        {
+            services.Add(variables);
+        }
+
         CanvasItemViewModel card = ElementRegistry.Default.CreateViewModel(item, new ElementServices(
             new FakeVaultStorageService(Path.Combine(folder, "Vault")), new InlineUiDeliveryBus(), new RecordingNotificationCenter(), NullLogger.Instance, services));
 

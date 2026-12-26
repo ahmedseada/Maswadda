@@ -5,6 +5,7 @@ using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Launcher;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Variables;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 using Maswadda.Domain.ValueObjects;
@@ -102,7 +103,8 @@ internal sealed class EnvironmentTestKit : IAsyncDisposable
             kit.Catalog = provider.GetRequiredService<LauncherCatalog>();
             kit.Runner = new LauncherRunner(kit.Catalog, provider.GetRequiredService<ILauncherRepository>(), kit.Processes, new FakeShellLauncher(), kit.Clock);
             return new DictionaryServiceProvider().Add<IDateTimeProvider>(kit.Clock).Add(kit.Catalog).Add(kit.Runner).Add<ILauncherProcessPort>(kit.Processes)
-                .Add<IShortcutReader>(new WindowsShortcutReader()).Add<IClipboardPort>(kit.Clipboard);
+                .Add<IShortcutReader>(new WindowsShortcutReader()).Add<IClipboardPort>(kit.Clipboard)
+                .Add(provider.GetRequiredService<PadVariables>());
         }, new ElementTools(dialogs: kit.Dialogs, clipboard: kit.Clipboard));
         await kit.OpenAsync(core ?? new EnvironmentElementCore(), width);
         return kit;
