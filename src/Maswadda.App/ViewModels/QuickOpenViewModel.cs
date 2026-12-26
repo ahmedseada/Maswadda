@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Maswadda.App.Actions;
 using Maswadda.App.Elements;
 using Maswadda.App.ViewModels.Ai;
@@ -37,6 +38,9 @@ public sealed record QuickOpenEntry(
     /// <summary>The group heading the row is listed under (Pads, Cards, Commands, Settings…).</summary>
     public string Group { get; init; } = string.Empty;
 
+    /// <summary>The group's name on its first row, which shows it; null on the others.</summary>
+    public string? Heading { get; init; }
+
     /// <summary>The icon shown instead of the badge (elements to add).</summary>
     public string? IconKey { get; init; }
 
@@ -48,6 +52,12 @@ public sealed record QuickOpenEntry(
 
     /// <summary>Small text on the right (the pad a card lives on).</summary>
     public string? Detail { get; init; }
+
+    /// <summary>The pad, card, element, command or setting the row stands for, so it is found again in newer results.</summary>
+    public object? Target { get; init; }
+
+    public bool IsSameAs(QuickOpenEntry other) =>
+        ReferenceEquals(this, other) || (Target is not null && ReferenceEquals(Target, other.Target));
 
     public TextHighlight TitleParts => TitleMatch ?? TextHighlight.Plain(Title);
 
@@ -105,6 +115,8 @@ public sealed class QuickOpenCatalog
 /// highlighted snippets come from <see cref="ITextSearchMatcherPort"/> (Arabic folding, romanized Arabic, typos); cards go
 /// through <see cref="ICardSearchProvider"/> (E1's hybrid search can replace the keyword one). An empty query shows recent
 /// pads, pinned pads and recent cards, so it is never empty; zero hits show a helpful message.
+/// While the user types, the search waits for <see cref="TypingPause"/> and then runs off the UI thread; the rows of the text
+/// before stay until its results are ready. What the user chooses in between is done on the new results.
 /// </summary>
 public sealed class QuickOpenViewModel : ObservableObject
 {
@@ -124,6 +136,12 @@ public sealed class QuickOpenViewModel : ObservableObject
     public const string PinnedPadsGroup = "Pinned pads";
     public const string RecentCardsGroup = "Recent cards";
 
+    /// <summary>How long no key must come before a text that is being typed is searched.</summary>
+    public static readonly TimeSpan TypingPause = TimeSpan.FromMilliseconds(100);
+
+    // Drawing a row takes milliseconds, so the rows in view are filled one by one and a key that comes in between is not kept waiting.
+    private const int RowsInView = 12;
+
     private const int MaxPads = 6;
     private const int MaxCards = 12;
     private const int MaxCommands = 8;
@@ -133,8 +151,12 @@ public sealed class QuickOpenViewModel : ObservableObject
     private readonly INotificationCenter _notifications;
     private readonly QuickOpenMatcher _matcher;
     private readonly ICardSearchProvider _cardSearch;
-    private readonly List<QuickOpenEntry> _legacyEntries = [];
-    private readonly List<QuickOpenEntry> _extraCommands = [];
+    private readonly TimeProvider _clock;
+    private readonly List<Action> _whenShown = []; // chosen by the user before the results of the text were there
+
+    // Read off the UI thread: replaced when Quick Open opens, never changed.
+    private IReadOnlyList<QuickOpenEntry> _legacyEntries = [];
+    private IReadOnlyList<QuickOpenEntry> _extraCommands = [];
     private QuickOpenCatalog _catalog = new();
     private IReadOnlyList<SearchableCard> _otherCards = [];
     private CancellationTokenSource? _loadCts;
@@ -147,6 +169,9 @@ public sealed class QuickOpenViewModel : ObservableObject
     private bool _askedForOtherCards;
     private bool _isSearching;
     private bool _isLoadingCards;
+    private bool _isEmptyResult;
+    private bool _isWaiting;
+    private string? _shownQuery; // the text whose results are listed
     private string _query = string.Empty;
     private QuickOpenEntry? _selectedEntry;
 
@@ -154,9 +179,11 @@ public sealed class QuickOpenViewModel : ObservableObject
         INotificationCenter notifications,
         AskMaswaddaViewModel? ask = null,
         ITextSearchMatcherPort? matcher = null,
-        ICardSearchProvider? cardSearch = null)
+        ICardSearchProvider? cardSearch = null,
+        TimeProvider? clock = null)
     {
         _notifications = notifications;
+        _clock = clock ?? TimeProvider.System;
         ITextSearchMatcherPort port = matcher ?? new OrdinalTextMatcher();
         _matcher = new QuickOpenMatcher(port);
         _cardSearch = cardSearch ?? new KeywordCardSearchProvider(port);
@@ -167,7 +194,7 @@ public sealed class QuickOpenViewModel : ObservableObject
         }
 
         CloseCommand = new RelayCommand(Close, onError: ex => _notifications.ReportCrash("Close Quick Open", ex));
-        ExecuteSelectedCommand = new RelayCommand(ExecuteSelected, () => SelectedEntry is not null, ex => _notifications.ReportCrash("Execute Quick Open", ex));
+        ExecuteSelectedCommand = new RelayCommand(ExecuteSelected, () => SelectedEntry is not null || IsBehind, ex => _notifications.ReportCrash("Execute Quick Open", ex));
     }
 
     public event EventHandler? Opened;
@@ -176,7 +203,7 @@ public sealed class QuickOpenViewModel : ObservableObject
     public ICommand CloseCommand { get; }
     public ICommand ExecuteSelectedCommand { get; }
 
-    /// <summary>The card search running for the current query (tests await it).</summary>
+    /// <summary>The search running for the current query (tests await it).</summary>
     public Task PendingSearch { get; private set; } = Task.CompletedTask;
 
     public bool IsOpen
@@ -211,7 +238,6 @@ public sealed class QuickOpenViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(ModePlaceholder));
                 OnPropertyChanged(nameof(ModeBadge));
-                OnPropertyChanged(nameof(IsEmptyResult));
             }
         }
     }
@@ -243,7 +269,6 @@ public sealed class QuickOpenViewModel : ObservableObject
             if (SetProperty(ref _isSearching, value))
             {
                 OnPropertyChanged(nameof(StatusText));
-                OnPropertyChanged(nameof(IsEmptyResult));
             }
         }
     }
@@ -264,7 +289,14 @@ public sealed class QuickOpenViewModel : ObservableObject
     public string StatusText => IsAddMode ? string.Empty : IsLoadingCards ? "Reading every pad…" : IsSearching ? "Searching…" : string.Empty;
 
     /// <summary>Zero hits for a real query: the overlay shows <see cref="EmptyStateText"/> instead of a blank list.</summary>
-    public bool IsEmptyResult => !IsAskMode && !IsSearching && FilteredEntries.Count == 0 && SearchTerm.Length > 0;
+    public bool IsEmptyResult
+    {
+        get => _isEmptyResult;
+        private set => SetProperty(ref _isEmptyResult, value);
+    }
+
+    /// <summary>True while the list still shows the results of an older text.</summary>
+    private bool IsBehind => IsOpen && _shownQuery != Query;
 
     public string EmptyStateText => IsAddMode
         ? $"No element matches “{SearchTerm}”. Try a plain word (for example “photo”, “task” or “جدول”), or clear it to see them all."
@@ -291,9 +323,15 @@ public sealed class QuickOpenViewModel : ObservableObject
         get => _query;
         set
         {
+            bool isFirstLetter = SearchTerm.Length == 0;
             if (SetProperty(ref _query, value ?? string.Empty))
             {
-                ApplyFilter();
+                _whenShown.Clear();
+                if (IsOpen)
+                {
+                    ApplyFilter(wait: !isFirstLetter);
+                }
+
                 OnPropertyChanged(nameof(ShowPlaceholder));
             }
         }
@@ -312,24 +350,26 @@ public sealed class QuickOpenViewModel : ObservableObject
     }
 
     /// <summary>The query without its mode prefix.</summary>
-    private string SearchTerm
-    {
-        get
-        {
-            string raw = Query.Trim();
-            return raw.StartsWith('>') || raw.StartsWith(AddElementPrefix, StringComparison.Ordinal) ? raw[1..].Trim() : raw;
-        }
-    }
+    private string SearchTerm => TermOf(Query.Trim());
+
+    private static string TermOf(string raw) =>
+        raw.StartsWith('>') || raw.StartsWith(AddElementPrefix, StringComparison.Ordinal) ? raw[1..].Trim() : raw;
 
     /// <summary>Opens on <paramref name="catalog"/>; <paramref name="commandMode"/> starts with the "&gt;" filter.</summary>
-    public void Open(QuickOpenCatalog catalog, bool commandMode = false, string initialQuery = "")
+    public void Open(QuickOpenCatalog catalog, bool commandMode = false, string initialQuery = "") => Open(catalog, commandMode, initialQuery, []);
+
+    /// <summary>Opens with a fixed list of entries (commands), for callers without a catalog.</summary>
+    public void Open(bool commandMode, IReadOnlyList<QuickOpenEntry> entries) => Open(new QuickOpenCatalog(), commandMode, string.Empty, entries);
+
+    private void Open(QuickOpenCatalog catalog, bool commandMode, string initialQuery, IReadOnlyList<QuickOpenEntry> entries)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         _catalog = catalog;
-        _legacyEntries.Clear();
-        _extraCommands.Clear();
-        _extraCommands.AddRange(catalog.ExtraCommands.Select(c => c with { Group = CommandsGroup }));
+        _legacyEntries = entries.Select(c => c with { Group = c.Group.Length == 0 ? CommandsGroup : c.Group, Target = c }).ToList();
+        _extraCommands = catalog.ExtraCommands.Select(c => c with { Group = CommandsGroup, Target = c }).ToList();
         _otherCards = [];
+        _whenShown.Clear();
+        _shownQuery = null;
         IsCommandMode = commandMode;
         _query = commandMode ? ">" : initialQuery;
         OnPropertyChanged(nameof(Query));
@@ -340,21 +380,21 @@ public sealed class QuickOpenViewModel : ObservableObject
         Opened?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Opens with a fixed list of entries (commands), for callers without a catalog.</summary>
-    public void Open(bool commandMode, IReadOnlyList<QuickOpenEntry> entries)
-    {
-        Open(new QuickOpenCatalog(), commandMode);
-        _legacyEntries.AddRange(entries.Select(c => c.Group.Length == 0 ? c with { Group = CommandsGroup } : c));
-        ApplyFilter();
-    }
-
     public void Close()
     {
         _loadCts?.Cancel();
         _searchCts?.Cancel();
+        _whenShown.Clear();
         IsOpen = false;
-        Query = string.Empty;
+        _query = string.Empty;
+        OnPropertyChanged(nameof(Query));
+        OnPropertyChanged(nameof(ShowPlaceholder));
         IsAskMode = false;
+        IsAddMode = false;
+        IsSearching = false;
+        IsLoadingCards = false;
+        _otherCards = [];
+        ClearRows();
     }
 
     /// <summary>Switches to Ask Maswadda mode with <paramref name="request"/> as the request text.</summary>
@@ -372,7 +412,7 @@ public sealed class QuickOpenViewModel : ObservableObject
 
     public void MoveSelection(int delta)
     {
-        if (FilteredEntries.Count == 0)
+        if (!HasResults(() => MoveSelection(delta)) || FilteredEntries.Count == 0)
         {
             return;
         }
@@ -386,7 +426,8 @@ public sealed class QuickOpenViewModel : ObservableObject
 
     public void ExecuteEntry(QuickOpenEntry? entry)
     {
-        if (entry is null)
+        // A row of an older text runs only if the new results have it too.
+        if (entry is null || !HasResults(() => ExecuteEntry(FilteredEntries.FirstOrDefault(entry.IsSameAs))))
         {
             return;
         }
@@ -408,7 +449,30 @@ public sealed class QuickOpenViewModel : ObservableObject
         }
     }
 
-    private void ExecuteSelected() => ExecuteEntry(SelectedEntry ?? FilteredEntries.FirstOrDefault());
+    private void ExecuteSelected()
+    {
+        if (HasResults(ExecuteSelected))
+        {
+            ExecuteEntry(SelectedEntry ?? FilteredEntries.FirstOrDefault());
+        }
+    }
+
+    /// <summary>False while the list is behind the text: then it is searched at once and <paramref name="later"/> runs on its results.</summary>
+    private bool HasResults(Action later)
+    {
+        if (!IsBehind)
+        {
+            return true;
+        }
+
+        _whenShown.Add(later);
+        if (_isWaiting)
+        {
+            ApplyFilter();
+        }
+
+        return false;
+    }
 
     private void StartLoadingOtherCards()
     {
@@ -434,11 +498,12 @@ public sealed class QuickOpenViewModel : ObservableObject
                 if (!cts.IsCancellationRequested)
                 {
                     _otherCards = cards;
-                    IsLoadingCards = false;
-                    if (!IsAddMode)
+                    if (!IsAddMode && !_isWaiting)
                     {
                         ApplyFilter();
                     }
+
+                    IsLoadingCards = false;
                 }
             }
             catch (OperationCanceledException)
@@ -452,8 +517,11 @@ public sealed class QuickOpenViewModel : ObservableObject
         }
     }
 
-    private void ApplyFilter()
+    /// <param name="wait">The user is typing: more letters may follow.</param>
+    private void ApplyFilter(bool wait = false)
     {
+        _searchCts?.Cancel();
+        _isWaiting = false;
         string raw = Query.Trim();
         if (Ask is not null && raw.StartsWith(AskPrefix, StringComparison.Ordinal))
         {
@@ -468,53 +536,126 @@ public sealed class QuickOpenViewModel : ObservableObject
                 Ask.Request = request;
             }
 
-            _searchCts?.Cancel();
-            FilteredEntries.Clear();
-            SelectedEntry = null;
+            IsSearching = false;
+            ClearRows();
             return;
         }
 
         IsAskMode = false;
         IsAddMode = raw.StartsWith(AddElementPrefix, StringComparison.Ordinal);
-        if (IsAddMode)
-        {
-            _searchCts?.Cancel();
-            IsSearching = false;
-            Show(raw.Length == AddElementPrefix.Length ? AllElementEntries() : ElementEntries(SearchTerm), []);
-            return;
-        }
-
-        if (IsOpen && !_askedForOtherCards)
+        if (IsOpen && !IsAddMode && !_askedForOtherCards)
         {
             StartLoadingOtherCards();
         }
 
-        bool commandsOnly = raw.StartsWith('>');
-        string term = commandsOnly ? raw[1..].Trim() : raw;
+        Search(raw, wait && SearchTerm.Length > 0);
+    }
 
-        if (commandsOnly)
+    private void Search(string raw, bool wait)
+    {
+        _searchCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        CancellationToken ct = cts.Token;
+        _searchCts = cts;
+        _isWaiting = wait;
+        PendingSearch = RunAsync();
+
+        async Task RunAsync()
         {
-            Show(CommandEntries(term, term.Length == 0 ? 120 : 40), []);
-            return;
+            try
+            {
+                if (TermOf(raw).Length == 0)
+                {
+                    IsSearching = false;
+                    await ShowAsync(IsAddMode ? AllElementEntries() : raw.Length > 0 ? CommandEntries(string.Empty, 120) : BrowseEntries(), ct);
+                    RunChosen(ct);
+                    return;
+                }
+
+                if (wait)
+                {
+                    await Task.Delay(TypingPause, _clock, ct);
+                    ct.ThrowIfCancellationRequested(); // a key came just as the pause ended
+                    _isWaiting = false;
+                }
+
+                // Matching runs off the UI thread; awaiting resumes on the caller's (UI) context to show the results.
+                Task<(List<QuickOpenEntry>, List<QuickOpenEntry>)> rows = Task.Run(() => FindRows(raw, ct), ct);
+                List<SearchableCard> corpus = raw[0] is '>' or '+' ? [] : [.. _catalog.OpenPadCards, .. _otherCards];
+                IsSearching = corpus.Count > 0;
+                var early = new EarlyHits();
+                Task<IReadOnlyList<CardSearchHit>> cards = corpus.Count == 0
+                    ? Task.FromResult<IReadOnlyList<CardSearchHit>>([])
+                    : Task.Run(() => _cardSearch.SearchAsync(raw, corpus, MaxCards, ct, early), ct);
+
+                (List<QuickOpenEntry> first, List<QuickOpenEntry> rest) = await rows;
+                IReadOnlyList<CardSearchHit> shown;
+                try
+                {
+                    shown = await await Task.WhenAny(early.Hits, cards);
+                }
+                catch (Exception ex) when (!ct.IsCancellationRequested)
+                {
+                    Warn(ex);
+                    cards = Task.FromResult(shown = []);
+                }
+
+                ct.ThrowIfCancellationRequested();
+                await ShowAsync([.. first, .. shown.Select(h => CardEntry(h, CardsGroup)), .. rest], ct, mayGrow: !cards.IsCompleted);
+                RunChosen(ct);
+
+                IReadOnlyList<CardSearchHit> all = await cards;
+                ct.ThrowIfCancellationRequested();
+                await AddCardsAsync(all.Skip(shown.Count), first.Count + shown.Count, ct);
+                IsSearching = false;
+            }
+            catch (Exception) when (ct.IsCancellationRequested)
+            {
+            }
+            catch (Exception ex)
+            {
+                IsSearching = false;
+                Warn(ex);
+            }
         }
 
-        if (term.Length == 0)
+        void Warn(Exception ex) => _notifications.Publish("Quick Open", $"Card search failed: {ex.Message}", ToastSeverity.Warning);
+    }
+
+    /// <summary>Does what the user chose while the results were on their way, until one of it closes Quick Open.</summary>
+    private void RunChosen(CancellationToken ct)
+    {
+        List<Action> chosen = [.. _whenShown];
+        _whenShown.Clear();
+        foreach (Action action in chosen.TakeWhile(_ => !ct.IsCancellationRequested))
         {
-            Show(BrowseEntries(), []);
-            return;
+            action();
+        }
+    }
+
+    /// <summary>Everything but the cards, which are listed between the two.</summary>
+    private (List<QuickOpenEntry> Above, List<QuickOpenEntry> Below) FindRows(string raw, CancellationToken ct)
+    {
+        string term = TermOf(raw);
+        if (raw[0] is '>' or '+')
+        {
+            return (raw[0] == '>' ? CommandEntries(term, 40) : ElementEntries(term), []);
         }
 
         List<QuickOpenEntry> pads = [.. PadEntries(term), .. _legacyEntries.Where(e => e.Kind != QuickOpenKind.Command && Matches(term, e))];
+        ct.ThrowIfCancellationRequested();
         List<QuickOpenEntry> elements = ElementEntries(term).Take(MaxElements).ToList();
-        List<QuickOpenEntry> rest = [.. elements, .. CommandEntries(term, MaxCommands, elements), .. SettingEntries(term), .. AskEntry(term)];
+        ct.ThrowIfCancellationRequested();
+        List<QuickOpenEntry> commands = CommandEntries(term, MaxCommands, elements);
+        ct.ThrowIfCancellationRequested();
+        List<QuickOpenEntry> rest = [.. elements, .. commands, .. SettingEntries(term), .. AskEntry(term)];
         if (AskPadsEntry(term) is { } askPads)
         {
             // A typed question mark says it is a question; otherwise the row waits below what was found.
             (term[^1] is '?' or '؟' ? pads : rest).Insert(0, askPads);
         }
 
-        Show(pads, rest);
-        SearchCards(term, pads, rest);
+        return (pads, rest);
     }
 
     /// <summary>Recent pads, pinned pads and recent cards (the empty query).</summary>
@@ -610,6 +751,7 @@ public sealed class QuickOpenViewModel : ObservableObject
             () => _catalog.AddElement?.Invoke(element))
         {
             Group = group,
+            Target = element,
             IconKey = element.IconKey,
             TitleMatch = TextHighlight.Of(element.DisplayName, hit)
         };
@@ -649,6 +791,7 @@ public sealed class QuickOpenViewModel : ObservableObject
                 () => _catalog.OpenSetting?.Invoke(t.Setting))
             {
                 Group = SettingsGroup,
+                Target = t.Setting,
                 TitleMatch = TextHighlight.Of(t.Setting.Label, t.Title?.Hit),
                 Detail = t.Setting.Category
             });
@@ -683,87 +826,80 @@ public sealed class QuickOpenViewModel : ObservableObject
                 Group = "Ask my pads"
             };
 
-    private void SearchCards(string term, List<QuickOpenEntry> pads, List<QuickOpenEntry> rest)
-    {
-        _searchCts?.Cancel();
-        var cts = new CancellationTokenSource();
-        _searchCts = cts;
-        List<SearchableCard> corpus = [.. _catalog.OpenPadCards, .. _otherCards];
-        if (corpus.Count == 0)
-        {
-            IsSearching = false;
-            return;
-        }
-
-        IsSearching = true;
-        PendingSearch = RunAsync();
-
-        async Task RunAsync()
-        {
-            try
-            {
-                // Matching runs off the UI thread; awaiting resumes on the caller's (UI) context to show the results.
-                int shown = -1;
-                bool done = false;
-                var early = new Progress<IReadOnlyList<CardSearchHit>>(found =>
-                {
-                    if (!done && !cts.IsCancellationRequested)
-                    {
-                        Show([.. pads, .. found.Select(h => CardEntry(h, CardsGroup))], rest);
-                        shown = found.Count;
-                    }
-                });
-                IReadOnlyList<CardSearchHit> hits = await Task.Run(() => _cardSearch.SearchAsync(term, corpus, MaxCards, cts.Token, early), cts.Token);
-                if (!cts.IsCancellationRequested)
-                {
-                    done = true;
-                    if (shown < 0)
-                    {
-                        Show([.. pads, .. hits.Select(h => CardEntry(h, CardsGroup))], rest);
-                    }
-                    else
-                    {
-                        AddCards(hits.Skip(shown), pads.Count + shown);
-                    }
-
-                    IsSearching = false;
-                }
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            catch (Exception ex)
-            {
-                IsSearching = false;
-                _notifications.Publish("Quick Open", $"Card search failed: {ex.Message}", ToastSeverity.Warning);
-            }
-        }
-    }
-
     // Adds cards found later under the ones already listed, without moving the user's selection.
-    private void AddCards(IEnumerable<CardSearchHit> hits, int at)
+    private async Task AddCardsAsync(IEnumerable<CardSearchHit> hits, int at, CancellationToken ct)
     {
+        int added = 0;
         foreach (CardSearchHit hit in hits)
         {
-            FilteredEntries.Insert(at++, CardEntry(hit, CardsGroup));
+            bool isFirst = at == 0 || FilteredEntries[at - 1].Group != CardsGroup;
+            FilteredEntries.Insert(at++, CardEntry(hit, CardsGroup) with { Heading = isFirst ? CardsGroup : null });
+            SelectedEntry ??= FilteredEntries[0];
+            await LetKeysInAsync(added++, ct);
         }
 
-        SelectedEntry ??= FilteredEntries.FirstOrDefault();
-        OnPropertyChanged(nameof(IsEmptyResult));
+        IsEmptyResult = FilteredEntries.Count == 0;
+    }
+
+    /// <summary>
+    /// Puts <paramref name="entries"/> in the list. Rows are changed in place and only where they differ, so the screen keeps its
+    /// rows and there is no empty moment; until all of them are there the list counts as behind the text.
+    /// </summary>
+    /// <param name="mayGrow">The search goes on, so an empty list does not mean yet that nothing matches.</param>
+    private async Task ShowAsync(IReadOnlyList<QuickOpenEntry> entries, CancellationToken ct, bool mayGrow = false)
+    {
+        // More cards for the same text: a row the user moved to stays selected.
+        QuickOpenEntry? moved = _shownQuery == Query && SelectedEntry is { } selected && !ReferenceEquals(selected, FilteredEntries.FirstOrDefault())
+            ? entries.FirstOrDefault(selected.IsSameAs)
+            : null;
+        _shownQuery = null;
+        IsEmptyResult &= entries.Count == 0;
+        while (FilteredEntries.Count > entries.Count)
+        {
+            FilteredEntries.RemoveAt(FilteredEntries.Count - 1);
+        }
+
+        for (int i = 0; i < entries.Count; i++)
+        {
+            QuickOpenEntry entry = i > 0 && entries[i - 1].Group == entries[i].Group ? entries[i] : entries[i] with { Heading = entries[i].Group };
+            if (i == FilteredEntries.Count)
+            {
+                FilteredEntries.Add(entry);
+            }
+            else if (FilteredEntries[i] is { } old && old != entry with { ExecuteAction = old.ExecuteAction })
+            {
+                FilteredEntries[i] = entry;
+            }
+
+            if (moved is null)
+            {
+                SelectedEntry = FilteredEntries[0];
+            }
+
+            await LetKeysInAsync(i, ct);
+        }
+
+        _shownQuery = Query;
+        SelectedEntry = FilteredEntries.FirstOrDefault(e => moved?.IsSameAs(e) ?? true);
+        IsEmptyResult = entries.Count == 0 && !mayGrow && SearchTerm.Length > 0;
         OnPropertyChanged(nameof(EmptyStateText));
     }
 
-    private void Show(IReadOnlyList<QuickOpenEntry> first, IReadOnlyList<QuickOpenEntry> rest)
+    private static async Task LetKeysInAsync(int row, CancellationToken ct)
+    {
+        if (row < RowsInView && SynchronizationContext.Current is DispatcherSynchronizationContext)
+        {
+            await Dispatcher.Yield(DispatcherPriority.Background);
+            ct.ThrowIfCancellationRequested();
+        }
+    }
+
+    private void ClearRows()
     {
         FilteredEntries.Clear();
-        foreach (QuickOpenEntry entry in first.Concat(rest))
-        {
-            FilteredEntries.Add(entry);
-        }
-
-        SelectedEntry = FilteredEntries.FirstOrDefault();
-        OnPropertyChanged(nameof(IsEmptyResult));
-        OnPropertyChanged(nameof(EmptyStateText));
+        SelectedEntry = null;
+        _shownQuery = Query;
+        IsEmptyResult = false;
     }
 
     private QuickOpenEntry PadEntry(QuickOpenPad pad, string group, TextSearchHit? hit) =>
@@ -772,6 +908,7 @@ public sealed class QuickOpenViewModel : ObservableObject
             () => _catalog.OpenPad?.Invoke(pad))
         {
             Group = group,
+            Target = pad,
             TitleMatch = TextHighlight.Of(pad.Title, hit)
         };
 
@@ -783,6 +920,7 @@ public sealed class QuickOpenViewModel : ObservableObject
             string.Empty, null, () => _catalog.OpenCard?.Invoke(card))
         {
             Group = group,
+            Target = card,
             TitleMatch = TextHighlight.Of(card.Title, hit.TitleHit),
             Snippet = hit.BodyHit is not null ? TextHighlight.Snippet(body, hit.BodyHit) : TextHighlight.Snippet(body, null, 40),
             Detail = (hit.Place is null ? string.Empty : hit.Place + " · ") + (card.IsOnOpenPad ? "this pad" : card.BoardTitle)
@@ -794,6 +932,7 @@ public sealed class QuickOpenViewModel : ObservableObject
             () => command.TryExecute())
         {
             Group = CommandsGroup,
+            Target = command,
             TitleMatch = TextHighlight.Of(command.Label, hit)
         };
 
@@ -805,6 +944,16 @@ public sealed class QuickOpenViewModel : ObservableObject
         "Card" or ActionGroups.Edit or ActionGroups.Convert or ActionGroups.Format or ActionGroups.Element or ActionGroups.Arrange => "CARD",
         _ => "CMD"
     };
+
+    /// <summary>The first hits of a card search that goes on.</summary>
+    private sealed class EarlyHits : IProgress<IReadOnlyList<CardSearchHit>>
+    {
+        private readonly TaskCompletionSource<IReadOnlyList<CardSearchHit>> _hits = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<IReadOnlyList<CardSearchHit>> Hits => _hits.Task;
+
+        public void Report(IReadOnlyList<CardSearchHit> value) => _hits.TrySetResult(value);
+    }
 
     /// <summary>Case-insensitive substring matching, used when no matcher is wired (tests).</summary>
     private sealed class OrdinalTextMatcher : ITextSearchMatcherPort

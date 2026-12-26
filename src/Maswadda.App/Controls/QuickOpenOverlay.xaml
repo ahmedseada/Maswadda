@@ -8,15 +8,6 @@
              UseLayoutRounding="True"
              SnapsToDevicePixels="True">
 
-    <UserControl.Resources>
-        <!-- Results grouped Pads / Cards / Commands / Settings (Recent pads / Pinned pads / Recent cards when the query is empty). -->
-        <CollectionViewSource x:Key="GroupedResults" Source="{Binding FilteredEntries}">
-            <CollectionViewSource.GroupDescriptions>
-                <PropertyGroupDescription PropertyName="Group"/>
-            </CollectionViewSource.GroupDescriptions>
-        </CollectionViewSource>
-    </UserControl.Resources>
-
     <!-- Translucent Spotlight Scrim -->
     <Grid Background="#55090D16" MouseLeftButtonDown="OnScrimMouseDown">
         <!-- Dynamic Island Floating Capsule -->
@@ -116,18 +107,22 @@
                            LineHeight="19"
                            Margin="22,18,22,20"/>
 
-                <!-- Results List -->
-                <ScrollViewer Grid.Row="1" MaxHeight="460" VerticalScrollBarVisibility="Auto"
-                              Visibility="{Binding IsAskMode, Converter={StaticResource InverseBoolToVisibility}}">
+                <!-- Results by group: Pads / Cards / Commands / Settings (Recent pads / Pinned pads / Recent cards when the query is
+                     empty). The list scrolls itself and its rows carry the group names, so only the rows in view are made. -->
+                <Border Grid.Row="1" MaxHeight="460"
+                        Visibility="{Binding IsAskMode, Converter={StaticResource InverseBoolToVisibility}}">
                     <ListBox x:Name="ResultsListBox"
-                             ItemsSource="{Binding Source={StaticResource GroupedResults}}"
+                             ItemsSource="{Binding FilteredEntries}"
                              AutomationProperties.Name="Quick Open results"
                              SelectedItem="{Binding SelectedEntry, Mode=TwoWay}"
                              Background="Transparent"
                              BorderThickness="0"
                              Padding="8,6"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             MouseDoubleClick="OnResultDoubleClick"
+                             VirtualizingPanel.VirtualizationMode="Recycling"
+                             VirtualizingPanel.ScrollUnit="Pixel"
+                             SelectionChanged="OnSelectionChanged"
+                             PreviewMouseLeftButtonDown="OnResultMouseDown"
                              PreviewMouseLeftButtonUp="OnResultMouseUp">
                         <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem">
@@ -138,13 +133,23 @@
                                 <Setter Property="Template">
                                     <Setter.Value>
                                         <ControlTemplate TargetType="ListBoxItem">
-                                            <Border x:Name="Bd"
-                                                    Background="{TemplateBinding Background}"
-                                                    CornerRadius="10"
-                                                    Padding="10,8"
-                                                    Cursor="Hand">
-                                                <ContentPresenter/>
-                                            </Border>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Heading}"
+                                                           Visibility="{Binding Heading, Converter={StaticResource NullToVisibility}}"
+                                                           IsHitTestVisible="False"
+                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                           FontSize="10.5"
+                                                           FontWeight="Bold"
+                                                           Margin="10,8,0,4"/>
+                                                <Border x:Name="Bd"
+                                                        Margin="5,0,0,0"
+                                                        Background="{TemplateBinding Background}"
+                                                        CornerRadius="10"
+                                                        Padding="10,8"
+                                                        Cursor="Hand">
+                                                    <ContentPresenter/>
+                                                </Border>
+                                            </StackPanel>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
                                                     <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
@@ -158,19 +163,6 @@
                                 </Setter>
                             </Style>
                         </ListBox.ItemContainerStyle>
-                        <ListBox.GroupStyle>
-                            <GroupStyle>
-                                <GroupStyle.HeaderTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Text="{Binding Name}"
-                                                   Foreground="{DynamicResource TextMutedBrush}"
-                                                   FontSize="10.5"
-                                                   FontWeight="Bold"
-                                                   Margin="10,8,0,3"/>
-                                    </DataTemplate>
-                                </GroupStyle.HeaderTemplate>
-                            </GroupStyle>
-                        </ListBox.GroupStyle>
                         <ListBox.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:QuickOpenEntry}">
                                 <DockPanel LastChildFill="True">
@@ -245,7 +237,7 @@
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
-                </ScrollViewer>
+                </Border>
             </Grid>
         </Border>
     </Grid>

@@ -6,6 +6,7 @@ using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 using Maswadda.Domain.ValueObjects;
+using Maswadda.Tests.Elements;
 using Maswadda.Tests.TestDoubles;
 using Xunit;
 
@@ -15,12 +16,14 @@ namespace Maswadda.Tests.Presentation;
 [Trait("Category", "Presentation")]
 public sealed class AskPadsPanelTests
 {
+    // The list belongs to the UI thread, as in the app: the cards of the other pads arrive there while the test reads it.
     [Fact]
-    public async Task TypingAQuestion_OffersTheRow_AndOnlyChoosingItAsks()
+    public void TypingAQuestion_OffersTheRow_AndOnlyChoosingItAsks() => ElementScreen.OnUi(async () =>
     {
         var port = new FakeAskPads();
         await using PadWorkspaceHarness h = await StartAsync(port);
         h.Main.OpenQuickOpenCommand.Execute(null);
+        await UntilAsync(() => !h.Main.QuickOpen.IsLoadingCards);
 
         h.Main.QuickOpen.Query = "hosting";
         await h.Main.QuickOpen.PendingSearch;
@@ -39,18 +42,20 @@ public sealed class AskPadsPanelTests
         port.Finish.SetResult(AiResult<PadsAnswer>.Ok(new PadsAnswer(null, [], [], null)));
         await UntilAsync(() => !h.Main.AskPads.IsAsking);
         Assert.Contains("لا يوجد", h.Main.AskPads.Message, StringComparison.Ordinal);
-    }
+    });
 
     [Fact]
-    public async Task WithAiOff_TheRowIsNotOffered()
+    public void WithAiOff_TheRowIsNotOffered() => ElementScreen.OnUi(async () =>
     {
         await using PadWorkspaceHarness h = await StartAsync(new FakeAskPads(), aiOn: false);
         h.Main.OpenQuickOpenCommand.Execute(null);
+        await UntilAsync(() => !h.Main.QuickOpen.IsLoadingCards);
 
         h.Main.QuickOpen.Query = "What about hosting?";
+        await h.Main.QuickOpen.PendingSearch;
 
         Assert.DoesNotContain(h.Main.QuickOpen.FilteredEntries, e => e.Group == "Ask my pads");
-    }
+    });
 
     [Fact]
     public async Task TheAnswerGrows_ItsSourceOpensTheOtherPad_AndSavingIsOneUndoStep()

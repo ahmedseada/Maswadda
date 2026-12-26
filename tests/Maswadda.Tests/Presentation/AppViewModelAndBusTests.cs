@@ -479,7 +479,7 @@ public sealed class AppViewModelAndBusTests : IDisposable
     }
 
     [Fact]
-    public void QuickOpenViewModel_FiltersElementsAndExecutesSelectedCommand()
+    public async Task QuickOpenViewModel_FiltersElementsAndExecutesSelectedCommand()
     {
         FakeNotificationCenter notifications = new();
         QuickOpenViewModel quickOpen = new(notifications);
@@ -496,6 +496,7 @@ public sealed class AppViewModelAndBusTests : IDisposable
         Assert.Equal(2, quickOpen.FilteredEntries.Count);
 
         quickOpen.Query = ">export";
+        await quickOpen.PendingSearch;
         QuickOpenEntry match = Assert.Single(quickOpen.FilteredEntries);
         Assert.Equal("Export PNG", match.Title);
 

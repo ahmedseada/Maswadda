@@ -388,6 +388,7 @@ public sealed class ToolbarsMenusTests
         Assert.Contains(quickOpen.FilteredEntries, e => e.Group == QuickOpenViewModel.SettingsGroup);
 
         quickOpen.Query = ">theme";                                  // commands only
+        await quickOpen.PendingSearch;
         Assert.All(quickOpen.FilteredEntries, e => Assert.Equal(QuickOpenViewModel.CommandsGroup, e.Group));
         Assert.NotEmpty(quickOpen.FilteredEntries);
 

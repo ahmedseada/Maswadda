@@ -25,6 +25,7 @@ public sealed class AddElementSearchTests
             QuickOpenViewModel quickOpen = h.Main.QuickOpen;
 
             h.Main.OpenAddElementCommand.Execute(null);
+            await quickOpen.PendingSearch;
             Assert.True(quickOpen.IsOpen);
             Assert.True(quickOpen.IsAddMode);
             Assert.True(quickOpen.ShowPlaceholder);
@@ -42,20 +43,22 @@ public sealed class AddElementSearchTests
             h.Main.OpenQuickOpenCommand.Execute(null);
             Assert.False(quickOpen.IsAddMode);
             quickOpen.Query = "+";
+            await quickOpen.PendingSearch;
             Assert.True(quickOpen.IsAddMode);
             Assert.Equal(ElementRegistry.Default.SearchEntries.Count, quickOpen.FilteredEntries.Count);
             quickOpen.Query = "";
+            await quickOpen.PendingSearch;
             Assert.False(quickOpen.IsAddMode);
             Assert.DoesNotContain(quickOpen.FilteredEntries, e => e.Kind == QuickOpenKind.AddElement);
         });
 
     [Fact]
-    public void EveryElementOfTheToolbar_IsFoundFirst_ByItsName()
+    public async Task EveryElementOfTheToolbar_IsFoundFirst_ByItsName()
     {
         QuickOpenViewModel quickOpen = Open();
         foreach (ElementDefinition element in ElementRegistry.Default.SliderEntries)
         {
-            Assert.Equal(element.DisplayName, First(quickOpen, element.DisplayName));
+            Assert.Equal(element.DisplayName, await FirstAsync(quickOpen, element.DisplayName));
         }
     }
 
@@ -76,13 +79,14 @@ public sealed class AddElementSearchTests
     [InlineData("link", "Web Link")]
     [InlineData("remindr", "Reminder")] // a typing mistake
     [InlineData("wcag", "Color Palette")] // only in the description
-    public void OtherWords_FindTheElement(string typed, string expected) => Assert.Equal(expected, First(Open(), typed));
+    public async Task OtherWords_FindTheElement(string typed, string expected) => Assert.Equal(expected, await FirstAsync(Open(), typed));
 
     [Fact]
-    public void BestMatchFirst_NameStart_ThenWordStart_ThenTheRest_AndTheGroupIsSearched()
+    public async Task BestMatchFirst_NameStart_ThenWordStart_ThenTheRest_AndTheGroupIsSearched()
     {
         QuickOpenViewModel quickOpen = Open();
         quickOpen.Query = "+co";
+        await quickOpen.PendingSearch;
         List<string> found = quickOpen.FilteredEntries.Select(e => e.Title).ToList();
         Assert.Equal(["Code", "Color Palette", "Contact", "Counter"], found.Take(4).Order());
         Assert.True(found.IndexOf("Counter") < found.IndexOf("QR Code"));
@@ -90,9 +94,11 @@ public sealed class AddElementSearchTests
         Assert.Equal("Co", quickOpen.FilteredEntries[0].TitleParts.Match);
 
         quickOpen.Query = "+media";
+        await quickOpen.PendingSearch;
         Assert.Contains(quickOpen.FilteredEntries, e => e.Title == "Video");
 
         quickOpen.Query = "+zzqxv";
+        await quickOpen.PendingSearch;
         Assert.True(quickOpen.IsEmptyResult);
         Assert.Contains("zzqxv", quickOpen.EmptyStateText, StringComparison.Ordinal);
     }
@@ -152,16 +158,20 @@ public sealed class AddElementSearchTests
             await using PadWorkspaceHarness h = await StartAsync();
             QuickOpenViewModel quickOpen = h.Main.QuickOpen;
             h.Main.OpenQuickOpenCommand.Execute(null);
+            await AskPadsPanelTests.UntilAsync(() => !quickOpen.IsLoadingCards);
 
             quickOpen.Query = "note";
+            await quickOpen.PendingSearch;
             QuickOpenEntry note = Assert.Single(quickOpen.FilteredEntries, e => e.ShortcutHint == "Ctrl+N");
             Assert.Equal((QuickOpenKind.AddElement, QuickOpenViewModel.AddElementGroup), (note.Kind, note.Group));
 
             quickOpen.Query = "code";
+            await quickOpen.PendingSearch;
             Assert.Contains(quickOpen.FilteredEntries, e => e.Kind == QuickOpenKind.AddElement && e.Title == "Code");
             Assert.DoesNotContain(quickOpen.FilteredEntries, e => e.Title == "New Code");
 
             quickOpen.Query = ">new code";
+            await quickOpen.PendingSearch;
             Assert.Contains(quickOpen.FilteredEntries, e => e.Title == "New Code");
             Assert.DoesNotContain(quickOpen.FilteredEntries, e => e.Kind == QuickOpenKind.AddElement);
             Assert.Contains(h.Main.BuildCommandEntries(), e => e.Title == "New Code"); // what voice commands match
@@ -191,6 +201,7 @@ public sealed class AddElementSearchTests
     private static async Task RunSelectedAsync(PadWorkspaceHarness h)
     {
         h.Main.QuickOpen.ExecuteSelectedCommand.Execute(null);
+        await h.Main.QuickOpen.PendingSearch;
         for (int i = 0; i < 500 && !h.Main.CreateElementCommand.CanExecute(ElementRegistry.Default.SliderEntries[0]); i++)
         {
             await Task.Delay(10);
@@ -207,9 +218,11 @@ public sealed class AddElementSearchTests
         return quickOpen;
     }
 
-    private static string? First(QuickOpenViewModel quickOpen, string typed)
+    private static async Task<string?> FirstAsync(QuickOpenViewModel quickOpen, string typed)
     {
+        quickOpen.Query = QuickOpenViewModel.AddElementPrefix;
         quickOpen.Query = QuickOpenViewModel.AddElementPrefix + typed;
+        await quickOpen.PendingSearch;
         return quickOpen.FilteredEntries.FirstOrDefault()?.Title;
     }
 }

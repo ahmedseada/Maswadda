@@ -9,6 +9,7 @@ namespace Maswadda.App.Controls;
 public partial class QuickOpenOverlay : UserControl
 {
     private QuickOpenViewModel? _viewModel;
+    private QuickOpenEntry? _pressed;
 
     public QuickOpenOverlay()
     {
@@ -65,13 +66,11 @@ public partial class QuickOpenOverlay : UserControl
         if (e.Key == Key.Down)
         {
             _viewModel.MoveSelection(1);
-            ResultsListBox.ScrollIntoView(_viewModel.SelectedEntry);
             e.Handled = true;
         }
         else if (e.Key == Key.Up)
         {
             _viewModel.MoveSelection(-1);
-            ResultsListBox.ScrollIntoView(_viewModel.SelectedEntry);
             e.Handled = true;
         }
         else if (e.Key == Key.Enter)
@@ -86,19 +85,28 @@ public partial class QuickOpenOverlay : UserControl
         }
     }
 
+    private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ResultsListBox.SelectedItem is { } selected)
+        {
+            ResultsListBox.ScrollIntoView(selected);
+        }
+    }
+
+    private QuickOpenEntry? EntryAt(object source) =>
+        source is DependencyObject element && ItemsControl.ContainerFromElement(ResultsListBox, element) is ListBoxItem item ? item.DataContext as QuickOpenEntry : null;
+
+    private void OnResultMouseDown(object sender, MouseButtonEventArgs e) => _pressed = EntryAt(e.OriginalSource);
+
+    /// <summary>The list may have changed since the button went down: only the row that was pressed runs.</summary>
     private void OnResultMouseUp(object sender, MouseButtonEventArgs e)
     {
-        if (_viewModel is not null && e.OriginalSource is DependencyObject src &&
-            ItemsControl.ContainerFromElement(ResultsListBox, src) is ListBoxItem item &&
-            item.DataContext is QuickOpenEntry entry)
+        if (_viewModel is not null && EntryAt(e.OriginalSource) is { } entry && _pressed?.IsSameAs(entry) == true)
         {
             _viewModel.ExecuteEntry(entry);
             e.Handled = true;
         }
     }
-
-    private void OnResultDoubleClick(object sender, MouseButtonEventArgs e) =>
-        _viewModel?.ExecuteSelectedCommand.Execute(null);
 
     private void OnScrimMouseDown(object sender, MouseButtonEventArgs e)
     {

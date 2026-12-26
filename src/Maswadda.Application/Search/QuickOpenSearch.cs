@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Maswadda.Application.Documents;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Enums;
@@ -108,9 +109,14 @@ public sealed class QuickOpenMatcher
     public ITextSearchMatcherPort Port => _matcher;
 
     /// <summary>The best hit of <paramref name="query"/> in <paramref name="text"/> with its score, or null when it does not match.</summary>
-    public (int Score, TextSearchHit Hit)? Match(string query, string? text, bool allowTypos = true)
+    public (int Score, TextSearchHit Hit)? Match(string query, string? text, bool allowTypos = true) =>
+        string.IsNullOrWhiteSpace(query) || string.IsNullOrEmpty(text) ? null : Match(query, _matcher.Prepare(text), allowTypos);
+
+    /// <summary>The same for a text that is searched again and again.</summary>
+    public (int Score, TextSearchHit Hit)? Match(string query, PreparedSearchText prepared, bool allowTypos = true)
     {
-        if (string.IsNullOrWhiteSpace(query) || string.IsNullOrEmpty(text))
+        string text = prepared.Original;
+        if (string.IsNullOrWhiteSpace(query) || text.Length == 0)
         {
             return null;
         }
@@ -119,7 +125,7 @@ public sealed class QuickOpenMatcher
         TextSearchOptions options = allowTypos && text.Length <= FuzzyBodyLimit && trimmed.Length >= MinTypoQueryLength
             ? TextSearchOptions.Default
             : TextSearchOptions.NoTypos;
-        if (_matcher.Find(trimmed, text, 0, options) is { } phrase)
+        if (_matcher.Find(trimmed, prepared, 0, options) is { } phrase)
         {
             return (Score(phrase, text), phrase);
         }
@@ -134,7 +140,7 @@ public sealed class QuickOpenMatcher
         int total = 0;
         foreach (string word in words)
         {
-            TextSearchHit? hit = _matcher.Find(word, text, 0, word.Length >= MinTypoQueryLength ? options : TextSearchOptions.NoTypos);
+            TextSearchHit? hit = _matcher.Find(word, prepared, 0, word.Length >= MinTypoQueryLength ? options : TextSearchOptions.NoTypos);
             if (hit is null)
             {
                 return null;
@@ -241,6 +247,11 @@ public sealed class KeywordCardSearchProvider : ICardSearchProvider
 
     private readonly QuickOpenMatcher _matcher;
 
+    // The cards as they were searched last, for the next letters; they go with the cards. Long texts are too large to keep.
+    private readonly ConditionalWeakTable<SearchableCard, Texts> _texts = [];
+
+    private sealed record Texts(PreparedSearchText Title, PreparedSearchText? Body);
+
     public KeywordCardSearchProvider(ITextSearchMatcherPort matcher)
     {
         _matcher = new QuickOpenMatcher(matcher);
@@ -259,9 +270,11 @@ public sealed class KeywordCardSearchProvider : ICardSearchProvider
         foreach (SearchableCard card in cards)
         {
             ct.ThrowIfCancellationRequested();
-            (int Score, TextSearchHit Hit)? title = _matcher.Match(query, card.Title);
+            Texts texts = _texts.GetValue(card, c => new Texts(_matcher.Port.Prepare(c.Title),
+                c.Body.Length <= QuickOpenMatcher.FuzzyBodyLimit ? _matcher.Port.Prepare(c.Body) : null));
+            (int Score, TextSearchHit Hit)? title = _matcher.Match(query, texts.Title);
             (int Score, TextSearchHit Hit)? body = title is null || title.Value.Hit.Kind != TextSearchMatchKind.Exact
-                ? _matcher.Match(query, card.Body)
+                ? texts.Body is { } kept ? _matcher.Match(query, kept) : _matcher.Match(query, card.Body)
                 : null;
             if (title is null && body is null)
             {
