@@ -302,6 +302,7 @@ public sealed class PadShareEditTests
     [InlineData("ApiRequest")]
     [InlineData("McpTool")]
     [InlineData("Repository")]
+    [InlineData("Project")]
     [InlineData("Mail")]
     [InlineData("Calendar")]
     [InlineData("Agenda")]
