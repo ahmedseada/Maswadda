@@ -122,6 +122,7 @@ save and reload. Do not touch `SpatialCanvasControl`, `MainWindow`, `BoardViewMo
 | `LoadCore(string?)` | null | Tolerant factory of the element's `IPersistedElementCore` |
 | `IsPlaceholder` | false | A real definition for the same type replaces a placeholder (Frame used one until its real definition landed) |
 | `Create(model, services)` | abstract | Constructs the view model (registry calls `CreateViewModel`, which initializes it) |
+| `CreateInitialContent()` | null | The stored text of a new card. Only what the card needs to work (an empty grid, a shape), never sample content |
 | `CreateNewAsync(context)` | element at the viewport centre | Creation from the slider / Quick Open; override for prompts and pickers (`context.Services`) |
 | implement `ICardActionProvider` | — | Actions this type offers on OTHER cards ("React with a GIF…" on every card, "QR Code from This Link" on links, "Compare Selected Cards", "Apply Palette Colour"); the board registers such definitions from the registry and runs them after the element's own actions |
 
@@ -150,6 +151,27 @@ save and reload. Do not touch `SpatialCanvasControl`, `MainWindow`, `BoardViewMo
 | `LoadsThumbnail`, `DecodeThumbnail(path)`, `ReportsThumbnailErrors` | false, null, false | off-UI-thread thumbnails |
 | `OnModelRefreshed()`, `OnThumbnailChanged()`, `OnDisposing()` | nothing | extra notifications, cleanup |
 | `GetConnectionAnchor(side)` | middle of that card edge | where connections attach (FlowShape: on the drawn outline); call `NotifyConnectionAnchorsChanged()` when it moves |
+
+### New cards are empty
+
+A new card has no sample content. Its first box shows a hint: a `TextBlock` with `ElementHintStyle` and
+`Tag="{Binding ElementName=TheBox}"` over the box, never a value that could be saved. The first box also has
+`elements:ElementBehaviors.TypeHereFirst="True"`: it takes the cursor once, when the card was just made (`StartTyping()`).
+A list keeps an empty row to type in; rows without text are not saved. `NewCardTests` checks every registered type.
+
+### Clear
+
+The header of every card has one Clear button (`ElementContentActionsTemplate`), and "Clear Content…" is in its menu. The
+board asks, saves what is typed, and makes one undo step. An element only overrides what differs:
+
+| Member | Default | Override to… |
+|---|---|---|
+| `CanClear` | true, for a file card only with a caption | say that there is nothing of its own |
+| `HasOwnContent` | what would be stored differs from a new card | leave out choices that are not content |
+| `EmptyContent` | a new card's text | keep a choice of its look, such as a shape or a colour |
+| `ContentName`, `ClearNote` | "its content", null | name what goes ("its 3 tasks") and what stays; never a secret |
+| `StopWork()` | cancels the card's job, stops media | end what runs and drop a shown answer |
+| `ResetContent(now)` | sets `EmptyContent` on the model | content that is kept outside the text |
 
 Common (non-virtual) state on the base: `Id`, `Model`, `ItemType`, `Definition`, `Host`, `Title` + `IsRenamingTitle`,
 `X/Y/Width/Height`, `EffectiveHeight` (use it for all geometry: connections, fit, marquee, toolbar placement),

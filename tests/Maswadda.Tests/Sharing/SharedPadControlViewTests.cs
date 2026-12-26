@@ -112,7 +112,7 @@ public sealed class SharedPadControlViewTests
         });
         await using SharedPadViewModel view = await EnterAsync(owner);
         Assert.True(view.Board.Items.Count > 15);
-        string[] basic = ["card.edit", "card.rename", "card.connect", "card.direction", "card.delete", "edit.duplicate"];
+        string[] basic = ["card.edit", "card.rename", "card.connect", "card.direction", "card.delete", "card.clear", "edit.duplicate"];
         foreach (CanvasItemViewModel item in view.Board.Items)
         {
             IReadOnlyList<ActionDescriptor> actions = [.. All(item.GetActions(view.Board.CreateActionContext()))];
@@ -123,6 +123,41 @@ public sealed class SharedPadControlViewTests
         Assert.False(view.Board.CreateActionContext().IsAiEnabled);
 
         static IEnumerable<ActionDescriptor> All(IEnumerable<ActionDescriptor> actions) => actions.SelectMany(a => a.HasChildren ? All(a.ResolveChildren()) : [a]);
+    });
+
+    [Fact]
+    public void AGuestWithControl_IsAskedAndClearsACard_AndTheUndoBringsItBack() => ElementScreen.OnUi(async () =>
+    {
+        const string Tasks = "[ ] one\n[x] two";
+        CanvasItem tasks = null!;
+        await using ShareFixture owner = await ShareFixture.CreateAsync(before: async f =>
+        {
+            tasks = await f.AddAsync("Trip", CanvasItemType.TaskList, Tasks);
+            await f.AddAsync("Token", CanvasItemType.Secret, "hush");
+        });
+        var dialogs = new WritingHelp.ScriptedDialogs(accept: false);
+        await using SharedPadViewModel view = await EnterAsync(owner, dialogs: dialogs);
+        CanvasItemViewModel shown = Shown(view, "Trip");
+        Assert.True(shown.HasContent);
+        Assert.All(view.Board.Items.Where(i => i.IsHeld), i => Assert.False(i.HasContent));
+
+        await ((AsyncRelayCommand)shown.ClearContentCommand).ExecuteAsync(null);
+        Assert.Equal("Clear “Trip”?", Assert.Single(dialogs.Asked).Title);
+        Assert.Equal(Tasks, shown.TextContent);
+        dialogs.Accept = true;
+        await ((AsyncRelayCommand)shown.ClearContentCommand).ExecuteAsync(null);
+        await SavedAsync(view);
+        Assert.Equal(string.Empty, (await owner.Items.GetByIdAsync(tasks.Id))!.TextContent ?? string.Empty);
+        Assert.True(await view.Board.UndoAsync());
+        await SavedAsync(view);
+        Assert.Equal(Tasks, (await owner.Items.GetByIdAsync(tasks.Id))!.TextContent);
+
+        // Without the right to edit the canvas takes no click, and the owner's side refuses it all the same.
+        owner.Share.SetRight(owner.Share.People.Single().Id, ShareRight.Preview);
+        await ShareFixture.Until(() => !view.MayEdit, "the guest still has control");
+        await ((AsyncRelayCommand)shown.ClearContentCommand).ExecuteAsync(null);
+        await Task.Delay(100);
+        Assert.Equal(Tasks, (await owner.Items.GetByIdAsync(tasks.Id))!.TextContent);
     });
 
     [Fact]
@@ -361,13 +396,13 @@ public sealed class SharedPadControlViewTests
         await Task.Delay(30);
     }
 
-    private static async Task<SharedPadViewModel> EnterAsync(ShareFixture owner, Action<string>? copyText = null)
+    private static async Task<SharedPadViewModel> EnterAsync(ShareFixture owner, Action<string>? copyText = null, IDialogService? dialogs = null)
     {
         owner.Share.AskFirst = false;
         owner.Share.NewPeopleGet = ShareRight.Control;
         var view = new SharedPadViewModel(
             new PadVisit(new TcpShareTransport(), owner.Share.Link, "Sara", NullLogger.Instance, ShareFixture.Quick), new SharedPadViewTests.DispatcherBus(), new InMemorySettingsService(),
-            new FakeDateTimeProvider(), Path.Combine(owner.Root, "Guest"), copyText: copyText);
+            new FakeDateTimeProvider(), Path.Combine(owner.Root, "Guest"), copyText: copyText, dialogs: dialogs);
         view.Start();
         await ShareFixture.Until(() => view.MayEdit, "the guest did not get control");
         return view;

@@ -17,6 +17,8 @@ namespace Maswadda.Tests.WritingHelp;
 /// <summary>Answers every question the same way and records what was asked.</summary>
 internal sealed class ScriptedDialogs(bool accept, Action? whileAsking = null) : IDialogService
 {
+    public bool Accept { get; set; } = accept;
+
     public List<(string Title, string Message)> Asked { get; } = [];
 
     public (string Before, string After)? Compared { get; private set; }
@@ -25,7 +27,7 @@ internal sealed class ScriptedDialogs(bool accept, Action? whileAsking = null) :
     {
         Asked.Add((title, message));
         whileAsking?.Invoke();
-        return Task.FromResult(accept);
+        return Task.FromResult(Accept);
     }
 
     public Task<bool> ConfirmTextChangeAsync(string title, string message, string before, string after, string confirmLabel = "Apply", string cancelLabel = "Discard")
