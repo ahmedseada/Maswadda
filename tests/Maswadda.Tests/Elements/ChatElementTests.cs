@@ -176,7 +176,7 @@ public sealed class ChatElementTests : IAsyncLifetime
         _port.Preview!.Report("In Fra");
         await UntilAsync(() => Card.Turns[0].Text == "In Fra");
         Card.StopCommand.Execute(null);
-        await UntilAsync(() => !Card.IsAnswering);
+        await UntilAsync(() => Card.Turns[0].Status is not null);
         Assert.Equal(("In Fra", "Stopped."), (Card.Turns[0].Text, Card.Turns[0].Status));
 
         _port.Answer = null;
