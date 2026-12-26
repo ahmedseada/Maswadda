@@ -32,23 +32,32 @@ public sealed class AccountsOnThePadTests(ITestOutputHelper output) : IAsyncLife
     private readonly GitHubKit _kit = new();
     private readonly ScriptedDialogs _dialogs = new(accept: true);
     private readonly List<string> _opened = [];
-    private PadWorkspaceHarness _h = null!;
+    private PadWorkspaceHarness? _open;
     private Board _pad = null!;
 
-    public async Task InitializeAsync()
+    private PadWorkspaceHarness H => _open!;
+
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    /// <summary>Runs inside the test, so that the pad's background steps end on the test's own thread.</summary>
+    private async Task OpenAsync()
     {
-        _h = await PadWorkspaceHarness.CreateAsync(tools: new ElementTools(dialogs: _dialogs), appServices: h => new DictionaryServiceProvider(h.Services)
+        _open = await PadWorkspaceHarness.CreateAsync(tools: new ElementTools(dialogs: _dialogs), appServices: h => new DictionaryServiceProvider(h.Services)
             .Add<IDateTimeProvider>(_kit.Clock).Add<IEnumerable<IRepositoryPort>>([_kit.Port]).Add(_kit.Control)
             .Add<IEnumerable<IRepositorySignIn>>([_kit.SignIn]).Add<IRepositoryTokenStore>(_kit.Tokens).Add<ISettingsService>(_kit.Settings).Add<IClipboardPort>(h.Clipboard));
-        _pad = await _h.CreatePadAsync("Pad");
-        await _h.Main.InitializeAsync();
-        await _h.Main.OpenPadAsync(_pad.Id);
+        _pad = await H.CreatePadAsync("Pad");
+        await H.Main.InitializeAsync();
+        await H.Main.OpenPadAsync(_pad.Id);
         Answers();
     }
 
     public async Task DisposeAsync()
     {
-        await _h.DisposeAsync();
+        if (_open is not null)
+        {
+            await _open.DisposeAsync();
+        }
+
         _kit.Dispose();
     }
 
@@ -70,7 +79,7 @@ public sealed class AccountsOnThePadTests(ITestOutputHelper output) : IAsyncLife
         Assert.Empty(_opened);
         card.CopyCodeCommand.Execute(row);
         card.OpenCodePageCommand.Execute(row);
-        Assert.Equal(("WDJB-MJHT", "https://github.com/login/device"), (_h.Clipboard.LastSetText, Assert.Single(_opened)));
+        Assert.Equal(("WDJB-MJHT", "https://github.com/login/device"), (H.Clipboard.LastSetText, Assert.Single(_opened)));
         typed.SetResult();
         await signIn;
         await Eventually.TrueAsync(() => row.Text == "sara");
@@ -94,7 +103,7 @@ public sealed class AccountsOnThePadTests(ITestOutputHelper output) : IAsyncLife
         await Eventually.TrueAsync(() => row.CanSignIn);
         Assert.Equal("https://github.com/settings/apps/authorizations", _opened[^1]);
 
-        CanvasItem stored = (await _h.Items.GetByIdAsync(card.Id))!;
+        CanvasItem stored = (await H.Items.GetByIdAsync(card.Id))!;
         Assert.True(string.IsNullOrEmpty(stored.TextContent));
         Assert.Equal(string.Empty, card.ToPlainText() + card.AiContextText);
     }
@@ -128,22 +137,22 @@ public sealed class AccountsOnThePadTests(ITestOutputHelper output) : IAsyncLife
 
         card.ToggleControlCommand.Execute(null);
         Assert.True(card.IsControlOn && card.CanCloseIssue && card.CanComment);
-        string stored = (await _h.Items.GetByIdAsync(card.Id))!.TextContent!;
+        string stored = (await H.Items.GetByIdAsync(card.Id))!.TextContent!;
         Assert.Equal("""{"address":"https://github.com/octo/tools","tab":0,"filter":0,"buildFilter":2,"mine":false}""", stored);
 
-        _h.Board.SelectItem(card, additive: false);
-        await Run(_h.Board.DuplicateSelectedCommand);
-        RepositoryElementViewModel copy = _h.Board.Items.OfType<RepositoryElementViewModel>().Single(c => c.Id != card.Id);
+        H.Board.SelectItem(card, additive: false);
+        await Run(H.Board.DuplicateSelectedCommand);
+        RepositoryElementViewModel copy = H.Board.Items.OfType<RepositoryElementViewModel>().Single(c => c.Id != card.Id);
         Assert.False(copy.IsControlOn);
 
         // Deleted and brought back, it has to be allowed again.
         copy.ToggleControlCommand.Execute(null);
         Assert.True(copy.IsControlOn);
-        _h.Board.SelectItem(copy, additive: false);
-        await Run(_h.Board.DeleteSelectedCommand);
+        H.Board.SelectItem(copy, additive: false);
+        await Run(H.Board.DeleteSelectedCommand);
         Assert.False(copy.IsControlOn);
-        Assert.True(await _h.Board.UndoAsync());
-        Assert.All(_h.Board.Items.OfType<RepositoryElementViewModel>().Where(c => c.Id == copy.Id), c => Assert.False(c.IsControlOn));
+        Assert.True(await H.Board.UndoAsync());
+        Assert.All(H.Board.Items.OfType<RepositoryElementViewModel>().Where(c => c.Id == copy.Id), c => Assert.False(c.IsControlOn));
 
         card.Address = "https://github.com/octo/other";
         await Run(card.ShowAddressCommand);
@@ -152,11 +161,11 @@ public sealed class AccountsOnThePadTests(ITestOutputHelper output) : IAsyncLife
         await Run(card.ShowAddressCommand);
         Assert.False(card.IsControlOn);
         card.ToggleControlCommand.Execute(null);
-        Board other = await _h.CreatePadAsync("Other");
-        await _h.Main.InitializeAsync();
-        await _h.Main.OpenPadAsync(other.Id);
-        await _h.Main.OpenPadAsync(_pad.Id);
-        Assert.All(_h.Board.Items.OfType<RepositoryElementViewModel>(), c => Assert.False(c.IsControlOn));
+        Board other = await H.CreatePadAsync("Other");
+        await H.Main.InitializeAsync();
+        await H.Main.OpenPadAsync(other.Id);
+        await H.Main.OpenPadAsync(_pad.Id);
+        Assert.All(H.Board.Items.OfType<RepositoryElementViewModel>(), c => Assert.False(c.IsControlOn));
     }
 
     [Fact]
@@ -232,9 +241,9 @@ public sealed class AccountsOnThePadTests(ITestOutputHelper output) : IAsyncLife
         await _kit.SignInAsync();
         RepositoryElementViewModel card = await RepositoryAsync();
         DraggedAnswer dragged = card.Items[0].Dragged!;
-        await AnswerCards.AddAsync(_h.Board, null, dragged.Title, dragged.Text, new Point(900, 0));
-        await AnswerCards.AddAsync(_h.Board, null, dragged.Title, dragged.Text, new Point(900, 300), asTask: true);
-        CanvasItem[] made = [.. (await _h.Items.GetByBoardIdAsync(_pad.Id)).Where(i => i.Id != card.Id)];
+        await AnswerCards.AddAsync(H.Board, null, dragged.Title, dragged.Text, new Point(900, 0));
+        await AnswerCards.AddAsync(H.Board, null, dragged.Title, dragged.Text, new Point(900, 300), asTask: true);
+        CanvasItem[] made = [.. (await H.Items.GetByBoardIdAsync(_pad.Id)).Where(i => i.Id != card.Id)];
         Assert.Equal([false, true], made.OrderBy(m => m.Bounds.Y).Select(m => m.IsTask));
         Assert.All(made, m => Assert.EndsWith("Issue #7\nhttps://github.com/octo/tools/issues/7", m.TextContent, StringComparison.Ordinal));
         await Run(card.SelectTabCommand, card.Tabs[2]);
@@ -250,8 +259,8 @@ public sealed class AccountsOnThePadTests(ITestOutputHelper output) : IAsyncLife
         await Run(card.OpenLinkedFolderCommand);
         Assert.Contains("No folder of octo/tools", card.Notice, StringComparison.Ordinal);
 
-        CanvasItemViewModel folder = (await _h.Board.CreateElementAtAsync(CanvasItemType.FolderShortcut, 600, 0, title: "Work", textContent: Path.GetTempPath(), enterEditMode: false))!;
-        await _h.Board.ConnectCardsAsync(folder, card);
+        CanvasItemViewModel folder = (await H.Board.CreateElementAtAsync(CanvasItemType.FolderShortcut, 600, 0, title: "Work", textContent: Path.GetTempPath(), enterEditMode: false))!;
+        await H.Board.ConnectCardsAsync(folder, card);
         card.ReadOrigin = _ => Task.FromResult(new Maswadda.Application.Git.GitResult<string>("https://github.com/octo/other", null));
         await Run(card.OpenLinkedFolderCommand);
         Assert.Empty(folders);
@@ -267,7 +276,7 @@ public sealed class AccountsOnThePadTests(ITestOutputHelper output) : IAsyncLife
         AccountElementViewModel account = await AccountAsync();
         RepositoryElementViewModel card = await RepositoryAsync();
         card.ToggleControlCommand.Execute(null);
-        CanvasItem[] stored = [.. await _h.Items.GetByBoardIdAsync(_pad.Id)];
+        CanvasItem[] stored = [.. await H.Items.GetByBoardIdAsync(_pad.Id)];
         foreach (CanvasItem item in stored)
         {
             SharedCard sent = SharedCards.From(item, new HashSet<Guid> { item.Id }, null);
@@ -437,7 +446,15 @@ public sealed class AccountsOnThePadTests(ITestOutputHelper output) : IAsyncLife
     }
 
     private async Task<T> AddAsync<T>(CanvasItemType type, string? text)
-        where T : CanvasItemViewModel => Assert.IsType<T>(await _h.Board.CreateElementAtAsync(type, 0, 0, textContent: text, enterEditMode: false));
+        where T : CanvasItemViewModel
+    {
+        if (_open is null)
+        {
+            await OpenAsync();
+        }
+
+        return Assert.IsType<T>(await H.Board.CreateElementAtAsync(type, 0, 0, textContent: text, enterEditMode: false));
+    }
 
     private static Task Run(ICommand command, object? parameter = null) => ((AsyncRelayCommand)command).ExecuteAsync(parameter);
 

@@ -46,7 +46,7 @@ public sealed class GitHubSignIn : IRepositorySignIn, IRepositoryTokenSource, ID
     private readonly ISettingsService _settings;
     private readonly IDateTimeProvider _clock;
     private readonly ILogger<GitHubSignIn> _logger;
-    private readonly HttpClient _http;
+    private readonly RepositoryWeb _http;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly Lazy<Task> _loading;
     private RepositorySession? _session;
@@ -64,7 +64,7 @@ public sealed class GitHubSignIn : IRepositorySignIn, IRepositoryTokenSource, ID
         _settings = settings;
         _clock = clock;
         _logger = logger;
-        _http = new HttpClient(handler ?? RepositoryApi.NewHandler()) { Timeout = Timeout.InfiniteTimeSpan };
+        _http = new RepositoryWeb(handler);
         _delay = delay ?? Task.Delay;
         _loading = new Lazy<Task>(() => Task.Run(Load));
         _state = Resting(null);
@@ -387,15 +387,15 @@ public sealed class GitHubSignIn : IRepositorySignIn, IRepositoryTokenSource, ID
         time.CancelAfter(CallTime);
         try
         {
-            using var request = new HttpRequestMessage(method, address) { Content = form is null ? null : new FormUrlEncodedContent(form) };
-            request.Headers.UserAgent.ParseAdd("Maswadda");
+            using HttpRequestMessage request = RepositoryWeb.NewRequest(method, address);
+            request.Content = form is null ? null : new FormUrlEncodedContent(form);
             request.Headers.Accept.ParseAdd("application/json");
             if (token is not null)
             {
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             }
 
-            using HttpResponseMessage response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, time.Token).ConfigureAwait(false);
+            using HttpResponseMessage response = await _http.SendAsync(request, time.Token).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.TooManyRequests)
             {
                 throw new RepositoryException(RepositoryProblem.RateLimit, "GitHub allows no more requests for now. Try again in a few minutes.");

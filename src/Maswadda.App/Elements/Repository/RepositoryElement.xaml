@@ -117,7 +117,7 @@
             <Border DockPanel.Dock="Top" Style="{StaticResource RepositoryFieldStyle}" Visibility="{Binding HasBranch, Converter={StaticResource BoolToVisibility}}">
                 <DockPanel>
                     <TextBlock Text="{Binding TargetHint}" FontSize="11" Opacity="0.7" VerticalAlignment="Center" Margin="4,0,8,0"/>
-                    <TextBox Text="{Binding Target, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ElementRowEditorStyle}" variables:VariableView.InEditor="False" MaxLength="200" FlowDirection="LeftToRight" AutomationProperties.Name="{Binding TargetHint}"/>
+                    <TextBox x:Name="TargetBox" Text="{Binding Target, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ElementRowEditorStyle}" variables:VariableView.InEditor="False" MaxLength="200" FlowDirection="LeftToRight" AutomationProperties.Name="{Binding TargetHint}"/>
                 </DockPanel>
             </Border>
             <WrapPanel DockPanel.Dock="Bottom">
@@ -126,8 +126,8 @@
             </WrapPanel>
             <Border Style="{StaticResource RepositoryFieldStyle}" Visibility="{Binding HasText, Converter={StaticResource BoolToVisibility}}">
                 <Grid>
-                    <TextBox x:Name="TextBox" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ElementEditorStyle}" variables:VariableView.InEditor="False" MaxLength="60000" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" FontSize="12.5" AutomationProperties.Name="{Binding TextHint}"/>
-                    <TextBlock Text="{Binding TextHint}" Style="{StaticResource ElementHintStyle}" Tag="{Binding ElementName=TextBox}"/>
+                    <TextBox x:Name="WordsBox" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ElementEditorStyle}" variables:VariableView.InEditor="False" MaxLength="60000" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" FontSize="12.5" AutomationProperties.Name="{Binding TextHint}"/>
+                    <TextBlock Text="{Binding TextHint}" Style="{StaticResource ElementHintStyle}" Tag="{Binding ElementName=WordsBox}"/>
                 </Grid>
             </Border>
         </DockPanel>

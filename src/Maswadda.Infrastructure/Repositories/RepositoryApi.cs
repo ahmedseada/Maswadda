@@ -25,6 +25,44 @@ internal sealed record RepositoryAnswer(JsonElement Json, bool HasNextLink, stri
 internal sealed record RepositoryBody(HttpMethod Method, string Json, bool ChangesNothing);
 
 /// <summary>
+/// Opens every connection of the Repository and Account cards. It sends only over HTTPS to the hosts listed here, follows no
+/// redirect by itself, and refuses to send a token to a server that only stores logs.
+/// </summary>
+internal sealed class RepositoryWeb(HttpMessageHandler? handler) : IDisposable
+{
+    private static readonly string[] Hosts = ["api.github.com", "github.com", "dev.azure.com"];
+
+    private readonly HttpClient _client = new(handler ?? new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false, // followed by the caller, on the same host only
+        UseCookies = false,
+        AutomaticDecompression = DecompressionMethods.All,
+        ConnectTimeout = TimeSpan.FromSeconds(10),
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+    }) { Timeout = Timeout.InfiniteTimeSpan };
+
+    public void Dispose() => _client.Dispose();
+
+    public static HttpRequestMessage NewRequest(HttpMethod method, Uri address)
+    {
+        var request = new HttpRequestMessage(method, address);
+        request.Headers.UserAgent.ParseAdd("Maswadda");
+        return request;
+    }
+
+    /// <summary>Gives the answer as soon as its headers are there.</summary>
+    public Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        Uri address = request.RequestUri!;
+        bool isAllowed = address.Scheme == Uri.UriSchemeHttps && address.IsDefaultPort && address.UserInfo.Length == 0
+            && (Hosts.Contains(address.Host, StringComparer.OrdinalIgnoreCase) || (request.Headers.Authorization is null && RepositoryApi.IsLogHost(address)));
+        return isAllowed
+            ? _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct)
+            : throw new InvalidOperationException($"Maswadda sends nothing to {address.Host}.");
+    }
+}
+
+/// <summary>
 /// The one place that talks to api.github.com and dev.azure.com. It sends GET, one POST that only reads (the work item query
 /// of Azure DevOps), and changes for <see cref="GitHubControl"/> alone. A token goes to its own service's host and nowhere
 /// else, also when an answer redirects. The token of a browser sign-in goes before a pasted one.
@@ -41,24 +79,15 @@ public sealed partial class RepositoryApi : IDisposable
     private readonly IRepositoryTokenStore _tokens;
     private readonly IDateTimeProvider _clock;
     private readonly IRepositoryTokenSource[] _signIns;
-    private readonly HttpClient _http;
+    private readonly RepositoryWeb _http;
 
     public RepositoryApi(IRepositoryTokenStore tokens, IDateTimeProvider clock, HttpMessageHandler? handler = null, IEnumerable<IRepositoryTokenSource>? signIns = null)
     {
         _signIns = [.. signIns ?? []];
         _tokens = tokens ?? throw new ArgumentNullException(nameof(tokens));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
-        _http = new HttpClient(handler ?? NewHandler()) { Timeout = Timeout.InfiniteTimeSpan };
+        _http = new RepositoryWeb(handler);
     }
-
-    internal static SocketsHttpHandler NewHandler() => new()
-    {
-        AllowAutoRedirect = false, // followed here, on the same host only
-        UseCookies = false,
-        AutomaticDecompression = DecompressionMethods.All,
-        ConnectTimeout = TimeSpan.FromSeconds(10),
-        PooledConnectionLifetime = TimeSpan.FromMinutes(5)
-    };
 
     /// <summary>Whether there is a sign-in or a token to send.</summary>
     internal async Task<bool> HasTokenAsync(RepositoryService service, CancellationToken ct) => (await TokenAsync(service, null, ct).ConfigureAwait(false)).Token is not null;
@@ -124,7 +153,7 @@ public sealed partial class RepositoryApi : IDisposable
                 }
 
                 using HttpRequestMessage request = Request(service, address, token, body);
-                using HttpResponseMessage response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, time.Token).ConfigureAwait(false);
+                using HttpResponseMessage response = await _http.SendAsync(request, time.Token).ConfigureAwait(false);
                 if (response.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect
                     && body is null && i < MaxRedirects && response.Headers.Location is { } location && IsSameHost(new Uri(address, location), root))
                 {
@@ -249,8 +278,7 @@ public sealed partial class RepositoryApi : IDisposable
 
     private static HttpRequestMessage Request(RepositoryService service, Uri address, string? token, RepositoryBody? body)
     {
-        var request = new HttpRequestMessage(body?.Method ?? HttpMethod.Get, address);
-        request.Headers.UserAgent.ParseAdd("Maswadda");
+        HttpRequestMessage request = RepositoryWeb.NewRequest(body?.Method ?? HttpMethod.Get, address);
         if (service == RepositoryService.GitHub)
         {
             request.Headers.Accept.ParseAdd("application/vnd.github+json");

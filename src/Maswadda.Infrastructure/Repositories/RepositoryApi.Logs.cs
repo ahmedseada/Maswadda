@@ -29,7 +29,7 @@ public sealed partial class RepositoryApi
             (string? token, bool isSignIn) = await TokenAsync(RepositoryService.GitHub, null, time.Token).ConfigureAwait(false);
             Uri? stored;
             using (HttpRequestMessage ask = Request(RepositoryService.GitHub, new Uri(root, path), token, null))
-            using (HttpResponseMessage answer = await _http.SendAsync(ask, HttpCompletionOption.ResponseHeadersRead, time.Token).ConfigureAwait(false))
+            using (HttpResponseMessage answer = await _http.SendAsync(ask, time.Token).ConfigureAwait(false))
             {
                 if (answer.StatusCode is not (HttpStatusCode.Found or HttpStatusCode.TemporaryRedirect))
                 {
@@ -46,9 +46,8 @@ public sealed partial class RepositoryApi
                 throw new RepositoryException(RepositoryProblem.Failed, "GitHub keeps this log on a server that Maswadda does not know. Open the build in the browser.");
             }
 
-            using var request = new HttpRequestMessage(HttpMethod.Get, stored); // no token, and no other header that says who asks
-            request.Headers.UserAgent.ParseAdd("Maswadda");
-            using HttpResponseMessage response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, time.Token).ConfigureAwait(false);
+            using HttpRequestMessage request = RepositoryWeb.NewRequest(HttpMethod.Get, stored); // no token, and no other header that says who asks
+            using HttpResponseMessage response = await _http.SendAsync(request, time.Token).ConfigureAwait(false);
             if (response.StatusCode != HttpStatusCode.OK)
             {
                 throw new RepositoryException(RepositoryProblem.Failed, "The log could not be read. GitHub deletes logs after some time.");
@@ -68,7 +67,7 @@ public sealed partial class RepositoryApi
         }
     }
 
-    private static bool IsLogHost(Uri address) =>
+    internal static bool IsLogHost(Uri address) =>
         address.IsAbsoluteUri && address.Scheme == Uri.UriSchemeHttps && address.IsDefaultPort && address.UserInfo.Length == 0
         && LogHosts.Any(h => address.Host.EndsWith(h, StringComparison.OrdinalIgnoreCase));
 

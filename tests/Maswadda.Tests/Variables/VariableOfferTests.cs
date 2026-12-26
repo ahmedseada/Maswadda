@@ -75,7 +75,9 @@ public sealed class VariableOfferTests(ITestOutputHelper output) : IAsyncLifetim
             // Names of things, which decide how the value is kept or what it is for.
             "ApiRequest: Name", "ApiRequest: Header", "Environment: Name", "Environment: Variable name",
             // The value of a secret must have nothing to do with variables; the chat is a conversation, not a text of the pad.
-            "Secret: Label (e.g. Password, API key). The value itself is never shown here unless you reveal it.", "Chat: Message"
+            "Secret: Label (e.g. Password, API key). The value itself is never shown here unless you reveal it.", "Chat: Message",
+            // Sent to GitHub exactly as written: the value of a variable, which may be a secret, must not go there.
+            "Repository: TitleBox", "Repository: BranchBox", "Repository: TargetBox", "Repository: WordsBox"
         ];
         Dictionary<string, bool> found = [];
         HiddenDesktop.Run(async () =>
