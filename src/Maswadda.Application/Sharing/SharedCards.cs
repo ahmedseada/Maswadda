@@ -82,6 +82,7 @@ public static partial class SharedCards
     {
         [CanvasItemType.Secret] = "Secret",
         [CanvasItemType.Account] = "Account",
+        [CanvasItemType.Terminal] = "Terminal",
         [CanvasItemType.BoardPortal] = "Pad portal"
     }.ToFrozenDictionary();
 

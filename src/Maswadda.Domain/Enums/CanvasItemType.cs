@@ -97,5 +97,8 @@ public enum CanvasItemType
     Account = 68,
 
     /// <summary>A job for a coding agent. It works in a safe copy of a folder; the card shows its steps, the changes and the test result.</summary>
-    AgenticCode = 69
+    AgenticCode = 69,
+
+    /// <summary>The built-in terminal in a card. It stores only which shell and folder; a shell starts only by a click.</summary>
+    Terminal = 71
 }

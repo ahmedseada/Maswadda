@@ -78,6 +78,7 @@ public static partial class CardSpeechText
             CanvasItemType.Calc => Join(Label(ar ? "حاسبة" : "Calculation", card.Title), plain),
             CanvasItemType.ClipboardShelf => Label(ar ? "رف الحافظة" : "Clipboard shelf", card.Title),
             CanvasItemType.Command => Label(ar ? "أمر" : "Command", card.Title),
+            CanvasItemType.Terminal => Label(ar ? "طرفية" : "Terminal", card.Title),
             CanvasItemType.Event => Label(ar ? "حدث" : "Event", card.Title),
             CanvasItemType.Hook => Label(ar ? "خطّاف" : "Hook", card.Title),
             CanvasItemType.AgenticCode => Label(ar ? "مهمة برمجة" : "Coding job", card.Title),

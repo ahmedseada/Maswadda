@@ -150,6 +150,7 @@ public static class BoardMarkdownExporter
             CanvasItemType.Chat => "(chat — private)",
             CanvasItemType.ClipboardShelf => "(clipboard shelf — private)",
             CanvasItemType.Command => "(command — private)",
+            CanvasItemType.Terminal => "(terminal — private)",
             CanvasItemType.Event => EventElementCore.Load(card.TextContent).ToPlainText(),
             CanvasItemType.Hook => HookElementCore.Load(card.TextContent).ToPlainText(),
             CanvasItemType.AgenticCode => "(job of a coding agent — private)",

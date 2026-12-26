@@ -129,7 +129,7 @@ public sealed class NewCardTests(ITestOutputHelper output) : IAsyncLifetime
         CanvasItemType[] without =
         [
             CanvasItemType.ClipboardShelf, CanvasItemType.Counter, CanvasItemType.Timer, CanvasItemType.Ink, CanvasItemType.Calendar, CanvasItemType.Agenda,
-            CanvasItemType.Mail, CanvasItemType.Database, CanvasItemType.Environment, CanvasItemType.Event, CanvasItemType.Hook, CanvasItemType.McpTool, CanvasItemType.FolderShortcut, CanvasItemType.AppShortcut, CanvasItemType.BoardPortal, CanvasItemType.Chat, CanvasItemType.Secret, CanvasItemType.Account,
+            CanvasItemType.Mail, CanvasItemType.Database, CanvasItemType.Environment, CanvasItemType.Event, CanvasItemType.Hook, CanvasItemType.McpTool, CanvasItemType.FolderShortcut, CanvasItemType.AppShortcut, CanvasItemType.BoardPortal, CanvasItemType.Chat, CanvasItemType.Secret, CanvasItemType.Account, CanvasItemType.Terminal,
             CanvasItemType.Image, CanvasItemType.Audio, CanvasItemType.Video, CanvasItemType.Pdf, CanvasItemType.File, CanvasItemType.Gif, CanvasItemType.Sticker, CanvasItemType.VideoSticker
         ];
         List<CanvasItemType> bad = [];

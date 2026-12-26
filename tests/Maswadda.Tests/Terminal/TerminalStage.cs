@@ -14,17 +14,23 @@ namespace Maswadda.Tests.Terminal;
 /// <summary>The terminal panel in a window on the hidden desktop, with a mouse and keys of its own. Never copies or pastes: the clipboard is the user's.</summary>
 internal sealed class TerminalStage : IDisposable
 {
-    private readonly TerminalSessionService _service;
+    private readonly TerminalSessionService? _service;
+    private readonly TerminalSession? _session;
     private bool _leftIsDown;
 
     private TerminalStage(Window window, IntegratedTerminalPanel panel, TerminalSessionService service)
+        : this(window, (TerminalSurface)panel.FindName("Surface"))
     {
-        (Window, Panel, _service) = (window, panel, service);
-        var surface = (TerminalSurface)panel.FindName("Surface");
+        (Panel, _service, _session) = (panel, service, service.ActiveSession);
+    }
+
+    /// <summary>The terminal of a card, whose window and shells are the test's own.</summary>
+    public TerminalStage(Window window, TerminalSurface surface)
+    {
+        Window = window;
         View = surface.View;
         ScrollBar = (ScrollBar)surface.FindName("TerminalScroll");
         ToEnd = (FrameworkElement)surface.FindName("ScrollToEndHost");
-        Session = service.ActiveSession!;
     }
 
     /// <summary>The web addresses that a click would have opened in the browser.</summary>
@@ -32,7 +38,7 @@ internal sealed class TerminalStage : IDisposable
 
     public Window Window { get; }
 
-    public IntegratedTerminalPanel Panel { get; }
+    public IntegratedTerminalPanel Panel { get; } = null!;
 
     public AnsiTerminalControl View { get; }
 
@@ -40,7 +46,7 @@ internal sealed class TerminalStage : IDisposable
 
     public FrameworkElement ToEnd { get; }
 
-    public TerminalSession Session { get; }
+    public TerminalSession Session => _session ?? View.Session!;
 
     /// <summary>What starts the quiet shells of the panel; a test that shows another service sets its own.</summary>
     public QuietPtyFactory? Shells { get; set; }
@@ -146,8 +152,8 @@ internal sealed class TerminalStage : IDisposable
 
     public void Dispose()
     {
-        Panel.Detach();
-        _service.Dispose();
+        Panel?.Detach();
+        _service?.Dispose();
         Window.Close();
     }
 
@@ -179,7 +185,14 @@ internal sealed class QuietPtyFactory : IPseudoTerminalFactory
 {
     public Pty? Last { get; private set; }
 
-    public IPseudoTerminal Start(TerminalLaunchSpec spec, short columns, short rows) => Last = new Pty();
+    public List<Pty> All { get; } = [];
+
+    public IPseudoTerminal Start(TerminalLaunchSpec spec, short columns, short rows)
+    {
+        Last = new Pty { Spec = spec, Columns = columns };
+        All.Add(Last);
+        return Last;
+    }
 
     internal sealed class Pty : IPseudoTerminal
     {
@@ -190,6 +203,12 @@ internal sealed class QuietPtyFactory : IPseudoTerminalFactory
         public event Action<int>? Exited;
 
         public int ProcessId => 0;
+
+        public required TerminalLaunchSpec Spec { get; init; }
+
+        public int Columns { get; set; }
+
+        public bool IsDisposed { get; private set; }
 
         public void StartReading()
         {
@@ -212,12 +231,8 @@ internal sealed class QuietPtyFactory : IPseudoTerminalFactory
 
         public void Write(byte[] data) => _sent.Append(Encoding.UTF8.GetString(data));
 
-        public void Resize(short columns, short rows)
-        {
-        }
+        public void Resize(short columns, short rows) => Columns = columns;
 
-        public void Dispose()
-        {
-        }
+        public void Dispose() => IsDisposed = true;
     }
 }

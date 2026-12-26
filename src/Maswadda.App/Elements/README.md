@@ -356,6 +356,14 @@ MCP, AI input or a shared pad.
   folder, and only what the user looked at. `TerminalAgentWorker` is the user's own agent in a terminal tab.
 - `PrivateCards.Has` names the types whose content no model, agent, export or guest gets. Add a type there when it holds such.
 
+## Terminal
+
+The terminal panel in a card: `TerminalSurface` (`App/Terminal`) is the part that both show. `TerminalCardSessions` holds the
+sessions, so a shell runs on while another pad is open, and ends with its card, its pad or the app. Only a click in the card (or
+Enter) starts one: never start or type into one from loading, a hook, an agent or a shared pad, and do not add an `ICardRunner`.
+The card stores the name of a shell and a folder, and nothing that was typed or shown. `TerminalCardView` gives the session to the
+newest view of the card, and sets `IsSeen` so that a card outside the window draws nothing.
+
 ## Account and Repository
 
 - **Account** stores nothing. `IRepositorySignIn` (`GitHubSignIn`, `GitLabSignIn`, both a `RepositoryDeviceSignIn`) owns the
