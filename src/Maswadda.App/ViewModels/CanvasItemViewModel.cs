@@ -238,7 +238,7 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
             return;
         }
 
-        string? emoji = await Host.PromptAsync("Add Reaction", "Type or paste any emoji (Win + . opens the emoji panel):");
+        string? emoji = await Host.PromptAsync("Add Reaction", "Type or paste any emoji, or pick one from the Windows list with the smiley (Win + ;):");
         if (!string.IsNullOrWhiteSpace(emoji))
         {
             await UpdateMetadataAsync(m => m.AddReaction(emoji.Trim()));
