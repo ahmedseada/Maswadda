@@ -133,6 +133,9 @@ public interface ICodeWorker : IDisposable
     /// <summary>It gets ready and has nothing to show yet, for example while a model loads.</summary>
     bool IsLoading => false;
 
+    /// <summary>Why the last turn ended before the worker said that it is done, or null. It stands beside the result, where the steps no longer show.</summary>
+    string? Unfinished => null;
+
     /// <summary>Works on <paramref name="prompt"/> in <paramref name="folder"/> until this turn is over. Another call goes on in the same conversation.</summary>
     /// <param name="step">Takes each step, on any thread.</param>
     /// <param name="status">Takes what the user should know now.</param>

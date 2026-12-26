@@ -201,6 +201,53 @@ public sealed class AgenticModelTests(ITestOutputHelper output) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AModelThatDoesNotFinish_IsSaidBesideItsChanges()
+    {
+        AgenticCodeElementViewModel card = await AddAsync("Fix the second line", PretendModels.Tested.Id);
+        Model.Calls("read_file", ("path", "app.txt"));
+        Model.Calls("edit_file", ("path", "app.txt"), ("old_text", "two"), ("new_text", "2"));
+        for (int i = 0; i < 40; i++)
+        {
+            Model.Calls("run_command", ("command", i % 2 == 0 ? "dotnet build" : "dotnet test"));
+        }
+
+        await RunAsync(card);
+        Assert.True(card.IsReady && card.ShowsFiles && !card.ShowsSteps); // the steps, where it stands too, are not on the screen now
+        Assert.Equal("Qwen3-8B-Q4_K_M did not finish: stopped after 40 rounds", card.Warnings);
+
+        Model.Replies.Clear();
+        Model.Says("Now it is done.");
+        card.Message = "Go on";
+        await RunCommandAsync(card.SendCommand);
+        await card.Following;
+        Assert.Empty(card.Warnings);
+    }
+
+    [Fact]
+    public async Task ALongPieceOfCode_ShowsThatItGrows()
+    {
+        List<CodeStep> steps = [];
+        List<string> said = [];
+        using ICodeWorker worker = _kit.Models.Create("model", "Model");
+        Model.Says("Here it is:\n```csharp\nint a;\nint b;\n```\nThat is all.");
+        await worker.WorkAsync(_kit.Repo.RepoFolder, "Go", steps.Add, said.Add, CancellationToken.None);
+        Assert.Contains("Model writes code… 2 lines", said);
+        Assert.DoesNotContain(said, s => s.Contains("int a", StringComparison.Ordinal));
+        Assert.Equal(["It says: Here it is:", "It says: That is all."], steps.Take(2).Select(s => s.Text));
+    }
+
+    [Fact]
+    public async Task AModelThatEndsWithoutAWord_IsNotShownAsDone()
+    {
+        AgenticCodeElementViewModel card = await AddAsync("Fix the second line", PretendModels.Tested.Id);
+        Model.Calls("read_file", ("path", "app.txt"));
+        Model.Says(string.Empty);
+        await RunAsync(card);
+        Assert.Equal("Nothing changed", card.Status);
+        Assert.Equal("Qwen3-8B-Q4_K_M stopped without an answer", card.Warnings);
+    }
+
+    [Fact]
     public async Task AModelThatCannotBeLoaded_IsSaid_AndTheCopyIsGone()
     {
         _kit.Models.LoadError = "There is not enough memory.";
@@ -325,7 +372,7 @@ public sealed class AgenticModelTests(ITestOutputHelper output) : IAsyncLifetime
     });
 
     /// <summary>The app's look of the choice: its style is found through the Application, which a test has not.</summary>
-    private static void Dress(DependencyObject root, ResourceDictionary resources)
+    internal static void Dress(DependencyObject root, ResourceDictionary resources)
     {
         foreach (ComboBox list in SmallCard.In<ComboBox>(root).ToList())
         {

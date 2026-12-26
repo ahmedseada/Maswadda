@@ -38,16 +38,19 @@ public sealed class IdrakCodeWorker(string name, CodeModelLoan lend) : ICodeWork
 
     public bool IsLoading => _isLoading;
 
+    public string? Unfinished { get; private set; }
+
     public async Task WorkAsync(string folder, string prompt, Action<CodeStep> step, Action<string> status, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(step);
         ArgumentNullException.ThrowIfNull(status);
         int before = _changes;
+        Unfinished = null;
 
         // A request whose turn was stopped or failed is not in the conversation: it comes along with the next one.
         prompt = _unanswered is null ? $"{prompt}\n\n{NoCommands}" : $"{_unanswered}\n\n{prompt}";
         _unanswered = prompt;
-        var said = new SaidLines(step, status);
+        var said = new SaidLines(Name, step, status);
         CodingAgentRun? run = null;
         _isLoading = true;
         status($"Loading {Name}…");
@@ -57,6 +60,7 @@ public sealed class IdrakCodeWorker(string name, CodeModelLoan lend) : ICodeWork
         }
         catch (CodeRunException ex) when (_changes > before)
         {
+            Unfinished = ex.Message;
             step(CodeStep.Of(CodeStepKind.Note, ex.Message)); // what it changed is still there to look at
             return;
         }
@@ -70,6 +74,7 @@ public sealed class IdrakCodeWorker(string name, CodeModelLoan lend) : ICodeWork
         (_earlier, _unanswered) = (run, null);
         string? why = run!.End switch
         {
+            CodingAgentEnd.Answered when string.IsNullOrWhiteSpace(run.Messages[^1].Content) => $"{Name} stopped without an answer",
             CodingAgentEnd.Answered => null,
             CodingAgentEnd.Error => $"{Name} failed: {run.Note}",
             _ => $"{Name} did not finish: {(run.Note.Length > 0 ? run.Note : "its last reply was too long")}"
@@ -81,6 +86,7 @@ public sealed class IdrakCodeWorker(string name, CodeModelLoan lend) : ICodeWork
 
         if (why is not null)
         {
+            Unfinished = why;
             step(CodeStep.Of(CodeStepKind.Note, why));
         }
 
@@ -181,14 +187,15 @@ public sealed class IdrakCodeWorker(string name, CodeModelLoan lend) : ICodeWork
         }
     }
 
-    /// <summary>What the model writes: each finished line of prose is a step, the line it writes now is the status. Code is left out: the differences show it.</summary>
-    private sealed class SaidLines(Action<CodeStep> step, Action<string> status)
+    /// <summary>What the model writes: each finished line of prose is a step, the line it writes now is the status. Code is only counted: the differences show it.</summary>
+    private sealed class SaidLines(string name, Action<CodeStep> step, Action<string> status)
     {
         private const int Shown = 160;
 
         private readonly System.Text.StringBuilder _line = new();
         private string _thought = string.Empty;
         private bool _isCode;
+        private int _codeLines;
 
         public void Add(ChatDelta piece)
         {
@@ -210,7 +217,11 @@ public sealed class IdrakCodeWorker(string name, CodeModelLoan lend) : ICodeWork
                 }
             }
 
-            if (piece.Content.Length > 0 && !_isCode && _line.Length > 0)
+            if (piece.Content.Length > 0 && _isCode)
+            {
+                status($"{name} writes code… {_codeLines} {(_codeLines == 1 ? "line" : "lines")}"); // a model can write it for minutes
+            }
+            else if (piece.Content.Length > 0 && _line.Length > 0)
             {
                 status(Tail(_line.ToString(Math.Max(0, _line.Length - Shown), Math.Min(Shown, _line.Length))));
             }
@@ -229,9 +240,13 @@ public sealed class IdrakCodeWorker(string name, CodeModelLoan lend) : ICodeWork
             _line.Clear();
             if (line.StartsWith("```", StringComparison.Ordinal))
             {
-                _isCode = !_isCode;
+                (_isCode, _codeLines) = (!_isCode, 0);
             }
-            else if (line.Length > 0 && !_isCode)
+            else if (_isCode)
+            {
+                _codeLines++;
+            }
+            else if (line.Length > 0)
             {
                 step(CodeStep.Of(CodeStepKind.Note, "It says: " + line));
             }

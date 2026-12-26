@@ -6,6 +6,7 @@ using Maswadda.App.Terminal;
 using Maswadda.App.ViewModels;
 using Maswadda.App.ViewModels.Ai;
 using Maswadda.Application.AgenticCode;
+using Maswadda.Application.Arena;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
@@ -58,7 +59,8 @@ internal sealed class AgenticKit : IAsyncDisposable
 
     public BoardViewModel Board => Pads.Board;
 
-    public static async Task<AgenticKit> CreateAsync(bool withFolder = true)
+    /// <param name="real">Takes the place of the pretend models and tests.</param>
+    public static async Task<AgenticKit> CreateAsync(bool withFolder = true, RealParts? real = null)
     {
         var kit = new AgenticKit();
         kit.Repo.Write("app.txt", "one\ntwo\nthree\n");
@@ -69,9 +71,9 @@ internal sealed class AgenticKit : IAsyncDisposable
         kit.Workspaces = new IsolatedWorkspaceFactoryOf(kit.Repo.CreateWorkspaces());
         kit.Pads = await PadWorkspaceHarness.CreateAsync(dialogs: kit.Dialogs, tools: new ElementTools(dialogs: kit.Dialogs), appServices: pads =>
         {
-            kit.Runs ??= new AgenticCodeRuns(kit.Workspaces, kit.Tests, pads.Items, NullLogger<AgenticCodeRuns>.Instance);
+            kit.Runs ??= new AgenticCodeRuns(kit.Workspaces, real?.Tests ?? kit.Tests, pads.Items, NullLogger<AgenticCodeRuns>.Instance);
             return new DictionaryServiceProvider(pads.Services).Add(kit.Runs).Add(new TerminalAgentWorkers(launcher, kit.Terminals))
-                .Add<ICodeModelWorkers>(kit.Models).Add(new ChatModelListing(kit.Models.Installed))
+                .Add<ICodeModelWorkers>(real?.Workers ?? kit.Models).Add(new ChatModelListing(real?.Installed ?? kit.Models.Installed))
                 .Add<ISettingsService>(kit.Settings).Add<IIsolatedWorkspaceFactory>(kit.Workspaces);
         });
         kit.Pad = await kit.Pads.CreatePadAsync("Pad");
@@ -159,6 +161,9 @@ internal sealed class AgenticKit : IAsyncDisposable
         Repo.Dispose();
     }
 }
+
+/// <summary>What a test with a real model puts into the pad.</summary>
+internal sealed record RealParts(ICodeModelWorkers Workers, IModelRunner Installed, IValidationRunner Tests);
 
 /// <summary>The real factory; it keeps what was made.</summary>
 internal sealed class IsolatedWorkspaceFactoryOf(IIsolatedWorkspaceFactory inner) : IIsolatedWorkspaceFactory

@@ -226,7 +226,7 @@ public sealed class AgenticCodeRun
             }
         }
 
-        IReadOnlyList<string> warnings = await Task.Run(() => LostTests.Find(files));
+        IReadOnlyList<string> warnings = await WarningsAsync(files);
         lock (_gate)
         {
             _phase = CodeRunPhase.Ready;
@@ -237,6 +237,9 @@ public sealed class AgenticCodeRun
             _version++;
         }
     }
+
+    private Task<IReadOnlyList<string>> WarningsAsync(IReadOnlyList<StagedFileDiff> files) =>
+        Task.Run<IReadOnlyList<string>>(() => [.. _worker.Unfinished is { } why ? [CodeStep.Of(CodeStepKind.Note, why).Text] : Array.Empty<string>(), .. LostTests.Find(files)]);
 
     private async Task<ValidationResult?> RunTestsAsync(CancellationToken ct)
     {
@@ -345,7 +348,7 @@ public sealed class AgenticCodeRun
         }
 
         IReadOnlyList<StagedFileDiff> files = await ReadChangesAsync();
-        IReadOnlyList<string> warnings = await Task.Run(() => LostTests.Find(files));
+        IReadOnlyList<string> warnings = await WarningsAsync(files);
         lock (_gate)
         {
             _files = files;
