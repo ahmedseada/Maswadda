@@ -1,6 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:elements="clr-namespace:Maswadda.App.Elements"
+                    xmlns:controls="clr-namespace:Maswadda.App.Controls"
                     xmlns:automation="clr-namespace:Maswadda.Application.Automation;assembly=Maswadda.Application">
 
     <!-- Slider/menu icons: something that sends out waves, and a hook. -->
@@ -183,13 +184,18 @@
                     <ItemsControl Style="{StaticResource SentenceStyle}"/>
                 </DockPanel>
                 <TextBlock Style="{StaticResource AutomationNoteStyle}" Margin="18,2,0,2"/>
+                <controls:Skeleton Shape="Line" Count="1" IsLoading="{Binding IsLooking}" Margin="18,2,60,2" AutomationProperties.Name="Looking at the repository"/>
                 <Button Style="{StaticResource LastLineButtonStyle}" Margin="18,2,0,0"/>
                 <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EarlierTemplate}" Margin="18,0,0,0" Focusable="False"/>
+                <TextBlock x:Name="Looked" Text="{Binding LookedText}" Style="{StaticResource ElementMutedTextStyle}" Margin="18,2,0,0" FlowDirection="LeftToRight" HorizontalAlignment="Left"/>
             </StackPanel>
         </ScrollViewer>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding IsOn}" Value="True">
                 <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource SuccessBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding LookedText}" Value="">
+                <Setter TargetName="Looked" Property="Visibility" Value="Collapsed"/>
             </DataTrigger>
             <DataTrigger Binding="{Binding IsLit}" Value="True">
                 <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource WarningBrush}"/>
@@ -220,16 +226,16 @@
                 </DockPanel>
                 <TextBlock Style="{StaticResource AutomationNoteStyle}"/>
 
-                <!-- What will happen, word for word, before the first run. -->
+                <!-- What will happen, word for word, before the first run or before each change of a repository. -->
                 <Border Style="{StaticResource ElementInsetPanelStyle}" Margin="0,6,0,2"
                         Visibility="{Binding IsAsking, Converter={StaticResource BoolToVisibility}}">
                     <StackPanel>
-                        <TextBlock Text="{Binding Question.Title}" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding Question.Title}" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap" FlowDirection="LeftToRight" HorizontalAlignment="Left"/>
                         <ScrollViewer MaxHeight="140" VerticalScrollBarVisibility="Auto" Margin="0,5" Focusable="False">
                             <TextBlock Text="{Binding Question.Details}" FontFamily="Consolas" FontSize="11.5" TextWrapping="Wrap" FlowDirection="LeftToRight"/>
                         </ScrollViewer>
                         <WrapPanel>
-                            <Button Content="Allow" Command="{Binding AllowCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="0,0,6,0"/>
+                            <Button Content="{Binding Question.ConfirmLabel}" Command="{Binding AllowCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="0,0,6,0"/>
                             <Button Content="Not now" Command="{Binding NotNowCommand}" Style="{StaticResource ElementInlineButtonStyle}"/>
                         </WrapPanel>
                     </StackPanel>

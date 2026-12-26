@@ -6,6 +6,7 @@ using Maswadda.Application.CardGraph;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Git;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Repositories;
 
 using Maswadda.App.Validation;
 using Maswadda.Infrastructure.Launcher;
@@ -74,6 +75,14 @@ public sealed class AutomationWindow(BoardViewModel board, IUiDeliveryBus bus, I
 
     public void Notify(string title, string text, Guid padId, Guid cardId) =>
         notifications.Publish(title, text, ToastSeverity.Info, NotificationCategory.Feature);
+
+    public async Task<RepositoryControlSwitch?> ChangesOfAsync(Guid padId, Guid cardId)
+    {
+        RepositoryControlSwitch? found = null;
+        await bus.RunOnUiAsync(() => found = (appWindows?.Invoke() ?? []).Prepend(board).Where(b => b.ActiveBoard?.Id == padId && !b.IsGuestPad)
+            .SelectMany(b => b.Items).OfType<RepositoryElementViewModel>().FirstOrDefault(c => c.Id == cardId)?.Control).ConfigureAwait(false);
+        return found;
+    }
 }
 
 /// <summary>Builds and starts the engine behind the Event and Hook cards, and tells it which pads are open.</summary>
@@ -105,6 +114,9 @@ public static class AutomationHost
             Runners = [.. sp.GetServices<ICardRunner>()],
             Time = sp.GetService<ITimeSignals>(),
             Models = sp.GetService<IModelEventSource>(),
+            Repositories = new RepositoryEvents(sp.GetServices<IRepositoryPort>(), sp.GetRequiredService<IDateTimeProvider>(), sp.GetServices<IRepositorySignIn>()),
+            Changes = sp.GetService<RepositoryControl>(),
+            Window = sp.GetRequiredService<IAutomationWindow>(),
             Git = new GitRepository(new ProcessSandboxedCommandRunner(GitPanelAllowlist.Create()))
         }));
         return services;

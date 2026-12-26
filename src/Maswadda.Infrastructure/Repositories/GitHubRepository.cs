@@ -154,6 +154,18 @@ public sealed partial class GitHubRepository(RepositoryApi api) : IRepositoryPor
         });
     }
 
+    /// <summary>Asked of the user by name; a request to one of the user's teams is not in it.</summary>
+    public Task<RepositoryResult<RepositoryPage>> GetReviewRequestsAsync(RepositoryAddress repository, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        return RepositoryApi.ResultOfAsync(async () =>
+        {
+            string me = await UserAsync(ct).ConfigureAwait(false);
+            RepositoryAnswer pulls = await api.GetAsync(Service, $"{Root(repository)}/pulls?state=open&per_page=100", PullRequests, ct).ConfigureAwait(false);
+            return Page([.. pulls.Json.Each().Where(p => p.Each("requested_reviewers").Any(r => string.Equals(r.Line("login"), me, StringComparison.OrdinalIgnoreCase))).Select(p => Pull(repository, p))], pulls, 1);
+        });
+    }
+
     private async Task<string> UserAsync(CancellationToken ct)
     {
         if (!await api.HasTokenAsync(Service, ct).ConfigureAwait(false))

@@ -11,9 +11,12 @@ using Maswadda.Application.Repositories;
 namespace Maswadda.Infrastructure.Repositories;
 
 /// <summary>A call that failed, in words for the user.</summary>
-internal sealed class RepositoryException(RepositoryProblem problem, string message) : Exception(message)
+internal sealed class RepositoryException(RepositoryProblem problem, string message, DateTimeOffset? retryAt = null) : Exception(message)
 {
     public RepositoryProblem Problem { get; } = problem;
+
+    /// <summary>The service asks to be left alone until then.</summary>
+    public DateTimeOffset? RetryAt { get; } = retryAt;
 }
 
 /// <summary>An answer, with what its headers say about the next part.</summary>
@@ -124,7 +127,7 @@ public sealed partial class RepositoryApi : IDisposable
         }
         catch (RepositoryException ex)
         {
-            return new RepositoryResult<T>(default, ex.Problem, ex.Message);
+            return new RepositoryResult<T>(default, ex.Problem, ex.Message) { RetryAt = ex.RetryAt };
         }
     }
 
@@ -371,7 +374,7 @@ public sealed partial class RepositoryApi : IDisposable
                 ? $"{name} did not find this. Check the address, and that the token covers this repository."
                 : $"{name} did not find this. Check the address. If the repository is private, set a token in Settings › Integrations."),
             410 => new RepositoryException(RepositoryProblem.NotFound, $"{name} says this is gone, or turned off for this repository."),
-            >= 500 => new RepositoryException(RepositoryProblem.Failed, $"{name} has a problem now (error {status}). Try again later."),
+            >= 500 => new RepositoryException(RepositoryProblem.Failed, $"{name} has a problem now (error {status}). Try again later.", RetryAfter(response)),
             _ => new RepositoryException(RepositoryProblem.Failed, $"{name} refused the request (error {status}).")
         };
     }
@@ -388,17 +391,20 @@ public sealed partial class RepositoryApi : IDisposable
 
     private RepositoryException RateLimit(string name, HttpResponseMessage response)
     {
-        DateTimeOffset? end = response.Headers.RetryAfter switch
-        {
-            { Delta: { } wait } => _clock.UtcNow + wait,
-            { Date: { } date } => date,
-            _ => long.TryParse(Header(response, "x-ratelimit-reset"), NumberStyles.None, CultureInfo.InvariantCulture, out long seconds) && seconds < 253_402_300_800
+        DateTimeOffset? end = RetryAfter(response) ?? (
+            long.TryParse(Header(response, "x-ratelimit-reset"), NumberStyles.None, CultureInfo.InvariantCulture, out long seconds) && seconds < 253_402_300_800
                 ? DateTimeOffset.FromUnixTimeSeconds(seconds)
-                : null
-        };
+                : null);
         string when = end is { } at ? $"after {at.ToLocalTime().ToString("T", CultureInfo.CurrentCulture)}" : "in a few minutes";
-        return new RepositoryException(RepositoryProblem.RateLimit, $"{name} allows no more requests for now. Try again {when}.");
+        return new RepositoryException(RepositoryProblem.RateLimit, $"{name} allows no more requests for now. Try again {when}.", end);
     }
+
+    private DateTimeOffset? RetryAfter(HttpResponseMessage response) => response.Headers.RetryAfter switch
+    {
+        { Delta: { } wait } => _clock.UtcNow + (wait < TimeSpan.FromDays(1) ? wait : TimeSpan.FromDays(1)),
+        { Date: { } date } => date,
+        _ => null
+    };
 
     internal static async Task<MemoryStream> ReadAsync(HttpResponseMessage response, string name, int limit, CancellationToken ct)
     {

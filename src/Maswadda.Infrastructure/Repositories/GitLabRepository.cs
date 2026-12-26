@@ -43,6 +43,18 @@ public sealed class GitLabRepository(RepositoryApi api) : IRepositoryPort
         });
     }
 
+    public Task<RepositoryResult<RepositoryPage>> GetReviewRequestsAsync(RepositoryAddress repository, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        return RepositoryApi.ResultOfAsync(async () =>
+        {
+            string me = await UserAsync(repository, ct).ConfigureAwait(false);
+            RepositoryAnswer answer = await api.GetAsync(
+                repository.Site, $"{Root(repository)}/merge_requests?state=opened&reviewer_username={Uri.EscapeDataString(me)}&per_page=100", Read, ct).ConfigureAwait(false);
+            return new RepositoryPage([.. answer.Json.Each().Select(m => Request(repository, m))], answer.HasNextLink ? "2" : null);
+        });
+    }
+
     public Task<RepositoryResult<RepositoryDetails>> GetDetailsAsync(RepositoryAddress repository, RepositoryTab tab, string id, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(repository);

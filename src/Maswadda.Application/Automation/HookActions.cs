@@ -22,7 +22,7 @@ public sealed record HookOutcome(HappenedKind Kind, string Text)
 
 /// <summary>
 /// The things a hook can do on a pad, each as one undo step of that pad, and the questions it asks the user's model.
-/// Running a card is not here: that needs the user's yes and belongs to <see cref="AutomationEngine"/>.
+/// Running a card and creating an issue are not here: they need the user's yes and belong to <see cref="AutomationEngine"/>.
 /// </summary>
 /// <param name="text">Summaries, tags and the yes/no answer, by Idrak; null without AI.</param>
 /// <param name="language">Translations, by Idrak; null without AI.</param>
@@ -51,6 +51,7 @@ public sealed class HookActions(
             HookAction.AddLine or HookAction.Summarize or HookAction.Translate or HookAction.Tag => TakesText(card.ItemType),
             HookAction.Run => runners.ContainsKey(card.ItemType),
             HookAction.Tick or HookAction.Colour or HookAction.Move => true,
+            HookAction.CreateIssue => card.ItemType == CanvasItemType.Repository,
             _ => false
         };
     }

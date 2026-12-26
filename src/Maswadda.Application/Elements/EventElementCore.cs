@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
+using Maswadda.Application.Repositories;
 
 namespace Maswadda.Application.Elements;
 
@@ -27,6 +28,10 @@ public enum EventKind
     Commit,
     BranchChanged,
 
+    BuildFailed,
+    ReviewRequested,
+    NewIssue,
+
     TrainingStarted,
     TrainingFinished,
     MemoryRecovered,
@@ -51,6 +56,9 @@ public sealed record EventElementData
 
     /// <summary>Which file names count, such as "*.pdf; *.docx"; empty for all.</summary>
     public string Filter { get; init; } = string.Empty;
+
+    /// <summary>The page of the repository on GitHub, GitLab or Azure DevOps, without any user name or token; empty until one is chosen.</summary>
+    public string Repository { get; init; } = string.Empty;
 }
 
 /// <summary>Core of the Event card. Its texts name a folder without its path.</summary>
@@ -62,6 +70,9 @@ public sealed class EventElementCore : ElementCoreBase<EventElementData>
         : base(Normalize(data ?? new EventElementData()))
     {
     }
+
+    /// <summary>The repository of a repository event; null until one is chosen.</summary>
+    public RepositoryAddress? Repository => IsRepository(Data.Kind) ? RepositoryAddress.ParseStored(Data.Repository) : null;
 
     public bool IsChosen => Data.Kind != EventKind.None;
 
@@ -77,12 +88,19 @@ public sealed class EventElementCore : ElementCoreBase<EventElementData>
 
     public static bool IsProject(EventKind kind) => kind is EventKind.Commit or EventKind.BranchChanged;
 
+    /// <summary>Something on GitHub, GitLab or Azure DevOps, which is asked every few minutes.</summary>
+    public static bool IsRepository(EventKind kind) => kind is EventKind.BuildFailed or EventKind.ReviewRequested or EventKind.NewIssue;
+
     /// <summary>Something Idrak reports.</summary>
     public static bool IsIdrak(EventKind kind) => kind >= EventKind.TrainingStarted;
 
     /// <summary>The words of the source: "a file is added".</summary>
-    public static string Words(EventKind kind) => kind switch
+    /// <param name="words">What the service of the repository calls its things.</param>
+    public static string Words(EventKind kind, RepositoryWords? words = null) => kind switch
     {
+        EventKind.BuildFailed => $"a {words?.Build ?? "build"} fails",
+        EventKind.ReviewRequested => "my review is requested",
+        EventKind.NewIssue => $"a new {words?.Issue ?? "issue"} is opened",
         EventKind.CardAdded => "a card is added",
         EventKind.CardChanged => "a card is changed",
         EventKind.CardDeleted => "a card is deleted",
@@ -128,6 +146,7 @@ public sealed class EventElementCore : ElementCoreBase<EventElementData>
         EventKind.Every => Span(Data.Minutes),
         EventKind.FileNew or EventKind.FileChanged => Data.Folder.Length == 0 ? "a folder" : FolderName(Data.Folder),
         EventKind.Commit or EventKind.BranchChanged => Data.Folder.Length == 0 ? "this pad's project" : FolderName(Data.Folder),
+        EventKind.BuildFailed or EventKind.ReviewRequested or EventKind.NewIssue => Repository?.Label ?? "a repository",
         _ => string.Empty
     };
 
@@ -138,14 +157,14 @@ public sealed class EventElementCore : ElementCoreBase<EventElementData>
             return string.Empty;
         }
 
-        string link = IsFiles(Data.Kind) ? " to " : IsProject(Data.Kind) ? " in " : " ";
+        string link = IsFiles(Data.Kind) ? " to " : IsProject(Data.Kind) || IsRepository(Data.Kind) ? " in " : " ";
         if (Data.Kind == EventKind.FileChanged)
         {
             link = " in ";
         }
 
         string detail = Detail.Length == 0 ? string.Empty : link + Detail;
-        return $"When {Words(Data.Kind)}{detail}{(IsFiles(Data.Kind) && Data.Filter.Length > 0 ? $" ({Data.Filter})" : string.Empty)}";
+        return $"When {Words(Data.Kind, Repository?.Words)}{detail}{(IsFiles(Data.Kind) && Data.Filter.Length > 0 ? $" ({Data.Filter})" : string.Empty)}";
     }
 
     private static string Count(int count, string unit) => count == 1 ? $"1 {unit}" : $"{count} {unit}s";
@@ -155,6 +174,7 @@ public sealed class EventElementCore : ElementCoreBase<EventElementData>
         Kind = Enum.IsDefined(data.Kind) ? data.Kind : EventKind.None,
         Minutes = Math.Clamp(data.Minutes, 1, MaxMinutes),
         Folder = data.Folder?.Trim() ?? string.Empty,
-        Filter = data.Filter?.Trim() ?? string.Empty
+        Filter = data.Filter?.Trim() ?? string.Empty,
+        Repository = RepositoryAddress.ParseStored(data.Repository)?.WebAddress ?? string.Empty
     };
 }

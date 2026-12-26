@@ -1,4 +1,5 @@
 using Maswadda.Application.Elements;
+using Maswadda.Application.Repositories;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 
@@ -86,6 +87,9 @@ public interface IAutomationWindow
     Task CommitEditsAsync(Guid padId, Guid cardId);
 
     void Notify(string title, string text, Guid padId, Guid cardId);
+
+    /// <summary>Whether the user allows changes on this Repository card; null when its pad is not open here.</summary>
+    Task<RepositoryControlSwitch?> ChangesOfAsync(Guid padId, Guid cardId) => Task.FromResult<RepositoryControlSwitch?>(null);
 }
 
 /// <summary>The hooks that are at work on this flow. A change recorded inside belongs to them.</summary>

@@ -384,6 +384,15 @@ newest view of the card, and sets `IsSeen` so that a card outside the window dra
   thread of the window. `HookChain` carries which hooks led to a change, so none starts itself again.
 - To let a hook run another kind of card, register an `ICardRunner`: one per card type, `DescribeAsync` and `RunAsync`.
   API Request, Environment, Command and MCP Tool have one.
+- Repository events (a build failed, my review is requested, a new issue) are polled by `RepositoryEvents` through
+  `IRepositoryPort`: every 5 minutes while the card is on, one request for all cards that watch the same thing, one at a time
+  per server. It keeps `Retry-After`, asks less often after errors, and never asks the same thing twice in a minute.
+  Choosing such an event never switches the card on; only the switch does.
+- `RepositoryMemory` (at most 200 ids, beside the switch) makes the first look silent and each happening fire once, also after a
+  restart. More than 3 at once are 3 events and one that counts the rest.
+- The hook action "create an issue" goes through `RepositoryControl.RunAsync` with the switch of the linked Repository card, and
+  shows its question on the Hook card each time. There is no way to skip it. `MadeIssue` keeps such an issue from starting the
+  Event that led to it.
 
 ## Reactions
 

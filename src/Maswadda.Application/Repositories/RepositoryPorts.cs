@@ -118,7 +118,11 @@ public enum RepositoryProblem
 }
 
 /// <summary>What a service answered. <see cref="Value"/> is set only without a problem.</summary>
-public sealed record RepositoryResult<T>(T? Value, RepositoryProblem Problem = RepositoryProblem.None, string Message = "");
+public sealed record RepositoryResult<T>(T? Value, RepositoryProblem Problem = RepositoryProblem.None, string Message = "")
+{
+    /// <summary>The service asks to be left alone until then.</summary>
+    public DateTimeOffset? RetryAt { get; init; }
+}
 
 /// <summary>Issues, pull requests and builds of a repository, read only: nothing here can create, change, comment, merge or start anything.</summary>
 public interface IRepositoryPort
@@ -134,6 +138,10 @@ public interface IRepositoryPort
 
     /// <summary>Whether the service has this list.</summary>
     bool HasTab(RepositoryTab tab) => tab <= RepositoryTab.Builds;
+
+    /// <summary>The open pull or merge requests whose review is asked of the user of the sign-in or token.</summary>
+    Task<RepositoryResult<RepositoryPage>> GetReviewRequestsAsync(RepositoryAddress repository, CancellationToken ct = default) =>
+        Task.FromResult(new RepositoryResult<RepositoryPage>(null, RepositoryProblem.Failed, "This service can't tell which reviews are asked of you."));
 
     /// <summary>The top of the card; null when the service has none.</summary>
     Task<RepositoryResult<RepositoryOverview>> GetOverviewAsync(RepositoryAddress repository, CancellationToken ct = default) =>
