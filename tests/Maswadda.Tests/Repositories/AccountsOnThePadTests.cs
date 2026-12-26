@@ -456,10 +456,10 @@ public sealed class AccountsOnThePadTests(ITestOutputHelper output) : IAsyncLife
         return Assert.IsType<T>(await H.Board.CreateElementAtAsync(type, 0, 0, textContent: text, enterEditMode: false));
     }
 
-    private static Task Run(ICommand command, object? parameter = null) => ((AsyncRelayCommand)command).ExecuteAsync(parameter);
+    internal static Task Run(ICommand command, object? parameter = null) => ((AsyncRelayCommand)command).ExecuteAsync(parameter);
 
     /// <summary>Draws the card with the pointer nowhere on it, and gives its visible words.</summary>
-    private static async Task<string> DrawAsync(CanvasItemViewModel card, string name, string theme, FlowDirection direction = FlowDirection.LeftToRight)
+    internal static async Task<string> DrawAsync(CanvasItemViewModel card, string name, string theme, FlowDirection direction = FlowDirection.LeftToRight)
     {
         ResourceDictionary resources = ElementScreen.LoadResources(theme);
         var chrome = new ElementChrome { DataContext = card, FlowDirection = direction };

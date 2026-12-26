@@ -274,9 +274,9 @@ public sealed class RepositoryServicesTests : IDisposable
 
         public string? Azure { get; set; }
 
-        public string? GetToken(RepositoryService service) => service == RepositoryService.GitHub ? GitHub : Azure;
+        public string? GetToken(RepositorySite site) => site.Service == RepositoryService.GitHub ? GitHub : Azure;
 
-        public Task<bool> SaveTokenAsync(RepositoryService service, string? token, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<bool> SaveTokenAsync(RepositorySite site, string? token, CancellationToken ct = default) => throw new NotSupportedException();
     }
 
     private sealed record Sent(HttpMethod Method, Uri Address, AuthenticationHeaderValue? Authorization, string UserAgent, string Body);
