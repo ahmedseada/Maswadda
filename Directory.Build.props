@@ -5,6 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>
+    <!-- The programs name their .pdb without the folder of the PC that built them; an exported app must not tell it. -->
+    <PathMap>$(MSBuildProjectDirectory)\obj\=obj\</PathMap>
     <Authors>Ahmed Seada</Authors>
   </PropertyGroup>
 </Project>

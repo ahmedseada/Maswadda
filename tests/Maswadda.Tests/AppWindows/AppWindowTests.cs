@@ -426,8 +426,8 @@ public sealed class AppWindowTests(ITestOutputHelper output)
         CanvasItemViewModel card = await rig.NewAsync(CanvasItemType.Text, "x");
         rig.H.Board.SelectItem(card, additive: false);
         ActionDescriptor deploy = card.GetActions(rig.H.Board.CreateActionContext(), ActionPlacement.ContextMenu).Single(a => a.Label == "Deploy");
-        ActionDescriptor open = Assert.Single(deploy.ResolveChildren());
-        Assert.Equal("Open as App", open.Label);
+        ActionDescriptor open = deploy.ResolveChildren()[0];
+        Assert.Equal(["Open as App", "Export as App…"], deploy.ResolveChildren().Select(a => a.Label));
         await ((AsyncRelayCommand)open.Command!).ExecuteAsync(null);
         AppWindow window = Assert.Single(rig.Host.Windows);
         IReadOnlyList<ActionDescriptor> inWindow = window.ViewModel.Card!.GetActions(window.ViewModel.Board.CreateActionContext(), ActionPlacement.ContextMenu);

@@ -9,6 +9,7 @@ using Maswadda.App.Actions;
 using Maswadda.App.Elements;
 using Maswadda.App.Emoji;
 using Maswadda.App.ViewModels;
+using Maswadda.Application.AppExport;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Enums;
@@ -60,7 +61,8 @@ public sealed class AppWindowViewModel : ObservableObject, IDisposable
 
         if (IsCard)
         {
-            Board.HidesAction = a => OnlyOnAPad.Contains(a.Id) || a.Id.StartsWith(OpenAsAppActions.Prefix, StringComparison.Ordinal);
+            // The one card of an exported app is all there is, so it cannot be deleted either.
+            Board.HidesAction = a => OnlyOnAPad.Contains(a.Id) || a.Id.StartsWith(OpenAsAppActions.Prefix, StringComparison.Ordinal) || (_host.IsExported && a.Id == ShortcutCatalog.Delete);
         }
 
         CreateElementCommand = new AsyncRelayCommand<ElementDefinition>(CreateAsync, onError: ex => Report("Create Element", ex));
@@ -164,7 +166,8 @@ public sealed class AppWindowViewModel : ObservableObject, IDisposable
     public bool HasToolbar => IsPad && _settings.HasToolbar;
 
     // What the elements toolbar asks for. Its search and voice note belong to the full window.
-    public IReadOnlyList<object> ElementsToolbarEntries => IsElementsToolbarGrouped ? ElementRegistry.Default.GroupedSliderEntries : ElementRegistry.Default.SliderEntries;
+    public IReadOnlyList<object> ElementsToolbarEntries => _host.IsExported ? [.. ElementRegistry.Default.SliderEntries.Where(e => ExportRules.Goes(e.Type) && ExportRules.WhatGoes(e.Type) is null)]
+        : IsElementsToolbarGrouped ? ElementRegistry.Default.GroupedSliderEntries : ElementRegistry.Default.SliderEntries;
 
     public bool IsElementsToolbarGrouped => _appSettings?.Current.ElementsToolbarLayout == ElementsToolbarLayout.Grouped;
 
@@ -186,7 +189,7 @@ public sealed class AppWindowViewModel : ObservableObject, IDisposable
     /// <summary>The user closes the window from its menu.</summary>
     public event EventHandler? CloseRequested;
 
-    /// <summary>The menu of the window. Export belongs here when it exists.</summary>
+    /// <summary>The menu of the window. An exported app writes nothing outside its folder, so it has no shortcuts, and there is no Maswadda to go to.</summary>
     public IReadOnlyList<SidebarAction> Menu() =>
     [
         new SidebarAction("Name…", Do("Window Name", AskNameAsync)),
@@ -203,10 +206,14 @@ public sealed class AppWindowViewModel : ObservableObject, IDisposable
             ? (SidebarAction[])[new SidebarAction("Insert Toolbar", Do("Insert Toolbar", () => ChangeAsync(s => s with { HasToolbar = !s.HasToolbar })), IsChecked: HasToolbar)]
             : [],
         SidebarAction.Separator,
-        new SidebarAction("Create Desktop Shortcut", Do("Desktop Shortcut", CreateShortcutAsync)),
-        new SidebarAction("Start with Windows", Do("Start with Windows", ToggleStartupAsync), IsChecked: _startsWithWindows),
-        SidebarAction.Separator,
-        new SidebarAction(IsCard ? "Show on the Pad" : "Show in Maswadda", Do("Show on the Pad", () => _host.ShowInFullWindowAsync(this))),
+        .. _host.IsExported ? [] : (SidebarAction[])
+        [
+            new SidebarAction("Create Desktop Shortcut", Do("Desktop Shortcut", CreateShortcutAsync)),
+            new SidebarAction("Start with Windows", Do("Start with Windows", ToggleStartupAsync), IsChecked: _startsWithWindows),
+            ExportAction(),
+            SidebarAction.Separator,
+            new SidebarAction(IsCard ? "Show on the Pad" : "Show in Maswadda", Do("Show on the Pad", () => _host.ShowInFullWindowAsync(this)))
+        ],
         new SidebarAction("Close", new RelayCommand(() => CloseRequested?.Invoke(this, EventArgs.Empty)), Gesture: "Alt+F4")
     ];
 
@@ -296,6 +303,10 @@ public sealed class AppWindowViewModel : ObservableObject, IDisposable
             Board.SelectItem(card, additive: false);
         }
     }
+
+    private SidebarAction ExportAction() => IsCard && Card is { } card && ExportRules.WhyNot(card.ItemType) is { } why
+        ? new SidebarAction($"Export as App: not for this card, {why}", IsEnabled: false)
+        : new SidebarAction("Export as App…", Do("Export as App", () => _host.ExportAsync(Target)));
 
     private AsyncRelayCommand Do(string what, Func<Task> work) => new(work, onError: ex => Report(what, ex));
 

@@ -5,6 +5,9 @@
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>Maswadda.LauncherHost</RootNamespace>
     <AssemblyName>Maswadda.LauncherHost</AssemblyName>
+    <!-- Built once for every kind of publish. Otherwise the app gets it twice, for its runtime and through Infrastructure
+         without one, and publishing stops with NETSDK1152. -->
+    <IsRidAgnostic>true</IsRidAgnostic>
     <InvariantGlobalization>true</InvariantGlobalization>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <!-- Its copy under the data folder is named after its content: only a changed host may give a new copy, not every commit. -->

@@ -19,7 +19,7 @@ public sealed class AppIcons(string dataDirectory)
     /// <summary>The icon file of a window, there after <see cref="WriteAsync"/>.</summary>
     public string FileOf(AppTarget target) => Path.Combine(Folder, $"{target.Kind}-{target.Id:N}.ico".ToLowerInvariant());
 
-    private string PictureOf(AppTarget target) => Path.Combine(Folder, $"{target.Kind}-{target.Id:N}.picture".ToLowerInvariant());
+    internal string PictureOf(AppTarget target) => Path.Combine(Folder, $"{target.Kind}-{target.Id:N}.picture".ToLowerInvariant());
 
     /// <summary>The icon of a card's type (or of a pad) on its own colour.</summary>
     public static BitmapSource Draw(Geometry shape, Color colour)

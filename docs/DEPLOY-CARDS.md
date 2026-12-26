@@ -27,48 +27,71 @@ of its own, with its own taskbar button, name and icon.
 | `AppTarget`, `AppWindowPipe` | what a shortcut can ask for, and handing it over |
 | `AppShortcuts`, `TaskbarIdentity`, `AppIcons` | what Windows shows |
 
-## Export as App (a plan, not built)
+## Export as App (works)
 
-A folder or program that opens one card or pad on a PC without Maswadda. It joins **Deploy** and the window's menu.
+**Deploy > Export as App…** on a card and on a pad, in an app window's menu and in the command palette. It makes a folder with a
+program that shows only that card or pad, on another Windows PC, without Maswadda. Copy the whole folder and start the program
+with a double click.
+
+```
+<Name>\
+  <Name>.exe      a small start program (Microsoft's own, made at build time)
+  Program\        the files of this Maswadda, and exported-app.json, which names the card or pad
+  Data\           a new database, the copied pictures and files, the window's name and icon
+```
+
+- **Two kinds.** *Small* needs the .NET 10 Desktop Runtime on that PC. *Complete* also has a copy of the .NET that this Maswadda
+  runs with, in `Program\dotnet`, and works on any PC with Windows 10 or 11 and the same kind of processor. A Maswadda that was
+  published with its own .NET makes only complete apps. The dialog says why when a kind is not possible.
+- **Nothing is built.** `ProgramFiles` copies exactly the files that Microsoft's list beside the program
+  (`Maswadda.App.deps.json`) names. No SDK and no source are needed.
+- **It starts apart.** `ExportedApp` reads `exported-app.json`; then the data folder is `Data` beside `Program`, whatever else is
+  installed or set on that PC. Arguments are ignored. There is no full window, no sharing, no join link, no hooks, no MCP
+  server, no shortcut and no start with Windows. Timers and reminders do ring. What is changed stays in `Data`.
+- **AI.** Idrak's parts go along, because the program does not start without them. Models never do; the dialog says so.
+- **Web pages, Mermaid and the browser in the popup** also need the WebView2 runtime, which Windows 11 has.
+- **Writing.** Into a new folder beside the place, which gets its name as the last step. A cancel or a failure removes it. An
+  existing name is refused.
 
 ### Measured
 
-Release build for win-x64 on 26 December 2026.
+Release build for win-x64 on 27 December 2026, a Timer card and a pad with four small cards, on a PC with Windows 11.
 
-| | Size | Files |
-|---|---|---|
-| Program that needs .NET on the PC | 89 MB | 128 |
-| Program that brings .NET along | 235 MB | 523 |
-| Of these, files that only the Idrak parts need | 29 MB | 18 packages |
+| | Size | Export | First start | Later starts |
+|---|---|---|---|---|
+| Small | 81 MB | 0.1 to 0.2 s | 6 to 7 s | 1.5 s |
+| Complete | 252 MB | 0.4 s | 7 s | 1.5 s |
+| Complete, from a Maswadda published with its own .NET | 212 MB | 0.3 s | 7 s | 1.8 s |
 
-- **Without the Idrak parts the program does not start**: it shows its "Startup Error" window. `App.xaml.cs` registers them
-  directly. An export without AI needs a start that leaves them out, and the AI cards and entries hidden.
-- **Models are not in these sizes.** They are Idrak's and stay on the PC they were downloaded to.
-- **A PC without .NET** needs the 235 MB version, or the .NET 10 Desktop Runtime. Web pages, Mermaid and the browser in the
-  popup also need the WebView2 runtime, which Windows 11 has.
-- **Publishing for win-x64 fails today** with NETSDK1152, because `Maswadda.LauncherHost` lands in the output twice. The sizes
-  were taken with `-p:ErrorOnDuplicatePublishOutputFiles=false`; the project needs a fix first.
+The first start is slow because Windows checks the new files. 29 MB of each are files that only the Idrak parts need.
 
-### Which cards can go along
+### Which cards go along
+
+`ExportRules` is the list. A type that is not on it, so also every new one, stays.
 
 | | Cards |
 |---|---|
 | Whole | Text, Code, LaTeX, lists, Table, Data viewer, Text diff, Mermaid, Counter, Timer, Calc, Reminder, Calendar, Agenda, Colour palette, Ink, QR code, Contact, Link, and Image, Audio, Video, PDF, File, GIF and stickers with a copy of their file |
-| With less | API request without its secret values; Repository for public addresses only; a pad link only when that pad is exported too; Chat with its conversation, and answers only where Idrak and a model are |
-| Not | Secret, Account, Mail, Database, MCP tool, Command, Environment, Event, Hook, Clipboard shelf, folder and app shortcuts: they are about this PC, its sign-ins or running programs |
+| With less | API request without secret values, headers with keys, user name and answers; Repository with only its address; a pad link without its pad; Chat as a note with its text |
+| Not | Secret, Account, Mail, Database, MCP tool, Command, Environment, Event, Hook, Clipboard shelf, Terminal, Agentic Code, folder and app shortcuts |
 
-### What must never be exported
+A file card stays when its file is missing, looks like keys or passwords, or is a database, a log or a backup. The dialog names
+every card that stays or goes with less.
 
-- Secrets, tokens, passwords, and the sign-ins of Account, Mail, GitHub, Azure DevOps and MCP servers, also when a card's text or
-  a variable holds them.
-- Permissions: which commands, tools, hooks and MCP servers were allowed. The other PC asks again.
-- Folders of this PC: project folder, linked files (copy the file instead), working folders, shortcuts and their icons.
-- Other pads, the undo history, settings, logs, the clipboard shelf, shares and guests.
+### What is never exported
 
-### Steps
+- `ExportedPad` makes new objects field by field and writes them into a new database, on top of `SharedCards`, which already
+  decides what a shared pad shows. The user's database, settings file and folders are never copied.
+- `ExportText` replaces keys, passwords, values of secret variables, folders of this PC, and the user's and PC's names in every
+  text with `[left out]`. It works with patterns: a secret that looks like an ordinary word is not found, so look at the result.
+- Of the variables only those that the cards use go, and a secret one never: its name stays in the text.
+- Of the settings only the look goes (theme, text size, grid, code lines, toolbar) and whether AI is on.
+- Pictures and files go unchanged, also with what they hold inside, such as a photo's place.
 
-1. Make publishing work, and give the program a start without Idrak.
-2. Write the chosen card or pad into a new, empty database, type by type from a list of what is allowed; a type that is not on
-   the list does not go. Copying the user's database and deleting from it is not safe: deleted rows can stay in the file.
-3. Show the user what goes along and what is left out, before anything is written.
-4. Test that no secret, token, permission or path of this PC is anywhere in the exported files.
+`AppExporterTests` plants secrets, names and paths, exports, and searches every byte of the result.
+**Known:** Idrak's packages hold the folder they were built in as debug information. Only Idrak's build can leave it out.
+
+### Publishing
+
+`dotnet publish src/Maswadda.App -c Release -r win-x64` works again, also with `--self-contained true`. `Maswadda.LauncherHost` came
+in twice (NETSDK1152); it is now built once for every kind of Windows. It always needs .NET on the PC, for running commands.

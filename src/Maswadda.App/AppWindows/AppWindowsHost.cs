@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Maswadda.App.AppWindows.Export;
 using Maswadda.App.Elements;
 using Maswadda.App.Sharing;
 using Maswadda.App.Terminal;
@@ -49,10 +50,12 @@ public sealed class AppWindowsHost : IDisposable
     private readonly TerminalSessionService? _terminals;
     private readonly List<AppWindow> _windows = [];
     private readonly Dictionary<AppTarget, Task<bool>> _opening = [];
+    private readonly AppShortcutFolders _folders;
+    private readonly Dictionary<AppTarget, ExportAsAppWindow> _exports = [];
     private IFullWindow? _full;
     private int _tabs;
 
-    public AppWindowsHost(IServiceProvider app, MainViewModel main, AppShortcutFolders? folders = null)
+    public AppWindowsHost(IServiceProvider app, MainViewModel main, AppShortcutFolders? folders = null, bool? isExported = null)
     {
         _app = app ?? throw new ArgumentNullException(nameof(app));
         _main = main ?? throw new ArgumentNullException(nameof(main));
@@ -61,16 +64,18 @@ public sealed class AppWindowsHost : IDisposable
         _bus = app.GetRequiredService<IUiDeliveryBus>();
         _notifications = app.GetRequiredService<INotificationCenter>();
         _logger = app.GetService<ILogger<AppWindowsHost>>() ?? (ILogger)NullLogger.Instance;
+        IsExported = isExported ?? ExportedApp.Current is not null;
         Settings = new AppWindowSettingsStore(app.GetRequiredService<IUiStateStore>());
         Icons = new AppIcons(app.GetRequiredService<MaswaddaStorageOptions>().DataDirectory);
-        Shortcuts = new AppShortcuts(folders ?? AppShortcutFolders.OfUser());
+        Shortcuts = new AppShortcuts(_folders = folders ?? AppShortcutFolders.OfUser());
         if (app.GetService<IStoreChangeWatch>() is { } watch)
         {
             _follower = new AppWindowFollower(watch, _workspace, _items, app.GetRequiredService<IConnectionRepository>(), _bus, FollowedBoards, PadIsGoneAsync, _logger);
         }
 
-        _actions = new OpenAsAppActions(target => OpenAsync(target), ex => Report("Open as App", ex));
+        _actions = new OpenAsAppActions(target => OpenAsync(target), ExportAsync, ex => Report("Open as App", ex));
         main.Board.CardActionProviders.Add(_actions);
+        main.ExportPadAsApp = pad => _ = GuardAsync("Export as App", () => ExportAsync(AppTarget.Pad(pad)));
         main.OpenPadAsApp = pad => _ = OpenAsync(AppTarget.Pad(pad));
         main.CommandEntryProviders.Add(CommandEntries);
         main.PadDeleted += OnPadDeleted;
@@ -81,10 +86,13 @@ public sealed class AppWindowsHost : IDisposable
             _terminals.Changed += OnTerminalTabs;
         }
 
-        ShowFullWhenItAsks(main.Dialog, nameof(DialogViewModel.IsOpen), () => main.Dialog.IsOpen);
-        ShowFullWhenItAsks(main.Settings, nameof(SettingsViewModel.IsOpen), () => main.Settings.IsOpen);
-        ShowFullWhenItAsks(main.AiWorkbench, nameof(AiWorkbenchViewModel.IsOpen), () => main.AiWorkbench.IsOpen);
+        ShowFullWhenItAsks(main.Dialog, nameof(DialogViewModel.IsOpen), () => main.Dialog.IsOpen, main.Dialog.Cancel);
+        ShowFullWhenItAsks(main.Settings, nameof(SettingsViewModel.IsOpen), () => main.Settings.IsOpen, () => main.Settings.IsOpen = false);
+        ShowFullWhenItAsks(main.AiWorkbench, nameof(AiWorkbenchViewModel.IsOpen), () => main.AiWorkbench.IsOpen, main.AiWorkbench.Close);
     }
+
+    /// <summary>This program is one exported card or pad. It has no full window, shares nothing and writes only in its own folder.</summary>
+    public bool IsExported { get; }
 
     public IReadOnlyList<AppWindow> Windows => _windows;
 
@@ -130,6 +138,65 @@ public sealed class AppWindowsHost : IDisposable
         {
             await Task.WhenAny(opening);
             _opening.Remove(target);
+        }
+    }
+
+    /// <summary>Opens the dialog that makes a program of its own out of a card or pad.</summary>
+    public async Task ExportAsync(AppTarget target)
+    {
+        if (_exports.TryGetValue(target, out ExportAsAppWindow? open))
+        {
+            BringForward(open);
+            return;
+        }
+
+        Window? owner = Front();
+        foreach (BoardViewModel board in AllBoards().ToList())
+        {
+            await board.CommitTypedInAsync(); // what is typed goes along
+        }
+
+        string? title = target.Kind == AppTargetKind.Pad
+            ? (await Task.Run(() => _workspace.GetBoardAsync(target.Id)))?.Title
+            : (await Task.Run(() => _items.GetByIdAsync(target.Id)))?.Title;
+        AppWindowSettings settings = await Task.Run(() => Settings.OfAsync(target));
+        if (_exports.ContainsKey(target))
+        {
+            return; // clicked twice
+        }
+
+        AppExporter exporter = ActivatorUtilities.CreateInstance<AppExporter>(_app);
+        var window = new ExportAsAppWindow(new ExportAsAppViewModel(settings.Name ?? title ?? "Maswadda", target.Kind == AppTargetKind.Card, new ExportServices(
+            ct => exporter.PlanAsync(target, ct),
+            (plan, choice, progress, ct) => exporter.ExportAsync(plan, choice, settings, progress, ct),
+            _folders.Desktop,
+            () => ((IElementCreationServices)_main).PickFolder("Where to put the app"),
+            path => _ = GuardAsync("Show in Folder", () => Task.Run(() => _app.GetRequiredService<IShellLauncherPort>().RevealInExplorer(path))),
+            ex => Report("Export as App", ex))));
+        if (owner is { IsVisible: true })
+        {
+            window.Owner = owner;
+        }
+
+        _exports[target] = window;
+        window.Closed += (_, _) => _exports.Remove(target);
+
+        // In steps, so that the other windows go on in between.
+        await Dispatcher.Yield(DispatcherPriority.Background);
+        new WindowInteropHelper(window).EnsureHandle();
+        await Dispatcher.Yield(DispatcherPriority.Background);
+        if (_exports.ContainsKey(target))
+        {
+            window.Show();
+        }
+    }
+
+    /// <summary>An exported app has no full window: what would be shown there is its own window.</summary>
+    internal void ShowInstead()
+    {
+        if (_windows.LastOrDefault() is { } window)
+        {
+            BringForward(window);
         }
     }
 
@@ -243,6 +310,10 @@ public sealed class AppWindowsHost : IDisposable
             new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Deploy: open this pad as an app", "A window with only this pad, live with this one", null, () => _ = OpenAsync(AppTarget.Pad(pad.Id)))
             {
                 Group = QuickOpenViewModel.CommandsGroup
+            },
+            new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Deploy: export this pad as an app…", "A program of its own, for a PC without Maswadda", null, () => _ = GuardAsync("Export as App", () => ExportAsync(AppTarget.Pad(pad.Id))))
+            {
+                Group = QuickOpenViewModel.CommandsGroup
             }
         ];
 
@@ -336,7 +407,7 @@ public sealed class AppWindowsHost : IDisposable
             _full?.Show();
             await _main.ShowPadAsync(pad);
         });
-        if (target.Kind == AppTargetKind.Pad)
+        if (target.Kind == AppTargetKind.Pad && !IsExported)
         {
             board.CardActionProviders.Add(_actions);
         }
@@ -352,7 +423,7 @@ public sealed class AppWindowsHost : IDisposable
                 TerminalCommands.OpenFolder.Execute(e.Parameter, full);
             }
         }));
-        IDisposable? shared = _app.GetService<SharingHost>()?.Follow(board, window.TypingArea);
+        IDisposable? shared = (IsExported ? null : _app.GetService<SharingHost>())?.Follow(board, window.TypingArea);
         _windows.Add(window);
         window.Closed += (_, _) =>
         {
@@ -424,9 +495,21 @@ public sealed class AppWindowsHost : IDisposable
     }
 
     /// <summary>Settings, questions and panels of the full window need it to be seen.</summary>
-    private void ShowFullWhenItAsks(System.ComponentModel.INotifyPropertyChanged part, string property, Func<bool> isOpen) =>
+    private void ShowFullWhenItAsks(System.ComponentModel.INotifyPropertyChanged part, string property, Func<bool> isOpen, Action close) =>
         part.PropertyChanged += (_, e) =>
         {
+            if (IsExported && e.PropertyName == property && isOpen())
+            {
+                // Nobody would see it. Not at once: who opens it may still be at it.
+                _ = _bus.RunOnUiAsync(async () =>
+                {
+                    await Dispatcher.Yield(DispatcherPriority.Background);
+                    close();
+                    _notifications.Publish("Not in this app", "This needs Maswadda itself.", ToastSeverity.Warning);
+                });
+                return;
+            }
+
             if (e.PropertyName == property && isOpen() && _full is not null && (!_full.IsOpen || _windows.Any(w => w.IsActive)))
             {
                 _full.Show();

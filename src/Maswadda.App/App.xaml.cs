@@ -54,7 +54,15 @@ public partial class App : System.Windows.Application
         {
             // A shortcut of a card or pad names it; the Maswadda that runs already opens it.
             string dataDirectory = MaswaddaStorageOptions.Default.DataDirectory;
-            AppTarget? app = AppTarget.FromArguments(e.Args);
+            ExportedApp? exported = ExportedApp.Current;
+            if (exported is not null && ProblemOf(exported) is { } problem)
+            {
+                MessageBox.Show(problem, "This app cannot start", MessageBoxButton.OK, MessageBoxImage.Warning);
+                Shutdown();
+                return;
+            }
+
+            AppTarget? app = exported is null ? AppTarget.FromArguments(e.Args) : AppTarget.Parse(exported.Target);
             _isRunning = AppWindowPipe.TryBeFirst(dataDirectory);
             if (_isRunning is null && (app is not null || e.Args.Length == 0)
                 && await AppWindowPipe.HandOverAsync(app, dataDirectory, app is null ? TimeSpan.FromMilliseconds(500) : TimeSpan.FromSeconds(30)))
@@ -63,7 +71,7 @@ public partial class App : System.Windows.Application
                 return;
             }
 
-            string? joinLink = e.Args.FirstOrDefault(Maswadda.Application.Sharing.ShareLink.LooksLikeOne);
+            string? joinLink = exported is not null ? null : e.Args.FirstOrDefault(Maswadda.Application.Sharing.ShareLink.LooksLikeOne);
             if (joinLink is not null && await Sharing.JoinLinkPipe.HandOverAsync(joinLink, Maswadda.Infrastructure.Configuration.MaswaddaStorageOptions.Default.DataDirectory))
             {
                 Shutdown();
@@ -108,7 +116,11 @@ public partial class App : System.Windows.Application
             _serviceProvider.GetRequiredService<Variables.VariablesHost>().Attach(window);
             _serviceProvider.GetRequiredService<Launcher.Tools.LauncherToolsHost>().Attach(window);
             _serviceProvider.GetRequiredService<Elements.EnvironmentCommands>().Attach();
-            _serviceProvider.GetRequiredService<Sharing.SharingHost>().Attach(window);
+            if (exported is null)
+            {
+                _serviceProvider.GetRequiredService<Sharing.SharingHost>().Attach(window);
+            }
+
             AppWindowsHost appWindows = _serviceProvider.GetRequiredService<AppWindowsHost>();
             window.Attach(appWindows);
             if (app is null)
@@ -129,7 +141,12 @@ public partial class App : System.Windows.Application
             {
                 ApplyTheme(settingsService.Current.Theme);
                 opening = appWindows.OpenAsync(target);
-                await opening;
+                if (!await opening && exported is not null)
+                {
+                    MessageBox.Show("What this app shows is not in its folder any more.", "This app cannot start", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    Shutdown();
+                    return;
+                }
             }
 
             await mainVm.InitializeAsync();
@@ -145,6 +162,12 @@ public partial class App : System.Windows.Application
                 _serviceProvider.GetRequiredService<Sharing.SharingHost>().OpenJoin(joinLink);
             }
 
+            if (exported is not null)
+            {
+                _serviceProvider.GetService<ScheduledAlertService>()?.Start(); // timers and reminders; nothing else runs by itself
+                return;
+            }
+
             _serviceProvider.StartElementAlerts();
             _ = AttachAiDiagnosticsAsync(_serviceProvider, mainVm.Settings);
         }
@@ -157,6 +180,27 @@ public partial class App : System.Windows.Application
                 "Maswadda Startup Error",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
+        }
+    }
+
+    /// <summary>What an exported app needs before anything is opened: its data, in a folder it may write.</summary>
+    private static string? ProblemOf(ExportedApp exported)
+    {
+        if (AppTarget.Parse(exported.Target) is null || !System.IO.File.Exists(new MaswaddaStorageOptions { DataDirectory = exported.DataDirectory }.DatabasePath))
+        {
+            return "A part of this app is missing. Copy its whole folder again, with “Program” and “Data”.";
+        }
+
+        try
+        {
+            using (System.IO.File.Create(System.IO.Path.Combine(exported.DataDirectory, $".{Guid.NewGuid():N}"), 1, System.IO.FileOptions.DeleteOnClose))
+            {
+                return null;
+            }
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            return "This app keeps its data in its own folder, and that folder cannot be written. Copy the whole folder to another place, for example your desktop.";
         }
     }
 

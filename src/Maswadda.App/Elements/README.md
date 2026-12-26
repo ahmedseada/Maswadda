@@ -405,6 +405,12 @@ and "Custom emoji…"), a strip on the card and in the popup (click a chip to re
 `card.reactions.hide` per card. Commands: `AddReactionCommand`, `RemoveReactionCommand`, `ToggleReactionsHiddenCommand`,
 `AddCustomReactionCommand`.
 
+## Export as App
+
+A new type is not in exported apps until it is named in `ExportRules` (`Maswadda.Application/AppExport`). Name it only when its
+card means something on another PC and its text holds nothing about this PC or an account. If it keeps JSON, `SharedCards` lists
+the properties that may leave; a type that needs more care gets a case in `ExportedPad.ContentOf`. See `docs/DEPLOY-CARDS.md`.
+
 ## Legacy types (migrated when read from storage; the next save persists the new type)
 
 | Old type | Becomes |

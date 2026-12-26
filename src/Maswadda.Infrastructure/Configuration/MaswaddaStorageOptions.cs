@@ -3,9 +3,13 @@ namespace Maswadda.Infrastructure.Configuration;
 /// <summary>Filesystem and SQLite storage configuration for Maswadda.</summary>
 public sealed class MaswaddaStorageOptions
 {
-    /// <summary>Data folder; the MASWADDA_DATA_DIR environment variable overrides it (used for isolated test launches).</summary>
+    /// <summary>
+    /// Data folder; the MASWADDA_DATA_DIR environment variable overrides it (used for isolated test launches). An exported app
+    /// always uses its own folder, so it never opens the data of a Maswadda on the same PC.
+    /// </summary>
     public string DataDirectory { get; set; } =
-        Environment.GetEnvironmentVariable("MASWADDA_DATA_DIR") is { Length: > 0 } overrideDirectory
+        ExportedApp.Current is { } app ? app.DataDirectory
+        : Environment.GetEnvironmentVariable("MASWADDA_DATA_DIR") is { Length: > 0 } overrideDirectory
             ? overrideDirectory
             : Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
