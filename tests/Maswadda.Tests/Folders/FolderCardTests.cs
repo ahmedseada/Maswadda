@@ -150,6 +150,7 @@ public sealed class FolderCardTests(ITestOutputHelper output) : IAsyncLifetime, 
         CodeElementViewModel code = Code("Program.cs");
         Assert.Equal("class Program\r\n{\r\n}\r\n", code.TextContent);
         Assert.Equal("csharp", code.Model.CodeLanguage);
+        Assert.False(code.IsAutoLanguage);
         Assert.True(code.X >= card.X + card.Width);
         Assert.True(code.IsSelected);
         Assert.Null(code.Model.FilePath); // so nothing offers to run it, and no other program is told of it

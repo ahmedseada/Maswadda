@@ -18,9 +18,13 @@ public sealed record CodeFileLink(string Card, string Path, TextFileFormat Forma
 
     public static CodeFileLink For(Guid card, string path, string text, TextFileFormat format) => new(Name(card), path, format, HashOf(text));
 
-    /// <summary>The language of a file by its name; plain text when it is none that is known.</summary>
-    public static string LanguageOf(string fileName) =>
-        CodeLanguages.IdOf(fileName) is var id && CodeLanguages.All.Any(l => l.Id == id) ? id : CodeLanguages.PlainText;
+    /// <summary>The language of a file by its name; for one that is not known its type (".proto"), as when it is typed in the list.</summary>
+    public static string LanguageOf(string fileName)
+    {
+        string id = CodeLanguages.IdOf(fileName);
+        return CodeLanguages.All.Any(l => l.Id == id) ? id
+            : System.IO.Path.GetExtension(fileName) is { Length: > 1 and <= 16 } type ? type.ToLowerInvariant() : CodeLanguages.PlainText;
+    }
 
     /// <summary>The card's own file, or null.</summary>
     public static CodeFileLink? Of(CanvasItem card)

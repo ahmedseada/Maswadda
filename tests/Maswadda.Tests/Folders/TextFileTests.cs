@@ -76,7 +76,7 @@ public sealed class TextFileTests : IDisposable
     [InlineData("README.md", "markdown")]
     [InlineData("app.csproj", "xml")]
     [InlineData("notes.txt", CodeLanguages.PlainText)]
-    [InlineData("data.xyz", CodeLanguages.PlainText)]
+    [InlineData("Schema.PROTO", ".proto")]
     [InlineData("noending", CodeLanguages.PlainText)]
     public void TheLanguage_ComesFromTheName(string name, string language) => Assert.Equal(language, CodeFileLink.LanguageOf(name));
 
