@@ -37,7 +37,7 @@ public sealed record CardRunResult(bool Success, string? Text = null, string? Er
 /// will happen (the whole command, the whole request) and must hold no secret.
 /// </para>
 /// <para>
-/// A run that writes into the stored text of its own card therefore ends the permission; keep results elsewhere.
+/// A run that writes into the stored text of its own card leaves that part out in <see cref="PermissionTextOf"/>.
 /// </para>
 /// </summary>
 public interface ICardRunner
@@ -46,6 +46,9 @@ public interface ICardRunner
 
     /// <summary>Exactly what a run of <paramref name="card"/> does now; null when it cannot run (it is empty, or something is missing).</summary>
     Task<string?> DescribeAsync(CanvasItem card, CancellationToken ct = default);
+
+    /// <summary>What of the stored text a permission holds for: all of it, but not an answer that a run keeps in its own card.</summary>
+    string? PermissionTextOf(CanvasItem card) => card.TextContent;
 
     /// <summary>Runs the card once. It never asks anything and never shows a window; what needs the user is an error.</summary>
     /// <param name="card">The stored card the user allowed: run this one, do not read it again.</param>

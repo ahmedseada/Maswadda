@@ -84,6 +84,7 @@ public static class AutomationHost
         services.AddSingleton<ICardRunner, ApiRequestRunner>();
         services.AddSingleton<ICardRunner, EnvironmentRunner>();
         services.AddSingleton<ICardRunner, CommandRunner>();
+        services.AddSingleton<ICardRunner, McpToolRunner>();
         services.AddSingleton(sp => new AutomationEngine(new AutomationParts(
             new AutomationSwitches(sp.GetRequiredService<IUiStateStore>()),
             sp.GetRequiredService<ICanvasItemRepository>(),

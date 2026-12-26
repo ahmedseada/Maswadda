@@ -367,6 +367,7 @@ MCP, AI input or a shared pad.
 - `AutomationEngine` (Application) watches only what a switched-on card asks for, works through its own inbox and never on the
   thread of the window. `HookChain` carries which hooks led to a change, so none starts itself again.
 - To let a hook run another kind of card, register an `ICardRunner`: one per card type, `DescribeAsync` and `RunAsync`.
+  API Request, Environment, Command and MCP Tool have one.
 
 ## Reactions
 

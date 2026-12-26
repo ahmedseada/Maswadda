@@ -715,7 +715,9 @@ public sealed class AutomationEngine : IAsyncDisposable
             Rearm();
         }
 
-        bool ContentDiffers(Guid id) => before.TryGetValue(id, out CanvasItem? old) && (!after.TryGetValue(id, out CanvasItem? next) || next.TextContent != old.TextContent);
+        bool ContentDiffers(Guid id) => before.TryGetValue(id, out CanvasItem? old) && (!after.TryGetValue(id, out CanvasItem? next) || TextOf(next) != TextOf(old));
+
+        string? TextOf(CanvasItem card) => _runners.TryGetValue(card.ItemType, out ICardRunner? runner) ? runner.PermissionTextOf(card) : card.TextContent;
     }
 
     private List<Armed> Matching(Func<Armed, bool> wanted)
@@ -1002,7 +1004,7 @@ public sealed class AutomationEngine : IAsyncDisposable
             return null;
         }
 
-        string fingerprint = AutomationSwitches.HashOf(string.Join('\0', hook.TextContent, links.LineId, target.Id, target.TextContent, details));
+        string fingerprint = AutomationSwitches.HashOf(string.Join('\0', hook.TextContent, links.LineId, target.Id, _runners[target.ItemType].PermissionTextOf(target), details));
         return new HookQuestion($"Run “{OutsideText.Clean(target.Title, 60)}” whenever the event comes?", details, fingerprint, links.LineId!.Value, target.Id);
     }
 

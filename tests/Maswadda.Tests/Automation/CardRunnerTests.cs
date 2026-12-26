@@ -2,12 +2,14 @@ using Maswadda.Application.ApiRequests;
 using Maswadda.Application.Automation;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Launcher;
+using Maswadda.Application.McpCards;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Variables;
 using Maswadda.Infrastructure.Launcher;
 using Maswadda.Tests.Launcher;
+using Maswadda.Tests.McpCards;
 using Maswadda.Tests.TestDoubles;
 using Maswadda.Tests.Validation;
 using Microsoft.Extensions.DependencyInjection;
@@ -109,6 +111,36 @@ public sealed class CardRunnerTests
         await stop.CancelAsync(); // the hook was switched off
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
         await Eventually.TrueAsync(() => !runs.Find(card.Id)!.IsRunning);
+    }
+
+    [Fact]
+    public async Task AnMcpTool_SaysWhereTheEventsTextGoes_AndNeverAllowsItself()
+    {
+        await using McpCardKit kit = await McpCardKit.CreateAsync();
+        var runner = new McpToolRunner(kit.Runner, kit.Settings);
+        var data = new McpToolData { Server = McpCardKit.Server, Tool = "echo", Description = "Says it back", Schema = ToolServer.TextSchema };
+        Guid id = await kit.StoreAsync(data);
+        CanvasItem card = (await kit.Pads.Items.GetByIdAsync(id))!;
+        string shown = (await runner.DescribeAsync(card))!;
+        Assert.Contains("The text of every event is sent to the server “files”", shown, StringComparison.Ordinal);
+        Assert.Contains("Tool: echo", shown, StringComparison.Ordinal);
+
+        Assert.Equal(CardRunResult.Failed("Allow it on its card first."), await runner.RunAsync(card, "one"));
+        Assert.Empty(kit.Server1.Seen);
+        McpToolRunResult asked = await kit.Runner.RunAsync(id, "one"); // the user's click on the card
+        Assert.True((await kit.Runner.RunAsync(id, "one", allowed: asked.Question!.Key)).IsSuccess);
+        CardRunResult ran = await runner.RunAsync(card, "report.pdf added");
+        Assert.True(ran.Success, ran.Error);
+        Assert.Contains("report.pdf added", kit.Server1.Seen.Last().Arguments, StringComparison.Ordinal);
+
+        // The answer that the run keeps in the card is no change of what the user allowed; another tool is one.
+        CanvasItem after = (await kit.Pads.Items.GetByIdAsync(id))!;
+        Assert.NotEqual(card.TextContent, after.TextContent);
+        Assert.Equal(runner.PermissionTextOf(card), runner.PermissionTextOf(after));
+        after.UpdateText(new McpToolElementCore(data with { Tool = "delete" }).Save(), kit.Pads.Clock.UtcNow);
+        Assert.NotEqual(runner.PermissionTextOf(card), runner.PermissionTextOf(after));
+        after.UpdateText(new McpToolElementCore(data with { Server = "gone" }).Save(), kit.Pads.Clock.UtcNow);
+        Assert.Null(await runner.DescribeAsync(after));
     }
 
     private sealed class Server : IApiRequestPort
