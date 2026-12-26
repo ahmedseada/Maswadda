@@ -8,7 +8,7 @@ Name a feature by its ID, for example "build S2". An ID is never used again for 
 
 ## Totals
 
-Maswadda has **69 AI features**: 68 done and 1 partly done. **33 more** are worth building, and 14 were tried or removed.
+Maswadda has **69 AI features**: 68 done and 1 partly done. **35 more** are worth building, and 14 were tried or removed.
 
 | Group | Done | Partly | Possible | Checked with a real model |
 |---|---|---|---|---|
@@ -21,8 +21,8 @@ Maswadda has **69 AI features**: 68 done and 1 partly done. **33 more** are wort
 | Learning | 5 | 0 | 5 | 2 |
 | Chat and research | 6 | 0 | 3 | 4 |
 | Models and settings | 6 | 0 | 3 | 1 |
-| Connections | 2 | 0 | 3 | 0 |
-| **All** | 68 | 1 | 33 | 34 |
+| Connections | 2 | 0 | 5 | 0 |
+| **All** | 68 | 1 | 35 | 34 |
 
 Of the 69 features, 34 have a recorded run with a real model. For the other 35 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 14 left out are counted apart, in their own list.
 
@@ -42,10 +42,10 @@ Of the 69 features, 34 have a recorded run with a real model. For the other 35 t
 
 | Size | Meaning | Possible features | Fits your GPU? |
 |---|---|---|---|
-| No model | No model at all | 1 | Yes |
+| No model | No model at all | 2 | Yes |
 | Tiny | Under 100 million parameters. Runs anywhere | 6 | Yes |
 | Small | 0.1 to 1 billion | 3 | Yes |
-| Medium | 1 to about 8 billion | 18 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
+| Medium | 1 to about 8 billion | 19 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
 | Huge | Over 8 billion | 5 | No. It would run partly in main memory, slowly |
 
 The app has no size setting: the user chooses any installed model, and Idrak decides how it runs.
@@ -185,7 +185,9 @@ Maswadda AI
     ├── [x] N2 Use other MCP servers  [No model | done | ☑]
     ├── [ ] N4 Watch a folder  [Tiny | work M | Useful | ⏸ on hold]
     ├── [ ] N5 Share the model with other apps  [Medium | work M | Good to have | needs Idrak.AspNetCore]
-    └── [ ] N6 Phone companion  [Tiny | work L | Good to have | needs Idrak.Maui]
+    ├── [ ] N6 Phone companion  [Tiny | work L | Good to have | needs Idrak.Maui]
+    ├── [ ] N7 Idrak's events on the pad  [No model | work M | Useful]
+    └── [ ] N8 An event starts AI work  [Medium | work M | Useful]
 ```
 
 ## Checklist
@@ -321,6 +323,8 @@ Maswadda AI
 - [ ] **N4 Watch a folder** ⏸ **On hold.** (Useful · Tiny model · work M) New photos, recordings and screenshots become cards with their text already read.
 - [ ] **N5 Share the model with other apps** (Good to have · Medium model · work M · needs Idrak.AspNetCore) Editors and scripts on this PC use the model that Maswadda already loaded.
 - [ ] **N6 Phone companion** (Good to have · Tiny model · work L · needs Idrak.Maui) Record a thought on an Android phone; it arrives as a card with its text.
+- [ ] **N7 Idrak's events on the pad** (Useful · No model · work M) An Event card shows what Idrak reports: an answer or a training is finished, memory ran short, work moved to the processor, an MCP client connected.
+- [ ] **N8 An event starts AI work** (Useful · Medium model · work M) A Hook card lets the chosen model summarize, translate, tag or decide when an event reaches it.
 
 ## Tried and left out, or removed
 
@@ -552,6 +556,8 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 | N4 | Folder card | `CrnnRecognizer`, `ISpeechRecognizer` | Tiny | Yes | M | Now | Uses the queue of O7 |
 | N5 | Settings › MCP | `MapCompletionsApi` | Medium | Should fit, not measured | M | Needs Idrak.AspNetCore | – |
 | N6 | A separate app | `TranscribeFeature` | Tiny | No | L | Needs Idrak.Maui | How the cards travel to the PC is not decided |
+| N7 | Event card | `Telemetry`, `ITelemetryHook` | None | Yes | M | Now | Covers only models that run inside Maswadda |
+| N8 | Hook card | `ChatGenerator` | Medium | Mostly | M | Now | Each hook is off until the user switches it on |
 
 ## Helpers without an AI model
 
