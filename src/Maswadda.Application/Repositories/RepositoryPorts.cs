@@ -7,7 +7,13 @@ public enum RepositoryTab
     PullRequests = 1,
 
     /// <summary>GitHub Actions runs, or Azure Pipelines builds.</summary>
-    Builds = 2
+    Builds = 2,
+
+    /// <summary>GitHub only.</summary>
+    Branches = 3,
+
+    /// <summary>GitHub only.</summary>
+    Releases = 4
 }
 
 /// <summary>Which rows to show. For builds, Open means running and Closed means finished.</summary>
@@ -47,8 +53,22 @@ public sealed record RepositoryCheck(string Name, string State, RepositoryTone T
 /// <summary>An open row as plain text. Held in memory only.</summary>
 /// <param name="Facts">Short lines such as the branches or who it is assigned to.</param>
 /// <param name="ChecksNote">Why some checks are missing; empty when all were read.</param>
+/// <param name="IsOpen">An open issue or pull request, or a build that still runs.</param>
+/// <param name="Commit">The newest commit of a pull request when it was read; empty for the rest.</param>
+/// <param name="HasFailed">A build that ended with a failure.</param>
 public sealed record RepositoryDetails(
-    RepositoryItem Item, string Text, bool IsCut, IReadOnlyList<string> Facts, IReadOnlyList<RepositoryCheck> Checks, string ChecksNote);
+    RepositoryItem Item, string Text, bool IsCut, IReadOnlyList<string> Facts, IReadOnlyList<RepositoryCheck> Checks, string ChecksNote,
+    bool IsOpen = false, string Commit = "", bool HasFailed = false);
+
+/// <summary>What the top of the card shows. What could not be read is null.</summary>
+/// <param name="Branch">The main branch.</param>
+/// <param name="LastBuild">The newest build of that branch.</param>
+/// <param name="MergeMethods">How the repository lets pull requests be merged.</param>
+public sealed record RepositoryOverview(
+    string Branch, RepositoryCheck? LastBuild, int? OpenIssues, int? OpenPullRequests, IReadOnlyList<RepositoryMergeMethod> MergeMethods);
+
+/// <summary>A longer text that is read on its own: a log or a comparison.</summary>
+public sealed record RepositoryText(string Heading, string Title, string Text, bool IsCut, string WebAddress);
 
 public enum RepositoryProblem
 {
@@ -65,7 +85,16 @@ public enum RepositoryProblem
     NotFound = 4,
     RateLimit = 5,
     Offline = 6,
-    Failed = 7
+    Failed = 7,
+
+    /// <summary>It can't be done as the repository is now: newer commits, a protected branch, a conflict, or already done otherwise.</summary>
+    Conflict = 8,
+
+    /// <summary>A change was sent and no answer came: it may have happened.</summary>
+    Unsure = 9,
+
+    /// <summary>Maswadda did not send it: changes are off, or the same one is running.</summary>
+    NotAllowed = 10
 }
 
 /// <summary>What a service answered. <see cref="Value"/> is set only without a problem.</summary>
@@ -82,6 +111,21 @@ public interface IRepositoryPort
     Task<RepositoryResult<RepositoryPage>> GetPageAsync(RepositoryAddress repository, RepositoryQuery query, CancellationToken ct = default);
 
     Task<RepositoryResult<RepositoryDetails>> GetDetailsAsync(RepositoryAddress repository, RepositoryTab tab, string id, CancellationToken ct = default);
+
+    /// <summary>Whether the service has this list.</summary>
+    bool HasTab(RepositoryTab tab) => tab <= RepositoryTab.Builds;
+
+    /// <summary>The top of the card; null when the service has none.</summary>
+    Task<RepositoryResult<RepositoryOverview>> GetOverviewAsync(RepositoryAddress repository, CancellationToken ct = default) =>
+        Task.FromResult(new RepositoryResult<RepositoryOverview>(null));
+
+    /// <summary>What <paramref name="branch"/> has that <paramref name="target"/> does not, as text.</summary>
+    Task<RepositoryResult<RepositoryText>> CompareAsync(RepositoryAddress repository, string target, string branch, CancellationToken ct = default) =>
+        Task.FromResult(new RepositoryResult<RepositoryText>(null));
+
+    /// <summary>The log of the first step of a build that failed: its end, as text.</summary>
+    Task<RepositoryResult<RepositoryText>> GetFailedLogAsync(RepositoryAddress repository, string buildId, CancellationToken ct = default) =>
+        Task.FromResult(new RepositoryResult<RepositoryText>(null));
 }
 
 /// <summary>Keeps one personal access token per service, encrypted (DPAPI, current Windows user) inside the app settings.</summary>

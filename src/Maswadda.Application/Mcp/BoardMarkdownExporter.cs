@@ -146,7 +146,7 @@ public static class BoardMarkdownExporter
         {
             CanvasItemType.Secret => "(secret — hidden)",
             CanvasItemType.Mail => "(mail — read in Outlook, not kept here)",
-            CanvasItemType.Environment => string.Empty,
+            CanvasItemType.Environment or CanvasItemType.Account => string.Empty,
             CanvasItemType.Chat => "(chat — private)",
             CanvasItemType.ClipboardShelf => "(clipboard shelf — private)",
             CanvasItemType.Command => "(command — private)",

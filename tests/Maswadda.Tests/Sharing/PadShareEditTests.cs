@@ -304,6 +304,7 @@ public sealed class PadShareEditTests
     [InlineData("Calendar")]
     [InlineData("Agenda")]
     [InlineData("Secret")]
+    [InlineData("Account")]
     [InlineData("BoardPortal")]
     [InlineData("VideoSticker")]
     [InlineData("Hidden")]

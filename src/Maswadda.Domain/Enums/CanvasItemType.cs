@@ -60,7 +60,7 @@ public enum CanvasItemType
     /// <summary>Classic Outlook's mail, read only. The card stores only which folder it shows; mail is never kept.</summary>
     Mail = 51,
 
-    /// <summary>Issues, pull requests and builds of a repository on GitHub or Azure DevOps, read only. The card stores only its address and filters.</summary>
+    /// <summary>Issues, pull requests and builds of a repository on GitHub or Azure DevOps, which the user can let change it. The card stores only its address and filters.</summary>
     Repository = 53,
 
     /// <summary>A database query with its result, read only. The card stores the connection without its password, and no results.</summary>
@@ -85,5 +85,8 @@ public enum CanvasItemType
     Command = 64,
 
     /// <summary>One tool of an MCP server the user set up, run by a click. The card stores its fields and the last answer, never a secret.</summary>
-    McpTool = 65
+    McpTool = 65,
+
+    /// <summary>The user's sign-ins at GitHub and Azure DevOps. The card stores nothing: they belong to this PC, not to a pad.</summary>
+    Account = 68
 }

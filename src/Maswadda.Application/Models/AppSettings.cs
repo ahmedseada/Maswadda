@@ -228,6 +228,12 @@ public sealed record AppSettings
     /// <summary>The Azure DevOps token of Repository cards, kept in the same way.</summary>
     public string? AzureDevOpsTokenProtected { get; init; }
 
+    /// <summary>The client ID of Maswadda's GitHub App, which is public; null: the built-in one (see GitHubAppRegistration).</summary>
+    public string? GitHubAppClientId { get; init; }
+
+    /// <summary>That app's name in its address, github.com/apps/NAME; null: the built-in one.</summary>
+    public string? GitHubAppName { get; init; }
+
     /// <summary>The project folder last used by a card's "Send to Agent…" (offered first next time; not a Settings row).</summary>
     public string? ClaudeCodeFolder { get; init; }
 

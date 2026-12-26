@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Maswadda.Application.Calendar;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Repositories;
@@ -16,40 +17,51 @@ internal sealed class RepositoryException(RepositoryProblem problem, string mess
 }
 
 /// <summary>An answer, with what its headers say about the next part.</summary>
-internal sealed record RepositoryAnswer(JsonElement Json, bool HasNextLink, string? ContinuationToken);
+/// <param name="LastPage">The number of the last part, when there are more.</param>
+internal sealed record RepositoryAnswer(JsonElement Json, bool HasNextLink, string? ContinuationToken, int? LastPage = null);
+
+/// <summary>What is sent besides the address.</summary>
+/// <param name="ChangesNothing">A question that a service takes by POST only.</param>
+internal sealed record RepositoryBody(HttpMethod Method, string Json, bool ChangesNothing);
 
 /// <summary>
-/// The one place that talks to api.github.com and dev.azure.com. It sends GET only, and one POST: the work item query of
-/// Azure DevOps, which only reads. A token goes to its own service's host and nowhere else, also when an answer redirects.
+/// The one place that talks to api.github.com and dev.azure.com. It sends GET, one POST that only reads (the work item query
+/// of Azure DevOps), and changes for <see cref="GitHubControl"/> alone. A token goes to its own service's host and nowhere
+/// else, also when an answer redirects. The token of a browser sign-in goes before a pasted one.
 /// </summary>
-public sealed class RepositoryApi : IDisposable
+public sealed partial class RepositoryApi : IDisposable
 {
     private const int MaxAnswer = 16 * 1024 * 1024;
     private const int MaxRedirects = 3;
+    private const int MaxReason = 300;
     private const string WiqlPath = "/_apis/wit/wiql";
 
     private static readonly TimeSpan CallTime = TimeSpan.FromSeconds(30);
 
     private readonly IRepositoryTokenStore _tokens;
     private readonly IDateTimeProvider _clock;
+    private readonly IRepositoryTokenSource[] _signIns;
     private readonly HttpClient _http;
 
-    public RepositoryApi(IRepositoryTokenStore tokens, IDateTimeProvider clock, HttpMessageHandler? handler = null)
+    public RepositoryApi(IRepositoryTokenStore tokens, IDateTimeProvider clock, HttpMessageHandler? handler = null, IEnumerable<IRepositoryTokenSource>? signIns = null)
     {
+        _signIns = [.. signIns ?? []];
         _tokens = tokens ?? throw new ArgumentNullException(nameof(tokens));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
-        _http = new HttpClient(handler ?? new SocketsHttpHandler
-        {
-            AllowAutoRedirect = false, // followed here, on the same host only
-            UseCookies = false,
-            AutomaticDecompression = DecompressionMethods.All,
-            ConnectTimeout = TimeSpan.FromSeconds(10),
-            PooledConnectionLifetime = TimeSpan.FromMinutes(5)
-        })
-        { Timeout = Timeout.InfiniteTimeSpan };
+        _http = new HttpClient(handler ?? NewHandler()) { Timeout = Timeout.InfiniteTimeSpan };
     }
 
-    public bool HasToken(RepositoryService service) => _tokens.GetToken(service) is not null;
+    internal static SocketsHttpHandler NewHandler() => new()
+    {
+        AllowAutoRedirect = false, // followed here, on the same host only
+        UseCookies = false,
+        AutomaticDecompression = DecompressionMethods.All,
+        ConnectTimeout = TimeSpan.FromSeconds(10),
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+    };
+
+    /// <summary>Whether there is a sign-in or a token to send.</summary>
+    internal async Task<bool> HasTokenAsync(RepositoryService service, CancellationToken ct) => (await TokenAsync(service, null, ct).ConfigureAwait(false)).Token is not null;
 
     public void Dispose() => _http.Dispose();
 
@@ -58,9 +70,13 @@ public sealed class RepositoryApi : IDisposable
     internal Task<RepositoryAnswer> GetAsync(RepositoryService service, string path, string right, CancellationToken ct) =>
         SendAsync(service, path, right, null, ct);
 
+    /// <summary>Changes something, once. A redirect is not followed, and no answer after it was sent is <see cref="RepositoryProblem.Unsure"/>.</summary>
+    internal Task<RepositoryAnswer> ChangeAsync(RepositoryService service, HttpMethod method, string path, object body, string right, CancellationToken ct) =>
+        SendAsync(service, path, right, new RepositoryBody(method, JsonSerializer.Serialize(body), ChangesNothing: false), ct);
+
     /// <summary>Asks Azure DevOps which work items match. The service takes this query by POST only; it changes nothing.</summary>
     internal Task<RepositoryAnswer> QueryWorkItemsAsync(string projectPath, string wiql, int top, string right, CancellationToken ct) =>
-        SendAsync(RepositoryService.AzureDevOps, $"{projectPath}{WiqlPath}?$top={top}&api-version=7.1", right, wiql, ct);
+        SendAsync(RepositoryService.AzureDevOps, $"{projectPath}{WiqlPath}?$top={top}&api-version=7.1", right, new RepositoryBody(HttpMethod.Post, JsonSerializer.Serialize(new { query = wiql }), ChangesNothing: true), ct);
 
     /// <summary>Runs <paramref name="call"/> and turns every expected failure into a result.</summary>
     internal static async Task<RepositoryResult<T>> ResultOfAsync<T>(Func<Task<T>> call)
@@ -75,12 +91,27 @@ public sealed class RepositoryApi : IDisposable
         }
     }
 
-    private async Task<RepositoryAnswer> SendAsync(RepositoryService service, string path, string right, string? wiql, CancellationToken ct)
+    private async Task<(string? Token, bool IsSignIn)> TokenAsync(RepositoryService service, string? refused, CancellationToken ct)
+    {
+        foreach (IRepositoryTokenSource source in _signIns.Where(s => s.Service == service))
+        {
+            if (await source.GetTokenAsync(refused, ct).ConfigureAwait(false) is { } token)
+            {
+                return (token, true);
+            }
+        }
+
+        return (_tokens.GetToken(service), false);
+    }
+
+    private async Task<RepositoryAnswer> SendAsync(RepositoryService service, string path, string right, RepositoryBody? body, CancellationToken ct)
     {
         string name = RepositoryAddress.NameOf(service);
-        var root = new Uri(service == RepositoryService.GitHub ? "https://api.github.com/" : "https://dev.azure.com/");
+        Uri root = RootOf(service);
         var address = new Uri(root, path);
-        string? token = _tokens.GetToken(service);
+        bool changes = body is { ChangesNothing: false };
+        (string? token, bool isSignIn) = await TokenAsync(service, null, ct).ConfigureAwait(false);
+        bool wasRenewed = false;
         using var time = CancellationTokenSource.CreateLinkedTokenSource(ct);
         time.CancelAfter(CallTime);
         try
@@ -92,13 +123,32 @@ public sealed class RepositoryApi : IDisposable
                     throw new RepositoryException(RepositoryProblem.Failed, $"{name} sent Maswadda to another server, which it does not follow.");
                 }
 
-                using HttpRequestMessage request = Request(service, address, token, wiql);
+                using HttpRequestMessage request = Request(service, address, token, body);
                 using HttpResponseMessage response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, time.Token).ConfigureAwait(false);
                 if (response.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect
-                    && wiql is null && i < MaxRedirects && response.Headers.Location is { } location && IsSameHost(new Uri(address, location), root))
+                    && body is null && i < MaxRedirects && response.Headers.Location is { } location && IsSameHost(new Uri(address, location), root))
                 {
                     address = new Uri(address, location); // GitHub does this for a renamed repository
                     continue;
+                }
+
+                if (response.StatusCode == HttpStatusCode.Unauthorized && isSignIn && !wasRenewed)
+                {
+                    // The service did nothing with it, so the same request can go once more with a renewed sign-in.
+                    wasRenewed = true;
+                    (token, isSignIn) = await TokenAsync(service, token, time.Token).ConfigureAwait(false);
+                    if (!isSignIn)
+                    {
+                        // The user signed out meanwhile. Another account must not take over a request.
+                        throw new RepositoryException(RepositoryProblem.TokenRefused, $"You signed out of {name} meanwhile. Nothing was done.");
+                    }
+
+                    continue;
+                }
+
+                if (changes)
+                {
+                    return await AnswerToChangeAsync(service, response, token is not null, isSignIn, right, time.Token).ConfigureAwait(false);
                 }
 
                 if (response.StatusCode == HttpStatusCode.NoContent)
@@ -108,21 +158,27 @@ public sealed class RepositoryApi : IDisposable
 
                 if (response.StatusCode != HttpStatusCode.OK)
                 {
-                    throw Failure(service, response, token is not null, right);
+                    throw Failure(service, response, token is not null, isSignIn, right);
                 }
 
                 if (response.Content.Headers.ContentType?.MediaType is not { } type || !type.EndsWith("json", StringComparison.OrdinalIgnoreCase))
                 {
-                    throw SignIn(service, token is not null); // Azure DevOps may answer with its sign-in page
+                    throw SignIn(service, token is not null, isSignIn); // Azure DevOps may answer with its sign-in page
                 }
 
-                using MemoryStream body = await ReadAsync(response, name, time.Token).ConfigureAwait(false);
-                using JsonDocument json = await JsonDocument.ParseAsync(body, cancellationToken: time.Token).ConfigureAwait(false);
+                using MemoryStream content = await ReadAsync(response, name, MaxAnswer, time.Token).ConfigureAwait(false);
+                using JsonDocument json = await JsonDocument.ParseAsync(content, cancellationToken: time.Token).ConfigureAwait(false);
+                string? links = Header(response, "Link");
                 return new RepositoryAnswer(
                     json.RootElement.Clone(),
-                    Header(response, "Link")?.Contains("rel=\"next\"", StringComparison.Ordinal) == true,
-                    Header(response, "x-ms-continuationtoken"));
+                    links?.Contains("rel=\"next\"", StringComparison.Ordinal) == true,
+                    Header(response, "x-ms-continuationtoken"),
+                    links is not null && LastPage().Match(links) is { Success: true } last && int.TryParse(last.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int page) ? page : null);
             }
+        }
+        catch (Exception ex) when (changes && !IsNotSent(ex) && (ex is HttpRequestException or IOException or OperationCanceledException))
+        {
+            throw new RepositoryException(RepositoryProblem.Unsure, NoAnswer(name));
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -138,9 +194,62 @@ public sealed class RepositoryApi : IDisposable
         }
     }
 
-    private static HttpRequestMessage Request(RepositoryService service, Uri address, string? token, string? wiql)
+    private async Task<RepositoryAnswer> AnswerToChangeAsync(RepositoryService service, HttpResponseMessage response, bool hasToken, bool isSignIn, string right, CancellationToken ct)
     {
-        var request = new HttpRequestMessage(wiql is null ? HttpMethod.Get : HttpMethod.Post, address);
+        string name = RepositoryAddress.NameOf(service);
+        int status = (int)response.StatusCode;
+        if (status >= 500)
+        {
+            throw new RepositoryException(RepositoryProblem.Unsure, NoAnswer(name));
+        }
+
+        JsonElement json = default;
+        try
+        {
+            using MemoryStream content = await ReadAsync(response, name, MaxAnswer, ct).ConfigureAwait(false);
+            using JsonDocument document = await JsonDocument.ParseAsync(content, cancellationToken: ct).ConfigureAwait(false);
+            json = document.RootElement.Clone();
+        }
+        catch (Exception ex) when (ex is JsonException or RepositoryException or IOException or HttpRequestException or OperationCanceledException)
+        {
+            // The status alone says whether it was done.
+        }
+
+        if (status is >= 200 and < 300)
+        {
+            return new RepositoryAnswer(json, false, null);
+        }
+
+        string reason = json.Line("message");
+        string detail = json.Each("errors").Select(e => e.ValueKind == JsonValueKind.String ? e.Line() : e.Line("message")).FirstOrDefault(m => m.Length > 0) ?? string.Empty;
+        string says = string.Join(" ", new[] { reason, detail }.Where(t => t.Length > 0));
+        says = says.Length == 0 ? string.Empty : $" {name} says: “{(says.Length <= MaxReason ? says : says[..MaxReason] + "…")}”";
+        throw status switch
+        {
+            405 => new RepositoryException(RepositoryProblem.Conflict, $"{name} does not allow this now. The branch may be protected, need a review or a finished check, or not allow this way to merge.{says}"),
+            409 => new RepositoryException(RepositoryProblem.Conflict, $"It changed on {name} meanwhile, or has a conflict. Read it again.{says}"),
+            422 => new RepositoryException(RepositoryProblem.Conflict, $"{name} did not accept this.{says}"),
+            >= 300 and < 400 => new RepositoryException(RepositoryProblem.Conflict, "The repository has moved. Put its new address on the card first."),
+            _ => Failure(service, response, hasToken, isSignIn, right)
+        };
+    }
+
+    private static string NoAnswer(string name) => $"{name} did not answer, so this may have happened or not. Try again: Maswadda looks first and does not do it twice.";
+
+    /// <summary>True when the connection was never made, so nothing was sent.</summary>
+    private static bool IsNotSent(Exception ex) => ex is HttpRequestException
+    {
+        HttpRequestError: HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError or HttpRequestError.SecureConnectionError or HttpRequestError.ProxyTunnelError
+    };
+
+    private static Uri RootOf(RepositoryService service) => new(service == RepositoryService.GitHub ? "https://api.github.com/" : "https://dev.azure.com/");
+
+    [GeneratedRegex("[?&]page=([0-9]{1,8})[^>]*>; rel=\"last\"")]
+    private static partial Regex LastPage();
+
+    private static HttpRequestMessage Request(RepositoryService service, Uri address, string? token, RepositoryBody? body)
+    {
+        var request = new HttpRequestMessage(body?.Method ?? HttpMethod.Get, address);
         request.Headers.UserAgent.ParseAdd("Maswadda");
         if (service == RepositoryService.GitHub)
         {
@@ -159,9 +268,9 @@ public sealed class RepositoryApi : IDisposable
                 : new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.ASCII.GetBytes($":{token}")));
         }
 
-        if (wiql is not null)
+        if (body is not null)
         {
-            request.Content = new StringContent(JsonSerializer.Serialize(new { query = wiql }), Encoding.UTF8, "application/json");
+            request.Content = new StringContent(body.Json, Encoding.UTF8, "application/json");
         }
 
         return request;
@@ -170,7 +279,7 @@ public sealed class RepositoryApi : IDisposable
     private static bool IsSameHost(Uri address, Uri root) =>
         address.Scheme == Uri.UriSchemeHttps && address.IsDefaultPort && address.UserInfo.Length == 0 && string.Equals(address.Host, root.Host, StringComparison.OrdinalIgnoreCase);
 
-    private RepositoryException Failure(RepositoryService service, HttpResponseMessage response, bool hasToken, string right)
+    private RepositoryException Failure(RepositoryService service, HttpResponseMessage response, bool hasToken, bool isSignIn, string right)
     {
         string name = RepositoryAddress.NameOf(service);
         int status = (int)response.StatusCode;
@@ -178,9 +287,11 @@ public sealed class RepositoryApi : IDisposable
         {
             429 => RateLimit(name, response),
             403 when Header(response, "x-ratelimit-remaining") == "0" || response.Headers.RetryAfter is not null => RateLimit(name, response),
-            401 or 203 or 301 or 302 or 307 => SignIn(service, hasToken),
+            401 or 203 or 301 or 302 or 307 => SignIn(service, hasToken, isSignIn),
             403 when !hasToken => new RepositoryException(RepositoryProblem.NeedsToken, $"{name} does not show this without a token. Set one in Settings › Integrations."),
+            403 when isSignIn => new RepositoryException(RepositoryProblem.NoAccess, $"No access. Maswadda's GitHub App needs the permission \"{right}\" for this repository, and your account needs the same right. Look at “Choose repositories” on an Account card."),
             403 => new RepositoryException(RepositoryProblem.NoAccess, $"No access. The token needs the right \"{right}\" for this repository, and an organization may have to approve the token first."),
+            404 when isSignIn => new RepositoryException(RepositoryProblem.NotFound, $"{name} did not find this. Check the address, and that Maswadda may see this repository: “Choose repositories” on an Account card."),
             404 => new RepositoryException(RepositoryProblem.NotFound, hasToken
                 ? $"{name} did not find this. Check the address, and that the token covers this repository."
                 : $"{name} did not find this. Check the address. If the repository is private, set a token in Settings › Integrations."),
@@ -190,10 +301,12 @@ public sealed class RepositoryApi : IDisposable
         };
     }
 
-    private static RepositoryException SignIn(RepositoryService service, bool hasToken)
+    private static RepositoryException SignIn(RepositoryService service, bool hasToken, bool isSignIn)
     {
         string name = RepositoryAddress.NameOf(service);
-        return hasToken
+        return isSignIn
+            ? new RepositoryException(RepositoryProblem.TokenRefused, $"{name} did not accept your sign-in. Sign in again on an Account card.")
+            : hasToken
             ? new RepositoryException(RepositoryProblem.TokenRefused, $"{name} did not accept the token. It may be expired, removed or made for another organization. Set a new one in Settings › Integrations.")
             : new RepositoryException(RepositoryProblem.NeedsToken, $"{name} does not show this without a token. Set one in Settings › Integrations.");
     }
@@ -212,7 +325,7 @@ public sealed class RepositoryApi : IDisposable
         return new RepositoryException(RepositoryProblem.RateLimit, $"{name} allows no more requests for now. Try again {when}.");
     }
 
-    private static async Task<MemoryStream> ReadAsync(HttpResponseMessage response, string name, CancellationToken ct)
+    internal static async Task<MemoryStream> ReadAsync(HttpResponseMessage response, string name, int limit, CancellationToken ct)
     {
         var body = new MemoryStream();
         await using Stream stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
@@ -220,7 +333,7 @@ public sealed class RepositoryApi : IDisposable
         int read;
         while ((read = await stream.ReadAsync(part, ct).ConfigureAwait(false)) > 0)
         {
-            if (body.Length + read > MaxAnswer)
+            if (body.Length + read > limit)
             {
                 throw new RepositoryException(RepositoryProblem.Failed, $"{name} sent more than Maswadda reads at once.");
             }

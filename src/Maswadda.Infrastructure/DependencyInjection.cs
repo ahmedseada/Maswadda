@@ -85,11 +85,22 @@ public static class DependencyInjection
         services.AddSingleton<Application.Variables.PadVariables>();
         services.AddSingleton<Application.Variables.IVariableResolver>(sp => sp.GetRequiredService<Application.Variables.PadVariables>());
 
-        // Repository cards: GitHub and Azure DevOps, read only, asked only by a click.
+        // Repository cards: GitHub and Azure DevOps, asked only by a click. Account cards sign in.
         services.AddSingleton<Application.Repositories.IRepositoryTokenStore, Repositories.RepositoryTokenStore>();
-        services.AddSingleton(sp => new Repositories.RepositoryApi(sp.GetRequiredService<Application.Repositories.IRepositoryTokenStore>(), sp.GetRequiredService<IDateTimeProvider>()));
+        services.AddSingleton<Repositories.RepositorySignInStore>();
+        services.AddSingleton(sp => new Repositories.GitHubSignIn(
+            sp.GetRequiredService<Repositories.RepositorySignInStore>(), sp.GetRequiredService<ISettingsService>(), sp.GetRequiredService<IDateTimeProvider>(),
+            sp.GetRequiredService<ILogger<Repositories.GitHubSignIn>>()));
+        services.AddSingleton<Application.Repositories.IRepositorySignIn>(sp => sp.GetRequiredService<Repositories.GitHubSignIn>());
+        services.AddSingleton<Repositories.IRepositoryTokenSource>(sp => sp.GetRequiredService<Repositories.GitHubSignIn>());
+        services.AddSingleton(sp => new Repositories.RepositoryApi(
+            sp.GetRequiredService<Application.Repositories.IRepositoryTokenStore>(), sp.GetRequiredService<IDateTimeProvider>(), signIns: sp.GetServices<Repositories.IRepositoryTokenSource>()));
         services.AddSingleton<Application.Repositories.IRepositoryPort, Repositories.GitHubRepository>();
         services.AddSingleton<Application.Repositories.IRepositoryPort, Repositories.AzureDevOpsRepository>();
+
+        // Changes are apart from reading, and go through one service that checks and asks. GitHub only for now.
+        services.AddSingleton<Application.Repositories.IRepositoryControlPort, Repositories.GitHubControl>();
+        services.AddSingleton<Application.Repositories.RepositoryControl>();
 
         // Database cards: read only, and only after a click.
         services.AddSingleton<Application.Databases.IDatabasePort, Databases.SqlServerDatabase>();

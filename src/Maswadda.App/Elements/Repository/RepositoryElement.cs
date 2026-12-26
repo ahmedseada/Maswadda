@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using Maswadda.App.Actions;
+using Maswadda.App.AskPads;
 using Maswadda.App.ProjectFolders;
 using Maswadda.App.Services;
 using Maswadda.App.Settings;
@@ -19,14 +20,14 @@ using Maswadda.Domain.Enums;
 
 namespace Maswadda.App.Elements;
 
-/// <summary>Repository: issues, pull requests and builds on GitHub or Azure DevOps, read only.</summary>
+/// <summary>Repository: issues, pull requests and builds on GitHub or Azure DevOps. It only reads until the user allows changes.</summary>
 public sealed class RepositoryElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Repository;
     public override string DisplayName => "Repository";
     public override string? SettingsKey => SettingsCatalog.SetGitHubTokenAction;
-    public override IReadOnlyList<string> OtherNames => ["github", "azure devops", "git", "issues", "pull request", "مستودع"];
-    public override string Description => "Shows the issues, pull requests and builds of a repository on GitHub or Azure DevOps, without changing any of it";
+    public override IReadOnlyList<string> OtherNames => ["github", "azure devops", "git", "issues", "pull request", "branch", "release", "مستودع"];
+    public override string Description => "Shows the issues, pull requests and builds of a repository on GitHub or Azure DevOps. It changes something only where you allow it, and asks each time";
     public override string BadgeColor => "#4F46E5";
     public override string IconKey => "IconElementRepository";
     public override ElementCategory Category => ElementCategory.Tools;
@@ -57,6 +58,11 @@ public sealed class RepositoryRowViewModel(RepositoryItem item, CultureInfo cult
     public string Labels { get; } = string.Join(", ", item.Labels);
 
     public bool HasLabels => Item.Labels.Count > 0;
+
+    /// <summary>What it becomes on the pad when it is dragged there; null for what is no work of its own.</summary>
+    public DraggedAnswer? Dragged { get; } = item.Kind is "Build" or "Branch" or "Release"
+        ? null
+        : new DraggedAnswer(item.Title.Length == 0 ? $"{item.Kind} {item.Number}" : item.Title, $"{item.Title}\n{item.Kind} {item.Number}\n{item.WebAddress}", CanBeTask: true);
 
     public string Details { get; } = string.Join('\n', new[]
     {
@@ -89,8 +95,8 @@ public sealed class RepositoryDetailsViewModel(RepositoryDetails details, Cultur
 
     public bool HasText => Details.Text.Length > 0;
 
-    /// <summary>Builds have no text of their own to copy.</summary>
-    public bool CanCopy => Row.Item.Kind != "Build";
+    /// <summary>Builds and branches have no text of their own to copy.</summary>
+    public bool CanCopy => Row.Item.Kind is not ("Build" or "Branch");
 }
 
 /// <summary>A tab of the card.</summary>
@@ -116,9 +122,10 @@ public sealed record RepositoryFilterChoice(RepositoryFilter Filter, string Labe
 
 /// <summary>
 /// The Repository card. It asks the service only after a click on the card. Answers live in this object until the card or the
-/// pad closes: the stored card, search, copies, the log and AI get the repository's address and nothing more.
+/// pad closes: the stored card, search, copies, the log and AI get the repository's address and nothing more. What changes the
+/// repository is in RepositoryElement.Control.cs.
 /// </summary>
-public sealed class RepositoryElementViewModel : CoreElementViewModel<RepositoryElementCore>
+public sealed partial class RepositoryElementViewModel : CoreElementViewModel<RepositoryElementCore>
 {
     /// <summary>A task or note takes the start of the text; the rest stays behind its address.</summary>
     public const int MaxCopiedText = 2_000;
@@ -155,6 +162,7 @@ public sealed class RepositoryElementViewModel : CoreElementViewModel<Repository
             () => GetAppService<SettingsViewModel>()?.OpenAt(Repository?.Service == RepositoryService.AzureDevOps ? SettingsCatalog.SetAzureDevOpsTokenAction : SettingsCatalog.SetGitHubTokenAction), onError: OnError);
         MakeNoteCommand = new AsyncRelayCommand(() => MakeAsync(asTask: false), onError: OnError);
         MakeTaskCommand = new AsyncRelayCommand(() => MakeAsync(asTask: true), onError: OnError);
+        SetUpControl();
     }
 
     public ICommand ShowAddressCommand { get; }
@@ -230,6 +238,8 @@ public sealed class RepositoryElementViewModel : CoreElementViewModel<Repository
 
     public bool IsLoading => _isLoading;
 
+    public bool IsFirstLoading => _isLoading && !_isShown;
+
     public bool IsEmpty => _isShown && !_isLoading && Items.Count == 0;
 
     public string EmptyText => HasMore ? "Nothing in this part. Click More to look further." : "Nothing here with these filters.";
@@ -284,7 +294,9 @@ public sealed class RepositoryElementViewModel : CoreElementViewModel<Repository
         {
             if (SetProperty(ref _open, value))
             {
+                Reading = null;
                 Notify(nameof(HasOpen), nameof(HasNoOpen));
+                NotifyControl();
             }
         }
     }
@@ -302,6 +314,7 @@ public sealed class RepositoryElementViewModel : CoreElementViewModel<Repository
     protected override void StopWork()
     {
         base.StopWork();
+        StopControl();
         Forget();
         Address = string.Empty;
         IsChoosing = false;
@@ -317,6 +330,7 @@ public sealed class RepositoryElementViewModel : CoreElementViewModel<Repository
             {
                 Group = ActionGroups.Element, Order = 0, Placement = ActionPlacement.Popover | ActionPlacement.ContextMenu, ToolTip = $"Reads the newest rows from {ServiceName}"
             });
+            AddControlActions(actions);
         }
     }
 
@@ -328,16 +342,21 @@ public sealed class RepositoryElementViewModel : CoreElementViewModel<Repository
         [
             new(RepositoryTab.Issues, isAzure ? "Work items" : "Issues") { IsSelected = tab == RepositoryTab.Issues },
             new(RepositoryTab.PullRequests, "Pull requests") { IsSelected = tab == RepositoryTab.PullRequests },
-            new(RepositoryTab.Builds, "Builds") { IsSelected = tab == RepositoryTab.Builds }
+            new(RepositoryTab.Builds, "Builds") { IsSelected = tab == RepositoryTab.Builds },
+            .. Port?.HasTab(RepositoryTab.Branches) == true
+                ? (RepositoryTabViewModel[])[new(RepositoryTab.Branches, "Branches") { IsSelected = tab == RepositoryTab.Branches }, new(RepositoryTab.Releases, "Releases") { IsSelected = tab == RepositoryTab.Releases }]
+                : []
         ];
+        CheckControl();
         Filters = tab == RepositoryTab.Builds
             ? [new(RepositoryFilter.All, "All"), new(RepositoryFilter.Open, "Running"), new(RepositoryFilter.Closed, "Finished")]
             : [new(RepositoryFilter.Open, "Open"), new(RepositoryFilter.Closed, "Closed"), new(RepositoryFilter.All, "All")];
-        Notify(nameof(Tabs), nameof(Filters), nameof(Filter), nameof(CanShowMine), nameof(MineLabel), nameof(Mine), nameof(Repository), nameof(RepositoryLabel), nameof(ServiceName), nameof(HasRepository), nameof(IsChoosing), nameof(IsWaiting));
+        Notify(nameof(Tabs), nameof(Filters), nameof(Filter), nameof(CanShowMine), nameof(MineLabel), nameof(Mine), nameof(Repository), nameof(RepositoryLabel), nameof(ServiceName), nameof(HasRepository), nameof(IsChoosing), nameof(IsWaiting), nameof(HasFilters));
     }
 
     protected override void OnDisposing()
     {
+        StopControl();
         Forget();
         base.OnDisposing();
     }
@@ -457,6 +476,10 @@ public sealed class RepositoryElementViewModel : CoreElementViewModel<Repository
         }
 
         NotifyShown();
+        if (start is null && result.Value is not null)
+        {
+            _ = LoadOverviewAsync(repository, port);
+        }
     }
 
     private async Task OpenItemAsync(RepositoryRowViewModel? row)
@@ -570,6 +593,7 @@ public sealed class RepositoryElementViewModel : CoreElementViewModel<Repository
         _problem = RepositoryProblem.None;
         Items.Clear();
         Open = null;
+        Form = null;
     }
 
     private void Tell(string notice) => Say(notice, RepositoryProblem.None);
@@ -582,7 +606,7 @@ public sealed class RepositoryElementViewModel : CoreElementViewModel<Repository
     }
 
     private void NotifyShown() =>
-        Notify(nameof(IsShown), nameof(IsWaiting), nameof(IsLoading), nameof(IsEmpty), nameof(EmptyText), nameof(HasMore), nameof(Notice), nameof(HasNotice), nameof(CanOpenSettings), nameof(IsChoosing));
+        Notify(nameof(IsShown), nameof(IsWaiting), nameof(IsLoading), nameof(IsEmpty), nameof(EmptyText), nameof(HasMore), nameof(Notice), nameof(HasNotice), nameof(CanOpenSettings), nameof(IsChoosing), nameof(IsFirstLoading), nameof(CanCreate));
 
     private void OnError(Exception ex) => Notifications.ReportCrash("Repository", ex);
 }

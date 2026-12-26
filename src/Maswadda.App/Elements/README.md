@@ -352,6 +352,14 @@ MCP, AI input or a shared pad.
   computer wrote or allowed; any other command is asked about once. Output, exit code and duration are never stored.
 - `PrivateCards.Has` names the types whose content no model, agent, export or guest gets. Add a type there when it holds such.
 
+## Account and Repository
+
+- **Account** stores nothing. `IRepositorySignIn` (`GitHubSignIn`) owns the sign-in of this PC: tokens are encrypted in a file of
+  their own, renewed once at a time, and leave it only through `RepositoryApi`. Registration: `docs/SIGN-IN-REGISTRATION.md`.
+- **Repository** reads through `IRepositoryPort`, which never changes anything. Every change goes through `RepositoryControl.RunAsync`:
+  it checks the switch, the account and the state, asks, checks again and sends once. A new caller uses it too, never
+  `IRepositoryControlPort`. The switch (`RepositoryControlSwitch`) is in memory only; do not store it.
+
 ## Reactions
 
 Every card can carry emoji reactions: the `card.react` action (quick picks 😂 👍 ❤️ 🔥 🎉 ✅ ❓ 👀, a "More…" submenu

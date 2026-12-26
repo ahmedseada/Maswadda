@@ -3,6 +3,7 @@ using Maswadda.App.CanvasLayer;
 using Maswadda.Application.ClaudeCode;
 using Maswadda.Application.Giphy;
 using Maswadda.Application.Models;
+using Maswadda.Application.Repositories;
 using Maswadda.Domain.Enums;
 using Maswadda.Infrastructure.Configuration;
 
@@ -35,7 +36,7 @@ public static class SettingsCatalog
 
     /// <summary>Section of Integrations holding the GIPHY rows.</summary>
     public const string OutlookSection = "Outlook";
-    public const string RepositorySection = "GitHub and Azure DevOps (Repository card)";
+    public const string RepositorySection = "GitHub and Azure DevOps (Account and Repository cards)";
     public const string GiphySection = "GIPHY (GIF / Sticker picker)";
     public const string CheckVoiceReadinessAction = "CheckVoiceReadiness";
     public const string CompareModelsAction = "CompareModels";
@@ -579,7 +580,7 @@ public static class SettingsCatalog
         list.Add(new ActionSettingDescriptor(
             SetGitHubTokenAction, SettingCategory.Integrations,
             "GitHub token",
-            "Lets Repository cards read private repositories, and more often. Public ones work without it. On GitHub, make a fine-grained personal access token for your repositories with these Read-only rights: Issues, Pull requests, Actions and Commit statuses. It is encrypted for your Windows account (DPAPI), never shown again, and sent only to api.github.com.",
+            "Lets Repository cards read private repositories, and more often. Public ones work without it. On GitHub, make a fine-grained personal access token for your repositories with these Read-only rights: Issues, Pull requests, Actions, Contents and Commit statuses. A Repository card where you allow changes needs Read and write for what you change. Signing in on an Account card goes before this token. It is encrypted for your Windows account (DPAPI), never shown again, and sent only to api.github.com.",
             "Set token…")
         { Section = RepositorySection, Keywords = ["github", "token", "repository", "issues", "pull request", "actions"] });
         list.Add(new ActionSettingDescriptor(
@@ -588,6 +589,24 @@ public static class SettingsCatalog
             "Delete the saved token from this PC. It stays valid on GitHub until you delete it there too.",
             "Remove token")
         { Section = RepositorySection, EnabledWhen = s => !string.IsNullOrWhiteSpace(s.GitHubTokenProtected), Keywords = ["github", "token", "remove", "delete"] });
+        list.Add(new TextSettingDescriptor(
+            nameof(AppSettings.GitHubAppClientId), SettingCategory.Integrations,
+            "GitHub App client ID",
+            "Lets Account cards sign in to GitHub in your browser. It is the public client ID of the GitHub App that Maswadda uses, not a secret. Leave it empty for the one that comes with Maswadda.",
+            s => s.GitHubAppClientId, (s, v) => s with { GitHubAppClientId = TextSettingDescriptor.Normalize(v) })
+        {
+            Section = RepositorySection, Placeholder = "Built in", Keywords = ["github", "app", "client", "sign in", "login", "account"],
+            Check = t => GitHubAppRegistration.IsClientId(t.Trim()) ? null : "This is not a client ID. It has only letters, digits, dots and dashes."
+        });
+        list.Add(new TextSettingDescriptor(
+            nameof(AppSettings.GitHubAppName), SettingCategory.Integrations,
+            "GitHub App name",
+            "The name in the app's address, github.com/apps/NAME. “Choose repositories” on an Account card opens its page.",
+            s => s.GitHubAppName, (s, v) => s with { GitHubAppName = TextSettingDescriptor.Normalize(v) })
+        {
+            Section = RepositorySection, Placeholder = "Built in", Keywords = ["github", "app", "name", "install", "repositories", "account"],
+            Check = t => GitHubAppRegistration.IsAppName(t.Trim()) ? null : "Only small letters, digits and dashes, as in the app's address."
+        });
         list.Add(new ActionSettingDescriptor(
             SetAzureDevOpsTokenAction, SettingCategory.Integrations,
             "Azure DevOps token",

@@ -6,8 +6,9 @@ using Maswadda.Domain.Enums;
 
 namespace Maswadda.App.AskPads;
 
-/// <summary>An answer being dragged to the pad.</summary>
-public sealed record DraggedAnswer(string Title, string Text);
+/// <summary>An answer, or an issue of a repository, being dragged to the pad.</summary>
+/// <param name="CanBeTask">Dropped with Shift it becomes a task.</param>
+public sealed record DraggedAnswer(string Title, string Text, bool CanBeTask = false);
 
 /// <summary>Puts an AI answer on the open pad as a card (one undo step), when the user asks for it.</summary>
 public static class AnswerCards
@@ -19,7 +20,7 @@ public static class AnswerCards
 
     /// <remarks>The selection stays: a chat beside the pad is about the selected cards.</remarks>
     /// <param name="at">Where it was dropped, or null for a free place in the middle of the view.</param>
-    public static async Task AddAsync(BoardViewModel board, INotificationCenter? notifications, string title, string text, Point? at = null)
+    public static async Task AddAsync(BoardViewModel board, INotificationCenter? notifications, string title, string text, Point? at = null, bool asTask = false)
     {
         if (!board.HasActiveBoard)
         {
@@ -35,7 +36,17 @@ public static class AnswerCards
         }
 
         string line = title.ReplaceLineEndings(" ").Trim();
-        await board.CreateTextNoteWithContentAsync(at.Value.X, at.Value.Y, line.Length > MaxTitle ? line[..MaxTitle] + "…" : line, text, select: false);
+        CanvasItemViewModel? card = null;
+        await board.RunAsOneStepAsync("Card from an answer", async () =>
+        {
+            card = await board.CreateTextNoteWithContentAsync(at.Value.X, at.Value.Y, line.Length > MaxTitle ? line[..MaxTitle] + "…" : line, text, select: false);
+            if (card is not null && asTask)
+            {
+                card.Model.SetTask(true, DateTimeOffset.UtcNow);
+                card.RefreshFromModel();
+                await ((IElementHost)board).SaveElementAsync(card);
+            }
+        });
         notifications?.Publish("Answer added", "The answer is a card on the open pad now.", ToastSeverity.Success);
     }
 }

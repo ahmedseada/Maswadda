@@ -78,6 +78,7 @@ public static partial class SharedCards
     private static readonly FrozenDictionary<CanvasItemType, string> OnlyKind = new Dictionary<CanvasItemType, string>
     {
         [CanvasItemType.Secret] = "Secret",
+        [CanvasItemType.Account] = "Account",
         [CanvasItemType.BoardPortal] = "Pad portal"
     }.ToFrozenDictionary();
 

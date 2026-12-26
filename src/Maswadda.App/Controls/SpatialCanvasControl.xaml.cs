@@ -984,7 +984,8 @@ public partial class SpatialCanvasControl : UserControl
             }
             else if (e.Data.GetData(AskPads.AnswerCards.DragFormat) is AskPads.DraggedAnswer answer)
             {
-                await AskPads.AnswerCards.AddAsync(_board, null, answer.Title, answer.Text, ScreenToWorld(e.GetPosition(this)));
+                await AskPads.AnswerCards.AddAsync(_board, null, answer.Title, answer.Text, ScreenToWorld(e.GetPosition(this)),
+                    asTask: answer.CanBeTask && (e.KeyStates & DragDropKeyStates.ShiftKey) != 0);
             }
         }
         catch (Exception)

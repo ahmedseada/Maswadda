@@ -73,6 +73,7 @@ public static partial class CardSpeechText
             CanvasItemType.Repository => Label(ar ? "مستودع" : "Repository", card.Title),
             CanvasItemType.Database => Label(ar ? "قاعدة بيانات" : "Database", card.Title),
             CanvasItemType.Environment => Label(ar ? "بيئة" : "Environment", card.Title),
+            CanvasItemType.Account => Label(ar ? "حساب" : "Account", card.Title),
             CanvasItemType.Chat => Label(ar ? "محادثة" : "Chat", card.Title),
             CanvasItemType.Calc => Join(Label(ar ? "حاسبة" : "Calculation", card.Title), plain),
             CanvasItemType.ClipboardShelf => Label(ar ? "رف الحافظة" : "Clipboard shelf", card.Title),

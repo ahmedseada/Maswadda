@@ -46,5 +46,5 @@ public sealed class RepositoryTokenStore(ISettingsService settings, ISecretProte
     }
 
     // It goes into a header, so it must be one word of plain characters.
-    private static bool IsToken(string token) => token.Length is > 0 and <= MaxLength && token.All(c => c is > ' ' and < '\u007f');
+    internal static bool IsToken(string token) => token.Length is > 0 and <= MaxLength && token.All(c => c is > ' ' and < '\u007f');
 }

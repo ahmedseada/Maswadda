@@ -4,8 +4,8 @@ using Maswadda.Application.Repositories;
 
 namespace Maswadda.Infrastructure.Repositories;
 
-/// <summary>GitHub's REST API (docs.github.com/rest, version 2026-03-10).</summary>
-public sealed class GitHubRepository(RepositoryApi api) : IRepositoryPort
+/// <summary>GitHub's REST API (docs.github.com/rest, version 2026-03-10), reading only. Changes are in <see cref="GitHubControl"/>.</summary>
+public sealed partial class GitHubRepository(RepositoryApi api) : IRepositoryPort
 {
     private const int PageSize = 30;
 
@@ -16,6 +16,7 @@ public sealed class GitHubRepository(RepositoryApi api) : IRepositoryPort
     private const string PullRequests = "Pull requests: Read-only";
     private const string Actions = "Actions: Read-only";
     private const string Statuses = "Commit statuses: Read-only";
+    private const string Contents = "Contents: Read-only";
 
     public RepositoryService Service => RepositoryService.GitHub;
 
@@ -38,6 +39,18 @@ public sealed class GitHubRepository(RepositoryApi api) : IRepositoryPort
                     string status = query.Filter switch { RepositoryFilter.Open => "&status=in_progress", RepositoryFilter.Closed => "&status=completed", _ => string.Empty };
                     RepositoryAnswer runs = await api.GetAsync(Service, $"{root}/actions/runs?per_page={PageSize}&page={page}{status}{(query.Mine ? $"&actor={me}" : string.Empty)}", Actions, ct).ConfigureAwait(false);
                     return Page([.. runs.Json.Each("workflow_runs").Select(r => Run(repository, r))], runs, page);
+                }
+
+                case RepositoryTab.Branches:
+                {
+                    RepositoryAnswer branches = await api.GetAsync(Service, $"{root}/branches?per_page={PageSize}&page={page}", Contents, ct).ConfigureAwait(false);
+                    return Page([.. branches.Json.Each().Select(b => Branch(repository, b)).Where(b => RepositoryAction.IsRefName(b.Id))], branches, page);
+                }
+
+                case RepositoryTab.Releases:
+                {
+                    RepositoryAnswer releases = await api.GetAsync(Service, $"{root}/releases?per_page={PageSize}&page={page}", Contents, ct).ConfigureAwait(false);
+                    return Page([.. releases.Json.Each().Select(r => Release(repository, r))], releases, page);
                 }
 
                 case RepositoryTab.PullRequests when !query.Mine:
@@ -74,6 +87,11 @@ public sealed class GitHubRepository(RepositoryApi api) : IRepositoryPort
         ArgumentNullException.ThrowIfNull(repository);
         string root = Root(repository);
         string number = Uri.EscapeDataString(id);
+        if (tab == RepositoryTab.Branches)
+        {
+            return CompareWithMainAsync(repository, id, ct);
+        }
+
         return RepositoryApi.ResultOfAsync(async () =>
         {
             var checks = new List<RepositoryCheck>();
@@ -81,6 +99,8 @@ public sealed class GitHubRepository(RepositoryApi api) : IRepositoryPort
             JsonElement json;
             RepositoryItem item;
             var facts = new List<string>();
+            string head = string.Empty;
+            bool hasFailed = false;
             switch (tab)
             {
                 case RepositoryTab.PullRequests:
@@ -92,7 +112,8 @@ public sealed class GitHubRepository(RepositoryApi api) : IRepositoryPort
                         facts.Add("Has conflicts with the target branch");
                     }
 
-                    string commit = Uri.EscapeDataString(json.Line("head", "sha"));
+                    head = json.Line("head", "sha");
+                    string commit = Uri.EscapeDataString(head);
                     string runs = await RepositoryJson.TryAsync(async () => checks.AddRange(
                         (await api.GetAsync(Service, $"{root}/actions/runs?head_sha={commit}&per_page=50", Actions, ct).ConfigureAwait(false)).Json
                         .Each("workflow_runs").Select(r => Check(r.Line("name"), r)))).ConfigureAwait(false);
@@ -104,10 +125,16 @@ public sealed class GitHubRepository(RepositoryApi api) : IRepositoryPort
                 case RepositoryTab.Builds:
                     json = (await api.GetAsync(Service, $"{root}/actions/runs/{number}", Actions, ct).ConfigureAwait(false)).Json;
                     item = Run(repository, json);
+                    hasFailed = item.Tone == RepositoryTone.Bad;
                     facts.Add($"{json.Line("name")}, branch {json.Line("head_branch")}, started by {RepositoryJson.Words(json.Line("event"))}");
                     note = await RepositoryJson.TryAsync(async () => checks.AddRange(
                         (await api.GetAsync(Service, $"{root}/actions/runs/{number}/jobs?per_page=100", Actions, ct).ConfigureAwait(false)).Json
                         .Each("jobs").Select(j => Check(j.Line("name"), j)))).ConfigureAwait(false);
+                    break;
+                case RepositoryTab.Releases:
+                    json = (await api.GetAsync(Service, $"{root}/releases/{number}", Contents, ct).ConfigureAwait(false)).Json;
+                    item = Release(repository, json);
+                    facts.Add($"Tag {json.Line("tag_name")}");
                     break;
                 default:
                     json = (await api.GetAsync(Service, $"{root}/issues/{number}", Issues, ct).ConfigureAwait(false)).Json;
@@ -122,21 +149,22 @@ public sealed class GitHubRepository(RepositoryApi api) : IRepositoryPort
             }
 
             (string text, bool isCut) = RepositoryJson.Text(json.At("body").Raw());
-            return new RepositoryDetails(item, text, isCut, facts, checks, note);
+            bool isOpen = tab == RepositoryTab.Builds ? json.Line("status") != "completed" : json.Line("state") == "open";
+            return new RepositoryDetails(item, text, isCut, facts, checks, note, isOpen, head, hasFailed);
         });
     }
 
     private async Task<string> UserAsync(CancellationToken ct)
     {
-        if (!api.HasToken(Service))
+        if (!await api.HasTokenAsync(Service, ct).ConfigureAwait(false))
         {
-            throw new RepositoryException(RepositoryProblem.NeedsToken, "GitHub knows what is yours only with a token. Set one in Settings › Integrations.");
+            throw new RepositoryException(RepositoryProblem.NeedsToken, "GitHub knows what is yours only when you sign in on an Account card, or set a token in Settings › Integrations.");
         }
 
         return (await api.GetAsync(Service, "user", "Metadata: Read-only", ct).ConfigureAwait(false)).Json.Line("login");
     }
 
-    private static string Root(RepositoryAddress repository) => $"repos/{Uri.EscapeDataString(repository.Owner)}/{Uri.EscapeDataString(repository.Name)}";
+    internal static string Root(RepositoryAddress repository) => $"repos/{Uri.EscapeDataString(repository.Owner)}/{Uri.EscapeDataString(repository.Name)}";
 
     private static RepositoryPage Page(IReadOnlyList<RepositoryItem> items, RepositoryAnswer answer, int page) =>
         new(items, answer.HasNextLink ? (page + 1).ToString(CultureInfo.InvariantCulture) : null);
