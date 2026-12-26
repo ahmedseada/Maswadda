@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using Maswadda.App.Services;
 
 namespace Maswadda.App.ViewModels;
 
@@ -121,6 +122,7 @@ public class RelayCommand : INotifyCanExecute
             onError)
     {
         ArgumentNullException.ThrowIfNull(execute);
+        Source = execute;
     }
 
     public RelayCommand(
@@ -131,7 +133,11 @@ public class RelayCommand : INotifyCanExecute
         _execute = execute ?? throw new ArgumentNullException(nameof(execute));
         _canExecute = canExecute;
         _onError = onError;
+        Source = execute;
     }
+
+    /// <summary>The method that was given, behind the wrapping: its name says what the user did (<see cref="LastUserAction"/>).</summary>
+    private protected Delegate Source { get; init; }
 
     public event EventHandler? CanExecuteChanged;
 
@@ -154,6 +160,7 @@ public class RelayCommand : INotifyCanExecute
         {
             if (CanExecute(parameter))
             {
+                LastUserAction.NoteCommand(Source);
                 _execute(parameter);
             }
         }
@@ -179,6 +186,7 @@ public sealed class RelayCommand<T> : RelayCommand
             onError)
     {
         ArgumentNullException.ThrowIfNull(execute);
+        Source = execute;
     }
 
     private static T? ConvertParameter(object? parameter) =>
@@ -209,6 +217,7 @@ public class AsyncRelayCommand : INotifyCanExecute
             allowReentrancy)
     {
         ArgumentNullException.ThrowIfNull(executeAsync);
+        Source = executeAsync;
     }
 
     public AsyncRelayCommand(
@@ -223,6 +232,7 @@ public class AsyncRelayCommand : INotifyCanExecute
             allowReentrancy)
     {
         ArgumentNullException.ThrowIfNull(executeAsync);
+        Source = executeAsync;
     }
 
     public AsyncRelayCommand(
@@ -235,7 +245,11 @@ public class AsyncRelayCommand : INotifyCanExecute
         _canExecute = canExecute;
         _onError = onError;
         _allowReentrancy = allowReentrancy;
+        Source = executeAsync;
     }
+
+    /// <summary>The method that was given, behind the wrapping: its name says what the user did (<see cref="LastUserAction"/>).</summary>
+    private protected Delegate Source { get; init; }
 
     public event EventHandler? CanExecuteChanged;
 
@@ -274,6 +288,7 @@ public class AsyncRelayCommand : INotifyCanExecute
 
         try
         {
+            LastUserAction.NoteCommand(Source);
             await _executeAsync(parameter, ct);
         }
         catch (OperationCanceledException)
@@ -309,6 +324,7 @@ public sealed class AsyncRelayCommand<T> : AsyncRelayCommand
             allowReentrancy)
     {
         ArgumentNullException.ThrowIfNull(executeAsync);
+        Source = executeAsync;
     }
 
     private static T? ConvertParameter(object? parameter) =>

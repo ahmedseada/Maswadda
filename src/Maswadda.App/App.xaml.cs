@@ -39,6 +39,7 @@ public partial class App : System.Windows.Application
     /// <summary>The app's services, for self-contained controls that bring their own view model (e.g. the AI models panel).</summary>
     internal static IServiceProvider? Services { get; private set; }
     private ILogger<App>? _logger;
+    private FreezeWatch? _freezeWatch;
     private INotificationCenter? _notifications;
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -73,7 +74,7 @@ public partial class App : System.Windows.Application
 
             try
             {
-                await _serviceProvider.InitializeMaswaddaStorageAsync();
+                await Task.Run(() => _serviceProvider.InitializeMaswaddaStorageAsync());
             }
             catch (Exception ex)
             {
@@ -95,6 +96,7 @@ public partial class App : System.Windows.Application
             _serviceProvider.GetRequiredService<Elements.EnvironmentCommands>().Attach();
             _serviceProvider.GetRequiredService<Sharing.SharingHost>().Attach(window);
             window.Show();
+            _freezeWatch = new FreezeWatch(Dispatcher, _serviceProvider.GetRequiredService<ILogger<FreezeWatch>>());
 
             MainViewModel mainVm = _serviceProvider.GetRequiredService<MainViewModel>();
             CardLinks.Open = mainVm.OpenCardLink;
@@ -185,6 +187,7 @@ public partial class App : System.Windows.Application
 
     protected override async void OnExit(ExitEventArgs e)
     {
+        _freezeWatch?.Dispose();
         try
         {
             if (_serviceProvider is not null)
