@@ -200,7 +200,7 @@ public static partial class LinkPageParser
     }
 
     /// <summary>An absolute http(s) URL for <paramref name="href"/> (relative ones resolve against <paramref name="baseUri"/>).</summary>
-    private static string? Resolve(string? href, Uri baseUri)
+    internal static string? Resolve(string? href, Uri baseUri)
     {
         if (string.IsNullOrWhiteSpace(href))
         {
@@ -222,7 +222,7 @@ public static partial class LinkPageParser
         return resolved.Scheme == Uri.UriSchemeHttp || resolved.Scheme == Uri.UriSchemeHttps ? resolved.AbsoluteUri : null;
     }
 
-    private static Dictionary<string, string> Attributes(string tag)
+    internal static Dictionary<string, string> Attributes(string tag)
     {
         var attrs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (Match match in AttributePattern().Matches(tag))
