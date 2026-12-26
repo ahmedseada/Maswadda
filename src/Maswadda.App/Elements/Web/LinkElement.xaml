@@ -15,7 +15,7 @@
     <!-- The reader is built only when it is shown: a long page takes a moment. -->
     <DataTemplate x:Key="LinkReaderTemplate" DataType="{x:Type elements:LinkElementViewModel}">
         <Grid>
-            <elements:ReaderList ItemsSource="{Binding ReaderParts}" Focusable="False" Margin="6,0,2,4" AutomationProperties.Name="Text of the page">
+            <elements:ReaderList ItemsSource="{Binding ReaderParts}" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.CacheLengthUnit="Page" VirtualizingPanel.CacheLength="0,1" Focusable="False" Margin="6,0,2,4" AutomationProperties.Name="Text of the page">
                 <ItemsControl.Template>
                     <ControlTemplate TargetType="ItemsControl">
                         <ScrollViewer x:Name="Scroll" CanContentScroll="True" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -25,7 +25,7 @@
                 </ItemsControl.Template>
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <VirtualizingStackPanel IsVirtualizing="True" ScrollUnit="Pixel" CacheLengthUnit="Page" CacheLength="0,1"/>
+                        <VirtualizingStackPanel IsVirtualizing="True"/>
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>

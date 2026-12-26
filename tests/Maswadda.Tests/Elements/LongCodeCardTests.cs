@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Maswadda.App.Elements;
@@ -195,6 +196,50 @@ public sealed class LongCodeCardTests(ITestOutputHelper output) : IAsyncLifetime
         box.ScrollToEnd();
         await HiddenDesktop.SettleAsync();
         Assert.EndsWith("\n11\n12", gutter.Text, StringComparison.Ordinal);
+        window.Close();
+    });
+
+    /// <summary>The Reader of a Link card is a list of formatted texts: one that grew after it is there would make the list jump.</summary>
+    [Fact]
+    public void ThePartsOfTheReader_HaveTheirWholeHeightAtOnce() => HiddenDesktop.Run(async () =>
+    {
+        string code = "```\n" + string.Concat(Enumerable.Repeat("a line of code that is one part of the page\n", 400)) + "```";
+        string text = string.Join("\n\n", Enumerable.Range(1, 60).Select(i => $"## Part {i}\n\n" + string.Concat(Enumerable.Repeat("Some **bold** words \U0001F600 and a [link](https://example.com). ", 12)) + (i == 8 ? "\n\n" + code : string.Empty)));
+        IReadOnlyList<string> parts = ReaderParts.Of(text);
+        Assert.Contains(parts, p => p.Length > 12_000);
+        ResourceDictionary resources = ElementScreen.LoadResources("Light");
+        var reader = new ContentPresenter
+        {
+            ContentTemplate = (DataTemplate)resources["LinkReaderTemplate"],
+            Content = new { ReaderParts = parts, ReaderPicture = (Func<string, CancellationToken, Task<string?>>?)null, ReaderDirection = (FlowDirection?)FlowDirection.LeftToRight, IsSelected = false, EffectiveFontFamily = new FontFamily("Segoe UI"), BodyFontSize = 13d, IsReaderLoading = false, HasReaderHint = false }
+        };
+        var window = new Window { Resources = resources, Content = reader, Width = 420, Height = 400, Left = 20, Top = 10 };
+        window.Show();
+        await HiddenDesktop.SettleAsync();
+        ScrollViewer scroll = In<ScrollViewer>(reader).First();
+        var seen = new HashSet<string>();
+        In<ReaderList>(reader).Single().RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -120) { RoutedEvent = UIElement.PreviewMouseWheelEvent });
+        await HiddenDesktop.SettleAsync();
+        Assert.InRange(scroll.VerticalOffset, 1, 100); // a notch of the wheel moves some lines, not whole parts
+        CardPictures.Save(reader, "reader-parts-Light");
+        await Measure("reader", async () =>
+        {
+            do
+            {
+                scroll.ScrollToVerticalOffset(scroll.VerticalOffset + 300);
+                window.UpdateLayout();
+                Dictionary<MarkdownView, (string?, double)> first = In<MarkdownView>(reader).ToDictionary(v => v, v => (v.Markdown, v.ActualHeight));
+                await HiddenDesktop.SettleAsync();
+                await Task.Delay(5);
+                foreach (MarkdownView view in In<MarkdownView>(reader).Where(v => first.TryGetValue(v, out (string? Text, double) was) && was.Text == v.Markdown))
+                {
+                    Assert.Equal(first[view].Item2, view.ActualHeight, 0.5);
+                    seen.Add(view.Markdown!);
+                }
+            }
+            while (scroll.VerticalOffset < scroll.ScrollableHeight - 1);
+        });
+        Assert.Equal(parts.Count, seen.Count);
         window.Close();
     });
 
