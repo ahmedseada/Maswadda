@@ -10,8 +10,8 @@ namespace Maswadda.App.Terminal;
 
 /// <summary>
 /// Lightweight pure-WPF terminal view: draws the attached <see cref="TerminalSession"/>'s screen buffer with
-/// <see cref="DrawingContext"/> (no WebView/xterm.js), sends keyboard input to the shell, and supports mouse
-/// selection, copy/paste, scrollback and Ctrl+wheel zoom. Colours follow the app theme through the brush properties.
+/// <see cref="DrawingContext"/> (no WebView/xterm.js), sends keyboard input to the shell, and mouse input when the program
+/// asks for it (Shift keeps the mouse here). Supports mouse selection, copy/paste, links, scrollback and Ctrl+wheel zoom. Colours follow the app theme through the brush properties.
 /// </summary>
 public sealed class AnsiTerminalControl : FrameworkElement
 {
@@ -55,6 +55,15 @@ public sealed class AnsiTerminalControl : FrameworkElement
     private (long Line, int Col)? _selectionAnchor;
     private (long Line, int Col)? _selectionEnd;
     private bool _isSelecting;
+    private readonly DispatcherTimer _edgeTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
+    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    private readonly TerminalWheel _lineWheel = new();
+    private readonly TerminalWheel _reportWheel = new();
+    private readonly TerminalWheel _zoomWheel = new();
+    private readonly List<MouseButton> _programButtons = []; // pressed in the program and not released yet
+    private (int Column, int Row)? _reportedCell;
+    private (TerminalLink Link, long Dropped)? _hoveredLink;
+    private bool _wasAlternateScreen;
     private int _renderQueued;
 
     public AnsiTerminalControl()
@@ -70,6 +79,8 @@ public sealed class AnsiTerminalControl : FrameworkElement
             MeasureCell();
             SyncSizeToSession();
         };
+        _edgeTimer.Tick += (_, _) => ExtendSelection(Mouse.GetPosition(this), scroll: true);
+        _updateTimer.Tick += (_, _) => Refresh(); // a program that never says its picture is ready is shown all the same
     }
 
     public Brush TerminalBackground
@@ -107,6 +118,38 @@ public sealed class AnsiTerminalControl : FrameworkElement
     /// <summary>Ctrl+Tab / Ctrl+Shift+Tab inside the terminal: +1 next tab, -1 previous tab.</summary>
     public event EventHandler<int>? TabSwitchRequested;
 
+    /// <summary>Raised after the view may have moved, or have more or fewer lines to move through.</summary>
+    public event EventHandler? ViewChanged;
+
+    /// <summary>Ctrl+click on a web address (argument: the address, always http or https).</summary>
+    public event EventHandler<string>? LinkClicked;
+
+    /// <summary>The first visible line, how many lines there are above the end, and the lines that fit. Nothing to scroll: End is 0.</summary>
+    public (int Top, int End, int Rows) ScrollState
+    {
+        get
+        {
+            if (_session is null)
+            {
+                return default;
+            }
+
+            TerminalScreenBuffer buffer = _session.Buffer;
+            lock (buffer.SyncRoot)
+            {
+                return buffer.IsAlternateScreen ? (0, 0, buffer.Rows) : (ViewTopRow(buffer), buffer.ScrollbackCount, buffer.Rows);
+            }
+        }
+    }
+
+    public void ScrollToLine(int top) => ScrollBy(top - ScrollState.Top);
+
+    public void ScrollToEnd()
+    {
+        FollowOutput();
+        Refresh();
+    }
+
     public void Attach(TerminalSession? session)
     {
         if (ReferenceEquals(_session, session))
@@ -118,10 +161,13 @@ public sealed class AnsiTerminalControl : FrameworkElement
         {
             _session.OutputReceived -= OnSessionOutput;
             _session.Reset -= OnSessionReset;
+            ReleaseProgramButtons();
+            ReportFocus(false);
         }
 
         _session = session;
         _viewTopLine = null;
+        _wasAlternateScreen = session?.Buffer.IsAlternateScreen == true;
         ClearSelection();
 
         if (session is not null)
@@ -129,9 +175,10 @@ public sealed class AnsiTerminalControl : FrameworkElement
             session.OutputReceived += OnSessionOutput;
             session.Reset += OnSessionReset;
             SyncSizeToSession();
+            ReportFocus(IsKeyboardFocused);
         }
 
-        InvalidateVisual();
+        Refresh();
     }
 
     private static void OnPaletteBrushChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -169,16 +216,52 @@ public sealed class AnsiTerminalControl : FrameworkElement
             Dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
             {
                 Volatile.Write(ref _renderQueued, 0);
-                InvalidateVisual();
+                if (_session?.Buffer.IsUpdating == true)
+                {
+                    _updateTimer.IsEnabled = true;
+                    return;
+                }
+
+                Refresh();
             });
         }
+    }
+
+    /// <summary>Draws again and tells the scroll bar.</summary>
+    private void Refresh()
+    {
+        _updateTimer.Stop();
+        if (_session is { Buffer: var buffer })
+        {
+            if (buffer.IsAlternateScreen != _wasAlternateScreen)
+            {
+                _wasAlternateScreen = buffer.IsAlternateScreen;
+                _viewTopLine = null;
+                ClearSelection();
+            }
+
+            if (buffer.ScrollbackCount == 0)
+            {
+                _viewTopLine = null;
+            }
+
+            if (buffer.MouseTracking == TerminalMouseTracking.None)
+            {
+                ReleaseProgramButtons();
+            }
+
+            Cursor = _hoveredLink is not null ? Cursors.Hand : ProgramTakesMouse() ? Cursors.Arrow : Cursors.IBeam;
+        }
+
+        InvalidateVisual();
+        ViewChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void OnSessionReset(object? sender, EventArgs e)
     {
         _viewTopLine = null;
         ClearSelection();
-        InvalidateVisual();
+        Refresh();
     }
 
     private void MeasureCell()
@@ -230,7 +313,7 @@ public sealed class AnsiTerminalControl : FrameworkElement
         }
 
         _session.Resize(size.Columns, size.Rows);
-        InvalidateVisual();
+        Refresh();
     }
 
     private int ViewTopRow(TerminalScreenBuffer buffer)
@@ -265,7 +348,7 @@ public sealed class AnsiTerminalControl : FrameworkElement
             }
         }
 
-        InvalidateVisual();
+        Refresh();
     }
 
     private void FollowOutput() => _viewTopLine = null;
@@ -303,6 +386,7 @@ public sealed class AnsiTerminalControl : FrameworkElement
                 DrawLine(dc, buffer.GetLineUnsafe(absolute), absolute + buffer.LinesDropped, columns, PadY + visible * _cellHeight, dip);
             }
 
+            DrawHoveredLink(dc, buffer, top);
             bool following = top == buffer.ScrollbackCount;
             if (following && buffer.CursorVisible && _session.IsRunning)
             {
@@ -317,6 +401,22 @@ public sealed class AnsiTerminalControl : FrameworkElement
                     dc.DrawRectangle(null, new Pen(Brush(_palette.Cursor), 1), new Rect(cx + 0.5, cy + 0.5, _cellWidth - 1, _cellHeight - 1));
                 }
             }
+        }
+    }
+
+    private void DrawHoveredLink(DrawingContext dc, TerminalScreenBuffer buffer, int top)
+    {
+        if (_hoveredLink is not var (link, dropped))
+        {
+            return;
+        }
+
+        int moved = (int)(buffer.LinesDropped - dropped) + top;
+        for (int row = Math.Max(link.StartRow - moved, 0); row <= Math.Min(link.EndRow - moved, buffer.Rows - 1); row++)
+        {
+            int from = row == link.StartRow - moved ? link.StartColumn : 0;
+            int to = row == link.EndRow - moved ? link.EndColumn : buffer.Columns - 1;
+            dc.DrawRectangle(Brush(_palette.Cursor), null, new Rect(PadX + from * _cellWidth, PadY + (row + 1) * _cellHeight - 2, (to - from + 1) * _cellWidth, 1));
         }
     }
 
@@ -440,8 +540,8 @@ public sealed class AnsiTerminalControl : FrameworkElement
         return brush;
     }
 
-    private bool HasSelection =>
-        _selectionAnchor is not null && _selectionEnd is not null && _selectionAnchor != _selectionEnd;
+    /// <summary>Both ends are inside the selection, so one cell can be selected too. A click alone sets no end.</summary>
+    private bool HasSelection => _selectionAnchor is not null && _selectionEnd is not null;
 
     private bool IsSelected(long lineId, int col)
     {
@@ -470,146 +570,351 @@ public sealed class AnsiTerminalControl : FrameworkElement
         _selectionAnchor = null;
         _selectionEnd = null;
         _isSelecting = false;
+        _edgeTimer.Stop();
     }
 
-    private string GetSelectedText()
+    /// <summary>What Copy takes; empty when nothing is selected.</summary>
+    public string SelectedText
     {
-        if (!HasSelection || _session is null)
+        get
         {
-            return string.Empty;
-        }
+            if (!HasSelection || _session is null)
+            {
+                return string.Empty;
+            }
 
-        TerminalScreenBuffer buffer = _session.Buffer;
-        long dropped = buffer.LinesDropped;
-        (long Line, int Col) a = _selectionAnchor!.Value;
-        (long Line, int Col) b = _selectionEnd!.Value;
-        return buffer.GetText((int)Math.Max(0, a.Line - dropped), a.Col, (int)Math.Max(0, b.Line - dropped), b.Col);
+            TerminalScreenBuffer buffer = _session.Buffer;
+            long dropped = buffer.LinesDropped;
+            (long Line, int Col) a = _selectionAnchor!.Value;
+            (long Line, int Col) b = _selectionEnd!.Value;
+            return buffer.GetText((int)Math.Max(0, a.Line - dropped), a.Col, (int)Math.Max(0, b.Line - dropped), b.Col);
+        }
     }
+
+    /// <summary>The size of one character at the present zoom, and where the first one starts.</summary>
+    public (Size Cell, Point Origin) Grid => (new Size(_cellWidth, _cellHeight), new Point(PadX, PadY));
 
     private (long Line, int Col) HitTest(Point point)
     {
         TerminalScreenBuffer buffer = _session!.Buffer;
         lock (buffer.SyncRoot)
         {
-            int visible = Math.Clamp((int)Math.Floor((point.Y - PadY) / _cellHeight), 0, buffer.Rows - 1);
-            int col = Math.Clamp((int)Math.Floor((point.X - PadX) / _cellWidth), 0, buffer.Columns - 1);
-            return (ViewTopRow(buffer) + visible + buffer.LinesDropped, col);
+            (int col, int visible) = CellAt(point);
+            int row = ViewTopRow(buffer) + visible;
+            if (col > 0 && buffer.GetCellUnsafe(row, col).IsContinuation)
+            {
+                col--;
+            }
+
+            return (row + buffer.LinesDropped, col);
         }
     }
+
+    /// <summary>The visible cell at a point, or the nearest one when it is outside.</summary>
+    private (int Column, int Row) CellAt(Point point) =>
+        (Math.Clamp((int)Math.Floor((point.X - PadX) / _cellWidth), 0, _session!.Buffer.Columns - 1),
+         Math.Clamp((int)Math.Floor((point.Y - PadY) / _cellHeight), 0, _session.Buffer.Rows - 1));
 
     protected override void OnGotKeyboardFocus(KeyboardFocusChangedEventArgs e)
     {
         base.OnGotKeyboardFocus(e);
+        ReportFocus(true);
         InvalidateVisual();
     }
 
     protected override void OnLostKeyboardFocus(KeyboardFocusChangedEventArgs e)
     {
         base.OnLostKeyboardFocus(e);
+        ReportFocus(false);
         InvalidateVisual();
     }
 
-    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    private void ReportFocus(bool focused)
     {
-        base.OnMouseLeftButtonDown(e);
+        if (_session is { IsRunning: true, Buffer.FocusReporting: true })
+        {
+            _session.Write(focused ? "\u001b[I" : "\u001b[O");
+        }
+    }
+
+    /// <summary>The program asked for the mouse, Shift does not keep it here, and the program's screen is what is visible.</summary>
+    private bool ProgramTakesMouse() =>
+        _session is { IsRunning: true } session && session.Buffer.MouseTracking != TerminalMouseTracking.None &&
+        (Keyboard.Modifiers & ModifierKeys.Shift) == 0 && _viewTopLine is null;
+
+    private void ReportMouse(int button, (int Column, int Row) cell, bool released = false, bool moved = false)
+    {
+        if (_session is { IsRunning: true, Buffer.MouseTracking: not TerminalMouseTracking.None } &&
+            TerminalMouseEncoder.Encode(_session.Buffer.MouseEncoding, button, released, moved, cell.Column, cell.Row, Keyboard.Modifiers) is { } report)
+        {
+            _session.Write(report);
+        }
+    }
+
+    private static int ButtonCode(MouseButton button) => button switch { MouseButton.Left => 0, MouseButton.Middle => 1, _ => 2 };
+
+    /// <summary>The program must not believe that a button is still down when its release will never arrive here.</summary>
+    private void ReleaseProgramButtons()
+    {
+        while (_programButtons.Count > 0)
+        {
+            MouseButton button = _programButtons[^1];
+            _programButtons.RemoveAt(_programButtons.Count - 1);
+            ReportMouse(ButtonCode(button), _reportedCell ?? default, released: true);
+            if (_programButtons.Count == 0)
+            {
+                ReleaseMouseCapture();
+            }
+        }
+    }
+
+    protected override void OnMouseDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.ChangedButton is not (MouseButton.Left or MouseButton.Middle or MouseButton.Right))
+        {
+            return;
+        }
+
         Focus();
         if (_session is null)
         {
             return;
         }
 
-        (long Line, int Col) hit = HitTest(e.GetPosition(this));
-        if (e.ClickCount == 2)
+        e.Handled = true;
+        Point position = e.GetPosition(this);
+        if (e.ChangedButton == MouseButton.Left && (Keyboard.Modifiers & ModifierKeys.Control) != 0 && LinkAt(position) is { } link)
         {
-            long dropped = _session.Buffer.LinesDropped;
-            (int start, int end) = _session.Buffer.GetWordBounds((int)(hit.Line - dropped), hit.Col);
-            _selectionAnchor = (hit.Line, start);
-            _selectionEnd = (hit.Line, end + (start == end ? 1 : 0));
+            LinkClicked?.Invoke(this, link.Address);
         }
-        else if (e.ClickCount >= 3)
+        else if (ProgramTakesMouse())
+        {
+            _reportedCell = CellAt(position);
+            _programButtons.Remove(e.ChangedButton);
+            _programButtons.Add(e.ChangedButton);
+            ReportMouse(ButtonCode(e.ChangedButton), _reportedCell.Value);
+            CaptureMouse();
+        }
+        else if (e.ChangedButton == MouseButton.Left)
+        {
+            StartSelection(HitTest(position), e.ClickCount);
+        }
+    }
+
+    private void StartSelection((long Line, int Col) hit, int clicks)
+    {
+        TerminalScreenBuffer buffer = _session!.Buffer;
+        ClearSelection();
+        if (clicks == 2)
+        {
+            (int start, int end) = buffer.GetWordBounds((int)(hit.Line - buffer.LinesDropped), hit.Col);
+            _selectionAnchor = (hit.Line, start);
+            _selectionEnd = (hit.Line, end);
+        }
+        else if (clicks >= 3)
         {
             _selectionAnchor = (hit.Line, 0);
-            _selectionEnd = (hit.Line, _session.Buffer.Columns - 1);
+            _selectionEnd = (hit.Line, buffer.Columns - 1);
         }
         else
         {
             _selectionAnchor = hit;
-            _selectionEnd = hit;
             _isSelecting = true;
             CaptureMouse();
         }
 
         InvalidateVisual();
-        e.Handled = true;
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        if (!_isSelecting || _session is null || e.LeftButton != MouseButtonState.Pressed)
+        if (_session is null)
         {
             return;
         }
 
         Point position = e.GetPosition(this);
-        if (position.Y < 0)
-        {
-            ScrollBy(-1);
-        }
-        else if (position.Y > ActualHeight)
-        {
-            ScrollBy(1);
-        }
-
-        _selectionEnd = HitTest(position);
-        InvalidateVisual();
-    }
-
-    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
-    {
-        base.OnMouseLeftButtonUp(e);
         if (_isSelecting)
         {
-            _isSelecting = false;
-            ReleaseMouseCapture();
-            if (!HasSelection)
-            {
-                ClearSelection();
-                InvalidateVisual();
-            }
+            // Past the edge the view scrolls for as long as the mouse is held there, moving or not.
+            _edgeTimer.IsEnabled = position.Y < 0 || position.Y > ActualHeight;
+            ExtendSelection(position, scroll: false);
+            return;
+        }
+
+        UpdateHoveredLink();
+        TerminalMouseTracking tracking = _session.Buffer.MouseTracking;
+        bool dragging = _programButtons.Count > 0;
+        if (dragging ? tracking < TerminalMouseTracking.Drag : tracking != TerminalMouseTracking.Motion || !ProgramTakesMouse())
+        {
+            return;
+        }
+
+        (int, int) cell = CellAt(position);
+        if (cell != _reportedCell)
+        {
+            _reportedCell = cell;
+            ReportMouse(dragging ? ButtonCode(_programButtons[^1]) : TerminalMouseEncoder.NoButton, cell, moved: true);
         }
     }
 
-    /// <summary>Right click copies the selection, or pastes when nothing is selected (Windows Terminal style).</summary>
-    protected override void OnMouseRightButtonUp(MouseButtonEventArgs e)
+    private void ExtendSelection(Point position, bool scroll)
     {
-        base.OnMouseRightButtonUp(e);
-        Focus();
-        if (HasSelection)
+        if (!_isSelecting || _session is null)
         {
-            CopySelection();
-        }
-        else
-        {
-            PasteFromClipboard();
+            _edgeTimer.Stop();
+            return;
         }
 
-        e.Handled = true;
+        if (scroll)
+        {
+            // Further away is faster.
+            double past = position.Y < 0 ? position.Y : Math.Max(0, position.Y - ActualHeight);
+            ScrollBy((int)(past < 0 ? Math.Floor(past / _cellHeight) : Math.Ceiling(past / _cellHeight)));
+        }
+
+        (long Line, int Col) hit = HitTest(position);
+        if (_selectionEnd is not null || hit != _selectionAnchor)
+        {
+            _selectionEnd = hit;
+            InvalidateVisual();
+        }
+    }
+
+    protected override void OnMouseUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if (_session is null)
+        {
+            return;
+        }
+
+        if (_programButtons.Remove(e.ChangedButton))
+        {
+            _reportedCell = CellAt(e.GetPosition(this));
+            ReportMouse(ButtonCode(e.ChangedButton), _reportedCell.Value, released: true);
+            if (_programButtons.Count == 0)
+            {
+                ReleaseMouseCapture();
+            }
+
+            e.Handled = true;
+        }
+        else if (e.ChangedButton == MouseButton.Left && _isSelecting)
+        {
+            EndSelecting();
+            ReleaseMouseCapture();
+        }
+        else if (e.ChangedButton == MouseButton.Right)
+        {
+            // Copies the selection, or pastes when nothing is selected (Windows Terminal style).
+            Focus();
+            if (HasSelection)
+            {
+                CopySelection();
+            }
+            else
+            {
+                PasteFromClipboard();
+            }
+
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        ReleaseProgramButtons();
+        EndSelecting();
+    }
+
+    private void EndSelecting()
+    {
+        _isSelecting = false;
+        _edgeTimer.Stop();
+        if (!HasSelection)
+        {
+            ClearSelection();
+        }
+    }
+
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        base.OnMouseLeave(e);
+        UpdateHoveredLink();
+    }
+
+    private TerminalLink? LinkAt(Point position)
+    {
+        (long line, int col) = HitTest(position);
+        return TerminalLinks.Find(_session!.Buffer, (int)(line - _session.Buffer.LinesDropped), col);
+    }
+
+    /// <summary>With Ctrl held, the address under the mouse is underlined and a click opens it.</summary>
+    private void UpdateHoveredLink()
+    {
+        TerminalLink? link = _session is not null && IsMouseOver && (Keyboard.Modifiers & ModifierKeys.Control) != 0 ? LinkAt(Mouse.GetPosition(this)) : null;
+        if (link != _hoveredLink?.Link)
+        {
+            _hoveredLink = link is null ? null : (link, _session!.Buffer.LinesDropped);
+            Refresh();
+        }
     }
 
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
         base.OnMouseWheel(e);
+        Wheel(e);
+    }
+
+    /// <summary>Also for the wheel over the scroll bar, which lies on top of the terminal.</summary>
+    internal void Wheel(MouseWheelEventArgs e)
+    {
+        e.Handled = true;
         if ((Keyboard.Modifiers & ModifierKeys.Control) != 0)
         {
-            TerminalFontSize = Math.Clamp(TerminalFontSize + (e.Delta > 0 ? 1 : -1), 9, 28);
-        }
-        else
-        {
-            ScrollBy(e.Delta > 0 ? -3 : 3);
+            TerminalFontSize = Math.Clamp(TerminalFontSize + _zoomWheel.Add(e.Delta, 1), 9, 28);
+            return;
         }
 
-        e.Handled = true;
+        if (_session is not { Buffer: var buffer })
+        {
+            return;
+        }
+
+        if (ProgramTakesMouse())
+        {
+            int turns = _reportWheel.Add(e.Delta, 1);
+            for (int i = Math.Abs(turns); i > 0; i--)
+            {
+                ReportMouse(turns > 0 ? TerminalMouseEncoder.WheelUp : TerminalMouseEncoder.WheelDown, CellAt(e.GetPosition(this)));
+            }
+
+            return;
+        }
+
+        // Windows' setting; -1 stands for a page.
+        int perNotch = SystemParameters.WheelScrollLines;
+        int lines = _lineWheel.Add(e.Delta, perNotch < 0 ? Math.Max(1, buffer.Rows - 1) : perNotch);
+        if (!buffer.IsAlternateScreen)
+        {
+            ScrollBy(-lines);
+        }
+        else if (lines != 0 && buffer.AlternateScroll && buffer.MouseTracking == TerminalMouseTracking.None && _session.IsRunning)
+        {
+            // A program without a mouse, such as a pager, moves by its arrow keys.
+            string arrow = TerminalKeyEncoder.Encode(lines > 0 ? Key.Up : Key.Down, ModifierKeys.None, buffer.KeyModes)!;
+            _session.Write(string.Concat(Enumerable.Repeat(arrow, Math.Abs(lines))));
+        }
+    }
+
+    protected override void OnPreviewKeyUp(KeyEventArgs e)
+    {
+        base.OnPreviewKeyUp(e);
+        UpdateHoveredLink();
     }
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
@@ -620,13 +925,14 @@ public sealed class AnsiTerminalControl : FrameworkElement
             return;
         }
 
+        UpdateHoveredLink();
         Key key = e.Key == Key.System ? e.SystemKey : e.Key;
         ModifierKeys modifiers = Keyboard.Modifiers;
         bool ctrl = (modifiers & ModifierKeys.Control) != 0;
         bool shift = (modifiers & ModifierKeys.Shift) != 0;
 
-        // Panel shortcuts belong to the window.
-        if (ctrl && key is Key.Oem3 or Key.J)
+        // The panel's shortcut belongs to the window.
+        if (ctrl && key == Key.Oem3)
         {
             return;
         }
@@ -652,7 +958,7 @@ public sealed class AnsiTerminalControl : FrameworkElement
             return;
         }
 
-        if (shift && !ctrl && key is Key.PageUp or Key.PageDown)
+        if (shift && !ctrl && key is Key.PageUp or Key.PageDown && !_session.Buffer.IsAlternateScreen)
         {
             ScrollBy((key == Key.PageUp ? -1 : 1) * Math.Max(1, _session.Buffer.Rows - 1));
             e.Handled = true;
@@ -663,9 +969,8 @@ public sealed class AnsiTerminalControl : FrameworkElement
         if (sequence is not null)
         {
             ClearSelection();
-            FollowOutput();
             _session.Write(sequence);
-            InvalidateVisual();
+            ScrollToEnd();
             e.Handled = true;
         }
     }
@@ -673,12 +978,26 @@ public sealed class AnsiTerminalControl : FrameworkElement
     protected override void OnTextInput(TextCompositionEventArgs e)
     {
         base.OnTextInput(e);
-        if (_session is null || string.IsNullOrEmpty(e.Text))
+        if (_session is null)
         {
             return;
         }
 
+        // Alt with a sign, such as Alt+. in bash. Letters were already sent by OnPreviewKeyDown; Alt+Space is the window's menu.
         ModifierKeys modifiers = Keyboard.Modifiers;
+        if (e.SystemText.Length > 0 && e.SystemText != " " && modifiers == ModifierKeys.Alt)
+        {
+            _session.Write("\u001b" + e.SystemText);
+            ScrollToEnd();
+            e.Handled = true;
+            return;
+        }
+
+        if (string.IsNullOrEmpty(e.Text))
+        {
+            return;
+        }
+
         if ((modifiers & ModifierKeys.Control) != 0 && (modifiers & ModifierKeys.Alt) == 0)
         {
             return;
@@ -692,14 +1011,14 @@ public sealed class AnsiTerminalControl : FrameworkElement
         }
 
         ClearSelection();
-        FollowOutput();
         _session.Write(e.Text);
+        ScrollToEnd();
         e.Handled = true;
     }
 
     private void CopySelection()
     {
-        string text = GetSelectedText();
+        string text = SelectedText;
         ClearSelection();
         InvalidateVisual();
         if (string.IsNullOrEmpty(text))
@@ -743,8 +1062,8 @@ public sealed class AnsiTerminalControl : FrameworkElement
 
         if (!string.IsNullOrEmpty(text))
         {
-            FollowOutput();
             _session.Paste(text);
+            ScrollToEnd();
         }
     }
 }
