@@ -94,19 +94,8 @@ public static class SettingsCatalog
     /// <summary>Common languages offered for new code blocks (the card's own language box still accepts anything).</summary>
     public static IReadOnlyList<ChoiceOption> CodeLanguages { get; } =
     [
-        new("csharp", "C#"),
-        new("python", "Python"),
-        new("javascript", "JavaScript"),
-        new("typescript", "TypeScript"),
-        new("json", "JSON"),
-        new("xml", "XML"),
-        new("html", "HTML"),
-        new("css", "CSS"),
-        new("sql", "SQL"),
-        new("powershell", "PowerShell"),
-        new("bash", "Bash"),
-        new("markdown", "Markdown"),
-        new("plaintext", "Plain text")
+        new(Application.Elements.CodeLanguages.Auto, "Auto (found from the text)"),
+        .. Application.Elements.CodeLanguages.All.Select(l => new ChoiceOption(l.Id, l.Name))
     ];
 
     /// <summary>
@@ -315,11 +304,11 @@ public static class SettingsCatalog
         list.Add(new ChoiceSettingDescriptor(
             nameof(AppSettings.DefaultCodeLanguage), SettingCategory.Elements,
             "Language of new code blocks",
-            "Language a new code block starts with. You can still type any language in the block's Lang box.",
+            "Auto finds the language from what you type or paste. Every block has its own list to choose from.",
             CodeLanguages,
             s => CodeLanguages.FirstOrDefault(o => string.Equals((string)o.Value, s.DefaultCodeLanguage, StringComparison.OrdinalIgnoreCase))?.Value ?? s.DefaultCodeLanguage,
             (s, v) => v is string lang ? s with { DefaultCodeLanguage = lang } : s)
-        { Section = "Code blocks", Keywords = ["language", "syntax", "csharp", "python", "code"] });
+        { Section = "Code blocks", Keywords = ["language", "syntax", "auto", "csharp", "python", "markdown", "code"] });
 
         // ---------------- Pads ----------------
 

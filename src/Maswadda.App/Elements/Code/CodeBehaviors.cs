@@ -1,0 +1,109 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+
+namespace Maswadda.App.Elements;
+
+/// <summary>What the Code card's language list and editor do beyond the shared behaviours.</summary>
+public static class CodeBehaviors
+{
+    /// <summary>
+    /// On a dropdown that can also be typed in: runs the command with its text when one is picked, on Enter, and when the box is
+    /// left, but not for every letter. Bind its text one way; afterwards, and on Escape, it shows that value again.
+    /// </summary>
+    public static readonly DependencyProperty ChooseCommandProperty = DependencyProperty.RegisterAttached(
+        "ChooseCommand", typeof(ICommand), typeof(CodeBehaviors), new PropertyMetadata(null, OnChooseCommandChanged));
+
+    /// <summary>On the code editor: tells the card that the keyboard is in it, so that Markdown stays source meanwhile.</summary>
+    public static readonly DependencyProperty TellsFocusProperty = DependencyProperty.RegisterAttached(
+        "TellsFocus", typeof(bool), typeof(CodeBehaviors), new PropertyMetadata(false, OnTellsFocusChanged));
+
+    public static ICommand? GetChooseCommand(DependencyObject d) => (ICommand?)d.GetValue(ChooseCommandProperty);
+
+    public static void SetChooseCommand(DependencyObject d, ICommand? value) => d.SetValue(ChooseCommandProperty, value);
+
+    public static bool GetTellsFocus(DependencyObject d) => (bool)d.GetValue(TellsFocusProperty);
+
+    public static void SetTellsFocus(DependencyObject d, bool value) => d.SetValue(TellsFocusProperty, value);
+
+    private static void OnChooseCommandChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not ComboBox box)
+        {
+            return;
+        }
+
+        box.DropDownClosed -= OnClosed;
+        box.LostKeyboardFocus -= OnLeft;
+        box.PreviewKeyDown -= OnKeyDown;
+        box.PreviewMouseWheel -= OnWheel;
+        if (e.NewValue is not null)
+        {
+            box.DropDownClosed += OnClosed;
+            box.LostKeyboardFocus += OnLeft;
+            box.PreviewKeyDown += OnKeyDown;
+            box.PreviewMouseWheel += OnWheel;
+        }
+    }
+
+    private static void OnClosed(object? sender, EventArgs e) => Choose((ComboBox)sender!);
+
+    private static void OnLeft(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        var box = (ComboBox)sender;
+        if (!box.IsKeyboardFocusWithin && !box.IsDropDownOpen)
+        {
+            Choose(box);
+        }
+    }
+
+    private static void OnKeyDown(object sender, KeyEventArgs e)
+    {
+        var box = (ComboBox)sender;
+        if (box.IsDropDownOpen)
+        {
+            return;
+        }
+
+        if (e.Key == Key.Enter)
+        {
+            Choose(box);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            ShowValue(box);
+        }
+    }
+
+    // The wheel would pick another language from the closed list.
+    private static void OnWheel(object sender, MouseWheelEventArgs e) => e.Handled = !((ComboBox)sender).IsDropDownOpen;
+
+    private static void Choose(ComboBox box)
+    {
+        GetChooseCommand(box)?.Execute(box.Text);
+        ShowValue(box);
+    }
+
+    private static void ShowValue(ComboBox box) => box.GetBindingExpression(ComboBox.TextProperty)?.UpdateTarget();
+
+    private static void OnTellsFocusChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not UIElement element)
+        {
+            return;
+        }
+
+        element.GotKeyboardFocus -= OnGotFocus;
+        if (e.NewValue is true)
+        {
+            element.GotKeyboardFocus += OnGotFocus;
+        }
+    }
+
+    private static void OnGotFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        var editor = (UIElement)sender;
+        (ElementChrome.GetOwner(editor) as CodeElementViewModel)?.OnEditorFocused(ElementChrome.GetIsPreview(editor));
+    }
+}

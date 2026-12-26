@@ -245,7 +245,8 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
         }
     }
 
-    private void ApplyMetadata(CardMetadata metadata)
+    /// <summary>Shows metadata that was already stored in <see cref="Model"/>.</summary>
+    protected void ApplyMetadata(CardMetadata metadata)
     {
         bool wasFrameless = IsFrameless;
         bool wasCover = IsMediaCover;

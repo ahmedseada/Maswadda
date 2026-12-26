@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Maswadda.Application.CodeCheck;
 using Maswadda.Application.Ports;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
@@ -21,11 +22,55 @@ public enum CodeCheckLanguage
     JavaScript = 5
 }
 
-/// <summary>Language names of Code cards: which check applies, display names, Markdown and Jinja detection.</summary>
+/// <summary>Languages of Code cards: the ones to choose from, their names, and which check applies.</summary>
 public static class CodeLanguages
 {
-    /// <summary>The language a blank language box means (the card shows "csharp").</summary>
+    /// <summary>What a card stored without a language is.</summary>
     public const string Default = "csharp";
+
+    /// <summary>Not a language: the card finds its own (<see cref="AutoCodeLanguage"/>). Only a choice and a setting, never stored as a card's language.</summary>
+    public const string Auto = "auto";
+
+    public const string PlainText = "plaintext";
+    public const string Markdown = "markdown";
+
+    /// <summary>The languages to choose from: the stored id and the name people write. "Java" comes before "JavaScript", so typing it finds it.</summary>
+    public static IReadOnlyList<(string Id, string Name)> All { get; } =
+    [
+        (Markdown, "Markdown"),
+        (PlainText, "Plain text"),
+        ("csharp", "C#"),
+        ("java", "Java"),
+        ("javascript", "JavaScript"),
+        ("typescript", "TypeScript"),
+        ("python", "Python"),
+        ("go", "Go"),
+        ("rust", "Rust"),
+        ("cpp", "C/C++"),
+        ("sql", "SQL"),
+        ("json", "JSON"),
+        ("yaml", "YAML"),
+        ("html", "HTML"),
+        ("xml", "XML"),
+        ("css", "CSS"),
+        ("powershell", "PowerShell"),
+        ("bash", "Bash"),
+        ("jinja", "Jinja")
+    ];
+
+    private static readonly Dictionary<string, string> Names = new (string Id, string Name)[]
+        {
+            ("mermaid", "Mermaid"), ("latex", "LaTeX"), ("php", "PHP"), ("c", "C"), ("kotlin", "Kotlin"), ("swift", "Swift"), ("ruby", "Ruby"), ("xaml", "XAML")
+        }
+        .Concat(All)
+        .ToDictionary(l => l.Id, l => l.Name, StringComparer.Ordinal);
+
+    /// <summary>The name people write ("C#"); a language that is not listed keeps its own.</summary>
+    public static string NameOf(string? language) => Names.GetValueOrDefault(IdOf(Normalize(language)), language?.Trim() ?? string.Empty);
+
+    /// <summary>The id to store for a chosen or typed name ("C#", "py", "Kotlin").</summary>
+    public static string IdOf(string name) =>
+        CodeLanguageDetector.Normalize(name) is not CodeLanguageDetector.PlainText and var id ? id : PlainText;
 
     public static string Normalize(string? language) =>
         string.IsNullOrWhiteSpace(language) ? Default : language.Trim().ToLowerInvariant();
@@ -40,17 +85,7 @@ public static class CodeLanguages
         _ => CodeCheckLanguage.None
     };
 
-    public static string DisplayName(CodeCheckLanguage language) => language switch
-    {
-        CodeCheckLanguage.CSharp => "C#",
-        CodeCheckLanguage.Json => "JSON",
-        CodeCheckLanguage.Yaml => "YAML",
-        CodeCheckLanguage.Python => "Python",
-        CodeCheckLanguage.JavaScript => "JavaScript",
-        _ => "this language"
-    };
-
-    public static bool IsMarkdown(string? language) => Normalize(language) is "markdown" or "md";
+    public static bool IsMarkdown(string? language) => Normalize(language) is Markdown or "md";
 
     public static bool IsJson(string? language) => CheckerFor(language) == CodeCheckLanguage.Json;
 
@@ -70,12 +105,12 @@ public static class LightSyntaxChecker
         ["if", "elif", "else", "for", "while", "try", "except", "finally", "with", "def", "class", "async"];
 
     /// <summary>The check for <paramref name="language"/>, or null for C# (use the verifier port) and unchecked languages.</summary>
-    public static CodeSyntaxCheckResult? Check(CodeCheckLanguage language, string? code) => language switch
+    public static CodeSyntaxCheckResult? Check(string? language, string? code) => CodeLanguages.CheckerFor(language) switch
     {
         CodeCheckLanguage.Json => CheckJson(code),
         CodeCheckLanguage.Yaml => CheckYaml(code),
         CodeCheckLanguage.Python => CheckPython(code),
-        CodeCheckLanguage.JavaScript => CheckJavaScript(code),
+        CodeCheckLanguage.JavaScript => CheckJavaScript(code, CodeLanguages.NameOf(language)),
         _ => null
     };
 
@@ -197,14 +232,14 @@ public static class LightSyntaxChecker
             problems.Add(new CodeDiagnostic(1, 1, "Warning", "PY-TABS", "Indentation mixes tabs and spaces; Python rejects inconsistent use."));
         }
 
-        return Result("Python", problems, light: true);
+        return Result("Python", problems, "brackets, strings, block colons and indentation");
     }
 
-    public static CodeSyntaxCheckResult CheckJavaScript(string? code)
+    public static CodeSyntaxCheckResult CheckJavaScript(string? code, string name = "JavaScript")
     {
         var problems = new List<CodeDiagnostic>();
         new BracketScanner(code ?? string.Empty, problems).ScanJavaScript();
-        return Result("JavaScript", problems, light: true);
+        return Result(name, problems, "brackets, strings and comments");
     }
 
     /// <summary>Removes the indentation every non-blank line shares (a method body pasted on its own is still checkable).</summary>
@@ -279,14 +314,15 @@ public static class LightSyntaxChecker
         return text.TrimEnd('.') + ".";
     }
 
-    private static CodeSyntaxCheckResult Result(string language, IReadOnlyList<CodeDiagnostic> problems, bool light = false)
+    /// <param name="lookedAt">What a light check looked at; null when a real parser read the whole text.</param>
+    private static CodeSyntaxCheckResult Result(string language, IReadOnlyList<CodeDiagnostic> problems, string? lookedAt = null)
     {
         List<CodeDiagnostic> ordered = problems.OrderBy(p => p.Line).ThenBy(p => p.Column).Take(MaxListedProblems).ToList();
         int errors = ordered.Count(p => p.Severity == "Error");
         int warnings = ordered.Count - errors;
-        string kind = light ? $"{language} light check" : $"{language} parser";
+        string kind = lookedAt is not null ? $"{language} light check" : $"{language} parser";
         string summary = ordered.Count == 0
-            ? $"No syntax errors ({kind})."
+            ? lookedAt is null ? $"No syntax errors ({kind})." : $"Nothing wrong with the {lookedAt} ({kind}, the rest is not checked)."
             : errors > 0
                 ? $"{errors} syntax error{(errors == 1 ? string.Empty : "s")}{(warnings > 0 ? $", {warnings} warning{(warnings == 1 ? string.Empty : "s")}" : string.Empty)} ({kind}). First: line {ordered[0].Line}: {ordered[0].Message}"
                 : $"{warnings} warning{(warnings == 1 ? string.Empty : "s")} ({kind}). First: line {ordered[0].Line}: {ordered[0].Message}";

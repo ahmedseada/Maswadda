@@ -98,7 +98,22 @@ public sealed record AppSettings
     public ElementsToolbarLayout ElementsToolbarLayout { get; init; } = ElementsToolbarLayout.Free;
     public bool DefaultShowCodeLineNumbers { get; init; } = true;
     public bool WrapCodeLines { get; init; } = false;
-    public string DefaultCodeLanguage { get; init; } = "csharp";
+
+    /// <summary>Language of new Code cards; "auto" lets the card find it.</summary>
+    [JsonPropertyName("newCodeLanguage")]
+    public string DefaultCodeLanguage { get; init; } = "auto";
+
+    /// <summary>
+    /// The same setting under its name in older files. They always hold it, so "csharp", the default then, says nothing about
+    /// what the user wants and becomes Auto; any other language was chosen and is kept.
+    /// </summary>
+    [JsonPropertyName("defaultCodeLanguage")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? OldDefaultCodeLanguage
+    {
+        get => null;
+        init => DefaultCodeLanguage = string.IsNullOrWhiteSpace(value) || value == "csharp" ? DefaultCodeLanguage : value;
+    }
 
     // Storage & Capture
     public StorageMode DefaultDroppedFileStorage { get; init; } = StorageMode.ExternalLinked;

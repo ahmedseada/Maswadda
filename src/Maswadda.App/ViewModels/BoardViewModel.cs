@@ -868,7 +868,17 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             bool changed = !string.Equals(item.Model.TextContent ?? string.Empty, item.TextContent ?? string.Empty, StringComparison.Ordinal);
             CanvasItem before = CanvasItemCopy.Clone(item.Model);
             item.Model.UpdateText(item.TextContent, _clock.UtcNow);
-            await _capture.UpdateItemTextAsync(item.Id, item.TextContent);
+            if (item is CodeElementViewModel code && code.FindLanguage())
+            {
+                // The text and the language found in it are one undo step.
+                await SaveCardsAsync($"Edit “{item.Title}”", [item.Model]);
+                changed = false;
+            }
+            else
+            {
+                await _capture.UpdateItemTextAsync(item.Id, item.TextContent);
+            }
+
             if (changed)
             {
                 RecordUpdated($"Edit “{item.Title}”", [before], [CanvasItemCopy.Clone(item.Model)]);
@@ -997,9 +1007,9 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         return vm;
     }
 
-    /// <summary>Settings > Elements "Default code language" for new Code elements (csharp when unset).</summary>
+    /// <summary>Settings > Elements "Language of new code blocks", which can be "auto".</summary>
     public string DefaultCodeLanguage =>
-        string.IsNullOrWhiteSpace(_settings.Current.DefaultCodeLanguage) ? "csharp" : _settings.Current.DefaultCodeLanguage;
+        string.IsNullOrWhiteSpace(_settings.Current.DefaultCodeLanguage) ? CodeLanguages.Auto : _settings.Current.DefaultCodeLanguage;
 
     /// <summary>Settings > Appearance "Font size of new notes"; null keeps the card's built-in 13 pt.</summary>
     private double? DefaultNoteFontSize =>
@@ -2636,7 +2646,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
 
         if (!item.CanCheckSyntax)
         {
-            _notifications.Publish("Check Syntax", $"There is no syntax check for \"{item.EffectiveCodeLanguage}\" cards.", ToastSeverity.Info);
+            _notifications.Publish("Check Syntax", item.CheckLanguage == CodeCheckLanguage.None ? $"There is no check for {item.LanguageName}." : "The card is empty.", ToastSeverity.Info);
             return;
         }
 
@@ -2648,7 +2658,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         }
 
         ToastSeverity severity = result.IsValid ? ToastSeverity.Success : ToastSeverity.Warning;
-        _notifications.Publish($"{item.CheckLanguageName} Syntax Check", result.Summary, severity, NotificationCategory.Feature);
+        _notifications.Publish($"{item.LanguageName} Syntax Check", result.Summary, severity, NotificationCategory.Feature);
     }
 
     public void RefreshSelectionTokenBudget()

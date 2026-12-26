@@ -99,6 +99,9 @@ public abstract class ElementDefinition
     /// <summary>Other plain words people search for, in English and Arabic ("photo", "صورة").</summary>
     public virtual IReadOnlyList<string> OtherNames => [];
 
+    /// <summary>What Quick Open adds for somebody who found this element with <paramref name="word"/>.</summary>
+    public virtual ElementDefinition SearchedAs(string word) => this;
+
     /// <summary>Header badge text ("NOTE").</summary>
     public virtual string BadgeText => DisplayName.ToUpperInvariant();
 

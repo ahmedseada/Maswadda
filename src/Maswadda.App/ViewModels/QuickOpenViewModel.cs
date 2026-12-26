@@ -741,7 +741,7 @@ public sealed class QuickOpenViewModel : ObservableObject
             })
             .Where(t => t.Score is not null)
             .OrderBy(t => t.Score)
-            .Select(t => ElementEntry(t.Element, AddElementGroup, t.Hit) with { Detail = t.Element.Category.ToString() })
+            .Select(t => ElementEntry(t.Element.SearchedAs(term), AddElementGroup, t.Hit) with { Detail = t.Element.Category.ToString() })
             .ToList();
     }
 

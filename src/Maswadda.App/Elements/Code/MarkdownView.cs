@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using Markdig;
 using Markdig.Extensions.TaskLists;
@@ -23,7 +24,7 @@ namespace Maswadda.App.Elements;
 
 /// <summary>
 /// Read-only formatted Markdown (headings, emphasis, code, lists, task lists, quotes, tables, links), themed from the
-/// surrounding text colour and the card's font. Used by markdown-language Code cards in the popup. Links open in the
+/// surrounding text colour and the card's font. Used by Markdown cards, on the pad and in the popup. Links open in the
 /// default browser (http, https and mailto only), or in the app for links to a card (<see cref="CardLink"/>). Usage: <c>&lt;elements:MarkdownView Markdown="{Binding TextContent}"/&gt;</c>.
 /// </summary>
 public sealed class MarkdownView : FlowDocumentScrollViewer
@@ -36,6 +37,10 @@ public sealed class MarkdownView : FlowDocumentScrollViewer
 
     public static readonly DependencyProperty DirectionProperty = DependencyProperty.Register(
         nameof(Direction), typeof(FlowDirection?), typeof(MarkdownView), new PropertyMetadata(null, (d, _) => ((MarkdownView)d).Render()));
+
+    /// <summary>Run by a double-click. On the pad the card has its own, so it is only set in the popup.</summary>
+    public static readonly DependencyProperty DoubleClickCommandProperty = DependencyProperty.Register(
+        nameof(DoubleClickCommand), typeof(ICommand), typeof(MarkdownView));
 
     public MarkdownView()
     {
@@ -64,6 +69,21 @@ public sealed class MarkdownView : FlowDocumentScrollViewer
     {
         get => (FlowDirection?)GetValue(DirectionProperty);
         set => SetValue(DirectionProperty, value);
+    }
+
+    public ICommand? DoubleClickCommand
+    {
+        get => (ICommand?)GetValue(DoubleClickCommandProperty);
+        set => SetValue(DoubleClickCommandProperty, value);
+    }
+
+    protected override void OnMouseDoubleClick(MouseButtonEventArgs e)
+    {
+        base.OnMouseDoubleClick(e);
+        if (e.ChangedButton == MouseButton.Left)
+        {
+            DoubleClickCommand?.Execute(true);
+        }
     }
 
     private void Render()
