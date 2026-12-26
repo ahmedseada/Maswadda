@@ -1290,32 +1290,33 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     }
 
     /// <summary>
-    /// Zooms and pans so the selected cards fill the view (up to the same 125 % as Fit Pad, so a small card is not blown
-    /// up). The selection stays.
+    /// Zooms and pans so the selected cards fill the view, also a small card: it goes as near as the zoom allows. The
+    /// selection stays.
     /// </summary>
     public void FitSelection()
     {
         IReadOnlyList<CanvasItemViewModel> selected = GetSelectedItems();
         if (selected.Count > 0)
         {
-            FitCards(selected);
+            FitCards(selected, ViewportState.MaxZoom, sides: 32);
         }
     }
 
-    private void FitCards(IReadOnlyCollection<CanvasItemViewModel> cards)
+    /// <param name="closest">The highest zoom: few small cards on a whole pad are not blown up.</param>
+    private void FitCards(IReadOnlyCollection<CanvasItemViewModel> cards, double closest = 1.25, double sides = 80)
     {
         double minX = cards.Min(i => i.X);
         double minY = cards.Min(i => i.Y);
         double maxX = cards.Max(i => i.X + i.Width);
         double maxY = cards.Max(i => i.Y + i.EffectiveHeight);
 
-        double contentWidth = Math.Max(100.0, maxX - minX);
-        double contentHeight = Math.Max(100.0, maxY - minY);
-        const double padding = 80.0; // also leaves room for the card popover above the cards
+        double contentWidth = Math.Max(1.0, maxX - minX);
+        double contentHeight = Math.Max(1.0, maxY - minY);
+        const double padding = 80.0; // leaves room for the card popover above the cards
 
-        double scaleX = (_viewportWidth - (padding * 2)) / contentWidth;
+        double scaleX = (_viewportWidth - (sides * 2)) / contentWidth;
         double scaleY = (_viewportHeight - (padding * 2)) / contentHeight;
-        double targetZoom = Math.Clamp(Math.Min(scaleX, scaleY), ViewportState.MinZoom, 1.25);
+        double targetZoom = Math.Clamp(Math.Min(scaleX, scaleY), ViewportState.MinZoom, closest);
 
         double contentCenterX = minX + (contentWidth / 2.0);
         double contentCenterY = minY + (contentHeight / 2.0);

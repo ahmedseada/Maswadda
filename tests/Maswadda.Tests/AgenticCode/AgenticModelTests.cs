@@ -103,6 +103,7 @@ public sealed class AgenticModelTests(ITestOutputHelper output) : IAsyncLifetime
         await RunAsync(card);
 
         Assert.True(card.IsReady, card.Notice);
+        Assert.True(card.Files.Count == 1, $"{card.Status} | {string.Join(" | ", card.Steps.Select(s => s.Text))}");
         Assert.Equal(["app.txt"], card.Files.Select(f => f.Path));
         Assert.Equal("one\ntwo\nthree\n", _kit.Repo.Read("app.txt"));
         Assert.True(card.HasFailed); // what the model says about the tests does not count
@@ -274,6 +275,11 @@ public sealed class AgenticModelTests(ITestOutputHelper output) : IAsyncLifetime
         var popup = (Popup)list.Template.FindName("PART_Popup", list) ?? SmallCard.In<Popup>(list).First();
         var drop = (FrameworkElement)popup.Child;
         Assert.Equal(5, SmallCard.In<ComboBoxItem>(drop).Count());
+
+        // It stays inside the card, whatever stands in it.
+        Point start = list.TranslatePoint(default, chrome);
+        Assert.True(start.X + drop.ActualWidth <= chrome.ActualWidth, $"{start.X} + {drop.ActualWidth} in {chrome.ActualWidth}");
+        Assert.True(start.Y + list.ActualHeight + drop.ActualHeight <= chrome.ActualHeight, $"{start.Y} + {drop.ActualHeight} in {chrome.ActualHeight}");
 
         // The list is a window of its own, so it is drawn on the picture of the card where it opens.
         Point at = list.TranslatePoint(new Point(0, list.ActualHeight), chrome);

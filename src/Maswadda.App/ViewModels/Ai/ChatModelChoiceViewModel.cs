@@ -11,6 +11,8 @@ public sealed class ChatModelOption(string? path, string label, string detail) :
     private string _label = label;
     private string _detail = detail;
     private string? _short;
+    private string? _title;
+    private string _note = string.Empty;
 
     public string? Path { get; } = path;
 
@@ -24,7 +26,10 @@ public sealed class ChatModelOption(string? path, string label, string detail) :
         {
             if (SetProperty(ref _label, value))
             {
+                Shorten(null);
+                Describe(null, string.Empty);
                 OnPropertyChanged(nameof(Short));
+                OnPropertyChanged(nameof(Title));
             }
         }
     }
@@ -32,7 +37,19 @@ public sealed class ChatModelOption(string? path, string label, string detail) :
     /// <summary>For the closed list: without the remark on a model.</summary>
     public string Short => _short ?? Label;
 
-    internal void Shorten(string text) => SetProperty(ref _short, text, nameof(Short));
+    /// <summary>The first line in the open list.</summary>
+    public string Title => _title ?? Label;
+
+    /// <summary>The line below it, or empty.</summary>
+    public string Note => _note;
+
+    internal void Shorten(string? text) => SetProperty(ref _short, text, nameof(Short));
+
+    internal void Describe(string? title, string note)
+    {
+        SetProperty(ref _title, title, nameof(Title));
+        SetProperty(ref _note, note, nameof(Note));
+    }
 
     public string Detail
     {
@@ -188,14 +205,15 @@ public sealed class ChatModelChoiceViewModel : ObservableObject
             }
 
             option.Name = model.Name;
-            if (_remark is not null)
-            {
-                option.Shorten(model.Name);
-            }
-
             if (areFits || !option.HasFit)
             {
                 (option.Label, option.Detail, option.HasFit) = (Label(model), areFits ? model.FitReason : model.Name, areFits);
+                option.Describe($"{model.Name}{Size(model)}", string.Join(" · ", Notes(model)));
+            }
+
+            if (_remark is not null)
+            {
+                option.Shorten(model.Name);
             }
 
             place = Options.IndexOf(option) + 1;
@@ -206,10 +224,20 @@ public sealed class ChatModelChoiceViewModel : ObservableObject
 
     private static string NameOf(string path) => System.IO.Path.GetFileName(path.TrimEnd('/', '\\'));
 
-    private string Label(ArenaModelInfo model)
+    private string Label(ArenaModelInfo model) => string.Join(" · ", Notes(model).Prepend($"{model.Name}{Size(model)}"));
+
+    private static string Size(ArenaModelInfo model) => model.ParameterCount is > 0 and { } p ? $" · {ModelFitRules.FormatCount(p)}" : string.Empty;
+
+    private IEnumerable<string> Notes(ArenaModelInfo model)
     {
-        string size = model.ParameterCount is > 0 and { } p ? $" · {ModelFitRules.FormatCount(p)}" : string.Empty;
-        string fit = model.FitVerdict == MachineFitVerdict.DoesNotFit ? " · may not fit this machine now" : string.Empty;
-        return $"{model.Name}{size}{fit}{(_remark is null ? string.Empty : " · " + _remark(model.Name))}";
+        if (model.FitVerdict == MachineFitVerdict.DoesNotFit)
+        {
+            yield return "may not fit this machine now";
+        }
+
+        if (_remark is not null)
+        {
+            yield return _remark(model.Name);
+        }
     }
 }

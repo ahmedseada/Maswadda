@@ -15,15 +15,15 @@ public sealed class FitSelectionTests
 {
     private const double ViewWidth = 1200;
     private const double ViewHeight = 800;
-    private const double Margin = 79; // 80, less rounding
+    private const double Margin = 31; // 32 at the sides, less rounding
 
     [Fact]
-    public async Task OneCard_IsCentredInView_KeepsItsSelection_AndASmallCardStopsAt125Percent()
+    public async Task OneCard_IsCentredInView_KeepsItsSelection_AndASmallCardFillsTheView()
     {
         await using PadWorkspaceHarness h = await OpenAsync();
         CanvasItemViewModel near = await AddAsync(h.Board, 0, 0);
         CanvasItemViewModel far = await AddAsync(h.Board, 90_000, -40_000);
-        near.UpdateSizeFromResize(120, 60, DateTimeOffset.UtcNow);
+        near.UpdateSizeFromResize(440, 200, DateTimeOffset.UtcNow);
         far.UpdateSizeFromResize(2000, 1500, DateTimeOffset.UtcNow);
 
         h.Board.SelectItem(far, additive: false);
@@ -33,8 +33,13 @@ public sealed class FitSelectionTests
 
         h.Board.SelectItem(near, additive: false);
         h.Board.FitSelection();
-        Assert.Equal(1.25, h.Board.Zoom, 6);
-        AssertInView(h.Board, near);
+        Assert.Equal((ViewWidth - 64) / near.Width, h.Board.Zoom, 6); // from side to side
+        AssertCentredInView(h.Board, near);
+
+        near.UpdateSizeFromResize(120, 60, DateTimeOffset.UtcNow);
+        h.Board.FitSelection();
+        Assert.InRange(h.Board.Zoom, 3, ViewportState.MaxZoom);
+        AssertCentredInView(h.Board, near);
     }
 
     [Fact]
@@ -69,7 +74,7 @@ public sealed class FitSelectionTests
 
         Assert.True(card.IsCollapsed);
         Assert.True(unfolded < 0.2);
-        Assert.Equal(1.25, h.Board.Zoom, 6);
+        Assert.True(h.Board.Zoom > 1.25);
         AssertInView(h.Board, card);
     }
 
