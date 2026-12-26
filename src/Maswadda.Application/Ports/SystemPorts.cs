@@ -29,13 +29,15 @@ public enum ClipboardPayloadKind
 }
 
 /// <summary>Normalized clipboard snapshot.</summary>
+/// <param name="IsSensitive">The program it was copied from asked that it is not kept (a password manager, a Secret card).</param>
 public sealed record ClipboardPayload(
     ClipboardPayloadKind Kind,
     string? Text = null,
     byte[]? ImagePngBytes = null,
     IReadOnlyList<string>? FilePaths = null,
     int? ImageWidth = null,
-    int? ImageHeight = null);
+    int? ImageHeight = null,
+    bool IsSensitive = false);
 
 /// <summary>Clipboard abstraction for pasting text, screenshots, or files.</summary>
 public interface IClipboardPort

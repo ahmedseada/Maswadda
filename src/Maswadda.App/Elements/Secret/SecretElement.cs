@@ -430,9 +430,9 @@ public sealed class WpfSecretClipboard : ISecretClipboard
         {
             DataObject data = new();
             data.SetText(text, TextDataFormat.UnicodeText);
-            data.SetData("ExcludeClipboardContentFromMonitorProcessing", new MemoryStream(new byte[4]));
-            data.SetData("CanIncludeInClipboardHistory", new MemoryStream(BitConverter.GetBytes(0)));
-            data.SetData("CanUploadToCloudClipboard", new MemoryStream(BitConverter.GetBytes(0)));
+            data.SetData(SensitiveData.ExcludeFromMonitors, new MemoryStream(new byte[4]));
+            data.SetData(SensitiveData.InHistory, new MemoryStream(BitConverter.GetBytes(0)));
+            data.SetData(SensitiveData.InCloud, new MemoryStream(BitConverter.GetBytes(0)));
             Clipboard.SetDataObject(data, copy: true);
             return true;
         });

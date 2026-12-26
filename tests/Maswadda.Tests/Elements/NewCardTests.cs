@@ -128,7 +128,7 @@ public sealed class NewCardTests(ITestOutputHelper output) : IAsyncLifetime
         // These have nothing to type, or ask for something first.
         CanvasItemType[] without =
         [
-            CanvasItemType.Counter, CanvasItemType.Timer, CanvasItemType.Ink, CanvasItemType.Calendar, CanvasItemType.Agenda,
+            CanvasItemType.ClipboardShelf, CanvasItemType.Counter, CanvasItemType.Timer, CanvasItemType.Ink, CanvasItemType.Calendar, CanvasItemType.Agenda,
             CanvasItemType.Mail, CanvasItemType.Database, CanvasItemType.Environment, CanvasItemType.FolderShortcut, CanvasItemType.AppShortcut, CanvasItemType.BoardPortal, CanvasItemType.Chat, CanvasItemType.Secret,
             CanvasItemType.Image, CanvasItemType.Audio, CanvasItemType.Video, CanvasItemType.Pdf, CanvasItemType.File, CanvasItemType.Gif, CanvasItemType.Sticker, CanvasItemType.VideoSticker
         ];

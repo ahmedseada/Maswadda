@@ -1,5 +1,6 @@
 using System.Text;
 using Maswadda.Application.Ai;
+using Maswadda.Application.CardGraph;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
@@ -118,7 +119,7 @@ public sealed class IdrakScratchpadToCodePipeline : IdrakAiServiceBase, IScratch
                 }
             }
 
-            foreach (CanvasItem item in selected.Where(i => i.ItemType is not (CanvasItemType.Image or CanvasItemType.Audio or CanvasItemType.Chat)))
+            foreach (CanvasItem item in selected.Where(i => i.ItemType is not (CanvasItemType.Image or CanvasItemType.Audio) && !PrivateCards.Has(i.ItemType)))
             {
                 string block = FormatNonMediaItem(item);
                 if (!string.IsNullOrWhiteSpace(block))

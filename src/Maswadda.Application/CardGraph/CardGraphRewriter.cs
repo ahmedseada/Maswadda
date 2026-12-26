@@ -293,6 +293,7 @@ public sealed class CardGraphRewriter : ICardGraphRewriter
                 filePath: filePath,
                 updatedAt: now);
             moved.SetZIndex(z++, now);
+            await BringShelfPicturesAsync(moved, notes, now, ct).ConfigureAwait(false);
             if (request.Copy)
             {
                 PointAtCopies(moved, idMap, now);
@@ -434,6 +435,41 @@ public sealed class CardGraphRewriter : ICardGraphRewriter
     /// Copies a vault-managed file into the target pad's vault, so deleting either pad never deletes the other's file.
     /// The original file stays where it was (undo still points at it).
     /// </summary>
+    /// <summary>The pictures of a clipboard shelf are named in its text; the vault of a pad goes when the pad is deleted, so each pad has its own.</summary>
+    private async Task BringShelfPicturesAsync(CanvasItem moved, List<string> notes, DateTimeOffset now, CancellationToken ct)
+    {
+        if (moved.ItemType != CanvasItemType.ClipboardShelf)
+        {
+            return;
+        }
+
+        ClipboardShelfElementCore shelf = ClipboardShelfElementCore.Load(moved.TextContent);
+        List<ShelfEntry> pictures = [.. shelf.Entries.Where(e => e.Kind == ShelfEntryKind.Picture)];
+        int missing = 0;
+        foreach (ShelfEntry picture in pictures)
+        {
+            if (_vault.FileExists(picture.File!))
+            {
+                picture.File = await _vault.CopyFileToVaultAsync(moved.BoardId, _vault.ResolveAbsolutePath(picture.File!), ct).ConfigureAwait(false);
+            }
+            else
+            {
+                missing++;
+                shelf.Remove(picture.Id);
+            }
+        }
+
+        if (missing > 0)
+        {
+            notes.Add($"{missing} picture(s) of “{moved.Title}” are missing from the vault, so they did not come along.");
+        }
+
+        if (pictures.Count > 0)
+        {
+            moved.UpdateText(shelf.Save(), now);
+        }
+    }
+
     private async Task<string?> CopyVaultFileAsync(CanvasItem item, Guid targetBoardId, List<string> notes, CancellationToken ct)
     {
         if (item.StorageMode != StorageMode.VaultManaged || string.IsNullOrWhiteSpace(item.FilePath))

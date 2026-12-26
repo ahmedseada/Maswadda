@@ -148,6 +148,7 @@ public static class BoardMarkdownExporter
             CanvasItemType.Mail => "(mail — read in Outlook, not kept here)",
             CanvasItemType.Environment => string.Empty,
             CanvasItemType.Chat => "(chat — private)",
+            CanvasItemType.ClipboardShelf => "(clipboard shelf — private)",
             CanvasItemType.Repository => Elements.RepositoryElementCore.Load(text).ToPlainText(),
             CanvasItemType.Database => MarkdownBlocks.Fence(DatabaseElementCore.Load(card.TextContent).ToPlainText(), "sql"),
             CanvasItemType.ApiRequest => ApiRequestElementCore.Load(text).ToMarkdown(string.Empty).Trim(),

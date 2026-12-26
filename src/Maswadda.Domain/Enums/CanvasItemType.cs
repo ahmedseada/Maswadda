@@ -76,5 +76,8 @@ public enum CanvasItemType
     Chat = 56,
 
     /// <summary>Lines of text; each one that is a calculation shows its answer beside it. Only the text is stored.</summary>
-    Calc = 62
+    Calc = 62,
+
+    /// <summary>Texts, links and pictures the user put there, to be copied back by a click. It never reads the clipboard by itself; the content is private.</summary>
+    ClipboardShelf = 63
 }

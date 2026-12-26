@@ -25,7 +25,10 @@ public sealed class WpfClipboardPort : IClipboardPort
     /// <inheritdoc />
     public async Task<ClipboardPayload> InspectClipboardAsync()
     {
-        ClipboardPayload? result = await TryAsync(() =>
+        ClipboardPayload? result = await TryAsync(() => Read() with { IsSensitive = SensitiveData.IsMarked(Clipboard.GetDataObject()) }, "InspectClipboard").ConfigureAwait(false);
+        return result ?? new ClipboardPayload(ClipboardPayloadKind.Empty);
+
+        static ClipboardPayload Read()
         {
             if (Clipboard.ContainsImage())
             {
@@ -72,9 +75,7 @@ public sealed class WpfClipboardPort : IClipboardPort
             }
 
             return new ClipboardPayload(ClipboardPayloadKind.Empty);
-        }, "InspectClipboard").ConfigureAwait(false);
-
-        return result ?? new ClipboardPayload(ClipboardPayloadKind.Empty);
+        }
     }
 
     /// <inheritdoc />

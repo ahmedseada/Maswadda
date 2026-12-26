@@ -59,6 +59,7 @@ public sealed class DefaultCardPlainTextProvider : ICardPlainTextProvider
             case CanvasItemType.Mail:
             case CanvasItemType.Environment:
             case CanvasItemType.Chat:
+            case CanvasItemType.ClipboardShelf:
                 return string.Empty;
             case CanvasItemType.Database:
                 return DatabaseElementCore.Load(content).ToPlainText();

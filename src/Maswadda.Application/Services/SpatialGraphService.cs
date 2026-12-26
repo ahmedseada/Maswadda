@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Maswadda.Application.CardGraph;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
@@ -96,7 +97,7 @@ public static partial class SpatialGraphService
         for (int i = 0; i < ordered.Count; i++)
         {
             CanvasItem card = ordered[i].Item;
-            string body = string.IsNullOrWhiteSpace(card.TextContent) || card.ItemType == CanvasItemType.Chat // a chat's answers are no source
+            string body = string.IsNullOrWhiteSpace(card.TextContent) || PrivateCards.Has(card.ItemType) // a chat's answers are no source
                 ? card.Title
                 : $"{card.Title}\n{card.TextContent.Trim()}";
 
