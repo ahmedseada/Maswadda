@@ -39,7 +39,10 @@ public sealed class ItemCaptureService
     }
 
     /// <summary>Dropped text files up to this size are read into the card (Settings > General > "Read dropped text files inline").</summary>
-    private long InlineTextLimitBytes => Math.Clamp(_settings?.Current.MaxInlineTextPreviewKb ?? 256, 16, 4096) * 1024L;
+    private long InlineTextLimitBytes => TextLimit(_settings?.Current);
+
+    /// <summary>The biggest text file, in bytes, that a card takes in.</summary>
+    public static long TextLimit(Models.AppSettings? settings) => Math.Clamp(settings?.MaxInlineTextPreviewKb ?? 256, 16, 4096) * 1024L;
 
     public async Task<CanvasItem> CreateTextNoteAsync(
         Guid boardId,
@@ -291,9 +294,10 @@ public sealed class ItemCaptureService
         int baseZIndex = 0,
         CancellationToken ct = default)
     {
-        List<string> validPaths = filePaths
+        // Off the window's thread: a network drive can take long to answer.
+        List<string> validPaths = await Task.Run(() => filePaths
             .Where(path => !string.IsNullOrWhiteSpace(path) && (File.Exists(path) || Directory.Exists(path)))
-            .ToList();
+            .ToList(), ct);
 
         if (validPaths.Count == 0)
         {

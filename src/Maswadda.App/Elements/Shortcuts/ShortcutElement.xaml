@@ -2,8 +2,45 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:elements="clr-namespace:Maswadda.App.Elements">
 
-    <!-- Shared body of shortcut elements (Folder, App): shell icon (or fallback glyph), the open button and, for
-         folders, a "Terminal" button that opens an integrated-terminal tab in the folder. -->
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Shortcuts/FolderTreeView.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+
+    <!-- Body of the Folder card: asks for a folder, or shows it (FolderTreeView.xaml); a small card has its path and Open. -->
+    <DataTemplate DataType="{x:Type elements:FolderShortcutElementViewModel}">
+        <elements:FolderCardPanel x:Name="Card" Style="{StaticResource ElementInsetPanelStyle}" Padding="6">
+            <Grid>
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="{Binding AsksForFolder, Converter={StaticResource BoolToVisibility}}">
+                    <Button Content="Choose folder…" Command="{Binding ChangeTargetCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="0" HorizontalAlignment="Center"/>
+                    <TextBlock Text="or drop one here, or paste its path" Style="{StaticResource ElementMutedTextStyle}" HorizontalAlignment="Center" Margin="0,7,0,0" TextWrapping="Wrap" TextAlignment="Center"/>
+                    <TextBlock Text="{Binding EmptyNotice}" Visibility="{Binding EmptyNotice, Converter={StaticResource NullToVisibility}}" FontSize="11"
+                               Foreground="{DynamicResource WarningBrush}" HorizontalAlignment="Center" Margin="0,5,0,0"/>
+                </StackPanel>
+                <TextBlock Text="{Binding ElsewhereText}" Visibility="{Binding ElsewhereText, Converter={StaticResource NullToVisibility}}"
+                           Style="{StaticResource ElementMutedTextStyle}" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
+                <ContentPresenter x:Name="Tree" Content="{Binding Tree}"/>
+                <StackPanel x:Name="Small" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" ToolTip="{Binding TargetPath}">
+                    <TextBlock Text="{Binding TargetPath}" Style="{StaticResource ElementMutedTextStyle}" FlowDirection="LeftToRight" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"/>
+                    <Button Content="Open" Command="{Binding OpenFolderCommand}" Style="{StaticResource ElementInlineButtonStyle}" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                </StackPanel>
+            </Grid>
+        </elements:FolderCardPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding AsksForFolder}" Value="True">
+                <Setter TargetName="Card" Property="DropCommand" Value="{Binding UseFolderCommand}"/>
+            </DataTrigger>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsSmall, ElementName=Card}" Value="True"/>
+                    <Condition Binding="{Binding IsEmpty}" Value="False"/>
+                </MultiDataTrigger.Conditions>
+                <Setter TargetName="Tree" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="Small" Property="Visibility" Value="Visible"/>
+            </MultiDataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- Body of the other shortcut elements (App): shell icon (or fallback glyph) and the open button. -->
     <DataTemplate DataType="{x:Type elements:ShortcutElementViewModel}">
         <Border Style="{StaticResource ElementInsetPanelStyle}" ToolTip="{Binding TargetPath}">
             <DockPanel LastChildFill="True">

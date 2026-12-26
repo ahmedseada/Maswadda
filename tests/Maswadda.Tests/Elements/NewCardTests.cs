@@ -61,7 +61,7 @@ public sealed class NewCardTests(ITestOutputHelper output) : IAsyncLifetime
 
         CanvasItemType[] asksFirst =
         [
-            CanvasItemType.Link, CanvasItemType.AppShortcut, CanvasItemType.FolderShortcut, CanvasItemType.BoardPortal, CanvasItemType.Gif, CanvasItemType.Sticker, CanvasItemType.VideoSticker
+            CanvasItemType.Link, CanvasItemType.AppShortcut, CanvasItemType.BoardPortal, CanvasItemType.Gif, CanvasItemType.Sticker, CanvasItemType.VideoSticker
         ];
         Assert.Equal(
             ElementRegistry.Default.All.Select(d => d.Type).Except(asksFirst).Order(),
@@ -129,7 +129,7 @@ public sealed class NewCardTests(ITestOutputHelper output) : IAsyncLifetime
         CanvasItemType[] without =
         [
             CanvasItemType.Counter, CanvasItemType.Timer, CanvasItemType.Ink, CanvasItemType.DecisionMatrix, CanvasItemType.Frame, CanvasItemType.Calendar, CanvasItemType.Agenda,
-            CanvasItemType.Mail, CanvasItemType.Database, CanvasItemType.Environment, CanvasItemType.Chat, CanvasItemType.Secret,
+            CanvasItemType.Mail, CanvasItemType.Database, CanvasItemType.Environment, CanvasItemType.FolderShortcut, CanvasItemType.Chat, CanvasItemType.Secret,
             CanvasItemType.Image, CanvasItemType.Audio, CanvasItemType.Video, CanvasItemType.Pdf, CanvasItemType.File
         ];
         List<CanvasItemType> bad = [];

@@ -41,8 +41,13 @@ public abstract class ShortcutElementViewModel : CanvasItemViewModel
             return;
         }
 
-        string? path = PickTarget(services);
-        if (string.IsNullOrWhiteSpace(path) || string.Equals(path, TargetPath, StringComparison.OrdinalIgnoreCase))
+        await PointAtAsync(PickTarget(services));
+    }
+
+    /// <summary>Makes <paramref name="path"/> the target; nothing when it is empty or already the target.</summary>
+    protected async Task PointAtAsync(string? path)
+    {
+        if (Host is null || string.IsNullOrWhiteSpace(path) || string.Equals(path, TargetPath, StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
@@ -50,8 +55,10 @@ public abstract class ShortcutElementViewModel : CanvasItemViewModel
         string oldName = NameOf(TargetPath);
         string newName = NameOf(path);
         DateTimeOffset now = DateTimeOffset.UtcNow;
+        bool followsName = string.Equals(Title, oldName, StringComparison.OrdinalIgnoreCase) || string.Equals(Title, TargetPath, StringComparison.OrdinalIgnoreCase)
+            || (TargetPath.Length == 0 && Title == Definition.DisplayName);
         Model.RelinkExternal(path, newName, now);
-        if (string.Equals(Title, oldName, StringComparison.OrdinalIgnoreCase) || string.Equals(Title, TargetPath, StringComparison.OrdinalIgnoreCase))
+        if (followsName)
         {
             Model.Rename(newName, now);
         }

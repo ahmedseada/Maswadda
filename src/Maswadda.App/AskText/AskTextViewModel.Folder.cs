@@ -5,6 +5,7 @@ using Maswadda.App.Validation;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Documents;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Services;
 
 namespace Maswadda.App.AskText;
 
@@ -12,12 +13,6 @@ namespace Maswadda.App.AskText;
 public sealed partial class AskTextViewModel
 {
     public const string AskFolderAction = "folder.ask";
-
-    // Windows would run these instead of showing them.
-    private static readonly HashSet<string> RunByWindows = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".bat", ".cmd", ".com", ".hta", ".js", ".jse", ".msc", ".ps1", ".py", ".pyw", ".reg", ".url", ".vbe", ".vbs", ".wsf", ".wsh"
-    };
 
     private void AddFolderActions(FolderShortcutElementViewModel folder, ActionList actions) =>
         Add(actions, AskFolderAction, "Ask This Folder…", 10, new RelayCommand(() => OpenFor(folder)), "Ask a question; the answer names files and lines");
@@ -33,7 +28,7 @@ public sealed partial class AskTextViewModel
 
     private void OpenFile(string path, int? line)
     {
-        if (!ValidationEditorLauncher.IsVsCodeAvailable && RunByWindows.Contains(Path.GetExtension(path)))
+        if (!ValidationEditorLauncher.IsVsCodeAvailable && FileTypeClassifier.RunsWhenOpened(path))
         {
             _shell.RevealInExplorer(path);
             return;

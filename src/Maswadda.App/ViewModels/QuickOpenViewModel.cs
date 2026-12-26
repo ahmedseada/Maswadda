@@ -184,7 +184,7 @@ public sealed class QuickOpenViewModel : ObservableObject
     {
         _notifications = notifications;
         _clock = clock ?? TimeProvider.System;
-        ITextSearchMatcherPort port = matcher ?? new OrdinalTextMatcher();
+        ITextSearchMatcherPort port = matcher ?? PlainMatcher;
         _matcher = new QuickOpenMatcher(port);
         _cardSearch = cardSearch ?? new KeywordCardSearchProvider(port);
         Ask = ask;
@@ -954,6 +954,8 @@ public sealed class QuickOpenViewModel : ObservableObject
 
         public void Report(IReadOnlyList<CardSearchHit> value) => _hits.TrySetResult(value);
     }
+
+    internal static ITextSearchMatcherPort PlainMatcher { get; } = new OrdinalTextMatcher();
 
     /// <summary>Case-insensitive substring matching, used when no matcher is wired (tests).</summary>
     private sealed class OrdinalTextMatcher : ITextSearchMatcherPort

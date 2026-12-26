@@ -82,7 +82,7 @@ public static class FileTypeClassifier
             CanvasItemType.BulletList => (300, 210),
             CanvasItemType.TreeView => (320, 240),
             CanvasItemType.TaskList => (310, 230),
-            CanvasItemType.FolderShortcut => (280, 124),
+            CanvasItemType.FolderShortcut => (320, 300),
             CanvasItemType.AppShortcut => (280, 124),
             CanvasItemType.BoardPortal => (280, 134),
             CanvasItemType.Markdown => (320, 210),
@@ -91,6 +91,21 @@ public static class FileTypeClassifier
             CanvasItemType.EmbedBrowser => (460, 340),
             _ => (250, 120)
         };
+
+    // Windows would run these instead of showing them.
+    private static readonly HashSet<string> RunByWindows = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".appinstaller", ".application", ".appref-ms", ".appx", ".appxbundle", ".bat", ".chm", ".cmd", ".com", ".cpl", ".exe", ".gadget", ".hta", ".inf", ".jar", ".js", ".jse",
+        ".lnk", ".msc", ".msi", ".msix", ".msixbundle", ".msp", ".pif", ".pl", ".ps1", ".py", ".pyc", ".pyw", ".pyz", ".rb", ".reg", ".scf", ".scr", ".settingcontent-ms", ".sh",
+        ".url", ".vb", ".vbe", ".vbs", ".website", ".ws", ".wsf", ".wsh", ".xll"
+    };
+
+    /// <summary>True for a program, a script or a shortcut: opening it can run something.</summary>
+    public static bool RunsWhenOpened(string filePath)
+    {
+        ArgumentNullException.ThrowIfNull(filePath);
+        return RunByWindows.Contains(Path.GetExtension(filePath.TrimEnd('.', ' '))); // Windows leaves these out of a name too
+    }
 
     public static bool IsExecutableOrShortcut(string filePath)
     {

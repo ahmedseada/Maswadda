@@ -334,6 +334,14 @@ The board's Edit runs the element's own `card.edit` action and is disabled where
 (base), Edit URL (Link), Change Folder…/Change App… (shortcuts), Change Target Pad… (Portal, list picker). Lists edit
 their rows in place and offer no Edit.
 
+## Folder card
+
+`FolderTreeViewModel` with its template (`Shortcuts/FolderTreeView.xaml`) is a small Explorer for one path and knows nothing of
+cards; the Folder card is its `IFolderTreeHost` (what a double-click on a file and the row menu do). It reads through
+`IFolderDisk`, always with `FolderDisk.RunAsync` and a limit, as a network drive can take half a minute to answer; an element
+must not ask the disk in a property or an action. The listing is shown and kept nowhere: not in the card, search, exports,
+MCP, AI input or a shared pad.
+
 ## Reactions
 
 Every card can carry emoji reactions: the `card.react` action (quick picks 😂 👍 ❤️ 🔥 🎉 ✅ ❓ 👀, a "More…" submenu

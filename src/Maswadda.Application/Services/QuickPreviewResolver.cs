@@ -32,14 +32,13 @@ public sealed class QuickPreviewResolver
         if (item.ItemType == CanvasItemType.FolderShortcut)
         {
             string? folderPath = item.FilePath ?? item.TextContent;
-            bool exists = !string.IsNullOrWhiteSpace(folderPath) && Directory.Exists(folderPath);
             return new PreviewDescriptor(
                 PreviewKind.None,
                 false,
                 item.Title,
                 folderPath,
                 item.TextContent,
-                exists ? "Folder shortcut — click Reveal in Explorer or Open to browse files." : "Folder path not found on disk.");
+                string.IsNullOrWhiteSpace(folderPath) ? "No folder is chosen yet." : "Folder shortcut — click Reveal in Explorer or Open to browse files.");
         }
 
         if (item.ItemType == CanvasItemType.AppShortcut)

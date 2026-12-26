@@ -340,6 +340,12 @@ public partial class MainWindow : Window
                 return;
             }
 
+            if (Elements.FolderTreePanel.TakesKey(key, modifiers))
+            {
+                e.Handled = true;
+                return;
+            }
+
             // Pads sidebar keys, tab keys and Escape-cancels-rename (pads, folders, card titles) run first.
             if (TryHandlePadKeys(e))
             {
