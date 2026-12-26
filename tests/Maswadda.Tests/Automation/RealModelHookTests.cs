@@ -83,9 +83,12 @@ public sealed class RealModelHookTests(ITestOutputHelper output) : IDisposable
         foreach (HookAction action in new[] { HookAction.Summarize, HookAction.Translate, HookAction.Tag })
         {
             CanvasItem target = await f.AddAsync(CanvasItemType.Text, action.ToString(), null);
-            CanvasItem hook = await f.AddHookAsync(action);
+            hooks.Add((await f.AddHookAsync(action), target));
+        }
+
+        foreach ((CanvasItem hook, CanvasItem target) in hooks)
+        {
             await f.ChainAsync(source, hook, target);
-            hooks.Add((hook, target));
         }
 
         await f.AddAsync(CanvasItemType.Text, "Supplier call", "Ahmed from Nile Chairs called. The 20 chairs arrive on Thursday instead of Monday because the truck broke down. He gives us a discount of 10 percent.");

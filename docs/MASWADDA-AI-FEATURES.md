@@ -21,10 +21,10 @@ Maswadda has **71 AI features**: 69 done and 2 partly done. **33 more** are wort
 | Learning | 5 | 0 | 5 | 2 |
 | Chat and research | 6 | 0 | 3 | 4 |
 | Models and settings | 6 | 0 | 3 | 1 |
-| Connections | 3 | 1 | 3 | 0 |
-| **All** | 69 | 2 | 33 | 34 |
+| Connections | 3 | 1 | 3 | 1 |
+| **All** | 69 | 2 | 33 | 35 |
 
-Of the 71 features, 34 have a recorded run with a real model. For the other 37 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 14 left out are counted apart, in their own list.
+Of the 71 features, 35 have a recorded run with a real model. For the other 36 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 14 left out are counted apart, in their own list.
 
 ## Marks
 
@@ -187,7 +187,7 @@ Maswadda AI
     ├── [ ] N5 Share the model with other apps  [Medium | work M | Good to have | needs Idrak.AspNetCore]
     ├── [ ] N6 Phone companion  [Tiny | work L | Good to have | needs Idrak.Maui]
     ├── [~] N7 Idrak's events on the pad  [No model | partly done | ☑]
-    └── [x] N8 An event starts AI work  [Medium | done | ☑]
+    └── [x] N8 An event starts AI work  [Medium | done | ✅]
 ```
 
 ## Checklist
@@ -324,7 +324,7 @@ Maswadda AI
 - [ ] **N5 Share the model with other apps** (Good to have · Medium model · work M · needs Idrak.AspNetCore) Editors and scripts on this PC use the model that Maswadda already loaded.
 - [ ] **N6 Phone companion** (Good to have · Tiny model · work L · needs Idrak.Maui) Record a thought on an Android phone; it arrives as a card with its text.
 - [ ] **N7 Idrak's events on the pad** ☑ **Partly.** An Event card lights up when Idrak reports it: a training starts or ends, memory ran short and was recovered, work moved to the processor, a device failed, an MCP client connected. Missing: "a model finished answering", because Idrak does not report it.
-- [x] **N8 An event starts AI work** ☑ A Hook card lets the chosen model summarize, translate or tag the text of an event into a linked card, or answer a yes/no question before the hook works.
+- [x] **N8 An event starts AI work** ✅ A Hook card lets the chosen model summarize, translate or tag the text of an event into a linked card, or answer a yes/no question before the hook works.
 
 ## Tried and left out, or removed
 
@@ -470,7 +470,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | N1 | AI workbench › MCP panel › "Copy Claude Code config"; Settings › MCP | `McpHost` | None; the tools use I1, V1 and S1 | ☑ | – |
 | N2 | AI workbench › MCP panel › "Add server", "Run tool"; the MCP Tool card | `McpTools.ConnectAsync`, `McpTools.ConnectHttpAsync`, `McpToolSource.ListToolsAsync`, `McpToolSource.CallAsync`, `McpToolSource.Client` (for the "destructive" mark), `ToolRegistry` | None | ☑ | The card: servers of the tests only. An answer is text: Idrak names a picture but does not give it. The pad agent (R5) has only its own tools, not these |
 | N7 | Event card › "In Idrak" | `Telemetry.Subscribe`, `ITelemetryHook`, `ChannelTelemetry` | None | Partly, ☑ | Only models that run inside Maswadda. Titles hold no prompt and no answer. Nothing in Maswadda trains today, so the training events wait for M10. "Finished answering" needs an event of Idrak for a finished generation |
-| N8 | Hook card › "With Your Model", and "If Your Model Says Yes to…" | `ChatGenerator` | Any chat model | ☑ | A hook is off until the user switches it on. The answer is only written as text or read as yes or no; it never chooses the action or the card |
+| N8 | Hook card › "With Your Model", and "If Your Model Says Yes to…" | `ChatGenerator` | Any chat model | ✅ | Qwen3-1.7B on your PC: 7 of 8 yes/no questions right, about 0.15 s each once loaded; its summary and tags were right, its Arabic translation had wrong words, so use a bigger model for that. A hook is off until the user switches it on. The answer is only written as text or read as yes or no; it never chooses the action or the card |
 
 ## Details: what Maswadda could have
 

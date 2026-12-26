@@ -348,7 +348,7 @@ MCP, AI input or a shared pad.
 - **Clipboard Shelf**: `IPasteTarget.PasteAsync` is the only place that reads the clipboard. `SensitiveData` knows the marks of
   password managers; what has one is refused. Its pictures are in the vault, and `CardGraphRewriter` copies them to another pad.
 - **Command**: `CommandRuns` (Infrastructure) holds the runs, each in one `ProcessJob`, so a run goes on while another pad is open
-  and ends with its card or the app. Only `RunCommand` starts one. `CommandApprovals` keeps marks of what the user of this
+  and ends with its card or the app. Only `RunCommand` and an allowed hook (`CommandRunner`) start one. `CommandApprovals` keeps marks of what the user of this
   computer wrote or allowed; any other command is asked about once. Output, exit code and duration are never stored.
 - `PrivateCards.Has` names the types whose content no model, agent, export or guest gets. Add a type there when it holds such.
 
@@ -359,6 +359,14 @@ MCP, AI input or a shared pad.
 - **Repository** reads through `IRepositoryPort`, which never changes anything. Every change goes through `RepositoryControl.RunAsync`:
   it checks the switch, the account and the state, asks, checks again and sends once. A new caller uses it too, never
   `IRepositoryControlPort`. The switch (`RepositoryControlSwitch`) is in memory only; do not store it.
+
+## Event and Hook
+
+- Both only store what they do. The switch, the permission and the short history are in `AutomationSwitches` (ui-state), tied to
+  the card's id, its pad and the hash of its text, so a copy, an import or a change from outside is off.
+- `AutomationEngine` (Application) watches only what a switched-on card asks for, works through its own inbox and never on the
+  thread of the window. `HookChain` carries which hooks led to a change, so none starts itself again.
+- To let a hook run another kind of card, register an `ICardRunner`: one per card type, `DescribeAsync` and `RunAsync`.
 
 ## Reactions
 
