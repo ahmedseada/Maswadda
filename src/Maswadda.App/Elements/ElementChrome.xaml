@@ -152,6 +152,25 @@
         </Style.Triggers>
     </Style>
 
+    <!--
+        The faint words over an empty box: a TextBlock beside the box in one Grid, with the box as its Tag. They are never
+        part of the card's text.
+    -->
+    <Style x:Key="ElementHintStyle" TargetType="TextBlock">
+        <Setter Property="IsHitTestVisible" Value="False"/>
+        <Setter Property="Opacity" Value="0.5"/>
+        <Setter Property="Visibility" Value="Collapsed"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="FontSize" Value="{Binding Tag.FontSize, RelativeSource={RelativeSource Self}}"/>
+        <Setter Property="FlowDirection" Value="{Binding Tag.FlowDirection, RelativeSource={RelativeSource Self}}"/>
+        <Setter Property="Margin" Value="5,2"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Tag.Text, RelativeSource={RelativeSource Self}}" Value="">
+                <Setter Property="Visibility" Value="Visible"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
     <!-- Single-line row editor (lists, tasks, tree nodes): same ink and font as the card body. -->
     <Style x:Key="ElementRowEditorStyle" TargetType="TextBox" BasedOn="{StaticResource ElementEditorStyle}">
         <Setter Property="AcceptsReturn" Value="False"/>

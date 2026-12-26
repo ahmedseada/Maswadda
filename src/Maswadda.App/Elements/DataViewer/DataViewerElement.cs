@@ -28,7 +28,7 @@ public sealed class DataViewerElementDefinition : ElementDefinition
 
     public override IPersistedElementCore? LoadCore(string? storedText) => DataViewerElementCore.Load(storedText);
 
-    protected override string? CreateInitialContent() => new DataViewerElementCore().Save();
+    protected override string? CreateInitialContent() => new DataViewerElementCore(new DataViewerElementData { ShowSource = true }).Save();
 
     protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
         new DataViewerElementViewModel(this, model, services);
@@ -193,6 +193,9 @@ public sealed class DataViewerElementViewModel : CoreElementViewModel<DataViewer
 
     public bool HasError => ElementCore.Parse().Error is not null;
 
+    /// <summary>Why the tree is not there.</summary>
+    public string NothingText => IsEmptyDocument ? "Nothing here yet: choose Source and paste JSON or YAML." : "Nothing to show: fix the error below, or choose Source.";
+
     /// <summary>"Line 3, column 7: …" for an invalid document.</summary>
     public string? ErrorText => ElementCore.Parse().Error?.ToString();
 
@@ -241,7 +244,7 @@ public sealed class DataViewerElementViewModel : CoreElementViewModel<DataViewer
 
     protected override string ContentName => "its document";
 
-    protected override string? ClearNote => "The sample of a new card takes its place.";
+    protected override bool HasOwnContent => !string.IsNullOrWhiteSpace(Source);
 
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
@@ -273,7 +276,7 @@ public sealed class DataViewerElementViewModel : CoreElementViewModel<DataViewer
             RebuildRows();
         }
 
-        Notify(nameof(IsValid), nameof(IsEmptyDocument), nameof(HasError), nameof(ErrorText), nameof(ErrorLine), nameof(ErrorColumn),
+        Notify(nameof(IsValid), nameof(IsEmptyDocument), nameof(NothingText), nameof(HasError), nameof(ErrorText), nameof(ErrorLine), nameof(ErrorColumn),
             nameof(StatusText), nameof(CanRepair), nameof(FilterSummary));
         RaiseCanExecute(CollapseAllCommand, ExpandAllCommand, PrettyPrintCommand, MinifyCommand, ConvertCommand, RepairCommand);
     }

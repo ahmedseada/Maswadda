@@ -50,6 +50,9 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
+            <TextBlock Grid.Row="0" Text="No colours yet" Style="{StaticResource ElementMutedTextStyle}" HorizontalAlignment="Center"
+                       Visibility="{Binding HasSwatches, Converter={StaticResource InverseBoolToVisibility}}"/>
+
             <!-- Swatches -->
             <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <ItemsControl ItemsSource="{Binding Swatches}" Focusable="False" AutomationProperties.Name="Swatches">
@@ -137,13 +140,16 @@
                 <Button DockPanel.Dock="Right" Content="+ Add" Command="{Binding AddCommand}" Style="{StaticResource ElementInlineButtonStyle}"
                         Margin="5,0,0,0" ToolTip="Add the colour(s) typed on the left" AutomationProperties.Name="Add colour"/>
                 <TextBlock DockPanel.Dock="Left" Text="Add:" Style="{StaticResource ElementMutedTextStyle}" Margin="0,0,5,0"/>
-                <TextBox Text="{Binding NewColorText, UpdateSourceTrigger=PropertyChanged}" Padding="5,1" FontSize="11"
-                         ToolTip="#RRGGBB, rgb(…), hsl(…) or a colour name. Several at once: separate them with ; (hex codes also with spaces). Enter adds."
-                         AutomationProperties.Name="New colour">
-                    <TextBox.InputBindings>
-                        <KeyBinding Key="Enter" Command="{Binding AddCommand}"/>
-                    </TextBox.InputBindings>
-                </TextBox>
+                <Grid>
+                    <TextBox x:Name="ColorBox" elements:ElementBehaviors.TypeHereFirst="True" Text="{Binding NewColorText, UpdateSourceTrigger=PropertyChanged}" Padding="5,1" FontSize="11"
+                             ToolTip="#RRGGBB, rgb(…), hsl(…) or a colour name. Several at once: separate them with ; (hex codes also with spaces). Enter adds."
+                             AutomationProperties.Name="New colour">
+                        <TextBox.InputBindings>
+                            <KeyBinding Key="Enter" Command="{Binding AddCommand}"/>
+                        </TextBox.InputBindings>
+                    </TextBox>
+                    <TextBlock Text="#RRGGBB or a colour name" Tag="{Binding ElementName=ColorBox}" Style="{StaticResource ElementHintStyle}" Margin="11,2" TextWrapping="NoWrap"/>
+                </Grid>
             </DockPanel>
 
             <!-- WCAG contrast pair -->

@@ -52,6 +52,7 @@
     -->
     <Style x:Key="ListRowEditorStyle" TargetType="TextBox" BasedOn="{StaticResource ElementRowEditorStyle}">
         <Setter Property="elements:ElementBehaviors.RowEditing" Value="True"/>
+        <Setter Property="elements:ElementBehaviors.TypeHereFirst" Value="True"/>
         <Setter Property="elements:ElementBehaviors.CommitOnLostFocus" Value="True"/>
         <Setter Property="ToolTip" Value="Enter: new row · Backspace on empty: remove · Tab / Shift+Tab: indent / outdent · Alt+↑/↓: move"/>
         <Style.Triggers>

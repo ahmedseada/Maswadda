@@ -28,7 +28,7 @@ public sealed class ContactElementDefinition : ElementDefinition
 
     public override IPersistedElementCore? LoadCore(string? storedText) => ContactElementCore.Load(storedText);
 
-    protected override string? CreateInitialContent() => new ContactElementCore().Save();
+    protected override string? CreateInitialContent() => new ContactElementCore(new ContactElementData()).Save();
 
     protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
         new ContactElementViewModel(this, model, services);

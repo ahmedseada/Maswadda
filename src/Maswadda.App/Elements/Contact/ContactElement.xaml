@@ -114,6 +114,7 @@
                         <DockPanel>
                             <TextBlock Text="Name" Style="{StaticResource ContactFieldLabelStyle}"/>
                             <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ContactFieldBoxStyle}" AutomationProperties.Name="Name"
+                                     elements:ElementBehaviors.TypeHereFirst="True"
                                      elements:ElementBehaviors.FocusWhenVisible="True"
                                      elements:ElementBehaviors.LostFocusCommand="{Binding PersistCommand}"/>
                         </DockPanel>

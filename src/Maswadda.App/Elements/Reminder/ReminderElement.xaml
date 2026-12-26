@@ -15,13 +15,15 @@
     <!-- Body of the Reminder element: text, date, time, repeat, status, Snooze / Done. -->
     <DataTemplate DataType="{x:Type elements:ReminderElementViewModel}">
         <DockPanel>
-            <TextBox DockPanel.Dock="Top"
-                     Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
-                     Style="{StaticResource ElementRowEditorStyle}"
-                     FontWeight="SemiBold"
-                     ToolTip="What to be reminded of"
-                     AutomationProperties.Name="Reminder text"
-                     elements:ElementBehaviors.CommitOnLostFocus="True"/>
+            <Grid DockPanel.Dock="Top">
+                <TextBox x:Name="ReminderBox" elements:ElementBehaviors.TypeHereFirst="True" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
+                         Style="{StaticResource ElementRowEditorStyle}"
+                         FontWeight="SemiBold"
+                         ToolTip="What to be reminded of"
+                         AutomationProperties.Name="Reminder text"
+                         elements:ElementBehaviors.CommitOnLostFocus="True"/>
+                <TextBlock Text="What to be reminded of" Tag="{Binding ElementName=ReminderBox}" Style="{StaticResource ElementHintStyle}"/>
+            </Grid>
 
             <WrapPanel DockPanel.Dock="Top" Margin="0,6,0,0">
                 <DatePicker SelectedDate="{Binding DueDate}"

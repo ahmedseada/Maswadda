@@ -192,7 +192,10 @@ public abstract class ElementDefinition
             size: DefaultSize);
     }
 
-    /// <summary>Starter content for a new card (default empty).</summary>
+    /// <summary>
+    /// The stored text of a new card. It holds no words, colours or numbers of ours, only what the card needs to work, such as
+    /// an empty grid. A core whose default is a sample (for cards of earlier versions without a text) is saved empty here.
+    /// </summary>
     protected virtual string? CreateInitialContent() => null;
 
     /// <summary>The text of a card made now; what Clear puts back.</summary>

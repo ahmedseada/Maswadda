@@ -85,16 +85,19 @@
                            TextTrimming="CharacterEllipsis"
                            Visibility="{Binding IsEditing, Converter={StaticResource InverseBoolToVisibility}}"
                            AutomationProperties.Name="Shape text"/>
-                <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
-                         Style="{StaticResource ElementEditorStyle}"
-                         TextAlignment="Center"
-                         VerticalContentAlignment="Center"
-                         Background="#14808080"
-                         Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}"
-                         ToolTip="Shape text (click outside to finish)"
-                         AutomationProperties.Name="Edit shape text"
-                         elements:ElementBehaviors.FocusWhenVisible="True"
-                         elements:ElementBehaviors.CommitOnLostFocus="True"/>
+                <Grid Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}">
+                    <TextBox x:Name="LabelBox" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
+                             Style="{StaticResource ElementEditorStyle}"
+                             TextAlignment="Center"
+                             VerticalContentAlignment="Center"
+                             Background="#14808080"
+                             ToolTip="Shape text (click outside to finish)"
+                             AutomationProperties.Name="Edit shape text"
+                             elements:ElementBehaviors.TypeHereFirst="True"
+                             elements:ElementBehaviors.FocusWhenVisible="True"
+                             elements:ElementBehaviors.CommitOnLostFocus="True"/>
+                    <TextBlock Text="Text" Tag="{Binding ElementName=LabelBox}" Style="{StaticResource ElementHintStyle}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Grid>
             </Grid>
 
             <Ellipse Style="{StaticResource FlowShapeAnchorStyle}">

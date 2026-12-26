@@ -113,7 +113,7 @@
                 <Button DockPanel.Dock="Right" Content="Send" Command="{Binding SendCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="4,0,0,0" ToolTip="Send the request (Ctrl+Enter)"
                         Visibility="{Binding CanSend, Converter={StaticResource BoolToVisibility}}"/>
                 <Grid Margin="4,0,0,0">
-                    <TextBox x:Name="AddressBox" Text="{Binding Address, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ApiFieldStyle}" Padding="4,6" variables:VariableView.Offers="True" ToolTip="Address. Type {{ to use a variable of this pad or the app." AutomationProperties.Name="Address"/>
+                    <TextBox x:Name="AddressBox" elements:ElementBehaviors.TypeHereFirst="True" Text="{Binding Address, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ApiFieldStyle}" Padding="4,6" variables:VariableView.Offers="True" ToolTip="Address. Type {{ to use a variable of this pad or the app." AutomationProperties.Name="Address"/>
                     <TextBlock x:Name="AddressHint" Text="http://localhost:5000/api or {{base}}/items" FontSize="11.5" Opacity="0.5" IsHitTestVisible="False" VerticalAlignment="Center" Margin="11,0,0,0" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
                 </Grid>
             </DockPanel>

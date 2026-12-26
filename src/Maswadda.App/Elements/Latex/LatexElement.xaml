@@ -31,21 +31,22 @@
                         ToolTip="Copy the formula with math delimiters"/>
             </WrapPanel>
 
-            <TextBox DockPanel.Dock="Bottom"
-                     Text="{Binding Source, UpdateSourceTrigger=PropertyChanged}"
-                     Style="{StaticResource ElementEditorStyle}" variables:VariableView.InEditor="False" variables:VariableView.Offers="True"
-                     FontFamily="Consolas, Cascadia Mono"
-                     FontSize="12"
-                     FlowDirection="LeftToRight"
-                     TextAlignment="Left"
-                     MinHeight="26"
-                     MaxHeight="72"
-                     Background="{StaticResource ElementInsetBrush}"
-                     Padding="6,3"
-                     Margin="0,4,0,0"
-                     ToolTip="LaTeX source, e.g. \frac{a}{b} or e^{i\pi}+1=0 (pasted $…$ delimiters are removed)"
-                     AutomationProperties.Name="LaTeX source"
-                     elements:ElementBehaviors.CommitOnLostFocus="True"/>
+            <Grid DockPanel.Dock="Bottom" Margin="0,4,0,0">
+                <TextBox x:Name="SourceBox" elements:ElementBehaviors.TypeHereFirst="True" Text="{Binding Source, UpdateSourceTrigger=PropertyChanged}"
+                         Style="{StaticResource ElementEditorStyle}" variables:VariableView.InEditor="False" variables:VariableView.Offers="True"
+                         FontFamily="Consolas, Cascadia Mono"
+                         FontSize="12"
+                         FlowDirection="LeftToRight"
+                         TextAlignment="Left"
+                         MinHeight="26"
+                         MaxHeight="72"
+                         Background="{StaticResource ElementInsetBrush}"
+                         Padding="6,3"
+                         ToolTip="LaTeX source, e.g. \frac{a}{b} or e^{i\pi}+1=0 (pasted $…$ delimiters are removed)"
+                         AutomationProperties.Name="LaTeX source"
+                         elements:ElementBehaviors.CommitOnLostFocus="True"/>
+                <TextBlock Text="LaTeX, such as \frac{a}{b}" Tag="{Binding ElementName=SourceBox}" Style="{StaticResource ElementHintStyle}" FontFamily="Consolas, Cascadia Mono" Margin="9,4"/>
+            </Grid>
 
             <TextBlock DockPanel.Dock="Bottom"
                        Text="{Binding ProblemText}"

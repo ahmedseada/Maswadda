@@ -105,6 +105,9 @@
                                 VerticalAlignment="Bottom" Margin="8,0,0,0" ToolTip="Add a criterion column" AutomationProperties.Name="Add criterion"/>
                     </StackPanel>
 
+                    <TextBlock Text="Add what matters to you as criteria, and the choices as options." Style="{StaticResource ElementMutedTextStyle}"
+                               Margin="0,4" Visibility="{Binding IsEmptyMatrix, Converter={StaticResource BoolToVisibility}}"/>
+
                     <!-- Option rows -->
                     <ItemsControl ItemsSource="{Binding Options}" Focusable="False" AutomationProperties.Name="Options">
                         <ItemsControl.ItemTemplate>

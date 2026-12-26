@@ -145,7 +145,7 @@ public sealed class ElementContentTests : IDisposable
     }
 
     [Fact]
-    public async Task AddRow_OnABoard_AddsExactlyOneRowPerClick_AndSavesIt()
+    public async Task AddRow_OnABoard_AddsOneEmptyRow_ThatIsSavedOnceItHasAText()
     {
         (ElementContentBoard harness, _) = await ElementContentBoard.CreateWithPadAsync(
             _vault, _bus, _notifications, null,
@@ -154,12 +154,14 @@ public sealed class ElementContentTests : IDisposable
 
         await ((AsyncRelayCommand)list.AddRowCommand).ExecuteAsync(null);
         await ((AsyncRelayCommand)list.AddRowCommand).ExecuteAsync(null);
+        Assert.Equal(4, list.Rows.Count);
         list.Rows[3].Text = "مهمة عربية جديدة";
+        await ((AsyncRelayCommand)list.AddRowCommand).ExecuteAsync(null);
         await list.CommitEditsAsync();
 
         Assert.Equal(5, list.Rows.Count);
         CanvasItem? stored = await harness.Items.GetByIdAsync(list.Id);
-        Assert.Equal("One\nTwo\nThree\nمهمة عربية جديدة\nNew item", stored!.TextContent);
+        Assert.Equal("One\nTwo\nThree\nمهمة عربية جديدة", stored!.TextContent); // the empty row is only there to type in
     }
 
     [Fact]

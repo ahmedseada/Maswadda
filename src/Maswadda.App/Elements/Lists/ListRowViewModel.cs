@@ -9,7 +9,7 @@ namespace Maswadda.App.Elements;
 /// <see cref="StructuredListElementViewModel"/> (one row-editing model): text, nesting depth, a done check (tasks),
 /// fold state (tree nodes with children), the marker shown in front of it and whether it reads as code.
 /// </summary>
-public sealed class ListRowViewModel : ObservableObject
+public sealed class ListRowViewModel : ObservableObject, ITypingStart
 {
     /// <summary>Indent of one nesting level, in device-independent pixels.</summary>
     public const double IndentStep = 16;
@@ -24,6 +24,7 @@ public sealed class ListRowViewModel : ObservableObject
     private int _number = 1;
     private string? _markerStyle;
     private bool _isCodeLike;
+    private bool _typingStart;
 
     public ListRowViewModel(string text, int depth = 0, bool isChecked = false, bool isExpanded = true, string? markerStyle = null)
     {
@@ -34,6 +35,19 @@ public sealed class ListRowViewModel : ObservableObject
         _markerStyle = markerStyle;
         _isCodeLike = TextDirectionRules.IsCodeLine(_text);
     }
+
+    /// <summary>The row's editor takes the cursor when it shows.</summary>
+    public void StartTyping() => _typingStart = true;
+
+    bool ITypingStart.TakeTypingStart()
+    {
+        bool start = _typingStart;
+        _typingStart = false;
+        return start;
+    }
+
+    /// <summary>A row without a text; one that has no children either is only there to type in, and is not saved.</summary>
+    public bool IsBlank => string.IsNullOrWhiteSpace(_text);
 
     /// <summary>The row's text (bullet text, task label, node title).</summary>
     public string Text

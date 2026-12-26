@@ -33,16 +33,14 @@ public sealed class TreeViewElementDefinition : ElementDefinition
             origin.X,
             origin.Y,
             title: "Project Tree",
-            textContent: "Root\n  Architecture\n    Domain\n    Application\n  UI Layer\n    Canvas",
-            enterEditMode: false,
             size: DefaultSize);
     }
 }
 
 /// <summary>
 /// Tree View on the shared row model. Stored as indented lines (two spaces per level); a folded node is written with
-/// a leading "▸ " so the fold survives reload, and a node with an empty title is kept (its line holds only the
-/// indentation), so its children no longer jump to another parent (D12).
+/// a leading "▸ " so the fold survives reload, and a node with children and an empty title is kept (its line
+/// holds only the indentation), so its children no longer jump to another parent (D12).
 /// </summary>
 public sealed class TreeViewElementViewModel : StructuredListElementViewModel
 {
@@ -52,8 +50,8 @@ public sealed class TreeViewElementViewModel : StructuredListElementViewModel
     public TreeViewElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
         : base(definition, model, services)
     {
-        AddRootCommand = new AsyncRelayCommand(() => EditAndSaveAsync(() => AddTreeNode(null, "New Node")), onError: ex => Notifications.ReportCrash("Add Node", ex));
-        AddChildCommand = new AsyncRelayCommand<ListRowViewModel>(n => EditAndSaveAsync(() => n is null ? null : AddTreeNode(n, "Sub-node")), onError: ex => Notifications.ReportCrash("Add Node", ex));
+        AddRootCommand = new AsyncRelayCommand(() => EditAndSaveAsync(() => AddRowToTypeIn(null)), onError: ex => Notifications.ReportCrash("Add Node", ex));
+        AddChildCommand = new AsyncRelayCommand<ListRowViewModel>(n => EditAndSaveAsync(() => n is null ? null : AddRowToTypeIn(n)), onError: ex => Notifications.ReportCrash("Add Node", ex));
     }
 
     /// <summary>The tree's nodes (the shared <see cref="StructuredListElementViewModel.Rows"/>).</summary>
@@ -71,8 +69,6 @@ public sealed class TreeViewElementViewModel : StructuredListElementViewModel
     public ICommand ToggleNodeCommand => ToggleRowFoldCommand;
 
     public override bool SupportsFolding => true;
-
-    protected override string NewRowText => "New Node";
 
     protected override string RowMarkerStyle => "Disc";
 

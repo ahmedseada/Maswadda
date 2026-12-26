@@ -21,7 +21,7 @@ namespace Maswadda.Tests.Elements;
 
 /// <summary>
 /// One filled card per element type, for tests that draw every registered type. A type without an entry here gets the
-/// content a new card starts with, so a new element is drawn without any change to this file.
+/// sample of its core, so a new element is drawn without any change to this file.
 /// </summary>
 public static class ElementSamples
 {

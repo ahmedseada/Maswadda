@@ -32,8 +32,6 @@ public sealed class TaskListElementDefinition : ElementDefinition
             origin.X,
             origin.Y,
             title: "Task Checklist",
-            textContent: "[ ] Plan feature scope\n[x] Set up repository\n[ ] Ship milestone",
-            enterEditMode: false,
             size: DefaultSize);
     }
 }
@@ -49,15 +47,13 @@ public sealed class TaskListElementViewModel : StructuredListElementViewModel
     {
         get
         {
-            int total = Rows.Count;
-            int done = Rows.Count(r => r.IsChecked);
+            int total = FilledRows;
+            int done = Rows.Count(r => r.IsChecked && !r.IsBlank);
             return total == 0 ? "0 tasks" : $"{done}/{total} done";
         }
     }
 
     public override bool HasChecks => true;
-
-    protected override string NewRowText => "New task";
 
     protected override string RowMarkerStyle => "Check";
 

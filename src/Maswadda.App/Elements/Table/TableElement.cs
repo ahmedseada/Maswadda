@@ -27,6 +27,8 @@ public sealed class TableElementDefinition : ElementDefinition
 
     public override IPersistedElementCore? LoadCore(string? storedText) => TableElementCore.Load(storedText);
 
+    protected override string? CreateInitialContent() => TableElementCore.CreateEmpty().Save();
+
     protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
         new TableElementViewModel(this, model, services);
 }
@@ -148,6 +150,8 @@ public sealed class TableElementViewModel : CoreElementViewModel<TableElementCor
     internal void OnCellEdited(TableCellViewModel cell) => Table.SetCell(cell.Row, cell.Column, cell.Text);
 
     protected override void OnCoreReloaded() => Rebuild();
+
+    public override void StartTyping() => RequestFocus(new TableCellPosition(0, 0));
 
     protected override void WriteElementData()
     {

@@ -132,10 +132,13 @@
                              ToolTip="Label of the original text" AutomationProperties.Name="Original label"
                              elements:ElementBehaviors.LostFocusCommand="{Binding PersistCommand}"/>
                     <Border Style="{StaticResource ElementFieldPanelStyle}" Padding="4">
-                        <TextBox Text="{Binding Left, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ElementEditorStyle}" variables:VariableView.InEditor="False"
-                                 FontFamily="Consolas, Cascadia Mono" AcceptsTab="True"
-                                 ToolTip="Original text" AutomationProperties.Name="Original text"
-                                 elements:ElementBehaviors.LostFocusCommand="{Binding PersistCommand}"/>
+                        <Grid>
+                            <TextBox x:Name="LeftBox" elements:ElementBehaviors.TypeHereFirst="True" Text="{Binding Left, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ElementEditorStyle}" variables:VariableView.InEditor="False"
+                                     FontFamily="Consolas, Cascadia Mono" AcceptsTab="True"
+                                     ToolTip="Original text" AutomationProperties.Name="Original text"
+                                     elements:ElementBehaviors.LostFocusCommand="{Binding PersistCommand}"/>
+                            <TextBlock Text="Type or paste the first text" Tag="{Binding ElementName=LeftBox}" Style="{StaticResource ElementHintStyle}" Margin="2,0"/>
+                        </Grid>
                     </Border>
                 </DockPanel>
                 <DockPanel Grid.Column="2">
@@ -143,10 +146,13 @@
                              ToolTip="Label of the changed text" AutomationProperties.Name="Changed label"
                              elements:ElementBehaviors.LostFocusCommand="{Binding PersistCommand}"/>
                     <Border Style="{StaticResource ElementFieldPanelStyle}" Padding="4">
-                        <TextBox Text="{Binding Right, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ElementEditorStyle}" variables:VariableView.InEditor="False"
-                                 FontFamily="Consolas, Cascadia Mono" AcceptsTab="True"
-                                 ToolTip="Changed text" AutomationProperties.Name="Changed text"
-                                 elements:ElementBehaviors.LostFocusCommand="{Binding PersistCommand}"/>
+                        <Grid>
+                            <TextBox x:Name="RightBox" Text="{Binding Right, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ElementEditorStyle}" variables:VariableView.InEditor="False"
+                                     FontFamily="Consolas, Cascadia Mono" AcceptsTab="True"
+                                     ToolTip="Changed text" AutomationProperties.Name="Changed text"
+                                     elements:ElementBehaviors.LostFocusCommand="{Binding PersistCommand}"/>
+                            <TextBlock Text="Type or paste the second text" Tag="{Binding ElementName=RightBox}" Style="{StaticResource ElementHintStyle}" Margin="2,0"/>
+                        </Grid>
                     </Border>
                 </DockPanel>
             </Grid>
@@ -181,6 +187,10 @@
                     </ScrollViewer>
                 </DockPanel>
             </Border>
+
+            <TextBlock Grid.Row="1" Text="Both texts are empty. Choose Edit texts to type or paste them." Style="{StaticResource ElementMutedTextStyle}"
+                       TextWrapping="Wrap" HorizontalAlignment="Center" Margin="8"
+                       Visibility="{Binding ShowEmptyHint, Converter={StaticResource BoolToVisibility}}"/>
 
             <!-- Inline -->
             <Border Grid.Row="1" Style="{StaticResource ElementInsetPanelStyle}" Padding="2,4"

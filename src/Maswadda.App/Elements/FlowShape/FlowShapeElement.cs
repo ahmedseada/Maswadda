@@ -43,7 +43,7 @@ public sealed class FlowShapeElementDefinition : ElementDefinition
 
     public override IPersistedElementCore? LoadCore(string? storedText) => FlowShapeElementCore.Load(storedText);
 
-    protected override string? CreateInitialContent() => new FlowShapeElementCore().Save();
+    protected override string? CreateInitialContent() => new FlowShapeElementCore(new FlowShapeElementData()).Save();
 
     protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
         new FlowShapeElementViewModel(this, model, services);
@@ -134,7 +134,7 @@ public sealed class FlowShapeElementViewModel : CoreElementViewModel<FlowShapeEl
     protected override string ContentName => "its label";
 
     /// <summary>The shape stays: it is how the card looks.</summary>
-    protected override string? EmptyContent => FlowShapeElementCore.Create(ElementCore.Shape).Save();
+    protected override string? EmptyContent => new FlowShapeElementCore(new FlowShapeElementData { Shape = ElementCore.Shape }).Save();
 
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {

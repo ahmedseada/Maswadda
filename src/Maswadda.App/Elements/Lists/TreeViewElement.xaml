@@ -38,9 +38,12 @@
                                         Padding="4,0"
                                         VerticalAlignment="Center"
                                         Margin="0,0,4,0"/>
-                                <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
-                                         Style="{StaticResource ListRowEditorStyle}"
-                                         AutomationProperties.Name="Tree node"/>
+                                <Grid>
+                                    <TextBox x:Name="Editor" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
+                                             Style="{StaticResource ListRowEditorStyle}"
+                                             AutomationProperties.Name="Tree node"/>
+                                    <TextBlock Text="Type a node" Tag="{Binding ElementName=Editor}" Style="{StaticResource ElementHintStyle}"/>
+                                </Grid>
                             </DockPanel>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>

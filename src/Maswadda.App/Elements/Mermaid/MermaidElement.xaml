@@ -79,19 +79,20 @@
             </Border>
 
             <UniformGrid Rows="1">
-                <TextBox Text="{Binding Source, UpdateSourceTrigger=PropertyChanged}"
-                         Visibility="{Binding IsSourceVisible, Converter={StaticResource BoolToVisibility}}"
-                         Style="{StaticResource ElementEditorStyle}" variables:VariableView.InEditor="False" variables:VariableView.Offers="True"
-                         FontFamily="Consolas, Cascadia Mono"
-                         FontSize="12"
-                         FlowDirection="LeftToRight"
-                         TextAlignment="Left"
-                         AcceptsTab="True"
-                         Background="{StaticResource ElementInsetBrush}"
-                         Padding="6,4"
-                         Margin="0,0,4,0"
-                         AutomationProperties.Name="Mermaid source"
-                         elements:ElementBehaviors.CommitOnLostFocus="True"/>
+                <Grid Margin="0,0,4,0" Visibility="{Binding IsSourceVisible, Converter={StaticResource BoolToVisibility}}">
+                    <TextBox x:Name="SourceBox" elements:ElementBehaviors.TypeHereFirst="True" Text="{Binding Source, UpdateSourceTrigger=PropertyChanged}"
+                             Style="{StaticResource ElementEditorStyle}" variables:VariableView.InEditor="False" variables:VariableView.Offers="True"
+                             FontFamily="Consolas, Cascadia Mono"
+                             FontSize="12"
+                             FlowDirection="LeftToRight"
+                             TextAlignment="Left"
+                             AcceptsTab="True"
+                             Background="{StaticResource ElementInsetBrush}"
+                             Padding="6,4"
+                             AutomationProperties.Name="Mermaid source"
+                             elements:ElementBehaviors.CommitOnLostFocus="True"/>
+                    <TextBlock Text="Type a diagram, or pick one under Templates" Tag="{Binding ElementName=SourceBox}" Style="{StaticResource ElementHintStyle}" Margin="9,5"/>
+                </Grid>
                 <Border Style="{StaticResource ElementInsetPanelStyle}" Padding="6"
                         Visibility="{Binding IsPreviewVisible, Converter={StaticResource BoolToVisibility}}">
                     <Grid>
@@ -104,7 +105,7 @@
                                AutomationProperties.Name="Mermaid diagram preview"
                                AutomationProperties.AutomationId="MermaidPreview"
                                elements:MermaidPreviewBehaviors.RegisterSnapshot="True"/>
-                        <TextBlock Text="The diagram appears here once it renders."
+                        <TextBlock Text="{Binding PreviewHint}"
                                    Style="{StaticResource ElementMutedTextStyle}"
                                    HorizontalAlignment="Center"
                                    TextWrapping="Wrap"

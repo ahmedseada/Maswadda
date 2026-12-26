@@ -29,7 +29,7 @@ public sealed class ColorPaletteElementDefinition : ElementDefinition, ICardActi
 
     public override IPersistedElementCore? LoadCore(string? storedText) => ColorPaletteElementCore.Load(storedText);
 
-    protected override string? CreateInitialContent() => new ColorPaletteElementCore().Save();
+    protected override string? CreateInitialContent() => new ColorPaletteElementCore(new ColorPaletteElementData()).Save();
 
     protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
         new ColorPaletteElementViewModel(this, model, services);
@@ -212,10 +212,18 @@ public sealed class ColorPaletteElementViewModel : CoreElementViewModel<ColorPal
     /// <summary>Drop target command of the shared DragReorder behaviour (horizontal).</summary>
     public ICommand ReorderCommand { get; }
 
+    public bool HasSwatches => _swatches.Count > 0;
+
     public IReadOnlyList<PaletteSwatchViewModel> Swatches
     {
         get => _swatches;
-        private set => SetProperty(ref _swatches, value);
+        private set
+        {
+            if (SetProperty(ref _swatches, value))
+            {
+                OnPropertyChanged(nameof(HasSwatches));
+            }
+        }
     }
 
     /// <summary>"#hex", "rgb(…)", "hsl(…)" or a colour name; several separated by ";" (hex codes also by spaces or commas).</summary>
@@ -271,12 +279,10 @@ public sealed class ColorPaletteElementViewModel : CoreElementViewModel<ColorPal
         ? $"Contrast {report.RatioText}. WCAG AA needs 4.5:1 for body text (3:1 for large text); AAA needs 7:1."
         : "Add at least two colours to check their contrast.";
 
-    protected override string ContentName => Counted(Swatches.Count, "colour", "colours");
-
-    protected override string? ClearNote => "The sample of a new card takes its place.";
+    protected override string ContentName => Counted(Swatches.Count, "swatch", "swatches");
 
     /// <summary>The swatches of every new palette have new ids, so their names and colours are compared.</summary>
-    protected override bool HasOwnContent => ElementCore.ToPlainText() != new ColorPaletteElementCore().ToPlainText();
+    protected override bool HasOwnContent => Swatches.Count > 0;
 
     protected override void OnCoreReloaded()
     {

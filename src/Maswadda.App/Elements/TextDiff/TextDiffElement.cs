@@ -30,7 +30,7 @@ public sealed class TextDiffElementDefinition : ElementDefinition, ICardActionPr
 
     public override IPersistedElementCore? LoadCore(string? storedText) => TextDiffElementCore.Load(storedText);
 
-    protected override string? CreateInitialContent() => new TextDiffElementCore().Save();
+    protected override string? CreateInitialContent() => new TextDiffElementCore(new TextDiffElementData()).Save();
 
     protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
         new TextDiffElementViewModel(this, model, services);
@@ -142,7 +142,7 @@ public sealed class TextDiffElementViewModel : CoreElementViewModel<TextDiffElem
                     Recompute();
                 }
 
-                Notify(nameof(ShowSideBySide), nameof(ShowInline), nameof(EditLabel));
+                Notify(nameof(ShowSideBySide), nameof(ShowInline), nameof(ShowEmptyHint), nameof(EditLabel));
             }
         };
     }
@@ -201,6 +201,8 @@ public sealed class TextDiffElementViewModel : CoreElementViewModel<TextDiffElem
 
     public bool ShowInline => !IsEditing && IsInline;
 
+    public bool ShowEmptyHint => !IsEditing && Left.Length == 0 && Right.Length == 0;
+
     public string EditLabel => IsEditing ? "Show diff" : "Edit texts";
 
     public IReadOnlyList<DiffRowViewModel> Rows
@@ -224,7 +226,7 @@ public sealed class TextDiffElementViewModel : CoreElementViewModel<TextDiffElem
     {
         Recompute();
         Notify(nameof(Left), nameof(Right), nameof(LeftLabel), nameof(RightLabel), nameof(IsSideBySide), nameof(IsInline),
-            nameof(IgnoreWhitespace), nameof(IgnoreCase), nameof(ShowSideBySide), nameof(ShowInline), nameof(EditLabel));
+            nameof(IgnoreWhitespace), nameof(IgnoreCase), nameof(ShowSideBySide), nameof(ShowInline), nameof(ShowEmptyHint), nameof(EditLabel));
     }
 
     /// <summary>Double-click edits the texts.</summary>
@@ -232,6 +234,12 @@ public sealed class TextDiffElementViewModel : CoreElementViewModel<TextDiffElem
         new("card.edit", "Edit Texts", ToggleEditCommand);
 
     protected override string ContentName => "both texts";
+
+    /// <summary>How the two are compared and shown stays.</summary>
+    protected override string? EmptyContent => new TextDiffElementCore(new TextDiffElementData
+    {
+        Mode = ElementCore.Mode, IgnoreWhitespace = ElementCore.IgnoreWhitespace, IgnoreCase = ElementCore.IgnoreCase
+    }).Save();
 
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {

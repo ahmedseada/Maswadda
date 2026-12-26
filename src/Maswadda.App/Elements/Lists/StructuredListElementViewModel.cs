@@ -33,7 +33,7 @@ public abstract class StructuredListElementViewModel : CanvasItemViewModel
     protected StructuredListElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
         : base(definition, model, services)
     {
-        AddRowCommand = new AsyncRelayCommand(() => EditAndSaveAsync(() => AppendRow(NewRowText)), onError: ex => Notifications.ReportCrash("Add Row", ex));
+        AddRowCommand = new AsyncRelayCommand(() => EditAndSaveAsync(() => AddRowToTypeIn(null)), onError: ex => Notifications.ReportCrash("Add Row", ex));
         RemoveRowCommand = new AsyncRelayCommand<ListRowViewModel>(row => EditAndSaveAsync(() => RemoveRowFromButton(row)), onError: ex => Notifications.ReportCrash("Remove Row", ex));
         ToggleRowFoldCommand = new AsyncRelayCommand<ListRowViewModel>(row => EditAndSaveAsync(() => row is not null && ToggleFold(row)), onError: ex => Notifications.ReportCrash("Fold Row", ex));
         MoveRowCommand = new AsyncRelayCommand<DropRequest>(
@@ -55,9 +55,6 @@ public abstract class StructuredListElementViewModel : CanvasItemViewModel
 
     /// <summary>Drop target of the shared <see cref="DragReorder"/> behaviour (parameter: <see cref="DropRequest"/>).</summary>
     public ICommand MoveRowCommand { get; }
-
-    /// <summary>Text given to a row added with "+ Add".</summary>
-    protected abstract string NewRowText { get; }
 
     /// <summary>Marker style for rows (bullet glyph, "Check" for tasks).</summary>
     protected abstract string RowMarkerStyle { get; }
@@ -87,7 +84,10 @@ public abstract class StructuredListElementViewModel : CanvasItemViewModel
     protected virtual string ToPlainLine(ListRowViewModel row) => $"{row.DisplayMarker} {row.Text}";
 
     /// <summary>Rows with a text; what is typed in one but not saved yet counts too.</summary>
-    protected int FilledRows => Rows.Count(r => !string.IsNullOrWhiteSpace(r.Text));
+    protected int FilledRows => Rows.Count(r => !r.IsBlank);
+
+    /// <summary>The rows that are saved and copied: a blank one only when others hang under it.</summary>
+    private IEnumerable<ListRowViewModel> KeptRows => Rows.Where(r => !r.IsBlank || r.HasChildren);
 
     protected override bool HasOwnContent => FilledRows > 0;
 
@@ -108,7 +108,7 @@ public abstract class StructuredListElementViewModel : CanvasItemViewModel
     }
 
     public override string ToPlainText() =>
-        string.Join('\n', Rows.Select(r => Indent(r.Depth, IndentWidth) + ToPlainLine(r)));
+        string.Join('\n', KeptRows.Select(r => Indent(r.Depth, IndentWidth) + ToPlainLine(r)));
 
     /// <summary>
     /// Plain text of <paramref name="row"/> and its children, without the indent the row itself has in the list. Uses the
@@ -124,7 +124,7 @@ public abstract class StructuredListElementViewModel : CanvasItemViewModel
     }
 
     public override string ToMarkdown() =>
-        MarkdownBlocks.Heading(Title) + string.Join('\n', Rows.Select(r => Indent(r.Depth, MarkdownIndentWidth) + ToMarkdownLine(r)));
+        MarkdownBlocks.Heading(Title) + string.Join('\n', KeptRows.Select(r => Indent(r.Depth, MarkdownIndentWidth) + ToMarkdownLine(r)));
 
     // ------------------------------------------------------------------ row operations (UI-free, unit-tested)
 
@@ -136,6 +136,35 @@ public abstract class StructuredListElementViewModel : CanvasItemViewModel
         Refresh();
         return row;
     }
+
+    /// <summary>
+    /// "+ Add": an empty row with the cursor in it, at the end of the list or of the children of <paramref name="parent"/>.
+    /// It takes the place of an empty row that is there already. Nothing is saved until something is typed in it.
+    /// </summary>
+    protected ListRowViewModel AddRowToTypeIn(ListRowViewModel? parent)
+    {
+        int parentIndex = parent is null ? -1 : Rows.IndexOf(parent);
+        int end = parentIndex < 0 ? Rows.Count : SubtreeEnd(parentIndex);
+        int depth = parentIndex < 0 ? 0 : Math.Min(MaxDepth, Rows[parentIndex].Depth + 1);
+        if (end - 1 > parentIndex && Rows[end - 1].IsBlank && Rows[end - 1].Depth == depth)
+        {
+            Rows.RemoveAt(--end);
+        }
+
+        if (parentIndex >= 0)
+        {
+            Rows[parentIndex].IsExpanded = true;
+        }
+
+        ListRowViewModel row = CreateRow(string.Empty, depth);
+        row.StartTyping();
+        Rows.Insert(end, row);
+        Refresh();
+        return row;
+    }
+
+    /// <summary>A new list has one empty row; the cursor goes there.</summary>
+    public override void StartTyping() => Rows.FirstOrDefault()?.StartTyping();
 
     /// <summary>Kept for callers of the earlier API: appends a row and writes the data.</summary>
     public void AddRow(string text)
@@ -397,7 +426,11 @@ public abstract class StructuredListElementViewModel : CanvasItemViewModel
         _syncingRows = true;
         try
         {
-            TextContent = _savedRows = RowsText();
+            _savedRows = RowsText();
+            if (_savedRows.Length > 0 || !string.IsNullOrEmpty(TextContent))
+            {
+                TextContent = _savedRows;
+            }
         }
         finally
         {
@@ -467,11 +500,17 @@ public abstract class StructuredListElementViewModel : CanvasItemViewModel
         }
 
         OnRowsParsed();
+        if (Rows.Count == 0)
+        {
+            // The row to type in first; it is not saved while it is empty.
+            Rows.Add(CreateRow(string.Empty, 0));
+        }
+
         Refresh();
         _savedRows = RowsText();
     }
 
-    private string RowsText() => string.Join('\n', Rows.Select(r => Indent(r.Depth, IndentWidth) + FormatLine(r)));
+    private string RowsText() => string.Join('\n', KeptRows.Select(r => Indent(r.Depth, IndentWidth) + FormatLine(r)));
 
     /// <summary>Called after stored lines were parsed into <see cref="Rows"/>, before indices and visibility are computed.</summary>
     protected virtual void OnRowsParsed()

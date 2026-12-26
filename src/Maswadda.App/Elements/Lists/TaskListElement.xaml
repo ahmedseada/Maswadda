@@ -39,10 +39,13 @@
                                           AutomationProperties.Name="Task done"
                                           Margin="0,0,5,0"
                                           VerticalAlignment="Center"/>
-                                <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
-                                         Style="{StaticResource ListRowEditorStyle}"
-                                         elements:ListRowActions.IsEnabled="True"
-                                         AutomationProperties.Name="Task"/>
+                                <Grid>
+                                    <TextBox x:Name="Editor" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
+                                             Style="{StaticResource ListRowEditorStyle}"
+                                             elements:ListRowActions.IsEnabled="True"
+                                             AutomationProperties.Name="Task"/>
+                                    <TextBlock Text="Type a task" Tag="{Binding ElementName=Editor}" Style="{StaticResource ElementHintStyle}"/>
+                                </Grid>
                             </DockPanel>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>

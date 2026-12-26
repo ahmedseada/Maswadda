@@ -372,9 +372,11 @@ public sealed class D1ElementScreensTests : IDisposable
         Assert.Equal(MermaidElementCore.DefaultSource, rendered[^1]);
         Assert.Null(mermaid.RenderError);
 
+        // An empty source is a card nobody wrote in yet, not a mistake.
         mermaid.Source = string.Empty;
-        Assert.True(mermaid.HasProblem);
-        Assert.StartsWith("Line 1, column 1:", mermaid.ProblemText);
+        await mermaid.RenderAsync();
+        Assert.False(mermaid.HasProblem);
+        Assert.Equal(MermaidElementCore.DefaultSource, rendered[^1]);
     }
 
     // ------------------------------------------------------------------ LaTeX

@@ -12,18 +12,20 @@
     -->
     <DataTemplate DataType="{x:Type elements:QrCodeElementViewModel}">
         <DockPanel FlowDirection="LeftToRight">
-            <TextBox DockPanel.Dock="Top"
-                     Text="{Binding Content, UpdateSourceTrigger=PropertyChanged}"
-                     Padding="5,2"
-                     FontSize="11.5"
-                     MaxHeight="60"
-                     TextWrapping="Wrap"
-                     AcceptsReturn="True"
-                     VerticalScrollBarVisibility="Auto"
-                     ToolTip="Link or text to encode; the code updates as you type"
-                     AutomationProperties.Name="QR content"
-                     variables:VariableView.InEditor="True"
-                     elements:ElementBehaviors.CommitOnLostFocus="True"/>
+            <Grid DockPanel.Dock="Top">
+                <TextBox x:Name="ContentBox" elements:ElementBehaviors.TypeHereFirst="True" Text="{Binding Content, UpdateSourceTrigger=PropertyChanged}"
+                         Padding="5,2"
+                         FontSize="11.5"
+                         MaxHeight="60"
+                         TextWrapping="Wrap"
+                         AcceptsReturn="True"
+                         VerticalScrollBarVisibility="Auto"
+                         ToolTip="Link or text to encode; the code updates as you type"
+                         AutomationProperties.Name="QR content"
+                         variables:VariableView.InEditor="True"
+                         elements:ElementBehaviors.CommitOnLostFocus="True"/>
+                <TextBlock Text="Type a link or a text" Tag="{Binding ElementName=ContentBox}" Style="{StaticResource ElementHintStyle}" Margin="11,3"/>
+            </Grid>
 
             <!-- Buttons -->
             <WrapPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,4,0,0">

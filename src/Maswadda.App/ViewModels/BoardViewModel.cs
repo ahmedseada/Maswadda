@@ -989,6 +989,11 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
 
         SelectItem(vm, additive: false);
         vm.IsEditing = enterEditMode;
+        if (enterEditMode && string.IsNullOrEmpty(initialText))
+        {
+            vm.StartTyping();
+        }
+
         return vm;
     }
 
@@ -1052,7 +1057,9 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             return null;
         }
 
-        Size resolvedSize = size ?? ElementRegistry.Default.Get(type).DefaultSize;
+        ElementDefinition definition = ElementRegistry.Default.Get(type);
+        Size resolvedSize = size ?? definition.DefaultSize;
+        textContent ??= definition.InitialContent;
         CanvasItem item = await _capture.CreateElementAsync(
             ActiveBoard.Id,
             type,
@@ -1074,9 +1081,13 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         CanvasItemViewModel vm = AddItemViewModel(item);
         RecordCreated($"Add {ElementRegistry.Default.Get(item.ItemType).DisplayName} “{item.Title}”", [item]);
         SelectItem(vm, additive: false);
-        if (enterEditMode && vm.CanEditText)
+        if (enterEditMode)
         {
-            vm.IsEditing = true;
+            vm.IsEditing = vm.CanEditText;
+            if (textContent == definition.InitialContent)
+            {
+                vm.StartTyping();
+            }
         }
 
         return vm;

@@ -96,20 +96,22 @@
                                    Padding="4,0,8,0"
                                    Margin="0,0,6,0"/>
 
-                        <TextBox Grid.Column="1"
-                                 Text="{Binding TextContent, UpdateSourceTrigger=PropertyChanged}"
-                                 Style="{StaticResource ElementEditorStyle}" variables:VariableView.InEditor="False" variables:VariableView.Offers="True"
-                                 FontFamily="Consolas, Cascadia Mono"
-                                 FlowDirection="LeftToRight"
-                                 TextAlignment="Left"
-                                 AcceptsTab="True"
-                                 TextWrapping="{DynamicResource CodeEditorTextWrapping}"
-                                 HorizontalScrollBarVisibility="Auto"
-                                 VerticalScrollBarVisibility="Disabled"
-                                 elements:CodeGutter.Gutter="{Binding ElementName=Gutter}"
-                                 elements:ElementBehaviors.FocusWhenEditing="True"
-                                 elements:ElementBehaviors.FimShortcut="True"
-                                 elements:ElementBehaviors.CommitOnLostFocus="True"/>
+                        <Grid Grid.Column="1">
+                            <TextBox x:Name="Editor" elements:ElementBehaviors.TypeHereFirst="True" Text="{Binding TextContent, UpdateSourceTrigger=PropertyChanged}"
+                                     Style="{StaticResource ElementEditorStyle}" variables:VariableView.InEditor="False" variables:VariableView.Offers="True"
+                                     FontFamily="Consolas, Cascadia Mono"
+                                     FlowDirection="LeftToRight"
+                                     TextAlignment="Left"
+                                     AcceptsTab="True"
+                                     TextWrapping="{DynamicResource CodeEditorTextWrapping}"
+                                     HorizontalScrollBarVisibility="Auto"
+                                     VerticalScrollBarVisibility="Disabled"
+                                     elements:CodeGutter.Gutter="{Binding ElementName=Gutter}"
+                                     elements:ElementBehaviors.FocusWhenEditing="True"
+                                     elements:ElementBehaviors.FimShortcut="True"
+                                     elements:ElementBehaviors.CommitOnLostFocus="True"/>
+                            <TextBlock Text="Type or paste code" Tag="{Binding ElementName=Editor}" Style="{StaticResource ElementHintStyle}" FontFamily="Consolas, Cascadia Mono" Margin="2,0"/>
+                        </Grid>
                     </Grid>
                 </ScrollViewer>
 

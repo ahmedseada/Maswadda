@@ -26,7 +26,7 @@ public sealed class DecisionMatrixElementDefinition : ElementDefinition
 
     public override IPersistedElementCore? LoadCore(string? storedText) => DecisionMatrixElementCore.Load(storedText);
 
-    protected override string? CreateInitialContent() => new DecisionMatrixElementCore().Save();
+    protected override string? CreateInitialContent() => new DecisionMatrixElementCore(new DecisionMatrixElementData()).Save();
 
     protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
         new DecisionMatrixElementViewModel(this, model, services);
@@ -265,6 +265,9 @@ public sealed class DecisionMatrixElementViewModel : CoreElementViewModel<Decisi
         private set => SetProperty(ref _resultText, value);
     }
 
+    /// <summary>Neither a criterion nor an option yet.</summary>
+    public bool IsEmptyMatrix => ElementCore.Criteria.Count == 0 && ElementCore.Options.Count == 0;
+
     public bool IsTie
     {
         get => _isTie;
@@ -326,15 +329,13 @@ public sealed class DecisionMatrixElementViewModel : CoreElementViewModel<Decisi
                 core.Criteria.Select(c => new DecisionScoreViewModel(this, o.Id, c.Id, core.GetScore(o.Id, c.Id))).ToList()))
             .ToList();
         MaxScoreText = InvariantNumber.Format(core.MaxScore);
+        OnPropertyChanged(nameof(IsEmptyMatrix));
         RecomputeResults();
     }
 
     protected override string ContentName => $"{Counted(ElementCore.Options.Count, "option", "options")} and {ElementCore.Criteria.Count} criteria";
 
-    protected override string? ClearNote => "The sample of a new card takes its place.";
-
-    /// <summary>The options of every new matrix have new ids, so the tables are compared.</summary>
-    protected override bool HasOwnContent => ElementCore.ToMarkdown(string.Empty) != new DecisionMatrixElementCore().ToMarkdown(string.Empty);
+    protected override bool HasOwnContent => !IsEmptyMatrix;
 
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {

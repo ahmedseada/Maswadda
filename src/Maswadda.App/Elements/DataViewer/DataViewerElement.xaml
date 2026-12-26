@@ -171,7 +171,7 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </ScrollViewer>
-                    <TextBlock Text="Nothing to show: fix the error below, or switch to Source to paste JSON / YAML."
+                    <TextBlock Text="{Binding NothingText}"
                                Style="{StaticResource ElementMutedTextStyle}"
                                TextWrapping="Wrap"
                                HorizontalAlignment="Center"
@@ -185,17 +185,20 @@
                     Style="{StaticResource ElementInsetPanelStyle}"
                     Padding="4"
                     Visibility="{Binding ShowSource, Converter={StaticResource BoolToVisibility}}">
-                <TextBox Text="{Binding Source, UpdateSourceTrigger=PropertyChanged}"
-                         Style="{StaticResource ElementEditorStyle}" variables:VariableView.InEditor="False"
-                         FontFamily="Consolas, Cascadia Mono"
-                         FlowDirection="LeftToRight"
-                         TextAlignment="Left"
-                         AcceptsTab="True"
-                         TextWrapping="NoWrap"
-                         HorizontalScrollBarVisibility="Auto"
-                         ToolTip="JSON or YAML source; errors show below with their line and column"
-                         AutomationProperties.Name="Data source"
-                         elements:ElementBehaviors.CommitOnLostFocus="True"/>
+                <Grid>
+                    <TextBox x:Name="SourceBox" elements:ElementBehaviors.TypeHereFirst="True" Text="{Binding Source, UpdateSourceTrigger=PropertyChanged}"
+                             Style="{StaticResource ElementEditorStyle}" variables:VariableView.InEditor="False"
+                             FontFamily="Consolas, Cascadia Mono"
+                             FlowDirection="LeftToRight"
+                             TextAlignment="Left"
+                             AcceptsTab="True"
+                             TextWrapping="NoWrap"
+                             HorizontalScrollBarVisibility="Auto"
+                             ToolTip="JSON or YAML source; errors show below with their line and column"
+                             AutomationProperties.Name="Data source"
+                             elements:ElementBehaviors.CommitOnLostFocus="True"/>
+                    <TextBlock Text="Type or paste JSON or YAML" Tag="{Binding ElementName=SourceBox}" Style="{StaticResource ElementHintStyle}" Margin="2,0"/>
+                </Grid>
             </Border>
 
             <!-- JSON repair preview: nothing changes until Apply. -->

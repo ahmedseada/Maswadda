@@ -33,9 +33,7 @@ public sealed class BulletListElementDefinition : ElementDefinition
             origin.X,
             origin.Y,
             title: "Bullet List",
-            textContent: "Key takeaway one\nImportant point two\nNext action",
             bulletMarkerStyle: "Disc",
-            enterEditMode: false,
             size: DefaultSize);
     }
 }
@@ -82,8 +80,6 @@ public sealed class BulletListElementViewModel : StructuredListElementViewModel
     /// <summary>The "Marker ▾" choices (the card's marker button, the popover and the context menu share them).</summary>
     public IReadOnlyList<ActionDescriptor> MarkerActions =>
         MarkerStyles.Select(m => Child($"bullets.marker.{m.Value}", m.Label, SetMarkerCommand, m.Value, m.Value == BulletMarkerStyle)).ToList();
-
-    protected override string NewRowText => "New item";
 
     protected override string RowMarkerStyle => BulletMarkerStyle;
 

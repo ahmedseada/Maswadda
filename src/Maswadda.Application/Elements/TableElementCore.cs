@@ -52,6 +52,13 @@ public sealed partial class TableElementCore : ElementCoreBase<TableElementData>
     public static TableElementCore Load(string? stored) =>
         new(LoadData(stored, CreateDefaultData, legacy => FromDelimited(legacy, firstRowIsHeader: true).Data));
 
+    /// <summary>A grid of the default size without a text in it.</summary>
+    public static TableElementCore CreateEmpty() => new(new TableElementData
+    {
+        HasHeaderRow = true,
+        Cells = Enumerable.Range(0, DefaultRows).Select(_ => NewRow(DefaultColumns)).ToList()
+    });
+
     /// <summary>Builds a table from pasted or imported tabular text.</summary>
     public static TableElementCore FromDelimited(string? text, bool firstRowIsHeader, char? delimiter = null)
     {

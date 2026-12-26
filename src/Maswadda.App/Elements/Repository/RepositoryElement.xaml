@@ -131,7 +131,7 @@
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Content="Show" Command="{Binding ShowAddressCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Reads this repository"/>
                     <Border Style="{StaticResource ElementFieldPanelStyle}" Padding="6,2">
-                        <TextBox Text="{Binding Address, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ElementRowEditorStyle}" variables:VariableView.InEditor="False" variables:VariableView.Offers="True" MaxLength="2000" FlowDirection="LeftToRight" VerticalAlignment="Center" AutomationProperties.Name="Repository address">
+                        <TextBox elements:ElementBehaviors.TypeHereFirst="True" Text="{Binding Address, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ElementRowEditorStyle}" variables:VariableView.InEditor="False" variables:VariableView.Offers="True" MaxLength="2000" FlowDirection="LeftToRight" VerticalAlignment="Center" AutomationProperties.Name="Repository address">
                             <TextBox.InputBindings>
                                 <KeyBinding Key="Enter" Command="{Binding ShowAddressCommand}"/>
                             </TextBox.InputBindings>

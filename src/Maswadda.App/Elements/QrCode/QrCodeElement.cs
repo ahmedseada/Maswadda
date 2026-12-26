@@ -31,7 +31,7 @@ public sealed class QrCodeElementDefinition : ElementDefinition, ICardActionProv
 
     public override IPersistedElementCore? LoadCore(string? storedText) => QrCodeElementCore.Load(storedText);
 
-    protected override string? CreateInitialContent() => new QrCodeElementCore().Save();
+    protected override string? CreateInitialContent() => new QrCodeElementCore(new QrCodeElementData()).Save();
 
     protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
         new QrCodeElementViewModel(this, model, services);
@@ -223,12 +223,11 @@ public sealed class QrCodeElementViewModel : CoreElementViewModel<QrCodeElementC
 
     protected override string ContentName => "its text or link";
 
-    protected override string? ClearNote => "The code of a new card takes its place; size and colours stay.";
+    protected override string? ClearNote => "The size and the colours of the code stay.";
 
     /// <summary>The size and the colours stay: they are how the code looks.</summary>
     protected override string? EmptyContent => new QrCodeElementCore(new QrCodeElementData
     {
-        Content = QrCodeElementCore.CreateDefaultData().Content,
         SizePx = ElementCore.SizePx,
         ErrorCorrection = ElementCore.ErrorCorrection,
         QuietZone = ElementCore.QuietZone,

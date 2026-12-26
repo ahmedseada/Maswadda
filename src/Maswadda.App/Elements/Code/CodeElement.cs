@@ -33,17 +33,12 @@ public sealed class CodeElementDefinition : ElementDefinition
         ArgumentNullException.ThrowIfNull(context);
         System.Windows.Point origin = context.TopLeftFor(DefaultSize);
 
-        // Settings > Elements "Default code language"; the C# sample only makes sense for C#.
-        string language = context.Board.DefaultCodeLanguage;
         return context.Board.CreateElementAtAsync(
             Type,
             origin.X,
             origin.Y,
             title: "Code Snippet",
-            textContent: string.Equals(language, "csharp", StringComparison.OrdinalIgnoreCase)
-                ? "public int Add(int a, int b)\n{\n    return a + b;\n}"
-                : string.Empty,
-            codeLanguage: language,
+            codeLanguage: context.Board.DefaultCodeLanguage,
             fontFamily: "Consolas",
             size: DefaultSize);
     }

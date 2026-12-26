@@ -46,10 +46,13 @@
                                            MinWidth="18"
                                            VerticalAlignment="Center"
                                            Margin="0,0,5,0"/>
-                                <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
-                                         Style="{StaticResource ListRowEditorStyle}"
-                                         elements:ListRowActions.IsEnabled="True"
-                                         AutomationProperties.Name="Bullet item"/>
+                                <Grid>
+                                    <TextBox x:Name="Editor" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
+                                             Style="{StaticResource ListRowEditorStyle}"
+                                             elements:ListRowActions.IsEnabled="True"
+                                             AutomationProperties.Name="Bullet item"/>
+                                    <TextBlock Text="Type an item" Tag="{Binding ElementName=Editor}" Style="{StaticResource ElementHintStyle}"/>
+                                </Grid>
                             </DockPanel>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>

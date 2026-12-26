@@ -29,6 +29,10 @@ public sealed class MermaidElementDefinition : ElementDefinition
 
     public override IPersistedElementCore? LoadCore(string? storedText) => MermaidElementCore.Load(storedText);
 
+    /// <summary>Split: the empty source to type in, next to where the diagram comes.</summary>
+    protected override string? CreateInitialContent() =>
+        new MermaidElementCore(new MermaidElementData { Source = string.Empty, ViewMode = MermaidViewMode.Split }).Save();
+
     protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
         new MermaidElementViewModel(this, model, services);
 }
@@ -144,6 +148,11 @@ public sealed class MermaidElementViewModel : CoreElementViewModel<MermaidElemen
 
     public bool HasPreview => _previewImage is not null;
 
+    private bool IsEmptySource => string.IsNullOrWhiteSpace(_source);
+
+    /// <summary>What stands where the diagram comes.</summary>
+    public string PreviewHint => IsEmptySource && !IsSourceVisible ? "Type the diagram in Split or Source, or pick one under Templates." : "The diagram appears here once it renders.";
+
     /// <summary>Natural size of the rendered diagram (device-independent pixels).</summary>
     public double PreviewWidth
     {
@@ -249,6 +258,17 @@ public sealed class MermaidElementViewModel : CoreElementViewModel<MermaidElemen
     /// <summary>Renders the current source now and shows the result.</summary>
     public async Task RenderAsync(CancellationToken ct = default)
     {
+        if (IsEmptySource)
+        {
+            _renderVersion++;
+            PreviewImage = null;
+            RenderError = null;
+            ErrorLine = null;
+            ErrorColumn = null;
+            IsRendering = false;
+            return;
+        }
+
         Func<string, bool, double, CancellationToken, Task<MermaidRenderResult>>? render = ResolveRenderer();
         if (render is null)
         {
@@ -327,10 +347,8 @@ public sealed class MermaidElementViewModel : CoreElementViewModel<MermaidElemen
 
     protected override string ContentName => "its diagram";
 
-    protected override string? ClearNote => "The sample of a new card takes its place.";
-
     /// <summary>The chosen view stays.</summary>
-    protected override string? EmptyContent => new MermaidElementCore(Mermaid.Data with { Source = MermaidElementCore.DefaultSource }).Save();
+    protected override string? EmptyContent => new MermaidElementCore(Mermaid.Data with { Source = string.Empty }).Save();
 
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
@@ -485,7 +503,12 @@ public sealed class MermaidElementViewModel : CoreElementViewModel<MermaidElemen
         await PersistAsync();
     }
 
-    private void Validate() => Diagnostics = new MermaidElementCore(new MermaidElementData { Source = Filled(_source) }).Validate();
+    /// <summary>A card without a diagram yet has no mistake to show.</summary>
+    private void Validate()
+    {
+        Diagnostics = IsEmptySource ? [] : new MermaidElementCore(new MermaidElementData { Source = Filled(_source) }).Validate();
+        OnPropertyChanged(nameof(PreviewHint));
+    }
 
     private void NotifyViewMode()
     {
@@ -496,6 +519,7 @@ public sealed class MermaidElementViewModel : CoreElementViewModel<MermaidElemen
         OnPropertyChanged(nameof(IsSplitMode));
         OnPropertyChanged(nameof(IsSourceMode));
         OnPropertyChanged(nameof(DiagramType));
+        OnPropertyChanged(nameof(PreviewHint));
     }
 
     private void NotifyProblems()

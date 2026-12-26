@@ -30,6 +30,8 @@ public sealed class LatexElementDefinition : ElementDefinition
 
     public override IPersistedElementCore? LoadCore(string? storedText) => LatexElementCore.Load(storedText);
 
+    protected override string? CreateInitialContent() => new LatexElementCore(new LatexElementData { Source = string.Empty }).Save();
+
     protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
         new LatexElementViewModel(this, model, services);
 }
@@ -176,10 +178,8 @@ public sealed partial class LatexElementViewModel : CoreElementViewModel<LatexEl
 
     protected override string ContentName => "its formula";
 
-    protected override string? ClearNote => "The sample of a new card takes its place.";
-
     /// <summary>The size and the display mode stay: they are how a formula looks.</summary>
-    protected override string? EmptyContent => new LatexElementCore(Latex.Data with { Source = LatexElementCore.DefaultSource }).Save();
+    protected override string? EmptyContent => new LatexElementCore(Latex.Data with { Source = string.Empty }).Save();
 
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
@@ -217,7 +217,7 @@ public sealed partial class LatexElementViewModel : CoreElementViewModel<LatexEl
     private void Validate()
     {
         (string body, _) = LatexElementCore.StripDelimiters(Filled(_source));
-        IReadOnlyList<ElementDiagnostic> problems = ValidateFormula(body);
+        IReadOnlyList<ElementDiagnostic> problems = body.Length == 0 ? [] : ValidateFormula(body); // no formula yet is no mistake
         Diagnostics = problems;
         if (problems.Count == 0)
         {

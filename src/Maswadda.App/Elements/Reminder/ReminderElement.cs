@@ -330,7 +330,7 @@ public sealed class ReminderElementViewModel : CanvasItemViewModel
     /// <summary>A new reminder is due an hour after it was made, so its time only counts when it was changed.</summary>
     protected override bool HasOwnContent =>
         Text.Trim().Length > 0 || _reminder.Data with { DueAtUtc = default } != new ReminderElementData() ||
-        _reminder.Data.DueAtUtc != ReminderElementCore.DefaultDueAt(Model.CreatedAt);
+        (_reminder.Data.DueAtUtc - ReminderElementCore.DefaultDueAt(Model.CreatedAt)).Duration() > TimeSpan.FromMinutes(5); // rounded, so a moment can make 5 minutes
 
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
