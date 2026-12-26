@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Markup;
 
@@ -20,6 +21,11 @@ public partial class DrawerFrame : UserControl
 
     public static readonly DependencyProperty DrawerWidthProperty = DependencyProperty.Register(
         nameof(DrawerWidth), typeof(double), typeof(DrawerFrame), new PropertyMetadata(440.0));
+
+    public static readonly DependencyProperty CanResizeProperty = DependencyProperty.Register(
+        nameof(CanResize), typeof(bool), typeof(DrawerFrame), new PropertyMetadata(false));
+
+    private const double SmallestWidth = 340;
 
     public static readonly DependencyProperty IsDrawerOpenProperty = DependencyProperty.Register(
         nameof(IsDrawerOpen), typeof(bool), typeof(DrawerFrame), new PropertyMetadata(false));
@@ -65,6 +71,13 @@ public partial class DrawerFrame : UserControl
         set => SetValue(DrawerWidthProperty, value);
     }
 
+    /// <summary>The left edge can be dragged, up to most of the window.</summary>
+    public bool CanResize
+    {
+        get => (bool)GetValue(CanResizeProperty);
+        set => SetValue(CanResizeProperty, value);
+    }
+
     public bool IsDrawerOpen
     {
         get => (bool)GetValue(IsDrawerOpenProperty);
@@ -105,6 +118,12 @@ public partial class DrawerFrame : UserControl
     {
         get => GetValue(FooterContentProperty);
         set => SetValue(FooterContentProperty, value);
+    }
+
+    private void OnEdgeDragged(object sender, DragDeltaEventArgs e)
+    {
+        double largest = (Window.GetWindow(this)?.ActualWidth ?? double.PositiveInfinity) * 0.8;
+        SetCurrentValue(DrawerWidthProperty, Math.Clamp(DrawerWidth - e.HorizontalChange, SmallestWidth, Math.Max(SmallestWidth, largest)));
     }
 
     private void OnBackdropMouseDown(object sender, MouseButtonEventArgs e)

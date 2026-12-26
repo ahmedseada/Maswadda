@@ -25,7 +25,7 @@ public sealed class PadChatViewModel : DrawerViewModelBase, IDisposable
 
     public PadChatViewModel(
         IPadChatPort port, BoardViewModel board, ISettingsService settings, IUiDeliveryBus bus, INotificationCenter notifications, ITokenCounterPort? tokens = null,
-        ChatModelListing? models = null, IModelLeaseManagerPort? leases = null)
+        ChatModelListing? models = null, IModelLeaseManagerPort? leases = null, IClipboardPort? clipboard = null)
         : base(ex => notifications.ReportCrash("Chat", ex))
     {
         _port = port;
@@ -48,6 +48,7 @@ public sealed class PadChatViewModel : DrawerViewModelBase, IDisposable
         NewChatCommand = new RelayCommand(StartAgain, onError: Report);
         ForgetCardsCommand = new RelayCommand(() => SetCards(Current, []), onError: Report);
         ForgetCardCommand = new RelayCommand<PadChatCard>(card => SetCards(Current, [.. Current?.Cards.Where(c => c != card) ?? []]), onError: Report);
+        CopyCommand = new RelayCommand<object>(copied => ChatTurnRow.Copy(copied, clipboard, _notifications), onError: Report);
         AddCardCommand = new AsyncRelayCommand<PadChatTurn>(AddCardAsync, onError: Report);
         _board.PropertyChanged += OnBoardPropertyChanged;
         if (_tokens is not null)
@@ -76,6 +77,9 @@ public sealed class PadChatViewModel : DrawerViewModelBase, IDisposable
 
     /// <summary>The model that answers here, for as long as the app is open.</summary>
     public ChatModelChoiceViewModel ModelChoice { get; }
+
+    /// <summary>Copies a turn's answer, or the code given.</summary>
+    public ICommand CopyCommand { get; }
 
     /// <summary>Puts a turn's answer on the pad as a card.</summary>
     public ICommand AddCardCommand { get; }
@@ -111,6 +115,7 @@ public sealed class PadChatViewModel : DrawerViewModelBase, IDisposable
     protected override void OnOpened()
     {
         FollowSelection();
+        Current?.RefreshStart();
         _ = ListModelsAsync();
     }
 
@@ -153,13 +158,6 @@ public sealed class PadChatViewModel : DrawerViewModelBase, IDisposable
     {
         using var running = new CancellationTokenSource();
         var turn = new PadChatTurn(question, new AnswerPreview(question, _bus, _ => running.Cancel()));
-        turn.Answer.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(AnswerPreview.IsWaiting) && chat.Running == running && !turn.Answer.IsWaiting)
-            {
-                turn.Status = null;
-            }
-        };
         var request = new PadChatRequest(TextsOf(chat), chat.History(), question, _settings.Current.EnableThinkingReasoningCards, ModelChoice.SelectedPath);
         chat.Turns.Add(turn);
         chat.Running = running;
@@ -175,22 +173,19 @@ public sealed class PadChatViewModel : DrawerViewModelBase, IDisposable
         }
 
         chat.Running = null;
-        turn.Answer.Reasoning.End();
         if (running.IsCancellationRequested)
         {
-            turn.Text = turn.Answer.HasText ? turn.Answer.Text : null;
-            turn.Status = "Stopped.";
+            turn.End(turn.Answer.HasText ? turn.Answer.Text : null, "Stopped.");
         }
         else if (result.Value is { } reply)
         {
-            turn.Answer.Report(reply.Answer);
             turn.Answer.ReportReasoning(reply.Reasoning ?? string.Empty);
-            (turn.Text, turn.Status) = (reply.Answer, reply.Notice);
+            turn.End(reply.Answer, reply.Notice);
         }
         else
         {
             turn.Answer.Report(string.Empty);
-            turn.Status = result.Message;
+            turn.End(null, result.Message);
         }
     }
 
@@ -241,7 +236,7 @@ public sealed class PadChatViewModel : DrawerViewModelBase, IDisposable
 
         if (!_pads.TryGetValue(pad.Id, out PadChatConversation? chat))
         {
-            _pads[pad.Id] = chat = new PadChatConversation(NewMessage);
+            _pads[pad.Id] = chat = new PadChatConversation(NewMessage, () => pad.Id == _board.ActiveBoard?.Id ? _board.Items.Where(ChatMessageBox.CanName).Select(ChatMessageBox.TitleOf) : []);
         }
 
         Current = chat;

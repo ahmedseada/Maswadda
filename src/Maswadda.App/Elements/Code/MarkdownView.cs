@@ -75,21 +75,33 @@ public static class MarkdownFlowDocumentBuilder
 
     private static readonly Brush CodeBackground = Freeze(new SolidColorBrush(Color.FromArgb(0x22, 0x80, 0x80, 0x80)));
     private static readonly Brush RuleBrush = Freeze(new SolidColorBrush(Color.FromArgb(0x55, 0x80, 0x80, 0x80)));
-    private static readonly FontFamily Mono = new("Consolas, Cascadia Mono");
+    internal const string CodeFont = "Consolas, Cascadia Mono";
+
+    private static readonly FontFamily Mono = new(CodeFont);
 
     public static FlowDocument Build(string markdown)
     {
-        MarkdownDocument parsed = Markdig.Markdown.Parse(markdown ?? string.Empty, Pipeline);
         var document = new FlowDocument { PagePadding = new Thickness(2), TextAlignment = TextAlignment.Left };
-        foreach (MdBlock block in parsed)
+        foreach ((_, Func<WpfBlock?> make) in Read(markdown))
         {
-            if (Convert(block) is { } converted)
+            if (make() is { } converted)
             {
                 document.Blocks.Add(converted);
             }
         }
 
         return document;
+    }
+
+    /// <summary>The outer blocks with their source text, for a view that makes only the ones that changed.</summary>
+    internal static IEnumerable<(string Source, Func<WpfBlock?> Make)> Read(string? markdown)
+    {
+        string text = markdown ?? string.Empty;
+        foreach (MdBlock block in Markdig.Markdown.Parse(text, Pipeline))
+        {
+            int end = Math.Min(block.Span.End + 1, text.Length);
+            yield return (text[Math.Min(block.Span.Start, end)..end], () => Convert(block));
+        }
     }
 
     private static WpfBlock? Convert(MdBlock block)

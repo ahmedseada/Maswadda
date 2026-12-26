@@ -75,7 +75,7 @@ public sealed class ChatElementTests : IAsyncLifetime
         Assert.Equal(["Hosting\nParis on 1 June", "Joined\na line leads here"], sent.Mentioned.Select(m => m.Text));
         Assert.Null(sent.Searchable); // nothing else is read
         Assert.Equal(string.Empty, Card.Draft);
-        Assert.Equal(("In Paris [1].", "It says so."), (Card.Turns[0].Text, Card.Turns[0].Reasoning.Text));
+        Assert.Equal(("In Paris [1].", "It says so."), (Card.Turns[0].ShownText, Card.Turns[0].Reasoning.Text));
         await UntilAsync(() => Card.Turns[0].Sources.Count > 0); // found just after the answer ends
         Assert.Equal([(1, "Hosting")], Card.Turns[0].Sources.Select(s => (s.Number, s.Card.Title)));
 
@@ -134,7 +134,7 @@ public sealed class ChatElementTests : IAsyncLifetime
         await AnswerAsync(new ChatCardReply("In Frankfurt.", null, null, []), waitOnCard: false);
         await UntilAsync(async () => Stored(await _h.Items.GetByIdAsync(_id)).Answer == "In Frankfurt.");
         await _h.Main.OpenPadAsync(_pad.Id);
-        Assert.Equal("In Frankfurt.", Card.Turns[0].Text);
+        Assert.Equal("In Frankfurt.", Card.Turns[0].ShownText);
 
         Ask("When?");
         await UntilAsync(() => _port.Requests.Count == 2 && Card.IsAnswering);
@@ -147,7 +147,7 @@ public sealed class ChatElementTests : IAsyncLifetime
         Assert.Null(await _h.Items.GetByIdAsync(_id));
         await _h.Board.UndoAsync();
 
-        await UntilAsync(() => Card.Turns[1].Text == "On 12 May." && !Card.IsAnswering);
+        await UntilAsync(() => Card.Turns[1].ShownText == "On 12 May." && !Card.IsAnswering);
         await UntilAsync(async () => Stored(await _h.Items.GetByIdAsync(_id)).Answer == "On 12 May.");
     }
 
@@ -162,7 +162,7 @@ public sealed class ChatElementTests : IAsyncLifetime
         await _h.Board.UndoAsync();
 
         Assert.NotEqual(500, Card.X);
-        Assert.Equal("In Frankfurt.", Assert.Single(Card.Turns).Text);
+        Assert.Equal("In Frankfurt.", Assert.Single(Card.Turns).ShownText);
         await UntilAsync(async () => Stored(await _h.Items.GetByIdAsync(_id)).Answer == "In Frankfurt.");
         Assert.False(_h.Board.CanUndo); // the messages are no steps
     }
@@ -174,15 +174,15 @@ public sealed class ChatElementTests : IAsyncLifetime
         await UntilAsync(() => _port.Requests.Count == 1);
         Assert.Null(Stored(await StoredAsync()).Answer); // after a crash it is an unfinished question, no answer
         _port.Preview!.Report("In Fra");
-        await UntilAsync(() => Card.Turns[0].Text == "In Fra");
+        await UntilAsync(() => Card.Turns[0].ShownText == "In Fra");
         Card.StopCommand.Execute(null);
         await UntilAsync(() => Card.Turns[0].Status is not null);
-        Assert.Equal(("In Fra", "Stopped."), (Card.Turns[0].Text, Card.Turns[0].Status));
+        Assert.Equal(("In Fra", "Stopped."), (Card.Turns[0].ShownText, Card.Turns[0].Status));
 
         _port.Answer = null;
         Card.RetryCommand.Execute(null);
         await AnswerAsync(new ChatCardReply("In Frankfurt.", null, null, []));
-        Assert.Equal("In Frankfurt.", Assert.Single(Card.Turns).Text);
+        Assert.Equal("In Frankfurt.", Assert.Single(Card.Turns).ShownText);
         Assert.Empty(_port.Requests[1].History);
 
         Ask("When?");

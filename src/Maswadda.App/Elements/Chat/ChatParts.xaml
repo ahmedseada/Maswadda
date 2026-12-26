@@ -1,5 +1,8 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors"
+                    xmlns:controls="clr-namespace:Maswadda.App.Controls"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements">
 
     <!-- Parts shared by the Chat card and the Chat panel; each merges this file itself. -->
     <Style x:Key="ChatNoteStyle" TargetType="TextBlock">
@@ -10,7 +13,7 @@
 
     <DataTemplate x:Key="ChatChoiceTemplate">
         <Button x:Name="Row" Command="{Binding DataContext.PickCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
-                Style="{StaticResource ToolbarButtonStyle}" Focusable="False" Padding="6,3" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                Style="{StaticResource ToolbarButtonStyle}" Focusable="False" Padding="8,5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
             <DockPanel>
                 <TextBlock DockPanel.Dock="Right" Text="{Binding Card.Definition.DisplayName}" FontSize="10.5" Opacity="0.65" VerticalAlignment="Center" Margin="8,0,0,0"/>
                 <TextBlock Text="{Binding Title}" FontSize="12" TextTrimming="CharacterEllipsis"/>
@@ -25,7 +28,7 @@
 
     <!-- The @ list of a ChatMessageBox, or the line that says why it is empty. -->
     <DataTemplate x:Key="ChatCardListTemplate">
-        <Border Background="{DynamicResource SurfaceElevatedBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" CornerRadius="8" TextElement.Foreground="{DynamicResource TextPrimaryBrush}" Padding="3" Margin="0,0,0,5" Visibility="{Binding IsListOpen, Converter={StaticResource BoolToVisibility}}">
+        <Border Background="{DynamicResource SurfaceElevatedBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" CornerRadius="10" TextElement.Foreground="{DynamicResource TextPrimaryBrush}" Padding="4" Margin="0,0,0,6" Visibility="{Binding IsListOpen, Converter={StaticResource BoolToVisibility}}">
             <StackPanel>
                 <ItemsControl ItemsSource="{Binding Choices}" ItemTemplate="{StaticResource ChatChoiceTemplate}" Focusable="False"/>
                 <TextBlock Text="{Binding Nothing}" Style="{StaticResource ChatNoteStyle}" Margin="6,2" Visibility="{Binding Nothing, Converter={StaticResource NullToVisibility}}" AutomationProperties.LiveSetting="Polite"/>
@@ -33,4 +36,258 @@
             </StackPanel>
         </Border>
     </DataTemplate>
+
+    <!-- An icon without a frame. It takes the text colour of the place it is in: a card can have any background. -->
+    <Style x:Key="ChatIconStyle" TargetType="Button" BasedOn="{StaticResource IconButton}">
+        <Setter Property="Foreground" Value="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Panel}}"/>
+        <Setter Property="Opacity" Value="0.65"/>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Opacity" Value="1"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter Property="Opacity" Value="1"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="ChatGlyphStyle" TargetType="Path" BasedOn="{StaticResource IconGlyph}">
+        <Setter Property="Width" Value="14"/>
+        <Setter Property="Height" Value="14"/>
+        <Setter Property="StrokeThickness" Value="1.4"/>
+    </Style>
+
+    <Style x:Key="ChatCodeCopyStyle" TargetType="Button" BasedOn="{StaticResource ChatIconStyle}">
+        <Setter Property="Width" Value="24"/>
+        <Setter Property="Height" Value="24"/>
+        <Setter Property="HorizontalAlignment" Value="Right"/>
+        <Setter Property="Margin" Value="0,0,0,-8"/>
+        <Setter Property="ContentTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <Path Style="{StaticResource ChatGlyphStyle}" Width="12" Height="12" Data="{StaticResource IconRestore}"/>
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="Content" Value=""/>
+    </Style>
+
+    <!-- The round Send and Stop. -->
+    <Style x:Key="ChatRoundStyle" TargetType="Button">
+        <Setter Property="Width" Value="30"/>
+        <Setter Property="Height" Value="30"/>
+        <Setter Property="Margin" Value="6,0,0,0"/>
+        <Setter Property="VerticalAlignment" Value="Bottom"/>
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <Border x:Name="Ring" CornerRadius="17" Margin="-3" BorderThickness="2" BorderBrush="Transparent"/>
+                        <Border x:Name="Disc" CornerRadius="15" Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Disc" Property="Background" Value="{DynamicResource AccentHoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Disc" Property="Background" Value="{StaticResource ElementInsetBorderBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A card the question is about, inside the message box. -->
+    <Style x:Key="ChatChipStyle" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource ElementInsetBorderBrush}"/>
+        <Setter Property="CornerRadius" Value="8"/>
+        <Setter Property="Margin" Value="0,0,5,5"/>
+        <Setter Property="MaxWidth" Value="200"/>
+    </Style>
+
+    <ItemsPanelTemplate x:Key="ChatChipsPanel">
+        <WrapPanel/>
+    </ItemsPanelTemplate>
+
+    <Style x:Key="ChatAnswerTextStyle" TargetType="elements:ChatAnswerText">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Foreground" Value="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Panel}}"/>
+        <Setter Property="SelectionBrush" Value="{DynamicResource AccentBrush}"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="elements:ChatAnswerText">
+                    <ScrollViewer x:Name="PART_ContentHost" Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A ChatTurnRow: the question as a bubble, the answer as plain text, and what can be done with it. -->
+    <DataTemplate x:Key="ChatTurnTemplate">
+        <StackPanel Margin="0,0,0,18" elements:ChatView.IsNew="{Binding IsWriting, Mode=OneTime}">
+            <Border Background="{StaticResource ElementInsetBorderBrush}" CornerRadius="14,14,4,14" Padding="12,8" Margin="36,0,0,10" MaxWidth="460" HorizontalAlignment="Right">
+                <TextBlock Text="{Binding Question}" FlowDirection="{Binding QuestionDirection}" FontSize="13" LineHeight="19" TextWrapping="Wrap"/>
+            </Border>
+            <controls:ReasoningView DataContext="{Binding Reasoning}" Margin="0,0,0,6"/>
+            <elements:ChatAnswerText Style="{StaticResource ChatAnswerTextStyle}" Margin="-5,0" IsNewest="{Binding IsNewest}" Markdown="{Binding ShownText}" FlowDirection="{Binding Direction}" AutomationProperties.Name="Answer"
+                                     CopyCommand="{Binding DataContext.CopyCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                     Visibility="{Binding HasShownText, Converter={StaticResource BoolToVisibility}}"/>
+            <TextBlock Text="{Binding Status}" Style="{StaticResource ChatNoteStyle}" FontSize="11.5" Margin="0,4,0,0" Visibility="{Binding Status, Converter={StaticResource NullToVisibility}}"/>
+            <ContentPresenter Content="{Binding Details}"/>
+            <StackPanel Orientation="Horizontal" Margin="-7,2,0,0">
+                <Button Command="{Binding DataContext.CopyCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" Style="{StaticResource ChatIconStyle}"
+                        ToolTip="Copy the answer" AutomationProperties.Name="Copy the answer" Visibility="{Binding IsFinished, Converter={StaticResource BoolToVisibility}}">
+                    <Path Style="{StaticResource ChatGlyphStyle}" Data="{StaticResource IconRestore}"/>
+                </Button>
+                <Button Command="{Binding DataContext.AddCardCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" Style="{StaticResource ChatIconStyle}"
+                        elements:ChatView.Dragged="{Binding Finished}" ToolTip="Add to the pad as a card. Or drag this to a place on the pad (Ctrl+Z removes the card)"
+                        AutomationProperties.Name="Add to the pad as a card" Visibility="{Binding IsFinished, Converter={StaticResource BoolToVisibility}}">
+                    <Path Style="{StaticResource ChatGlyphStyle}" Data="{StaticResource IconNote}"/>
+                </Button>
+                <Button Command="{Binding DataContext.RetryCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Style="{StaticResource ChatIconStyle}" Content="↻" FontSize="18"
+                        ToolTip="Try again: ask this question again" AutomationProperties.Name="Try again" Visibility="{Binding CanRetry, Converter={StaticResource BoolToVisibility}}"/>
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate x:Key="ChatExampleTemplate">
+        <Button Content="{Binding}" Command="{Binding DataContext.UseCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" Style="{StaticResource ToolbarButtonStyle}"
+                Foreground="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Panel}}" Background="{StaticResource ElementInsetBrush}" BorderBrush="{StaticResource ElementInsetBorderBrush}"
+                HorizontalAlignment="Left" Padding="11,6" Margin="0,0,0,7" FontWeight="Normal" ToolTip="Puts this in the message box">
+            <Button.ContentTemplate>
+                <DataTemplate>
+                    <TextBlock Text="{Binding}" FontSize="12.5" TextWrapping="Wrap"/>
+                </DataTemplate>
+            </Button.ContentTemplate>
+        </Button>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type elements:ChatStart}">
+        <StackPanel FlowDirection="{Binding Direction}" Margin="0,6,0,14">
+            <TextBlock Text="{Binding Line}" FontSize="13" LineHeight="20" Opacity="0.85" TextWrapping="Wrap" Margin="0,0,0,12"/>
+            <ItemsControl ItemsSource="{Binding Examples}" ItemTemplate="{StaticResource ChatExampleTemplate}" Focusable="False"/>
+        </StackPanel>
+    </DataTemplate>
+
+    <Style x:Key="ChatTurnListStyle" TargetType="elements:ChatTurnList">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="ItemTemplate" Value="{StaticResource ChatTurnTemplate}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="elements:ChatTurnList">
+                    <Grid>
+                        <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" Focusable="False" elements:ChatView.FollowsEnd="True">
+                            <StackPanel Margin="{TemplateBinding Padding}">
+                                <ContentPresenter Content="{TemplateBinding Start}"/>
+                                <ItemsPresenter/>
+                                <TextBlock Text="{TemplateBinding Note}" Style="{StaticResource ChatNoteStyle}" FontSize="12" LineHeight="18" Visibility="{TemplateBinding Note, Converter={StaticResource NullToVisibility}}"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <Border x:Name="Newest" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,8" CornerRadius="15" Background="{DynamicResource SurfaceElevatedBrush}"
+                                BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" TextElement.Foreground="{DynamicResource TextPrimaryBrush}">
+                            <Button Command="ScrollBar.ScrollToBottomCommand" CommandTarget="{Binding ElementName=Scroll}" Style="{StaticResource IconButton}" Foreground="{DynamicResource TextPrimaryBrush}"
+                                    ToolTip="Go to the newest message" AutomationProperties.Name="Go to the newest message">
+                                <Path Style="{StaticResource IconGlyph.Chevron}" Data="{StaticResource IconChevronRight}">
+                                    <Path.RenderTransform>
+                                        <RotateTransform Angle="90"/>
+                                    </Path.RenderTransform>
+                                </Path>
+                            </Button>
+                        </Border>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger SourceName="Scroll" Property="elements:ChatView.IsAway" Value="True">
+                            <Setter TargetName="Newest" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="ChatInputStyle" TargetType="elements:ChatInputBox" BasedOn="{StaticResource CardTextEditorStyle}">
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Padding" Value="0,6"/>
+        <Setter Property="MinHeight" Value="30"/>
+        <Setter Property="MaxHeight" Value="140"/>
+        <Setter Property="MaxLength" Value="20000"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="elements:ChatInputBox">
+                    <ScrollViewer x:Name="PART_ContentHost" Background="Transparent"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- The message box: the @ list over one rounded box with the chosen cards, the text and the round button. -->
+    <Style x:Key="ChatComposerStyle" TargetType="elements:ChatComposer">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Background" Value="{StaticResource ElementInsetBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource ElementInsetBorderBrush}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="elements:ChatComposer">
+                    <StackPanel>
+                        <ContentPresenter Content="{TemplateBinding Message}" ContentTemplate="{StaticResource ChatCardListTemplate}"/>
+                        <Grid>
+                            <Border x:Name="Ring" CornerRadius="18" Margin="-3" BorderThickness="3" BorderBrush="Transparent"/>
+                            <Border x:Name="Box" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="16" Padding="12,6,6,6" Cursor="IBeam">
+                                <DockPanel>
+                                    <ContentPresenter DockPanel.Dock="Top" Content="{TemplateBinding Cards}" Cursor="Arrow" Margin="-4,2,0,0"/>
+                                    <Button x:Name="Send" DockPanel.Dock="Right" Command="{Binding Message.SendCommand, RelativeSource={RelativeSource TemplatedParent}}" Style="{StaticResource ChatRoundStyle}"
+                                            Content="↑" FontSize="16" FontWeight="SemiBold" ToolTip="Send (Enter)" AutomationProperties.Name="Send"/>
+                                    <Button x:Name="Stop" DockPanel.Dock="Right" Command="{TemplateBinding StopCommand}" Style="{StaticResource ChatRoundStyle}" Visibility="Collapsed"
+                                            ToolTip="Stop writing; what is there stays" AutomationProperties.Name="Stop">
+                                        <Path Data="{StaticResource IconMax}" Fill="White" Stretch="Uniform" Width="10" Height="10"/>
+                                    </Button>
+                                    <StackPanel>
+                                        <Grid>
+                                            <TextBlock x:Name="Hint" Text="{TemplateBinding Placeholder}" FontSize="13" Opacity="0.6" IsHitTestVisible="False" Margin="2,6,26,6" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+                                            <elements:ChatInputBox x:Name="PART_Input" DataContext="{TemplateBinding Message}" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" FlowDirection="{Binding Direction, FallbackValue=LeftToRight}"
+                                                           Style="{StaticResource ChatInputStyle}" Foreground="{TemplateBinding Foreground}" CaretBrush="{TemplateBinding Foreground}"
+                                                           behaviors:VoiceDictation.ShowMic="True" behaviors:VoiceDictation.TargetName="the chat"
+                                                           AutomationProperties.Name="Message" AutomationProperties.HelpText="{TemplateBinding Placeholder}" ToolTip="Enter sends, Shift+Enter starts a new line, @ chooses a card"/>
+                                        </Grid>
+                                        <ContentPresenter Content="{TemplateBinding Choices}" Cursor="Arrow" Margin="-6,2,0,0"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger SourceName="PART_Input" Property="Text" Value="">
+                            <Setter TargetName="Hint" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <DataTrigger Binding="{Binding Message.IsBlank, RelativeSource={RelativeSource Self}, FallbackValue=True}" Value="True">
+                            <Setter TargetName="Send" Property="IsEnabled" Value="False"/>
+                        </DataTrigger>
+                        <Trigger Property="ShowsStop" Value="True">
+                            <Setter TargetName="Send" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="Stop" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger SourceName="PART_Input" Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource AccentSoftBrush}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
 </ResourceDictionary>

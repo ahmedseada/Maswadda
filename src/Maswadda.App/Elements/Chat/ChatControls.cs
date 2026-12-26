@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using Maswadda.App.AskPads;
 
 namespace Maswadda.App.Elements;
@@ -8,6 +10,15 @@ namespace Maswadda.App.Elements;
 /// <summary>The box of a <see cref="ChatMessageBox"/>, its DataContext: Enter sends, Shift+Enter starts a new line, @ opens the list of cards.</summary>
 public sealed class ChatInputBox : TextBox
 {
+    private ChatMessageBox? _followed;
+
+    public ChatInputBox()
+    {
+        Loaded += (_, _) => Follow(Message);
+        Unloaded += (_, _) => Follow(null);
+        DataContextChanged += (_, _) => Follow(IsLoaded ? Message : null);
+    }
+
     private ChatMessageBox? Message => DataContext as ChatMessageBox;
 
     protected override void OnTextChanged(TextChangedEventArgs e)
@@ -59,6 +70,22 @@ public sealed class ChatInputBox : TextBox
         }
     }
 
+    private void Follow(ChatMessageBox? message)
+    {
+        if (_followed is not null)
+        {
+            _followed.Filled -= OnFilled;
+        }
+
+        _followed = message;
+        if (message is not null)
+        {
+            message.Filled += OnFilled;
+        }
+    }
+
+    private void OnFilled() => Focus();
+
     // While the binding still carries the typed text to the card, the next change follows.
     private void FollowCaret()
     {
@@ -69,7 +96,7 @@ public sealed class ChatInputBox : TextBox
     }
 }
 
-/// <summary>Behaviours of the Chat card's view.</summary>
+/// <summary>Behaviours of the views of both chats.</summary>
 public static class ChatView
 {
     /// <summary>Lets a button be dragged as well: it carries this answer to the pad.</summary>
@@ -80,6 +107,16 @@ public static class ChatView
     public static readonly DependencyProperty FollowsEndProperty = DependencyProperty.RegisterAttached(
         "FollowsEnd", typeof(bool), typeof(ChatView), new PropertyMetadata(false, OnFollowsEndChanged));
 
+    /// <summary>True on a <see cref="FollowsEndProperty"/> view while its end is out of sight.</summary>
+    public static readonly DependencyProperty IsAwayProperty = DependencyProperty.RegisterAttached(
+        "IsAway", typeof(bool), typeof(ChatView), new PropertyMetadata(false));
+
+    /// <summary>A new message: it comes into sight, and softly when Windows shows animations.</summary>
+    public static readonly DependencyProperty IsNewProperty = DependencyProperty.RegisterAttached(
+        "IsNew", typeof(bool), typeof(ChatView), new PropertyMetadata(false, OnIsNewChanged));
+
+    private const double Near = 48;
+
     private static Point? _pressed;
 
     public static DraggedAnswer? GetDragged(DependencyObject element) => (DraggedAnswer?)element.GetValue(DraggedProperty);
@@ -89,6 +126,54 @@ public static class ChatView
     public static bool GetFollowsEnd(DependencyObject element) => (bool)element.GetValue(FollowsEndProperty);
 
     public static void SetFollowsEnd(DependencyObject element, bool value) => element.SetValue(FollowsEndProperty, value);
+
+    public static bool GetIsAway(DependencyObject element) => (bool)element.GetValue(IsAwayProperty);
+
+    public static void SetIsAway(DependencyObject element, bool value) => element.SetValue(IsAwayProperty, value);
+
+    public static bool GetIsNew(DependencyObject element) => (bool)element.GetValue(IsNewProperty);
+
+    public static void SetIsNew(DependencyObject element, bool value) => element.SetValue(IsNewProperty, value);
+
+    private static void OnIsNewChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is not true || d is not FrameworkElement element)
+        {
+            return;
+        }
+
+        if (element.IsLoaded)
+        {
+            Enter(element);
+            return;
+        }
+
+        element.Loaded += OnLoaded;
+
+        static void OnLoaded(object sender, RoutedEventArgs e)
+        {
+            var element = (FrameworkElement)sender;
+            element.Loaded -= OnLoaded;
+            Enter(element);
+        }
+    }
+
+    private static void Enter(FrameworkElement element)
+    {
+        if (SystemParameters.ClientAreaAnimation)
+        {
+            element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200)) { FillBehavior = FillBehavior.Stop });
+        }
+
+        for (DependencyObject? above = VisualTreeHelper.GetParent(element); above is not null; above = VisualTreeHelper.GetParent(above))
+        {
+            if (above is ScrollViewer viewer && GetFollowsEnd(viewer))
+            {
+                viewer.ScrollToEnd();
+                return;
+            }
+        }
+    }
 
     private static void OnDraggedChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -140,10 +225,20 @@ public static class ChatView
 
     private static void OnScrollChanged(object sender, ScrollChangedEventArgs e)
     {
-        if (e.ExtentHeightChange > 0 && sender is ScrollViewer viewer && e.OriginalSource == sender
-            && e.VerticalOffset >= e.ExtentHeight - e.ExtentHeightChange - e.ViewportHeight - 2)
+        if (sender is not ScrollViewer viewer || e.OriginalSource != sender)
+        {
+            return;
+        }
+
+        // The end was in sight before the text grew or the view got smaller.
+        if ((e.ExtentHeightChange > 0 || e.ViewportHeightChange < 0)
+            && e.VerticalOffset >= e.ExtentHeight - e.ExtentHeightChange - (e.ViewportHeight - e.ViewportHeightChange) - 2)
         {
             viewer.ScrollToEnd();
+            SetIsAway(viewer, false);
+            return;
         }
+
+        SetIsAway(viewer, e.ExtentHeight - e.ViewportHeight - e.VerticalOffset > Near);
     }
 }

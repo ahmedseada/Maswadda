@@ -85,7 +85,12 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
         TogglePadCommand = new RelayCommand(() => ChangeMentions(c => c.SetUsePad(!UsePad)), onError: OnError);
         Message = new ChatMessageBox(SendCommand, () => _board?.Items.Where(IsOffered) ?? [], c => Chat.Data.Mentions.Contains(c.Id), c => ChangeMentions(m => m.Mention(c.Id)));
         Message.PropertyChanged += OnMessageChanged;
+        CopyCommand = new RelayCommand<object>(copied => ChatTurnRow.Copy(copied, GetAppService<IClipboardPort>(), Notifications), onError: OnError);
+        Turns.CollectionChanged += (_, _) => ChatTurnRow.MarkLast(Turns);
     }
+
+    /// <summary>Copies a turn's answer, or the code given.</summary>
+    public ICommand CopyCommand { get; }
 
     public ICommand SendCommand { get; }
 
@@ -149,6 +154,7 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
             {
                 OnPropertyChanged(nameof(CanRetry));
                 OnPropertyChanged(nameof(ShowsAgentNote));
+                OnPropertyChanged(nameof(ShowsStop));
                 (ToggleAgentCommand as INotifyCanExecute)?.NotifyCanExecuteChanged();
             }
         }
@@ -170,7 +176,7 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
                 value.PropertyChanged += OnAgentChanged;
             }
 
-            OnPropertyChanged(nameof(IsAsked));
+            OnAsked();
         }
     }
 
@@ -195,7 +201,21 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
     /// <summary>The agent waits for a yes or a no.</summary>
     public bool IsAsked => Agent?.Question is not null;
 
-    public bool ShowsIntroduction => IsEmpty && !UseAgent;
+    /// <summary>The round button stops the answer; while the agent waits it sends the yes or no.</summary>
+    public bool ShowsStop => IsAnswering && !IsAsked;
+
+    public string Placeholder =>
+        IsAsked ? "yes or no (نعم / لا)"
+        : UseAgent ? "Ask for a change. @ chooses a card"
+        : HasCards ? "Ask about these cards"
+        : UsePad ? "Ask about this pad. @ chooses a card"
+        : "Ask the model. @ chooses a card";
+
+    /// <summary>The first line and the examples of an empty chat.</summary>
+    public ChatStart? Start => !IsEmpty ? null
+        : ChatStart.For(
+            UseAgent ? ChatSubject.ChangesToThePad : HasCards ? ChatSubject.SelectedCards : UsePad ? ChatSubject.WholePad : ChatSubject.TheModelAlone,
+            _board?.Items.Where(IsOffered).Select(TitleOf) ?? [], Message);
 
     /// <summary>"This pad" is a choice only when no card is chosen and the agent, which works on the pad, is off.</summary>
     public bool ShowsPadChoice => !HasCards && !UseAgent;
@@ -379,7 +399,14 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
         Follow(question, asked => _answers.Start(Id, asked, request));
     }
 
-    private void OnAgentChanged(object? sender, PropertyChangedEventArgs e) => OnPropertyChanged(nameof(IsAsked));
+    private void OnAgentChanged(object? sender, PropertyChangedEventArgs e) => OnAsked();
+
+    private void OnAsked()
+    {
+        OnPropertyChanged(nameof(IsAsked));
+        OnPropertyChanged(nameof(ShowsStop));
+        OnPropertyChanged(nameof(Placeholder));
+    }
 
     private void AskAgent(string question)
     {
@@ -458,7 +485,7 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(CanRetry));
         OnPropertyChanged(nameof(IsCut));
-        OnPropertyChanged(nameof(ShowsIntroduction));
+        OnPropertyChanged(nameof(Start));
         OnPropertyChanged(nameof(ShowsAgentNote));
     }
 
@@ -528,7 +555,8 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
         OnPropertyChanged(nameof(UsePad));
         OnPropertyChanged(nameof(CanUseAgent));
         OnPropertyChanged(nameof(UseAgent));
-        OnPropertyChanged(nameof(ShowsIntroduction));
+        OnPropertyChanged(nameof(Start));
+        OnPropertyChanged(nameof(Placeholder));
         OnPropertyChanged(nameof(ShowsPadChoice));
         OnPropertyChanged(nameof(ShowsAgentNote));
     }

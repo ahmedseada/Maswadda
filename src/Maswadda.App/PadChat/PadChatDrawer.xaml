@@ -4,161 +4,118 @@
              xmlns:ai="clr-namespace:Maswadda.App.Controls.Ai"
              xmlns:controls="clr-namespace:Maswadda.App.Controls"
              xmlns:elements="clr-namespace:Maswadda.App.Elements"
-             x:Name="Root"
              UseLayoutRounding="True"
              SnapsToDevicePixels="True">
 
     <UserControl.Resources>
-        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Chat/ChatParts.xaml"/>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Chat/ChatParts.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- A chosen or selected card, with its × -->
+            <DataTemplate x:Key="PadChatCardTemplate">
+                <Border Style="{StaticResource ChatChipStyle}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right"
+                                Content="×"
+                                Command="{Binding DataContext.ForgetCardCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                CommandParameter="{Binding}"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Padding="4,0,7,1"
+                                ToolTip="Talk without this card"
+                                AutomationProperties.Name="Talk without this card"/>
+                        <TextBlock Text="{Binding Title}"
+                                   ToolTip="{Binding Title}"
+                                   FontSize="11.5"
+                                   Margin="9,4,0,4"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                </Border>
+            </DataTemplate>
+        </ResourceDictionary>
     </UserControl.Resources>
 
     <controls:DrawerFrame Title="Chat"
-                          Subtitle="On this device, kept until the app closes"
                           DrawerWidth="440"
+                          CanResize="True"
                           IsDrawerOpen="{Binding IsOpen}"
                           CloseCommand="{Binding CloseDrawerCommand}">
 
         <controls:DrawerFrame.HeaderActions>
-            <Button Command="{Binding NewChatCommand}"
-                    Style="{StaticResource CustomToolButtonStyle}"
-                    Padding="8,4"
-                    ToolTip="Forget this pad's conversation and start again">
-                <TextBlock Text="New chat" FontSize="11.5"/>
-            </Button>
+            <StackPanel Orientation="Horizontal">
+                <ai:ChatModelChoice DataContext="{Binding ModelChoice}"
+                                    IsQuiet="True"
+                                    Foreground="{DynamicResource TextSecondaryBrush}"
+                                    MaxWidth="230"
+                                    Margin="0,0,4,0"/>
+                <Button Command="{Binding NewChatCommand}"
+                        Style="{StaticResource IconButton}"
+                        ToolTip="New chat: forget this pad's conversation and start again"
+                        AutomationProperties.Name="New chat">
+                    <Path Style="{StaticResource ChatGlyphStyle}" Data="{StaticResource IconPlus}"/>
+                </Button>
+            </StackPanel>
         </controls:DrawerFrame.HeaderActions>
 
-        <controls:DrawerFrame.BannerContent>
-            <Border Padding="16,8" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
-                <DockPanel>
-                    <Button DockPanel.Dock="Right"
-                            Content="×"
-                            Command="{Binding ForgetCardsCommand}"
-                            Visibility="{Binding Current.HasCards, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"
-                            Style="{StaticResource ToolbarButtonStyle}"
-                            Padding="7,1"
-                            Margin="6,0,0,0"
-                            VerticalAlignment="Top"
-                            ToolTip="Talk without these cards"
-                            AutomationProperties.Name="Talk without these cards"/>
-                    <StackPanel>
-                        <TextBlock Text="{Binding Current.CardsLabel, FallbackValue='Open a pad to chat about it.'}"
-                                   ToolTip="{Binding Current.CardsLabel}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   FontSize="12"
-                                   MaxHeight="34"
-                                   TextWrapping="Wrap"
-                                   TextTrimming="CharacterEllipsis"/>
-                        <TextBlock Text="{Binding Current.CardsNote}"
-                                   Visibility="{Binding Current.CardsNote, Converter={StaticResource NullToVisibility}, FallbackValue=Collapsed}"
-                                   Foreground="{DynamicResource DangerBrush}"
-                                   FontSize="11.5"
-                                   TextWrapping="Wrap"
-                                   Margin="0,3,0,0"/>
-                    </StackPanel>
-                </DockPanel>
-            </Border>
-        </controls:DrawerFrame.BannerContent>
-
         <controls:DrawerFrame.BodyContent>
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="16,12" ScrollChanged="OnScrollChanged">
-                <ItemsControl ItemsSource="{Binding Current.Turns}" Focusable="False">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <StackPanel Margin="0,0,0,16">
-                                <Border Background="{DynamicResource AccentSoftBrush}"
-                                        CornerRadius="10"
-                                        Padding="10,7"
-                                        Margin="40,0,0,8"
-                                        HorizontalAlignment="Right">
-                                    <TextBlock Text="{Binding Question}"
-                                               FlowDirection="{Binding QuestionDirection}"
-                                               Foreground="{DynamicResource TextPrimaryBrush}"
-                                               FontSize="13"
-                                               TextWrapping="Wrap"/>
-                                </Border>
-                                <controls:ReasoningView DataContext="{Binding Answer.Reasoning}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6"/>
-                                <Border Background="{DynamicResource SurfaceSubtleBrush}"
-                                        BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                        BorderThickness="1"
-                                        CornerRadius="10"
-                                        Padding="10,8"
-                                        Cursor="Hand"
-                                        ToolTip="Drag the answer onto the pad"
-                                        MouseLeftButtonDown="OnAnswerMouseDown"
-                                        MouseMove="OnAnswerMouseMove"
-                                        Visibility="{Binding Answer.HasText, Converter={StaticResource BoolToVisibility}}">
-                                    <TextBlock Text="{Binding Answer.Text}"
-                                               FlowDirection="{Binding Answer.Direction}"
-                                               Foreground="{DynamicResource TextPrimaryBrush}"
-                                               FontSize="13"
-                                               LineHeight="19"
-                                               TextWrapping="Wrap"/>
-                                </Border>
-                                <TextBlock Text="{Binding Status}"
-                                           Visibility="{Binding Status, Converter={StaticResource NullToVisibility}}"
-                                           Foreground="{DynamicResource TextMutedBrush}"
-                                           FontSize="11.5"
-                                           TextWrapping="Wrap"
-                                           Margin="2,6,0,0"/>
-                                <Button Content="Add to the pad as a card"
-                                        Command="{Binding DataContext.AddCardCommand, ElementName=Root}"
-                                        CommandParameter="{Binding}"
-                                        Visibility="{Binding HasText, Converter={StaticResource BoolToVisibility}}"
-                                        Style="{StaticResource ToolbarButtonStyle}"
-                                        HorizontalAlignment="Left"
-                                        FontSize="11.5"
-                                        Padding="8,3"
-                                        Margin="0,6,0,0"
-                                        ToolTip="Or drag the answer onto the pad (Ctrl+Z removes the card)"/>
-                            </StackPanel>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </ScrollViewer>
+            <Grid TextElement.Foreground="{DynamicResource TextPrimaryBrush}">
+                <elements:ChatTurnList ItemsSource="{Binding Current.Turns}"
+                                       Start="{Binding Current.Start}"
+                                       Style="{StaticResource ChatTurnListStyle}"
+                                       Padding="20,18,20,4"/>
+                <TextBlock Text="Open a pad to chat about it." FontSize="13" Margin="20,24">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Current}" Value="{x:Null}">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Grid>
         </controls:DrawerFrame.BodyContent>
 
         <controls:DrawerFrame.FooterContent>
-            <Border Padding="14,10" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0">
-                <StackPanel>
-                <ai:ChatModelChoice DataContext="{Binding ModelChoice}" Margin="0,0,0,8"/>
-                <ContentControl Content="{Binding Current.Message}" ContentTemplate="{StaticResource ChatCardListTemplate}" Focusable="False"/>
-                <DockPanel>
-                    <StackPanel DockPanel.Dock="Right" Margin="6,0,0,0" VerticalAlignment="Bottom">
-                        <Button Content="Try again"
-                                Command="{Binding RetryCommand}"
-                                Visibility="{Binding Current.IsAnswering, Converter={StaticResource InverseBoolToVisibility}, FallbackValue=Collapsed}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                FontSize="11.5"
-                                Padding="8,3"
-                                Margin="0,0,0,6"
-                                ToolTip="Ask the last question again"/>
-                        <Button Content="Send"
-                                Command="{Binding SendCommand}"
-                                Visibility="{Binding Current.IsAnswering, Converter={StaticResource InverseBoolToVisibility}, FallbackValue=Collapsed}"
-                                Style="{StaticResource PrimaryAccentButtonStyle}"
-                                Padding="12,5"/>
-                        <Button Content="Stop"
-                                Command="{Binding StopCommand}"
-                                Visibility="{Binding Current.IsAnswering, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Padding="12,5"
-                                ToolTip="Stop writing; what is there stays"/>
-                    </StackPanel>
-                    <elements:ChatInputBox DataContext="{Binding Current.Message}"
-                             Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
-                             Style="{StaticResource ModernSearchBoxStyle}"
-                             AcceptsReturn="True"
-                             TextWrapping="Wrap"
-                             MinHeight="60"
-                             MaxHeight="140"
-                             VerticalContentAlignment="Top"
-                             VerticalScrollBarVisibility="Auto"
-                             Padding="8,6"
-                             AutomationProperties.Name="Message"
-                             ToolTip="Enter sends, Shift+Enter starts a new line, @ chooses a card"/>
-                </DockPanel>
-                </StackPanel>
-            </Border>
+            <StackPanel Margin="16,8,16,16"
+                        TextElement.Foreground="{DynamicResource TextPrimaryBrush}"
+                        Visibility="{Binding Current, Converter={StaticResource NullToVisibility}}">
+                <TextBlock Text="{Binding Current.CardsNote}"
+                           Visibility="{Binding Current.CardsNote, Converter={StaticResource NullToVisibility}, FallbackValue=Collapsed}"
+                           Foreground="{DynamicResource DangerBrush}"
+                           FontSize="11.5"
+                           TextWrapping="Wrap"
+                           Margin="2,0,0,8"/>
+                <elements:ChatComposer Style="{StaticResource ChatComposerStyle}"
+                                       Message="{Binding Current.Message}"
+                                       Placeholder="{Binding Current.Placeholder}"
+                                       StopCommand="{Binding StopCommand}"
+                                       ShowsStop="{Binding Current.IsAnswering, FallbackValue=False}">
+                    <elements:ChatComposer.Cards>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right"
+                                    Content="Clear"
+                                    Command="{Binding ForgetCardsCommand}"
+                                    Visibility="{Binding Current.HasManyCards, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    FontSize="11.5"
+                                    Padding="7,3"
+                                    VerticalAlignment="Top"
+                                    ToolTip="Talk without these cards"/>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="92" Focusable="False">
+                                <ItemsControl ItemsSource="{Binding Current.Cards}"
+                                              ItemTemplate="{StaticResource PadChatCardTemplate}"
+                                              ItemsPanel="{StaticResource ChatChipsPanel}"
+                                              Focusable="False"/>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </elements:ChatComposer.Cards>
+                </elements:ChatComposer>
+            </StackPanel>
         </controls:DrawerFrame.FooterContent>
     </controls:DrawerFrame>
 </UserControl>

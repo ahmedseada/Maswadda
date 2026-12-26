@@ -1,10 +1,8 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
-using System.Windows;
 using Maswadda.App.AskPads;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements;
-using Maswadda.Application.Services;
 
 namespace Maswadda.App.Elements;
 
@@ -20,34 +18,29 @@ public sealed record ChatStepRow(string Text, string? Outcome)
 }
 
 /// <summary>A question and its answer on a Chat card.</summary>
-public sealed class ChatTurnViewModel : ObservableObject
+public sealed class ChatTurnViewModel : ChatTurnRow
 {
     private ChatTurnData _data;
     private AnswerPreview? _preview;
     private ChatAgentRun? _agent;
+    private ReasoningFold _reasoning = new();
 
     public ChatTurnViewModel(ChatTurnData data)
+        : base(data.Question)
     {
         _data = data;
-        QuestionDirection = DirectionOf(data.Question);
         ShowReasoning(data.Reasoning);
     }
 
     public Guid Id => _data.Id;
 
-    public string Question => _data.Question;
+    public override string ShownText => _preview?.Text ?? _data.Answer ?? string.Empty;
 
-    public FlowDirection QuestionDirection { get; }
+    public override ReasoningFold Reasoning => _reasoning;
 
-    /// <summary>The answer, or what is written of it so far.</summary>
-    public string Text => _preview?.Text ?? _data.Answer ?? string.Empty;
+    public override bool IsWriting => _preview is not null;
 
-    public bool HasText => Text.Length > 0;
-
-    public FlowDirection Direction => DirectionOf(Text);
-
-    /// <summary>What the model reasoned, live and after.</summary>
-    public ReasoningFold Reasoning { get; private set; } = new();
+    public override ChatTurnRow Details => this;
 
     public bool IsByAgent => _data.ByAgent;
 
@@ -63,8 +56,7 @@ public sealed class ChatTurnViewModel : ObservableObject
             int made => $"{made} changes were made. Ctrl+Z on the pad takes them back."
         };
 
-    /// <summary>What is going on, what was not read, or why there is no answer.</summary>
-    public string? Status =>
+    public override string? Status =>
         _preview is not null ? _agent?.Question is not null ? null : _agent?.Stage ?? (_preview.IsWaiting ? "Thinking…" : null)
         : _data is { Answer: null, Notice: null } ? "This answer was not finished. Use “Try again”."
         : _data.Notice;
@@ -72,10 +64,7 @@ public sealed class ChatTurnViewModel : ObservableObject
     /// <summary>The model is loaded or prepared, which can take minutes.</summary>
     public bool IsPreparing => _agent is { Stage: not null, Question: null };
 
-    /// <summary>The answer as it goes to the pad; null until there is one.</summary>
-    public DraggedAnswer? Finished => _preview is null && _data.Answer is { } answer ? new DraggedAnswer(Question, answer) : null;
-
-    public bool IsFinished => Finished is not null;
+    public override DraggedAnswer? Finished => _preview is null && _data.Answer is { } answer ? new DraggedAnswer(Question, answer) : null;
 
     /// <summary>The cards the answer names, or all it was given when it names none. Only cards that are on the pad.</summary>
     public IReadOnlyList<ChatSourceRow> Sources { get; private set; } = [];
@@ -91,7 +80,7 @@ public sealed class ChatTurnViewModel : ObservableObject
     internal void Follow(ChatAnswer answer)
     {
         _preview = answer.Preview;
-        Reasoning = _preview.Reasoning;
+        _reasoning = _preview.Reasoning;
         _preview.PropertyChanged += OnPreviewChanged;
         _agent = answer.Agent;
         if (_agent is not null)
@@ -150,13 +139,10 @@ public sealed class ChatTurnViewModel : ObservableObject
 
     private void OnAgentStep(object? sender, NotifyCollectionChangedEventArgs e) => OnPropertyChanged(nameof(Steps));
 
-    private static FlowDirection DirectionOf(string text) =>
-        ScriptDriftGuard.IsPrimarilyArabic(text) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-
     private void OnPreviewChanged(object? sender, PropertyChangedEventArgs e)
     {
-        OnPropertyChanged(nameof(Text));
-        OnPropertyChanged(nameof(HasText));
+        OnPropertyChanged(nameof(ShownText));
+        OnPropertyChanged(nameof(HasShownText));
         OnPropertyChanged(nameof(Direction));
         OnPropertyChanged(nameof(Status));
     }

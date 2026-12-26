@@ -38,7 +38,7 @@ public sealed class PadChatPanelTests
         Assert.False(chat.Current.Turns[0].Answer.Reasoning.IsOpen);
         Assert.False(chat.Current.Turns[1].Answer.Reasoning.HasText);
         Assert.Equal(["a notice", null], chat.Current.Turns.Select(t => t.Status));
-        await AskPadsPanelTests.UntilAsync(() => chat.Current.Turns[1].Answer.Text == "On 12 May.");
+        await AskPadsPanelTests.UntilAsync(() => chat.Current.Turns[1].ShownText == "On 12 May.");
         Assert.Equal(2, h.Board.Items.Count); // nothing is written before the user asks for it
 
         chat.ForgetCardsCommand.Execute(null);

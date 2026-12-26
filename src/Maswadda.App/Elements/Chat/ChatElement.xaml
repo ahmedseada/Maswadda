@@ -1,7 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:ai="clr-namespace:Maswadda.App.Controls.Ai"
-                    xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors"
                     xmlns:controls="clr-namespace:Maswadda.App.Controls"
                     xmlns:elements="clr-namespace:Maswadda.App.Elements">
 
@@ -11,15 +10,6 @@
 
     <!-- Slider/menu icon: two speech bubbles. -->
     <Geometry x:Key="IconElementChat">M 1.8,2.5 L 11,2.5 L 11,9 L 5.5,9 L 3.2,11 L 3.2,9 L 1.8,9 Z M 13,5.5 L 14.2,5.5 L 14.2,12 L 12.8,12 L 12.8,14 L 10.4,12 L 6.5,12 L 6.5,11</Geometry>
-
-    <Style x:Key="ChatChipStyle" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource ElementInsetBrush}"/>
-        <Setter Property="BorderBrush" Value="{StaticResource ElementInsetBorderBrush}"/>
-        <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="9"/>
-        <Setter Property="Margin" Value="0,0,4,4"/>
-        <Setter Property="MaxWidth" Value="220"/>
-    </Style>
 
     <!-- A card the question is about: a click goes to it, the × takes it out. One joined by a line leaves with its line. -->
     <DataTemplate x:Key="ChatChipTemplate">
@@ -82,7 +72,7 @@
 
     <!-- The change the agent asks about: what goes, what comes, and the answers. -->
     <DataTemplate DataType="{x:Type elements:AgentQuestion}">
-        <Border x:Name="Frame" Style="{StaticResource ElementFieldPanelStyle}" BorderThickness="1" BorderBrush="{DynamicResource AccentBrush}" Padding="8,7" Margin="0,6,6,0">
+        <Border x:Name="Frame" Style="{StaticResource ElementFieldPanelStyle}" BorderThickness="1" BorderBrush="{DynamicResource AccentBrush}" CornerRadius="12" Padding="12,10" Margin="0,6,0,0">
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top" Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap" MaxHeight="68" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"
                            AutomationProperties.LiveSetting="Assertive"/>
@@ -119,117 +109,94 @@
         <TextBlock Text="{Binding Line}" FontSize="11.5" TextWrapping="Wrap" Margin="2,1,0,0"/>
     </DataTemplate>
 
-    <DataTemplate x:Key="ChatTurnTemplate">
-        <StackPanel Margin="0,0,0,14">
-            <Border Background="{StaticResource ElementInsetBorderBrush}" CornerRadius="9" Padding="9,6" Margin="28,0,0,6" HorizontalAlignment="Right">
-                <TextBlock Text="{Binding Question}" FlowDirection="{Binding QuestionDirection}" FontSize="12.5" TextWrapping="Wrap"/>
-            </Border>
-            <controls:ReasoningView DataContext="{Binding Reasoning}" Margin="0,0,0,6"/>
-            <Border Style="{StaticResource ElementFieldPanelStyle}" Padding="9,7" Visibility="{Binding HasText, Converter={StaticResource BoolToVisibility}}">
-                <TextBlock Text="{Binding Text}" FlowDirection="{Binding Direction}" FontSize="12.5" LineHeight="18" TextWrapping="Wrap"/>
-            </Border>
-            <TextBlock Text="{Binding Status}" Style="{StaticResource ChatNoteStyle}" Margin="2,5,0,0" Visibility="{Binding Status, Converter={StaticResource NullToVisibility}}"/>
-            <controls:Skeleton Shape="Line" Count="2" IsLoading="{Binding IsPreparing}" Margin="2,6,28,0" AutomationProperties.Name="The model is being prepared"/>
+    <!-- What only an answer on a card has: the agent's steps and the cards it used. -->
+    <DataTemplate DataType="{x:Type elements:ChatTurnViewModel}">
+        <StackPanel>
+            <controls:Skeleton Shape="Line" Count="2" IsLoading="{Binding IsPreparing}" Margin="0,6,28,0" AutomationProperties.Name="The model is being prepared"/>
             <ItemsControl ItemsSource="{Binding Steps}" ItemTemplate="{StaticResource ChatStepTemplate}" Focusable="False" Margin="0,4,0,0"/>
-            <TextBlock Text="{Binding StepsLabel}" Style="{StaticResource ChatNoteStyle}" Margin="2,3,0,0" Visibility="{Binding StepsLabel, Converter={StaticResource NullToVisibility}}"/>
-            <TextBlock Text="{Binding SourcesLabel}" Style="{StaticResource ChatNoteStyle}" Margin="2,5,0,0" Visibility="{Binding SourcesLabel, Converter={StaticResource NullToVisibility}}"/>
-            <ItemsControl ItemsSource="{Binding Sources}" ItemTemplate="{StaticResource ChatSourceTemplate}" Focusable="False">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <WrapPanel/>
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-            </ItemsControl>
-            <Button Content="Add to the pad as a card" Command="{Binding (elements:ElementChrome.Owner).AddCardCommand, RelativeSource={RelativeSource Self}}" CommandParameter="{Binding}"
-                    elements:ChatView.Dragged="{Binding Finished}" Style="{StaticResource ElementInlineButtonStyle}" HorizontalAlignment="Left" Margin="0,2,0,0"
-                    ToolTip="Click, or drag it to a place on the pad (Ctrl+Z removes the card)" Visibility="{Binding IsFinished, Converter={StaticResource BoolToVisibility}}"/>
+            <TextBlock Text="{Binding StepsLabel}" Style="{StaticResource ChatNoteStyle}" Margin="0,3,0,0" Visibility="{Binding StepsLabel, Converter={StaticResource NullToVisibility}}"/>
+            <TextBlock Text="{Binding SourcesLabel}" Style="{StaticResource ChatNoteStyle}" Margin="0,5,0,2" Visibility="{Binding SourcesLabel, Converter={StaticResource NullToVisibility}}"/>
+            <ItemsControl ItemsSource="{Binding Sources}" ItemTemplate="{StaticResource ChatSourceTemplate}" ItemsPanel="{StaticResource ChatChipsPanel}" Focusable="False" Margin="-5,0,0,0"/>
         </StackPanel>
     </DataTemplate>
 
+    <Style x:Key="ChatSwitchStyle" TargetType="Button" BasedOn="{StaticResource ElementInlineButtonStyle}">
+        <Setter Property="Padding" Value="8,3"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Margin" Value="0,0,4,0"/>
+    </Style>
+
     <DataTemplate DataType="{x:Type elements:ChatElementViewModel}">
         <DockPanel>
-            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                <Button DockPanel.Dock="Right" Content="New chat" Command="{Binding NewChatCommand}" Style="{StaticResource ElementInlineButtonStyle}" VerticalAlignment="Center" Margin="6,0,0,0"
-                        ToolTip="Forget this conversation and start again"/>
-                <ai:ChatModelChoice DataContext="{Binding ModelChoice}" VerticalAlignment="Center"/>
+            <DockPanel DockPanel.Dock="Top" Margin="-6,0,-4,4">
+                <Button DockPanel.Dock="Right" Command="{Binding NewChatCommand}" Style="{StaticResource ChatIconStyle}" ToolTip="New chat: forget this conversation and start again" AutomationProperties.Name="New chat">
+                    <Path Style="{StaticResource ChatGlyphStyle}" Data="{StaticResource IconPlus}"/>
+                </Button>
+                <ai:ChatModelChoice DataContext="{Binding ModelChoice}" IsQuiet="True" Foreground="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Panel}}" VerticalAlignment="Center"/>
             </DockPanel>
 
-            <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
-                <TextBlock Text="{Binding CardsNote}" Style="{StaticResource ChatNoteStyle}" Foreground="{DynamicResource WarningBrush}" Opacity="1" Margin="0,0,0,4"
+            <TextBlock DockPanel.Dock="Top" Text="The oldest messages were removed to keep this card small." Style="{StaticResource ChatNoteStyle}" Margin="0,0,0,8" Visibility="{Binding IsCut, Converter={StaticResource BoolToVisibility}}"/>
+
+            <StackPanel DockPanel.Dock="Bottom" Margin="3,8,3,3">
+                <TextBlock Text="{Binding CardsNote}" Style="{StaticResource ChatNoteStyle}" Foreground="{DynamicResource WarningBrush}" Opacity="1" Margin="0,0,0,6"
                            Visibility="{Binding CardsNote, Converter={StaticResource NullToVisibility}}"/>
-                <ContentControl Content="{Binding Message}" ContentTemplate="{StaticResource ChatCardListTemplate}" Focusable="False"/>
-                <ItemsControl ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource ChatChipTemplate}" Focusable="False" Visibility="{Binding HasCards, Converter={StaticResource BoolToVisibility}}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <WrapPanel/>
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                </ItemsControl>
-                <WrapPanel>
-                <Border Style="{StaticResource ChatChipStyle}" Visibility="{Binding CanUseAgent, Converter={StaticResource BoolToVisibility}}">
-                    <Button x:Name="AgentSwitch" Content="Agent is off" Command="{Binding ToggleAgentCommand}" Style="{StaticResource ElementInlineButtonStyle}" Padding="8,1" Opacity="0.65"
-                            ToolTip="Click to let your messages change the cards of this pad. You are asked before every change."/>
-                </Border>
-                <Border Style="{StaticResource ChatChipStyle}" Visibility="{Binding ShowsPadChoice, Converter={StaticResource BoolToVisibility}}">
-                    <Button x:Name="Pad" Content="✓ This pad" Command="{Binding TogglePadCommand}" Style="{StaticResource ElementInlineButtonStyle}" Padding="8,1"
-                            ToolTip="On: finds the right cards of this pad and answers from them. Click to ask the model alone."/>
-                </Border>
-                </WrapPanel>
-                <DockPanel>
-                    <StackPanel DockPanel.Dock="Right" Margin="6,0,0,0" VerticalAlignment="Bottom">
-                        <Button Content="Try again" Command="{Binding RetryCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Ask the last question again"
-                                Visibility="{Binding CanRetry, Converter={StaticResource BoolToVisibility}}"/>
-                        <Button x:Name="Send" Content="Send" Command="{Binding SendCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="0,3,0,0"
-                                Visibility="{Binding IsAnswering, Converter={StaticResource InverseBoolToVisibility}}"/>
-                        <Button x:Name="Stop" Content="Stop" Command="{Binding StopCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="0,3,0,0" ToolTip="Stop writing; what is there stays"
-                                Visibility="{Binding IsAnswering, Converter={StaticResource BoolToVisibility}}"/>
-                    </StackPanel>
-                    <Grid>
-                        <elements:ChatInputBox x:Name="Message" DataContext="{Binding Message}" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernSearchBoxStyle}" behaviors:VoiceDictation.ShowMic="True"
-                                               behaviors:VoiceDictation.TargetName="the chat" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="48" MaxHeight="120" MaxLength="20000" Padding="6,5"
-                                               VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Message"
-                                               ToolTip="Enter sends, Shift+Enter starts a new line, @ chooses a card"/>
-                        <TextBlock x:Name="Hint" Text="Ask something. @ chooses a card" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" IsHitTestVisible="False" Margin="12,7,8,0" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
-                    </Grid>
-                </DockPanel>
+                <elements:ChatComposer Style="{StaticResource ChatComposerStyle}" Message="{Binding Message}" Placeholder="{Binding Placeholder}" StopCommand="{Binding StopCommand}" ShowsStop="{Binding ShowsStop}">
+                    <elements:ChatComposer.Cards>
+                        <ItemsControl ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource ChatChipTemplate}" ItemsPanel="{StaticResource ChatChipsPanel}" Focusable="False"/>
+                    </elements:ChatComposer.Cards>
+                    <elements:ChatComposer.Choices>
+                        <WrapPanel>
+                            <Button Command="{Binding ToggleAgentCommand}" Visibility="{Binding CanUseAgent, Converter={StaticResource BoolToVisibility}}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource ChatSwitchStyle}">
+                                        <Setter Property="Content" Value="Agent is off"/>
+                                        <Setter Property="Opacity" Value="0.65"/>
+                                        <Setter Property="ToolTip" Value="Click to let your messages change the cards of this pad. You are asked before every change."/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding UseAgent}" Value="True">
+                                                <Setter Property="Content" Value="✓ Agent"/>
+                                                <Setter Property="Opacity" Value="1"/>
+                                                <Setter Property="Background" Value="{StaticResource ElementInsetBorderBrush}"/>
+                                                <Setter Property="ToolTip" Value="{x:Static elements:ChatElementViewModel.AgentNote}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button Command="{Binding TogglePadCommand}" Visibility="{Binding ShowsPadChoice, Converter={StaticResource BoolToVisibility}}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource ChatSwitchStyle}">
+                                        <Setter Property="Content" Value="✓ This pad"/>
+                                        <Setter Property="Background" Value="{StaticResource ElementInsetBorderBrush}"/>
+                                        <Setter Property="ToolTip" Value="On: finds the right cards of this pad and answers from them. Click to ask the model alone."/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding UsePad}" Value="False">
+                                                <Setter Property="Content" Value="This pad is off"/>
+                                                <Setter Property="Opacity" Value="0.65"/>
+                                                <Setter Property="Background" Value="Transparent"/>
+                                                <Setter Property="ToolTip" Value="Only the model answers, without your cards. Click to use the cards of this pad."/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </WrapPanel>
+                    </elements:ChatComposer.Choices>
+                </elements:ChatComposer>
             </StackPanel>
 
             <Grid x:Name="Middle">
-            <Grid.RowDefinitions>
-                <RowDefinition/>
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
-            <ContentControl Grid.Row="1" Content="{Binding Agent.Question}" Focusable="False" MaxHeight="{Binding ActualHeight, ElementName=Middle}"/>
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" elements:ChatView.FollowsEnd="True">
-                <StackPanel Margin="0,0,6,0">
-                    <TextBlock Text="The oldest messages were removed to keep this card small." Style="{StaticResource ChatNoteStyle}" Margin="0,0,0,8" Visibility="{Binding IsCut, Converter={StaticResource BoolToVisibility}}"/>
-                    <TextBlock Text="Ask about the cards of this pad. The answer names the cards it used. Everything stays on this computer, and small models can be wrong." Style="{StaticResource ChatNoteStyle}" FontSize="12"
-                               Visibility="{Binding ShowsIntroduction, Converter={StaticResource BoolToVisibility}}"/>
-                    <ItemsControl ItemsSource="{Binding Turns}" ItemTemplate="{StaticResource ChatTurnTemplate}" Focusable="False"/>
-                    <TextBlock Text="{x:Static elements:ChatElementViewModel.AgentNote}" Style="{StaticResource ChatNoteStyle}" FontSize="12" Visibility="{Binding ShowsAgentNote, Converter={StaticResource BoolToVisibility}}"/>
-                </StackPanel>
-            </ScrollViewer>
+                <Grid.RowDefinitions>
+                    <RowDefinition/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <ContentControl Grid.Row="1" Content="{Binding Agent.Question}" Focusable="False" MaxHeight="{Binding ActualHeight, ElementName=Middle}"/>
+                <elements:ChatTurnList x:Name="Conversation" ItemsSource="{Binding Turns}" Start="{Binding Start}" Style="{StaticResource ChatTurnListStyle}" Padding="0,0,8,0"/>
             </Grid>
         </DockPanel>
         <DataTemplate.Triggers>
-            <Trigger SourceName="Message" Property="Text" Value="">
-                <Setter TargetName="Hint" Property="Visibility" Value="Visible"/>
-            </Trigger>
-            <DataTrigger Binding="{Binding UseAgent}" Value="True">
-                <Setter TargetName="AgentSwitch" Property="Content" Value="✓ Agent"/>
-                <Setter TargetName="AgentSwitch" Property="Opacity" Value="1"/>
-                <Setter TargetName="AgentSwitch" Property="ToolTip" Value="{x:Static elements:ChatElementViewModel.AgentNote}"/>
-                <Setter TargetName="Hint" Property="Text" Value="Ask for a change. @ chooses a card"/>
-            </DataTrigger>
-            <DataTrigger Binding="{Binding IsAsked}" Value="True">
-                <Setter TargetName="Hint" Property="Text" Value="yes or no (نعم / لا)"/>
-                <Setter TargetName="Send" Property="Visibility" Value="Visible"/>
-                <Setter TargetName="Stop" Property="Visibility" Value="Collapsed"/>
-            </DataTrigger>
-            <DataTrigger Binding="{Binding UsePad}" Value="False">
-                <Setter TargetName="Pad" Property="Content" Value="This pad is off"/>
-                <Setter TargetName="Pad" Property="ToolTip" Value="Only the model answers, without your cards. Click to use the cards of this pad."/>
-                <Setter TargetName="Pad" Property="Opacity" Value="0.65"/>
+            <DataTrigger Binding="{Binding ShowsAgentNote}" Value="True">
+                <Setter TargetName="Conversation" Property="Note" Value="{x:Static elements:ChatElementViewModel.AgentNote}"/>
             </DataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>

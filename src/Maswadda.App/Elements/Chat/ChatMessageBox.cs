@@ -1,5 +1,7 @@
+using System.Windows;
 using System.Windows.Input;
 using Maswadda.App.ViewModels;
+using Maswadda.Application.Services;
 using Maswadda.Domain.Enums;
 
 namespace Maswadda.App.Elements;
@@ -47,6 +49,7 @@ public sealed class ChatMessageBox(
             if (SetProperty(ref _text, value ?? string.Empty))
             {
                 OnPropertyChanged(nameof(IsBlank));
+                OnPropertyChanged(nameof(Direction));
                 if (_text.Length == 0)
                 {
                     Close();
@@ -55,7 +58,20 @@ public sealed class ChatMessageBox(
         }
     }
 
+    /// <summary>The way the message is written.</summary>
+    public FlowDirection Direction => ScriptDriftGuard.IsPrimarilyArabic(Text) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+
     public bool IsBlank => string.IsNullOrWhiteSpace(Text);
+
+    /// <summary>A text was put in for the user to change or send.</summary>
+    public event Action? Filled;
+
+    public void Fill(string text)
+    {
+        _caretAfterPick = text.Length;
+        Text = text;
+        Filled?.Invoke();
+    }
 
     public ICommand SendCommand => send;
 
