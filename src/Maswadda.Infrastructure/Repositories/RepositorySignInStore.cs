@@ -10,6 +10,9 @@ namespace Maswadda.Infrastructure.Repositories;
 /// <summary>A sign-in as it is saved. Its text form never shows a token, so a log or an error can't either.</summary>
 public sealed record RepositorySession
 {
+    /// <summary>The server it belongs to. It is saved inside what is encrypted, so that it can't be given to another one.</summary>
+    public string Server { get; init; } = string.Empty;
+
     /// <summary>The app it was made with; only that one can renew it.</summary>
     public string ClientId { get; init; } = string.Empty;
 
@@ -37,43 +40,45 @@ public sealed class RepositorySignInStore(MaswaddaStorageOptions options, ISecre
     private readonly Lock _gate = new();
     private readonly string _path = Path.Combine(options.DataDirectory, "repository-sign-ins.json");
 
-    public RepositorySession? Load(RepositoryService service)
+    public RepositorySession? Load(RepositorySite site)
     {
         lock (_gate)
         {
-            if (!Read().TryGetValue(service.ToString(), out string? stored))
+            if (!Read().TryGetValue(KeyOf(site), out string? stored))
             {
                 return null;
             }
 
             try
             {
-                return JsonSerializer.Deserialize<RepositorySession>(protector.Unprotect(stored));
+                RepositorySession? session = JsonSerializer.Deserialize<RepositorySession>(protector.Unprotect(stored));
+                return session is { Server: "" } && site.Service != RepositoryService.GitLab ? session with { Server = site.Server } // saved before there were servers
+                    : session?.Server == site.Server ? session : null;
             }
             catch (Exception ex) when (ex is CryptographicException or FormatException or PlatformNotSupportedException or ArgumentException or JsonException)
             {
                 // Another Windows account or computer encrypted it: the user signs in again.
-                logger.LogWarning("The saved sign-in at {Service} can't be read by this Windows account ({Reason}).", service, ex.GetType().Name);
+                logger.LogWarning("The saved sign-in at {Service} can't be read by this Windows account ({Reason}).", site.Service, ex.GetType().Name);
                 return null;
             }
         }
     }
 
-    public void Save(RepositoryService service, RepositorySession? session)
+    public void Save(RepositorySite site, RepositorySession? session)
     {
         lock (_gate)
         {
             Dictionary<string, string> all = Read();
             if (session is null)
             {
-                if (!all.Remove(service.ToString()))
+                if (!all.Remove(KeyOf(site)))
                 {
                     return;
                 }
             }
             else
             {
-                all[service.ToString()] = protector.Protect(JsonSerializer.Serialize(session));
+                all[KeyOf(site)] = protector.Protect(JsonSerializer.Serialize(session));
             }
 
             Directory.CreateDirectory(options.DataDirectory);
@@ -82,6 +87,8 @@ public sealed class RepositorySignInStore(MaswaddaStorageOptions options, ISecre
             File.Move(temp, _path, overwrite: true);
         }
     }
+
+    private static string KeyOf(RepositorySite site) => site.Service == RepositoryService.GitLab ? $"{site.Service} {site.Server}" : site.Service.ToString();
 
     private Dictionary<string, string> Read()
     {

@@ -33,7 +33,8 @@ public sealed record RepositorySignInState(RepositorySignInStatus Status, string
 /// </summary>
 public interface IRepositorySignIn
 {
-    RepositoryService Service { get; }
+    /// <summary>Where it signs in; null while the user has set no own server.</summary>
+    RepositorySite? Site { get; }
 
     /// <summary>Kept in memory, so it can be read on the window's thread.</summary>
     RepositorySignInState State { get; }
@@ -47,8 +48,8 @@ public interface IRepositorySignIn
     /// <summary>The service's page where the user takes Maswadda's right away.</summary>
     string RevokeAddress { get; }
 
-    /// <summary>The service's page where the user chooses what Maswadda may see.</summary>
-    string ChooseRepositoriesAddress { get; }
+    /// <summary>The service's page where the user chooses what Maswadda may see; null when it has none.</summary>
+    string? ChooseRepositoriesAddress { get; }
 
     /// <summary>Reads the saved sign-in once.</summary>
     Task LoadAsync();
@@ -58,8 +59,9 @@ public interface IRepositorySignIn
 
     void Cancel();
 
-    /// <summary>Removes the sign-in from this PC. The service keeps it until the user revokes it there.</summary>
-    Task SignOutAsync();
+    /// <summary>Removes the sign-in from this PC.</summary>
+    /// <returns>True when the service has ended it too. If not, it keeps it until the user revokes it there.</returns>
+    Task<bool> SignOutAsync();
 }
 
 /// <summary>
@@ -97,4 +99,47 @@ public static partial class GitHubAppRegistration
 
     [GeneratedRegex(@"\A[a-z0-9][a-z0-9\-]{0,60}\z")]
     private static partial Regex AppName();
+}
+
+/// <summary>
+/// The one place that knows which GitLab servers there are: gitlab.com, and the server that the user has typed in Settings.
+/// Nothing else can add one. The client IDs ("Application ID" on GitLab) are public, not secrets.
+/// </summary>
+public static class GitLabServers
+{
+    public const string Home = "gitlab.com";
+
+    /// <summary>Maswadda's own application on gitlab.com. Empty until the owner has registered it (docs/SIGN-IN-REGISTRATION.md).</summary>
+    public const string DefaultClientId = "";
+
+    private static readonly string[] OtherServices = [Home, "github.com", "githubusercontent.com", "azure.com", "visualstudio.com", "windows.net"];
+
+    /// <summary>The user's own server, or null.</summary>
+    public static string? OwnServerOf(AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return HostOf(settings.GitLabServer);
+    }
+
+    public static bool IsKnown(string server, AppSettings? settings) => server == Home || (settings is not null && server == OwnServerOf(settings));
+
+    /// <summary>The client ID at one server, or null while there is none.</summary>
+    public static string? ClientIdOf(AppSettings settings, string server)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        string id = server == Home
+            ? settings.GitLabClientId?.Trim() is { Length: > 0 } own ? own : DefaultClientId
+            : server == OwnServerOf(settings) ? settings.GitLabServerClientId?.Trim() ?? string.Empty : string.Empty;
+        return GitHubAppRegistration.IsClientId(id) ? id : null;
+    }
+
+    /// <summary>The host of a typed address such as "git.example.com" or "https://git.example.com/"; null when it is not one that Maswadda can use.</summary>
+    public static string? HostOf(string? typed)
+    {
+        string text = typed?.Trim() ?? string.Empty;
+        text = text.Contains("://", StringComparison.Ordinal) ? text : $"https://{text}";
+        return text.Length <= 300 && Uri.TryCreate(text, UriKind.Absolute, out Uri? uri) && uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort
+            && uri.UserInfo.Length == 0 && uri.PathAndQuery == "/" && uri.Fragment.Length == 0 && uri.HostNameType is UriHostNameType.Dns or UriHostNameType.IPv4
+            && uri.IdnHost.ToLowerInvariant() is var host && !OtherServices.Any(o => host == o || host.EndsWith($".{o}", StringComparison.Ordinal)) ? host : null;
+    }
 }

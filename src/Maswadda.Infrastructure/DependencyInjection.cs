@@ -85,7 +85,7 @@ public static class DependencyInjection
         services.AddSingleton<Application.Variables.PadVariables>();
         services.AddSingleton<Application.Variables.IVariableResolver>(sp => sp.GetRequiredService<Application.Variables.PadVariables>());
 
-        // Repository cards: GitHub and Azure DevOps, asked only by a click. Account cards sign in.
+        // Repository cards: GitHub, GitLab and Azure DevOps, asked only by a click. Account cards sign in.
         services.AddSingleton<Application.Repositories.IRepositoryTokenStore, Repositories.RepositoryTokenStore>();
         services.AddSingleton<Repositories.RepositorySignInStore>();
         services.AddSingleton(sp => new Repositories.GitHubSignIn(
@@ -93,13 +93,25 @@ public static class DependencyInjection
             sp.GetRequiredService<ILogger<Repositories.GitHubSignIn>>()));
         services.AddSingleton<Application.Repositories.IRepositorySignIn>(sp => sp.GetRequiredService<Repositories.GitHubSignIn>());
         services.AddSingleton<Repositories.IRepositoryTokenSource>(sp => sp.GetRequiredService<Repositories.GitHubSignIn>());
+        foreach (bool ofOwnServer in (bool[])[false, true])
+        {
+            // gitlab.com, and the user's own server while there is one in Settings
+            services.AddKeyedSingleton(ofOwnServer, (sp, _) => new Repositories.GitLabSignIn(
+                ofOwnServer, sp.GetRequiredService<Repositories.RepositorySignInStore>(), sp.GetRequiredService<ISettingsService>(), sp.GetRequiredService<IDateTimeProvider>(),
+                sp.GetRequiredService<ILogger<Repositories.GitLabSignIn>>()));
+            services.AddSingleton<Application.Repositories.IRepositorySignIn>(sp => sp.GetRequiredKeyedService<Repositories.GitLabSignIn>(ofOwnServer));
+            services.AddSingleton<Repositories.IRepositoryTokenSource>(sp => sp.GetRequiredKeyedService<Repositories.GitLabSignIn>(ofOwnServer));
+        }
+
         services.AddSingleton(sp => new Repositories.RepositoryApi(
-            sp.GetRequiredService<Application.Repositories.IRepositoryTokenStore>(), sp.GetRequiredService<IDateTimeProvider>(), signIns: sp.GetServices<Repositories.IRepositoryTokenSource>()));
+            sp.GetRequiredService<Application.Repositories.IRepositoryTokenStore>(), sp.GetRequiredService<IDateTimeProvider>(), signIns: sp.GetServices<Repositories.IRepositoryTokenSource>(), settings: sp.GetRequiredService<ISettingsService>()));
         services.AddSingleton<Application.Repositories.IRepositoryPort, Repositories.GitHubRepository>();
+        services.AddSingleton<Application.Repositories.IRepositoryPort, Repositories.GitLabRepository>();
         services.AddSingleton<Application.Repositories.IRepositoryPort, Repositories.AzureDevOpsRepository>();
 
-        // Changes are apart from reading, and go through one service that checks and asks. GitHub only for now.
+        // Changes are apart from reading, and go through one service that checks and asks. Azure DevOps has none yet.
         services.AddSingleton<Application.Repositories.IRepositoryControlPort, Repositories.GitHubControl>();
+        services.AddSingleton<Application.Repositories.IRepositoryControlPort, Repositories.GitLabControl>();
         services.AddSingleton<Application.Repositories.RepositoryControl>();
 
         // Database cards: read only, and only after a click.

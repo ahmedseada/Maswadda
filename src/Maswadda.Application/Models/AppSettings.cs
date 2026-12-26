@@ -234,6 +234,21 @@ public sealed record AppSettings
     /// <summary>That app's name in its address, github.com/apps/NAME; null: the built-in one.</summary>
     public string? GitHubAppName { get; init; }
 
+    /// <summary>The user's own GitLab server, as typed; read it through GitLabServers, which checks it.</summary>
+    public string? GitLabServer { get; init; }
+
+    /// <summary>The public client ID of Maswadda's application on gitlab.com; null: the built-in one.</summary>
+    public string? GitLabClientId { get; init; }
+
+    /// <summary>The public client ID of the application on the user's own GitLab server.</summary>
+    public string? GitLabServerClientId { get; init; }
+
+    /// <summary>The token for gitlab.com, kept as GitHub's, together with the name of its server.</summary>
+    public string? GitLabTokenProtected { get; init; }
+
+    /// <summary>The token for the user's own GitLab server, together with that server's name: it is sent to no other.</summary>
+    public string? GitLabServerTokenProtected { get; init; }
+
     /// <summary>The project folder last used by a card's "Send to Agent…" (offered first next time; not a Settings row).</summary>
     public string? ClaudeCodeFolder { get; init; }
 

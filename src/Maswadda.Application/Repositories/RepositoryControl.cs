@@ -44,6 +44,8 @@ public sealed class RepositoryControl(IEnumerable<IRepositoryControlPort> ports)
 
     public bool CanControl(RepositoryService service) => PortOf(service) is not null;
 
+    public bool Can(RepositoryService service, RepositoryActionKind kind) => PortOf(service)?.Can(kind) == true;
+
     /// <param name="ask">Shows the plan and says whether the user agreed. Called on any thread, once per change.</param>
     /// <returns>No value and no problem when the user said no.</returns>
     public async Task<RepositoryResult<RepositoryDone>> RunAsync(
@@ -63,7 +65,12 @@ public sealed class RepositoryControl(IEnumerable<IRepositoryControlPort> ports)
             return Refused($"Maswadda can't change anything on {repository.ServiceName} yet.");
         }
 
-        if (action.Problem() is { } problem)
+        if (!port.Can(action.Kind))
+        {
+            return Refused($"{repository.ServiceName} has no such change.");
+        }
+
+        if (action.Problem(repository.Words) is { } problem)
         {
             return Refused(problem);
         }
@@ -76,7 +83,7 @@ public sealed class RepositoryControl(IEnumerable<IRepositoryControlPort> ports)
 
         try
         {
-            RepositoryResult<string> account = await port.GetAccountAsync(ct).ConfigureAwait(false);
+            RepositoryResult<string> account = await port.GetAccountAsync(repository, ct).ConfigureAwait(false);
             if (account.Value is not { } name)
             {
                 return new(null, account.Problem, account.Message);
@@ -100,7 +107,7 @@ public sealed class RepositoryControl(IEnumerable<IRepositoryControlPort> ports)
                 return Refused("Changes were turned off. Nothing was sent.");
             }
 
-            RepositoryResult<string> now = await port.GetAccountAsync(ct).ConfigureAwait(false);
+            RepositoryResult<string> now = await port.GetAccountAsync(repository, ct).ConfigureAwait(false);
             if (now.Value != name)
             {
                 return now.Value is null ? new(null, now.Problem, now.Message) : Refused($"The account is now {now.Value}, not {name}. Nothing was sent.");
@@ -164,26 +171,31 @@ public sealed class RepositoryControl(IEnumerable<IRepositoryControlPort> ports)
         string shown = text.Length <= MaxShownText ? text : $"{text[..(char.IsHighSurrogate(text[MaxShownText - 1]) ? MaxShownText - 1 : MaxShownText)]}… ({text.Length:N0} characters)";
         string words = shown.Length > 0 ? $"\n\n{shown}" : string.Empty;
         string commit = action.Commit.Length > 7 ? action.Commit[..7] : action.Commit;
+        (string request, string build) = (repository.Words.Request, repository.Words.Build);
         (string title, string what, string confirm) = action.Kind switch
         {
             RepositoryActionKind.CreateIssue => ("Create this issue?", $"New issue: {action.Title.Trim()}{words}", "Create issue"),
             RepositoryActionKind.Comment => ("Send this comment?", $"Comment on {subject}:{words}", "Send comment"),
             RepositoryActionKind.CloseIssue => ("Close this issue?", $"Close {subject}", "Close issue"),
             RepositoryActionKind.ReopenIssue => ("Open this issue again?", $"Open {subject} again", "Reopen issue"),
-            RepositoryActionKind.CreatePullRequest => ("Create this pull request?", $"New pull request: {action.Title.Trim()}\n{action.Branch} → {action.Target}{words}", "Create pull request"),
-            RepositoryActionKind.Approve => ("Approve this pull request?", $"Approve {subject}\nCommit {commit}{words}", "Approve"),
-            RepositoryActionKind.Merge => ("Merge this pull request?", $"Merge {subject}\nCommit {commit}, {MethodName(action.Method)}", "Merge"),
-            RepositoryActionKind.RerunBuild => ("Run this build again?", $"Run every job of {subject} again", "Run again"),
+            RepositoryActionKind.CreatePullRequest => ($"Create this {request}?", $"New {request}: {action.Title.Trim()}\n{action.Branch} → {action.Target}{words}", $"Create {request}"),
+            RepositoryActionKind.Approve => ($"Approve this {request}?", $"Approve {subject}\nCommit {commit}{words}", "Approve"),
+            RepositoryActionKind.Merge => ($"Merge this {request}?", $"Merge {subject}\nCommit {commit}, {MethodName(repository.Service, action.Method)}", "Merge"),
+            RepositoryActionKind.RerunBuild => ($"Run this {build} again?", $"Run every job of {subject} again", "Run again"),
             RepositoryActionKind.RerunFailedJobs => ("Run the failed jobs again?", $"Run the failed jobs of {subject} again, and what depends on them", "Run failed jobs"),
-            RepositoryActionKind.CancelBuild => ("Stop this build?", $"Stop {subject}", "Stop build"),
+            RepositoryActionKind.CancelBuild => ($"Stop this {build}?", $"Stop {subject}", $"Stop {build}"),
             RepositoryActionKind.CreateBranch => ("Create this branch?", $"New branch {action.Branch}, starting at {action.Target}", "Create branch"),
+            RepositoryActionKind.CreateRelease => ("Create this release now?",
+                $"Release {(action.Title.Trim() is { Length: > 0 } name ? name : action.Branch)}\n{subject}\n\nThis is not a draft: {repository.ServiceName} has none. Everyone who can see the project sees the release at once.{words}", "Create release"),
             _ => ("Create this draft release?", $"Draft release {(action.Title.Trim() is { Length: > 0 } named ? named : action.Branch)}\nTag {action.Branch}, made from {action.Target} when somebody publishes it{words}", "Create draft")
         };
         return new RepositoryPlan(title, what, $"{repository.Label} on {repository.ServiceName}", account, confirm);
     }
 
-    public static string MethodName(RepositoryMergeMethod method) => method switch
+    /// <summary>GitLab's projects set how a merge is made; a person chooses only whether to squash.</summary>
+    private static string MethodName(RepositoryService service, RepositoryMergeMethod method) => method switch
     {
+        RepositoryMergeMethod.Merge when service == RepositoryService.GitLab => "not squashed, in the way that the project is set to merge",
         RepositoryMergeMethod.Squash => "squashed to one commit",
         RepositoryMergeMethod.Rebase => "its commits rebased on the target",
         _ => "with a merge commit"

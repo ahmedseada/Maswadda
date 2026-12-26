@@ -16,7 +16,10 @@ public enum RepositoryActionKind
     CreateBranch = 10,
 
     /// <summary>A draft, which only people with write access see. Publishing stays with the service.</summary>
-    CreateDraftRelease = 11
+    CreateDraftRelease = 11,
+
+    /// <summary>A release that everyone sees at once, for a service without drafts.</summary>
+    CreateRelease = 12
 }
 
 public enum RepositoryMergeMethod
@@ -42,7 +45,7 @@ public sealed record RepositoryAction(RepositoryActionKind Kind)
 
     public string Text { get; init; } = string.Empty;
 
-    /// <summary>The new branch, the branch of a new pull request, or the tag of a draft release.</summary>
+    /// <summary>The new branch, the branch of a new pull request, or the tag of a release.</summary>
     public string Branch { get; init; } = string.Empty;
 
     /// <summary>Where a new branch or release starts, or where a new pull request goes.</summary>
@@ -54,7 +57,10 @@ public sealed record RepositoryAction(RepositoryActionKind Kind)
     public RepositoryMergeMethod Method { get; init; }
 
     /// <summary>What is wrong with it, or null.</summary>
-    public string? Problem() => Kind switch
+    public string? Problem() => Problem(RepositoryWords.For(RepositoryService.GitHub));
+
+    /// <summary>What is wrong with it in the words of its service, or null.</summary>
+    public string? Problem(RepositoryWords words) => Kind switch
     {
         _ when Title.Length > MaxTitle => $"The title is longer than {MaxTitle} characters.",
         _ when Text.Length > MaxText => $"The text is longer than {MaxText:N0} characters.",
@@ -62,10 +68,10 @@ public sealed record RepositoryAction(RepositoryActionKind Kind)
         RepositoryActionKind.CreatePullRequest => string.IsNullOrWhiteSpace(Title) ? "Type a title."
             : BranchProblem(Branch) ?? BranchProblem(Target) ?? (Branch == Target ? "Choose two different branches." : null),
         RepositoryActionKind.CreateBranch => BranchProblem(Branch) ?? BranchProblem(Target),
-        RepositoryActionKind.CreateDraftRelease => IsRefName(Branch) ? BranchProblem(Target) : "Type a tag, for example v1.2.0.",
-        _ when !IsNumber(Id) => "Open the issue, pull request or build first.",
+        RepositoryActionKind.CreateDraftRelease or RepositoryActionKind.CreateRelease => IsRefName(Branch) ? BranchProblem(Target) : "Type a tag, for example v1.2.0.",
+        _ when !IsNumber(Id) => $"Open the {words.Issue}, {words.Request} or {words.Build} first.",
         RepositoryActionKind.Comment => string.IsNullOrWhiteSpace(Text) ? "Type a comment." : null,
-        RepositoryActionKind.Approve or RepositoryActionKind.Merge => IsCommit(Commit) ? null : "Read the pull request again first.",
+        RepositoryActionKind.Approve or RepositoryActionKind.Merge => IsCommit(Commit) ? null : $"Read the {words.Request} again first.",
         _ => null
     };
 
@@ -106,8 +112,11 @@ public interface IRepositoryControlPort
 {
     RepositoryService Service { get; }
 
-    /// <summary>The account the change would be made with, asked now.</summary>
-    Task<RepositoryResult<string>> GetAccountAsync(CancellationToken ct = default);
+    /// <summary>Whether the service has such a change at all.</summary>
+    bool Can(RepositoryActionKind kind) => kind != RepositoryActionKind.CreateRelease;
+
+    /// <summary>The account the change would be made with at the repository's server, asked now.</summary>
+    Task<RepositoryResult<string>> GetAccountAsync(RepositoryAddress repository, CancellationToken ct = default);
 
     /// <summary>Reads how things are, right before a change.</summary>
     Task<RepositoryResult<RepositoryActionState>> CheckAsync(RepositoryAddress repository, RepositoryAction action, string account, CancellationToken ct = default);

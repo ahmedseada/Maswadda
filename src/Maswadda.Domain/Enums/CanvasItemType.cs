@@ -93,6 +93,6 @@ public enum CanvasItemType
     /// <summary>Does one thing when an event reaches it by a line. The card stores only what; its switch and its history are kept apart.</summary>
     Hook = 67,
 
-    /// <summary>The user's sign-ins at GitHub and Azure DevOps. The card stores nothing: they belong to this PC, not to a pad.</summary>
+    /// <summary>The user's sign-ins at GitHub, GitLab and Azure DevOps. The card stores nothing: they belong to this PC, not to a pad.</summary>
     Account = 68
 }

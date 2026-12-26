@@ -13,7 +13,7 @@ public sealed class GitHubControl(RepositoryApi api) : IRepositoryControlPort
 
     public RepositoryService Service => RepositoryService.GitHub;
 
-    public Task<RepositoryResult<string>> GetAccountAsync(CancellationToken ct = default) => RepositoryApi.ResultOfAsync(async () =>
+    public Task<RepositoryResult<string>> GetAccountAsync(RepositoryAddress repository, CancellationToken ct = default) => RepositoryApi.ResultOfAsync(async () =>
     {
         if (!await api.HasTokenAsync(Service, ct).ConfigureAwait(false))
         {

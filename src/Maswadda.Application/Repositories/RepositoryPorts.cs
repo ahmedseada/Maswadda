@@ -1,18 +1,38 @@
 namespace Maswadda.Application.Repositories;
 
+/// <summary>What a service calls its things, for the card and its questions.</summary>
+/// <param name="Request">A pull request or merge request.</param>
+/// <param name="Build">A build or pipeline.</param>
+public sealed record RepositoryWords(string Issue, string Request, string Build, string Repository)
+{
+    private static readonly RepositoryWords GitHub = new("issue", "pull request", "build", "repository");
+    private static readonly RepositoryWords GitLab = new("issue", "merge request", "pipeline", "project");
+    private static readonly RepositoryWords AzureDevOps = new("work item", "pull request", "build", "repository");
+
+    public static RepositoryWords For(RepositoryService service) => service switch
+    {
+        RepositoryService.GitLab => GitLab,
+        RepositoryService.AzureDevOps => AzureDevOps,
+        _ => GitHub
+    };
+
+    /// <summary>For the start of a label: "Merge request".</summary>
+    public static string Start(string word) => string.IsNullOrEmpty(word) ? string.Empty : char.ToUpperInvariant(word[0]) + word[1..];
+}
+
 public enum RepositoryTab
 {
-    /// <summary>GitHub issues, or the work items of the Azure DevOps project.</summary>
+    /// <summary>Issues of GitHub or GitLab, or the work items of the Azure DevOps project.</summary>
     Issues = 0,
     PullRequests = 1,
 
-    /// <summary>GitHub Actions runs, or Azure Pipelines builds.</summary>
+    /// <summary>GitHub Actions runs, GitLab pipelines, or Azure Pipelines builds.</summary>
     Builds = 2,
 
-    /// <summary>GitHub only.</summary>
+    /// <summary>GitHub and GitLab.</summary>
     Branches = 3,
 
-    /// <summary>GitHub only.</summary>
+    /// <summary>GitHub and GitLab.</summary>
     Releases = 4
 }
 
@@ -56,9 +76,10 @@ public sealed record RepositoryCheck(string Name, string State, RepositoryTone T
 /// <param name="IsOpen">An open issue or pull request, or a build that still runs.</param>
 /// <param name="Commit">The newest commit of a pull request when it was read; empty for the rest.</param>
 /// <param name="HasFailed">A build that ended with a failure.</param>
+/// <param name="WasStopped">A build that was stopped before its end, whose stopped jobs can run again on their own.</param>
 public sealed record RepositoryDetails(
     RepositoryItem Item, string Text, bool IsCut, IReadOnlyList<string> Facts, IReadOnlyList<RepositoryCheck> Checks, string ChecksNote,
-    bool IsOpen = false, string Commit = "", bool HasFailed = false);
+    bool IsOpen = false, string Commit = "", bool HasFailed = false, bool WasStopped = false);
 
 /// <summary>What the top of the card shows. What could not be read is null.</summary>
 /// <param name="Branch">The main branch.</param>
@@ -128,12 +149,12 @@ public interface IRepositoryPort
         Task.FromResult(new RepositoryResult<RepositoryText>(null));
 }
 
-/// <summary>Keeps one personal access token per service, encrypted (DPAPI, current Windows user) inside the app settings.</summary>
+/// <summary>Keeps one personal access token per site, encrypted (DPAPI, current Windows user) inside the app settings.</summary>
 public interface IRepositoryTokenStore
 {
     /// <summary>The token, or null when there is none or this Windows user can't read it.</summary>
-    string? GetToken(RepositoryService service);
+    string? GetToken(RepositorySite site);
 
     /// <summary>Encrypts and saves the token; null removes it. False when the text can't be a token.</summary>
-    Task<bool> SaveTokenAsync(RepositoryService service, string? token, CancellationToken ct = default);
+    Task<bool> SaveTokenAsync(RepositorySite site, string? token, CancellationToken ct = default);
 }

@@ -25,7 +25,7 @@ public sealed class RepositoryElementCore : ElementCoreBase<RepositoryElementDat
     public RepositoryElementCore(RepositoryElementData? data = null)
         : base(data ?? new RepositoryElementData())
     {
-        Repository = RepositoryAddress.Parse(Data.Address);
+        Repository = RepositoryAddress.ParseStored(Data.Address);
         Data = Data with
         {
             Address = Repository?.WebAddress,

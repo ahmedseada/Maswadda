@@ -71,7 +71,7 @@ public sealed partial class GitHubRepository
 
             JsonElement step = job.Each("steps").FirstOrDefault(IsFailed);
             string jobId = Uri.EscapeDataString(job.Line("id"));
-            (string text, bool isCut) = await api.GetLogEndAsync($"{root}/actions/jobs/{jobId}/logs", Actions, step.Date("started_at"), step.Date("completed_at"), ct).ConfigureAwait(false);
+            (string text, bool isCut) = await api.GetLogEndAsync(Service, $"{root}/actions/jobs/{jobId}/logs", Actions, step.Date("started_at"), step.Date("completed_at"), ct).ConfigureAwait(false);
             string name = step.Line("name");
             return new RepositoryText(
                 "Log of the failed step", name.Length > 0 ? $"{job.Line("name")} › {name}" : job.Line("name"), text, isCut, $"{repository.WebAddress}/actions/runs/{id}");
