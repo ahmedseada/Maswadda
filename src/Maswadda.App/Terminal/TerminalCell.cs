@@ -11,7 +11,10 @@ public enum CellAttributes : byte
     Underline = 8,
     Inverse = 16,
     Hidden = 32,
-    Strikethrough = 64
+    Strikethrough = 64,
+
+    /// <summary>On the last cell of a line: the text goes on in the next line, because it did not fit.</summary>
+    Wrapped = 128
 }
 
 /// <summary>
@@ -47,7 +50,10 @@ public static class TerminalColor
 /// <summary>One character cell of the terminal grid.</summary>
 public struct TerminalCell : IEquatable<TerminalCell>
 {
-    /// <summary>Unicode scalar value; 0 marks the right half of a double-width character.</summary>
+    /// <summary>
+    /// Unicode scalar value; 0 marks the right half of a double-width character, and values past Unicode stand for a
+    /// character made of several (see <see cref="TerminalClusters"/>).
+    /// </summary>
     public int Rune;
 
     public uint Foreground;
@@ -55,6 +61,9 @@ public struct TerminalCell : IEquatable<TerminalCell>
     public uint Background;
 
     public CellAttributes Attributes;
+
+    /// <summary>The web address the program gave this cell (0 = none); see <see cref="TerminalScreenBuffer.GetLinkAddress"/>.</summary>
+    public ushort Link;
 
     public static TerminalCell Blank => new() { Rune = ' ' };
 
@@ -69,17 +78,61 @@ public struct TerminalCell : IEquatable<TerminalCell>
     {
         0 => string.Empty,
         < 0x10000 => ((char)Rune).ToString(),
+        >= TerminalClusters.First => TerminalClusters.TextOf(Rune),
         _ => char.ConvertFromUtf32(Rune)
     };
 
     public readonly bool Equals(TerminalCell other) =>
-        Rune == other.Rune && Foreground == other.Foreground && Background == other.Background && Attributes == other.Attributes;
+        Rune == other.Rune && Foreground == other.Foreground && Background == other.Background && Attributes == other.Attributes && Link == other.Link;
 
     public override readonly bool Equals(object? obj) => obj is TerminalCell other && Equals(other);
 
-    public override readonly int GetHashCode() => HashCode.Combine(Rune, Foreground, Background, Attributes);
+    public override readonly int GetHashCode() => HashCode.Combine(Rune, Foreground, Background, Attributes, Link);
 
     public static bool operator ==(TerminalCell left, TerminalCell right) => left.Equals(right);
 
     public static bool operator !=(TerminalCell left, TerminalCell right) => !left.Equals(right);
+}
+
+/// <summary>
+/// Characters made of several code points, such as a letter with marks or an emoji family. A cell holds one number, so
+/// each of them gets one past the end of Unicode. The list is shared by all terminals and stops growing at a limit.
+/// </summary>
+internal static class TerminalClusters
+{
+    public const int First = 0x110000;
+    private const int MaxClusters = 20_000;
+    private const int MaxLength = 32;
+
+    private static readonly List<string> Texts = [];
+    private static readonly Dictionary<string, int> Numbers = new(StringComparer.Ordinal);
+
+    /// <summary>The cell value for <paramref name="rune"/> followed by <paramref name="next"/>; unchanged when there is no room.</summary>
+    public static int Join(int rune, int next)
+    {
+        string text = new TerminalCell { Rune = rune }.Text + char.ConvertFromUtf32(next);
+        lock (Texts)
+        {
+            if (Numbers.TryGetValue(text, out int known))
+            {
+                return known;
+            }
+
+            if (text.Length > MaxLength || Texts.Count >= MaxClusters)
+            {
+                return rune;
+            }
+
+            Texts.Add(text);
+            return Numbers[text] = First + Texts.Count - 1;
+        }
+    }
+
+    public static string TextOf(int rune)
+    {
+        lock (Texts)
+        {
+            return Texts[rune - First];
+        }
+    }
 }

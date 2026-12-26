@@ -659,7 +659,7 @@ public sealed class AnsiTerminalControl : FrameworkElement
             return;
         }
 
-        string? sequence = TerminalKeyEncoder.Encode(key, modifiers, _session.Buffer.ApplicationCursorKeys);
+        string? sequence = TerminalKeyEncoder.Encode(key, modifiers, _session.Buffer.KeyModes);
         if (sequence is not null)
         {
             ClearSelection();

@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text;
+using System.Windows.Input;
 
 namespace Maswadda.App.Terminal;
 
@@ -159,6 +160,7 @@ public sealed class TerminalSession : IDisposable
             ExitCode = code;
         }
 
+        Buffer.EndProgram();
         Buffer.Feed($"\r\n\x1b[90m[Process exited with code {code}. Press Enter to restart]\x1b[0m\r\n");
         OutputReceived?.Invoke(this, EventArgs.Empty);
         StateChanged?.Invoke(this, EventArgs.Empty);
@@ -319,7 +321,7 @@ public sealed class TerminalSession : IDisposable
         switch (Profile.Kind)
         {
             case TerminalShellKind.Cmd:
-                Write("\x1b" + "cls\r");
+                Write(TerminalKeyEncoder.Encode(Key.Escape, ModifierKeys.None, Buffer.KeyModes) + "cls\r");
                 break;
             default:
                 Write("\x0c");
@@ -330,6 +332,7 @@ public sealed class TerminalSession : IDisposable
     public void Restart()
     {
         Kill();
+        Buffer.EndProgram();
         Buffer.Clear();
         Reset?.Invoke(this, EventArgs.Empty);
         Start();

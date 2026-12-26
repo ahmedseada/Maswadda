@@ -370,4 +370,137 @@ public sealed class TerminalScreenBufferTests
     [InlineData(0x1F600, 2)]
     public void RuneWidth_ClassifiesCharacters(int rune, int expected) =>
         Assert.Equal(expected, TerminalScreenBuffer.RuneWidth(rune));
+
+    [Fact]
+    public void Modes_FollowTheProgram_AndEndWithIt()
+    {
+        var buffer = new TerminalScreenBuffer(20, 5);
+        buffer.Feed("before" + Esc + "[?1049h" + Esc + "[?1002;1006;1004;2004;2026;9001;1h" + Esc + "[?1007l" + Esc + "[>1u" + Esc + "[>4;2m" + Esc + "[2;3r" + Esc + "]0;half a title");
+
+        Assert.Equal((TerminalMouseTracking.Drag, TerminalMouseEncoding.Sgr), (buffer.MouseTracking, buffer.MouseEncoding));
+        Assert.True(buffer.FocusReporting && buffer.IsUpdating && !buffer.AlternateScroll);
+        Assert.Equal(TerminalKeyModes.ApplicationCursor | TerminalKeyModes.ConsoleRecords | TerminalKeyModes.ModifyOtherKeys | TerminalKeyModes.Disambiguate, buffer.KeyModes);
+
+        buffer.EndProgram();
+        buffer.Feed("\r\nended");
+
+        Assert.Equal((TerminalMouseTracking.None, TerminalMouseEncoding.Default), (buffer.MouseTracking, buffer.MouseEncoding));
+        Assert.True(!buffer.FocusReporting && !buffer.IsUpdating && buffer.AlternateScroll && !buffer.BracketedPasteMode && !buffer.IsAlternateScreen);
+        Assert.Equal(TerminalKeyModes.None, buffer.KeyModes);
+        Assert.Equal("before\nended", buffer.GetScreenText());
+    }
+
+    [Fact]
+    public void ShellPrompt_AfterACrash_KeepsBothScreensText()
+    {
+        var buffer = new TerminalScreenBuffer(20, 3);
+        buffer.Feed("before" + Esc + "[?1049h" + Esc + "[?1003;1004;9001h" + Esc + "[Hpicture\r\n");
+
+        buffer.Feed(Esc + "]9;9;C:\\" + Esc + "\\C:\\>");
+
+        Assert.Equal(TerminalMouseTracking.None, buffer.MouseTracking);
+        Assert.True(buffer.FocusReporting);
+        Assert.False(buffer.IsAlternateScreen);
+        Assert.Equal("before", buffer.GetLineText(0));
+        Assert.Equal("picture\nC:\\>", buffer.GetScreenText());
+    }
+
+    [Fact]
+    public void KeyboardFlags_AreAskedPushedAndPopped_ForEachScreen()
+    {
+        var buffer = new TerminalScreenBuffer(20, 3);
+        var answers = new List<string>();
+        buffer.ResponseRequested += answers.Add;
+
+        buffer.Feed(Esc + "[?u" + Esc + "[>5u" + Esc + "[?u");
+        buffer.Feed(Esc + "[?1049h" + Esc + "[?u" + Esc + "[=1;1u" + Esc + "[?u" + Esc + "[<u" + Esc + "[?1049l" + Esc + "[?u" + Esc + "[<9u" + Esc + "[?u" + Esc + "[?4m");
+
+        Assert.Equal(["\u001b[?0u\u001b[?1u", "\u001b[?0u\u001b[?1u\u001b[?1u\u001b[?0u\u001b[>4;0m"], answers);
+    }
+
+    [Theory]
+    [InlineData("e\u0301x", 2)] // a letter and its mark
+    [InlineData("\u0628\u0650\u0633\u0652\u0645", 3)] // vowel marks
+    [InlineData("\u2764\uFE0Fx", 3)] // shown as emoji
+    [InlineData("1\uFE0F\u20E3x", 3)]
+    [InlineData("\U0001F468\u200D\U0001F469\u200D\U0001F467x", 3)] // a family
+    [InlineData("\U0001F44D\U0001F3FDx", 3)] // a skin tone
+    [InlineData("\U0001F3F3\uFE0F\u200D\U0001F308x", 3)]
+    [InlineData("\U0001F600\u4E2D", 4)]
+    public void CharactersMadeOfSeveral_TakeTheCellsOfOne_AndKeepTheirText(string text, int cells)
+    {
+        var buffer = new TerminalScreenBuffer(20, 3);
+
+        buffer.Feed(text);
+
+        Assert.Equal(cells, buffer.CursorX);
+        Assert.Equal(text, buffer.GetScreenText());
+    }
+
+    [Fact]
+    public void EmojiAtTheRightEdge_WrapsTheNextCharacter()
+    {
+        var buffer = new TerminalScreenBuffer(4, 3);
+
+        buffer.Feed("ab\u2764\uFE0Fc");
+
+        Assert.Equal("ab\u2764\uFE0F\nc", buffer.GetScreenText());
+    }
+
+    [Fact]
+    public void Repeat_PrintsTheLastCharacterAgain()
+    {
+        var buffer = new TerminalScreenBuffer(20, 3);
+
+        buffer.Feed("a-" + Esc + "[4bb");
+
+        Assert.Equal("a-----b", buffer.GetScreenText());
+    }
+
+    [Fact]
+    public void Underline_WithAKind_ChangesNothingElse()
+    {
+        var buffer = new TerminalScreenBuffer(20, 3);
+
+        buffer.Feed(Esc + "[1;4:3;38:2::1:2:3ma" + Esc + "[4:0mb");
+
+        TerminalCell a = buffer.GetCellUnsafe(0, 0);
+        Assert.Equal((CellAttributes.Bold | CellAttributes.Underline, TerminalColor.Rgb(1, 2, 3)), (a.Attributes, a.Foreground));
+        Assert.Equal((CellAttributes.Bold, TerminalColor.Rgb(1, 2, 3)), (buffer.GetCellUnsafe(0, 1).Attributes, buffer.GetCellUnsafe(0, 1).Foreground));
+    }
+
+    [Fact]
+    public void AlternateScreen_KeepsItsOwnSavedCursorAndScrollRegion()
+    {
+        var buffer = new TerminalScreenBuffer(10, 4);
+
+        buffer.Feed("a\r\nb" + Esc + "[?1049h" + Esc + "[4;4H" + Esc + "7" + Esc + "[2;3r" + Esc + "[?1049l");
+        Assert.Equal((1, 1), (buffer.CursorX, buffer.CursorY));
+
+        buffer.Feed("\r\nc\r\nd\r\ne");
+        Assert.Equal("b\nc\nd\ne", buffer.GetScreenText());
+    }
+
+    [Fact]
+    public void ResizeInTheAlternateScreen_KeepsTheLineTheShellComesBackTo()
+    {
+        var buffer = new TerminalScreenBuffer(10, 5);
+        buffer.Feed("1\r\n2\r\n3\r\n4\r\n5>" + Esc + "[?1049hfull");
+
+        buffer.Resize(8, 3);
+        buffer.Feed(Esc + "[?1049lx");
+
+        Assert.Equal("3\n4\n5>x", buffer.GetScreenText());
+        Assert.Equal("2", buffer.GetLineText(1));
+    }
+
+    [Fact]
+    public void EraseHalfOfAWideCharacter_ErasesTheOtherHalf()
+    {
+        var buffer = new TerminalScreenBuffer(10, 3);
+
+        buffer.Feed("a\u4E2Db" + Esc + "[1;3H" + Esc + "[K");
+
+        Assert.Equal("a", buffer.GetScreenText());
+    }
 }

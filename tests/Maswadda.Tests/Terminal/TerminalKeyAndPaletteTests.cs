@@ -26,14 +26,42 @@ public sealed class TerminalKeyAndPaletteTests
     [InlineData(Key.Z, ModifierKeys.Control, "\u001a")]
     [InlineData(Key.Space, ModifierKeys.Control, "\0")]
     [InlineData(Key.B, ModifierKeys.Alt, "\u001bb")]
+    [InlineData(Key.Enter, ModifierKeys.Alt, "\u001b\r")]
+    [InlineData(Key.Enter, ModifierKeys.Shift, "\r")]
+    [InlineData(Key.Up, ModifierKeys.Shift | ModifierKeys.Alt, "\u001b[1;4A")]
+    [InlineData(Key.Home, ModifierKeys.Control, "\u001b[1;5H")]
+    [InlineData(Key.End, ModifierKeys.Shift, "\u001b[1;2F")]
+    [InlineData(Key.F3, ModifierKeys.Shift, "\u001b[1;2R")]
+    [InlineData(Key.B, ModifierKeys.Alt | ModifierKeys.Shift, "\u001bB")]
+    [InlineData(Key.J, ModifierKeys.Control, "\n")]
+    [InlineData(Key.Oem2, ModifierKeys.Control, "\u001f")]
     public void Encode_MapsKeysToXtermSequences(Key key, ModifierKeys modifiers, string expected) =>
         Assert.Equal(expected, TerminalKeyEncoder.Encode(key, modifiers));
 
     [Fact]
     public void Encode_ApplicationCursorMode_UsesSs3Arrows()
     {
-        Assert.Equal(Esc + "OA", TerminalKeyEncoder.Encode(Key.Up, ModifierKeys.None, applicationCursorKeys: true));
-        Assert.Equal(Esc + "OH", TerminalKeyEncoder.Encode(Key.Home, ModifierKeys.None, applicationCursorKeys: true));
+        Assert.Equal(Esc + "OA", TerminalKeyEncoder.Encode(Key.Up, ModifierKeys.None, TerminalKeyModes.ApplicationCursor));
+        Assert.Equal(Esc + "OH", TerminalKeyEncoder.Encode(Key.Home, ModifierKeys.None, TerminalKeyModes.ApplicationCursor));
+    }
+
+    /// <summary>What a program or the pseudo console asked for. The last columns: Windows' key records, xterm's modified Enter, the kitty protocol.</summary>
+    [Theory]
+    [InlineData(Key.Escape, ModifierKeys.None, "\u001b[27;1;27;1;0;1_\u001b[27;1;27;0;0;1_", "\u001b", "\u001b[27u")]
+    [InlineData(Key.Enter, ModifierKeys.None, "\r", "\r", "\r")]
+    [InlineData(Key.Enter, ModifierKeys.Shift, "\u001b[13;28;13;1;16;1_\u001b[13;28;13;0;16;1_", "\u001b[27;2;13~", "\u001b[13;2u")]
+    [InlineData(Key.Enter, ModifierKeys.Control, "\u001b[13;28;10;1;8;1_\u001b[13;28;10;0;8;1_", "\u001b[27;5;13~", "\u001b[13;5u")]
+    [InlineData(Key.Tab, ModifierKeys.Shift, "\u001b[Z", "\u001b[Z", "\u001b[9;2u")]
+    [InlineData(Key.C, ModifierKeys.Control, "\u0003", "\u0003", "\u001b[99;5u")]
+    [InlineData(Key.B, ModifierKeys.Alt, "\u001bb", "\u001bb", "\u001b[98;3u")]
+    [InlineData(Key.Up, ModifierKeys.None, "\u001b[A", "\u001b[A", "\u001b[A")]
+    [InlineData(Key.F4, ModifierKeys.Alt, null, null, null)]
+    [InlineData(Key.Q, ModifierKeys.Alt | ModifierKeys.Control, null, null, null)]
+    public void Encode_WritesKeysAsTheProgramAsked(Key key, ModifierKeys modifiers, string? records, string? modified, string? kitty)
+    {
+        Assert.Equal(records, TerminalKeyEncoder.Encode(key, modifiers, TerminalKeyModes.ConsoleRecords));
+        Assert.Equal(modified, TerminalKeyEncoder.Encode(key, modifiers, TerminalKeyModes.ModifyOtherKeys));
+        Assert.Equal(kitty, TerminalKeyEncoder.Encode(key, modifiers, TerminalKeyModes.Disambiguate | TerminalKeyModes.ConsoleRecords));
     }
 
     [Theory]

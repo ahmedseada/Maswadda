@@ -35,6 +35,7 @@ public sealed class TerminalScreenBuffer
     private uint _bg;
     private CellAttributes _attrs;
     private SavedCursor _saved;
+    private SavedCursor _otherSaved; // the cursor saved by the screen that is not shown
     private bool _autoWrap = true;
     private bool _insertMode;
     private bool _g0LineDrawing;
@@ -46,6 +47,15 @@ public sealed class TerminalScreenBuffer
     private ParserState _state;
     private string? _pendingTitle;
     private string? _pendingDirectory;
+    private int _lastRune = ' ';
+    private ushort _link;
+    private readonly List<string> _linkAddresses = [];
+    private readonly Dictionary<string, ushort> _linkNumbers = new(StringComparer.Ordinal);
+    private readonly bool[] _isSubParam = new bool[32];
+    private bool _consoleKeyRecords;
+    private bool _modifyOtherKeys;
+    private List<int> _keyboardFlags = []; // kitty keyboard protocol: the last one counts
+    private List<int> _otherKeyboardFlags = [];
 
     public TerminalScreenBuffer(int columns = 120, int rows = 30, int maxScrollback = DefaultMaxScrollback)
     {
@@ -107,6 +117,30 @@ public sealed class TerminalScreenBuffer
     public int BracketedPasteModeStarts { get; private set; }
 
     public bool IsAlternateScreen { get; private set; }
+
+    /// <summary>What the program wants to know about the mouse (DEC modes 1000, 1002, 1003).</summary>
+    public TerminalMouseTracking MouseTracking { get; private set; }
+
+    /// <summary>How the program wants mouse reports written (DEC modes 1005, 1006, 1015).</summary>
+    public TerminalMouseEncoding MouseEncoding { get; private set; }
+
+    /// <summary>The wheel sends arrow keys in the alternate screen (DEC mode 1007; on until a program turns it off).</summary>
+    public bool AlternateScroll { get; private set; } = true;
+
+    /// <summary>The program, or the pseudo console, wants to know when the terminal gets and loses the keyboard (DEC mode 1004).</summary>
+    public bool FocusReporting { get; private set; }
+
+    /// <summary>The program is in the middle of drawing a picture that should be shown at once (DEC mode 2026).</summary>
+    public bool IsUpdating { get; private set; }
+
+    /// <summary>How keys must be written for the program that runs now.</summary>
+    public TerminalKeyModes KeyModes =>
+        (ApplicationCursorKeys ? TerminalKeyModes.ApplicationCursor : 0) |
+        (_consoleKeyRecords ? TerminalKeyModes.ConsoleRecords : 0) |
+        (_modifyOtherKeys ? TerminalKeyModes.ModifyOtherKeys : 0) |
+        ((KeyboardFlags & 1) != 0 ? TerminalKeyModes.Disambiguate : 0);
+
+    private int KeyboardFlags => _keyboardFlags.Count > 0 ? _keyboardFlags[^1] : 0;
 
     public string? Title { get; private set; }
 
@@ -174,12 +208,17 @@ public sealed class TerminalScreenBuffer
 
             if (IsAlternateScreen)
             {
-                _main = ResizeScreen(_main, columns, rows, isCurrent: false, allowHistory: false);
-                _screen = ResizeScreen(_screen, columns, rows, isCurrent: true, allowHistory: false);
+                // The normal screen keeps the line its cursor will come back to.
+                int savedRow = _otherSaved.Y;
+                _main = ResizeScreen(_main, columns, rows, ref savedRow, allowHistory: true);
+                _otherSaved = _otherSaved with { Y = savedRow };
+                _screen = ResizeScreen(_screen, columns, rows, ref _y, allowHistory: false);
             }
             else
             {
-                _main = ResizeScreen(_main, columns, rows, isCurrent: true, allowHistory: true);
+                int oldRow = _y;
+                _main = ResizeScreen(_main, columns, rows, ref _y, allowHistory: true);
+                _saved = _saved with { Y = Math.Max(0, _saved.Y - (oldRow - _y)) };
                 _screen = _main;
             }
 
@@ -209,6 +248,32 @@ public sealed class TerminalScreenBuffer
             _wrapPending = false;
         }
     }
+
+    /// <summary>
+    /// The program or shell has ended: what it asked for (mouse, keys, alternate screen, scroll region) ends with it, also
+    /// when it crashed. The text stays.
+    /// </summary>
+    public void EndProgram()
+    {
+        lock (_sync)
+        {
+            _state = ParserState.Ground;
+            if (IsAlternateScreen)
+            {
+                SwitchScreen(false);
+                _x = 0;
+                _y = Math.Max(0, Array.FindLastIndex(_main, row => row.Any(c => !c.IsBlank)));
+            }
+
+            SoftReset();
+            ResetInputModes();
+            FocusReporting = false;
+            _consoleKeyRecords = false;
+        }
+    }
+
+    /// <summary>The web address of <see cref="TerminalCell.Link"/>, or null for a cell without one. Hold <see cref="SyncRoot"/>.</summary>
+    public string? GetLinkAddress(ushort link) => link > 0 && link <= _linkAddresses.Count ? _linkAddresses[link - 1] : null;
 
     public void ClearScrollback()
     {
@@ -328,7 +393,7 @@ public sealed class TerminalScreenBuffer
     }
 
     private static bool IsWordRune(int rune) =>
-        rune > ' ' && rune is not ('"' or '\'' or '`' or '(' or ')' or '[' or ']' or '{' or '}' or '<' or '>' or '|' or ',' or ';');
+        rune == 0 || rune > ' ' && rune is not ('"' or '\'' or '`' or '(' or ')' or '[' or ']' or '{' or '}' or '<' or '>' or '|' or ',' or ';');
 
     private static string LineToString(TerminalCell[] line, int from, int to)
     {
@@ -577,10 +642,13 @@ public sealed class TerminalScreenBuffer
         }
 
         int width = RuneWidth(rune);
-        if (width == 0)
+        if (width == 0 || JoinsPrevious(rune))
         {
+            AddToPrevious(rune);
             return;
         }
+
+        _lastRune = rune;
 
         if (width == 2 && _cols < 2)
         {
@@ -592,6 +660,7 @@ public sealed class TerminalScreenBuffer
             _wrapPending = false;
             if (_autoWrap)
             {
+                _screen[_y][_cols - 1].Attributes |= CellAttributes.Wrapped;
                 _x = 0;
                 LineFeed();
             }
@@ -599,7 +668,8 @@ public sealed class TerminalScreenBuffer
 
         if (width == 2 && _x == _cols - 1 && _autoWrap)
         {
-            _screen[_y][_x] = EraseCell();
+            BreakWideCharAt(_screen[_y], _x);
+            _screen[_y][_x] = EraseCell() with { Attributes = CellAttributes.Wrapped };
             _x = 0;
             LineFeed();
         }
@@ -616,10 +686,10 @@ public sealed class TerminalScreenBuffer
             BreakWideCharAt(row, _x + 1);
         }
 
-        row[_x] = new TerminalCell { Rune = rune, Foreground = _fg, Background = _bg, Attributes = _attrs };
+        row[_x] = new TerminalCell { Rune = rune, Foreground = _fg, Background = _bg, Attributes = _attrs, Link = _link };
         if (width == 2 && _x + 1 < _cols)
         {
-            row[_x + 1] = new TerminalCell { Rune = 0, Foreground = _fg, Background = _bg, Attributes = _attrs };
+            row[_x + 1] = new TerminalCell { Rune = 0, Foreground = _fg, Background = _bg, Attributes = _attrs, Link = _link };
         }
 
         if (_x + width >= _cols)
@@ -630,6 +700,52 @@ public sealed class TerminalScreenBuffer
         else
         {
             _x += width;
+        }
+    }
+
+    /// <summary>The cell of the character printed last, when the cursor still stands behind it; -1 otherwise.</summary>
+    private int PreviousCell()
+    {
+        int x = _wrapPending ? _x : _x - 1;
+        if (x > 0 && _screen[_y][x].IsContinuation)
+        {
+            x--;
+        }
+
+        return x >= 0 && _screen[_y][x].Rune is not (0 or ' ') ? x : -1;
+    }
+
+    /// <summary>An emoji made of several: a skin tone, or what follows a zero-width joiner.</summary>
+    private bool JoinsPrevious(int rune)
+    {
+        if (rune < 0x2000 || PreviousCell() is not (>= 0 and int x))
+        {
+            return false;
+        }
+
+        TerminalCell previous = _screen[_y][x];
+        return previous.Rune >= TerminalClusters.First && previous.Text[^1] == '\u200D' ||
+               rune is >= 0x1F3FB and <= 0x1F3FF && previous.Rune >= 0x2000;
+    }
+
+    private void AddToPrevious(int rune)
+    {
+        int x = PreviousCell();
+        if (x < 0 || rune is 0x200B or 0x200E or 0x200F)
+        {
+            return;
+        }
+
+        TerminalCell[] row = _screen[_y];
+        row[x].Rune = TerminalClusters.Join(row[x].Rune, rune);
+
+        // "Show as emoji" makes a narrow sign two cells wide.
+        if (rune == 0xFE0F && x + 1 < _cols && !row[x + 1].IsContinuation)
+        {
+            BreakWideCharAt(row, x + 1);
+            row[x + 1] = row[x] with { Rune = 0 };
+            _wrapPending = x + 2 >= _cols && _autoWrap;
+            _x = Math.Min(_cols - 1, x + 2);
         }
     }
 
@@ -769,6 +885,14 @@ public sealed class TerminalScreenBuffer
             {
                 SetPrivateModes(final == 'h');
             }
+            else if (final == 'u')
+            {
+                _responses.Append("\x1b[?").Append(KeyboardFlags).Append('u');
+            }
+            else if (final == 'm' && Arg(0, 0) == 4)
+            {
+                _responses.Append("\x1b[>4;").Append(_modifyOtherKeys ? 2 : 0).Append('m');
+            }
 
             return;
         }
@@ -779,12 +903,25 @@ public sealed class TerminalScreenBuffer
             {
                 _responses.Append("\x1b[>0;10;1c");
             }
+            else if (final == 'm' && Arg(0, 0) is 0 or 4)
+            {
+                _modifyOtherKeys = Arg(0, 0) == 4 && Arg(1, 0) > 0;
+            }
+            else if (final == 'u' && _keyboardFlags.Count < 32)
+            {
+                _keyboardFlags.Add(Arg(0, 0) & 1); // only "tell keys apart" is supported
+            }
 
             return;
         }
 
         if (prefix != '\0')
         {
+            if (final == 'u')
+            {
+                ChangeKeyboardFlags(prefix);
+            }
+
             return;
         }
 
@@ -872,6 +1009,13 @@ public sealed class TerminalScreenBuffer
                 }
 
                 break;
+            case 'b':
+                for (int i = Math.Min(n, _cols * _rows); i > 0; i--)
+                {
+                    Print(_lastRune);
+                }
+
+                break;
             case 'm':
                 ApplySgr();
                 break;
@@ -918,6 +1062,7 @@ public sealed class TerminalScreenBuffer
     private void ParseParams(ReadOnlySpan<char> text)
     {
         _paramCount = 0;
+        Array.Clear(_isSubParam);
         if (text.IsEmpty)
         {
             return;
@@ -942,6 +1087,10 @@ public sealed class TerminalScreenBuffer
                 }
 
                 value = -1;
+                if (ch == ':' && _paramCount < _params.Length)
+                {
+                    _isSubParam[_paramCount] = true;
+                }
             }
         }
 
@@ -990,6 +1139,32 @@ public sealed class TerminalScreenBuffer
                     }
 
                     break;
+                case 1000 or 1002 or 1003:
+                    MouseTracking = !enable ? TerminalMouseTracking.None
+                        : _params[i] switch { 1000 => TerminalMouseTracking.Buttons, 1002 => TerminalMouseTracking.Drag, _ => TerminalMouseTracking.Motion };
+                    break;
+                case 1004:
+                    FocusReporting = enable;
+                    break;
+                case 1005 or 1006 or 1015:
+                    MouseEncoding = !enable ? TerminalMouseEncoding.Default
+                        : _params[i] switch { 1005 => TerminalMouseEncoding.Utf8, 1006 => TerminalMouseEncoding.Sgr, _ => TerminalMouseEncoding.Urxvt };
+                    break;
+                case 1007:
+                    AlternateScroll = enable;
+                    break;
+                case 1048 when enable:
+                    SaveCursor();
+                    break;
+                case 1048:
+                    RestoreCursor();
+                    break;
+                case 2026:
+                    IsUpdating = enable;
+                    break;
+                case 9001:
+                    _consoleKeyRecords = enable; // the pseudo console asks for Windows' own key events
+                    break;
                 case 2004:
                     BracketedPasteMode = enable;
                     BracketedPasteModeSeen |= enable;
@@ -1008,7 +1183,70 @@ public sealed class TerminalScreenBuffer
 
         IsAlternateScreen = alternate;
         _screen = alternate ? CreateScreen(_cols, _rows) : _main;
+        _top = 0;
+        _bottom = _rows - 1;
         _wrapPending = false;
+        (_saved, _otherSaved) = (_otherSaved, _saved);
+        (_keyboardFlags, _otherKeyboardFlags) = (_otherKeyboardFlags, _keyboardFlags);
+    }
+
+    /// <summary>CSI &lt; n u takes the last keyboard flags away, CSI = flags ; how u changes them.</summary>
+    private void ChangeKeyboardFlags(char prefix)
+    {
+        if (prefix == '<')
+        {
+            int count = Math.Min(Math.Max(1, Arg(0, 1)), _keyboardFlags.Count);
+            _keyboardFlags.RemoveRange(_keyboardFlags.Count - count, count);
+        }
+        else if (prefix == '=')
+        {
+            int flags = Arg(0, 0) & 1;
+            flags = Arg(1, 1) switch { 2 => KeyboardFlags | flags, 3 => KeyboardFlags & ~flags, _ => flags };
+            if (_keyboardFlags.Count == 0)
+            {
+                _keyboardFlags.Add(flags);
+            }
+
+            _keyboardFlags[^1] = flags;
+        }
+    }
+
+    /// <summary>
+    /// The shell shows its prompt, so the program before it has ended. One that crashed left the mouse, the keys and the
+    /// alternate screen as they were. The pseudo console still draws in that screen, so its text becomes the normal one
+    /// and what was there before goes to the scrollback.
+    /// </summary>
+    private void OnShellPrompt()
+    {
+        ResetInputModes();
+        CursorVisible = true;
+        if (!IsAlternateScreen)
+        {
+            return;
+        }
+
+        int last = Array.FindLastIndex(_main, row => row.Any(c => !c.IsBlank));
+        IsAlternateScreen = false;
+        for (int r = 0; r <= last; r++)
+        {
+            PushToScrollback(_main[r]);
+        }
+
+        _main = _screen;
+    }
+
+    private void ResetInputModes()
+    {
+        MouseTracking = TerminalMouseTracking.None;
+        MouseEncoding = TerminalMouseEncoding.Default;
+        AlternateScroll = true;
+        IsUpdating = false;
+        ApplicationCursorKeys = false;
+        BracketedPasteMode = false;
+        _modifyOtherKeys = false;
+        _keyboardFlags.Clear();
+        _otherKeyboardFlags.Clear();
+        _link = 0;
     }
 
     private void EraseDisplay(int mode)
@@ -1155,6 +1393,13 @@ public sealed class TerminalScreenBuffer
         for (int i = 0; i < _paramCount; i++)
         {
             int code = Math.Max(0, _params[i]);
+            if (code == 4 && i + 1 < _paramCount && _isSubParam[i + 1])
+            {
+                // 4:0 is no underline; the other kinds (double, wavy) are drawn as a plain one.
+                code = _params[i + 1] == 0 ? 24 : 4;
+                i++;
+            }
+
             switch (code)
             {
                 case 0:
@@ -1253,6 +1498,11 @@ public sealed class TerminalScreenBuffer
 
         if (mode == 2 && i + 4 < _paramCount)
         {
+            if (i + 5 < _paramCount && _isSubParam[i + 5])
+            {
+                i++; // 38:2:<colour space>:r:g:b
+            }
+
             uint rgb = TerminalColor.Rgb(Math.Max(0, _params[i + 2]), Math.Max(0, _params[i + 3]), Math.Max(0, _params[i + 4]));
             i += 4;
             return rgb;
@@ -1301,7 +1551,9 @@ public sealed class TerminalScreenBuffer
     private void FullReset()
     {
         SoftReset();
-        BracketedPasteMode = false;
+        ResetInputModes();
+        FocusReporting = false;
+        _consoleKeyRecords = false; // the pseudo console asks for both again after a reset
         IsAlternateScreen = false;
         _main = CreateScreen(_cols, _rows);
         _screen = _main;
@@ -1329,6 +1581,11 @@ public sealed class TerminalScreenBuffer
                 break;
             case "9" when argument.StartsWith("9;", StringComparison.Ordinal):
                 _pendingDirectory = argument[2..];
+                OnShellPrompt(); // our shells send this with every prompt, see ShellLaunchBuilder
+                break;
+            case "8":
+                int address = argument.IndexOf(';');
+                _link = address < 0 ? (ushort)0 : LinkNumber(argument[(address + 1)..]);
                 break;
             case "633" when argument.StartsWith("P;Cwd=", StringComparison.Ordinal):
                 _pendingDirectory = argument["P;Cwd=".Length..];
@@ -1339,11 +1596,37 @@ public sealed class TerminalScreenBuffer
         }
     }
 
+    private ushort LinkNumber(string address)
+    {
+        if (!TerminalLinks.IsWebAddress(address))
+        {
+            return 0;
+        }
+
+        if (!_linkNumbers.TryGetValue(address, out ushort number) && _linkAddresses.Count < ushort.MaxValue)
+        {
+            _linkAddresses.Add(address);
+            _linkNumbers[address] = number = (ushort)_linkAddresses.Count;
+        }
+
+        return number;
+    }
+
     private TerminalCell EraseCell() => new() { Rune = ' ', Background = _bg };
 
     private void FillRow(TerminalCell[] row, int from, int to)
     {
         TerminalCell blank = EraseCell();
+        if (from > 0 && from < row.Length && row[from].IsContinuation)
+        {
+            row[from - 1].Rune = ' ';
+        }
+
+        if (to > 0 && to < row.Length && row[to].IsContinuation)
+        {
+            row[to].Rune = ' ';
+        }
+
         for (int c = Math.Max(0, from); c < Math.Min(to, row.Length); c++)
         {
             row[c] = blank;
@@ -1371,28 +1654,16 @@ public sealed class TerminalScreenBuffer
         return screen;
     }
 
-    private TerminalCell[][] ResizeScreen(TerminalCell[][] screen, int columns, int rows, bool isCurrent, bool allowHistory)
+    private TerminalCell[][] ResizeScreen(TerminalCell[][] screen, int columns, int rows, ref int cursorRow, bool allowHistory)
     {
         int oldRows = screen.Length;
         int dropFromTop = 0;
         if (rows < oldRows)
         {
             int needed = oldRows - rows;
-            if (isCurrent)
-            {
-                int lastUsed = _y;
-                for (int r = oldRows - 1; r > _y; r--)
-                {
-                    if (screen[r].Any(c => !c.IsBlank))
-                    {
-                        lastUsed = r;
-                        break;
-                    }
-                }
-
-                int removableAtBottom = oldRows - 1 - lastUsed;
-                dropFromTop = needed - Math.Min(needed, removableAtBottom);
-            }
+            int lastUsed = Math.Max(cursorRow, Array.FindLastIndex(screen, row => row.Any(c => !c.IsBlank)));
+            int removableAtBottom = oldRows - 1 - lastUsed;
+            dropFromTop = needed - Math.Min(needed, removableAtBottom);
         }
 
         var result = new TerminalCell[rows][];
@@ -1410,15 +1681,7 @@ public sealed class TerminalScreenBuffer
             }
         }
 
-        if (isCurrent)
-        {
-            _y -= dropFromTop;
-            if (_saved.Y >= dropFromTop)
-            {
-                _saved = _saved with { Y = _saved.Y - dropFromTop };
-            }
-        }
-
+        cursorRow = Math.Max(0, cursorRow - dropFromTop);
         return result;
     }
 
