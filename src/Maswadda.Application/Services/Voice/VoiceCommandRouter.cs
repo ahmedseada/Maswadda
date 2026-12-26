@@ -54,7 +54,8 @@ public sealed class VoiceCommandRouter : IVoiceCommandRouter
 
         if (_planner is { IsAvailable: true } && !IsOpenRequest(spoken, out _))
         {
-            AiResult<VoiceCommandPlan> plan = await _planner.PlanAsync(spoken, ct).ConfigureAwait(false);
+            // Goes on where it was called: Quick Open, below, is opened on the UI thread.
+            AiResult<VoiceCommandPlan> plan = await _planner.PlanAsync(spoken, ct);
             if (plan.IsSuccess)
             {
                 return new VoiceCommandOutcome(

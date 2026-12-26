@@ -10,6 +10,7 @@ using Maswadda.Ai.Idrak.Voice;
 using Maswadda.Domain.Entities;
 using Maswadda.Infrastructure;
 using Maswadda.Infrastructure.Configuration;
+using Maswadda.Tests.Elements;
 using Maswadda.Tests.TestDoubles;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
@@ -154,6 +155,16 @@ public sealed class VoiceInputTests : IDisposable
         Assert.Equal(VoiceCommandOutcomeKind.Executed, yes.Kind);
         Assert.Equal(new[] { "note" }, actions.Ran);
     }
+
+    [Fact]
+    public void WordsThePlannerCannotPlan_OpenQuickOpen_OnTheUiThread() => ElementScreen.OnUi(async () =>
+    {
+        int ui = Environment.CurrentManagedThreadId;
+        var quickOpen = new FakeQuickOpen();
+        var router = new VoiceCommandRouter(new FakeActions(), NullLogger<VoiceCommandRouter>.Instance, new FailingPlanner(), quickOpen);
+        Assert.Equal(VoiceCommandOutcomeKind.OpenedQuickOpen, (await router.RouteAsync("quarterly roadmap")).Kind);
+        Assert.Equal(ui, quickOpen.Thread);
+    });
 
     [Fact]
     public async Task Router_FallsBackToThePlanner_ThenToQuickOpen()
@@ -806,7 +817,24 @@ public sealed class VoiceInputTests : IDisposable
     {
         public List<string> Queries { get; } = [];
 
-        public void OpenWithQuery(string query) => Queries.Add(query);
+        public int Thread { get; private set; }
+
+        public void OpenWithQuery(string query)
+        {
+            Queries.Add(query);
+            Thread = Environment.CurrentManagedThreadId;
+        }
+    }
+
+    private sealed class FailingPlanner : IVoiceCommandPlanner
+    {
+        public bool IsAvailable => true;
+
+        public async Task<AiResult<VoiceCommandPlan>> PlanAsync(string request, CancellationToken ct = default)
+        {
+            await Task.Delay(20, ct).ConfigureAwait(false);
+            return AiResult<VoiceCommandPlan>.Fail("No plan.");
+        }
     }
 
     private sealed class FakePlanner : IVoiceCommandPlanner
