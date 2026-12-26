@@ -96,8 +96,11 @@ public static partial class SharedCards
     /// <summary>A card that is a picture: guests need its file to see it, so it goes without the right to copy.</summary>
     public static bool ShowsPicture(CanvasItemType type) => type is CanvasItemType.Image or CanvasItemType.Gif or CanvasItemType.Sticker;
 
+    /// <summary>A type whose content goes; of the others only a placeholder does.</summary>
+    internal static bool IsOpen(CanvasItemType type) => PlainText.Contains(type) || Data.ContainsKey(type);
+
     public static CanvasItemType? TypeOf(SharedCard card) =>
-        Enum.TryParse(card.Kind, out CanvasItemType type) && type.ToString() == card.Kind && (PlainText.Contains(type) || Data.ContainsKey(type)) ? type : null;
+        Enum.TryParse(card.Kind, out CanvasItemType type) && type.ToString() == card.Kind && IsOpen(type) ? type : null;
 
     /// <summary>The properties that go of a card that keeps JSON; null for plain text and for placeholders.</summary>
     internal static IReadOnlySet<string>? DataNames(CanvasItemType type) => Data.GetValueOrDefault(type);
@@ -107,7 +110,7 @@ public static partial class SharedCards
     {
         ArgumentNullException.ThrowIfNull(item);
         CardMetadata metadata = CardMetadata.Parse(item.Metadata);
-        bool open = PlainText.Contains(item.ItemType) || Data.ContainsKey(item.ItemType);
+        bool open = IsOpen(item.ItemType);
         var card = new SharedCard
         {
             Id = item.Id,

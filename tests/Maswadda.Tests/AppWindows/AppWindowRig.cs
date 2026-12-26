@@ -37,6 +37,9 @@ internal sealed class AppWindowRig : IAsyncDisposable
 
     public AppWindowsHost Host { get; private set; } = null!;
 
+    /// <summary>The app's services, for a second host.</summary>
+    public IServiceProvider AppServices { get; private set; } = null!;
+
     public Board Pad { get; private set; } = null!;
 
     /// <summary>Another pad, not open at first.</summary>
@@ -67,7 +70,7 @@ internal sealed class AppWindowRig : IAsyncDisposable
     public NotificationCenterViewModel Notifications => H.Main.Notifications;
 
     /// <summary>In a process of its own, because a window of the app needs the one Application with its styles.</summary>
-    public static void Run(ITestOutputHelper output, Func<AppWindowRig, Task> test, [CallerMemberName] string name = "") => OwnProcess.Run(typeof(AppWindowTests), name, output, async () =>
+    public static void Run(ITestOutputHelper output, Func<AppWindowRig, Task> test, [CallerMemberName] string name = "", Type? tests = null) => OwnProcess.Run(tests ?? typeof(AppWindowTests), name, output, async () =>
     {
         _ = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown, Resources = ElementScreen.LoadResources("Light") };
         await using var rig = new AppWindowRig();
@@ -92,6 +95,7 @@ internal sealed class AppWindowRig : IAsyncDisposable
         services!.Add<ICardPlainTextProvider>(DefaultCardPlainTextProvider.Instance).Add<ICanvasChangeHistory>(H.History).Add<INotificationCenter>(H.Main.Notifications)
             .Add(new ChatCardAnswers(Chat, H.Items, H.Clock, H.Bus, H.Main.Notifications))
             .Add(new Maswadda.Application.Elements.Conversion.ElementConversionService(Maswadda.Application.Elements.Conversion.ElementConversionRegistry.CreateDefault(), H.Clock));
+        AppServices = services;
         Host = new AppWindowsHost(services, H.Main, new AppShortcutFolders(Desktop, Startup, Program));
         Host.Attach(Full);
         Pad = await H.CreatePadAsync("Home");

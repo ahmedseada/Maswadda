@@ -111,6 +111,12 @@ public partial class MainWindow : Window, AppWindows.IFullWindow
             return;
         }
 
+        if (_appWindows?.IsExported == true)
+        {
+            _appWindows.ShowInstead();
+            return;
+        }
+
         Show();
         if (WindowState == WindowState.Minimized)
         {

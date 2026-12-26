@@ -15,7 +15,7 @@ public sealed class SharingHost(
     IDateTimeProvider clock, INotificationCenter notifications, IClipboardPort clipboard, IUiStateStore state, ICardGraphRewriter rewriter, IVaultStorageService vault,
     MaswaddaStorageOptions storage, ILogger<PadVisit> logger) : IAsyncDisposable
 {
-    private const string NameKey = "sharing.name";
+    internal const string NameKey = "sharing.name";
 
     private readonly CancellationTokenSource _closed = new();
     private readonly Dictionary<Guid, ShareWindow> _panels = [];
