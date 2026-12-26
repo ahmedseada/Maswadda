@@ -79,7 +79,7 @@ public partial class MainWindow
             return true;
         }
 
-        if (Keyboard.FocusedElement is TextBoxBase)
+        if (Behaviors.VisualTreeQueries.IsTextInput(Keyboard.FocusedElement))
         {
             return false;
         }

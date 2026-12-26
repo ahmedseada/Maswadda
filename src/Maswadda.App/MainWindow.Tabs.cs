@@ -49,7 +49,7 @@ public partial class MainWindow
         }
 
         // Leave a text box first so its edit is committed before the pad changes.
-        if (Keyboard.FocusedElement is TextBoxBase)
+        if (Behaviors.VisualTreeQueries.IsTextInput(Keyboard.FocusedElement))
         {
             Keyboard.ClearFocus();
             CanvasControl.Focus();

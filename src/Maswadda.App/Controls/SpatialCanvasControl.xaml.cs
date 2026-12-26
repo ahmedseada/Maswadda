@@ -638,7 +638,7 @@ public partial class SpatialCanvasControl : UserControl
             }
         }
 
-        if (e.Key == Key.Space && Keyboard.FocusedElement is not TextBoxBase)
+        if (e.Key == Key.Space && !Behaviors.VisualTreeQueries.IsTextInput(Keyboard.FocusedElement))
         {
             _isSpaceHeld = true;
             if (!_isPanning)

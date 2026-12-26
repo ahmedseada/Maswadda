@@ -227,7 +227,7 @@ public partial class SharedPadWindow : Window
     private bool OnEditKey(KeyEventArgs e)
     {
         BoardViewModel board = _viewModel.Board;
-        bool isTyping = Keyboard.FocusedElement is TextBoxBase;
+        bool isTyping = Behaviors.VisualTreeQueries.IsTextInput(Keyboard.FocusedElement);
         if (e.Key == Key.Escape)
         {
             if (Variables.VariableOffer.Close())

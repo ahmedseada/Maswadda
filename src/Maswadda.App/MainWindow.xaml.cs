@@ -317,7 +317,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            bool isTypingInTextBox = Keyboard.FocusedElement is TextBoxBase;
+            bool isTypingInTextBox = Behaviors.VisualTreeQueries.IsTextInput(Keyboard.FocusedElement);
             bool inCardEditor = isTypingInTextBox && Keyboard.FocusedElement is DependencyObject focused && Elements.ElementChrome.GetOwner(focused) is not null;
             Key key = e.Key == Key.System ? e.SystemKey : e.Key;
             ModifierKeys modifiers = Keyboard.Modifiers;

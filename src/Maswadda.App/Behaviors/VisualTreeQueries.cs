@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 
@@ -23,12 +24,15 @@ public static class VisualTreeQueries
         return null;
     }
 
+    /// <summary>True for a box that takes typed text. A password box is none of the text boxes, but its keys are its own too.</summary>
+    public static bool IsTextInput(object? element) => element is TextBoxBase or PasswordBox;
+
     /// <summary>True when <paramref name="d"/> sits inside a button or text box below <paramref name="stopAt"/>.</summary>
     public static bool IsInsideInteractiveControl(DependencyObject? d, DependencyObject stopAt)
     {
         while (d is not null && !ReferenceEquals(d, stopAt))
         {
-            if (d is ButtonBase or TextBoxBase)
+            if (d is ButtonBase or TextBoxBase or PasswordBox)
             {
                 return true;
             }

@@ -56,7 +56,7 @@ public sealed class SecretElementDefinition : ElementDefinition
 /// is cleared after the configured delay if it still holds the secret. Excluded from search and AI context; Copy plain is
 /// always masked and Copy with format is masked unless a view has the value revealed.
 /// </summary>
-public sealed class SecretElementViewModel : CoreElementViewModel<SecretElementCore>
+public sealed class SecretElementViewModel : CoreElementViewModel<SecretElementCore>, IPasteTarget
 {
     private ISecretProtector? _protector;
     private ISecretClipboard? _clipboard;
@@ -168,6 +168,32 @@ public sealed class SecretElementViewModel : CoreElementViewModel<SecretElementC
     {
         StatusText = null;
         IsEditingValue = true;
+    }
+
+    /// <summary>
+    /// Ctrl+V while the card is selected: the text becomes the value, and never a readable card on the pad. A stored value
+    /// is not replaced unasked: the value box opens for it.
+    /// </summary>
+    public async Task<bool> PasteAsync()
+    {
+        string? text = Clipboard.GetText()?.TrimEnd('\r', '\n');
+        if (string.IsNullOrEmpty(text))
+        {
+            return false;
+        }
+
+        if (HasValue)
+        {
+            BeginSetValue();
+            StatusIsError = false;
+            StatusText = "This card has a value. Paste again in the box to replace it.";
+        }
+        else
+        {
+            await SetValueAsync(text);
+        }
+
+        return true;
     }
 
     /// <summary>A view turned its eye toggle on: decrypts for display (first revealer only).</summary>

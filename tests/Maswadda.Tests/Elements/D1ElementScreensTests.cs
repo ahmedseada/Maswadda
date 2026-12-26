@@ -1,5 +1,8 @@
+using System.Windows.Controls;
 using System.Windows.Ink;
 using System.Windows.Input;
+using Maswadda.App.Actions;
+using Maswadda.App.Behaviors;
 using Maswadda.App.Elements;
 using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
@@ -93,6 +96,41 @@ public sealed class D1ElementScreensTests : IDisposable
         secret.RemoveRevealer();
         Assert.False(secret.IsRevealed);
         Assert.DoesNotContain("hunter2", secret.ToMarkdown());
+    }
+
+    [Fact]
+    public async Task Secret_TakesAPaste_AndNeverReplacesAStoredValueUnasked()
+    {
+        using SecretElementViewModel secret = CreateSecret(out FakeSecretClipboard clipboard);
+        secret.BeginSetValue();
+        Assert.False(await secret.PasteAsync());
+
+        clipboard.SetSensitiveText("hunter2\r\n");
+        Assert.True(await secret.PasteAsync());
+        Assert.False(secret.IsEditingValue);
+        Assert.DoesNotContain("hunter2", secret.TextContent);
+
+        clipboard.SetSensitiveText("other");
+        Assert.True(await secret.PasteAsync());
+        Assert.True(secret.IsEditingValue);
+        secret.AddRevealer();
+        Assert.Equal("hunter2", secret.RevealedText);
+        secret.RemoveRevealer();
+    }
+
+    [Fact]
+    public void PasswordBox_KeepsItsKeys_AsEveryTextBoxDoes()
+    {
+        HiddenDesktop.Run(() =>
+        {
+            Assert.True(VisualTreeQueries.IsTextInput(new PasswordBox()));
+            Assert.True(VisualTreeQueries.IsTextInput(new TextBox()));
+            Assert.False(VisualTreeQueries.IsTextInput(new Button()));
+            return Task.CompletedTask;
+        });
+
+        Assert.Null(ShortcutCatalog.Resolve(Key.V, ModifierKeys.Control, isTyping: true, inCardEditor: true, hasSelection: true));
+        Assert.Null(ShortcutCatalog.Resolve(Key.Delete, ModifierKeys.None, isTyping: true, inCardEditor: true, hasSelection: true));
     }
 
     [Fact]

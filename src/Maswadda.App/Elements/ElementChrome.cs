@@ -88,7 +88,7 @@ public class ElementChrome : Control
         DependencyObject? current = source;
         while (current is not null && !ReferenceEquals(current, stopAt))
         {
-            if (current is ButtonBase or TextBoxBase or Thumb or Selector)
+            if (current is ButtonBase or TextBoxBase or PasswordBox or Thumb or Selector)
             {
                 return true;
             }
