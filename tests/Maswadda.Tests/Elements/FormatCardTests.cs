@@ -174,7 +174,7 @@ public sealed class FormatCardTests : IAsyncLifetime
     [Fact]
     public void CSharp_IsFormattedByTheInstalledSdk() => ElementScreen.OnUi(async () =>
     {
-        var formatter = new CodeToolFormatter(new ProcessSandboxedCommandRunner(CodeToolFormatter.Allowed));
+        var formatter = new CodeToolFormatter(new ProcessSandboxedCommandRunner(CodeToolFormatter.Allowed) { RunsAtLowPriority = false });
         const string Messy = "public   int Add( int a,int b ){\n\n// why   \nreturn a+b ;   }\nvar s = \"a  ;b\";\nvar p = {{port}};\n";
         (TidyResult result, bool isMissing) = await formatter.FormatAsync(Messy, "csharp");
         Assert.False(isMissing, "the tests run with the SDK");

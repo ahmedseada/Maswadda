@@ -17,7 +17,7 @@ public sealed class IsolatedWorkspaceTests : IDisposable
 
     public IsolatedWorkspaceTests()
     {
-        _factory = new IsolatedWorkspaceFactory(new ProcessSandboxedCommandRunner(CommandAllowlist.Default), Path.Combine(_root.Path, "ws"));
+        _factory = new IsolatedWorkspaceFactory(new ProcessSandboxedCommandRunner(CommandAllowlist.Default) { RunsAtLowPriority = false }, Path.Combine(_root.Path, "ws"));
     }
 
     public void Dispose()

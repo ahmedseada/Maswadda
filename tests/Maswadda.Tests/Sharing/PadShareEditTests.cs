@@ -9,6 +9,7 @@ using Maswadda.Domain.ValueObjects;
 using Maswadda.Infrastructure.Sharing;
 using Maswadda.Tests.Elements;
 using Microsoft.Extensions.DependencyInjection;
+using Maswadda.Tests.TestDoubles;
 using Xunit;
 
 namespace Maswadda.Tests.Sharing;
@@ -117,7 +118,8 @@ public sealed class PadShareEditTests
     public async Task ACardSomebodyTypesIn_IsLockedForTheOthers_UntilTheyLeaveGoOrFallSilent()
     {
         CanvasItem card = null!, other = null!;
-        await using ShareFixture owner = await ShareFixture.CreateAsync(ShareFixture.Quick with { LockSilence = TimeSpan.FromMilliseconds(700) }, async f =>
+        var time = new TimeByHand();
+        await using ShareFixture owner = await ShareFixture.CreateAsync(ShareFixture.Quick with { Time = time }, async f =>
         {
             card = await f.AddAsync("First", text: "one");
             other = await f.AddAsync("Other");
@@ -139,6 +141,9 @@ public sealed class PadShareEditTests
         await sara.Visit.TypeInAsync(other.Id);
         await ShareFixture.Until(() => ali.Visit.Locks.ContainsKey(other.Id), "the lock did not move");
         Assert.Null(await ali.EditAsync([Changed()]));
+        time.Pass(ShareOptions.Default.LockSilence);
+        Assert.Equal("Sara", owner.Share.Locks[other.Id]);
+        time.Pass(TimeSpan.FromSeconds(1));
         await ShareFixture.Until(() => owner.Share.Locks.Count == 0 && ali.Visit.Locks.Count == 0, "a silent lock stayed");
 
         await sara.Visit.TypeInAsync(card.Id);

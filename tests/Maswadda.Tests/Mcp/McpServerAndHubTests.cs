@@ -246,8 +246,8 @@ public sealed class McpServerAndHubTests
     {
         string root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"MaswaddaRepo_{Guid.NewGuid():N}")).FullName;
         File.WriteAllText(Path.Combine(root, "readme.txt"), "x");
-        var workspaces = new IsolatedWorkspaceFactory(new ProcessSandboxedCommandRunner(CommandAllowlist.Default), Path.Combine(root, "..", $"ws_{Guid.NewGuid():N}"));
-        var runner = new IdrakRepoCommandRunner(new ProcessSandboxedCommandRunner(RepoCommandAllowlist.Create()), workspaces);
+        var workspaces = new IsolatedWorkspaceFactory(new ProcessSandboxedCommandRunner(CommandAllowlist.Default) { RunsAtLowPriority = false }, Path.Combine(root, "..", $"ws_{Guid.NewGuid():N}"));
+        var runner = new IdrakRepoCommandRunner(new ProcessSandboxedCommandRunner(RepoCommandAllowlist.Create()) { RunsAtLowPriority = false }, workspaces);
         try
         {
             RepoCommandResult version = await runner.RunAsync(root, "dotnet --version", ["dotnet", "git"], TimeSpan.FromSeconds(90));

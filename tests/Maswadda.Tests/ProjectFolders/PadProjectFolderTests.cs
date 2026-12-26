@@ -245,7 +245,7 @@ public sealed class PadProjectFolderTests : IDisposable
         Assert.Equal(_pad, StagedWriterHost.FoldersFor(h.Board, plain).Default);
         Assert.Equal(_own, StagedWriterHost.FoldersFor(h.Board, linked).Default);
 
-        var sandbox = new ProcessSandboxedCommandRunner(Maswadda.Application.Validation.CommandAllowlist.Default);
+        var sandbox = new ProcessSandboxedCommandRunner(Maswadda.Application.Validation.CommandAllowlist.Default) { RunsAtLowPriority = false };
         var workspaces = new IsolatedWorkspaceFactory(sandbox, Path.Combine(_root.Path, "ws"));
         var model = new QueuedCodeModel();
         using var terminals = Terminals();

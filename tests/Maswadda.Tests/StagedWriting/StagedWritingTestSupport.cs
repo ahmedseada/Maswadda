@@ -34,7 +34,7 @@ internal sealed class TempRepo : IDisposable
     public string StagingRoot { get; }
 
     /// <summary>The shared isolated-workspace factory (agent L) rooted in this temp folder.</summary>
-    public IsolatedWorkspaceFactory CreateWorkspaces() => new(new ProcessSandboxedCommandRunner(CommandAllowlist.Default), StagingRoot);
+    public IsolatedWorkspaceFactory CreateWorkspaces() => new(new ProcessSandboxedCommandRunner(CommandAllowlist.Default) { RunsAtLowPriority = false }, StagingRoot);
 
     public string PathOf(string relative) => Path.Combine(RepoFolder, relative.Replace('/', Path.DirectorySeparatorChar));
 

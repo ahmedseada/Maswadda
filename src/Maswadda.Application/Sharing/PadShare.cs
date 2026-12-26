@@ -46,6 +46,9 @@ public sealed record ShareOptions
     /// <summary>A card is free again when the one who types in it has typed nothing for this long.</summary>
     public TimeSpan LockSilence { get; init; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>The time that <see cref="LockSilence"/> is counted in.</summary>
+    public TimeProvider Time { get; init; } = TimeProvider.System;
+
     /// <summary>How long a guest who was denied control may not ask again.</summary>
     public TimeSpan AskAgain { get; init; } = TimeSpan.FromMinutes(1);
     public int EditsPerSecond { get; init; } = 10;

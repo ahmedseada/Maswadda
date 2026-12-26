@@ -90,7 +90,7 @@ public sealed class RealModelWhatChangedTests(ITestOutputHelper output)
         repo.Write(".env", "TOKEN=1");
 
         var watch = Stopwatch.StartNew();
-        FolderChanges changes = (await new FolderChangesReader(new ProcessSandboxedCommandRunner(CommandAllowlist.Default)).ReadAsync(repo.Path)).Value!;
+        FolderChanges changes = (await new FolderChangesReader(new ProcessSandboxedCommandRunner(CommandAllowlist.Default) { RunsAtLowPriority = false }).ReadAsync(repo.Path)).Value!;
         double reading = watch.Elapsed.TotalSeconds;
         var written = new Written();
         AiResult<ChangeSummary> result = await ai.Get<ICodeHelpPort>().SummarizeChangesAsync(changes, written);

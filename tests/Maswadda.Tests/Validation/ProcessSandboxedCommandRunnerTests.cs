@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Maswadda.App.Validation;
 using Maswadda.Application.Validation;
+using Maswadda.Tests.TestDoubles;
 using Xunit;
 
 namespace Maswadda.Tests.Validation;
@@ -86,14 +87,15 @@ public sealed class ProcessSandboxedCommandRunnerTests
     public async Task Timeout_KillsTheWholeProcessTree()
     {
         using var folder = new TempFolder();
-        var runner = new ProcessSandboxedCommandRunner(TestAllowlist);
+        var time = new TimeByHand();
+        var runner = new ProcessSandboxedCommandRunner(TestAllowlist) { Time = time };
         HashSet<int> before = PingProcessIds();
-        using var done = new CancellationTokenSource();
-        Task<HashSet<int>> watcher = WatchNewPingsAsync(before, done.Token);
+        using var found = new CancellationTokenSource();
+        using CancellationTokenRegistration late = found.Token.Register(() => time.Pass(TimeSpan.FromSeconds(12))); // when the grandchild runs
+        Task<HashSet<int>> watcher = WatchNewPingsAsync(before, CancellationToken.None, stopWhenFound: found);
 
         // cmd.exe (child) starts ping.exe (grandchild) that would run for two minutes.
         SandboxRunResult result = await runner.RunAsync(CmdPing(folder.Path) with { Timeout = TimeSpan.FromSeconds(12) });
-        await done.CancelAsync();
         HashSet<int> grandchildren = await watcher;
 
         Assert.True(result.TimedOut);

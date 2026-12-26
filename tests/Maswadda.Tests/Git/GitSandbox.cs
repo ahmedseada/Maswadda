@@ -32,9 +32,9 @@ internal sealed class GitSandbox : IDisposable
 
     public string Path => _folder.Path;
 
-    public GitRepository Repository { get; } = new(new ProcessSandboxedCommandRunner(GitPanelAllowlist.Create()), OwnSettings);
+    public GitRepository Repository { get; } = new(new ProcessSandboxedCommandRunner(GitPanelAllowlist.Create()) { RunsAtLowPriority = false }, OwnSettings);
 
-    public FolderChangesReader Reader { get; } = new(new ProcessSandboxedCommandRunner(CommandAllowlist.Default));
+    public FolderChangesReader Reader { get; } = new(new ProcessSandboxedCommandRunner(CommandAllowlist.Default) { RunsAtLowPriority = false });
 
     public void Write(string path, string text)
     {

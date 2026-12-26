@@ -213,7 +213,7 @@ public sealed class WhatChangedTests : IDisposable
         return actions;
     }
 
-    private static FolderChangesReader Reader() => new(new ProcessSandboxedCommandRunner(CommandAllowlist.Default));
+    private static FolderChangesReader Reader() => new(new ProcessSandboxedCommandRunner(CommandAllowlist.Default) { RunsAtLowPriority = false });
 
     private static Task<AiResult<FolderChanges>> ReadAsync(string folder) => Reader().ReadAsync(folder);
 

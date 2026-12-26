@@ -30,6 +30,12 @@ public sealed class ProcessSandboxedCommandRunner : ISandboxedCommandRunner
         _logger = (ILogger?)logger ?? NullLogger.Instance;
     }
 
+    /// <summary>Commands give way to the user's own programs. Tests turn it off: on a busy computer such a command can stand still for many seconds.</summary>
+    public bool RunsAtLowPriority { get; init; } = true;
+
+    /// <summary>The time that <see cref="SandboxCommand.Timeout"/> is counted in.</summary>
+    public TimeProvider Time { get; init; } = TimeProvider.System;
+
     public async Task<SandboxRunResult> RunAsync(SandboxCommand command, IProgress<string>? output = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -104,7 +110,7 @@ public sealed class ProcessSandboxedCommandRunner : ISandboxedCommandRunner
         process.OutputDataReceived += (_, e) => OnLine(e.Data);
         process.ErrorDataReceived += (_, e) => OnLine(e.Data);
 
-        ProcessJob? job = ProcessJob.TryCreate(ProcessJobOptions.Sandbox);
+        ProcessJob? job = ProcessJob.TryCreate(ProcessJobOptions.Sandbox with { BelowNormalPriority = RunsAtLowPriority });
         try
         {
             try
@@ -123,12 +129,16 @@ public sealed class ProcessSandboxedCommandRunner : ISandboxedCommandRunner
                 job = null;
             }
 
-            TrySetBelowNormal(process);
+            if (RunsAtLowPriority)
+            {
+                TrySetBelowNormal(process);
+            }
+
             process.StandardInput.Close();
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
 
-            using var timeout = new CancellationTokenSource(command.Timeout);
+            using var timeout = new CancellationTokenSource(command.Timeout, Time);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
             bool timedOut = false, cancelled = false;
             try

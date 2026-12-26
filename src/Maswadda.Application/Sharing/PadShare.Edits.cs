@@ -62,7 +62,7 @@ public sealed partial class PadShare
         if (now is { } mine)
         {
             changed |= !_holds.ContainsKey(mine);
-            _holds[mine] = new Hold(by, Stopwatch.GetTimestamp());
+            _holds[mine] = new Hold(by, _options.Time.GetTimestamp());
         }
 
         if (changed)
@@ -88,7 +88,7 @@ public sealed partial class PadShare
     {
         lock (_gate)
         {
-            List<Guid> old = [.. _holds.Where(h => Stopwatch.GetElapsedTime(h.Value.Since) > _options.LockSilence).Select(h => h.Key)];
+            List<Guid> old = [.. _holds.Where(h => _options.Time.GetElapsedTime(h.Value.Since) > _options.LockSilence).Select(h => h.Key)];
             if (old.Count > 0)
             {
                 old.ForEach(id => _holds.Remove(id));
