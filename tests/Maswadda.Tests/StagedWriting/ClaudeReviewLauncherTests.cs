@@ -125,7 +125,7 @@ public sealed class ClaudeReviewLauncherTests
         DateTime deadline = DateTime.UtcNow.AddSeconds(20);
         while (!vm.IsAwaitingReview)
         {
-            Assert.True(DateTime.UtcNow < deadline, "the review step never started");
+            Assert.True(DateTime.UtcNow < deadline, $"the review step never started: {review.Status} {review.Exception?.GetBaseException().Message}, {vm.State}, {vm.StatusMessage}, {vm.ClaudeStatus}");
             await Task.Delay(20);
         }
 
@@ -175,10 +175,11 @@ public sealed class ClaudeReviewLauncherTests
         {
             var pty = new ScriptedPty(spec);
             Started.Add(pty);
-            _started.TrySetResult(pty);
+            pty.Reading = () => _started.TrySetResult(pty);
             return pty;
         }
 
+        /// <summary>A shell whose output is read: what it wrote before that would be lost.</summary>
         public async Task<ScriptedPty> WaitForStartAsync() => await _started.Task.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
@@ -205,9 +206,9 @@ public sealed class ClaudeReviewLauncherTests
 
         public event Action<int>? Exited;
 
-        public void StartReading()
-        {
-        }
+        public Action? Reading { get; set; }
+
+        public void StartReading() => Reading?.Invoke();
 
         public void Write(byte[] data)
         {

@@ -141,6 +141,7 @@ public sealed class SaveToFileTests(ITestOutputHelper output) : IAsyncLifetime
     });
 
     [Fact]
+    [RunsAlone]
     public void AHangingDisk_HoldsUpNothing() => ElementScreen.OnUi(async () =>
     {
         CodeElementViewModel code = await OpenAsync(Greeting);

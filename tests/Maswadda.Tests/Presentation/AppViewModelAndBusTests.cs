@@ -553,6 +553,8 @@ public sealed class AppViewModelAndBusTests : IDisposable
 
     private sealed class SynchronousTestDeliveryBus : IUiDeliveryBus
     {
+        private readonly TestThread? _window = TestThread.OfThisTest;
+
         private readonly Dictionary<Type, List<Delegate>> _subscribers = [];
         private readonly List<object> _postedMessages = [];
 
@@ -572,12 +574,7 @@ public sealed class AppViewModelAndBusTests : IDisposable
             return Task.CompletedTask;
         }
 
-        public Task RunOnUiAsync(Action uiAction, CancellationToken ct = default)
-        {
-            ct.ThrowIfCancellationRequested();
-            uiAction();
-            return Task.CompletedTask;
-        }
+        public Task RunOnUiAsync(Action uiAction, CancellationToken ct = default) => _window.DoAsync(uiAction, ct);
 
         public IDisposable Subscribe<TMessage>(Action<TMessage> handler) where TMessage : class
         {

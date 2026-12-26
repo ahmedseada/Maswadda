@@ -214,21 +214,16 @@ public sealed class Level1PresentationTests : IDisposable
 
     private sealed class SynchronousBus : IUiDeliveryBus
     {
+        private readonly TestThread? _window = TestThread.OfThisTest;
+
         private readonly Dictionary<Type, List<Delegate>> _subs = [];
 
-        public void Post<TMessage>(TMessage message) where TMessage : class => Dispatch(message);
+        public void Post<TMessage>(TMessage message) where TMessage : class => _ = _window.DoAsync(() => Dispatch(message), CancellationToken.None);
 
-        public Task DeliverAsync<TMessage>(TMessage message, CancellationToken ct = default) where TMessage : class
-        {
-            Dispatch(message);
-            return Task.CompletedTask;
-        }
+        public Task DeliverAsync<TMessage>(TMessage message, CancellationToken ct = default) where TMessage : class =>
+            _window.DoAsync(() => Dispatch(message), ct);
 
-        public Task RunOnUiAsync(Action uiAction, CancellationToken ct = default)
-        {
-            uiAction();
-            return Task.CompletedTask;
-        }
+        public Task RunOnUiAsync(Action uiAction, CancellationToken ct = default) => _window.DoAsync(uiAction, ct);
 
         public IDisposable Subscribe<TMessage>(Action<TMessage> handler) where TMessage : class
         {

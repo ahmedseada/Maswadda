@@ -453,13 +453,15 @@ public sealed class VoiceInputTests : IDisposable
             Audio.Build(Rate, (0.3, 0), (0.8, 0.60), (1.2, 0)),   // command: "new text" (close, needs a yes)
             Audio.Build(Rate, (0.3, 0), (0.5, 0.75), (1.2, 0)))   // confirmation: "نعم"
         {
-            KeepOpen = [1]
+            KeepOpen = [1],
+            WaitsForSpeak = true
         };
         var service = new VoiceInputService(mic, new AmplitudeTranscriber(), new CountingCleanup(), settings, NullLogger<VoiceInputService>.Instance);
         var actions = new FakeActions();
         var router = new VoiceCommandRouter(actions, NullLogger<VoiceCommandRouter>.Instance);
         var notifications = new FakeNotifications();
         using var vm = new VoiceInputViewModel(service, router, settings, new SyncBus(), notifications, NullLogger<VoiceInputViewModel>.Instance);
+        service.SessionStarted += _ => mic.Speak(); // after the view model's own handler
         var field = new FakeTarget("Meeting:");
 
         // Push-to-talk into the focused field: the phrase goes in at the caret at its pause; releasing the key finishes.
@@ -648,6 +650,13 @@ public sealed class VoiceInputTests : IDisposable
         /// <summary>The script starts only after this, so a test can listen to the session first.</summary>
         public Task Hold { get; init; } = Task.CompletedTask;
 
+        /// <summary>Each script waits for its own <see cref="Speak"/>, as nobody speaks before the session shows that it listens.</summary>
+        public bool WaitsForSpeak { get; init; }
+
+        private Action? _speak;
+
+        public void Speak() => _speak?.Invoke();
+
         public Task Drained => _drained.Task;
 
         public MicrophoneAvailability CheckAvailability() =>
@@ -658,7 +667,12 @@ public sealed class VoiceInputTests : IDisposable
             Opened++;
             float[] script = _scripts.Count > 0 ? _scripts.Dequeue() : [];
             var stream = new Stream();
-            if (Hold.IsCompleted)
+            if (WaitsForSpeak)
+            {
+                int spoken = Opened;
+                _speak = () => Play(stream, script, spoken);
+            }
+            else if (Hold.IsCompleted)
             {
                 Play(stream, script, Opened);
             }
@@ -914,7 +928,7 @@ public sealed class VoiceInputTests : IDisposable
 
     private sealed class SyncBus : IUiDeliveryBus
     {
-        private readonly Lock _gate = new();
+        private readonly TestThread? _window = TestThread.OfThisTest;
 
         public void Post<TMessage>(TMessage message) where TMessage : class
         {
@@ -922,15 +936,7 @@ public sealed class VoiceInputTests : IDisposable
 
         public Task DeliverAsync<TMessage>(TMessage message, CancellationToken ct = default) where TMessage : class => Task.CompletedTask;
 
-        public Task RunOnUiAsync(Action uiAction, CancellationToken ct = default)
-        {
-            lock (_gate)
-            {
-                uiAction();
-            }
-
-            return Task.CompletedTask;
-        }
+        public Task RunOnUiAsync(Action uiAction, CancellationToken ct = default) => _window.DoAsync(uiAction, ct);
 
         public IDisposable Subscribe<TMessage>(Action<TMessage> handler) where TMessage : class => new Nothing();
 

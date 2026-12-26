@@ -364,13 +364,8 @@ public sealed class TerminalMouseTests
     private static async Task Click(TerminalStage stage, int column, int row, int times)
     {
         // Elsewhere first, so that it is not counted with the click before.
-        await stage.PressAsync(stage.Cell(60, 1));
-        await stage.ReleaseAsync(stage.Cell(60, 1));
-        for (int i = 0; i < times; i++)
-        {
-            await stage.PressAsync(stage.Cell(column, row));
-            await stage.ReleaseAsync(stage.Cell(column, row));
-        }
+        await stage.ClickAsync(stage.Cell(60, 1), 1);
+        await stage.ClickAsync(stage.Cell(column, row), times);
     }
 
     private static string Repeat(string text, int times) => string.Concat(Enumerable.Repeat(text, times));

@@ -6,18 +6,15 @@ namespace Maswadda.Tests.TestDoubles;
 /// <summary>Runs UI work inline on the calling thread (headless element tests).</summary>
 public sealed class InlineUiDeliveryBus : IUiDeliveryBus
 {
+    private readonly TestThread? _window = TestThread.OfThisTest;
+
     public void Post<TMessage>(TMessage message) where TMessage : class
     {
     }
 
     public Task DeliverAsync<TMessage>(TMessage message, CancellationToken ct = default) where TMessage : class => Task.CompletedTask;
 
-    public Task RunOnUiAsync(Action uiAction, CancellationToken ct = default)
-    {
-        ct.ThrowIfCancellationRequested();
-        uiAction();
-        return Task.CompletedTask;
-    }
+    public Task RunOnUiAsync(Action uiAction, CancellationToken ct = default) => _window.DoAsync(uiAction, ct);
 
     public IDisposable Subscribe<TMessage>(Action<TMessage> handler) where TMessage : class => new NoopSubscription();
 

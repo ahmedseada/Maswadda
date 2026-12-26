@@ -100,9 +100,28 @@ internal sealed class TerminalStage : IDisposable
         return PostAsync(button == MouseButton.Left ? 0x0202u : button == MouseButton.Right ? 0x0205u : 0x0208u, at, 0, held);
     }
 
+    /// <summary>Clicks quickly on the same place. All are posted before the first one is handled: Windows counts by the time of the posts.</summary>
+    public async Task ClickAsync(Point at, int times)
+    {
+        for (int i = 0; i < times; i++)
+        {
+            Post(0x0201, at, 1, ModifierKeys.None);
+            Post(0x0202, at, 0, ModifierKeys.None);
+        }
+
+        await HiddenDesktop.SettleAsync();
+    }
+
     public Task WheelAsync(Point at, int delta, ModifierKeys held = ModifierKeys.None) => PostAsync(0x020A, at, delta << 16, held);
 
     private async Task PostAsync(uint message, Point at, nint wParam, ModifierKeys held)
+    {
+        Post(message, at, wParam, held);
+        await HiddenDesktop.SettleAsync();
+        Hold(ModifierKeys.None);
+    }
+
+    private void Post(uint message, Point at, nint wParam, ModifierKeys held)
     {
         Hold(held);
         Point client = View.TranslatePoint(at, Window);
@@ -120,8 +139,6 @@ internal sealed class TerminalStage : IDisposable
         }
 
         _ = PostMessageW(handle, message, wParam, place);
-        await HiddenDesktop.SettleAsync();
-        Hold(ModifierKeys.None);
     }
 
     /// <summary>A key as Windows posts it, with modifiers held on this thread only.</summary>

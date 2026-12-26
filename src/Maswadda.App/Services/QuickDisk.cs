@@ -28,6 +28,12 @@ public static class QuickDisk
     public static Func<string, bool?>? StandIn { get; set; }
 
     /// <summary>
+    /// Takes the place of <see cref="Patience"/> and <see cref="LocalPatience"/> in tests that are not about slow drives: a guess
+    /// after some milliseconds would make their result depend on how busy the computer is. Never set in the app.
+    /// </summary>
+    public static TimeSpan? PatienceOfTests { get; set; }
+
+    /// <summary>
     /// The answer, or when the drive is slow the last known one (a file that was never looked at counts as there, so nobody is
     /// told that it is missing). <paramref name="corrected"/> then runs on another thread if the real answer is different.
     /// </summary>
@@ -128,7 +134,7 @@ public static class QuickDisk
     {
         asked = new Task<T>(work);
         (s_free.TryTake(out Lane? lane) ? lane : new Lane()).Work.Add(asked);
-        return asked.Wait(patience);
+        return asked.Wait(PatienceOfTests ?? patience);
     }
 
     // Threads of its own, so an answer never waits for a free thread of a busy app.

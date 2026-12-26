@@ -25,7 +25,6 @@ namespace Maswadda.Tests.Repositories;
 
 /// <summary>The Account card and the changes of a Repository card, on a pad in a temp folder, against a GitHub in memory.</summary>
 [Collection(PauseTests.Name)]
-[OneAtATime]
 public sealed class AccountsOnThePadTests(ITestOutputHelper output) : IAsyncLifetime
 {
     private const string Root = "/repos/octo/tools";

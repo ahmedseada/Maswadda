@@ -19,6 +19,7 @@ using Xunit.Abstractions;
 namespace Maswadda.Tests.Elements;
 
 /// <summary>A Code card with 1 MB of text: how long keys would wait for the UI thread.</summary>
+[RunsAlone]
 public sealed class LongCodeCardTests(ITestOutputHelper output) : IAsyncLifetime
 {
     /// <summary>Generous, for a busy computer: laid out as a whole, such a text took 20 seconds. On its own it is mostly below 100 ms.</summary>

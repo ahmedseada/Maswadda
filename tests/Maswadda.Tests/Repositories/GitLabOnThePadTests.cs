@@ -18,7 +18,6 @@ namespace Maswadda.Tests.Repositories;
 
 /// <summary>The Account and Repository cards with GitLab, on a pad in a temp folder, against a GitLab in memory.</summary>
 [Collection(PauseTests.Name)]
-[OneAtATime]
 public sealed class GitLabOnThePadTests(ITestOutputHelper output) : IAsyncLifetime
 {
     private static readonly string Root = GitLabKit.Root();

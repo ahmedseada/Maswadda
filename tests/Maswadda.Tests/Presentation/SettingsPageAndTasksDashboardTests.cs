@@ -450,17 +450,15 @@ public sealed class SettingsPageAndTasksDashboardTests : IDisposable
 
     private sealed class SyncBus : IUiDeliveryBus
     {
+        private readonly TestThread? _window = TestThread.OfThisTest;
+
         public void Post<TMessage>(TMessage message) where TMessage : class
         {
         }
 
         public Task DeliverAsync<TMessage>(TMessage message, CancellationToken ct = default) where TMessage : class => Task.CompletedTask;
 
-        public Task RunOnUiAsync(Action uiAction, CancellationToken ct = default)
-        {
-            uiAction();
-            return Task.CompletedTask;
-        }
+        public Task RunOnUiAsync(Action uiAction, CancellationToken ct = default) => _window.DoAsync(uiAction, ct);
 
         public IDisposable Subscribe<TMessage>(Action<TMessage> handler) where TMessage : class => new Noop();
 

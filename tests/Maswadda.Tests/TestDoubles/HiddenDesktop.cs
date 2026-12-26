@@ -22,6 +22,8 @@ internal static class HiddenDesktop
     public static void Run(Func<Task> work)
     {
         ExceptionDispatchInfo? failure = null;
+        var over = new ManualResetEventSlim();
+        TestThread? test = TestThread.OfThisTest;
         ThreadStart start = parameter =>
         {
             nint desktop = CreateDesktopW($"MaswaddaTests_{Guid.NewGuid():N}", 0, 0, 0, AllAccess, 0);
@@ -36,6 +38,15 @@ internal static class HiddenDesktop
                 Marshal.ThrowExceptionForHR(OleInitialize(0));
                 Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
                 SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
+                IDisposable? loan = test?.LendTo(dispatcher);
+
+                // The test is over here. Taking the thread's windows apart comes after it, and now and then Windows' text
+                // services never come back from that.
+                dispatcher.ShutdownStarted += (_, _) =>
+                {
+                    loan?.Dispose();
+                    over.Set();
+                };
                 _ = RunAsync(dispatcher);
                 Dispatcher.Run();
             }
@@ -45,6 +56,7 @@ internal static class HiddenDesktop
             }
             finally
             {
+                over.Set();
                 if (desktop != 0)
                 {
                     _ = CloseDesktop(desktop);
@@ -53,6 +65,7 @@ internal static class HiddenDesktop
 
             return 0;
         };
+        _ = GCHandle.Alloc(start); // Windows holds it until the thread has ended, which nobody waits for
 
         // Not a .NET thread: COM gives those a window at once, and a thread with a window can't change its desktop.
         nint thread = CreateThread(0, 0, start, 0, 0, 0);
@@ -61,9 +74,8 @@ internal static class HiddenDesktop
             throw new Win32Exception();
         }
 
-        _ = WaitForSingleObject(thread, uint.MaxValue);
         _ = CloseHandle(thread);
-        GC.KeepAlive(start);
+        over.Wait();
         failure?.Throw();
 
         async Task RunAsync(Dispatcher dispatcher)
@@ -123,9 +135,6 @@ internal static class HiddenDesktop
 
     [DllImport("kernel32.dll", SetLastError = true, ExactSpelling = true)]
     private static extern nint CreateThread(nint security, nuint stack, ThreadStart start, nint parameter, uint flags, nint id);
-
-    [DllImport("kernel32.dll", ExactSpelling = true)]
-    private static extern uint WaitForSingleObject(nint handle, uint milliseconds);
 
     [DllImport("kernel32.dll", ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

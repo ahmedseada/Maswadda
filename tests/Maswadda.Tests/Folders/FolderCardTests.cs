@@ -323,6 +323,7 @@ public sealed class FolderCardTests(ITestOutputHelper output) : IAsyncLifetime, 
     // ---------------------------------------------------------------- the window
 
     [Fact]
+    [RunsAlone]
     public void AHangingDisk_HoldsUpNothingOnTheCard() => HiddenDesktop.Run(async () =>
     {
         _disk.Window = Thread.CurrentThread;
@@ -370,6 +371,7 @@ public sealed class FolderCardTests(ITestOutputHelper output) : IAsyncLifetime, 
     });
 
     [Fact]
+    [RunsAlone]
     public void AFolderOfFiftyThousandFiles_ScrollsAndNeverHoldsUpTheWindow() => HiddenDesktop.Run(async () =>
     {
         const int Files = 50_000;

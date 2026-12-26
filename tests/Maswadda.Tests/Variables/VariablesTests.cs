@@ -28,7 +28,6 @@ using Xunit.Abstractions;
 namespace Maswadda.Tests.Variables;
 
 /// <summary>Variables on a real pad (SQLite in a temp folder): {{name}} is stored, the value is shown, copied and sent.</summary>
-[OneAtATime]
 public sealed class VariablesTests(ITestOutputHelper output) : IAsyncLifetime
 {
     private const string Secret = "s3cr3t-value";

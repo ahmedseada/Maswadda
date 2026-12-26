@@ -133,6 +133,7 @@ public sealed class AutomationCardTests(ITestOutputHelper output)
     });
 
     [Fact]
+    [RunsAlone]
     public void AStormOfEvents_DoesNotHoldUpTheWindow() => HiddenDesktop.Run(async () =>
     {
         await using AutomationFixture f = await CreateAsync();

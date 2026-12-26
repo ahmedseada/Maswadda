@@ -1,5 +1,6 @@
 using Maswadda.App.Elements;
 using Maswadda.Tests.Elements;
+using Maswadda.Tests.TestDoubles;
 using Xunit;
 using Xunit.Abstractions;
 using static Maswadda.Tests.Folders.FolderTestKit;
@@ -94,7 +95,6 @@ public sealed class FolderTreeTests(ITestOutputHelper output) : IDisposable
         await UntilAsync(() => tree.Rows.Any(r => r.Name == "Core"), "src");
         FolderRow readme = tree.Row("readme.md");
         tree.Selected = readme;
-        await Task.Delay(300); // the watcher starts on another thread
 
         _folder.Write("src/Web/new.txt", "x");
         await UntilAsync(() => tree.Rows.Any(r => r.Name == "Web"), "the new folder in an open one");
@@ -140,8 +140,8 @@ public sealed class FolderTreeTests(ITestOutputHelper output) : IDisposable
     public void ManyChanges_AreOneRefreshWithAPauseBetween() => ElementScreen.OnUi(async () =>
     {
         using var disk = new HangingDisk { Hangs = false };
+        long begin = System.Diagnostics.Stopwatch.GetTimestamp();
         FolderTreeViewModel tree = await OpenAsync(disk);
-        await Task.Delay(300);
         for (int i = 0; i < 40; i++)
         {
             _folder.Write($"burst{i}.txt", "x");
@@ -149,7 +149,8 @@ public sealed class FolderTreeTests(ITestOutputHelper output) : IDisposable
         }
 
         await UntilAsync(() => tree.Rows.Any(r => r.Name == "burst39.txt"), "the last one");
-        Assert.InRange(disk.Calls, 2, 4);
+        int pauses = (int)(System.Diagnostics.Stopwatch.GetElapsedTime(begin).TotalSeconds / 2);
+        Assert.InRange(disk.Calls, 2, 2 + pauses); // the first look, one report, and one more after each pause of two seconds
 
         // Work inside a folder that is not open is none of the list's business.
         await Task.Delay(700);
@@ -248,6 +249,7 @@ public sealed class FolderTreeTests(ITestOutputHelper output) : IDisposable
 
     /// <summary>A drive that never answers: the window stays free, the card says so, and it is well again when the drive is.</summary>
     [Fact]
+    [RunsAlone]
     public void ADiskThatHangs_NeverHoldsUpTheWindow() => ElementScreen.OnUi(async () =>
     {
         using var disk = new HangingDisk { Hangs = false, Window = Thread.CurrentThread };

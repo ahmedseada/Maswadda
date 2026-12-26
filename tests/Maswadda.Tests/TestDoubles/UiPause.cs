@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Windows.Threading;
+using Maswadda.App.Services;
 
 namespace Maswadda.Tests.TestDoubles;
 
@@ -57,7 +58,24 @@ public static class UiPause
 
 /// <summary>Tests that measure pauses, or share one stand-in for the disk: they run alone.</summary>
 [Xunit.CollectionDefinition(Name, DisableParallelization = true)]
-public sealed class PauseTests
+public sealed class PauseTests : Xunit.ICollectionFixture<PauseTests.AppPatience>
 {
     public const string Name = "Pauses of the window";
+
+    /// <summary>Here the window waits for a disk only as long as it does in the app.</summary>
+    public sealed class AppPatience : IDisposable
+    {
+        private readonly TimeSpan? _ofOtherTests = QuickDisk.PatienceOfTests;
+
+        public AppPatience() => QuickDisk.PatienceOfTests = null;
+
+        public void Dispose() => QuickDisk.PatienceOfTests = _ofOtherTests;
+    }
 }
+
+/// <summary>
+/// A test, or a class of them, that measures how long the window does not answer, in a class whose other tests may run beside
+/// each other. It runs when those are done, as the tests of <see cref="PauseTests"/> do.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
+public sealed class RunsAloneAttribute : Attribute;
