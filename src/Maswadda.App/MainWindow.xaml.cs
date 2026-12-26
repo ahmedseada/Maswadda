@@ -317,6 +317,11 @@ public partial class MainWindow : Window
                 return;
             }
 
+            if (e.Key != Key.Escape && Elements.CardWebView.HasKeyboard(e.OriginalSource))
+            {
+                return;
+            }
+
             bool isTypingInTextBox = Behaviors.VisualTreeQueries.IsTextInput(Keyboard.FocusedElement);
             bool inCardEditor = isTypingInTextBox && Keyboard.FocusedElement is DependencyObject focused && Elements.ElementChrome.GetOwner(focused) is not null;
             Key key = e.Key == Key.System ? e.SystemKey : e.Key;

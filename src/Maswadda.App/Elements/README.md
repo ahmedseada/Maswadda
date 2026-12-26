@@ -281,7 +281,8 @@ Behaviours (`ElementBehaviors`): `CommitOnLostFocus`, `CommitOnEnter` (single-li
 `FocusWhenEditing` (always-visible editors focus when Edit starts), `FimShortcut` (Ctrl+Space), `LostFocusCommand`,
 `ReactPickerOnClick`, `RowEditing` (the row keyboard of list elements), `ActionsMenuOnClick` (a button that opens a menu
 of `ActionDescriptor`s). Also: `CodeGutter.Gutter` (line numbers that follow wrapping), `CardWebView` (a live web page in a
-card, WebView2 composition control created only while shown, registered with `CardSnapshotRegistry` for PNG export),
+card, registered with `CardSnapshotRegistry` for PNG export; `LivePages` decides which cards on screen have one of the few
+browsers, `PageBrowser` holds them and refuses what a page may not do; the others show the page's last picture),
 `MarkdownView` (formatted Markdown, Markdig), `AllTrueToVisibilityConverter`.
 
 Rule: **no code-behind event handlers in element templates** (the XAML compiler cannot wire template events on
@@ -296,7 +297,7 @@ controls defined in this assembly); use commands and the behaviours above.
   `CardMetadata`: `reactions` (`[{emoji, count}]`), `reactionsHidden`, `direction` (`"rtl"`/`"ltr"` once the user
   or an action they ran chose the card's direction; null = detected from the text on load) and `frame` (below); unknown
   properties are preserved. Elements keep small per-card settings there with `GetFlag/WithFlag` and `GetText/WithText`
-  (e.g. Link `linkLivePage`, Code `templateOutput`), read through `Metadata` and changed with `UpdateMetadataAsync` in the base.
+  (e.g. Link `linkView`, Code `templateOutput`), read through `Metadata` and changed with `UpdateMetadataAsync` in the base.
 * **Direction:** setting `CanvasItemViewModel.Direction` stores the choice; `TextAlign` is the WPF value (Left/Right
   mirrored on RTL cards) of the on-screen `VisualTextAlign`; code typed into an RTL card switches it to LTR once
   (`TextDirectionRules`, Application layer), and list rows that read as code are laid out LTR on their own.
@@ -319,7 +320,7 @@ behind it.
 
 ## Media fit: Fit | Cover (cards that show a picture or video)
 
-An element whose definition gives a `DefaultMediaFit` (Image, GIF, Sticker, Video sticker: Fit; Video: Cover) offers
+An element whose definition gives a `DefaultMediaFit` (Image, GIF, Sticker, Video sticker, Link: Fit; Video: Cover) offers
 `card.mediaFit` under the card toolbar's Tools. The choice is `"mediaFit": "fit" | "cover"` in the metadata, absent = the
 default; `BoardViewModel.SetSelectedMediaFitCommand` sets every selected media card in one undo step. The body binds
 `MediaStretch`, centres its picture and sits in a `RoundedGrid`, which cuts it to round corners. Popup and preview always show

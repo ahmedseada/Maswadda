@@ -10,12 +10,38 @@
                ToolTip="{Binding SiteLabel}"/>
     </DataTemplate>
 
-    <!-- Body of the Link element: site, clickable page title, description, URL (editable), status, then the preview image (or the live page). -->
+    <!-- The reader is built only when it is shown: a long page takes a moment. -->
+    <DataTemplate x:Key="LinkReaderTemplate" DataType="{x:Type elements:LinkElementViewModel}">
+        <Grid>
+            <elements:MarkdownView Pictures="{Binding ReaderPicture}"
+                                   Markdown="{Binding ReaderText}"
+                                   IsSelectionEnabled="{Binding IsSelected}"
+                                   Foreground="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Grid}}"
+                                   FontFamily="{Binding EffectiveFontFamily}"
+                                   FontSize="{Binding BodyFontSize}"
+                                   Margin="6,0,2,4"
+                                   AutomationProperties.Name="Text of the page"/>
+            <StackPanel VerticalAlignment="Center" Margin="16,0" Visibility="{Binding HasReaderHint, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="{Binding ReaderHint}" Style="{StaticResource ElementMutedTextStyle}" TextWrapping="Wrap" TextAlignment="Center"/>
+                <Button Content="Get the page" Command="{Binding RefreshPreviewCommand}" Style="{StaticResource ElementInlineButtonStyle}" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+            </StackPanel>
+        </Grid>
+    </DataTemplate>
+
+    <!-- One of the three names on the switch; the chosen one is marked. -->
+    <Style x:Key="LinkViewButtonStyle" TargetType="Button" BasedOn="{StaticResource ElementInlineButtonStyle}">
+        <Setter Property="Padding" Value="5,1"/>
+        <Setter Property="FontSize" Value="10.5"/>
+        <Setter Property="Command" Value="{Binding SetViewCommand}"/>
+        <Setter Property="CommandParameter" Value="{Binding Content, RelativeSource={RelativeSource Self}}"/>
+    </Style>
+
+    <!-- Body of the Link element. One line on top (address, sound, the switch, refresh); under it the page, its text to read,
+         or the summary: title, description, URL and picture. The URL editor and what is being fetched come between them. -->
     <DataTemplate DataType="{x:Type elements:LinkElementViewModel}">
         <Border Style="{StaticResource ElementInsetPanelStyle}" Padding="0" ClipToBounds="True">
             <DockPanel LastChildFill="True">
-                <StackPanel DockPanel.Dock="Top" Margin="10,7,10,6">
-                    <!-- Site line: favicon, site name / host, refresh. -->
+                <StackPanel DockPanel.Dock="Top" Margin="10,4,6,4">
                     <DockPanel LastChildFill="True">
                         <Button DockPanel.Dock="Right"
                                 Content="↻"
@@ -23,20 +49,48 @@
                                 ToolTip="{Binding RefreshToolTip}"
                                 Style="{StaticResource ElementInlineButtonStyle}"
                                 Padding="5,0"
+                                AutomationProperties.Name="Refresh"
                                 Visibility="{Binding IsFetching, Converter={StaticResource InverseBoolToVisibility}}"/>
+                        <Border DockPanel.Dock="Right" CornerRadius="6" Margin="6,0,2,0" Padding="1" Background="{StaticResource ElementInsetBrush}" VerticalAlignment="Center"
+                                Visibility="{Binding CanChooseView, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="PageButton" Content="Page" Style="{StaticResource LinkViewButtonStyle}" ToolTip="The page itself. Select the card to scroll and click in it"/>
+                                <Button x:Name="ReaderButton" Content="Reader" Style="{StaticResource LinkViewButtonStyle}" ToolTip="The page's text, tables and pictures, to read here"/>
+                                <Button x:Name="SummaryButton" Content="Summary" Style="{StaticResource LinkViewButtonStyle}" ToolTip="The page's title, description and picture"/>
+                            </StackPanel>
+                        </Border>
+                        <Button x:Name="SoundButton" DockPanel.Dock="Right" Content="🔇" Command="{Binding ToggleSoundCommand}" ToolTip="This page plays sound. Click to hear it"
+                                AutomationProperties.Name="Sound of the page" Style="{StaticResource ElementInlineButtonStyle}" Padding="4,0"
+                                Visibility="{Binding ShowsSoundButton, Converter={StaticResource BoolToVisibility}}"/>
                         <Image DockPanel.Dock="Left" Source="{Binding Favicon}" Width="16" Height="16" Margin="0,0,6,0"
                                RenderOptions.BitmapScalingMode="HighQuality"
                                Visibility="{Binding HasFavicon, Converter={StaticResource BoolToVisibility}}"/>
-                        <TextBlock Text="{Binding SiteLabel}"
-                                   Style="{StaticResource ElementMutedTextStyle}"
-                                   FontSize="11"
-                                   TextTrimming="CharacterEllipsis"
-                                   FlowDirection="LeftToRight"/>
+                        <Grid VerticalAlignment="Center">
+                            <TextBlock x:Name="Site"
+                                       Text="{Binding SiteLabel}"
+                                       Style="{StaticResource ElementMutedTextStyle}"
+                                       FontSize="11"
+                                       TextTrimming="CharacterEllipsis"
+                                       FlowDirection="LeftToRight"/>
+                            <Button x:Name="Address" Command="{Binding OpenInBrowserCommand}" ToolTip="{Binding AddressToolTip}" Cursor="Hand" Focusable="False" Visibility="Collapsed"
+                                    AutomationProperties.Name="{Binding AddressLabel}">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <TextBlock Text="{Binding AddressLabel}" Style="{StaticResource ElementMutedTextStyle}" FontSize="11" TextTrimming="CharacterEllipsis" FlowDirection="LeftToRight"/>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                        </Grid>
                     </DockPanel>
+
+                    <!-- The page was chosen and cannot be shown: why, in one line. -->
+                    <TextBlock Text="{Binding PageProblem}" ToolTip="{Binding PageProblem}" Foreground="{DynamicResource WarningBrush}" FontSize="11" Margin="0,3,4,0" TextTrimming="CharacterEllipsis"
+                               AutomationProperties.LiveSetting="Polite" Visibility="{Binding HasPageProblem, Converter={StaticResource BoolToVisibility}}"/>
 
                     <!-- Page title: a link that opens the default browser. Without rounding: on a display at 125 % it takes a
                          sliver off the height, and a trimmed title then draws one line less than it has room for. -->
-                    <Button Command="{Binding OpenInBrowserCommand}"
+                    <Button x:Name="PageTitle"
+                            Command="{Binding OpenInBrowserCommand}"
                             ToolTip="{Binding Url}"
                             Cursor="Hand"
                             Margin="0,4,0,0"
@@ -62,7 +116,8 @@
                                    TextDecorations="Underline"/>
                     </Button>
 
-                    <TextBlock Text="{Binding PageDescription}"
+                    <TextBlock x:Name="Description"
+                               Text="{Binding PageDescription}"
                                Visibility="{Binding HasDescription, Converter={StaticResource BoolToVisibility}}"
                                Style="{StaticResource ElementSecondaryTextStyle}"
                                TextAlignment="Left"
@@ -73,7 +128,8 @@
                                TextTrimming="CharacterEllipsis"/>
 
                     <!-- URL: read view, or the editor while editing ("Edit URL"; Enter or leaving the box saves). -->
-                    <TextBlock variables:VariableView.Text="{Binding Url}"
+                    <TextBlock x:Name="ReadUrl"
+                               variables:VariableView.Text="{Binding Url}"
                                Visibility="{Binding IsEditing, Converter={StaticResource InverseBoolToVisibility}}"
                                Style="{StaticResource ElementMutedTextStyle}"
                                FlowDirection="LeftToRight"
@@ -96,19 +152,19 @@
                              elements:ElementBehaviors.CommitOnLostFocus="True"/>
 
                     <!-- Status: fetching (with Cancel), error (with Retry), or no preview yet. -->
-                    <DockPanel Margin="0,5,0,0" Visibility="{Binding IsFetching, Converter={StaticResource BoolToVisibility}}">
+                    <DockPanel x:Name="Fetching" Margin="0,5,0,0" Visibility="{Binding IsFetching, Converter={StaticResource BoolToVisibility}}">
                         <Button DockPanel.Dock="Right" Content="Cancel" Command="{Binding CancelFetchCommand}"
                                 Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Stop fetching this page"/>
                         <ProgressBar IsIndeterminate="True" Height="3" Width="40" Margin="0,0,6,0" VerticalAlignment="Center" DockPanel.Dock="Left"/>
                         <TextBlock Text="Fetching page preview…" Style="{StaticResource ElementMutedTextStyle}"/>
                     </DockPanel>
-                    <DockPanel Margin="0,5,0,0" Visibility="{Binding HasPreviewError, Converter={StaticResource BoolToVisibility}}">
+                    <DockPanel x:Name="FetchError" Margin="0,5,0,0" Visibility="{Binding HasPreviewError, Converter={StaticResource BoolToVisibility}}">
                         <Button DockPanel.Dock="Right" Content="Retry" Command="{Binding RefreshPreviewCommand}"
                                 Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Try fetching the page again"/>
                         <TextBlock Text="{Binding PreviewError}" Foreground="{DynamicResource WarningBrush}" FontSize="11"
                                    TextWrapping="Wrap" VerticalAlignment="Center"/>
                     </DockPanel>
-                    <DockPanel Margin="0,5,0,0" Visibility="{Binding ShowEmptyHint, Converter={StaticResource BoolToVisibility}}">
+                    <DockPanel x:Name="EmptyHint" Margin="0,5,0,0" Visibility="{Binding ShowEmptyHint, Converter={StaticResource BoolToVisibility}}">
                         <Button DockPanel.Dock="Left" Content="Fetch preview" Command="{Binding RefreshPreviewCommand}"
                                 Style="{StaticResource ElementInlineButtonStyle}"
                                 ToolTip="Fetch the page's title, description, icon and image (uses the network once)"/>
@@ -116,11 +172,31 @@
                 </StackPanel>
                 <!-- Media fills the rest of the card under the text and follows the panel's round bottom corners. -->
                 <elements:BottomRoundedGrid CornerRadius="7">
-                    <!-- Live page (per-card "Live Page on Card"): the WebView2 exists only while this is shown. -->
+                    <!-- The page: LivePages says when its browser is there. -->
                     <elements:CardWebView Source="{Binding LinkTarget}"
-                                          Visibility="{Binding ShowLivePage, Converter={StaticResource BoolToVisibility}}"/>
+                                          Page="{Binding}"
+                                          Reload="{Binding Reload}"
+                                          IsActive="{Binding IsSelected}"
+                                          IsSoundOn="{Binding IsSoundOn}"
+                                          IsPlaying="{Binding IsPagePlaying}"
+                                          Visibility="{Binding ShowsPage, Converter={StaticResource BoolToVisibility}}"/>
 
-                    <!-- Preview image (og:image), cropped to fill the space the card leaves it. -->
+                    <!-- Its text. Selected, the text can be marked and copied; before that, dragging moves the card. -->
+                    <ContentControl Focusable="False" Content="{Binding}">
+                        <ContentControl.Style>
+                            <Style TargetType="ContentControl">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ShowsReader}" Value="True">
+                                        <Setter Property="ContentTemplate" Value="{StaticResource LinkReaderTemplate}"/>
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ContentControl.Style>
+                    </ContentControl>
+
+                    <!-- The page's own picture (og:image), whole; Cover fills the space instead. -->
                     <Border ClipToBounds="True">
                         <Border.Style>
                             <Style TargetType="Border">
@@ -129,20 +205,60 @@
                                     <MultiDataTrigger>
                                         <MultiDataTrigger.Conditions>
                                             <Condition Binding="{Binding HasPreviewImage}" Value="True"/>
-                                            <Condition Binding="{Binding ShowLivePage}" Value="False"/>
+                                            <Condition Binding="{Binding ShowsSummary}" Value="True"/>
                                         </MultiDataTrigger.Conditions>
                                         <Setter Property="Visibility" Value="Visible"/>
                                     </MultiDataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </Border.Style>
-                        <Image Source="{Binding PreviewImage}"
-                               Stretch="UniformToFill"
+                        <Image x:Name="Picture"
+                               Source="{Binding PreviewImage}"
+                               Stretch="{Binding MediaStretch}"
+                               StretchDirection="DownOnly"
+                               HorizontalAlignment="Center"
                                VerticalAlignment="Center"
                                RenderOptions.BitmapScalingMode="HighQuality"/>
                     </Border>
                 </elements:BottomRoundedGrid>
             </DockPanel>
         </Border>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsMediaCover}" Value="True">
+                <Setter TargetName="Picture" Property="StretchDirection" Value="Both"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding ShowsSummary}" Value="False">
+                <Setter TargetName="Site" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="Address" Property="Visibility" Value="Visible"/>
+                <Setter TargetName="PageTitle" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="Description" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="ReadUrl" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="EmptyHint" Property="Visibility" Value="Collapsed"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding HasPageProblem}" Value="True">
+                <Setter TargetName="EmptyHint" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="FetchError" Property="Visibility" Value="Collapsed"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding ShowsPage}" Value="True">
+                <Setter TargetName="Fetching" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="FetchError" Property="Visibility" Value="Collapsed"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsSoundOn}" Value="True">
+                <Setter TargetName="SoundButton" Property="Content" Value="🔊"/>
+                <Setter TargetName="SoundButton" Property="ToolTip" Value="Turn the page's sound off"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding View}" Value="Page">
+                <Setter TargetName="PageButton" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                <Setter TargetName="PageButton" Property="FontWeight" Value="SemiBold"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding View}" Value="Reader">
+                <Setter TargetName="ReaderButton" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                <Setter TargetName="ReaderButton" Property="FontWeight" Value="SemiBold"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding View}" Value="Summary">
+                <Setter TargetName="SummaryButton" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                <Setter TargetName="SummaryButton" Property="FontWeight" Value="SemiBold"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
     </DataTemplate>
 </ResourceDictionary>

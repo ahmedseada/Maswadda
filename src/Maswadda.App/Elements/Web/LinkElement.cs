@@ -1,11 +1,10 @@
-using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using Maswadda.App.Actions;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements;
+using Maswadda.Application.Mcp.Research;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Variables;
 using Maswadda.Domain.Entities;
@@ -15,23 +14,24 @@ using Microsoft.Extensions.Logging;
 namespace Maswadda.App.Elements;
 
 /// <summary>
-/// Web link (URL in <c>text_content</c>). The card shows the page's favicon, site, title (click opens the browser),
-/// description and preview image, fetched when the link is created, its URL is edited or the user presses Refresh,
-/// and cached in the vault. The popup browses the live page in WebView2; "Live Page on Card" embeds it in the card.
-/// Also hosts migrated Browser cards.
+/// Web link (URL in <c>text_content</c>). The card shows one of three views (<see cref="LinkView"/>), chosen on the card: the
+/// page itself (<see cref="CardWebView"/>), its content to read, or its title, description and picture. What the last two
+/// show is fetched when the link is created, its URL is edited or the user presses Refresh, or comes from the loaded page,
+/// and is cached in the vault. The popup browses the page. Also hosts migrated Browser cards.
 /// </summary>
 public sealed class LinkElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Link;
     public override string DisplayName => "Web Link";
     public override IReadOnlyList<string> OtherNames => ["url", "website", "page", "bookmark", "رابط", "موقع"];
-    public override string Description => "Web link card: page title, description and preview image; browse it in the popup viewer";
+    public override string Description => "A web page on a card: the page itself, its text to read, or its title and picture";
     public override string BadgeText => "LINK";
     public override string BadgeColor => "#0284C7";
     public override string IconKey => "IconGlobe";
     public override ElementCategory Category => ElementCategory.Web;
     public override int SliderOrder => 0;
     public override ElementCapabilities Capabilities => ElementCapabilities.TextFormatting;
+    public override MediaFit? DefaultMediaFit => MediaFit.Fit;
     public override string? ResourceDictionaryPath => "Elements/Web/LinkElement.xaml";
 
     protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
@@ -56,10 +56,9 @@ public sealed class LinkElementDefinition : ElementDefinition
     }
 }
 
-public sealed class LinkElementViewModel : CanvasItemViewModel
+public sealed class LinkElementViewModel : CanvasItemViewModel, ICardPage
 {
-    /// <summary>The per-card flag (common metadata) that embeds the live page in the card.</summary>
-    public const string LivePageFlag = "linkLivePage";
+    private const int PictureWidth = 720;
 
     private LinkPreview? _preview;
     private bool _cacheChecked;
@@ -69,15 +68,23 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
     private ImageSource? _previewImage;
     private string _editableUrl = string.Empty;
     private CancellationTokenSource? _fetchCts;
+    private string? _pageProblem;
+    private string? _readerText;
+    private bool _isReaderLooked;
+    private int _reload;
+    private bool _isSoundOn;
+    private bool _isPagePlaying;
 
     public LinkElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
         : base(definition, model, services)
     {
-        RefreshPreviewCommand = new AsyncRelayCommand(() => RefreshPreviewAsync(), onError: ex => Notifications.ReportCrash("Refresh Link Preview", ex), allowReentrancy: true);
+        RefreshPreviewCommand = new AsyncRelayCommand(RefreshAsync, onError: ex => Notifications.ReportCrash("Refresh Link Preview", ex), allowReentrancy: true);
         CancelFetchCommand = new RelayCommand(CancelFetch, () => IsFetching);
         OpenInBrowserCommand = BoardCommand(b => b.OpenPrimaryExternalCommand);
-        ToggleLivePageCommand = new AsyncRelayCommand(() => UpdateMetadataAsync(m => m.WithFlag(LivePageFlag, !m.GetFlag(LivePageFlag))),
-            onError: ex => Notifications.ReportCrash("Live Page on Card", ex));
+        SetViewCommand = new AsyncRelayCommand<string>(name => LinkViews.Parse(name) is { } view ? SetViewAsync(view) : Task.CompletedTask,
+            onError: ex => Notifications.ReportCrash("Link View", ex), allowReentrancy: true);
+        ToggleSoundCommand = new RelayCommand(() => IsSoundOn = !IsSoundOn);
+        ReaderPicture = LoadReaderPictureAsync;
         EditUrlCommand = new RelayCommand(BeginEditUrl);
     }
 
@@ -89,7 +96,10 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
     /// <summary>Opens the URL in the default browser (the card title is this link).</summary>
     public ICommand OpenInBrowserCommand { get; }
 
-    public ICommand ToggleLivePageCommand { get; }
+    /// <summary>Shows the view named by the parameter ("page", "reader" or "summary").</summary>
+    public ICommand SetViewCommand { get; }
+
+    public ICommand ToggleSoundCommand { get; }
 
     public ICommand EditUrlCommand { get; }
 
@@ -185,6 +195,8 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
             if (SetProperty(ref _isFetching, value))
             {
                 OnPropertyChanged(nameof(ShowEmptyHint));
+                OnPropertyChanged(nameof(HasReaderHint));
+                OnPropertyChanged(nameof(ReaderHint));
                 ((RelayCommand)CancelFetchCommand).NotifyCanExecuteChanged();
             }
         }
@@ -214,10 +226,229 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
         ? "Fetch the page's title, description, icon and image (uses the network once)"
         : $"Fetched {_preview.FetchedAt.ToLocalTime():g}. Refresh fetches the page again.";
 
-    // ---------------------------------------------------------------- live page and URL editing
+    // ---------------------------------------------------------------- the three views
 
-    /// <summary>True embeds the live page in the card (WebView2, created only while the card shows it).</summary>
-    public bool ShowLivePage => Metadata.GetFlag(LivePageFlag);
+    /// <summary>
+    /// The view chosen for this card. A guest of a shared pad always has the summary: nothing is fetched on a guest's computer
+    /// because of the owner's cards.
+    /// </summary>
+    public LinkView View => IsGuest ? LinkView.Summary : LinkViews.Of(Metadata);
+
+    /// <summary>What the card shows now: a page that cannot be loaded gives way to its kept text, else to the summary.</summary>
+    public LinkView ShownView => View != LinkView.Page || _pageProblem is null ? View : _readerText is null ? LinkView.Summary : LinkView.Reader;
+
+    public bool ShowsPage => ShownView == LinkView.Page;
+
+    public bool ShowsReader => ShownView == LinkView.Reader;
+
+    public bool ShowsSummary => ShownView == LinkView.Summary;
+
+    /// <summary>The site and address in one line, above the page and the reader.</summary>
+    public string AddressLabel
+    {
+        get
+        {
+            if (!HttpUrl.TryParse(LinkTarget, assumeHttps: true, out Uri? uri))
+            {
+                return Url;
+            }
+
+            string address = WebUrlPolicy.Readable(uri.AbsoluteUri);
+            return address[(address.IndexOf("://", StringComparison.Ordinal) + 3)..].TrimEnd('/');
+        }
+    }
+
+    public string AddressToolTip => string.Join('\n', new[] { PageTitle, PageDescription, Url, "Click to open it in the browser." }.Where(t => !string.IsNullOrWhiteSpace(t)));
+
+    public bool CanChooseView => !IsGuest;
+
+    /// <summary>Why the page is not shown although it was chosen, in one line; null while it is.</summary>
+    public string? PageProblem => View == LinkView.Page && _pageProblem is { } problem ? _readerText is null ? problem : $"{problem} This is its text from the last time." : null;
+
+    public bool HasPageProblem => PageProblem is not null;
+
+    /// <summary>The page's content as Markdown, or null.</summary>
+    public string? ReaderText => _readerText;
+
+    /// <summary>What the reader says when it has nothing to read.</summary>
+    public string? ReaderHint => _readerText is not null || !_isReaderLooked || IsFetching || HasPreviewError ? null
+        : _preview is null ? "The text of this page is not on this computer yet."
+        : "This page has no text until its scripts have run. Choose Page once; then it can be read here too.";
+
+    public bool HasReaderHint => ReaderHint is not null;
+
+    /// <summary>Finds the file of a picture in the text (see <see cref="MarkdownView.Pictures"/>).</summary>
+    public Func<string, CancellationToken, Task<string?>> ReaderPicture { get; }
+
+    /// <summary>Goes up when the page is to be loaded again.</summary>
+    public int Reload
+    {
+        get => _reload;
+        private set => SetProperty(ref _reload, value);
+    }
+
+    /// <summary>The page is silent until the user turns its sound on; not saved.</summary>
+    public bool IsSoundOn
+    {
+        get => _isSoundOn;
+        set
+        {
+            if (SetProperty(ref _isSoundOn, value))
+            {
+                OnPropertyChanged(nameof(ShowsSoundButton));
+            }
+        }
+    }
+
+    /// <summary>Set by the page's control.</summary>
+    public bool IsPagePlaying
+    {
+        get => _isPagePlaying;
+        set
+        {
+            if (SetProperty(ref _isPagePlaying, value))
+            {
+                OnPropertyChanged(nameof(ShowsSoundButton));
+            }
+        }
+    }
+
+    public bool ShowsSoundButton => ShowsPage && (_isPagePlaying || _isSoundOn);
+
+    private bool IsGuest => Host?.CreateActionContext().Board.IsGuestPad == true;
+
+    private ILinkPreviewService? Previews => Host?.CreateActionContext().Board.LinkPreviews;
+
+    /// <summary>Chooses the view (one undo step). Choosing the page again after it failed tries it again.</summary>
+    public async Task SetViewAsync(LinkView view)
+    {
+        if (IsGuest)
+        {
+            return;
+        }
+
+        _pageProblem = null;
+        if (LinkViews.Of(Metadata) != view)
+        {
+            await UpdateMetadataAsync(m => LinkViews.With(m, view));
+        }
+
+        NotifyView();
+        if (view == LinkView.Reader)
+        {
+            await LookForReaderAsync();
+            if (_readerText is null && !IsFetching)
+            {
+                await RefreshPreviewAsync();
+            }
+        }
+    }
+
+    /// <summary>Loads the page and its preview again.</summary>
+    private Task RefreshAsync()
+    {
+        _pageProblem = null;
+        Reload++;
+        NotifyView();
+        return RefreshPreviewAsync();
+    }
+
+    async Task<byte[]?> ICardPage.LastPictureAsync() =>
+        Previews is { } previews && LinkTarget is { } url ? await Task.Run(() => previews.TryLoadPagePicture(url)) : null;
+
+    void ICardPage.KeepPicture(byte[] picture)
+    {
+        if (Previews is { } previews && LinkTarget is { } url)
+        {
+            _ = Task.Run(() => previews.KeepPagePicture(url, picture));
+        }
+    }
+
+    async void ICardPage.PageLoaded(string html, Uri address)
+    {
+        try
+        {
+            if (Previews is not { } previews || LinkTarget is not { } url)
+            {
+                return;
+            }
+
+            (string? text, string? title) = await Task.Run(() => (previews.KeepReader(url, html, address), LinkPageParser.Parse(html, address).Title));
+            if (IsDisposed || url != LinkTarget)
+            {
+                return;
+            }
+
+            SetReader(text ?? _readerText);
+            if (_preview is null)
+            {
+                await AdoptPageTitleAsync(title, null); // the site shows its page to browsers only
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "The text of {Url} could not be kept.", Url);
+        }
+    }
+
+    async void ICardPage.PageFailed(string reason)
+    {
+        try
+        {
+            await LookForReaderAsync();
+            if (!IsDisposed)
+            {
+                _pageProblem = reason;
+                NotifyView();
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "The kept text of {Url} could not be read.", Url);
+        }
+    }
+
+    private async Task LookForReaderAsync()
+    {
+        if (_readerText is null && Previews is { } previews && LinkTarget is { } url)
+        {
+            string? text = await Task.Run(() => previews.TryLoadReader(url));
+            if (url == LinkTarget)
+            {
+                SetReader(text);
+            }
+        }
+
+        _isReaderLooked = true;
+        NotifyView();
+    }
+
+    private void SetReader(string? text)
+    {
+        _readerText = text;
+        NotifyView();
+    }
+
+    private Task<string?> LoadReaderPictureAsync(string picture, CancellationToken ct) =>
+        Previews is { } previews && LinkTarget is { } url ? Task.Run(() => previews.ReaderPictureAsync(url, picture, ct), ct) : Task.FromResult<string?>(null);
+
+    private void NotifyView()
+    {
+        OnPropertyChanged(nameof(View));
+        OnPropertyChanged(nameof(ShownView));
+        OnPropertyChanged(nameof(ShowsPage));
+        OnPropertyChanged(nameof(ShowsReader));
+        OnPropertyChanged(nameof(ShowsSummary));
+        OnPropertyChanged(nameof(CanChooseView));
+        OnPropertyChanged(nameof(PageProblem));
+        OnPropertyChanged(nameof(HasPageProblem));
+        OnPropertyChanged(nameof(ReaderText));
+        OnPropertyChanged(nameof(ReaderHint));
+        OnPropertyChanged(nameof(HasReaderHint));
+        OnPropertyChanged(nameof(ShowsSoundButton));
+    }
+
+    // ---------------------------------------------------------------- URL editing
 
     /// <summary>The URL being edited ("Edit URL"; Enter or leaving the box saves it, then the page is fetched).</summary>
     public string EditableUrl
@@ -242,6 +473,11 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
     {
         // Called when the card joins a board (and on settings changes): read the cached preview, never the network.
         EnsureCacheLoaded();
+        NotifyView();
+        if (View == LinkView.Reader)
+        {
+            _ = LookForReaderAsync();
+        }
     }
 
     /// <summary>
@@ -250,7 +486,7 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
     /// </summary>
     public async Task RefreshPreviewAsync(bool isNewLink = false)
     {
-        ILinkPreviewService? service = Host?.CreateActionContext().Board.LinkPreviews;
+        ILinkPreviewService? service = Previews;
         if (service is null)
         {
             PreviewError = "Page previews are not available here.";
@@ -285,6 +521,7 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
             }
 
             SetPreview(preview);
+            await ReadReaderAgainAsync(service, url);
             await AdoptPageTitleAsync(preview.Title, previousPageTitle);
         }
         catch (LinkPreviewException ex) when (ex.Failure == LinkPreviewFailure.Cancelled)
@@ -300,7 +537,7 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
             if (ReferenceEquals(_fetchCts, cts))
             {
                 PreviewError = ex.Message;
-                if (!isNewLink)
+                if (!isNewLink && !ShowsPage)
                 {
                     Notifications.Publish("Link Preview", ex.Message, ToastSeverity.Warning);
                 }
@@ -323,6 +560,17 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
             }
 
             cts.Dispose();
+        }
+    }
+
+    /// <summary>The fetch has kept the page's text anew.</summary>
+    private async Task ReadReaderAgainAsync(ILinkPreviewService service, string url)
+    {
+        string? text = await Task.Run(() => service.TryLoadReader(url));
+        if (url == LinkTarget)
+        {
+            _isReaderLooked = true;
+            SetReader(text ?? _readerText);
         }
     }
 
@@ -435,14 +683,22 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
             IsEnabled = !IsFetching,
             ToolTip = RefreshToolTip
         });
-        actions.Add(new ActionDescriptor("link.livePage", "Live Page on Card", ToggleLivePageCommand)
+        actions.Add(new ActionDescriptor("link.view", "Show")
         {
             Group = ActionGroups.Element,
             Order = 10,
             Placement = ActionPlacement.ContextMenu | ActionPlacement.CommandPalette,
-            IsChecked = ShowLivePage,
-            ToolTip = "Show the live web page inside the card instead of the preview (loads the page while the card is shown)"
+            ToolTip = "The page itself, its text to read, or its title and picture; the same as the switch on the card",
+            Children =
+            [
+                ViewChoice(LinkView.Page, "Page", "The page itself; select the card to scroll and click in it"),
+                ViewChoice(LinkView.Reader, "Reader", "The page's text, tables and pictures in this card's look"),
+                ViewChoice(LinkView.Summary, "Summary", "The page's title, description and picture")
+            ]
         });
+
+        ActionDescriptor ViewChoice(LinkView view, string label, string toolTip) =>
+            new($"link.view.{label.ToLowerInvariant()}", label, SetViewCommand, label) { IsChecked = View == view, ToolTip = toolTip };
     }
 
     /// <summary>The address may be another one now. The page is fetched again only when the user asks for it.</summary>
@@ -453,11 +709,16 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
         OnPropertyChanged(nameof(LinkTarget));
         OnPropertyChanged(nameof(LinkHost));
         OnPropertyChanged(nameof(SiteLabel));
+        OnPropertyChanged(nameof(AddressLabel));
+        OnPropertyChanged(nameof(AddressToolTip));
     }
 
     protected override void OnTextContentChanged()
     {
         base.OnTextContentChanged();
+        _pageProblem = null;
+        _isReaderLooked = false;
+        SetReader(null);
         OnPropertyChanged(nameof(Url));
         NotifyAddress();
         OnPropertyChanged(nameof(CanOpenLink));
@@ -467,7 +728,14 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
         }
     }
 
-    protected override void OnMetadataChanged() => OnPropertyChanged(nameof(ShowLivePage));
+    protected override void OnMetadataChanged()
+    {
+        NotifyView();
+        if (View == LinkView.Reader && !_isReaderLooked && Host is not null)
+        {
+            _ = LookForReaderAsync();
+        }
+    }
 
     protected override void OnModelRefreshed()
     {
@@ -538,6 +806,9 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
         OnPropertyChanged(nameof(PageDescription));
         OnPropertyChanged(nameof(HasDescription));
         OnPropertyChanged(nameof(PageDirection));
+        OnPropertyChanged(nameof(AddressToolTip));
+        OnPropertyChanged(nameof(HasReaderHint));
+        OnPropertyChanged(nameof(ReaderHint));
         OnPropertyChanged(nameof(SiteLabel));
         OnPropertyChanged(nameof(ShowEmptyHint));
         OnPropertyChanged(nameof(RefreshToolTip));
@@ -578,8 +849,8 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
         string? imagePath = preview.ImageFile;
         _ = Task.Run(async () =>
         {
-            ImageSource? favicon = Decode(faviconPath, 64);
-            ImageSource? image = Decode(imagePath, 720);
+            ImageSource? favicon = faviconPath is null ? null : MarkdownPicture.Decode(faviconPath, 64);
+            ImageSource? image = imagePath is null ? null : MarkdownPicture.Decode(imagePath, PictureWidth);
             try
             {
                 await DeliveryBus.RunOnUiAsync(() =>
@@ -596,31 +867,5 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
                 // Disposed while decoding.
             }
         });
-    }
-
-    private ImageSource? Decode(string? path, int decodeWidth)
-    {
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
-        {
-            return null;
-        }
-
-        try
-        {
-            var image = new BitmapImage();
-            image.BeginInit();
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            image.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
-            image.DecodePixelWidth = decodeWidth;
-            image.UriSource = new Uri(path, UriKind.Absolute);
-            image.EndInit();
-            image.Freeze();
-            return image;
-        }
-        catch (Exception ex) when (ex is IOException or NotSupportedException or ArgumentException or InvalidOperationException or System.Runtime.InteropServices.COMException)
-        {
-            Logger.LogDebug(ex, "Link preview image {Path} could not be decoded.", path);
-            return null;
-        }
     }
 }

@@ -205,6 +205,7 @@ public partial class App : System.Windows.Application
     private static void ConfigureServices(IServiceCollection services)
     {
         services.AddMaswaddaInfrastructure(MaswaddaStorageOptions.Default);
+        Elements.CardWebView.DataFolder = System.IO.Path.Combine(MaswaddaStorageOptions.Default.DataDirectory, "WebView2");
         services.AddMaswaddaIdrakAi();
         services.AddMaswaddaMcpApp();
 
