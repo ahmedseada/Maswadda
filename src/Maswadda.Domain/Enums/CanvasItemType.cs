@@ -87,6 +87,12 @@ public enum CanvasItemType
     /// <summary>One tool of an MCP server the user set up, run by a click. The card stores its fields and the last answer, never a secret.</summary>
     McpTool = 65,
 
+    /// <summary>Notices one kind of thing (a card changed, a time came, a file arrived, a commit, something Idrak reports) and lights up. The card stores only which.</summary>
+    Event = 66,
+
+    /// <summary>Does one thing when an event reaches it by a line. The card stores only what; its switch and its history are kept apart.</summary>
+    Hook = 67,
+
     /// <summary>The user's sign-ins at GitHub and Azure DevOps. The card stores nothing: they belong to this PC, not to a pad.</summary>
     Account = 68
 }

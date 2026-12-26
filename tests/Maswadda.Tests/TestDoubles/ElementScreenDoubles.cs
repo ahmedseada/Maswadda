@@ -89,7 +89,8 @@ public sealed class ElementBoardHarness : IAsyncDisposable
     public RecordingNotificationCenter Notifications { get; } = new();
 
     /// <summary>Creates the board; <paramref name="appServices"/> receives the board so services needing it can be built.</summary>
-    public static async Task<ElementBoardHarness> CreateAsync(Func<BoardViewModel, ServiceProvider, IServiceProvider?>? appServices = null, ElementTools? tools = null)
+    public static async Task<ElementBoardHarness> CreateAsync(Func<BoardViewModel, ServiceProvider, IServiceProvider?>? appServices = null, ElementTools? tools = null,
+        IUiDeliveryBus? uiBus = null)
     {
         string root = Path.Combine(Path.GetTempPath(), $"MaswaddaElementScreens_{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
@@ -106,7 +107,7 @@ public sealed class ElementBoardHarness : IAsyncDisposable
         IConnectionRepository connRepo = provider.GetRequiredService<IConnectionRepository>();
         IBoardRepository boardRepo = provider.GetRequiredService<IBoardRepository>();
         IOperationTracker ops = provider.GetRequiredService<IOperationTracker>();
-        var bus = new InlineUiDeliveryBus();
+        IUiDeliveryBus bus = uiBus ?? new InlineUiDeliveryBus();
         var notifications = new RecordingNotificationCenter();
         var settings = new InMemorySettingsService();
         var shell = new FakeShellLauncher();

@@ -152,6 +152,9 @@ public sealed class ScheduledAlertService : IDisposable
     /// <summary>Raised after every check, so also soon after a reminder or an event changed: calendar cards read again.</summary>
     public event Action? Checked;
 
+    /// <summary>Raised for every timer that ended and reminder that fell due, after the user was told (Event cards).</summary>
+    public event Action<ScheduledAlert>? Alerted;
+
     /// <summary>True after <see cref="Start"/>.</summary>
     public bool IsStarted { get; private set; }
 
@@ -231,6 +234,10 @@ public sealed class ScheduledAlertService : IDisposable
                     alert.ItemType,
                     alert.WasMissed,
                     alert.PlaySound));
+                if (Alerted is { } alerted)
+                {
+                    SafeInvoke(() => alerted(alert));
+                }
             }
 
             NextAlertWakeUtc = plan.NextWakeUtc;

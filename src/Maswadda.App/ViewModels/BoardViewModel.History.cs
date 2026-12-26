@@ -494,10 +494,18 @@ public sealed partial class BoardViewModel
             return;
         }
 
+        bool isHook = Maswadda.Application.Automation.HookChain.IsHook;
         _ = _deliveryBus.RunOnUiAsync(() =>
         {
             if (ActiveBoard is { } board && evt.Change.AffectedBoardIds.Contains(board.Id))
             {
+                if (isHook)
+                {
+                    MirrorOthers(evt.Change); // the user did not ask for it now: selection and caret stay
+                    NotifyHistoryState();
+                    return;
+                }
+
                 ApplyChangeToView(evt.Kind == CanvasChangeKind.Undone ? evt.Change.Inverse() : evt.Change);
             }
 

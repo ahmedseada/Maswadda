@@ -28,6 +28,7 @@ public static class ElementAppServicesRegistration
         services.AddSingleton<MermaidRenderService>();
         services.AddSingleton(_ => new CodeToolFormatter(new ProcessSandboxedCommandRunner(CodeToolFormatter.Allowed)));
         services.AddSingleton<ISecretClipboard, WpfSecretClipboard>();
+        services.AddAutomation();
         return services;
     }
 
@@ -39,5 +40,6 @@ public static class ElementAppServicesRegistration
     {
         ArgumentNullException.ThrowIfNull(provider);
         provider.GetService<ScheduledAlertService>()?.Start();
+        provider.StartAutomation();
     }
 }

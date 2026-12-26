@@ -133,6 +133,8 @@ public static class ElementSamples
             Values = new Dictionary<string, string> { ["name"] = "report" },
             Answer = new McpToolAnswer(Clock.UtcNow, "## Found 2 files\n- report.pdf\n- **report-2.pdf**", 47, 120)
         }).Save(),
+        CanvasItemType.Event => new EventElementCore(new EventElementData { Kind = EventKind.FileNew, Folder = @"D:\Scans", Filter = "*.pdf" }).Save(),
+        CanvasItemType.Hook => new HookElementCore(new HookElementData { Action = HookAction.AddLine, Check = HookCheck.Contains, CheckText = "invoice" }).Save(),
         CanvasItemType.Chat => new ChatElementCore(new ChatElementData
         {
             Turns =

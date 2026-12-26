@@ -296,6 +296,8 @@ public sealed class PadShareEditTests
     [InlineData("AppShortcut")]
     [InlineData("FolderShortcut")]
     [InlineData("Environment")]
+    [InlineData("Event")]
+    [InlineData("Hook")]
     [InlineData("Database")]
     [InlineData("ApiRequest")]
     [InlineData("McpTool")]
