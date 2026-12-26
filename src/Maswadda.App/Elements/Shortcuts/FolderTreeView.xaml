@@ -1,7 +1,8 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:controls="clr-namespace:Maswadda.App.Controls"
-                    xmlns:elements="clr-namespace:Maswadda.App.Elements">
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements"
+                    xmlns:emoji="clr-namespace:Maswadda.App.Emoji">
 
     <Style x:Key="FolderToolStyle" TargetType="Button" BasedOn="{StaticResource ElementInlineButtonStyle}">
         <Setter Property="Padding" Value="4,3"/>
@@ -63,8 +64,8 @@
                     Command="{Binding DataContext.MoreCommand, RelativeSource={RelativeSource AncestorType={x:Type elements:FolderRowList}}}"
                     CommandParameter="{Binding}"/>
             <controls:Skeleton x:Name="Loading" DockPanel.Dock="Left" Shape="Line" Width="120" Visibility="Collapsed" VerticalAlignment="Center"/>
-            <TextBlock x:Name="Label" DockPanel.Dock="Left" Text="{Binding Name, Mode=OneWay}" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis"/>
-            <TextBlock x:Name="Place" Text="{Binding Text, Mode=OneWay}" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="10.5" TextTrimming="CharacterEllipsis"
+            <TextBlock x:Name="Label" DockPanel.Dock="Left" emoji:EmojiText.Text="{Binding Name, Mode=OneWay}" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="Place" emoji:EmojiText.Text="{Binding Text, Mode=OneWay}" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="10.5" TextTrimming="CharacterEllipsis"
                        Foreground="{DynamicResource TextMutedBrush}"/>
         </DockPanel>
         <DataTemplate.Triggers>
@@ -129,17 +130,17 @@
                         <Path Data="{StaticResource IconSearchGlyph}" Style="{StaticResource FolderGlyphStyle}"/>
                     </Button>
                     <Grid>
-                        <TextBlock Text="{Binding Where, Mode=OneWay}" ToolTip="{Binding Root.Path}" Style="{StaticResource ElementMutedTextStyle}" Margin="4,0" TextTrimming="CharacterEllipsis"
+                        <TextBlock emoji:EmojiText.Text="{Binding Where, Mode=OneWay}" ToolTip="{Binding Root.Path}" Style="{StaticResource ElementMutedTextStyle}" Margin="4,0" TextTrimming="CharacterEllipsis"
                                    Visibility="{Binding IsBelowRoot, Converter={StaticResource InverseBoolToVisibility}}"/>
                         <DockPanel LastChildFill="True" Visibility="{Binding IsBelowRoot, Converter={StaticResource BoolToVisibility}}">
                             <Button DockPanel.Dock="Left" Command="{Binding RootCommand}" Style="{StaticResource FolderToolStyle}" ToolTip="{Binding Root.Path}" MaxWidth="96">
-                                <TextBlock Text="{Binding Root.Name, Mode=OneWay}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock emoji:EmojiText.Text="{Binding Root.Name, Mode=OneWay}" TextTrimming="CharacterEllipsis"/>
                             </Button>
                             <TextBlock DockPanel.Dock="Left" Text="›" Style="{StaticResource ElementMutedTextStyle}"/>
                             <Button DockPanel.Dock="Left" Content="…" Command="{Binding UpCommand}" Style="{StaticResource FolderToolStyle}" ToolTip="{Binding Between}"
                                     Visibility="{Binding Between, Converter={StaticResource NullToVisibility}}"/>
                             <TextBlock DockPanel.Dock="Left" Text="›" Style="{StaticResource ElementMutedTextStyle}" Visibility="{Binding Between, Converter={StaticResource NullToVisibility}}"/>
-                            <TextBlock Text="{Binding Current.Name, Mode=OneWay}" ToolTip="{Binding Current.Path}" FontSize="11" FontWeight="SemiBold" Margin="4,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock emoji:EmojiText.Text="{Binding Current.Name, Mode=OneWay}" ToolTip="{Binding Current.Path}" FontSize="11" FontWeight="SemiBold" Margin="4,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                         </DockPanel>
                     </Grid>
                 </DockPanel>
@@ -155,7 +156,7 @@
                     </Button>
                     <Button DockPanel.Dock="Right" Content="{Binding Notice.Label}" Command="{Binding Notice.Command}" Style="{StaticResource FolderToolStyle}"
                             Visibility="{Binding Notice.Label, Converter={StaticResource NullToVisibility}, FallbackValue=Collapsed}"/>
-                    <TextBlock Text="{Binding Notice.Text}" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    <TextBlock emoji:EmojiText.Text="{Binding Notice.Text}" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center"/>
                 </DockPanel>
 
                 <Grid>

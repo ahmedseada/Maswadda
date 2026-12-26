@@ -1,6 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:elements="clr-namespace:Maswadda.App.Elements">
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements"
+                    xmlns:emoji="clr-namespace:Maswadda.App.Emoji">
 
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Shortcuts/FolderTreeView.xaml"/>
@@ -20,7 +21,7 @@
                            Style="{StaticResource ElementMutedTextStyle}" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
                 <ContentPresenter x:Name="Tree" Content="{Binding Tree}"/>
                 <StackPanel x:Name="Small" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" ToolTip="{Binding TargetPath}">
-                    <TextBlock Text="{Binding TargetPath}" Style="{StaticResource ElementMutedTextStyle}" FlowDirection="LeftToRight" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"/>
+                    <TextBlock emoji:EmojiText.Text="{Binding TargetPath}" Style="{StaticResource ElementMutedTextStyle}" FlowDirection="LeftToRight" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"/>
                     <Button Content="Open" Command="{Binding OpenFolderCommand}" Style="{StaticResource ElementInlineButtonStyle}" HorizontalAlignment="Center" Margin="0,3,0,0"/>
                 </StackPanel>
             </Grid>

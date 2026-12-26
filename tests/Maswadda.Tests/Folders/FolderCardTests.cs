@@ -342,9 +342,28 @@ public sealed class FolderCardTests(ITestOutputHelper output) : IAsyncLifetime, 
             _ = card.GetActions(_h.Board.CreateActionContext());
             await UntilAsync(() => tree.Problem is not null, "the card saying so", 30);
             output.WriteLine($"Longest pause while the disk hangs: {pause.Longest.TotalMilliseconds:N0} ms");
-            Assert.True(pause.Longest < TimeSpan.FromMilliseconds(400), pause.Longest.ToString());
+            // Alone it is under 20 ms; other tests of the same process add up to half a second. The disk would hold it for seconds.
+            Assert.True(pause.Longest < TimeSpan.FromMilliseconds(1000), pause.Longest.ToString());
         }
 
+        window.Close();
+        tree.Deactivate();
+    });
+
+    [Fact]
+    public void EmojiInANameOfAFile_IsInColour_AndSearchStillFindsIt() => HiddenDesktop.Run(async () =>
+    {
+        const string Name = "party \U0001F389.txt";
+        File.WriteAllText(_folder.At(Name), "cake");
+        (FolderShortcutElementViewModel card, FolderTreeViewModel tree) = await ShowFolderAsync();
+        (Window window, ElementChrome chrome) = await ShowAsync(card, "Light");
+        await UntilAsync(() => In<Maswadda.App.Emoji.EmojiPicture>(chrome).Any(), "the picture");
+        Assert.Single(In<Maswadda.App.Emoji.EmojiPicture>(chrome));
+        Assert.Equal(Name, tree.Row(Name).Name);
+
+        tree.SearchCommand.Execute(null);
+        tree.Query = "party";
+        await UntilAsync(() => tree.Results.Any(r => r.Name == Name), "the file");
         window.Close();
         tree.Deactivate();
     });
