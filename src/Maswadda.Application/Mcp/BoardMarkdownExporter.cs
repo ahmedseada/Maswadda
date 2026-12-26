@@ -149,6 +149,7 @@ public static class BoardMarkdownExporter
             CanvasItemType.Environment => string.Empty,
             CanvasItemType.Chat => "(chat — private)",
             CanvasItemType.ClipboardShelf => "(clipboard shelf — private)",
+            CanvasItemType.Command => "(command — private)",
             CanvasItemType.Repository => Elements.RepositoryElementCore.Load(text).ToPlainText(),
             CanvasItemType.Database => MarkdownBlocks.Fence(DatabaseElementCore.Load(card.TextContent).ToPlainText(), "sql"),
             CanvasItemType.ApiRequest => ApiRequestElementCore.Load(text).ToMarkdown(string.Empty).Trim(),

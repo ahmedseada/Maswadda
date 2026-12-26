@@ -341,6 +341,17 @@ cards; the Folder card is its `IFolderTreeHost` (what a double-click on a file a
 must not ask the disk in a property or an action. The listing is shown and kept nowhere: not in the card, search, exports,
 MCP, AI input or a shared pad.
 
+## Calc, Clipboard Shelf and Command
+
+- **Calc**: only the text is stored; `CalcSheet` (Application) computes it in the background and `CalcAnswers` draws the answers
+  level with the lines. `decimal`: 28 to 29 digits; powers with a fraction go through `double`.
+- **Clipboard Shelf**: `IPasteTarget.PasteAsync` is the only place that reads the clipboard. `SensitiveData` knows the marks of
+  password managers; what has one is refused. Its pictures are in the vault, and `CardGraphRewriter` copies them to another pad.
+- **Command**: `CommandRuns` (Infrastructure) holds the runs, each in one `ProcessJob`, so a run goes on while another pad is open
+  and ends with its card or the app. Only `RunCommand` starts one. `CommandApprovals` keeps marks of what the user of this
+  computer wrote or allowed; any other command is asked about once. Output, exit code and duration are never stored.
+- `PrivateCards.Has` names the types whose content no model, agent, export or guest gets. Add a type there when it holds such.
+
 ## Reactions
 
 Every card can carry emoji reactions: the `card.react` action (quick picks 😂 👍 ❤️ 🔥 🎉 ✅ ❓ 👀, a "More…" submenu

@@ -67,6 +67,7 @@ public static partial class SharedCards
         [CanvasItemType.Mail] = "Mail",
         [CanvasItemType.Chat] = "Chat",
         [CanvasItemType.ClipboardShelf] = "Clipboard shelf",
+        [CanvasItemType.Command] = "Command",
         [CanvasItemType.Calendar] = "Calendar",
         [CanvasItemType.Agenda] = "Agenda",
         [CanvasItemType.VideoSticker] = "Video sticker"

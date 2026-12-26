@@ -79,5 +79,8 @@ public enum CanvasItemType
     Calc = 62,
 
     /// <summary>Texts, links and pictures the user put there, to be copied back by a click. It never reads the clipboard by itself; the content is private.</summary>
-    ClipboardShelf = 63
+    ClipboardShelf = 63,
+
+    /// <summary>One saved command that runs only on a click, with its last output.</summary>
+    Command = 64
 }
