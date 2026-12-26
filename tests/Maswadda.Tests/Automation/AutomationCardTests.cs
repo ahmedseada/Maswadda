@@ -96,7 +96,8 @@ public sealed class AutomationCardTests(ITestOutputHelper output)
         await f.ConnectAsync(source.Model, hook.Model);
         await Eventually(() => hook.Note.Length == 0);
         await f.AddAsync(CanvasItemType.Text, "One", "x");
-        await Eventually(() => source.IsLit && hook.Last?.Text == "Notification shown");
+        await Eventually(() => source.IsLit); // it stays lit for some seconds only, and the hook may take longer on a busy computer
+        await Eventually(() => hook.Last?.Text == "Notification shown");
 
         // Changing the card in the card keeps it on; an undo of that is a change from outside.
         _ = ChooseAsync(hook.Sentence[^1].Choices!, "hook.if.monday"); // two changes in a row, the first is still being saved
