@@ -1,4 +1,3 @@
-using System.IO;
 using Maswadda.App.Actions;
 using Maswadda.App.ViewModels;
 using Maswadda.Domain.Entities;
@@ -6,42 +5,21 @@ using Maswadda.Domain.Enums;
 
 namespace Maswadda.App.Elements;
 
-/// <summary>Pinned executable or shortcut; launches the app.</summary>
+/// <summary>Pinned executable or shortcut; launches the app. The first mode of the Shortcut element.</summary>
 public sealed class AppShortcutElementDefinition : ShortcutElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.AppShortcut;
-    public override string DisplayName => "App";
-    public override IReadOnlyList<string> OtherNames => ["program", "application", "exe", "launch", "تطبيق", "برنامج"];
-    public override string Description => "Pin an executable or shortcut (launches the application)";
+    public override string DisplayName => "Shortcut";
+    public override string ModeName => "App";
+    public override string NewTitle => ModeName;
+    public override string BadgeText => "APP";
+    public override IReadOnlyList<string> OtherNames => ["app", "program", "pin", "اختصار", "application", "exe", "launch", "تطبيق", "برنامج"];
+    public override string Description => "Open an app, a folder or another pad from this pad";
     public override string IconKey => "IconApp";
     public override int SliderOrder => 10;
 
     protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
         new AppShortcutElementViewModel(this, model, services);
-
-    public override Task<CanvasItemViewModel?> CreateNewAsync(ElementCreationContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        string? appPath = context.Services.PickFile(
-            "Select App / Executable Shortcut",
-            "Applications & Shortcuts (*.exe;*.lnk;*.bat;*.cmd)|*.exe;*.lnk;*.bat;*.cmd|All Files (*.*)|*.*");
-        if (string.IsNullOrWhiteSpace(appPath))
-        {
-            return Task.FromResult<CanvasItemViewModel?>(null);
-        }
-
-        System.Windows.Point origin = context.TopLeftFor(DefaultSize);
-        return context.Board.CreateElementAtAsync(
-            Type,
-            origin.X,
-            origin.Y,
-            title: Path.GetFileNameWithoutExtension(appPath),
-            textContent: appPath,
-            filePath: appPath,
-            originalFileName: Path.GetFileName(appPath),
-            enterEditMode: false,
-            size: DefaultSize);
-    }
 }
 
 public sealed class AppShortcutElementViewModel : ShortcutElementViewModel
@@ -52,6 +30,8 @@ public sealed class AppShortcutElementViewModel : ShortcutElementViewModel
     }
 
     public override string OpenLabel => "Launch Application";
+
+    public override string ChooseLabel => "Choose app…";
 
     public override string ChangeTargetLabel => "Change App…";
 

@@ -32,7 +32,7 @@ public sealed class QuickOpenVoiceActionSource : IVoiceActionSource, IVoiceQuick
         ["New Date & Time"] = ["new timer", "timer", "مؤقت جديد"],
         ["New Web Link"] = ["new link", "web link", "رابط جديد"],
         ["New Folder"] = ["folder shortcut", "اختصار مجلد"],
-        ["New App"] = ["app shortcut", "application shortcut", "اختصار تطبيق"],
+        ["New Shortcut"] = ["app", "app shortcut", "application shortcut", "اختصار تطبيق"],
         ["New Pad Portal"] = ["pad link", "link pad", "portal", "رابط مسودة"],
         ["New Folder Group (Sidebar)"] = ["new folder", "new group", "مجلد جديد"],
         ["Open Idrak AI Workbench"] = ["ai workbench", "open workbench", "open ai", "منضدة الذكاء", "افتح الذكاء الاصطناعي"],

@@ -6,6 +6,7 @@
     <DataTemplate x:Key="EmptyCardTemplate">
         <elements:DropPanel Background="Transparent" DropCommand="{Binding UseFileCommand}">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                <ItemsControl Style="{StaticResource ElementModeSwitchStyle}" HorizontalAlignment="Center" Margin="0,0,0,7"/>
                 <Button Content="{Binding ChooseLabel}" Command="{Binding ChooseCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="0" HorizontalAlignment="Center"/>
                 <TextBlock Text="{Binding ChooseHint}" Visibility="{Binding ChooseHint, Converter={StaticResource NullToVisibility}}"
                            Style="{StaticResource ElementMutedTextStyle}" HorizontalAlignment="Center" Margin="0,7,0,0" TextWrapping="Wrap" TextAlignment="Center"/>

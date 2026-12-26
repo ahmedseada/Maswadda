@@ -17,6 +17,7 @@ public sealed class FolderShortcutElementDefinition : ShortcutElementDefinition
     public override IReadOnlyList<string> OtherNames => ["directory", "explorer", "مجلد"];
     public override string Description => "Browse a Windows folder on the pad";
     public override string IconKey => "IconFolder";
+    public override bool ShowInSlider => false;
     public override int SliderOrder => 0;
 
     protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
@@ -27,7 +28,7 @@ public sealed class FolderShortcutElementDefinition : ShortcutElementDefinition
 /// The Folder card. It stores the folder's path and nothing of its content, which only <see cref="Tree"/> knows. A guest of a
 /// shared pad gets no path, and the card reads nothing on a guest's computer.
 /// </summary>
-public sealed partial class FolderShortcutElementViewModel : ShortcutElementViewModel, IPasteTarget, IFolderTreeHost
+public sealed partial class FolderShortcutElementViewModel : ShortcutElementViewModel, IFolderTreeHost
 {
     private FolderTreeViewModel? _tree;
     private bool _isMissing;
@@ -43,8 +44,6 @@ public sealed partial class FolderShortcutElementViewModel : ShortcutElementView
     public override string OpenLabel => "Open Folder";
 
     public override string ChooseLabel => "Choose folder…";
-
-    public override string ChooseHint => "or drop one here, or paste its path";
 
     public override string ChangeTargetLabel => "Change Folder…";
 
@@ -93,8 +92,6 @@ public sealed partial class FolderShortcutElementViewModel : ShortcutElementView
         }
     }
 
-    private IFolderDisk Disk => GetAppService<IFolderDisk>() ?? FolderDisk.Instance;
-
     /// <summary>
     /// Whether the folder is there, as far as is known: asking the disk here would hold up the window, as menus and buttons ask
     /// for this all the time. The folder view finds out when it reads the folder.
@@ -142,53 +139,6 @@ public sealed partial class FolderShortcutElementViewModel : ShortcutElementView
         }
 
         NotifyFolder();
-    }
-
-    /// <summary>Ctrl+V on the empty card: a folder, or the path of one. Anything else is a paste for the pad.</summary>
-    public async Task<bool> PasteAsync()
-    {
-        IClipboardPort? clipboard = GetAppService<IClipboardPort>();
-        if (!AsksForTarget || clipboard is null || clipboard.GetCards() is not null)
-        {
-            return false;
-        }
-
-        ClipboardPayload clip = clipboard.InspectClipboard();
-        string? path = clip.Kind switch
-        {
-            ClipboardPayloadKind.Files when clip.FilePaths is { Count: 1 } files => files[0],
-            ClipboardPayloadKind.Text => clip.Text?.Trim().Trim('"'),
-            _ => null
-        };
-        if (path is null || path.Contains('\n') || !Path.IsPathFullyQualified(path) || !await IsFolderAsync(path))
-        {
-            return false;
-        }
-
-        await PointAtAsync(path);
-        return true;
-    }
-
-    protected override async Task UseFileAsync(string path)
-    {
-        bool isFolder = await IsFolderAsync(path);
-        EmptyNotice = isFolder ? null : "That is not a folder.";
-        if (isFolder)
-        {
-            await PointAtAsync(path);
-        }
-    }
-
-    private async Task<bool> IsFolderAsync(string path)
-    {
-        try
-        {
-            return await FolderDisk.RunAsync(() => Disk.FolderExists(path)).WaitAsync(FolderDisk.Patience);
-        }
-        catch (TimeoutException)
-        {
-            return false;
-        }
     }
 
     private void OnRootRead()

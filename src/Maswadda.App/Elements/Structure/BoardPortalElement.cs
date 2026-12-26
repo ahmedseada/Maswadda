@@ -7,7 +7,7 @@ using Maswadda.Domain.Enums;
 
 namespace Maswadda.App.Elements;
 
-/// <summary>Portal to another pad (target pad id in <c>text_content</c>).</summary>
+/// <summary>The mode of the Shortcut element that opens another pad (target pad id in <c>text_content</c>).</summary>
 public sealed class BoardPortalElementDefinition : ElementDefinition
 {
     /// <summary>Prefix of the automatic portal title ("Pad: Ideas"); such titles follow the target pad's name.</summary>
@@ -16,37 +16,19 @@ public sealed class BoardPortalElementDefinition : ElementDefinition
     public override CanvasItemType Type => CanvasItemType.BoardPortal;
     public override string DisplayName => "Pad Portal";
     public override IReadOnlyList<string> OtherNames => ["pad link", "nested pad", "board", "بوابة", "لوحة"];
-    public override string Description => "Nested scratchpad portal (pad-in-pad navigation)";
+    public override string Description => "Open another pad from this one";
     public override string BadgeText => "PAD";
     public override string IconKey => "IconPortal";
-    public override ElementCategory Category => ElementCategory.Structure;
-    public override int SliderOrder => 10;
+    public override ElementCategory Category => ElementCategory.Shortcuts;
+    public override IReadOnlyList<CanvasItemType> Modes => ShortcutModes.All;
+    public override string ModeName => "Pad";
+    public override bool ShowInSlider => false;
+    public override int SliderOrder => 20;
     public override ElementCapabilities Capabilities => ElementCapabilities.TextFormatting | ElementCapabilities.Direction;
     public override string? ResourceDictionaryPath => "Elements/Structure/BoardPortalElement.xaml";
 
     protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
         new BoardPortalElementViewModel(this, model, services);
-
-    public override async Task<CanvasItemViewModel?> CreateNewAsync(ElementCreationContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        ElementBoardChoice? target = await context.Services.PickBoardAsync("Link Another Scratchpad");
-        if (target is null)
-        {
-            return null;
-        }
-
-        System.Windows.Point origin = context.TopLeftFor(DefaultSize);
-        return await context.Board.CreateElementAtAsync(
-            Type,
-            origin.X,
-            origin.Y,
-            title: AutoTitlePrefix + target.Title,
-            textContent: target.BoardId.ToString("D"),
-            borderColor: "#8B5CF6",
-            enterEditMode: false,
-            size: DefaultSize);
-    }
 }
 
 /// <summary>
@@ -71,7 +53,23 @@ public sealed class BoardPortalElementViewModel : CanvasItemViewModel
     public string? TargetTitle => Host?.CreateActionContext().Board.ResolveBoardTitle(TargetBoardId);
 
     /// <summary>True when the board knows its pads and the target is not among them (deleted).</summary>
-    public bool IsTargetMissing => Host?.CreateActionContext().Board.BoardTitleResolver is not null && TargetTitle is null;
+    public bool IsTargetMissing => !NeedsTarget && Host?.CreateActionContext().Board.BoardTitleResolver is not null && TargetTitle is null;
+
+    protected override bool NeedsTarget => string.IsNullOrWhiteSpace(TextContent);
+
+    protected override bool TakesDrop => false;
+
+    public override string ChooseLabel => "Choose pad…";
+
+    protected override Task ChooseAsync() => ChangeTargetAsync();
+
+    internal override CanvasItem InMode(CanvasItemType mode, DateTimeOffset now)
+    {
+        CanvasItem card = base.InMode(mode, now);
+        return ShortcutModes.PointAt(card, card.TextContent, HasAutomaticTitle, Host as BoardViewModel);
+    }
+
+    private bool HasAutomaticTitle => Title == Definition.NewTitle || Title.StartsWith(BoardPortalElementDefinition.AutoTitlePrefix, StringComparison.Ordinal);
 
     public bool CanOpenTarget => !IsTargetMissing;
 
@@ -90,7 +88,9 @@ public sealed class BoardPortalElementViewModel : CanvasItemViewModel
     public override ActionDescriptor? GetPrimaryAction(ElementActionContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return new ActionDescriptor("portal.open", "Open Scratchpad", context.Board.OpenPortalCommand, this);
+        return AsksForTarget
+            ? new ActionDescriptor("card.choose", ChooseLabel, ChooseCommand)
+            : new ActionDescriptor("portal.open", "Open Scratchpad", context.Board.OpenPortalCommand, this);
     }
 
     /// <summary>
@@ -122,6 +122,12 @@ public sealed class BoardPortalElementViewModel : CanvasItemViewModel
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);
+        AddChooseAction(actions);
+        if (NeedsTarget)
+        {
+            return;
+        }
+
         const ActionPlacement Everywhere = ActionPlacement.Popover | ActionPlacement.ContextMenu | ActionPlacement.CommandPalette;
         actions.Add(new ActionDescriptor("portal.open", "Open Scratchpad →", context.Board.OpenPortalCommand, this)
         {
@@ -151,6 +157,7 @@ public sealed class BoardPortalElementViewModel : CanvasItemViewModel
         OnPropertyChanged(nameof(IsTargetMissing));
         OnPropertyChanged(nameof(CanOpenTarget));
         OnPropertyChanged(nameof(TargetLabel));
+        NotifyTarget();
     }
 
     private async Task ChangeTargetAsync()
@@ -171,14 +178,18 @@ public sealed class BoardPortalElementViewModel : CanvasItemViewModel
             return;
         }
 
-        bool automaticTitle = Title.StartsWith(BoardPortalElementDefinition.AutoTitlePrefix, StringComparison.Ordinal) || IsTargetMissing;
-        TextContent = target.BoardId.ToString("D");
-        await Host.CommitElementEditAsync(this);
-        if (automaticTitle)
+        bool isAutomatic = HasAutomaticTitle || IsTargetMissing;
+        string title = isAutomatic ? BoardPortalElementDefinition.AutoTitlePrefix + target.Title : Title;
+        await Host.CreateActionContext().Board.RunAsOneStepAsync($"Open “{target.Title}” from here", async () =>
         {
-            Title = BoardPortalElementDefinition.AutoTitlePrefix + target.Title;
-            await Host.SaveElementTitleAsync(this);
-        }
+            TextContent = target.BoardId.ToString("D");
+            await Host.CommitElementEditAsync(this);
+            if (title != Title)
+            {
+                Title = title;
+                await Host.SaveElementTitleAsync(this);
+            }
+        });
 
         NotifyPad();
     }

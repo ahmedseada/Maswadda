@@ -1,4 +1,10 @@
+using System.Runtime.CompilerServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using Maswadda.App.Actions;
+using Maswadda.App.Controls;
 using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Models;
@@ -35,6 +41,35 @@ public sealed class ElementsToolbarTests
         });
         Assert.Contains(grouped.Skip(1), e => e is ElementDefinition);
     }
+
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public void BothLayouts_ShowEachElementOnce(string theme) => HiddenDesktop.Run(async () =>
+    {
+        await using PadWorkspaceHarness h = await PadWorkspaceHarness.CreateAsync();
+        await h.Main.InitializeAsync();
+        ResourceDictionary resources = ElementScreen.LoadResources(theme);
+        foreach (string layout in new[] { "free", "grouped" })
+        {
+            // Its XAML asks the app for the styles while it loads. There is no app here, so they are given before that.
+            var bar = (ElementsBar)RuntimeHelpers.GetUninitializedObject(typeof(ElementsBar));
+            typeof(UserControl).GetConstructor([])!.Invoke(bar, null);
+            bar.Resources = new ResourceDictionary { MergedDictionaries = { resources } };
+            bar.InitializeComponent();
+            bar.DataContext = h.Main;
+            var host = new Border { Child = bar, Resources = resources, Background = (Brush)resources["WindowBackgroundBrush"], Padding = new Thickness(8) };
+            await ElementScreen.ShowAsync(host, new Size(2600, 60));
+            CardPictures.Save(host, $"toolbar-{layout}-{theme}", 1);
+            List<string> names = [.. CodeLanguageCardTests.In<ButtonBase>(host).Where(b => b.DataContext is ElementDefinition or ElementGroup && b.ActualWidth > 0).Select(b => System.Windows.Automation.AutomationProperties.GetName(b))];
+            Assert.Equal(h.Main.ElementsToolbarEntries.Select(e => e is ElementGroup g ? g.DisplayName : ((ElementDefinition)e).DisplayName), names);
+            Assert.Equal(names.Distinct(), names);
+            await ((AsyncRelayCommand)h.Main.ToggleElementsToolbarLayoutCommand).ExecuteAsync(null);
+        }
+
+        string[] gone = ["Frame", "Flow Shape", "Decision Matrix", "Task List", "Tree View", "Reminder", "Calendar", "Agenda", "App", "Folder", "Pad Portal"];
+        Assert.DoesNotContain(ElementRegistry.Default.SliderEntries, e => gone.Contains(e.DisplayName));
+    });
 
     [Fact]
     public async Task Layout_SwitchesFromThePalette_AndSurvivesARestart()

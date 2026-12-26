@@ -33,7 +33,7 @@ public abstract partial class CanvasItemViewModel
     internal void RefreshMetadata() => ApplyMetadata(CardMetadata.Parse(Model.Metadata));
 
     /// <summary>This card in another of its modes. The host saves it as one undo step.</summary>
-    internal CanvasItem InMode(CanvasItemType mode, DateTimeOffset now)
+    internal virtual CanvasItem InMode(CanvasItemType mode, DateTimeOffset now)
     {
         ElementDefinition next = ElementRegistry.Default.Get(mode);
         (string? text, CardMetadata metadata) = ContentInMode(mode);
@@ -62,14 +62,17 @@ public abstract partial class CanvasItemViewModel
             return (Model.TextContent, Metadata);
         }
 
-        CardMetadata kept = Metadata.WithText(here, HasModeContent ? Model.TextContent : null);
+        CardMetadata kept = Metadata.WithText(here, HasModeContent ? ModeText : null);
         return kept.GetText(there) is { } text
             ? (text, kept.WithText(there, null))
             : (ElementRegistry.Default.Get(mode).InitialContent, mode == CanvasItemType.Reminder ? ModeContent.AsNew(kept, DateTimeOffset.UtcNow) : kept);
     }
 
+    /// <summary>What another mode keeps of this one.</summary>
+    protected virtual string? ModeText => Model.TextContent;
+
     /// <summary>Whether something would be missing when the card came back to this mode; also a choice of what to show.</summary>
-    protected virtual bool HasModeContent => !SameContent(Model.TextContent, Definition.InitialContent);
+    protected virtual bool HasModeContent => !SameContent(ModeText, Definition.InitialContent);
 
     /// <summary>A card with the size of a new one gets the other mode's; any other only grows, where other content needs room.</summary>
     private System.Windows.Size SizeInMode(ElementDefinition next)

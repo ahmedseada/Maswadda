@@ -112,6 +112,63 @@ public sealed class EmptyCardTests : IAsyncLifetime
     });
 
     [Fact]
+    public void AShortcut_TakesAProgramOrAFolder_AndEveryModeKeepsItsTarget() => ElementScreen.OnUi(async () =>
+    {
+        // One element, placed empty; a dropped folder makes it a Folder card, in one step.
+        Assert.Equal(CanvasItemType.AppShortcut, Assert.Single(ElementRegistry.Default.SliderEntries, d => d.DisplayName == "Shortcut").Type);
+        CanvasItemViewModel card = await AddAsync(CanvasItemType.AppShortcut);
+        Assert.Equal((true, "App", "Choose app…"), (card.AsksForTarget, card.Title, card.ChooseLabel));
+        await UseAsync(card, Path.Combine(_folder, "missing.exe"));
+        Assert.Equal("It is not there.", card.EmptyNotice);
+        await UseAsync(card, _folder);
+        var folder = Assert.IsType<FolderShortcutElementViewModel>(Assert.Single(Pad.Items));
+        Assert.Equal((card.Id, _folder, Path.GetFileName(_folder), true), (folder.Id, folder.TargetPath, folder.Title, folder.HasFileOnDisk));
+        await Pad.UndoAsync();
+        Assert.IsType<AppShortcutElementViewModel>(Assert.Single(Pad.Items));
+        await Pad.RedoAsync();
+
+        // The other modes ask again; what each had comes back with it, and a title that only named the target follows.
+        CanvasItemViewModel app = await SwitchAsync(CanvasItemType.AppShortcut);
+        Assert.Equal((true, "App", null), (app.AsksForTarget, app.Title, app.Model.FilePath));
+        string tool = Write("tool.exe");
+        _h.Clipboard.SetText($"\"{tool}\"");
+        Assert.True(await ((IPasteTarget)app).PasteAsync());
+        app = Assert.Single(Pad.Items);
+        Assert.Equal((tool, "tool", StorageMode.ExternalLinked), (app.Model.FilePath, app.Title, app.Model.StorageMode));
+
+        Board other = await _h.CreatePadAsync("Ideas");
+        Pad.BoardTitleResolver = id => id == other.Id ? "Ideas" : null;
+        var portal = (BoardPortalElementViewModel)await SwitchAsync(CanvasItemType.BoardPortal);
+        Assert.Equal((true, "Choose pad…", null, false), (portal.AsksForTarget, portal.ChooseLabel, portal.Model.FilePath, portal.IsTargetMissing));
+        Assert.Null(portal.UseFileCommand);
+        portal.TextContent = other.Id.ToString("D");
+        await ((IElementHost)Pad).CommitElementEditAsync(portal);
+        Assert.False(portal.AsksForTarget);
+
+        folder = (FolderShortcutElementViewModel)await SwitchAsync(CanvasItemType.FolderShortcut);
+        Assert.Equal((_folder, Path.GetFileName(_folder)), (folder.TargetPath, folder.Model.OriginalFileName));
+        Assert.NotNull(folder.Tree);
+        Assert.Equal(tool, ((AppShortcutElementViewModel)await SwitchAsync(CanvasItemType.AppShortcut)).TargetPath);
+        Assert.Equal(other.Id, ((BoardPortalElementViewModel)await SwitchAsync(CanvasItemType.BoardPortal)).TargetBoardId);
+
+        // A program is one for a Folder card that is still empty, a text file is not.
+        CanvasItemViewModel empty = await AddAsync(CanvasItemType.FolderShortcut);
+        await UseAsync(empty, Write("notes.txt"));
+        Assert.Equal("That is not a folder.", empty.EmptyNotice);
+        await UseAsync(empty, tool);
+        Assert.Equal((CanvasItemType.AppShortcut, "tool"), (Pad.Items.Single(i => i.Id == empty.Id).ItemType, Pad.Items.Single(i => i.Id == empty.Id).Title));
+
+        static Task UseAsync(CanvasItemViewModel card, string path) => ((AsyncRelayCommand<string>)card.UseFileCommand!).ExecuteAsync(path);
+
+        async Task<CanvasItemViewModel> SwitchAsync(CanvasItemType mode)
+        {
+            Guid id = Pad.Items[0].Id;
+            await ((IElementHost)Pad).SwitchElementModeAsync(Pad.Items[0], mode);
+            return Pad.Items.Single(i => i.Id == id);
+        }
+    });
+
+    [Fact]
     public void APickOfGiphy_FillsTheEmptyCard_InOneStep_AndKeepsItsPlace() => ElementScreen.OnUi(async () =>
     {
         CanvasItemViewModel empty = await AddAsync(CanvasItemType.Gif);
@@ -148,6 +205,7 @@ public sealed class EmptyCardTests : IAsyncLifetime
         }
 
         cards = [.. cards.Select(c => Pad.Items.Single(i => i.Id == c.Id))];
+        CardPictures.Save(await ElementModesTests.DrawAsync(cards[^3..], theme, $"shortcut-empty-{theme}", 1080, 260), $"shortcut-empty-{theme}", 2);
         Assert.All(cards, c => Assert.True(c.AsksForTarget, c.ItemType.ToString()));
         FrameworkElement drawn = await ElementModesTests.DrawAsync(cards, theme, $"empty-{theme}");
         Assert.Equal(cards.Select(c => c.ChooseLabel), CodeLanguageCardTests.In<Button>(drawn).Where(b => b.ActualWidth > 0 && b.Content is string text && text.StartsWith("Choose", StringComparison.Ordinal)).Select(b => (string)b.Content));
@@ -155,7 +213,7 @@ public sealed class EmptyCardTests : IAsyncLifetime
 
     private static readonly CanvasItemType[] Asking =
     [
-        CanvasItemType.Image, CanvasItemType.Audio, CanvasItemType.Video, CanvasItemType.Pdf, CanvasItemType.File, CanvasItemType.Gif, CanvasItemType.Sticker, CanvasItemType.FolderShortcut
+        CanvasItemType.Image, CanvasItemType.Audio, CanvasItemType.Video, CanvasItemType.Pdf, CanvasItemType.File, CanvasItemType.Gif, CanvasItemType.Sticker, CanvasItemType.AppShortcut, CanvasItemType.FolderShortcut, CanvasItemType.BoardPortal
     ];
 
     private async Task<CanvasItemViewModel> AddAsync(CanvasItemType type) =>

@@ -114,7 +114,7 @@ save and reload. Do not touch `SpatialCanvasControl`, `MainWindow`, `BoardViewMo
 | `Description`, `Shortcut` | name, null | Slider tooltip, Quick Open subtitle, display-only gesture |
 | `OtherNames` | none | Other plain words that find it in "Add an element", English and Arabic ("photo", "صورة") |
 | `SettingsKey` | none | The setting that "Settings…", the last entry of the card's right-click menu, opens. None: the Elements page |
-| `Modes`, `ModeName`, `NewTitle` | none, name, name | Types that are one element with a switch: List (bullets, tasks, tree), Date & Time (timer, reminder, calendar, agenda; the scheduler also reads those that are not shown). The first is the element in the slider; each word finds the mode it names. The type stays the stored one; `CanvasItemViewModel.Mode.cs` switches it in one undo step and keeps in the metadata (`ModeContent`) what the new mode cannot show. Show the switch with `ElementModeSwitchStyle` |
+| `Modes`, `ModeName`, `NewTitle` | none, name, name | Types that are one element with a switch: List (bullets, tasks, tree), Date & Time (timer, reminder, calendar, agenda; the scheduler also reads those that are not shown), Shortcut (app, folder, pad; its switch is on the empty card and in the menu). The first is the element in the slider; each word finds the mode it names. The type stays the stored one; `CanvasItemViewModel.Mode.cs` switches it in one undo step and keeps in the metadata (`ModeContent`) what the new mode cannot show. Show the switch with `ElementModeSwitchStyle` |
 | `SearchedAs(word)` | this | Another way to make the card for the typed word: "markdown" gives a Code card that starts as Markdown |
 | `BadgeText`, `BadgeColor`, `IconKey` | NAME, slate, `IconNote` | Header badge and slider/menu icon |
 | `Category`, `SliderOrder`, `ShowInSlider`, `IsPrimaryInSlider` | Text, 100, true, false | Slider grouping and order |
@@ -125,6 +125,7 @@ save and reload. Do not touch `SpatialCanvasControl`, `MainWindow`, `BoardViewMo
 | `ResourceDictionaryPath` | null | The element's body-template dictionary |
 | `LoadCore(string?)` | null | Tolerant factory of the element's `IPersistedElementCore` |
 | `Create(model, services)` | abstract | Constructs the view model (registry calls `CreateViewModel`, which initializes it) |
+| `NeedsTarget`, `ChooseLabel`, `ChooseAsync` (view model) | false | A card that shows a file, folder, app, pad or GIF is placed empty and asks for it: `CanvasItemViewModel.Target.cs` with the body `EmptyCard.xaml`. No dialog before the card is there |
 | `CreateInitialContent()` | null | The stored text of a new card. Only what the card needs to work (an empty grid, a shape), never sample content |
 | `CreateNewAsync(context)` | element at the viewport centre | Creation from the slider / Quick Open; override for prompts and pickers (`context.Services`) |
 | implement `ICardActionProvider` | — | Actions this type offers on OTHER cards ("React with a GIF…" on every card, "QR Code from This Link" on links, "Compare Selected Cards", "Apply Palette Colour"); the board registers such definitions from the registry and runs them after the element's own actions |

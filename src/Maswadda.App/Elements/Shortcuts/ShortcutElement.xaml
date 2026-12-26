@@ -38,30 +38,33 @@
 
     <!-- Body of the other shortcut elements (App): shell icon (or fallback glyph) and the open button. -->
     <DataTemplate DataType="{x:Type elements:ShortcutElementViewModel}">
-        <Border Style="{StaticResource ElementInsetPanelStyle}" ToolTip="{Binding TargetPath}">
-            <DockPanel LastChildFill="True">
-                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Center">
-                    <Button Content="{Binding OpenLabel}"
-                            Command="{Binding PrimaryActionCommand}"
-                            Style="{StaticResource ElementActionButtonStyle}"/>
-                    <Button Content="Terminal"
-                            Command="{Binding OpenInTerminalCommand}"
-                            ToolTip="Open a terminal tab in this folder"
-                            Visibility="{Binding CanOpenInTerminal, Converter={StaticResource BoolToVisibility}}"
-                            Style="{StaticResource ElementInlineButtonStyle}"
-                            Margin="6,6,0,0"/>
-                </StackPanel>
-                <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <Image Source="{Binding ThumbnailSource}"
-                           Width="40" Height="40"
-                           RenderOptions.BitmapScalingMode="HighQuality"
-                           Visibility="{Binding HasThumbnail, Converter={StaticResource BoolToVisibility}}"/>
-                    <Path Width="34" Height="34" Stretch="Uniform"
-                          Data="{Binding FallbackIconKey, Converter={StaticResource ResourceKeyToGeometry}}"
-                          Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.6"
-                          Visibility="{Binding HasThumbnail, Converter={StaticResource InverseBoolToVisibility}}"/>
-                </Grid>
-            </DockPanel>
-        </Border>
+        <Grid>
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource EmptyCardTemplate}" Visibility="{Binding AsksForTarget, Converter={StaticResource BoolToVisibility}}"/>
+            <Border Style="{StaticResource ElementInsetPanelStyle}" Visibility="{Binding AsksForTarget, Converter={StaticResource InverseBoolToVisibility}}" ToolTip="{Binding TargetPath}">
+                <DockPanel LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Button Content="{Binding OpenLabel}"
+                                Command="{Binding PrimaryActionCommand}"
+                                Style="{StaticResource ElementActionButtonStyle}"/>
+                        <Button Content="Terminal"
+                                Command="{Binding OpenInTerminalCommand}"
+                                ToolTip="Open a terminal tab in this folder"
+                                Visibility="{Binding CanOpenInTerminal, Converter={StaticResource BoolToVisibility}}"
+                                Style="{StaticResource ElementInlineButtonStyle}"
+                                Margin="6,6,0,0"/>
+                    </StackPanel>
+                    <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Image Source="{Binding ThumbnailSource}"
+                               Width="40" Height="40"
+                               RenderOptions.BitmapScalingMode="HighQuality"
+                               Visibility="{Binding HasThumbnail, Converter={StaticResource BoolToVisibility}}"/>
+                        <Path Width="34" Height="34" Stretch="Uniform"
+                              Data="{Binding FallbackIconKey, Converter={StaticResource ResourceKeyToGeometry}}"
+                              Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.6"
+                              Visibility="{Binding HasThumbnail, Converter={StaticResource InverseBoolToVisibility}}"/>
+                    </Grid>
+                </DockPanel>
+            </Border>
+        </Grid>
     </DataTemplate>
 </ResourceDictionary>

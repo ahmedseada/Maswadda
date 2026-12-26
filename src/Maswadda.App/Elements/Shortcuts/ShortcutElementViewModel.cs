@@ -5,7 +5,10 @@ using Maswadda.App.Actions;
 using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements;
+using Maswadda.Application.Ports;
+using Maswadda.Application.Services;
 using Maswadda.Domain.Entities;
+using Maswadda.Domain.Enums;
 
 namespace Maswadda.App.Elements;
 
@@ -13,7 +16,7 @@ namespace Maswadda.App.Elements;
 /// Shared base of OS shortcut elements (folder, app): real Windows shell icon, the target path as a tooltip,
 /// and a primary "open" action. Shares the body template in <c>Elements/Shortcuts/ShortcutElement.xaml</c>.
 /// </summary>
-public abstract class ShortcutElementViewModel : CanvasItemViewModel
+public abstract class ShortcutElementViewModel : CanvasItemViewModel, IPasteTarget
 {
     protected ShortcutElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
         : base(definition, model, services)
@@ -31,6 +34,8 @@ public abstract class ShortcutElementViewModel : CanvasItemViewModel
     public abstract string RevealLabel { get; }
 
     protected override bool NeedsTarget => TargetPath.Length == 0;
+
+    public override string ChooseHint => "or drop one here, or paste its path";
 
     protected override Task ChooseAsync() => ChangeTargetAsync();
 
@@ -56,11 +61,9 @@ public abstract class ShortcutElementViewModel : CanvasItemViewModel
             return;
         }
 
-        string oldName = NameOf(TargetPath);
         string newName = NameOf(path);
         DateTimeOffset now = DateTimeOffset.UtcNow;
-        bool followsName = string.Equals(Title, oldName, StringComparison.OrdinalIgnoreCase) || string.Equals(Title, TargetPath, StringComparison.OrdinalIgnoreCase)
-            || (TargetPath.Length == 0 && Title == Definition.DisplayName);
+        bool followsName = HasAutomaticTitle;
         Model.RelinkExternal(path, newName, now);
         if (followsName)
         {
@@ -73,12 +76,84 @@ public abstract class ShortcutElementViewModel : CanvasItemViewModel
     }
 
     /// <summary>The folder or file name the card shows for <paramref name="path"/>.</summary>
-    protected virtual string NameOf(string path)
+    protected string NameOf(string path) => ShortcutModes.NameOf(path, IsFolder);
+
+    /// <summary>
+    /// A dropped or pasted path. A folder makes this a Folder card, and a program an App card; any other file is only for a card
+    /// that shows apps already.
+    /// </summary>
+    protected override async Task UseFileAsync(string path)
     {
-        string trimmed = path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        string name = IsFolder ? Path.GetFileName(trimmed) : Path.GetFileNameWithoutExtension(trimmed);
-        return string.IsNullOrWhiteSpace(name) ? path : name;
+        EmptyNotice = await TryUseAsync(path) ? null : IsFolder ? "That is not a folder." : "It is not there.";
     }
+
+    private async Task<bool> TryUseAsync(string path)
+    {
+        (bool isFolder, bool isFile) = await LookAtAsync(path);
+        if (!isFolder && !(isFile && (!IsFolder || FileTypeClassifier.IsExecutableOrShortcut(path))))
+        {
+            return false;
+        }
+
+        if (isFolder == IsFolder)
+        {
+            await PointAtAsync(path);
+        }
+        else if (Host is BoardViewModel board && AsksForTarget)
+        {
+            CanvasItem card = base.InMode(isFolder ? CanvasItemType.FolderShortcut : CanvasItemType.AppShortcut, DateTimeOffset.UtcNow);
+            await board.ReplaceEmptyAsync(this, ShortcutModes.PointAt(card, path, HasAutomaticTitle));
+        }
+
+        return true;
+    }
+
+    /// <summary>Ctrl+V on the empty card: a folder or a program, or the path of one. Anything else is a paste for the pad.</summary>
+    public async Task<bool> PasteAsync()
+    {
+        IClipboardPort? clipboard = GetAppService<IClipboardPort>();
+        if (!AsksForTarget || clipboard is null || clipboard.GetCards() is not null)
+        {
+            return false;
+        }
+
+        ClipboardPayload clip = clipboard.InspectClipboard();
+        string? path = clip.Kind switch
+        {
+            ClipboardPayloadKind.Files when clip.FilePaths is { Count: 1 } files => files[0],
+            ClipboardPayloadKind.Text => clip.Text?.Trim().Trim('"'),
+            _ => null
+        };
+        return path is not null && !path.Contains('\n') && Path.IsPathFullyQualified(path) && await TryUseAsync(path);
+    }
+
+    protected IFolderDisk Disk => GetAppService<IFolderDisk>() ?? FolderDisk.Instance;
+
+    protected async Task<bool> IsFolderAsync(string path) => (await LookAtAsync(path)).IsFolder;
+
+    /// <summary>What is at the path; nothing when the disk does not answer in time.</summary>
+    private async Task<(bool IsFolder, bool IsFile)> LookAtAsync(string path)
+    {
+        try
+        {
+            return await FolderDisk.RunAsync(() => Disk.FolderExists(path) ? (true, false) : (false, File.Exists(path))).WaitAsync(FolderDisk.Patience);
+        }
+        catch (TimeoutException)
+        {
+            return default;
+        }
+    }
+
+    protected override string? ModeText => NeedsTarget ? null : TargetPath;
+
+    internal override CanvasItem InMode(CanvasItemType mode, DateTimeOffset now)
+    {
+        CanvasItem card = base.InMode(mode, now);
+        return ShortcutModes.PointAt(card, card.TextContent, HasAutomaticTitle, Host as BoardViewModel);
+    }
+
+    private bool HasAutomaticTitle => Title == Definition.NewTitle || (!NeedsTarget
+        && (string.Equals(Title, NameOf(TargetPath), StringComparison.OrdinalIgnoreCase) || string.Equals(Title, TargetPath, StringComparison.OrdinalIgnoreCase)));
 
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
@@ -139,6 +214,7 @@ public abstract class ShortcutElementViewModel : CanvasItemViewModel
 public abstract class ShortcutElementDefinition : ElementDefinition
 {
     public override ElementCategory Category => ElementCategory.Shortcuts;
+    public override IReadOnlyList<CanvasItemType> Modes => ShortcutModes.All;
     public override ElementCapabilities Capabilities => ElementCapabilities.FileBacked;
     public override string? ResourceDictionaryPath => "Elements/Shortcuts/ShortcutElement.xaml";
 }

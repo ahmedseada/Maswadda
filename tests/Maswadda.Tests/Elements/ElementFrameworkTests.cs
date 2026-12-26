@@ -82,9 +82,9 @@ public sealed class ElementFrameworkTests : IDisposable
         Assert.Contains(CanvasItemType.BulletList, slider);
         Assert.All(ElementRegistry.Default.All.Where(d => d.Modes.Count > 0), d => Assert.Equal(d.Modes[0] == d.Type, slider.Contains(d.Type))); // a mode is on the switch
         Assert.Contains(CanvasItemType.Link, slider);
-        Assert.Contains(CanvasItemType.FolderShortcut, slider);
-        Assert.Contains(CanvasItemType.AppShortcut, slider);
-        Assert.Contains(CanvasItemType.BoardPortal, slider);
+        Assert.Contains(CanvasItemType.AppShortcut, slider); // the Shortcut element: Folder and Pad Portal are its modes
+        Assert.DoesNotContain(CanvasItemType.FolderShortcut, slider);
+        Assert.DoesNotContain(CanvasItemType.BoardPortal, slider);
         Assert.DoesNotContain(slider, LegacyElementMigration.IsLegacy);
 
         // Files arrive by drop/paste/recording (no "Add file" button);
