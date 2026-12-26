@@ -245,23 +245,7 @@ public sealed class LongCodeCardTests(ITestOutputHelper output) : IAsyncLifetime
 
     private async Task Measure(string what, Func<Task> work)
     {
-        Dispatcher ui = Dispatcher.CurrentDispatcher;
-        using var stop = new CancellationTokenSource();
-        long longest = 0;
-        Task watch = Task.Run(async () =>
-        {
-            while (!stop.IsCancellationRequested)
-            {
-                long asked = Stopwatch.GetTimestamp();
-                await ui.InvokeAsync(() => { }, DispatcherPriority.Input);
-                longest = Math.Max(longest, (long)Stopwatch.GetElapsedTime(asked).TotalMilliseconds);
-                await Task.Delay(2);
-            }
-        });
-        await work();
-        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-        await stop.CancelAsync();
-        await watch;
+        double longest = Math.Round((await UiPause.LongestAsync(work)).TotalMilliseconds);
         output.WriteLine($"{what}: {longest} ms");
         Assert.True(longest < LongestPause, $"{what}: the UI thread was busy for {longest} ms");
     }
