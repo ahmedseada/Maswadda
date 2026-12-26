@@ -47,7 +47,9 @@ public sealed class McpToolCardScreenTests(ITestOutputHelper output) : IAsyncLif
         McpToolElementViewModel failed = await _kit.CardAsync("echo");
         await McpCardKit.Run(failed.RunCommand);
 
-        FrameworkElement drawn = await ElementModesTests.DrawAsync([empty, picking, asking, destructive, markdown, json, arabic, failed], theme, $"mcp-tool-{theme}", 1640, 1000);
+        McpToolElementViewModel form = await _kit.CardAsync("report", ("project", "Maswadda {{phase}}"), ("private", "true"), ("format", "short"));
+
+        FrameworkElement drawn = await ElementModesTests.DrawAsync([empty, picking, asking, destructive, markdown, json, arabic, failed, form], theme, $"mcp-tool-{theme}", 1640, 1000);
         Assert.Contains(In<Button>(drawn), b => Equals(b.Content, "Choose a tool"));
         Assert.Contains(In<TextBox>(drawn), t => t.Text.Contains("\"project\": \"Maswadda\"", StringComparison.Ordinal));
         Assert.True(arabic.IsRtl);
