@@ -69,11 +69,11 @@ public sealed class ChatModelChoiceTests
 
         models.Fits = new();
         int before = models.FitReads;
-        Task all = Task.WhenAll(Enumerable.Range(0, 20).Select(_ => new ChatModelChoiceViewModel(listing).ListAsync(withFits: true)));
+        Task all = Task.WhenAll(Enumerable.Range(0, 20).Select(_ => listing.FitsAsync())); // all ask before the answer comes
         await AskPadsPanelTests.UntilAsync(() => models.FitReads > before);
         models.Fits.SetResult();
         await all;
-        Assert.InRange(models.FitReads - before, 1, 3);
+        Assert.Equal(1, models.FitReads - before);
     }
 
     [Fact]

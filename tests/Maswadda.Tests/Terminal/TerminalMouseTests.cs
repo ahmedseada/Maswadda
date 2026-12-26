@@ -340,21 +340,25 @@ public sealed class TerminalMouseTests
     public void APictureInParts_IsShownWhenItIsReady_OrAfterAMoment() => HiddenDesktop.Run(async () =>
     {
         using TerminalStage stage = await TerminalStage.OpenAsync();
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle); // what opening it still draws
         int shown = 0;
         stage.View.ViewChanged += (_, _) => shown++;
 
+        var time = System.Diagnostics.Stopwatch.StartNew();
         await stage.FeedAsync(Esc + "[?2026hhalf");
-        Assert.Equal(0, shown);
+        int early = shown;
+        Assert.True(early == 0 || time.ElapsedMilliseconds >= 100, "The half picture was shown at once."); // on a busy computer the moment may be over
         await stage.FeedAsync("whole" + Esc + "[?2026l");
-        Assert.Equal(1, shown);
+        Assert.Equal(early + 1, shown);
+        int whole = shown;
 
         await stage.FeedAsync(Esc + "[?2026hnever finished");
-        for (int i = 0; i < 100 && shown < 2; i++)
+        for (int i = 0; i < 100 && shown == whole; i++)
         {
             await Task.Delay(20);
         }
 
-        Assert.Equal(2, shown);
+        Assert.Equal(whole + 1, shown);
     });
 
     private static async Task Click(TerminalStage stage, int column, int row, int times)
