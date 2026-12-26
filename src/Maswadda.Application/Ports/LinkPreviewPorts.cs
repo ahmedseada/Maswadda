@@ -68,4 +68,28 @@ public interface ILinkPreviewService
     /// <summary>Downloads the page and its images, replaces the cache and returns the preview.</summary>
     /// <exception cref="LinkPreviewException">The page could not be fetched (offline, timeout, HTTP error, bad URL).</exception>
     Task<LinkPreview> FetchAsync(string url, CancellationToken ct = default);
+
+    // ---- What the card keeps of the page itself, so that it can be read and seen again without the network ----
+
+    /// <summary>The page's content as Markdown (<see cref="Elements.WebPageReader"/>), or null when it was never kept.</summary>
+    string? TryLoadReader(string url) => null;
+
+    /// <summary>
+    /// Keeps the content of a page that the card's browser has loaded, and returns it. An empty page returns null and
+    /// changes nothing.
+    /// </summary>
+    string? KeepReader(string url, string html, Uri address) => null;
+
+    /// <summary>The last picture of the page in the card, or null.</summary>
+    byte[]? TryLoadPagePicture(string url) => null;
+
+    void KeepPagePicture(string url, byte[] picture)
+    {
+    }
+
+    /// <summary>
+    /// The file of a picture in the page's content: the kept one, else downloaded and kept. Null when it cannot be had.
+    /// A page on the web cannot make this computer ask an address on its own network.
+    /// </summary>
+    Task<string?> ReaderPictureAsync(string url, string pictureUrl, CancellationToken ct = default) => Task.FromResult<string?>(null);
 }

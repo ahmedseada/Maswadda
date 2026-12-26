@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using Maswadda.Application.Elements;
+using Maswadda.Application.Mcp.Research;
 using Maswadda.Application.Ports;
 using Maswadda.Infrastructure.Configuration;
 using Microsoft.Extensions.Logging;
@@ -13,7 +14,8 @@ namespace Maswadda.Infrastructure.Web;
 
 /// <summary>
 /// Fetches a page's preview metadata over HTTP(S) and caches it in the vault under <c>Vault/_link-previews/&lt;key&gt;/</c>
-/// (<c>preview.json</c>, <c>favicon.*</c>, <c>image.*</c>). Only http/https, bounded sizes and time, no cookies, and
+/// (<c>preview.json</c>, <c>favicon.*</c>, <c>image.*</c>; of the page itself <c>reader.md</c>, its pictures in
+/// <c>pictures/</c> and <c>page.jpg</c>). Only http/https, bounded sizes and time, no cookies, and
 /// nothing runs unless a caller asks (see <see cref="ILinkPreviewService"/>).
 /// </summary>
 public sealed class HttpLinkPreviewService : ILinkPreviewService, IDisposable
@@ -21,6 +23,16 @@ public sealed class HttpLinkPreviewService : ILinkPreviewService, IDisposable
     public const string CacheFolderName = "_link-previews";
     public const int MaxHtmlBytes = 2 * 1024 * 1024;
     public const int MaxImageBytes = 5 * 1024 * 1024;
+
+    /// <summary>Pictures kept of one page's content.</summary>
+    public const int MaxReaderPictures = 40;
+
+    private const string ReaderFile = "reader.md";
+    private const string PagePictureFile = "page.jpg";
+    private const string PicturesFolder = "pictures";
+
+    /// <summary>Less text than this in a download is a page that scripts build: what the card's browser kept stays.</summary>
+    private const int ShortReader = 200;
 
     private static readonly object ReplaceGate = new();
 
@@ -128,6 +140,12 @@ public sealed class HttpLinkPreviewService : ILinkPreviewService, IDisposable
                 {
                     string html = await ReadHtmlAsync(response.Content, ct).ConfigureAwait(false);
                     LinkPageMetadata page = LinkPageParser.Parse(html, finalUri);
+                    string reader = WebPageReader.ToMarkdown(html, finalUri);
+                    if (reader.Length >= ShortReader || (reader.Length > 0 && !File.Exists(Path.Combine(folder, ReaderFile))))
+                    {
+                        await File.WriteAllTextAsync(Path.Combine(staging, ReaderFile), reader, ct).ConfigureAwait(false);
+                    }
+
                     (string? faviconUrl, string? faviconName) = await DownloadFirstImageAsync(page.FaviconUrls, staging, "favicon", ct).ConfigureAwait(false);
                     (string? _, string? imageName) = page.ImageUrl is null
                         ? (null, null)
@@ -187,6 +205,95 @@ public sealed class HttpLinkPreviewService : ILinkPreviewService, IDisposable
         catch (HttpRequestException ex)
         {
             throw Classify(ex);
+        }
+    }
+
+    public string? TryLoadReader(string url) => Read(url, ReaderFile, File.ReadAllText);
+
+    public string? KeepReader(string url, string html, Uri address)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        string reader = WebPageReader.ToMarkdown(html, address);
+        if (reader.Length == 0)
+        {
+            return null;
+        }
+
+        Keep(url, ReaderFile, path => File.WriteAllText(path, reader));
+        return reader;
+    }
+
+    public byte[]? TryLoadPagePicture(string url) => Read(url, PagePictureFile, File.ReadAllBytes);
+
+    public void KeepPagePicture(string url, byte[] picture) => Keep(url, PagePictureFile, path => File.WriteAllBytes(path, picture));
+
+    public async Task<string?> ReaderPictureAsync(string url, string pictureUrl, CancellationToken ct = default)
+    {
+        if (!Uri.TryCreate(pictureUrl, UriKind.Absolute, out Uri? picture) || !MayAsk(picture, url))
+        {
+            return null;
+        }
+
+        string folder = Path.Combine(CacheFolderFor(url), PicturesFolder);
+        string name = CacheKey(pictureUrl);
+        try
+        {
+            string[] kept = Directory.Exists(folder) ? Directory.GetFiles(folder) : [];
+            if (kept.FirstOrDefault(f => Path.GetFileNameWithoutExtension(f) == name) is { } there)
+            {
+                return there;
+            }
+
+            if (kept.Length >= MaxReaderPictures)
+            {
+                return null;
+            }
+
+            Directory.CreateDirectory(folder);
+            (string? _, string? file) = await DownloadFirstImageAsync([pictureUrl], folder, name, ct).ConfigureAwait(false);
+            return file is null ? null : Path.Combine(folder, file);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogDebug(ex, "The picture {Url} could not be kept.", pictureUrl);
+            return null;
+        }
+    }
+
+    /// <summary>A picture on this computer or its network is only for a page that is there too.</summary>
+    private static bool MayAsk(Uri picture, string pageUrl) =>
+        WebUrlPolicy.IsPublicHttpUrl(picture) ||
+        (HttpUrl.TryParse(pageUrl, assumeHttps: true, out Uri? page) && picture.Scheme is "http" or "https" && page!.Authority == picture.Authority);
+
+    private T? Read<T>(string url, string name, Func<string, T> read)
+        where T : class
+    {
+        string path = Path.Combine(CacheFolderFor(url), name);
+        try
+        {
+            return !string.IsNullOrWhiteSpace(url) && File.Exists(path) ? read(path) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogDebug(ex, "Ignoring an unreadable {Path}.", path);
+            return null;
+        }
+    }
+
+    private void Keep(string url, string name, Action<string> write)
+    {
+        string folder = CacheFolderFor(url);
+        try
+        {
+            lock (ReplaceGate)
+            {
+                Directory.CreateDirectory(folder);
+                write(Path.Combine(folder, name));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogDebug(ex, "{Name} of {Url} could not be kept.", name, url);
         }
     }
 
@@ -399,14 +506,37 @@ public sealed class HttpLinkPreviewService : ILinkPreviewService, IDisposable
             string? backup = null;
             if (Directory.Exists(target))
             {
+                // What the card's browser kept of the page stays until it keeps something newer.
+                foreach (string kept in new[] { ReaderFile, PagePictureFile }.Where(k => File.Exists(Path.Combine(target, k)) && !File.Exists(Path.Combine(staging, k))))
+                {
+                    File.Copy(Path.Combine(target, kept), Path.Combine(staging, kept));
+                }
+
                 backup = target + ".old-" + Guid.NewGuid().ToString("N")[..8];
-                Directory.Move(target, backup);
+                Move(target, backup);
             }
 
             Directory.Move(staging, target);
             if (backup is not null)
             {
                 TryDeleteFolder(backup);
+            }
+        }
+    }
+
+    /// <summary>Another card with the same address may be reading a file for a moment.</summary>
+    private static void Move(string from, string to)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                Directory.Move(from, to);
+                return;
+            }
+            catch (Exception ex) when (attempt < 5 && ex is (IOException or UnauthorizedAccessException))
+            {
+                Thread.Sleep(60);
             }
         }
     }
