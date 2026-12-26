@@ -43,7 +43,9 @@
                 <TextBlock x:Name="Label" Text="{Binding Label}" FontSize="11" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="1,0,0,2"/>
             </DockPanel>
             <CheckBox x:Name="YesNo" DockPanel.Dock="Top" IsChecked="{Binding IsYes}" Content="{Binding Label}" FontSize="12" Command="{Binding (elements:ElementChrome.Owner).SaveCommand, RelativeSource={RelativeSource Self}}" Visibility="Collapsed"/>
-            <ComboBox x:Name="Choice" DockPanel.Dock="Top" ItemsSource="{Binding Options}" SelectedItem="{Binding Choice}" MinHeight="28" FontSize="12" AutomationProperties.Name="{Binding Name}" Visibility="Collapsed"/>
+            <Border x:Name="Choice" DockPanel.Dock="Top" Visibility="Collapsed">
+                <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Choice}" MinHeight="28" FontSize="12" AutomationProperties.Name="{Binding Name}"/>
+            </Border>
             <Grid x:Name="Box" Visibility="Collapsed">
                 <TextBox x:Name="Input" elements:LongText.Text="{Binding Text}" Style="{StaticResource McpFieldStyle}" AutomationProperties.Name="{Binding Name}"/>
                 <TextBlock Text="{Binding Hint}" Tag="{Binding ElementName=Input}" Style="{StaticResource ElementHintStyle}" Margin="9,6"/>
