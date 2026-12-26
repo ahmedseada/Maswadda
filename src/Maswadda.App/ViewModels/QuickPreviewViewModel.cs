@@ -706,6 +706,12 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
 
     private void OpenInDefaultApp()
     {
+        if (CurrentItem is FolderShortcutElementViewModel folder)
+        {
+            folder.OpenFolderCommand.Execute(null); // asks the disk in the background
+            return;
+        }
+
         string? target = HasFileOnDisk
             ? ResolvedPath
             : CurrentItem?.CanOpenLink == true
@@ -726,6 +732,12 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
 
     private void RevealInExplorer()
     {
+        if (CurrentItem is FolderShortcutElementViewModel folder)
+        {
+            folder.RevealFolderCommand.Execute(null); // asks the disk in the background
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(ResolvedPath) || !HasFileOnDisk)
         {
             _notifications.Publish("File Missing", "The file could not be found on disk.", ToastSeverity.Warning);
