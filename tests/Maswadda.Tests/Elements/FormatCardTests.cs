@@ -286,6 +286,37 @@ public sealed class FormatCardTests : IAsyncLifetime
         Assert.All(made, c => Assert.False(c.HasFormat));
     });
 
+    [Fact]
+    public void AnAutoCard_IsTidiedInTheLanguageThatWasFound_AlsoBeforeThePause() => ElementScreen.OnUi(async () =>
+    {
+        var card = (CodeElementViewModel)await CardAsync(CanvasItemType.Code, string.Empty, "plaintext");
+        await card.ChooseLanguageAsync("Auto");
+        card.TextContent = "{\"a\":[1,2]}";
+        await FormatAsync(card);
+        await card.LanguageSearch;
+        CanvasItem stored = await StoredAsync(card);
+        Assert.Equal(("{\n  \"a\": [\n    1,\n    2\n  ]\n}", "json", "Auto: JSON"), (stored.TextContent, stored.CodeLanguage, card.LanguageText));
+
+        // Another language now, and its program.
+        const string Python = "import os\n\ndef add(a, b):\n    return a+b";
+        _runner.Change = code => code.Replace("a+b", "a + b", StringComparison.Ordinal) + "\n";
+        card.TextContent = Python;
+        await FormatAsync(card);
+        await card.LanguageSearch;
+        stored = await StoredAsync(card);
+        Assert.Equal((Python.Replace("a+b", "a + b", StringComparison.Ordinal), "python", "Auto: Python"), (stored.TextContent, stored.CodeLanguage, card.LanguageText));
+        Assert.Equal(Python, _runner.Seen);
+
+        Assert.True(await Pad.UndoAsync());
+        await card.LanguageSearch;
+        Assert.Equal((Python, "Auto: Python"), (card.TextContent, card.LanguageText));
+
+        // A program that is not on this computer is named with the language as people write it.
+        _runner.Answer = SandboxRunResult.Refused("'black' was not found on PATH.");
+        await FormatAsync(card);
+        Assert.Contains("To format Python, black", card.FormatToolTip, StringComparison.Ordinal);
+    });
+
     private async Task AssertTidyAsync(CanvasItemViewModel card, string messy)
     {
         string? once = (await StoredAsync(card)).TextContent;

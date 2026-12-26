@@ -167,6 +167,36 @@ public sealed class CodeLanguageCardTests : IAsyncLifetime
         Assert.Null((await StoredAsync(card)).Metadata);
     }
 
+    [Fact]
+    public async Task ManyCardsOnOnePad_EachKeepItsOwnLanguageOrFileType_AfterReopening()
+    {
+        (string Typed, string Shown, bool HasCheck)[] all =
+        [
+            ("C#", "C#", true), ("python", "Python", true), (".kt", "Kotlin", false), ("Terraform", "Terraform", false), ("main.tf", "main.tf", false),
+            (".proto", ".proto", false), ("Dockerfile", "Dockerfile", false), (".env", ".env", false), (".csproj", "XML", false), ("nginx.conf", "nginx.conf", false), ("Auto", "Auto: SQL", false)
+        ];
+        List<Guid> ids = [];
+        foreach ((string typed, _, _) in all)
+        {
+            CodeElementViewModel card = await NewAsync();
+            card.TextContent = "SELECT id FROM users WHERE id = 1";
+            await card.CommitEditsAsync();
+            await card.ChooseLanguageAsync(typed);
+            ids.Add(card.Id);
+        }
+
+        Board other = await _h.CreatePadAsync("Other");
+        await _h.Main.ShowPadAsync(other.Id);
+        await _h.Main.ShowPadAsync(_pad.Id);
+        for (int i = 0; i < all.Length; i++)
+        {
+            var card = (CodeElementViewModel)_h.Board.Items.Single(c => c.Id == ids[i]);
+            Assert.Equal((all[i].Shown, all[i].HasCheck, all[i].Typed == "Auto"), (card.LanguageText, card.CanCheckSyntax, card.IsAutoLanguage));
+            Assert.Equal("SELECT id FROM users WHERE id = 1", card.TextContent);
+            Assert.Contains("```" + card.EffectiveCodeLanguage + "\n", card.ToMarkdown().ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        }
+    }
+
     // ------------------------------------------------------------------ what leaves the card
 
     [Fact]
@@ -263,8 +293,9 @@ public sealed class CodeLanguageCardTests : IAsyncLifetime
         (Window window, ElementChrome chrome) = await ShowAsync(card);
         ComboBox list = In<ComboBox>(chrome).Single();
         Assert.Equal("Auto", list.Text);
-        Assert.Equal("Auto", list.Items[0]);
-        Assert.Contains("Markdown", list.Items.Cast<string>());
+        Assert.Equal("Auto", list.Items[1]);
+        Assert.Equal(("Type any language or file type", false), (((ComboBoxItem)list.Items[0]).Content, ((ComboBoxItem)list.Items[0]).IsEnabled));
+        Assert.Contains("Markdown", list.Items.OfType<string>());
 
         card.TextContent = Python;
         await card.LanguageSearch;
@@ -291,6 +322,24 @@ public sealed class CodeLanguageCardTests : IAsyncLifetime
         Editor(chrome).Focus();
         await HiddenDesktop.SettleAsync();
         Assert.Equal(("kotlin", "Kotlin"), (card.CodeLanguage, list.Text));
+
+        // "C" stays C, and what is not known stays as typed.
+        foreach ((string typed, string shown) in new[] { ("c", "C"), ("Dockerfile", "Dockerfile"), (".proto", ".proto") })
+        {
+            box.Focus();
+            box.SelectAll();
+            await HiddenDesktop.TypeAsync(window, typed);
+            await HiddenDesktop.PressAsync(window, Key.Enter);
+            Assert.Equal((typed, shown), (card.CodeLanguage, list.Text));
+        }
+
+        // The one that was picked before can be picked again.
+        list.IsDropDownOpen = true;
+        await HiddenDesktop.SettleAsync();
+        Assert.Equal(".proto", list.Text);
+        list.SelectedItem = "Go";
+        list.IsDropDownOpen = false;
+        await WaitAsync(() => Task.FromResult(card.CodeLanguage == "go"));
 
         // Choosing Auto while it is on, or closing the list without a pick, changes nothing.
         await card.ChooseLanguageAsync("Auto");
@@ -407,6 +456,36 @@ public sealed class CodeLanguageCardTests : IAsyncLifetime
         window.Close();
     });
 
+    [Theory]
+    [InlineData(false, "Type or paste code")]
+    [InlineData(true, "Type or paste Markdown")]
+    public void ANewCard_HasTheCursorInItsEditor(bool markdown, string hint) => HiddenDesktop.Run(async () =>
+    {
+        CodeElementViewModel card = await NewAsync(markdown ? CodeElementDefinition.Markdown : null);
+        (Window window, ElementChrome chrome) = await ShowAsync(card);
+        await HiddenDesktop.SettleAsync();
+        Assert.True(Editor(chrome).IsVisible && Editor(chrome).IsKeyboardFocused);
+        Assert.Contains(In<TextBlock>(chrome), t => t.IsVisible && t.Text == hint);
+        await HiddenDesktop.TypeAsync(window, "ab");
+        Assert.Equal("ab", card.TextContent);
+        window.Close();
+    });
+
+    [Fact]
+    public void TheLanguage_IsShownOnce_InTheListOrInTheHeaderOfAFoldedCard() => HiddenDesktop.Run(async () =>
+    {
+        CodeElementViewModel card = await AddAsync("python", Python, auto: true);
+        (Window window, ElementChrome chrome) = await ShowAsync(card);
+        Assert.Equal("Auto: Python", In<ComboBox>(chrome).Single(c => c.IsVisible).Text);
+        Assert.DoesNotContain(In<TextBlock>(chrome), t => t.IsVisible && t.Text == "Auto: Python");
+
+        card.IsCollapsed = true;
+        await HiddenDesktop.SettleAsync();
+        Assert.DoesNotContain(In<ComboBox>(chrome), c => c.IsVisible);
+        Assert.Single(In<TextBlock>(chrome), t => t.IsVisible && t.Text == "Auto: Python");
+        window.Close();
+    });
+
     // ------------------------------------------------------------------ Quick Open
 
     [Fact]
@@ -462,6 +541,7 @@ public sealed class CodeLanguageCardTests : IAsyncLifetime
         async Task Draw(string name, CodeElementViewModel card)
         {
             ResourceDictionary resources = ElementScreen.LoadResources(theme);
+            _h.Board.SelectItem(card, additive: false); // Format and Clear show
             Border pad = ElementScreen.Host(new ElementChrome { DataContext = card });
             pad.Resources = resources;
             pad.Background = (Brush)resources["WindowBackgroundBrush"];

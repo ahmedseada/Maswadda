@@ -293,6 +293,35 @@ public sealed class ClearCardTests(ITestOutputHelper output) : IAsyncLifetime
         return found;
     }
 
+    [Fact]
+    public void AnAutoCard_StaysOnAuto_AndUndoBringsItsLanguageBack() => ElementScreen.OnUi(async () =>
+    {
+        const string Python = "import os\n\ndef add(a, b):\n    return a + b";
+        CanvasItem made = await SaveAsync(CanvasItemType.Code, "Trip", string.Empty);
+        await ReloadAsync();
+        var card = (CodeElementViewModel)Card(made.Id);
+        await card.ChooseLanguageAsync("Auto");
+        card.TextContent = Python;
+        await card.CommitEditsAsync();
+        Assert.Equal("Auto: Python", card.LanguageText);
+
+        await ClearAsync(card);
+        await card.LanguageSearch;
+        CanvasItem stored = await StoredAsync(made.Id);
+        Assert.Equal((null, "plaintext", true), (stored.TextContent, stored.CodeLanguage, AutoCodeLanguage.IsOn(stored)));
+        Assert.Equal(("Auto", false), (card.LanguageText, card.HasContent));
+
+        Assert.True(await Pad.UndoAsync());
+        await card.LanguageSearch;
+        Assert.Equal((Python, "Auto: Python"), (card.TextContent, card.LanguageText));
+
+        // A language that was chosen stays chosen.
+        await card.ChooseLanguageAsync("Markdown");
+        await ClearAsync(card);
+        await card.LanguageSearch;
+        Assert.Equal("Markdown", card.LanguageText);
+    });
+
     private static Task ClearAsync(CanvasItemViewModel card) => ((AsyncRelayCommand)card.ClearContentCommand).ExecuteAsync(null);
 
     private CanvasItemViewModel Card(Guid id) => Pad.Items.Single(i => i.Id == id);
