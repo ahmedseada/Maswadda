@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Markdig;
 using Markdig.Extensions.TaskLists;
 using Markdig.Syntax;
@@ -30,6 +31,13 @@ public sealed class MarkdownView : FlowDocumentScrollViewer
     public static readonly DependencyProperty MarkdownProperty = DependencyProperty.Register(
         nameof(Markdown), typeof(string), typeof(MarkdownView), new PropertyMetadata(null, (d, _) => ((MarkdownView)d).Render()));
 
+    public static readonly DependencyProperty PicturesProperty = DependencyProperty.Register(
+        nameof(Pictures), typeof(Func<string, CancellationToken, Task<string?>>), typeof(MarkdownView), new PropertyMetadata(null, (d, _) => ((MarkdownView)d).Render()));
+
+    /// <summary>A shorter text is there at once; a longer one starts with some blocks and gets the others in turn.</summary>
+    private const int LongText = 12_000;
+    private const int FirstBlocks = 8;
+
     public MarkdownView()
     {
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
@@ -44,16 +52,53 @@ public sealed class MarkdownView : FlowDocumentScrollViewer
         set => SetValue(MarkdownProperty, value);
     }
 
+    /// <summary>Gives the file of a picture's address, or null. Without it, a picture is shown as its name.</summary>
+    public Func<string, CancellationToken, Task<string?>>? Pictures
+    {
+        get => (Func<string, CancellationToken, Task<string?>>?)GetValue(PicturesProperty);
+        set => SetValue(PicturesProperty, value);
+    }
+
     private void Render()
     {
-        FlowDocument document = MarkdownFlowDocumentBuilder.Build(Markdown ?? string.Empty);
-        document.FontFamily = FontFamily;
-        document.FontSize = FontSize;
+        IEnumerator<WpfBlock> blocks = MarkdownFlowDocumentBuilder.Blocks(Markdown ?? string.Empty, Pictures).GetEnumerator();
+        FlowDocument document = MarkdownFlowDocumentBuilder.NewDocument();
+        bool isMore = AddSome(document, blocks, Markdown is { Length: > LongText } ? FirstBlocks : int.MaxValue);
+        document.SetBinding(FlowDocument.FontFamilyProperty, new System.Windows.Data.Binding(nameof(FontFamily)) { Source = this });
+        document.SetBinding(FlowDocument.FontSizeProperty, new System.Windows.Data.Binding(nameof(FontSize)) { Source = this });
         document.FlowDirection = ScriptDriftGuard.IsPrimarilyArabic(new TextRange(document.ContentStart, document.ContentEnd).Text)
             ? FlowDirection.RightToLeft
             : FlowDirection.LeftToRight;
         document.SetBinding(FlowDocument.ForegroundProperty, new System.Windows.Data.Binding(nameof(Foreground)) { Source = this });
         Document = document;
+        if (isMore)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, () => AddRest(document, blocks));
+        }
+    }
+
+    /// <summary>A long text comes in parts, behind input and painting, so that the window answers meanwhile.</summary>
+    private void AddRest(FlowDocument document, IEnumerator<WpfBlock> blocks)
+    {
+        if (ReferenceEquals(Document, document) && AddSome(document, blocks, 3))
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, () => AddRest(document, blocks));
+        }
+    }
+
+    private static bool AddSome(FlowDocument document, IEnumerator<WpfBlock> blocks, int count)
+    {
+        for (; count > 0; count--)
+        {
+            if (!blocks.MoveNext())
+            {
+                return false;
+            }
+
+            document.Blocks.Add(blocks.Current);
+        }
+
+        return true;
     }
 }
 
@@ -81,23 +126,28 @@ public static class MarkdownFlowDocumentBuilder
 
     public static FlowDocument Build(string markdown)
     {
-        var document = new FlowDocument { PagePadding = new Thickness(2), TextAlignment = TextAlignment.Left };
-        foreach ((_, Func<WpfBlock?> make) in Read(markdown))
-        {
-            if (make() is { } converted)
-            {
-                document.Blocks.Add(converted);
-            }
-        }
-
+        FlowDocument document = NewDocument();
+        document.Blocks.AddRange(Blocks(markdown).ToList());
         return document;
     }
 
+    internal static FlowDocument NewDocument() => new() { PagePadding = new Thickness(2), TextAlignment = TextAlignment.Left };
+
+    /// <summary>The document's blocks, each made when it is asked for.</summary>
+    internal static IEnumerable<WpfBlock> Blocks(string? markdown, Func<string, CancellationToken, Task<string?>>? pictures = null) =>
+        Read(markdown, pictures).Select(b => b.Make()).OfType<WpfBlock>();
+
     /// <summary>The outer blocks with their source text, for a view that makes only the ones that changed.</summary>
-    internal static IEnumerable<(string Source, Func<WpfBlock?> Make)> Read(string? markdown)
+    internal static IEnumerable<(string Source, Func<WpfBlock?> Make)> Read(string? markdown, Func<string, CancellationToken, Task<string?>>? pictures = null)
     {
         string text = markdown ?? string.Empty;
-        foreach (MdBlock block in Markdig.Markdown.Parse(text, Pipeline))
+        MarkdownDocument parsed = Markdig.Markdown.Parse(text, Pipeline);
+        foreach (LinkInline image in parsed.Descendants<LinkInline>().Where(l => l.IsImage && pictures is not null))
+        {
+            image.SetData(typeof(MarkdownPicture), pictures!);
+        }
+
+        foreach (MdBlock block in parsed)
         {
             int end = Math.Min(block.Span.End + 1, text.Length);
             yield return (text[Math.Min(block.Span.Start, end)..end], () => Convert(block));
@@ -134,6 +184,7 @@ public static class MarkdownFlowDocumentBuilder
                 {
                     FontFamily = Mono,
                     FontSize = 12,
+                    FlowDirection = FlowDirection.LeftToRight,
                     Background = CodeBackground,
                     Padding = new Thickness(8, 6, 8, 6),
                     Margin = new Thickness(0, 2, 0, 8)
@@ -252,7 +303,8 @@ public static class MarkdownFlowDocumentBuilder
         }
 
         var group = new TableRowGroup();
-        foreach (MdTableRow row in table.OfType<MdTableRow>())
+        // Markdown has no table without a heading row, so a table that has none gives an empty one.
+        foreach (MdTableRow row in table.OfType<MdTableRow>().Where(r => !r.IsHeader || r.Descendants<LeafInline>().Any()))
         {
             var tableRow = new System.Windows.Documents.TableRow();
             foreach (MdTableCell cell in row.OfType<MdTableCell>())
@@ -338,6 +390,9 @@ public static class MarkdownFlowDocumentBuilder
             case CodeInline code:
                 return new Run(code.Content) { FontFamily = Mono, Background = CodeBackground };
 
+            case LinkInline { IsImage: true, Url: { } address } image when image.GetData(typeof(MarkdownPicture)) is Func<string, CancellationToken, Task<string?>> pictures:
+                return new InlineUIContainer(new MarkdownPicture(address, PlainText(image), pictures));
+
             case LinkInline { IsImage: true } image:
                 return new Run($"[image: {PlainText(image)}]") { FontStyle = FontStyles.Italic };
 
@@ -390,6 +445,7 @@ public static class MarkdownFlowDocumentBuilder
 
     private static void AttachOpen(Hyperlink hyperlink, string? url)
     {
+        hyperlink.SetResourceReference(TextElement.ForegroundProperty, "AccentBrush"); // the default blue is hard to read on a dark card
         if (CardLink.TryParse(url, out Guid boardId, out Guid cardId))
         {
             hyperlink.ToolTip = "Open this card";
