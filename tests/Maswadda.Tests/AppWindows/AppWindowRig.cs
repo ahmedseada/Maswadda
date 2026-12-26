@@ -7,6 +7,7 @@ using Maswadda.App.AppWindows;
 using Maswadda.App.Elements;
 using Maswadda.App.Services;
 using Maswadda.App.Sharing;
+using Maswadda.App.Terminal;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.CardGraph;
 using Maswadda.Application.Models;
@@ -17,6 +18,7 @@ using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 using Maswadda.Infrastructure.Sharing;
 using Maswadda.Tests.Elements;
+using Maswadda.Tests.StagedWriting;
 using Maswadda.Tests.TestDoubles;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -43,6 +45,10 @@ internal sealed class AppWindowRig : IAsyncDisposable
     public FakeFullWindow Full { get; } = new();
 
     public SlowChat Chat { get; } = new();
+
+    /// <summary>The terminal panel's tabs, with pretend shells.</summary>
+    public TerminalSessionService Terminals { get; } = new(
+        new ShellProfileCatalog(new ClaudeReviewLauncherTests.PowerShellOnlyEnvironment()), new ClaudeReviewLauncherTests.ScriptedPtyFactory(), _ => null);
 
     /// <summary>Dark, Light or Dracula, as the app changes it.</summary>
     public string Theme
@@ -79,7 +85,7 @@ internal sealed class AppWindowRig : IAsyncDisposable
             services = new Services(h.Services);
             services.Add<IUiDeliveryBus>(h.Bus).Add<IDateTimeProvider>(h.Clock).Add<IShellLauncherPort>(h.Shell).Add(h.Workspace)
                 .Add<IStoreChangeWatch>(ActivatorUtilities.CreateInstance<SqliteStoreChangeWatch>(h.Services))
-                .Add<IChatCardPort>(Chat);
+                .Add<IChatCardPort>(Chat).Add(Terminals);
             return services;
         });
         H.Clock.UtcNow = DateTimeOffset.UtcNow;
@@ -165,6 +171,7 @@ internal sealed class AppWindowRig : IAsyncDisposable
         }
 
         Host.Dispose();
+        Terminals.Dispose();
         await Task.Delay(500); // its look at the database ends; a connection that comes back later would keep the file open
         await H.DisposeAsync();
         for (int i = 0; i < 20 && Directory.Exists(_folder); i++)

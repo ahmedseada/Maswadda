@@ -46,9 +46,11 @@ public sealed class AppWindowsHost : IDisposable
     private readonly ILogger _logger;
     private readonly AppWindowFollower? _follower;
     private readonly OpenAsAppActions _actions;
+    private readonly TerminalSessionService? _terminals;
     private readonly List<AppWindow> _windows = [];
     private readonly Dictionary<AppTarget, Task<bool>> _opening = [];
     private IFullWindow? _full;
+    private int _tabs;
 
     public AppWindowsHost(IServiceProvider app, MainViewModel main, AppShortcutFolders? folders = null)
     {
@@ -72,6 +74,13 @@ public sealed class AppWindowsHost : IDisposable
         main.OpenPadAsApp = pad => _ = OpenAsync(AppTarget.Pad(pad));
         main.CommandEntryProviders.Add(CommandEntries);
         main.PadDeleted += OnPadDeleted;
+        _terminals = app.GetService<TerminalSessionService>();
+        if (_terminals is not null)
+        {
+            _tabs = _terminals.Sessions.Count;
+            _terminals.Changed += OnTerminalTabs;
+        }
+
         ShowFullWhenItAsks(main.Dialog, nameof(DialogViewModel.IsOpen), () => main.Dialog.IsOpen);
         ShowFullWhenItAsks(main.Settings, nameof(SettingsViewModel.IsOpen), () => main.Settings.IsOpen);
         ShowFullWhenItAsks(main.AiWorkbench, nameof(AiWorkbenchViewModel.IsOpen), () => main.AiWorkbench.IsOpen);
@@ -172,6 +181,11 @@ public sealed class AppWindowsHost : IDisposable
     {
         _follower?.Dispose();
         _main.PadDeleted -= OnPadDeleted;
+        if (_terminals is not null)
+        {
+            _terminals.Changed -= OnTerminalTabs;
+        }
+
         _main.CommandEntryProviders.Remove(CommandEntries);
         _main.Board.CardActionProviders.Remove(_actions);
     }
@@ -418,6 +432,17 @@ public sealed class AppWindowsHost : IDisposable
                 _full.Show();
             }
         };
+
+    /// <summary>The terminal panel is in the full window: a tab that a card in an app window opens there has to be seen.</summary>
+    private void OnTerminalTabs(object? sender, EventArgs e)
+    {
+        bool isNew = _terminals!.Sessions.Count > _tabs;
+        _tabs = _terminals.Sessions.Count;
+        if (isNew && _windows.Count > 0 && _full is not null && (!_full.IsOpen || _windows.Any(w => w.IsActive)))
+        {
+            _full.Show();
+        }
+    }
 
     private async Task GuardAsync(string what, Func<Task> work)
     {

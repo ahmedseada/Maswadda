@@ -89,6 +89,23 @@ public sealed class AgenticCodeCardTests(ITestOutputHelper output) : IAsyncLifet
     }
 
     [Fact]
+    public async Task TheSameCardInAnotherWindow_ShowsTheJob_AndItsEnd()
+    {
+        AgenticCodeElementViewModel card = await _kit.AddAsync("Fix it");
+        // A second view of the same card, made as a window of its own makes it.
+        var other = (AgenticCodeElementViewModel)typeof(BoardViewModel).GetMethod("CreateItemViewModel", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .Invoke(_kit.Board, [CanvasItemCopy.Clone(card.Model)])!;
+        (Task work, _) = await _kit.StartAsync(card);
+        await WaitAsync(() => other.IsWorking);
+
+        await FinishAsync(card, work);
+        await WaitAsync(() => !other.IsWorking);
+        await _kit.Runs.ForgetAsync(card.Id);
+        await WaitAsync(() => other.IsIdle && card.IsIdle);
+        other.Dispose();
+    }
+
+    [Fact]
     public async Task LoadPasteUndoDuplicateAndMove_NeverStartIt()
     {
         AgenticCodeElementViewModel card = await _kit.AddAsync("Do it");

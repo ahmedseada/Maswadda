@@ -18,6 +18,9 @@ public sealed class AgenticCodeRuns(IIsolatedWorkspaceFactory workspaces, IValid
     private readonly CancellationTokenSource _closing = new();
     private bool _isWatching;
 
+    /// <summary>The card got another run, or has none any more: the same card can be open in several windows.</summary>
+    public event Action<Guid>? Changed;
+
     /// <summary>The card's last run since Maswadda started, or null.</summary>
     public AgenticCodeRun? Find(Guid card) => _runs.GetValueOrDefault(card);
 
@@ -28,6 +31,7 @@ public sealed class AgenticCodeRuns(IIsolatedWorkspaceFactory workspaces, IValid
         await ForgetAsync(card);
         var run = new AgenticCodeRun(workspaces, tests, worker, folder, draft);
         _runs[card] = run;
+        Changed?.Invoke(card);
         if (!_isWatching)
         {
             _isWatching = true;
@@ -42,6 +46,7 @@ public sealed class AgenticCodeRuns(IIsolatedWorkspaceFactory workspaces, IValid
     {
         if (_runs.Remove(card, out AgenticCodeRun? run))
         {
+            Changed?.Invoke(card);
             await run.DiscardAsync();
         }
     }

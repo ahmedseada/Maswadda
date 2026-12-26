@@ -337,6 +337,11 @@ public sealed class AgenticCodeElementViewModel : CoreElementViewModel<AgenticCo
         _settings = GetAppService<ISettingsService>();
         board.Connections.CollectionChanged += OnLinesChanged;
         board.PropertyChanged += OnBoardChanged;
+        if (Runs is { } runs)
+        {
+            runs.Changed += OnRunsChanged;
+        }
+
         ReadParts();
         NotifyRun();
     }
@@ -363,6 +368,10 @@ public sealed class AgenticCodeElementViewModel : CoreElementViewModel<AgenticCo
         {
             _board.Connections.CollectionChanged -= OnLinesChanged;
             _board.PropertyChanged -= OnBoardChanged;
+            if (Runs is { } runs)
+            {
+                runs.Changed -= OnRunsChanged;
+            }
         }
 
         base.OnDisposing();
@@ -381,6 +390,30 @@ public sealed class AgenticCodeElementViewModel : CoreElementViewModel<AgenticCo
         ShowStored();
         _ = Runs?.ForgetAsync(Id);
         NotifyRun();
+    }
+
+    /// <summary>The same card in another window started or cleared its job; this view shows the same.</summary>
+    private void OnRunsChanged(Guid card)
+    {
+        if (card != Id || _isStarting)
+        {
+            return;
+        }
+
+        if (Runs?.Find(Id) is { } run)
+        {
+            if (run != _run)
+            {
+                Follow(run);
+            }
+        }
+        else if (_run is not null)
+        {
+            _run = null;
+            _view = null;
+            ShowStored();
+            NotifyRun();
+        }
     }
 
     private void OnLinesChanged(object? sender, NotifyCollectionChangedEventArgs e)

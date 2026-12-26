@@ -290,6 +290,20 @@ public sealed class AppWindowTests(ITestOutputHelper output)
     });
 
     [Fact]
+    public void ATerminalTabThatACardOpens_IsSeen_WhenTheFullWindowIsClosed() => AppWindowRig.Run(output, async rig =>
+    {
+        rig.Terminals.CreateSession();
+        Assert.Equal(0, rig.Full.Shown); // no card is open as an app
+        await rig.OpenAsync(await rig.NewAsync(CanvasItemType.Text, "x"));
+        rig.Full.IsOpen = false;
+        rig.Terminals.Close(rig.Terminals.Sessions[0]);
+        Assert.Equal(0, rig.Full.Shown);
+        rig.Terminals.CreateSession();
+        Assert.Equal(1, rig.Full.Shown);
+        Assert.True(rig.Full.IsOpen);
+    });
+
+    [Fact]
     public void ASecondStart_OpensTheCard_OrTheFullWindowWhenItIsGoneOrClosed() => AppWindowRig.Run(output, async rig =>
     {
         CanvasItemViewModel card = await rig.NewAsync(CanvasItemType.Text, "x");
