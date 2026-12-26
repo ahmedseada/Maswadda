@@ -47,6 +47,9 @@ public sealed class ChatAgentRun(BoardViewModel board, Guid chat, AgentNumbers n
     private bool _acceptsAll;
     private int _inStep;
 
+    /// <summary>It changes the pad through this window's view of it.</summary>
+    internal bool WorksOn(object? host) => ReferenceEquals(host, board);
+
     /// <summary>The change the user is asked about now; null while nothing is asked.</summary>
     public AgentQuestion? Question
     {

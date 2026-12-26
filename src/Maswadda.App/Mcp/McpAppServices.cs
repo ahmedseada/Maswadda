@@ -40,7 +40,7 @@ public sealed class DialogMcpConfirmationPrompt(IDialogService dialogs, IUiDeliv
         bool approved = false;
         await bus.RunOnUiAsync(async () =>
         {
-            if (System.Windows.Application.Current?.MainWindow is { } window)
+            if (System.Windows.Application.Current?.MainWindow is { IsVisible: true } window)
             {
                 if (window.WindowState == WindowState.Minimized)
                 {

@@ -19,7 +19,7 @@ using Microsoft.Win32;
 namespace Maswadda.App;
 
 /// <summary>Main desktop window hosting boards sidebar, custom toolbar, spatial canvas, drawers, and close confirmation.</summary>
-public partial class MainWindow : Window
+public partial class MainWindow : Window, AppWindows.IFullWindow
 {
     private const int WmGetMinMaxInfo = 0x0024;
     private const int WmSetIcon = 0x0080;
@@ -30,6 +30,7 @@ public partial class MainWindow : Window
     private readonly MainViewModel _viewModel;
     private readonly TerminalPanelHost _terminalHost;
     private HwndSource? _hwndSource;
+    private AppWindows.AppWindowsHost? _appWindows;
     private bool _isCloseConfirmed;
     private bool _isClosingPromptOpen;
     private IntPtr _largeIconHandle;
@@ -93,6 +94,39 @@ public partial class MainWindow : Window
         ApplyTaskbarIcon(hwnd);
     }
 
+    /// <summary>Cards and pads that are open as apps go on when this window closes.</summary>
+    internal void Attach(AppWindows.AppWindowsHost appWindows)
+    {
+        _appWindows = appWindows;
+        appWindows.Attach(this);
+        Activated += (_, _) => _ = appWindows.OnActivatedAsync(_viewModel.Board);
+    }
+
+    bool AppWindows.IFullWindow.IsOpen => IsVisible;
+
+    void AppWindows.IFullWindow.Show()
+    {
+        if (_isCloseConfirmed)
+        {
+            return;
+        }
+
+        Show();
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+
+        Activate();
+    }
+
+    async Task AppWindows.IFullWindow.EndAsync()
+    {
+        await _viewModel.PrepareForCloseAsync();
+        _isCloseConfirmed = true;
+        Close();
+    }
+
     protected override async void OnClosing(CancelEventArgs e)
     {
         if (_isCloseConfirmed)
@@ -102,6 +136,12 @@ public partial class MainWindow : Window
         }
 
         e.Cancel = true;
+        if (_appWindows?.GoesOnWithoutFullWindow == true)
+        {
+            await LeaveToAppWindowsAsync();
+            return;
+        }
+
         if (_isClosingPromptOpen)
         {
             return;
@@ -135,6 +175,25 @@ public partial class MainWindow : Window
         finally
         {
             _isClosingPromptOpen = false;
+        }
+    }
+
+    /// <summary>Closed for the user; it stays hidden, because what runs belongs to the app and the app goes on.</summary>
+    private async Task LeaveToAppWindowsAsync()
+    {
+        try
+        {
+            if (_viewModel.IsRecording)
+            {
+                _viewModel.ToggleVoiceRecordingCommand.Execute(null); // nobody would see that it still records
+            }
+
+            await _viewModel.Board.CommitTypedInAsync();
+            Hide();
+        }
+        catch (Exception ex)
+        {
+            _viewModel.Notifications.ReportCrash("Close Window", ex);
         }
     }
 

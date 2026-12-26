@@ -5,6 +5,8 @@
     <IsPackable>false</IsPackable>
     <RootNamespace>Maswadda.Tests</RootNamespace>
     <AssemblyName>Maswadda.Tests</AssemblyName>
+    <!-- Tests that need a real Application run in a process of their own: TestDoubles/OwnProcess.cs is the program. -->
+    <GenerateProgramFile>false</GenerateProgramFile>
   </PropertyGroup>
 
   <ItemGroup>

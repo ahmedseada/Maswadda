@@ -106,6 +106,7 @@
 
     <DockPanel LastChildFill="True">
         <Button DockPanel.Dock="Left" Command="{Binding OpenAddElementCommand}"
+                Visibility="{Binding OpenAddElementCommand, Converter={StaticResource NullToVisibility}}"
                 Style="{StaticResource CustomToolButtonStyle}" Padding="6,5"
                 ToolTip="Find an element to add (Ctrl+Shift+A)" AutomationProperties.Name="Find an element to add">
             <Path Data="{StaticResource IconSearchGlyph}" Width="13" Height="13" Stretch="Uniform"
@@ -153,7 +154,8 @@
                     </ItemsControl.ItemsPanel>
                 </ItemsControl>
 
-                <Button Command="{Binding ToggleVoiceRecordingCommand}" ToolTip="Record Microphone Voice Note">
+                <Button Command="{Binding ToggleVoiceRecordingCommand}" ToolTip="Record Microphone Voice Note"
+                        Visibility="{Binding ToggleVoiceRecordingCommand, Converter={StaticResource NullToVisibility}}">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource CustomToolButtonStyle}">
                             <Style.Triggers>

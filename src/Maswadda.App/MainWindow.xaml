@@ -1473,69 +1473,10 @@
                                                 Panel.ZIndex="46"/>
 
                     <!-- Auto-popping Non-blocking Toast Overlay Stack -->
-                    <ItemsControl ItemsSource="{Binding Notifications.ActiveToasts}"
-                                  HorizontalAlignment="Right"
-                                  VerticalAlignment="Bottom"
-                                  Margin="0,0,20,20"
-                                  IsHitTestVisible="True">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate DataType="{x:Type vm:NotificationItemViewModel}">
-                                <Border Width="360"
-                                        Margin="0,8,0,0"
-                                        Background="{DynamicResource SurfaceElevatedBrush}"
-                                        BorderBrush="{DynamicResource BorderStrongBrush}"
-                                        BorderThickness="1"
-                                        CornerRadius="10"
-                                        Padding="12,10">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="4"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-
-                                        <Border Grid.Column="0"
-                                                CornerRadius="2"
-                                                Background="{Binding Severity, Converter={StaticResource ToastSeverityToBrush}}"
-                                                Margin="0,0,10,0"/>
-
-                                        <StackPanel Grid.Column="1">
-                                            <TextBlock emoji:EmojiText.Text="{Binding Title}"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                                       FontSize="12.5"
-                                                       FontWeight="SemiBold"
-                                                       TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock emoji:EmojiText.Text="{Binding Message}"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                                       FontSize="12"
-                                                       TextWrapping="Wrap"
-                                                       Margin="0,3,0,0"/>
-                                            <Button Content="Copy Error Details"
-                                                    HorizontalAlignment="Left"
-                                                    Margin="0,6,0,0"
-                                                    Visibility="{Binding HasDetails, Converter={StaticResource BoolToVisibility}}"
-                                                    Command="{Binding DataContext.Notifications.CopyDetailsCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                    CommandParameter="{Binding}"
-                                                    Style="{StaticResource CustomToolButtonStyle}"
-                                                    Padding="6,2"
-                                                    FontSize="11"/>
-                                        </StackPanel>
-
-                                        <Button Grid.Column="2"
-                                                VerticalAlignment="Top"
-                                                Command="{Binding DataContext.Notifications.DismissToastCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                CommandParameter="{Binding}"
-                                                Style="{StaticResource CustomToolButtonStyle}"
-                                                Padding="6,4">
-                                            <Path Data="{StaticResource IconClose}"
-                                                  Width="10" Height="10" Stretch="Uniform"
-                                                  Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.6"/>
-                                        </Button>
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <controls:ToastList DataContext="{Binding Notifications}"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Bottom"
+                                        Margin="0,0,20,20"/>
                 </Grid>
 
                 <!-- Integrated Terminal (Ctrl+` / Ctrl+J): resizable bottom panel hosted by TerminalPanelHost -->

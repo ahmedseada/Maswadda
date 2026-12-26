@@ -17,11 +17,10 @@
                 MouseLeftButtonDown="OnBackdropMouseDown"/>
 
         <!-- Centered Modal Dialog -->
-        <Border Width="440"
-                MaxWidth="520"
+        <Border MaxWidth="440"
                 Margin="0,16"
                 VerticalAlignment="Center"
-                HorizontalAlignment="Center"
+                HorizontalAlignment="Stretch"
                 Background="{DynamicResource SurfaceElevatedBrush}"
                 BorderBrush="{DynamicResource BorderStrongBrush}"
                 BorderThickness="1"

@@ -58,14 +58,17 @@ public sealed class ScheduledTimeSignals(ScheduledAlertService scheduler, IUiDel
     }
 }
 
-/// <summary>The open pad, for a hook that writes to one of its cards or has something to say.</summary>
-public sealed class AutomationWindow(BoardViewModel board, IUiDeliveryBus bus, INotificationCenter notifications) : IAutomationWindow
+/// <summary>The open pad, also in app windows, for a hook that writes to one of its cards or has something to say.</summary>
+public sealed class AutomationWindow(BoardViewModel board, IUiDeliveryBus bus, INotificationCenter notifications, Func<IEnumerable<BoardViewModel>>? appWindows = null) : IAutomationWindow
 {
     public Task CommitEditsAsync(Guid padId, Guid cardId) => bus.RunOnUiAsync(async () =>
     {
-        if (board.ActiveBoard?.Id == padId && board.Items.FirstOrDefault(i => i.Id == cardId) is { IsEditing: true } card)
+        foreach (BoardViewModel open in (appWindows?.Invoke() ?? []).Prepend(board).ToList())
         {
-            await ((IElementHost)board).CommitElementEditAsync(card); // saved, and still being edited
+            if (open.ActiveBoard?.Id == padId && open.Items.FirstOrDefault(i => i.Id == cardId) is { IsEditing: true } card)
+            {
+                await ((IElementHost)open).CommitElementEditAsync(card); // saved, and still being edited
+            }
         }
     });
 
@@ -80,7 +83,9 @@ public static class AutomationHost
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddSingleton<ITimeSignals, ScheduledTimeSignals>();
-        services.AddSingleton<IAutomationWindow, AutomationWindow>();
+        services.AddSingleton<IAutomationWindow>(sp => new AutomationWindow(
+            sp.GetRequiredService<BoardViewModel>(), sp.GetRequiredService<IUiDeliveryBus>(), sp.GetRequiredService<INotificationCenter>(),
+            () => sp.GetService<AppWindows.AppWindowsHost>()?.Windows.Select(w => w.ViewModel.Board) ?? []));
         services.AddSingleton<ICardRunner, ApiRequestRunner>();
         services.AddSingleton<ICardRunner, EnvironmentRunner>();
         services.AddSingleton<ICardRunner, CommandRunner>();
@@ -114,7 +119,7 @@ public static class AutomationHost
             return;
         }
 
-        Follow(engine, main);
+        Follow(engine, main, provider.GetService<AppWindows.AppWindowsHost>());
         ILogger? logger = provider.GetService<ILogger<AutomationEngine>>();
         _ = Task.Run(async () =>
         {
@@ -129,7 +134,7 @@ public static class AutomationHost
         });
     }
 
-    private static void Follow(AutomationEngine engine, MainViewModel main)
+    private static void Follow(AutomationEngine engine, MainViewModel main, AppWindows.AppWindowsHost? apps)
     {
         void Tell()
         {
@@ -139,7 +144,14 @@ public static class AutomationHost
                 open.Add(active.Id);
             }
 
+            open.UnionWith(apps?.OpenPads ?? []); // the one engine works for all windows
+
             engine.SetOpenPads(open);
+        }
+
+        if (apps is not null)
+        {
+            apps.OpenPadsChanged += (_, _) => Tell();
         }
 
         main.OpenPads.CollectionChanged += (_, _) => Tell();

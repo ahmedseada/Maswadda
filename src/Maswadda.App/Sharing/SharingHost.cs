@@ -24,6 +24,7 @@ public sealed class SharingHost(
     private readonly HashSet<Guid> _asking = [];
     private readonly OwnerBoard _board = new(main.Board, shares, bus, notifications);
     private readonly List<SharedPadViewModel> _visits = [];
+    private readonly List<OwnerBoard> _windows = [];
     private MainWindow? _mainWindow;
     private JoinWindow? _joinWindow;
 
@@ -52,6 +53,31 @@ public sealed class SharingHost(
                 OpenJoin(link);
             }),
             _closed.Token));
+    }
+
+    /// <summary>
+    /// A window of its own with a pad of the user: cards that guests type in are held there too, and what the user types in it is
+    /// held for the user. Dispose it with the window.
+    /// </summary>
+    internal IDisposable Follow(BoardViewModel board, UIElement canvas)
+    {
+        var window = new OwnerBoard(board, shares, bus, notifications);
+        window.Attach(canvas);
+        _windows.Add(window);
+        return new Following(() => _windows.Remove(window));
+    }
+
+    private sealed class Following(Action end) : IDisposable
+    {
+        public void Dispose() => end();
+    }
+
+    private void ShowHolds()
+    {
+        foreach (OwnerBoard board in _windows.Prepend(_board))
+        {
+            board.ShowHolds();
+        }
     }
 
     public IEnumerable<QuickOpenEntry> CommandEntries() =>
@@ -170,7 +196,7 @@ public sealed class SharingHost(
         }
 
         _followed.RemoveWhere(s => !s.IsOn);
-        _board.ShowHolds();
+        ShowHolds();
         ShowSharedNow();
     });
 
@@ -193,7 +219,7 @@ public sealed class SharingHost(
             _ = GuardAsync(() => OpenPanelAsync(share.BoardId, activate: false));
         }
 
-        _board.ShowHolds();
+        ShowHolds();
         ShowSharedNow();
     }
 

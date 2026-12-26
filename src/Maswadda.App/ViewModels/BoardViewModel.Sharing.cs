@@ -49,6 +49,7 @@ public sealed partial class BoardViewModel
     }
 
     internal IReadOnlyList<ActionDescriptor> LimitActions(IReadOnlyList<ActionDescriptor> actions) =>
-        _allowsAction is not { } allows ? actions
+        HidesAction is { } hides ? [.. actions.Where(a => !hides(a))]
+        : _allowsAction is not { } allows ? actions
         : [.. actions.Where(a => !a.RequiresAi && allows(a)).Select(a => a.HasChildren ? a with { Children = LimitActions(a.ResolveChildren()), LazyChildren = null } : a)];
 }

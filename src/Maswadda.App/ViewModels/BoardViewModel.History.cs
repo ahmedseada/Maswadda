@@ -13,8 +13,8 @@ namespace Maswadda.App.ViewModels;
 /// </summary>
 public sealed partial class BoardViewModel
 {
-    /// <summary>True inside an operation the board started: it updates its own view, so history events are ignored.</summary>
-    private static readonly AsyncLocal<bool> s_boardOperation = new();
+    /// <summary>The board that started the running operation: it updates its own view, so it ignores the history event. Other windows on the same pad follow it.</summary>
+    private static readonly AsyncLocal<BoardViewModel?> s_boardOperation = new();
 
     /// <summary>True inside <see cref="RunAsOneStepAsync{T}"/>: inner steps are not recorded; the whole run becomes one step.</summary>
     private static readonly AsyncLocal<bool> s_oneStep = new();
@@ -234,8 +234,8 @@ public sealed partial class BoardViewModel
             return;
         }
 
-        bool previous = s_boardOperation.Value;
-        s_boardOperation.Value = true;
+        BoardViewModel? previous = s_boardOperation.Value;
+        s_boardOperation.Value = this;
         try
         {
             // The pad of the change: another one can have been opened while it was saved.
@@ -469,10 +469,10 @@ public sealed partial class BoardViewModel
         vm.Dispose();
     }
 
-    private static async Task<T> RunAsBoardOperationAsync<T>(Func<Task<T>> operation)
+    private async Task<T> RunAsBoardOperationAsync<T>(Func<Task<T>> operation)
     {
-        bool previous = s_boardOperation.Value;
-        s_boardOperation.Value = true;
+        BoardViewModel? previous = s_boardOperation.Value;
+        s_boardOperation.Value = this;
         try
         {
             return await operation();
@@ -489,7 +489,8 @@ public sealed partial class BoardViewModel
     /// </summary>
     private void OnHistoryChanged(CanvasChangeEvent evt)
     {
-        if (s_boardOperation.Value)
+        BoardViewModel? by = s_boardOperation.Value;
+        if (by == this)
         {
             return;
         }
@@ -499,14 +500,15 @@ public sealed partial class BoardViewModel
         {
             if (ActiveBoard is { } board && evt.Change.AffectedBoardIds.Contains(board.Id))
             {
-                if (isHook)
+                CanvasChangeSet change = evt.Kind == CanvasChangeKind.Undone ? evt.Change.Inverse() : evt.Change;
+                if (by is null && !IsAppWindow && !isHook)
                 {
-                    MirrorOthers(evt.Change); // the user did not ask for it now: selection and caret stay
-                    NotifyHistoryState();
-                    return;
+                    ApplyChangeToView(change);
                 }
-
-                ApplyChangeToView(evt.Kind == CanvasChangeKind.Undone ? evt.Change.Inverse() : evt.Change);
+                else
+                {
+                    MirrorOthers(change); // done by a hook or in another window: the selection and the caret here stay
+                }
             }
 
             NotifyHistoryState();

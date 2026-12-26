@@ -467,7 +467,7 @@ public sealed partial class BoardViewModel
     {
         _popoverRefreshQueued = false;
         PopoverActions.Clear();
-        if (PrimarySelectedItem is not { Host: not null } card)
+        if (_disposed != 0 || PrimarySelectedItem is not { Host: not null } card)
         {
             return;
         }

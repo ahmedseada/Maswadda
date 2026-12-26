@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Threading;
 using Maswadda.Ai.Idrak;
+using Maswadda.App.AppWindows;
 using Maswadda.App.Conversion;
 using Maswadda.App.Elements;
 using Maswadda.App.Giphy;
@@ -40,6 +41,8 @@ public partial class App : System.Windows.Application
     internal static IServiceProvider? Services { get; private set; }
     private ILogger<App>? _logger;
     private FreezeWatch? _freezeWatch;
+    private EventWaitHandle? _isRunning;
+    private readonly CancellationTokenSource _ending = new();
     private INotificationCenter? _notifications;
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -49,6 +52,17 @@ public partial class App : System.Windows.Application
 
         try
         {
+            // A shortcut of a card or pad names it; the Maswadda that runs already opens it.
+            string dataDirectory = MaswaddaStorageOptions.Default.DataDirectory;
+            AppTarget? app = AppTarget.FromArguments(e.Args);
+            _isRunning = AppWindowPipe.TryBeFirst(dataDirectory);
+            if (_isRunning is null && (app is not null || e.Args.Length == 0)
+                && await AppWindowPipe.HandOverAsync(app, dataDirectory, app is null ? TimeSpan.FromMilliseconds(500) : TimeSpan.FromSeconds(30)))
+            {
+                Shutdown();
+                return;
+            }
+
             string? joinLink = e.Args.FirstOrDefault(Maswadda.Application.Sharing.ShareLink.LooksLikeOne);
             if (joinLink is not null && await Sharing.JoinLinkPipe.HandOverAsync(joinLink, Maswadda.Infrastructure.Configuration.MaswaddaStorageOptions.Default.DataDirectory))
             {
@@ -95,12 +109,36 @@ public partial class App : System.Windows.Application
             _serviceProvider.GetRequiredService<Launcher.Tools.LauncherToolsHost>().Attach(window);
             _serviceProvider.GetRequiredService<Elements.EnvironmentCommands>().Attach();
             _serviceProvider.GetRequiredService<Sharing.SharingHost>().Attach(window);
-            window.Show();
+            AppWindowsHost appWindows = _serviceProvider.GetRequiredService<AppWindowsHost>();
+            window.Attach(appWindows);
+            if (app is null)
+            {
+                window.Show();
+            }
+            else
+            {
+                new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle(); // other windows belong to it, also while it is not shown
+            }
+
             _freezeWatch = new FreezeWatch(Dispatcher, _serviceProvider.GetRequiredService<ILogger<FreezeWatch>>());
 
             MainViewModel mainVm = _serviceProvider.GetRequiredService<MainViewModel>();
             CardLinks.Open = mainVm.OpenCardLink;
+            Task<bool>? opening = null;
+            if (app is { } target)
+            {
+                ApplyTheme(settingsService.Current.Theme);
+                opening = appWindows.OpenAsync(target);
+                await opening;
+            }
+
             await mainVm.InitializeAsync();
+            if (opening is not null && !await opening)
+            {
+                ((IFullWindow)window).Show(); // the card is gone; the message says so there
+            }
+
+            _ = Task.Run(() => AppWindowPipe.ListenAsync(dataDirectory, appWindows.TakeWishAsync, _ending.Token));
             window.RefreshTaskbarIconWhenIdle();
             if (joinLink is not null)
             {
@@ -188,6 +226,8 @@ public partial class App : System.Windows.Application
     protected override async void OnExit(ExitEventArgs e)
     {
         _freezeWatch?.Dispose();
+        _ending.Cancel();
+        _isRunning?.Dispose();
         try
         {
             if (_serviceProvider is not null)
@@ -290,6 +330,7 @@ public partial class App : System.Windows.Application
 
         services.AddSingleton<MainViewModel>();
         services.AddTransient<MainWindow>();
+        services.AddSingleton<AppWindowsHost>(sp => new AppWindowsHost(sp, sp.GetRequiredService<MainViewModel>()));
 
         // Local model arena (L4.10): its window opens from the AI workbench, Settings and Quick Open.
         services.AddSingleton<ModelArenaLauncher>();

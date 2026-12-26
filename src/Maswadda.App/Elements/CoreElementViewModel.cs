@@ -34,7 +34,7 @@ public sealed class WpfElementFilePicker : IElementFilePicker
             OverwritePrompt = true
         };
 
-        System.Windows.Window? owner = System.Windows.Application.Current?.MainWindow;
+        System.Windows.Window? owner = AppWindows.AppWindowsHost.Front();
         bool? result = owner is null ? dialog.ShowDialog() : dialog.ShowDialog(owner);
         return result == true && !string.IsNullOrWhiteSpace(dialog.FileName) ? dialog.FileName : null;
     }
@@ -42,7 +42,7 @@ public sealed class WpfElementFilePicker : IElementFilePicker
     public string? PickOpenFile(string title, string filter)
     {
         var dialog = new Microsoft.Win32.OpenFileDialog { Title = title, Filter = filter, CheckFileExists = true };
-        System.Windows.Window? owner = System.Windows.Application.Current?.MainWindow;
+        System.Windows.Window? owner = AppWindows.AppWindowsHost.Front();
         bool? result = owner is null ? dialog.ShowDialog() : dialog.ShowDialog(owner);
         return result == true && !string.IsNullOrWhiteSpace(dialog.FileName) ? dialog.FileName : null;
     }

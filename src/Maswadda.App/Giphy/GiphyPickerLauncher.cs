@@ -105,7 +105,7 @@ public sealed class GiphyPickerLauncher
     {
         if (_window is null)
         {
-            _window = new GiphyPickerWindow(_picker) { Owner = System.Windows.Application.Current?.MainWindow };
+            _window = new GiphyPickerWindow(_picker) { Owner = AppWindows.AppWindowsHost.Front() };
             _window.Closed += (_, _) => _window = null;
             _window.Show();
         }

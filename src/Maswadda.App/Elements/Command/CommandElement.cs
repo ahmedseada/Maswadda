@@ -65,6 +65,7 @@ public sealed class CommandElementViewModel : CoreElementViewModel<CommandElemen
         if (Runs is { } runs)
         {
             runs.Started += OnStarted;
+            runs.Forgotten += OnForgotten;
         }
 
         CopyAllOutputCommand = new RelayCommand(() => CopyOutput(null), () => Lines.Count > 0, ex => Notifications.ReportCrash("Copy Output", ex));
@@ -166,7 +167,7 @@ public sealed class CommandElementViewModel : CoreElementViewModel<CommandElemen
         Notice = null;
         Notify(nameof(CommandText), nameof(Folder), nameof(FolderText));
 
-        // It only looks at a run that the user started before, for example on another pad.
+        // It only looks at a run that the user started before, for example on another pad or in another window.
         if (_run is null && Runs?.Find(Id) is { } run)
         {
             Follow(run);
@@ -175,16 +176,21 @@ public sealed class CommandElementViewModel : CoreElementViewModel<CommandElemen
         NotifyRun();
     }
 
+    private void DropRun()
+    {
+        _run = null;
+        _view = null;
+        Lines.Replace([]);
+        NotifyRun();
+    }
+
     /// <summary>Clear ends what runs and drops the output.</summary>
     protected override void StopWork()
     {
         base.StopWork();
-        _run = null;
-        _view = null;
-        Lines.Replace([]);
         Notice = null;
         _ = Runs?.ForgetAsync(Id);
-        NotifyRun();
+        DropRun();
     }
 
     public override async Task CommitEditsAsync()
@@ -319,9 +325,25 @@ public sealed class CommandElementViewModel : CoreElementViewModel<CommandElemen
         if (Runs is { } runs)
         {
             runs.Started -= OnStarted;
+            runs.Forgotten -= OnForgotten;
         }
 
         base.OnDisposing();
+    }
+
+    /// <summary>Another window with this card cleared it.</summary>
+    private void OnForgotten(Guid card)
+    {
+        if (card == Id)
+        {
+            _ = DeliveryBus.RunOnUiAsync(() =>
+            {
+                if (!IsDisposed && _run is not null && Runs?.Find(Id) is null)
+                {
+                    DropRun();
+                }
+            });
+        }
     }
 
     private void Follow(CommandRun run)
@@ -419,7 +441,7 @@ public sealed class CommandElementViewModel : CoreElementViewModel<CommandElemen
         {
             Notice = Folder is null ? "Choose a folder first." : $"The folder is not there: {Folder}";
         }
-        else if (System.Windows.Application.Current?.MainWindow is { } window)
+        else if (AppWindows.AppWindowsHost.Front() is { } window)
         {
             TerminalCommands.OpenFolder.Execute(folder, window);
         }

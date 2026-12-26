@@ -56,7 +56,8 @@ public sealed class ChatCardAnswers(
     IChatCardPort port, ICanvasItemRepository items, IDateTimeProvider clock, IUiDeliveryBus bus, INotificationCenter notifications,
     IPadAgentPort? agents = null) : IDisposable
 {
-    private readonly Dictionary<Guid, ChatElementViewModel> _open = [];
+    // More than one while the card is open as an app too.
+    private readonly Dictionary<Guid, List<ChatElementViewModel>> _open = [];
     private readonly Dictionary<Guid, ChatAnswer> _answers = [];
     private readonly Dictionary<Guid, string> _drafts = [];
     private readonly Dictionary<Guid, List<ChatClear>> _clears = [];
@@ -75,16 +76,25 @@ public sealed class ChatCardAnswers(
     /// <summary>The card is on the screen now. Returns its answer that is being written, or that ended while it was away.</summary>
     internal ChatAnswer? Attach(ChatElementViewModel card)
     {
-        _open[card.Id] = card;
+        if (!_open.TryGetValue(card.Id, out List<ChatElementViewModel>? views))
+        {
+            _open[card.Id] = views = [];
+        }
+
+        views.Add(card);
         return _answers.GetValueOrDefault(card.Id);
     }
 
     internal void Detach(ChatElementViewModel card)
     {
-        if (_open.GetValueOrDefault(card.Id) == card)
+        if (_open.TryGetValue(card.Id, out List<ChatElementViewModel>? views) && views.Remove(card))
         {
-            _open.Remove(card.Id);
-            if (_answers.GetValueOrDefault(card.Id) is { Finished: null, Agent: { } agent })
+            if (views.Count == 0)
+            {
+                _open.Remove(card.Id);
+            }
+
+            if (_answers.GetValueOrDefault(card.Id) is { Finished: null, Agent: { } agent } && (views.Count == 0 || agent.WorksOn(card.Host)))
             {
                 // It works on the open pad only, and nobody could answer its questions.
                 agent.EndBecause("The pad or this card was closed, so the agent stopped. The changes you accepted stay.");
@@ -116,6 +126,15 @@ public sealed class ChatCardAnswers(
         return answer;
     }
 
+    /// <summary>The same card in other windows shows the answer too.</summary>
+    internal void ShowInOthers(ChatElementViewModel asker)
+    {
+        foreach (ChatElementViewModel other in OthersOf(asker))
+        {
+            other.Resume(_answers.GetValueOrDefault(asker.Id));
+        }
+    }
+
     /// <summary>Ends the answer; what is written of it stays.</summary>
     internal void Stop(Guid card)
     {
@@ -134,7 +153,17 @@ public sealed class ChatCardAnswers(
     }
 
     /// <summary>Saves the conversation as the card's text. It is no step of the pad's undo.</summary>
-    internal void Save(Guid card, string text) => _ = GuardAsync(() => ChangeAsync(card, _ => text));
+    internal void Save(ChatElementViewModel card, string text)
+    {
+        foreach (ChatElementViewModel other in OthersOf(card))
+        {
+            other.TakeSaved(text, _answers.GetValueOrDefault(card.Id));
+        }
+
+        _ = GuardAsync(() => ChangeAsync(card.Id, _ => text));
+    }
+
+    private List<ChatElementViewModel> OthersOf(ChatElementViewModel card) => _open.TryGetValue(card.Id, out List<ChatElementViewModel>? views) ? [.. views.Where(v => v != card)] : [];
 
     public void Dispose()
     {
@@ -188,7 +217,7 @@ public sealed class ChatCardAnswers(
             return true;
         }
 
-        if (!_open.TryGetValue(card, out ChatElementViewModel? view))
+        if (_open.GetValueOrDefault(card)?.FirstOrDefault() is not { } view)
         {
             return false;
         }

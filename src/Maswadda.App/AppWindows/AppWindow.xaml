@@ -1,0 +1,151 @@
+<Window x:Class="Maswadda.App.AppWindows.AppWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors"
+        xmlns:controls="clr-namespace:Maswadda.App.Controls"
+        xmlns:elements="clr-namespace:Maswadda.App.Elements"
+        xmlns:emoji="clr-namespace:Maswadda.App.Emoji"
+        xmlns:validation="clr-namespace:Maswadda.App.Validation"
+        xmlns:variables="clr-namespace:Maswadda.App.Variables"
+        Title="{Binding Name, Mode=OneWay}"
+        Icon="{Binding Icon, Mode=OneWay}"
+        Topmost="{Binding IsOnTop, Mode=OneWay}"
+        MinWidth="220"
+        MinHeight="120"
+        Style="{StaticResource ThemedWindowStyle}"
+        FontSize="12.5"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
+        PreviewKeyDown="OnPreviewKeyDown">
+    <!-- The app's title bar is drawn below, because here it holds the menu, the title to rename and the card's buttons. -->
+    <Window.Template>
+        <ControlTemplate TargetType="Window">
+            <Border Background="{TemplateBinding Background}">
+                <ContentPresenter/>
+            </Border>
+        </ControlTemplate>
+    </Window.Template>
+    <Window.Resources>
+        <!-- A card that fills a window: its surface, body and reactions. Header, size and handles belong to the pad. -->
+        <Style x:Key="CardInWindow" TargetType="{x:Type elements:ElementChrome}">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type elements:ElementChrome}">
+                        <Border x:Name="PART_Card" UseLayoutRounding="True" SnapsToDevicePixels="True">
+                            <Border.Style>
+                                <Style TargetType="Border" BasedOn="{StaticResource ElementSurfaceStyle}"/>
+                            </Border.Style>
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Grid x:Name="PART_BodyHost" Margin="12,10,12,10">
+                                    <ContentPresenter x:Name="PART_Body" Content="{Binding}"/>
+                                    <validation:ValidationResultCardView ItemId="{Binding Id}" IsSuppressed="{Binding IsEditing}"/>
+                                </Grid>
+                                <ContentPresenter x:Name="PART_Reactions" Grid.Row="1" Margin="12,0,12,8" Content="{Binding}" ContentTemplate="{StaticResource ElementReactionStripTemplate}"/>
+                            </Grid>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <Border x:Name="Frame" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1">
+        <Border.Style>
+            <Style TargetType="Border">
+                <Style.Triggers>
+                    <!-- Windows lets a maximized window hang over the screen by its resize frame. -->
+                    <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
+                        <Setter Property="Padding" Value="7"/>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+        </Border.Style>
+        <Grid>
+            <DockPanel LastChildFill="True">
+                <Border x:Name="TitleBar" DockPanel.Dock="Top" Height="38" Background="{DynamicResource SidebarBackgroundBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1"
+                        MouseRightButtonUp="OnTitleRightClick">
+                    <DockPanel LastChildFill="True">
+                        <controls:WindowButtons DockPanel.Dock="Right" CloseToolTip="Close this window. The card or pad stays"/>
+                        <Button x:Name="MenuButton" DockPanel.Dock="Left" Click="OnMenuClick" Style="{StaticResource CustomToolButtonStyle}" Padding="6,4" Margin="6,0,3,0" VerticalAlignment="Center"
+                                WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Name, icon, always on top, shortcut…" AutomationProperties.Name="Window menu">
+                            <Image Source="{Binding Icon}" Width="20" Height="20" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        </Button>
+
+                        <!-- What the card has in its header on the pad: while the pointer is on the title bar, or the keyboard in it. -->
+                        <StackPanel x:Name="CardButtons" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,4,0" WindowChrome.IsHitTestVisibleInChrome="True"
+                                    elements:ElementChrome.Owner="{Binding}" DataContext="{Binding Card}">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsMouseOver, ElementName=TitleBar}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsKeyboardFocusWithin, ElementName=TitleBar}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <ContentPresenter Content="{Binding}" ContentTemplateSelector="{x:Static elements:HeaderExtrasTemplateSelector.Instance}" VerticalAlignment="Center"/>
+                            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource ElementContentActionsTemplate}" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                        </StackPanel>
+
+                        <Grid VerticalAlignment="Center">
+                            <TextBlock x:Name="TitleText" emoji:EmojiText.Text="{Binding Name}" FlowDirection="{Binding NameDirection}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                       Visibility="{Binding Card.IsRenamingTitle, Converter={StaticResource InverseBoolToVisibility}, FallbackValue=Visible}"/>
+                            <TextBox Text="{Binding Card.Title, UpdateSourceTrigger=PropertyChanged}" FlowDirection="{Binding Card.Direction, FallbackValue=LeftToRight}" Margin="0,0,8,0"
+                                     Visibility="{Binding Card.IsRenamingTitle, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"
+                                     Background="{DynamicResource SurfaceSubtleBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" Padding="4,1"
+                                     FontWeight="SemiBold" WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="Card title" variables:VariableView.Offers="True"
+                                     behaviors:InlineRename.IsEditing="{Binding Card.IsRenamingTitle}"
+                                     behaviors:InlineRename.CommandParameter="{Binding Card}"
+                                     behaviors:InlineRename.CommitCommand="{Binding Board.CommitRenameItemCommand}"
+                                     behaviors:InlineRename.CancelCommand="{Binding Board.CancelRenameItemCommand}"/>
+                        </Grid>
+                    </DockPanel>
+                </Border>
+
+                <Border x:Name="ToolbarHost" DockPanel.Dock="Top" Background="{DynamicResource ToolbarBackgroundBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="6,4"
+                        Visibility="{Binding HasToolbar, Converter={StaticResource BoolToVisibility}}"/>
+
+                <AdornerDecorator>
+                    <Grid x:Name="Stage" Background="{DynamicResource CanvasBackgroundBrush}" ClipToBounds="True" Focusable="True" FocusVisualStyle="{x:Null}">
+                        <!-- The parts of a card find their board above them, as on a pad. -->
+                        <Grid DataContext="{Binding Board}">
+                            <elements:ElementChrome x:Name="CardView" Style="{StaticResource CardInWindow}" DataContext="{Binding DataContext.Card, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    MouseLeftButtonDown="OnCardMouseDown" Visibility="{Binding Converter={StaticResource NullToVisibility}}"/>
+                        </Grid>
+                        <ContentControl x:Name="PadHost" Focusable="False"/>
+                        <controls:Skeleton IsLoading="{Binding IsLoading}" Count="4" Margin="16" VerticalAlignment="Top"/>
+                        <Border Background="{DynamicResource CanvasBackgroundBrush}" Visibility="{Binding Notice, Converter={StaticResource NullToVisibility}}">
+                            <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" Margin="20" FontSize="13.5" AutomationProperties.LiveSetting="Assertive"/>
+                        </Border>
+                        <Decorator x:Name="PreviewHost"/>
+                        <controls:ToastList DataContext="{Binding Notifications}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="8">
+                            <controls:ToastList.Style>
+                                <Style TargetType="controls:ToastList">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <!-- One app with several windows says a thing once, where the user is. -->
+                                        <DataTrigger Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </controls:ToastList.Style>
+                        </controls:ToastList>
+                    </Grid>
+                </AdornerDecorator>
+            </DockPanel>
+            <Decorator x:Name="DialogHost"/>
+        </Grid>
+    </Border>
+</Window>

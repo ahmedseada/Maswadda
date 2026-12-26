@@ -430,7 +430,7 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
     internal async Task OpenTerminalAsync(EnvironmentServiceRow row)
     {
         string folder = await _runner!.FolderOfAsync(row.App, BoardId);
-        if (System.Windows.Application.Current?.MainWindow is { } window)
+        if (AppWindows.AppWindowsHost.Front() is { } window)
         {
             TerminalCommands.OpenFolder.Execute(folder, window);
         }

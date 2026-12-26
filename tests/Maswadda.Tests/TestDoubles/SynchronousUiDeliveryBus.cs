@@ -43,6 +43,12 @@ public sealed class SynchronousUiDeliveryBus : IUiDeliveryBus
 
     private void Dispatch<TMessage>(TMessage message) where TMessage : class
     {
+        if (Window is { } window && !window.CheckAccess())
+        {
+            window.Invoke(() => Dispatch(message));
+            return;
+        }
+
         if (_subscriptions.TryGetValue(typeof(TMessage), out List<Delegate>? handlers))
         {
             foreach (Action<TMessage> handler in handlers.OfType<Action<TMessage>>().ToArray())

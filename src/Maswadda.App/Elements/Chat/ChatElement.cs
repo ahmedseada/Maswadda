@@ -481,6 +481,40 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
         Save();
         IsAnswering = true;
         turn.Follow(start(asked));
+        _answers!.ShowInOthers(this);
+    }
+
+    /// <summary>The conversation went on in another window.</summary>
+    internal void TakeSaved(string text, ChatAnswer? answer)
+    {
+        if (Chat.Save() != text)
+        {
+            Model.UpdateText(text, (GetAppService<IDateTimeProvider>() ?? ElementAppServicesRegistration.SystemClock).UtcNow);
+            _chat = null;
+            TextContent = text;
+            Turns.Clear();
+            foreach (ChatTurnData turn in Chat.Data.Turns)
+            {
+                Turns.Add(new ChatTurnViewModel(turn));
+            }
+
+            ShowTurns();
+            RefreshCards();
+        }
+
+        Resume(answer);
+    }
+
+    /// <summary>Shows <paramref name="answer"/> while it is written; null when none is.</summary>
+    internal void Resume(ChatAnswer? answer)
+    {
+        bool isWriting = answer is { Finished: null };
+        Agent = isWriting ? answer!.Agent : null;
+        IsAnswering = isWriting;
+        if (isWriting)
+        {
+            Turns.LastOrDefault(t => t.Id == answer!.TurnId)?.Follow(answer!);
+        }
     }
 
     /// <summary>The answer ended.</summary>
@@ -542,7 +576,7 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
         string text = Chat.Save();
         Model.UpdateText(text, (GetAppService<IDateTimeProvider>() ?? ElementAppServicesRegistration.SystemClock).UtcNow);
         TextContent = text;
-        _answers?.Save(Id, text);
+        _answers?.Save(this, text);
     }
 
     // ---------------------------------------------------------------- cards

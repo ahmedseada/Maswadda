@@ -86,7 +86,7 @@ public sealed class ElementNotificationService : IElementNotificationService
 
     private static bool IsMainWindowActive()
     {
-        Window? window = System.Windows.Application.Current?.MainWindow;
+        Window? window = AppWindows.AppWindowsHost.Front();
         return window is { IsActive: true } && window.WindowState != WindowState.Minimized;
     }
 
@@ -95,16 +95,7 @@ public sealed class ElementNotificationService : IElementNotificationService
     {
         try
         {
-            if (System.Windows.Application.Current?.MainWindow is { } window)
-            {
-                if (window.WindowState == WindowState.Minimized)
-                {
-                    window.WindowState = WindowState.Normal;
-                }
-
-                window.Activate();
-            }
-
+            TrayBalloonNotifier.BringMainWindowForward();
             MainViewModel? main = _services.GetService<MainViewModel>();
             BoardViewModel? board = _services.GetService<BoardViewModel>();
             if (main is null || board is null)
@@ -270,18 +261,8 @@ public sealed class TrayBalloonNotifier : IDisposable
         return IntPtr.Zero;
     }
 
-    private static void BringMainWindowForward()
-    {
-        if (System.Windows.Application.Current?.MainWindow is { } window)
-        {
-            if (window.WindowState == WindowState.Minimized)
-            {
-                window.WindowState = WindowState.Normal;
-            }
-
-            window.Activate();
-        }
-    }
+    /// <summary>Also while only cards or pads are open as apps.</summary>
+    internal static void BringMainWindowForward() => (System.Windows.Application.Current?.MainWindow as AppWindows.IFullWindow)?.Show();
 
     private static IntPtr LoadAppIcon(out bool owned)
     {

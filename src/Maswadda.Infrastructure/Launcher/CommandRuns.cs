@@ -33,6 +33,9 @@ public sealed class CommandRuns(ICanvasItemRepository cards, ILogger<CommandRuns
     /// <summary>A command of this card was started, by a click or by a hook. Raised on any thread.</summary>
     public event Action<Guid>? Started;
 
+    /// <summary>The run of this card and its output were dropped. Raised on any thread.</summary>
+    public event Action<Guid>? Forgotten;
+
     /// <summary>The card's last run since Maswadda started, or null.</summary>
     public CommandRun? Find(Guid card) => _runs.GetValueOrDefault(card);
 
@@ -92,6 +95,7 @@ public sealed class CommandRuns(ICanvasItemRepository cards, ILogger<CommandRuns
         if (_runs.TryRemove(card, out CommandRun? run))
         {
             run.Dispose();
+            Forgotten?.Invoke(card);
         }
     });
 

@@ -3053,6 +3053,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             _padVariables.Changed -= OnVariablesChanged;
         }
 
+        AttachHistory(null, null);
         AnswerPreviews.CancelAll();
         AiActions.Dispose();
         _settings.SettingsChanged -= OnSettingsChanged;

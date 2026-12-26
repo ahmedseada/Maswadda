@@ -45,6 +45,9 @@ public abstract partial class CanvasItemViewModel
     protected virtual bool HasUnsavedEdits =>
         IsEditing || TextContent != Model.TextContent || (PersistedCore is { } core && core.Save() != Definition.LoadCore(TextContent)?.Save());
 
+    /// <summary>Something is typed here that is not saved yet.</summary>
+    internal bool IsTypedIn => HasUnsavedEdits;
+
     /// <summary>Saves what is typed, so that an undo brings it back too.</summary>
     internal virtual Task CommitTypedAsync() => HasUnsavedEdits ? CommitEditsAsync() : Task.CompletedTask;
 

@@ -79,6 +79,12 @@ public interface ICanvasChangeHistory
     /// Expires every step (the app is closing): vault files kept only so a deletion could be undone are released now.
     /// </summary>
     Task ExpireAllAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// The same history for a window of its own: the same steps and the same <see cref="Changed"/> event, but Undo and Redo act
+    /// on the pad of that window.
+    /// </summary>
+    ICanvasChangeHistory ForWindow();
 }
 
 /// <summary>A step was not undone or redone; <see cref="Exception.Message"/> is written for the user.</summary>
@@ -102,8 +108,10 @@ public sealed class CanvasChangeHistory : ICanvasChangeHistory
     private readonly IConnectionRepository _connections;
     private readonly IVaultStorageService? _vault;
     private readonly ILogger _logger;
-    private readonly Dictionary<Guid, PadStacks> _pads = [];
-    private readonly object _sync = new();
+    private readonly Dictionary<Guid, PadStacks> _pads;
+    private readonly object _sync;
+    private readonly CanvasChangeHistory _all;
+    private Action<CanvasChangeEvent>? _changed;
     private Guid? _lastRecordedPad;
 
     public CanvasChangeHistory(
@@ -116,9 +124,19 @@ public sealed class CanvasChangeHistory : ICanvasChangeHistory
         _connections = connections ?? throw new ArgumentNullException(nameof(connections));
         _vault = vault;
         _logger = (ILogger?)logger ?? NullLogger.Instance;
+        (_pads, _sync, _all) = ([], new object(), this);
     }
 
-    public event Action<CanvasChangeEvent>? Changed;
+    private CanvasChangeHistory(CanvasChangeHistory all) =>
+        (_items, _connections, _vault, _logger, _pads, _sync, _all) = (all._items, all._connections, all._vault, all._logger, all._pads, all._sync, all);
+
+    public event Action<CanvasChangeEvent>? Changed
+    {
+        add => _all._changed += value;
+        remove => _all._changed -= value;
+    }
+
+    public ICanvasChangeHistory ForWindow() => new CanvasChangeHistory(_all);
 
     public Guid? ActivePadId { get; set; }
 
@@ -171,7 +189,7 @@ public sealed class CanvasChangeHistory : ICanvasChangeHistory
             _lastRecordedPad = owner;
         }
 
-        Changed?.Invoke(new CanvasChangeEvent(change, CanvasChangeKind.Applied, owner));
+        _all._changed?.Invoke(new CanvasChangeEvent(change, CanvasChangeKind.Applied, owner));
         if (expired.Count > 0)
         {
             _ = ReleaseSafeAsync(expired, CancellationToken.None);
@@ -249,7 +267,7 @@ public sealed class CanvasChangeHistory : ICanvasChangeHistory
         CanvasChangeSet? change = await CardWrites.OneByOneAsync(_items, () => UndoCoreAsync(pad, ct), ct);
         if (change is not null)
         {
-            Changed?.Invoke(new CanvasChangeEvent(change, CanvasChangeKind.Undone, pad));
+            _all._changed?.Invoke(new CanvasChangeEvent(change, CanvasChangeKind.Undone, pad));
         }
 
         return change;
@@ -297,7 +315,7 @@ public sealed class CanvasChangeHistory : ICanvasChangeHistory
         CanvasChangeSet? change = await CardWrites.OneByOneAsync(_items, () => RedoCoreAsync(pad, ct), ct);
         if (change is not null)
         {
-            Changed?.Invoke(new CanvasChangeEvent(change, CanvasChangeKind.Redone, pad));
+            _all._changed?.Invoke(new CanvasChangeEvent(change, CanvasChangeKind.Redone, pad));
         }
 
         return change;

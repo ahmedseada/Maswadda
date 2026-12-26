@@ -627,16 +627,19 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         return dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.FileName) ? dialog.FileName : null;
     }
 
-    async Task<ElementBoardChoice?> IElementCreationServices.PickBoardAsync(string title)
+    Task<ElementBoardChoice?> IElementCreationServices.PickBoardAsync(string title) => PickPadAsync(title, Dialog, Board.ActiveBoard?.Id);
+
+    /// <summary>Lets the user choose a pad for a portal, asked in the window of <paramref name="dialog"/>.</summary>
+    internal async Task<ElementBoardChoice?> PickPadAsync(string title, IDialogService dialog, Guid? openPad)
     {
         // D22: a real list picker (filterable, pinned first) instead of the free-text prompt; cancel returns null.
         List<PadPickerEntry> pads = Boards
             .Select(b => new PadPickerEntry(b.Id, b.Title, b.IsPinned, Folders.FirstOrDefault(f => f.Id == b.FolderId)?.Name))
             .ToList();
-        DialogChoice? picked = await Dialog.PickAsync(
+        DialogChoice? picked = await dialog.PickAsync(
             title,
             "Choose the pad this portal opens:",
-            PadPicker.BuildChoices(pads, Board.ActiveBoard?.Id),
+            PadPicker.BuildChoices(pads, openPad),
             confirmLabel: "Link Pad",
             filterPlaceholder: "Type to filter pads");
         if (picked is null)
@@ -649,7 +652,7 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
             return PadPicker.Resolve(picked, pads);
         }
 
-        string? name = await Dialog.PromptAsync("New Pad", "Name of the new pad:", $"Sub-Pad {Boards.Count + 1}", confirmLabel: "Create Pad");
+        string? name = await dialog.PromptAsync("New Pad", "Name of the new pad:", $"Sub-Pad {Boards.Count + 1}", confirmLabel: "Create Pad");
         if (string.IsNullOrWhiteSpace(name))
         {
             return null;

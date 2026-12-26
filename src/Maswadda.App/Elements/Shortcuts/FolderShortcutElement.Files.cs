@@ -199,7 +199,7 @@ public sealed partial class FolderShortcutElementViewModel
         {
             Notifications.Publish("Could Not Open", $"{NameOf(path)} is not there.", ToastSeverity.Warning);
         }
-        else if (System.Windows.Application.Current?.MainWindow is { } window)
+        else if (AppWindows.AppWindowsHost.Front() is { } window)
         {
             TerminalCommands.OpenFolder.Execute(path, window);
         }
