@@ -89,6 +89,7 @@ internal static class HiddenDesktop
         nint handle = new WindowInteropHelper(window).Handle;
         foreach (char c in text)
         {
+            ReleaseKeys();
             _ = PostMessageW(handle, Char, c, 1);
             await SettleAsync();
         }
@@ -98,17 +99,25 @@ internal static class HiddenDesktop
     {
         nint handle = new WindowInteropHelper(window).Handle;
         nint code = KeyInterop.VirtualKeyFromKey(key);
+        ReleaseKeys();
         _ = PostMessageW(handle, KeyDown, code, 1);
         await SettleAsync();
         _ = PostMessageW(handle, KeyUp, code, unchecked((nint)0xC0000001));
         await SettleAsync();
     }
 
+    /// <summary>Windows also tells this thread which keys the user holds at the real keyboard, such as Alt. Only this thread forgets them.</summary>
+    private static void ReleaseKeys() => _ = SetKeyboardState(new byte[256]);
+
     public static async Task SettleAsync()
     {
         await Task.Delay(1); // lets the posted message in
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
     }
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetKeyboardState(byte[] keys);
 
     private delegate uint ThreadStart(nint parameter);
 
