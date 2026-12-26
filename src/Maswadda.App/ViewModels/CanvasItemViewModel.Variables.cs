@@ -26,7 +26,7 @@ public abstract partial class CanvasItemViewModel
     /// paths, programs and secrets.
     /// </summary>
     public bool FillsBody => ItemType is not (CanvasItemType.Code or CanvasItemType.TextDiff or CanvasItemType.DataViewer
-        or CanvasItemType.Database or CanvasItemType.ApiRequest or CanvasItemType.Command) && RenamesInBody;
+        or CanvasItemType.Database or CanvasItemType.ApiRequest or CanvasItemType.Command or CanvasItemType.McpTool) && RenamesInBody;
 
     /// <summary>False when the body is a path, a program, an encrypted value, a drawing, a conversation or something copied from elsewhere: renaming a variable leaves it alone.</summary>
     public bool RenamesInBody => ItemType is not (CanvasItemType.FolderShortcut or CanvasItemType.AppShortcut or CanvasItemType.BoardPortal

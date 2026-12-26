@@ -109,11 +109,11 @@
         </Border>
 
         <!-- EXTERNAL MCP CLIENT HUB + DIAGNOSTICS (L3.18) -->
-        <TextBlock Text="MCP CLIENT HUB (EXTERNAL SERVERS)" Style="{StaticResource McpSectionTitle}"/>
+        <TextBlock x:Name="ServersTitle" Text="MCP CLIENT HUB (EXTERNAL SERVERS)" Style="{StaticResource McpSectionTitle}"/>
         <Border Style="{StaticResource McpCard}">
             <StackPanel>
                 <TextBlock Text="Add a server: a command (npx -y @modelcontextprotocol/server-filesystem C:\notes), an http(s) URL, or a pasted mcpServers JSON" Style="{StaticResource McpHint}" Margin="0,0,0,4"/>
-                <TextBox Text="{Binding NewServerInput, UpdateSourceTrigger=PropertyChanged}"
+                <TextBox x:Name="NewServer" Text="{Binding NewServerInput, UpdateSourceTrigger=PropertyChanged}"
                          Style="{StaticResource ModernSearchBoxStyle}"
                          ToolTip="A command (npx -y @modelcontextprotocol/server-filesystem C:\notes), an http(s) URL, or a pasted mcpServers JSON"
                          Padding="8,5"

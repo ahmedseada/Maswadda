@@ -81,6 +81,8 @@ internal sealed class FakeHub : IMcpClientHub
     public Task<McpExternalServerState> ProbeAsync(string serverName, CancellationToken ct = default) => throw new NotSupportedException();
     public Task DisconnectAsync(string serverName) => Task.CompletedTask;
     public Task<AiResult<string>> CallToolAsync(string qualifiedName, JsonObject arguments, CancellationToken ct = default) => throw new NotSupportedException();
+    public Task<AiResult<string>> CallToolAsync(string qualifiedName, JsonObject arguments, Func<string, string> hide, CancellationToken ct = default) => throw new NotSupportedException();
+    public Task<AiResult<IReadOnlyList<McpRemoteToolInfo>>> ListServerToolsAsync(string serverName, CancellationToken ct = default) => throw new NotSupportedException();
 
     public Task<AiResult<IReadOnlyList<WebSearchHit>>> SearchWebAsync(string query, int maxResults, CancellationToken ct = default) =>
         Task.FromResult(AiResult<IReadOnlyList<WebSearchHit>>.Ok(Hits.Take(maxResults).ToList()));

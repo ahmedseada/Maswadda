@@ -344,6 +344,13 @@ public sealed class AiWorkbenchViewModel : ObservableObject, IDisposable
     public void ToggleDrawer() => IsOpen = !IsOpen;
     public void Close() => IsOpen = false;
 
+    /// <summary>Opens the drawer where the user sets up MCP servers.</summary>
+    public void OpenMcpServers()
+    {
+        IsOpen = true;
+        Mcp?.AskForServers();
+    }
+
     private async Task RunScratchpadPipelineAsync()
     {
         if (!EnsureAiEnabled() || _board.ActiveBoard is null)

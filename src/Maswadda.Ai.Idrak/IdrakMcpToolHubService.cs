@@ -158,14 +158,76 @@ public sealed class IdrakMcpToolHubService : IMcpClientHub, IAsyncDisposable, ID
             {
                 foreach (Connection connection in _connections.Values.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
                 {
-                    tools.AddRange(connection.Tools.OrderBy(t => t.Definition.Name, StringComparer.Ordinal).Select(t => new McpRemoteToolInfo(
-                        $"{connection.Name}:{t.Definition.Name}", connection.Name, t.Definition.Name, t.Definition.Description ?? string.Empty,
-                        t.Definition.Parameters?.ToJsonString() ?? "{}")));
+                    tools.AddRange(ToolsOf(connection));
                 }
             }
 
             return tools;
         }
+    }
+
+    private static IEnumerable<McpRemoteToolInfo> ToolsOf(Connection connection) =>
+        connection.Tools.OrderBy(t => t.Definition.Name, StringComparer.Ordinal).Select(t => new McpRemoteToolInfo(
+            $"{connection.Name}:{t.Definition.Name}", connection.Name, t.Definition.Name, t.Definition.Description ?? string.Empty,
+            t.Definition.Parameters?.ToJsonString() ?? "{}")
+        {
+            IsDestructive = connection.Destructive.Contains(t.Definition.Name)
+        });
+
+    public async Task<AiResult<IReadOnlyList<McpRemoteToolInfo>>> ListServerToolsAsync(string serverName, CancellationToken ct = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_settings.Current.McpExternalServers.FirstOrDefault(s => s.Name.Equals(serverName, StringComparison.OrdinalIgnoreCase)) is not { } settings)
+        {
+            return AiResult<IReadOnlyList<McpRemoteToolInfo>>.Fail($"No MCP server named '{serverName}' is set up.");
+        }
+
+        Connection? connection = ConnectionTo(settings);
+        if (connection?.Source is { Client.Completion.IsCompleted: false } source)
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(ConnectTimeout);
+            try
+            {
+                (IReadOnlyList<IdrakTool> tools, IReadOnlySet<string> destructive) = await ReadToolsAsync(source, limit.Token).ConfigureAwait(false);
+                connection.Listed(tools, destructive);
+                return AiResult<IReadOnlyList<McpRemoteToolInfo>>.Ok([.. ToolsOf(connection)]);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                connection.IsStuck = true;
+                return AiResult<IReadOnlyList<McpRemoteToolInfo>>.Fail($"No answer within {ConnectTimeout.TotalSeconds:0} s.");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogInformation("MCP server {Server} is connected again: the last connection is broken ({Reason}).", settings.Name, ex.GetType().Name);
+            }
+        }
+
+        McpToolSource? broken = connection?.Source;
+        McpExternalServerState state = await TrackAsync($"connect {settings.Name}", settings.Describe(), token => ProbeCoreAsync(settings, token, unlessConnected: true, broken),
+            s => s.Health == McpServerHealth.Down ? s.LastError ?? "unreachable" : null,
+            () => NotConnected(settings) with { Health = McpServerHealth.Down, LastError = "Cancelled from the activity log." }, ct).ConfigureAwait(false);
+        return state.Health != McpServerHealth.Down && ConnectionTo(settings) is { } made
+            ? AiResult<IReadOnlyList<McpRemoteToolInfo>>.Ok([.. ToolsOf(made)])
+            : AiResult<IReadOnlyList<McpRemoteToolInfo>>.Fail(state.LastError ?? "The server can't be reached.");
+    }
+
+    /// <summary>The connection of a server as it is set up now; null when there is none or it was made with other settings.</summary>
+    private Connection? ConnectionTo(McpExternalServerSettings settings)
+    {
+        lock (_connections)
+        {
+            return _connections.TryGetValue(settings.Name, out Connection? found) && !found.IsStuck && found.Settings == McpExternalServerJson.Write([settings]) ? found : null;
+        }
+    }
+
+    /// <summary>Idrak gives a tool's name, text and schema, but not the server's marks; those are read from the client it offers for the rest.</summary>
+    private static async Task<(IReadOnlyList<IdrakTool> Tools, IReadOnlySet<string> Destructive)> ReadToolsAsync(McpToolSource source, CancellationToken ct)
+    {
+        IReadOnlyList<IdrakTool> tools = await source.ListToolsAsync(cancellationToken: ct).ConfigureAwait(false);
+        IList<McpClientTool> marks = await source.Client.ListToolsAsync(cancellationToken: ct).ConfigureAwait(false);
+        return (tools, marks.Where(t => t.ProtocolTool.Annotations?.DestructiveHint == true).Select(t => t.Name).ToHashSet(StringComparer.Ordinal));
     }
 
     public Task<McpExternalServerState> ProbeAsync(string serverName, CancellationToken ct = default)
@@ -178,14 +240,17 @@ public sealed class IdrakMcpToolHubService : IMcpClientHub, IAsyncDisposable, ID
             () => NotConnected(settings) with { Health = McpServerHealth.Down, LastError = "Cancelled from the activity log." }, ct);
     }
 
-    private async Task<McpExternalServerState> ProbeCoreAsync(McpExternalServerSettings settings, CancellationToken ct)
+    /// <param name="unlessConnected">Keeps a connection that somebody else made meanwhile, unless it is the <paramref name="broken"/> one.</param>
+    private async Task<McpExternalServerState> ProbeCoreAsync(McpExternalServerSettings settings, CancellationToken ct, bool unlessConnected = false, McpToolSource? broken = null)
     {
         using IOperationHandle? op = _operations?.Begin("MCP server probe", settings.Name, 10);
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         Connection connection;
         try
         {
-            connection = await ConnectLockedAsync(settings, ct).ConfigureAwait(false);
+            connection = unlessConnected && ConnectionTo(settings) is { Source: { } source } made && source != broken
+                ? made
+                : await ConnectLockedAsync(settings, ct).ConfigureAwait(false);
         }
         finally
         {
@@ -224,19 +289,27 @@ public sealed class IdrakMcpToolHubService : IMcpClientHub, IAsyncDisposable, ID
     public Task<AiResult<string>> CallToolAsync(string qualifiedName, JsonObject arguments, CancellationToken ct = default)
     {
         arguments ??= [];
-        return TrackCallAsync(qualifiedName, arguments, token => CallCoreAsync(qualifiedName, arguments, token), ct);
+        return TrackCallAsync(qualifiedName, arguments, token => CallCoreAsync(qualifiedName, arguments, null, token), null, ct);
     }
 
-    private Task<AiResult<string>> TrackCallAsync(string qualifiedName, JsonObject arguments, Func<CancellationToken, Task<AiResult<string>>> call, CancellationToken ct)
+    public Task<AiResult<string>> CallToolAsync(string qualifiedName, JsonObject arguments, Func<string, string> hide, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        ArgumentNullException.ThrowIfNull(hide);
+        return TrackCallAsync(qualifiedName, arguments, token => CallCoreAsync(qualifiedName, arguments, hide, token), hide, ct);
+    }
+
+    private Task<AiResult<string>> TrackCallAsync(string qualifiedName, JsonObject arguments, Func<CancellationToken, Task<AiResult<string>>> call, Func<string, string>? hide, CancellationToken ct)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         string details = arguments.ToJsonString();
+        details = hide?.Invoke(details) ?? details;
         return TrackAsync($"call {qualifiedName}", details.Length > 160 ? details[..160] + "…" : details,
             call, r => r.IsSuccess ? null : r.Message ?? "failed",
             () => AiResult<string>.Fail($"{qualifiedName} was cancelled from the activity log."), ct);
     }
 
-    private async Task<AiResult<string>> CallCoreAsync(string qualifiedName, JsonObject arguments, CancellationToken ct)
+    private async Task<AiResult<string>> CallCoreAsync(string qualifiedName, JsonObject arguments, Func<string, string>? hide, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(qualifiedName))
         {
@@ -293,11 +366,20 @@ public sealed class IdrakMcpToolHubService : IMcpClientHub, IAsyncDisposable, ID
             string text = await source.CallAsync(toolName, arguments, ct).ConfigureAwait(false);
             connection.RecordCall(Stopwatch.GetElapsedTime(start), null);
             Changed?.Invoke();
-            return AiResult<string>.Ok(text);
+            return AiResult<string>.Ok(hide?.Invoke(text) ?? text);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             throw;
+        }
+        catch (Exception ex) when (hide is not null)
+        {
+            // The exception itself can repeat what was sent, so only its cleaned message goes on.
+            string message = hide(ex.Message);
+            connection.RecordCall(Stopwatch.GetElapsedTime(start), message);
+            Changed?.Invoke();
+            _logger.LogWarning("MCP tool {Tool} failed: {Message}", qualifiedName, message.Length > 500 ? message[..500] : message);
+            return AiResult<string>.Fail(message);
         }
         catch (Exception ex)
         {
@@ -334,7 +416,7 @@ public sealed class IdrakMcpToolHubService : IMcpClientHub, IAsyncDisposable, ID
     public Task<AiResult<string>> FetchPageAsync(string url, CancellationToken ct = default)
     {
         var arguments = new JsonObject { ["url"] = url };
-        return TrackCallAsync(IMcpClientHub.WebFetchTool, arguments, token => InvokeAsync(_pages, IMcpClientHub.WebFetchTool, arguments, token), ct);
+        return TrackCallAsync(IMcpClientHub.WebFetchTool, arguments, token => InvokeAsync(_pages, IMcpClientHub.WebFetchTool, arguments, token), null, ct);
     }
 
     private static async Task<AiResult<string>> InvokeAsync(ToolRegistry tools, string name, JsonObject arguments, CancellationToken ct)
@@ -524,7 +606,7 @@ public sealed class IdrakMcpToolHubService : IMcpClientHub, IAsyncDisposable, ID
     private async Task<Connection> ConnectLockedAsync(McpExternalServerSettings settings, CancellationToken ct)
     {
         await DisconnectLockedAsync(settings.Name).ConfigureAwait(false);
-        var connection = new Connection(settings.Name);
+        var connection = new Connection(settings.Name) { Settings = McpExternalServerJson.Write([settings]) };
         lock (_connections)
         {
             _connections[settings.Name] = connection;
@@ -536,10 +618,11 @@ public sealed class IdrakMcpToolHubService : IMcpClientHub, IAsyncDisposable, ID
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
             limit.CancelAfter(ConnectTimeout);
             McpToolSource source = await _connector.ConnectAsync(settings, limit.Token).ConfigureAwait(false);
-            IReadOnlyList<IdrakTool> tools = await source.ListToolsAsync(cancellationToken: limit.Token).ConfigureAwait(false);
+            (IReadOnlyList<IdrakTool> tools, IReadOnlySet<string> destructive) = await ReadToolsAsync(source, limit.Token).ConfigureAwait(false);
+            connection.Listed(tools, destructive);
             double connectMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
             double pingMs = await MeasureRoundTripAsync(source, limit.Token).ConfigureAwait(false);
-            connection.Connected(source, tools, source.ServerName, pingMs);
+            connection.Connected(source, source.ServerName, pingMs);
             _logger.LogInformation("MCP server {Server} connected in {ConnectMs:0} ms ({Tools} tools, ping {PingMs:0.0} ms).", settings.Name, connectMs, tools.Count, pingMs);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
@@ -637,16 +720,33 @@ public sealed class IdrakMcpToolHubService : IMcpClientHub, IAsyncDisposable, ID
 
         public McpToolSource? Source { get; private set; }
 
+        /// <summary>The settings it was made with, to see when they changed.</summary>
+        public string? Settings { get; init; }
+
         public IReadOnlyList<IdrakTool> Tools { get; private set; } = [];
+
+        /// <summary>The server no longer answers: the next question for its tools makes a new connection.</summary>
+        public volatile bool IsStuck;
+
+        /// <summary>The tools the server marks as destructive.</summary>
+        public IReadOnlySet<string> Destructive { get; private set; } = new HashSet<string>();
 
         public DateTimeOffset? LastCheckedAt { get; private set; }
 
-        public void Connected(McpToolSource source, IReadOnlyList<IdrakTool> tools, string? serverName, double pingMs)
+        public void Listed(IReadOnlyList<IdrakTool> tools, IReadOnlySet<string> destructive)
+        {
+            lock (_lock)
+            {
+                Destructive = destructive;
+                Tools = tools;
+            }
+        }
+
+        public void Connected(McpToolSource source, string? serverName, double pingMs)
         {
             lock (_lock)
             {
                 Source = source;
-                Tools = tools;
                 _serverName = serverName;
                 _pingMs = pingMs;
                 _down = false;

@@ -42,7 +42,11 @@ public enum McpServerHealth
 }
 
 /// <summary>A tool of an external server (or a hub built-in such as web_fetch).</summary>
-public sealed record McpRemoteToolInfo(string QualifiedName, string Server, string Name, string Description, string InputSchemaJson);
+public sealed record McpRemoteToolInfo(string QualifiedName, string Server, string Name, string Description, string InputSchemaJson)
+{
+    /// <summary>The server marks the tool as one that can delete or overwrite something.</summary>
+    public bool IsDestructive { get; init; }
+}
 
 /// <summary>Diagnostics of one external server (L3.18).</summary>
 public sealed record McpExternalServerState(
@@ -111,6 +115,18 @@ public interface IMcpClientHub : IMcpToolHubPort
 
     /// <summary>Calls a tool by qualified name ("server:tool", or a built-in's plain name).</summary>
     Task<AiResult<string>> CallToolAsync(string qualifiedName, JsonObject arguments, CancellationToken ct = default);
+
+    /// <summary>
+    /// The same for arguments that hold secrets: <paramref name="hide"/> takes them out of everything that is shown, logged or
+    /// returned, also when the server repeats them.
+    /// </summary>
+    Task<AiResult<string>> CallToolAsync(string qualifiedName, JsonObject arguments, Func<string, string> hide, CancellationToken ct = default);
+
+    /// <summary>
+    /// Asks one server of the user for its tools as they are now. It is connected first when it is not, when its settings changed, or
+    /// when the connection is broken; fails with the reason when it can't be reached.
+    /// </summary>
+    Task<AiResult<IReadOnlyList<McpRemoteToolInfo>>> ListServerToolsAsync(string serverName, CancellationToken ct = default);
 
     /// <summary>Searches the web with the chosen search tool (Settings: McpWebSearchTool), or the built-in one.</summary>
     Task<AiResult<IReadOnlyList<WebSearchHit>>> SearchWebAsync(string query, int maxResults, CancellationToken ct = default);

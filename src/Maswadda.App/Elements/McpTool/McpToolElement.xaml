@@ -1,0 +1,285 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:Maswadda.App.Controls"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements"
+                    xmlns:variables="clr-namespace:Maswadda.App.Variables">
+
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/EmptyCard.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+
+    <!-- A plug: two pins, the body and its cord. -->
+    <Geometry x:Key="IconElementMcpTool">M 5.5,1.5 L 5.5,5 M 10.5,1.5 L 10.5,5 M 3.5,5 L 12.5,5 L 12.5,7.5 A 4.5,4.5 0 0 1 3.5,7.5 Z M 8,12 L 8,14.5</Geometry>
+
+    <Style x:Key="McpFieldStyle" TargetType="TextBox" BasedOn="{StaticResource ModernSearchBoxStyle}">
+        <Setter Property="Padding" Value="5,4"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="AcceptsReturn" Value="True"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+        <Setter Property="MaxHeight" Value="110"/>
+        <Setter Property="variables:VariableView.Offers" Value="True"/>
+        <Setter Property="FlowDirection" Value="{Binding (elements:ElementChrome.Owner).Direction, RelativeSource={RelativeSource Self}}"/>
+    </Style>
+
+    <!-- Shown with the pointer on the part around it, or with the keyboard in it. -->
+    <Style x:Key="McpQuietPanelStyle" TargetType="StackPanel">
+        <Setter Property="Opacity" Value="0"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=DockPanel, AncestorLevel=2}}" Value="True">
+                <Setter Property="Opacity" Value="1"/>
+            </DataTrigger>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                <Setter Property="Opacity" Value="1"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <DataTemplate DataType="{x:Type elements:McpFieldViewModel}">
+        <DockPanel Margin="0,0,0,6" ToolTip="{Binding ToolTip}">
+            <DockPanel DockPanel.Dock="Top">
+                <Button DockPanel.Dock="Right" x:Name="FromCard" Content="From card" elements:ElementBehaviors.ActionsMenuOnClick="{Binding FromCards}" Style="{StaticResource ElementInlineButtonStyle}" Padding="4,0" FontSize="10.5" Opacity="0"
+                        ToolTip="Put the text of a joined card in this field" Visibility="Collapsed"/>
+                <TextBlock x:Name="Label" Text="{Binding Label}" FontSize="11" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="1,0,0,2"/>
+            </DockPanel>
+            <CheckBox x:Name="YesNo" DockPanel.Dock="Top" IsChecked="{Binding IsYes}" Content="{Binding Label}" FontSize="12" Command="{Binding (elements:ElementChrome.Owner).SaveCommand, RelativeSource={RelativeSource Self}}" Visibility="Collapsed"/>
+            <ComboBox x:Name="Choice" DockPanel.Dock="Top" ItemsSource="{Binding Options}" SelectedItem="{Binding Choice}" MinHeight="28" FontSize="12" AutomationProperties.Name="{Binding Name}" Visibility="Collapsed"/>
+            <Grid x:Name="Box" Visibility="Collapsed">
+                <TextBox x:Name="Input" elements:LongText.Text="{Binding Text}" Style="{StaticResource McpFieldStyle}" AutomationProperties.Name="{Binding Name}"/>
+                <TextBlock Text="{Binding Hint}" Tag="{Binding ElementName=Input}" Style="{StaticResource ElementHintStyle}" Margin="9,6"/>
+            </Grid>
+        </DockPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsBox}" Value="True">
+                <Setter TargetName="Box" Property="Visibility" Value="Visible"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsChoice}" Value="True">
+                <Setter TargetName="Choice" Property="Visibility" Value="Visible"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsYesNo}" Value="True">
+                <Setter TargetName="YesNo" Property="Visibility" Value="Visible"/>
+                <Setter TargetName="Label" Property="Visibility" Value="Collapsed"/>
+            </DataTrigger>
+            <!-- Right to left mirrors the brackets of JSON. -->
+            <DataTrigger Binding="{Binding IsJson}" Value="True">
+                <Setter TargetName="Input" Property="FlowDirection" Value="LeftToRight"/>
+                <Setter TargetName="Input" Property="FontFamily" Value="Cascadia Mono, Consolas"/>
+            </DataTrigger>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsBox}" Value="True"/>
+                    <Condition Binding="{Binding (elements:ElementChrome.Owner).HasJoinedCards, RelativeSource={RelativeSource Self}}" Value="True"/>
+                </MultiDataTrigger.Conditions>
+                <Setter TargetName="FromCard" Property="Visibility" Value="Visible"/>
+            </MultiDataTrigger>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="FromCard" Property="Opacity" Value="1"/>
+            </Trigger>
+            <Trigger SourceName="Input" Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="FromCard" Property="Opacity" Value="1"/>
+            </Trigger>
+            <Trigger SourceName="FromCard" Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="FromCard" Property="Opacity" Value="1"/>
+            </Trigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type elements:McpToolChoice}">
+        <Button Command="{Binding (elements:ElementChrome.Owner).PickCommand, RelativeSource={RelativeSource Self}}" CommandParameter="{Binding}" Style="{StaticResource ElementInlineButtonStyle}"
+                Focusable="False" Padding="8,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" ToolTip="{Binding Tool.Description}">
+            <StackPanel>
+                <TextBlock Text="{Binding Name}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="{Binding Detail}" Style="{StaticResource ElementMutedTextStyle}" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+        </Button>
+    </DataTemplate>
+
+    <DataTemplate x:Key="McpToolPickerTemplate" DataType="{x:Type elements:McpToolElementViewModel}">
+        <DockPanel>
+            <DockPanel.InputBindings>
+                <KeyBinding Key="Escape" Command="{Binding StopPickingCommand}"/>
+            </DockPanel.InputBindings>
+            <DockPanel DockPanel.Dock="Top">
+                <Button DockPanel.Dock="Right" Content="✕" Command="{Binding StopPickingCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Close (Esc)" AutomationProperties.Name="Close"/>
+                <Grid>
+                    <TextBox x:Name="SearchBox" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" elements:McpToolPicker.TakesKeyboard="True" Style="{StaticResource ModernSearchBoxStyle}" Padding="6,5" FontSize="12" AutomationProperties.Name="Search tools">
+                        <TextBox.InputBindings>
+                            <KeyBinding Key="Enter" Command="{Binding PickMarkedCommand}"/>
+                            <KeyBinding Key="Down" Command="{Binding MarkNextCommand}"/>
+                            <KeyBinding Key="Up" Command="{Binding MarkPreviousCommand}"/>
+                        </TextBox.InputBindings>
+                    </TextBox>
+                    <TextBlock Text="Search tools" Tag="{Binding ElementName=SearchBox}" Style="{StaticResource ElementHintStyle}" Margin="10,7"/>
+                </Grid>
+            </DockPanel>
+            <TextBlock DockPanel.Dock="Top" Text="{Binding Notice}" FontSize="11.5" TextWrapping="Wrap" Margin="4,6,4,0" Foreground="{DynamicResource WarningBrush}" Visibility="{Binding HasNotice, Converter={StaticResource BoolToVisibility}}"/>
+            <Grid Margin="0,6,0,0">
+                <ListBox elements:McpToolPicker.Follows="True" ItemsSource="{Binding Choices}" SelectedItem="{Binding Marked}" Focusable="False" Foreground="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Panel}}" Background="Transparent" BorderThickness="0" Padding="0"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="Tools">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Focusable" Value="False"/>
+                            <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="Row" CornerRadius="6" Background="Transparent">
+                                            <ContentPresenter/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="Row" Property="Background" Value="{StaticResource ElementInsetBrush}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                </ListBox>
+                <controls:Skeleton IsLoading="{Binding IsLoading}" Count="4" Margin="6,2" VerticalAlignment="Top"/>
+                <TextBlock Text="No tool found" Style="{StaticResource ElementMutedTextStyle}" HorizontalAlignment="Center" Visibility="{Binding HasNoChoice, Converter={StaticResource BoolToVisibility}}"/>
+            </Grid>
+        </DockPanel>
+    </DataTemplate>
+
+    <DataTemplate x:Key="McpToolQuestionTemplate" DataType="{x:Type elements:McpToolElementViewModel}">
+        <Border Style="{StaticResource ElementFieldPanelStyle}" VerticalAlignment="Top">
+            <StackPanel>
+                <TextBlock Text="{Binding QuestionTitle}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding Question.Address}" Style="{StaticResource ElementMutedTextStyle}" FlowDirection="LeftToRight" TextWrapping="Wrap" MaxHeight="42" TextTrimming="CharacterEllipsis" ToolTip="{Binding Question.Address}" Margin="0,2,0,0"/>
+                <TextBox elements:LongText.Text="{Binding Question.Arguments, Mode=OneWay}" IsReadOnly="True" IsUndoEnabled="False" Background="Transparent" BorderThickness="0" Padding="0" Margin="0,6" MaxHeight="130"
+                         FontFamily="Cascadia Mono, Consolas" FontSize="11.5" FlowDirection="LeftToRight" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Foreground="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Panel}}"
+                         AutomationProperties.Name="What is sent"/>
+                <TextBlock Text="{Binding QuestionNote}" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" Margin="0,0,0,4" Visibility="{Binding QuestionNote, Converter={StaticResource NullToVisibility}}"/>
+                <StackPanel Orientation="Horizontal">
+                    <Button Content="Run" Command="{Binding AllowCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="0,0,6,0"/>
+                    <Button Content="Not now" Command="{Binding DeclineCommand}" Style="{StaticResource ElementInlineButtonStyle}"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </DataTemplate>
+
+    <!-- What the tool sent. It is only shown: nothing in it is loaded or run, and a link opens only on a click. -->
+    <DataTemplate x:Key="McpToolAnswerTemplate" DataType="{x:Type elements:McpToolElementViewModel}">
+        <DockPanel Background="Transparent" Margin="0,6,0,0">
+            <DockPanel DockPanel.Dock="Top">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Style="{StaticResource McpQuietPanelStyle}">
+                    <Button Content="Copy" Command="{Binding CopyCommand}" Style="{StaticResource ElementInlineButtonStyle}" Padding="5,1" ToolTip="Copy the answer"/>
+                    <Button Content="Put on the pad" Command="{Binding MakeCardCommand}" Style="{StaticResource ElementInlineButtonStyle}" Padding="5,1" ToolTip="Put the answer on the pad as a card"/>
+                </StackPanel>
+                <TextBlock Text="{Binding AnswerNote}" ToolTip="{Binding AnswerToolTip}" Style="{StaticResource ElementMutedTextStyle}" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+            <Grid>
+                <elements:MarkdownView x:Name="Formatted" Markdown="{Binding AnswerMarkdown}" FontFamily="{Binding EffectiveFontFamily}" FontSize="{Binding BodyFontSize}" IsSelectionEnabled="{Binding IsSelected}"
+                                       Foreground="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Panel}}"/>
+                <ItemsControl x:Name="Plain" ItemsSource="{Binding Answer.Parts}" Focusable="False" Foreground="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Panel}}" FontSize="12" FlowDirection="{Binding Direction}"
+                              VirtualizingPanel.ScrollUnit="Item" Visibility="Collapsed" AutomationProperties.Name="Answer">
+                    <ItemsControl.Template>
+                        <ControlTemplate TargetType="ItemsControl">
+                            <ScrollViewer CanContentScroll="True" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ItemsPresenter/>
+                            </ScrollViewer>
+                        </ControlTemplate>
+                    </ItemsControl.Template>
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel IsVirtualizing="True"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <TextBox Text="{Binding Mode=OneWay}" IsReadOnly="True" IsUndoEnabled="False" Background="Transparent" BorderThickness="0" Padding="0" TextWrapping="Wrap" AcceptsReturn="True"
+                                     Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ItemsControl}}" FontFamily="{Binding FontFamily, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                     FontSize="{Binding FontSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}" AutomationProperties.Name="Part of the answer"/>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Grid>
+        </DockPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Answer.IsMarkdown}" Value="False">
+                <Setter TargetName="Formatted" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="Plain" Property="Visibility" Value="Visible"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Answer.IsJson}" Value="True">
+                <Setter TargetName="Plain" Property="FlowDirection" Value="LeftToRight"/>
+                <Setter TargetName="Plain" Property="FontFamily" Value="Cascadia Mono, Consolas"/>
+                <Setter TargetName="Plain" Property="FontSize" Value="11.5"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- LostFocus bubbles, so one command here saves every field. -->
+    <DataTemplate x:Key="McpToolBodyTemplate" DataType="{x:Type elements:McpToolElementViewModel}">
+        <Grid elements:ElementBehaviors.LostFocusCommand="{Binding SaveCommand}" Background="Transparent" FlowDirection="{Binding Direction}">
+            <Grid.InputBindings>
+                <KeyBinding Key="Enter" Modifiers="Control" Command="{Binding RunCommand}"/>
+            </Grid.InputBindings>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto" MaxHeight="260"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <TextBlock Text="{Binding ToolLine}" ToolTip="{Binding ToolDescription}" Style="{StaticResource ElementMutedTextStyle}" FlowDirection="LeftToRight" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" Margin="1,0,1,6"/>
+            <ScrollViewer x:Name="Form" Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+                <ItemsControl ItemsSource="{Binding Fields}" Focusable="False"/>
+            </ScrollViewer>
+            <StackPanel Grid.Row="2">
+                <Button x:Name="Run" Content="Run" Command="{Binding RunCommand}" Style="{StaticResource ElementActionButtonStyle}" HorizontalAlignment="Left" Margin="0,2,0,0" ToolTip="Run the tool (Ctrl+Enter)"/>
+                <Button x:Name="Cancel" Content="Cancel" Command="{Binding CancelCommand}" Style="{StaticResource ElementInlineButtonStyle}" HorizontalAlignment="Left" Visibility="Collapsed"/>
+                <TextBlock Text="{Binding Notice}" FontSize="11.5" TextWrapping="Wrap" MaxHeight="110" TextTrimming="CharacterEllipsis" ToolTip="{Binding Notice}" Margin="0,6,0,0" Foreground="{DynamicResource WarningBrush}"
+                           Visibility="{Binding HasNotice, Converter={StaticResource BoolToVisibility}}" AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
+            <!-- In place of the fields and the last answer, so that all of it can be read. -->
+            <ScrollViewer x:Name="AsksHere" Grid.Row="3" VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="Collapsed">
+                <ContentPresenter x:Name="Asks" ContentTemplate="{StaticResource McpToolQuestionTemplate}"/>
+            </ScrollViewer>
+            <ContentPresenter x:Name="Shows" Grid.Row="3" ContentTemplate="{StaticResource McpToolAnswerTemplate}" Visibility="Collapsed"/>
+            <controls:Skeleton x:Name="Waits" Grid.Row="3" IsLoading="{Binding IsRunning}" Shape="Line" Count="3" Margin="0,10,28,0" VerticalAlignment="Top" AutomationProperties.Name="Waiting for the answer"/>
+        </Grid>
+        <DataTemplate.Triggers>
+            <!-- The parts below are made only when they are needed. They have no Content before: without a template of its own, it would get the one of the whole card. -->
+            <DataTrigger Binding="{Binding HasAnswer}" Value="True">
+                <Setter TargetName="Shows" Property="Content" Value="{Binding}"/>
+                <Setter TargetName="Shows" Property="Visibility" Value="Visible"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsPreparing}" Value="True">
+                <Setter TargetName="Waits" Property="IsLoading" Value="True"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding CanRun}" Value="False">
+                <Setter TargetName="Run" Property="Visibility" Value="Collapsed"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                <Setter TargetName="Cancel" Property="Visibility" Value="Visible"/>
+                <Setter TargetName="Shows" Property="Visibility" Value="Collapsed"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding HasQuestion}" Value="True">
+                <Setter TargetName="Asks" Property="Content" Value="{Binding}"/>
+                <Setter TargetName="AsksHere" Property="Visibility" Value="Visible"/>
+                <Setter TargetName="Form" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="Shows" Property="Visibility" Value="Collapsed"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type elements:McpToolElementViewModel}">
+        <Grid>
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource EmptyCardTemplate}" Visibility="{Binding AsksForTarget, Converter={StaticResource BoolToVisibility}}"/>
+            <ContentPresenter x:Name="Body" Visibility="Collapsed"/>
+        </Grid>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding ShowsTool}" Value="True">
+                <Setter TargetName="Body" Property="ContentTemplate" Value="{StaticResource McpToolBodyTemplate}"/>
+                <Setter TargetName="Body" Property="Content" Value="{Binding}"/>
+                <Setter TargetName="Body" Property="Visibility" Value="Visible"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsPicking}" Value="True">
+                <Setter TargetName="Body" Property="ContentTemplate" Value="{StaticResource McpToolPickerTemplate}"/>
+                <Setter TargetName="Body" Property="Content" Value="{Binding}"/>
+                <Setter TargetName="Body" Property="Visibility" Value="Visible"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+</ResourceDictionary>

@@ -78,6 +78,7 @@ public static partial class CardSpeechText
             CanvasItemType.ClipboardShelf => Label(ar ? "رف الحافظة" : "Clipboard shelf", card.Title),
             CanvasItemType.Command => Label(ar ? "أمر" : "Command", card.Title),
             CanvasItemType.ApiRequest => Label(ar ? "طلب API" : "API request", card.Title),
+            CanvasItemType.McpTool => Label(ar ? "أداة MCP" : "MCP tool", card.Title),
             CanvasItemType.Agenda => Label(ar ? "جدول المواعيد" : "Agenda", card.Title),
             CanvasItemType.DataViewer => Label(ar ? "بيانات" : "Data", card.Title),
             CanvasItemType.TextDiff => Label(ar ? "مقارنة نصوص" : "Text comparison", card.Title),

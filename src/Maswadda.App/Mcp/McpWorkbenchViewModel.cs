@@ -168,6 +168,11 @@ public sealed class McpWorkbenchViewModel : ObservableObject, IDisposable
     public ICommand CopyClaudeCodeConfigCommand { get; }
     public ICommand CopyStdioConfigCommand { get; }
     public ICommand RegenerateTokenCommand { get; }
+    /// <summary>The panel shows the servers and the box for a new one.</summary>
+    public event Action? ServersAsked;
+
+    public void AskForServers() => ServersAsked?.Invoke();
+
     public ICommand AddServerCommand { get; }
     public ICommand ProbeServerCommand { get; }
     public ICommand ProbeAllCommand { get; }

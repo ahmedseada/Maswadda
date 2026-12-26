@@ -4,6 +4,7 @@ using System.Windows.Media.Imaging;
 using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.ApiRequests;
+using Maswadda.Application.McpCards;
 using Maswadda.Application.Calendar;
 using Maswadda.Application.Databases;
 using Maswadda.Application.Elements;
@@ -125,6 +126,13 @@ public static class ElementSamples
         }).Save(),
         CanvasItemType.Repository => new RepositoryElementCore(new RepositoryElementData { Address = "https://github.com/octo/tools" }).Save(),
         CanvasItemType.ApiRequest => new ApiRequestElementCore(new ApiRequestData { Address = "http://localhost:5000/api/items" }).Save(),
+        CanvasItemType.McpTool => new McpToolElementCore(new McpToolData
+        {
+            Server = "files", Tool = "search", Description = "Finds files by name",
+            Schema = """{"type":"object","required":["name"],"properties":{"name":{"type":"string","description":"Part of the name"},"kind":{"enum":["file","folder"]},"hidden":{"type":"boolean"},"filter":{"type":"object"}}}""",
+            Values = new Dictionary<string, string> { ["name"] = "report" },
+            Answer = new McpToolAnswer(Clock.UtcNow, "## Found 2 files\n- report.pdf\n- **report-2.pdf**", 47, 120)
+        }).Save(),
         CanvasItemType.Chat => new ChatElementCore(new ChatElementData
         {
             Turns =

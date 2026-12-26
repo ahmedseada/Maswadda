@@ -2,6 +2,7 @@ using System.Windows;
 using Maswadda.Ai.Idrak.Mcp;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Mcp;
+using Maswadda.Application.McpCards;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
@@ -26,6 +27,7 @@ public static class McpAppServices
             new Maswadda.App.Validation.ProcessSandboxedCommandRunner(RepoCommandAllowlist.Create(), sp.GetService<ILogger<Maswadda.App.Validation.ProcessSandboxedCommandRunner>>()),
             sp.GetRequiredService<Maswadda.Application.Workspaces.IIsolatedWorkspaceFactory>())));
         services.TryAddSingleton<McpWorkbenchViewModel>();
+        services.TryAddSingleton<IMcpToolCardRunner, McpToolCardRunner>();
         return services;
     }
 }

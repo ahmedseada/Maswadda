@@ -82,5 +82,8 @@ public enum CanvasItemType
     ClipboardShelf = 63,
 
     /// <summary>One saved command that runs only on a click, with its last output.</summary>
-    Command = 64
+    Command = 64,
+
+    /// <summary>One tool of an MCP server the user set up, run by a click. The card stores its fields and the last answer, never a secret.</summary>
+    McpTool = 65
 }

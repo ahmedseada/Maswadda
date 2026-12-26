@@ -319,7 +319,7 @@ Maswadda AI
 ### Connections
 
 - [x] **N1 Maswadda as tools for Claude Code** ☑ Claude Code or an editor can read pads, search, add and link cards, read pictures and transcribe audio: 12 tools.
-- [x] **N2 Use other MCP servers** ☑ Connect an MCP server and run its tools yourself, then drop the result as a card.
+- [x] **N2 Use other MCP servers** ☑ Connect an MCP server and run its tools yourself, then drop the result as a card. An **MCP Tool** card keeps one tool on the pad with its fields and its last answer; it runs only on your click.
 - [ ] **N4 Watch a folder** ⏸ **On hold.** (Useful · Tiny model · work M) New photos, recordings and screenshots become cards with their text already read.
 - [ ] **N5 Share the model with other apps** (Good to have · Medium model · work M · needs Idrak.AspNetCore) Editors and scripts on this PC use the model that Maswadda already loaded.
 - [ ] **N6 Phone companion** (Good to have · Tiny model · work L · needs Idrak.Maui) Record a thought on an Android phone; it arrives as a card with its text.
@@ -468,7 +468,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | ID | Where to find it | Idrak API | Model | Status | Good to know |
 |---|---|---|---|---|---|
 | N1 | AI workbench › MCP panel › "Copy Claude Code config"; Settings › MCP | `McpHost` | None; the tools use I1, V1 and S1 | ☑ | – |
-| N2 | AI workbench › MCP panel › "Add server", "Run tool" | `McpTools`, `ToolRegistry` | None | ☑ | The pad agent (R5) has only its own tools, not these |
+| N2 | AI workbench › MCP panel › "Add server", "Run tool"; the MCP Tool card | `McpTools.ConnectAsync`, `McpTools.ConnectHttpAsync`, `McpToolSource.ListToolsAsync`, `McpToolSource.CallAsync`, `McpToolSource.Client` (for the "destructive" mark), `ToolRegistry` | None | ☑ | The card: servers of the tests only. An answer is text: Idrak names a picture but does not give it. The pad agent (R5) has only its own tools, not these |
 
 ## Details: what Maswadda could have
 

@@ -111,7 +111,7 @@ public sealed class SharedCardsTests
 
         Assert.Null(SharedCards.Clean(bad with { X = double.NaN }));
         Assert.Null(SharedCards.Clean(bad with { Id = Guid.Empty }));
-        foreach (string kind in new[] { "Secret", "AppShortcut", "Database", "ApiRequest", "11", "text", "Nothing" })
+        foreach (string kind in new[] { "Secret", "AppShortcut", "Database", "ApiRequest", "McpTool", "11", "text", "Nothing" })
         {
             CanvasItem item = SharedCards.ToItem(SharedCards.Clean(bad with { Kind = kind })!, Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UnixEpoch, null);
             Assert.Equal((CanvasItemType.Text, SharedCards.HiddenText, null), (item.ItemType, item.TextContent, item.FilePath));
