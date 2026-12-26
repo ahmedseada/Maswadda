@@ -2,6 +2,7 @@ using System.IO;
 using Maswadda.App.Actions;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements;
+using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
 using Maswadda.Domain.Entities;
@@ -145,6 +146,8 @@ public abstract class FileElementViewModel : CanvasItemViewModel, IPasteTarget
 public abstract class FileElementDefinition : ElementDefinition
 {
     public override ElementCategory Category => ElementCategory.Media;
+
+    public override string? SettingsKey => nameof(AppSettings.DefaultDroppedFileStorage);
 
     /// <summary>Files arrive by drag-and-drop, paste or recording; there is deliberately no "Add file" button.</summary>
     public override bool ShowInSlider => false;

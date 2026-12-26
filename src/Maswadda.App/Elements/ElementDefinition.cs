@@ -137,6 +137,12 @@ public abstract class ElementDefinition
     /// <summary>Display-only shortcut that creates this element ("Ctrl+N").</summary>
     public virtual string? Shortcut => null;
 
+    /// <summary>
+    /// The setting that "Settings…" of this element's cards opens (an <c>AppSettings</c> property or an action of
+    /// <c>SettingsCatalog</c>). Null: the Elements page, which holds the common ones and those of Code cards.
+    /// </summary>
+    public virtual string? SettingsKey => null;
+
     /// <summary>Default card size on creation.</summary>
     public virtual Size DefaultSize
     {

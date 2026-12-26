@@ -4,6 +4,7 @@ using Maswadda.App.Actions;
 using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Calendar;
+using Maswadda.Application.Models;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Outlook;
 using Maswadda.Application.Ports;
@@ -18,6 +19,7 @@ public sealed class CalendarElementDefinition : ElementDefinition, ICardActionPr
 {
     public override CanvasItemType Type => CanvasItemType.Calendar;
     public override string DisplayName => "Calendar";
+    public override string? SettingsKey => nameof(AppSettings.ShowOutlookCalendar);
     public override IReadOnlyList<CanvasItemType> Modes => TimerElementViewModel.TimeModes;
     public override IReadOnlyList<string> OtherNames => ["month", "week", "events", "schedule", "تقويم", "مواعيد"];
     public override string Description => "A month or week with its own events, repeats and alerts; it can also show reminders, dated tasks and Outlook";
@@ -98,6 +100,7 @@ public sealed class AgendaElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Agenda;
     public override string DisplayName => "Agenda";
+    public override string? SettingsKey => nameof(AppSettings.ShowOutlookCalendar);
     public override IReadOnlyList<CanvasItemType> Modes => TimerElementViewModel.TimeModes;
     public override IReadOnlyList<string> OtherNames => ["upcoming", "events", "schedule", "جدول أعمال", "مواعيد"];
     public override string Description => "A list of what comes next with its own events: overdue, today, tomorrow, this week, later; it can also show reminders, dated tasks and Outlook";

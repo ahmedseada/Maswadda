@@ -1487,6 +1487,14 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
             Group = ActionGroups.Danger, Order = 0, Placement = Everywhere, IsDestructive = true, Shortcut = "Del", IconKey = "IconTrash",
             ToolTip = "Delete the selected cards (Ctrl+Z brings them back)"
         });
+
+        if (GetAppService<SettingsViewModel>() is { } settings)
+        {
+            actions.Add(new ActionDescriptor("card.settings", "Settings…", new RelayCommand(() => settings.OpenForElement(Definition.SettingsKey), onError: ex => Notifications.ReportCrash("Settings", ex)))
+            {
+                Group = ActionGroups.Settings, Placement = ActionPlacement.ContextMenu, IconKey = "IconSettings", ToolTip = $"Open the settings for {Definition.DisplayName}"
+            });
+        }
     }
 
     private static ActionDescriptor Picker(string id, string label, ICommand command, string? current, int order) =>

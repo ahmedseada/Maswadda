@@ -19,6 +19,7 @@ public sealed class MailElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Mail;
     public override string DisplayName => "Mail";
+    public override string? SettingsKey => nameof(AppSettings.ShowOutlookMail);
     public override IReadOnlyList<string> OtherNames => ["email", "outlook", "inbox", "بريد", "رسائل"];
     public override string Description => "Reads the mail of classic Outlook, without sending, changing or keeping any of it";
     public override string BadgeColor => "#0369A1";

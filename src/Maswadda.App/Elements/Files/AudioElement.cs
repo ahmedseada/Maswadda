@@ -6,6 +6,7 @@ using System.Windows.Threading;
 using Maswadda.App.Actions;
 using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
+using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
@@ -18,6 +19,7 @@ public sealed class AudioElementDefinition : FileElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Audio;
     public override string DisplayName => "Audio";
+    public override string? SettingsKey => nameof(AppSettings.AutoPlayMediaInPreview);
     public override IReadOnlyList<string> OtherNames => ["sound", "music", "voice", "recording", "صوت", "تسجيل"];
     public override string BadgeColor => "#D97706";
     public override string IconKey => "IconMic";

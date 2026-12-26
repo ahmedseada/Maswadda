@@ -266,6 +266,8 @@ public sealed class MediaFitTests : IDisposable
         {
             typeof(CanvasItemViewModel).GetProperty(nameof(CanvasItemViewModel.ThumbnailSource), BindingFlags.Instance | BindingFlags.Public)!
                 .GetSetMethod(nonPublic: true)!.Invoke(card, [wide ? Bands(480, 160) : Bands(160, 480)]);
+            card.Model.ConvertToVaultManaged("film.mp4", null, DateTimeOffset.UtcNow); // an empty card would ask for a file
+            card.RefreshFromModel();
         }
         else if (card.ItemType == CanvasItemType.Image)
         {

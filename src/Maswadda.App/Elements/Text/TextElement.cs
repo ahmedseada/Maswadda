@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Input;
 using Maswadda.App.Actions;
 using Maswadda.App.ViewModels;
+using Maswadda.Application.Models;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
@@ -14,6 +15,7 @@ public sealed class TextElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Text;
     public override string DisplayName => "Note";
+    public override string? SettingsKey => nameof(AppSettings.DefaultFontSize);
     public override IReadOnlyList<string> OtherNames => ["text", "sticky", "memo", "ملاحظة", "نص"];
     public override string Description => "Text note with formatting, colours and style presets (Ctrl+N)";
     public override string BadgeColor => "#2563EB";

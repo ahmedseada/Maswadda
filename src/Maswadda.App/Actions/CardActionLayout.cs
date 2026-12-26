@@ -10,7 +10,7 @@ namespace Maswadda.App.Actions;
 /// AI is on).</item>
 /// <item>The right-click <b>context menu</b> holds the structural and rare actions: rename, Show as ▸ (an element's modes), open/show in Explorer, Copy ▸,
 /// Duplicate, Move to pad ▸, Card Options ▸ (Frameless …), Code Tools ▸, Convert ▸, Arrange ▸, Organize ▸, Study &amp; Tour ▸
-/// and Delete.</item>
+/// Delete and Settings….</item>
 /// </list>
 /// An element that states BOTH places (<see cref="ActionPlacement.Menus"/>) lets this policy decide; an element that states
 /// one place gets exactly that. AI actions never appear on their own in either menu: they are gathered under the single
@@ -144,7 +144,7 @@ public static class CardActionLayout
     }
 
     /// <summary>
-    /// The context menu: rename and open, copy / duplicate / move, one block of named submenus, Delete. A group of one stays
+    /// The context menu: rename and open, copy / duplicate / move, one block of named submenus, Delete, Settings. A group of one stays
     /// a plain entry.
     /// </summary>
     /// <param name="actions">The context menu's actions, sorted.</param>
@@ -155,7 +155,7 @@ public static class CardActionLayout
         string[] known =
         [
             ActionGroups.Open, ActionGroups.Edit, ActionGroups.Card, ActionGroups.Element, ActionGroups.Format, ActionGroups.Code,
-            ActionGroups.Convert, ActionGroups.Arrange, ActionGroups.Organize, ActionGroups.Ai, ActionGroups.Danger
+            ActionGroups.Convert, ActionGroups.Arrange, ActionGroups.Organize, ActionGroups.Ai, ActionGroups.Danger, ActionGroups.Settings
         ];
         List<ActionDescriptor> open = Of(ActionGroups.Open);
         return
@@ -170,7 +170,8 @@ public static class CardActionLayout
             .. Collapse("menu.organize", "Organize", null, SubmenusGroup, Of(ActionGroups.Organize)),
             .. Collapse("menu.study", "Study & Tour", null, SubmenusGroup, Of(ActionGroups.Ai)),
             .. actions.Where(a => !known.Contains(a.Group)),
-            .. Of(ActionGroups.Danger)
+            .. Of(ActionGroups.Danger),
+            .. Of(ActionGroups.Settings)
         ];
     }
 

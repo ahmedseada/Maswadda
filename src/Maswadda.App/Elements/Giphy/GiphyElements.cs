@@ -4,6 +4,7 @@ using Maswadda.App.Giphy;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Giphy;
+using Maswadda.Application.Models;
 using Maswadda.Application.Services;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
@@ -20,6 +21,8 @@ public abstract class GiphyElementDefinitionBase : ElementDefinition
     public override ElementCategory Category => ElementCategory.Media;
     public override string IconKey => "IconSparkle";
     public override string BadgeColor => "#9333EA";
+
+    public override string? SettingsKey => nameof(AppSettings.GiphyContentRating);
 
     /// <summary>Media cards: no text formatting, no caption (TextContent holds the GIPHY metadata).</summary>
     public override ElementCapabilities Capabilities => ElementCapabilities.FileBacked;

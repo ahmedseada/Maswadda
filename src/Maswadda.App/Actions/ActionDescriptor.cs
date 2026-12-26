@@ -184,7 +184,10 @@ public static class ActionGroups
     public const string Ai = "AI";
     public const string Danger = "Danger";
 
-    /// <summary>Display order of the groups above; unknown groups sort after AI, before Danger.</summary>
+    /// <summary>"Settings…", the last entry of every card's right-click menu.</summary>
+    public const string Settings = "Settings";
+
+    /// <summary>Display order of the groups above; unknown groups sort after AI, before Danger; Settings is last.</summary>
     public static int RankOf(string group) => group switch
     {
         Open => 0,
@@ -198,6 +201,7 @@ public static class ActionGroups
         Organize => 8,
         Ai => 9,
         Danger => 99,
+        Settings => 100,
         _ => 50
     };
 }

@@ -323,6 +323,19 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         SearchText = descriptor.Label;
     }
 
+    /// <summary>Opens the page on an element's own setting, or on the common part of the Elements page when it has none.</summary>
+    public void OpenForElement(string? key)
+    {
+        if (key is not null)
+        {
+            OpenAt(key);
+            return;
+        }
+
+        Open();
+        ShowCategory(SettingCategory.Elements);
+    }
+
     /// <summary>Writes a setting through its row, with the same validation as the page (used by tests and commands).</summary>
     public async Task<bool> SetValueAsync(string key, object? value)
     {

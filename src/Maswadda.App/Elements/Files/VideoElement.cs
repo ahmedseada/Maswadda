@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows.Media;
 using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
+using Maswadda.Application.Models;
 using Maswadda.Application.Elements;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
@@ -13,6 +14,7 @@ public sealed class VideoElementDefinition : FileElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Video;
     public override string DisplayName => "Video";
+    public override string? SettingsKey => nameof(AppSettings.AutoPlayMediaInPreview);
     public override IReadOnlyList<string> OtherNames => ["movie", "clip", "film", "فيديو", "مقطع"];
     public override string BadgeColor => "#7C3AED";
     public override string IconKey => "IconPreview";
