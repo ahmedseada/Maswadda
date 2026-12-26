@@ -18,7 +18,6 @@ namespace Maswadda.Tests.Repositories;
 
 /// <summary>The Account and Repository cards with Azure DevOps, on a pad in a temp folder, against one in memory.</summary>
 [Collection(PauseTests.Name)]
-[OneAtATime]
 public sealed class AzureDevOpsOnThePadTests(ITestOutputHelper output) : IAsyncLifetime
 {
     private const string Root = AzureDevOpsKit.Root;
