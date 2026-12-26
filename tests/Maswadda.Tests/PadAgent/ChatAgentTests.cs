@@ -119,6 +119,31 @@ public sealed class ChatAgentTests
     });
 
     [Fact]
+    public void TextForAnAutoCodeCard_BringsItsLanguage_AndOneUndoTakesBothBack() => OnPad(async () =>
+    {
+        CanvasItem code = await AddAsync("Code", CanvasItemType.Code, "import os\nprint(os.name)");
+        AutoCodeLanguage.Set(code, "python", _h.Clock.UtcNow);
+        await _h.Items.SaveAsync(code);
+        await _h.Main.OpenPadAsync(_other.Id);
+        await _h.Main.OpenPadAsync(_pad.Id);
+        Card.ToggleAgentCommand.Execute(null);
+        Task asked = AskAsync("As SQL", async desk =>
+        {
+            AgentCard card = Find(await desk.ReadAsync(default), "Code");
+            Assert.True(await ChangeAsync(desk, AgentAction.Edit, p => p.With(card with { Text = "SELECT id FROM users WHERE id = 1" })));
+        });
+        await QuestionAsync();
+        Card.AcceptCommand.Execute(null);
+        await asked;
+        await ((CodeElementViewModel)Item("Code")).LanguageSearch;
+        Assert.Equal("Auto: SQL", ((CodeElementViewModel)Item("Code")).LanguageText);
+
+        await _h.Board.UndoAsync();
+        await ((CodeElementViewModel)Item("Code")).LanguageSearch;
+        Assert.Equal(("import os\nprint(os.name)", "Auto: Python"), (Item("Code").TextContent, ((CodeElementViewModel)Item("Code")).LanguageText));
+    });
+
+    [Fact]
     public void ADelete_IsAskedEvenAfterAcceptAll_AndACardThatChangedMeanwhile_IsLeftAlone() => OnPad(async () =>
     {
         Card.ToggleAgentCommand.Execute(null);

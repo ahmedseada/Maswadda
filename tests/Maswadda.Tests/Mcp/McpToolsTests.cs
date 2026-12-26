@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Maswadda.Application.Elements;
 using Maswadda.Application.Mcp;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
@@ -90,6 +91,19 @@ public sealed class McpToolsTests
         Assert.True(card.IsTask && card.IsTaskDone);
         Assert.Equal(("#112233", ItemTextAlignment.Right), (card.AccentColor, card.TextAlignment));
         Assert.Contains(context.Bus.Posted, m => m is BoardContentChangedMessage changed && changed.BoardId == board.Id);
+    }
+
+    [Fact]
+    public async Task CardUpsert_OnAnAutoCodeCard_ChangesItsLanguageWithTheText()
+    {
+        var context = new McpTestContext(NoConfirm);
+        CanvasItem card = await context.AddCardAsync(await context.AddBoardAsync(), CanvasItemType.Code, "Code");
+        AutoCodeLanguage.Set(card, "python", DateTimeOffset.UtcNow);
+        await context.Items.SaveAsync(card);
+
+        await CallAsync(context.Catalog(), "maswadda_card_upsert", new { card_id = card.Id, text = "SELECT id FROM users WHERE id = 1" });
+        card = (await context.Items.GetByIdAsync(card.Id))!;
+        Assert.Equal(("sql", true), (card.CodeLanguage, AutoCodeLanguage.IsOn(card)));
     }
 
     [Fact]

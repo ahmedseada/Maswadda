@@ -288,6 +288,7 @@ public sealed class ChatAgentRun(BoardViewModel board, Guid chat, AgentNumbers n
         if (after.Text != before.Text)
         {
             card.UpdateText(AgentText.ToStored(after.Type, after.Text), now);
+            AutoCodeLanguage.Follow(card, now);
         }
 
         if ((after.X, after.Y) != (before.X, before.Y))

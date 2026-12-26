@@ -1,3 +1,4 @@
+using Maswadda.Application.Elements;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
@@ -248,6 +249,7 @@ public sealed class McpBoardService
             if (request.Text is not null)
             {
                 card.UpdateText(request.Text, now);
+                AutoCodeLanguage.Follow(card, now);
             }
 
             if (request.CodeLanguage is not null)

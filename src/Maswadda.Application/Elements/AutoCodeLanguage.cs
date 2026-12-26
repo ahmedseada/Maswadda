@@ -25,6 +25,15 @@ public static class AutoCodeLanguage
         return found == CodeLanguageDetector.PlainText ? CodeLanguages.PlainText : found;
     }
 
+    /// <summary>For whoever writes the text of a stored card: on Auto its language changes with it, in the same step of undo.</summary>
+    public static void Follow(CanvasItem card, DateTimeOffset now)
+    {
+        if (IsOn(card))
+        {
+            Set(card, Find(card.TextContent, card.CodeLanguage), now);
+        }
+    }
+
     /// <summary>Puts the card on Auto with <paramref name="found"/> as its language.</summary>
     public static void Set(CanvasItem card, string found, DateTimeOffset now)
     {
