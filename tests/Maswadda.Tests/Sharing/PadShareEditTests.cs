@@ -401,7 +401,7 @@ public sealed class PadShareEditTests
 
         Assert.Null(await sara.EditAsync([Shown(link) with { Text = "https://evil.example.com/?v={{version}}" }]));
         CanvasItem changed = await StoredAsync(link);
-        Assert.False(CardMetadata.Parse(changed.Metadata).GetFlag("linkLivePage"));
+        Assert.Equal(LinkView.Summary, LinkViews.Of(CardMetadata.Parse(changed.Metadata))); // a guest's address is not loaded as a page
         Assert.DoesNotContain("{{", changed.TextContent, StringComparison.Ordinal);
 
         Assert.Null(await sara.EditAsync([Shown(diagram) with { Text = """{"source":"graph TD\nA@{ img: \"https://evil.example.com/x.png\" }","viewMode":"Preview"}""" }]));

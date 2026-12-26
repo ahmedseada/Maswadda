@@ -25,7 +25,7 @@ namespace Maswadda.Tests.Elements;
 /// <summary>Fit or Cover of picture and video cards: the choice, what is kept of it, and what is drawn.</summary>
 public sealed class MediaFitTests : IDisposable
 {
-    private static readonly CanvasItemType[] MediaTypes = [CanvasItemType.Image, CanvasItemType.Gif, CanvasItemType.Sticker, CanvasItemType.VideoSticker, CanvasItemType.Video];
+    private static readonly CanvasItemType[] MediaTypes = [CanvasItemType.Image, CanvasItemType.Gif, CanvasItemType.Sticker, CanvasItemType.VideoSticker, CanvasItemType.Video, CanvasItemType.Link];
 
     private readonly string _folder = Directory.CreateTempSubdirectory("MaswaddaMediaFit_").FullName;
 

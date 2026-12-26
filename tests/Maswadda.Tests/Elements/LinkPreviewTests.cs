@@ -250,6 +250,10 @@ public sealed class LinkPreviewTests : IDisposable
         await fixture.LoadPadAsync("Links", Link("https://old.test/", "old.test"));
         LinkElementViewModel link = Card(fixture, "https://old.test/");
 
+        // The page tells its own trouble in the card, so only the other views add a message.
+        await link.RefreshPreviewAsync();
+        Assert.DoesNotContain("Link Preview", fixture.Notifications.Published);
+        await link.SetViewAsync(LinkView.Summary);
         await link.RefreshPreviewAsync();
         Assert.True(link.HasPreviewError);
         Assert.Contains("offline", link.PreviewError, StringComparison.OrdinalIgnoreCase);
@@ -278,7 +282,7 @@ public sealed class LinkPreviewTests : IDisposable
     }
 
     [Fact]
-    public async Task Card_Actions_EditUrl_Refresh_OpenInBrowser_AndLivePageFlagPersists()
+    public async Task Card_Actions_EditUrl_Refresh_OpenInBrowser()
     {
         await using SqliteBoardFixture fixture = await SqliteBoardFixture.CreateAsync(linkPreviews: new FakeLinkPreviews());
         await fixture.LoadPadAsync("Links", Link("https://a.test/", "a.test"));
@@ -291,11 +295,6 @@ public sealed class LinkPreviewTests : IDisposable
         Assert.DoesNotContain(menu, a => a.Id == "card.edit");
         Assert.Equal("Open in Browser", menu.Single(a => a.Id == "card.openExternal").Label);
         Assert.Contains(link.GetActions(context, ActionPlacement.Popover), a => a.Id == "link.refresh");
-        Assert.Equal(false, menu.Single(a => a.Id == "link.livePage").IsChecked);
-
-        await ((AsyncRelayCommand)link.ToggleLivePageCommand).ExecuteAsync(null);
-        Assert.True(link.ShowLivePage);
-        Assert.True(CardMetadata.Parse((await fixture.Items.GetByIdAsync(link.Id))!.Metadata).GetFlag(LinkElementViewModel.LivePageFlag));
     }
 
     [Fact]
@@ -309,6 +308,88 @@ public sealed class LinkPreviewTests : IDisposable
 
         Assert.Equal(FlowDirection.RightToLeft, Card(fixture, "https://ar.test/").PageDirection);
         Assert.Equal(FlowDirection.LeftToRight, Card(fixture, "https://en.test/").PageDirection);
+    }
+
+    // ------------------------------------------------------------------ the three views
+
+    [Theory]
+    [InlineData(null, LinkView.Page)]
+    [InlineData("""{"linkLivePage":true}""", LinkView.Page)]
+    [InlineData("""{"linkLivePage":true,"linkView":"summary"}""", LinkView.Page)]
+    [InlineData("""{"linkView":"reader"}""", LinkView.Reader)]
+    [InlineData("""{"linkView":"Summary"}""", LinkView.Summary)]
+    [InlineData("""{"linkView":"something newer"}""", LinkView.Page)]
+    public void View_ComesFromTheCard_AndIsThePageWithoutAChoice(string? metadata, LinkView expected) =>
+        Assert.Equal(expected, LinkViews.Of(CardMetadata.Parse(metadata)));
+
+    [Fact]
+    public async Task View_IsChosenInOneUndoStep_AndKept()
+    {
+        await using PadWorkspaceHarness h = await PadWorkspaceHarness.CreateAsync();
+        Board pad = await h.CreatePadAsync("Links");
+        await h.Items.SaveAsync(Link("https://a.test/", "a.test")(pad.Id));
+        await h.Main.InitializeAsync();
+        await h.Main.OpenPadAsync(pad.Id);
+        LinkElementViewModel link = Shown();
+        Assert.True(link.ShowsPage);
+
+        ActionDescriptor show = link.GetActions(((IElementHost)h.Board).CreateActionContext(), ActionPlacement.ContextMenu).Single(a => a.Id == "link.view");
+        Assert.Equal(["Page", "Reader", "Summary"], show.Children.Select(c => c.Label));
+        Assert.Equal([true, false, false], show.Children.Select(c => c.IsChecked));
+
+        await ((AsyncRelayCommand<string>)link.SetViewCommand).ExecuteAsync("summary");
+        Assert.True(link.ShowsSummary);
+        Assert.Equal(LinkView.Summary, LinkViews.Of(CardMetadata.Parse((await h.Items.GetByIdAsync(link.Id))!.Metadata)));
+
+        Assert.True(await h.Board.UndoAsync());
+        Assert.True(Shown().ShowsPage);
+        Assert.True(await h.Board.RedoAsync());
+        Assert.True(Shown().ShowsSummary);
+
+        LinkElementViewModel Shown() => h.Board.Items.OfType<LinkElementViewModel>().Single();
+    }
+
+    [Fact]
+    public async Task Reader_IsKeptWithThePage_AndReadWithoutTheNetwork()
+    {
+        const string Url = "https://town.test/old";
+        var handler = new RecordedHandler().Html(Url, LinkSite.Article);
+        using HttpLinkPreviewService service = Service(handler);
+        Assert.Null(service.TryLoadReader(Url));
+
+        await service.FetchAsync(Url);
+        Assert.StartsWith("# Rivers \\& cities", service.TryLoadReader(Url), StringComparison.Ordinal);
+
+        // What the browser saw is newer, and a download that has only the scripts of a page does not replace it.
+        service.KeepReader(Url, "<main><h1>Made by script</h1></main>", new Uri(Url));
+        service.KeepPagePicture(Url, Jpeg);
+        handler.Html(Url, "<title>App</title><div id='app'>Loading</div>");
+        await service.FetchAsync(Url);
+        using HttpLinkPreviewService later = Service(new RecordedHandler(), networkAvailable: false);
+        Assert.Equal("# Made by script", later.TryLoadReader(Url));
+        Assert.Equal(Jpeg, later.TryLoadPagePicture(Url));
+        Assert.Null(later.KeepReader(Url, "<body></body>", new Uri(Url)));
+        Assert.Equal("# Made by script", later.TryLoadReader(Url));
+    }
+
+    [Fact]
+    public async Task ReaderPictures_AreKept_ButAPageOnTheWebCannotAskThisNetwork()
+    {
+        const string Url = "https://town.test/old";
+        const string Picture = "https://pictures.test/a.png";
+        var handler = new RecordedHandler().Bytes(Picture, "image/png", Png).Bytes("http://192.168.1.1/a.png", "image/png", Png).Bytes("http://localhost:8080/a.png", "image/png", Png);
+        using HttpLinkPreviewService service = Service(handler);
+
+        string file = Assert.IsType<string>(await service.ReaderPictureAsync(Url, Picture));
+        Assert.Equal(Png, await File.ReadAllBytesAsync(file));
+        handler.Clear();
+        Assert.Equal(file, await service.ReaderPictureAsync(Url, Picture));
+
+        handler.Bytes("http://192.168.1.1/a.png", "image/png", Png).Bytes("http://localhost:8080/a.png", "image/png", Png);
+        Assert.Null(await service.ReaderPictureAsync(Url, "http://192.168.1.1/a.png"));
+        Assert.Null(await service.ReaderPictureAsync(Url, "http://localhost:8080/a.png"));
+        Assert.Null(await service.ReaderPictureAsync(Url, "file:///c:/a.png"));
+        Assert.NotNull(await service.ReaderPictureAsync("http://localhost:8080/page", "http://localhost:8080/a.png"));
     }
 
     /// <summary>Without the Windows SDK projection the live page threw while WPF measured the card, so it stayed empty.</summary>

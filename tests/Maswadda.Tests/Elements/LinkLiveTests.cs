@@ -1,0 +1,188 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using Maswadda.App.Elements;
+using Maswadda.Application.Elements;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+using Xunit;
+
+namespace Maswadda.Tests.Elements;
+
+/// <summary>Real pages of a small site on this computer, in Link cards of a window outside every screen.</summary>
+[Collection(LinkLiveCollection.Name)]
+public sealed class LinkLiveTests
+{
+    private const string Reader = """{"linkView":"reader"}""";
+
+    private static readonly Rect Place = new(10, 10, 520, 480);
+
+    /// <summary>Without the browser runtime there is nothing to test here.</summary>
+    private static bool HasBrowser
+    {
+        get
+        {
+            try
+            {
+                return CoreWebView2Environment.GetAvailableBrowserVersionString() is { Length: > 0 };
+            }
+            catch (WebView2RuntimeNotFoundException)
+            {
+                return false;
+            }
+        }
+    }
+
+    [Fact]
+    public void ThePage_IsShown_AndItsTextAndPictureAreKept() => Run(async site =>
+    {
+        await using LinkPad pad = await LinkPad.OpenAsync("Dark", new Size(900, 600), (site.Root + "script", Place, null));
+        LinkElementViewModel link = pad.Links[0];
+
+        await LinkPad.UntilAsync(() => pad.Browser(0).IsShown, "The page was not shown.");
+        await LinkPad.UntilAsync(() => link.ReaderText is not null && pad.Browser(0).HasPicture, "Nothing of the page was kept.");
+
+        // Its scripts made the text, which a download alone would not have.
+        Assert.Contains("# Made here", link.ReaderText, StringComparison.Ordinal);
+        Assert.Equal("Built by script", link.Title);
+        Assert.True(link.ShowsPage);
+
+        await link.SetViewAsync(LinkView.Reader);
+        await LinkPad.UntilAsync(() => pad.Live == 0, "The page stayed although the reader is shown.");
+        Assert.True(link.ShowsReader);
+        Assert.DoesNotContain("script", site.Asked.Skip(1)); // read from what was kept
+    });
+
+    [Fact]
+    public void ASlowPage_ShowsThatItLoads_ThenThePage() => Run(async site =>
+    {
+        await using LinkPad pad = await LinkPad.OpenAsync("Dark", new Size(900, 600), (site.Root + "slow", Place, null));
+
+        await LinkPad.UntilAsync(() => site.Asked.Contains("slow"), "The page was not asked for.");
+        Assert.False(pad.Browser(0).IsShown);
+        Assert.True(LinkPad.Find<App.Controls.Skeleton>(pad.Browser(0))!.IsLoading);
+        await LinkPad.UntilAsync(() => pad.Browser(0).IsShown, "The page was not shown.");
+    });
+
+    [Fact]
+    public void APageThatFails_GivesWayToItsKeptText_ElseToTheSummary() => Run(async site =>
+    {
+        await using LinkPad pad = await LinkPad.OpenAsync("Dark", new Size(1200, 600), (site.Root + "missing", Place, null), (site.Root + "article", new Rect(550, 10, 520, 480), Reader));
+        LinkElementViewModel missing = pad.Links[0], kept = pad.Links[1];
+
+        await LinkPad.UntilAsync(() => missing.HasPageProblem, "The card did not say what is wrong.");
+        Assert.True(missing.ShowsSummary);
+        Assert.Equal(LinkView.Page, missing.View); // still the user's choice
+        Assert.Equal("The site has no page at this address now.", missing.PageProblem);
+
+        await kept.RefreshPreviewAsync();
+        Assert.NotNull(kept.ReaderText);
+        site.Pages.TryRemove("article", out _);
+        await kept.SetViewAsync(LinkView.Page);
+        await LinkPad.UntilAsync(() => kept.HasPageProblem, "The card did not say what is wrong.");
+        Assert.True(kept.ShowsReader);
+    });
+
+    [Fact]
+    public void APage_OpensNoWindows_TakesNoFiles_AndGetsNoPermission() => Run(async site =>
+    {
+        List<Uri> opened = [];
+        Action<Uri> before = CardWebView.OpenOutside;
+        CardWebView.OpenOutside = opened.Add;
+        try
+        {
+            await using LinkPad pad = await LinkPad.OpenAsync("Dark", new Size(900, 600), (site.Root + "popups", Place, null), (site.Root + "file.zip", new Rect(10, 500, 520, 300), null));
+            CoreWebView2? core = null;
+            await LinkPad.UntilAsync(() => pad.Browser(0).IsShown && (core = pad.Browser(0).Core) is not null, "The page was not shown.");
+
+            await LinkPad.UntilAsync(() => core!.DocumentTitle == "refused 1", "The place of this computer was not refused.");
+            Assert.True(core!.IsMuted);
+            Assert.False(core.Settings.IsWebMessageEnabled);
+            Assert.False(core.Settings.AreHostObjectsAllowed);
+            Assert.Equal("true", await core.ExecuteScriptAsync("document.getElementById('v').paused"));
+            await core.ExecuteScriptAsync("document.getElementById('b').click(); document.getElementById('d').click()"); // a script's click is not the user's
+            await LinkPad.UntilAsync(() => pad.Links[1].HasPageProblem, "A file was taken for a page.");
+
+            Assert.StartsWith("This address is a file", pad.Links[1].PageProblem, StringComparison.Ordinal);
+            Assert.False(pad.Links[0].HasPageProblem);
+            Assert.Empty(opened);
+
+            // After a real press on the page the same button opens the user's browser, still not a window of the page.
+            WebView2CompositionControl page = LinkPad.Find<WebView2CompositionControl>(pad.Browser(0))!;
+            page.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.PreviewMouseDownEvent });
+            await core.ExecuteScriptAsync("document.getElementById('b').click()");
+            await LinkPad.UntilAsync(() => opened.Count > 0, "The user's click opened nothing.");
+            Assert.Equal(site.Root + "other", Assert.Single(opened).AbsoluteUri);
+            Assert.DoesNotContain("ad", site.Asked);
+            Assert.DoesNotContain("other", site.Asked);
+        }
+        finally
+        {
+            CardWebView.OpenOutside = before;
+        }
+    });
+
+    [Fact]
+    public void ManyCards_ShareAFewPages_AndThoseOffScreenLetGo() => Run(async site =>
+    {
+        await using LinkPad pad = await LinkPad.OpenAsync("Dark", new Size(1400, 700),
+            [.. Enumerable.Range(0, 6).Select(i => (site.Root + "article?" + i, new Rect(10 + (i % 3 * 450), 10 + (i / 3 * 340), 440, 330), (string?)null))]);
+        int most = 0;
+
+        await LinkPad.UntilAsync(
+            () =>
+            {
+                most = Math.Max(most, pad.Live);
+                return Enumerable.Range(0, 6).All(i => pad.Browser(i).HasPicture);
+            },
+            "Not every card got a picture of its page.",
+            60);
+        Assert.Equal(LivePages.Most, most);
+
+        pad.Look(0, 0, 0.2); // too small to read
+        await LinkPad.UntilAsync(() => pad.Live == 0, "Pages stayed although none can be read.");
+        Assert.All(Enumerable.Range(0, 6), i => Assert.True(pad.Browser(i).HasPicture));
+
+        pad.Look(0, 0, 1);
+        await LinkPad.UntilAsync(() => Enumerable.Range(0, 6).Any(i => pad.Browser(i).IsShown), "No page came back.");
+        pad.Look(-20_000, 0, 1);
+        await LinkPad.UntilAsync(() => pad.Live == 0, "Pages stayed off screen.");
+    });
+
+    [Fact]
+    public void ABrowserThatIsTakenAgain_BringsNothingOfTheCardBefore() => Run(async site =>
+    {
+        await using LinkPad pad = await LinkPad.OpenAsync("Dark", new Size(900, 600), (site.Root + "tables", Place, null), (site.Root + "article", new Rect(5_000, 10, 520, 480), null));
+        await LinkPad.UntilAsync(() => pad.Browser(0).IsShown, "The first page was not shown.");
+        await pad.Links[0].SetViewAsync(LinkView.Summary);
+        await LinkPad.UntilAsync(() => pad.Live == 0, "The page stayed.");
+
+        Canvas.SetLeft(pad.Cards.Children[1], 10);
+        await LinkPad.UntilAsync(() => pad.Browser(1).IsShown && pad.Links[1].ReaderText is not null, "The second page was not shown.");
+
+        Assert.False(pad.Browser(1).Core!.CanGoBack);
+        Assert.StartsWith("# Rivers", pad.Links[1].ReaderText, StringComparison.Ordinal);
+        Assert.Null(pad.Links[0].PageProblem);
+    });
+
+    private static void Run(Func<LinkSite, Task> test)
+    {
+        if (!HasBrowser)
+        {
+            return;
+        }
+
+        ElementScreen.OnUi(async () =>
+        {
+            using var site = new LinkSite();
+            await test(site);
+        });
+    }
+}
+
+/// <summary>The browser's folder is one for the whole app; while it is set, a Link card of another test would load its page.</summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class LinkLiveCollection
+{
+    public const string Name = "Link pages";
+}
