@@ -39,6 +39,9 @@ public sealed partial class StagedWritingSession
     /// <summary>Label of the staging copy's branch and workspace purpose, e.g. "staged" or "tests".</summary>
     public string StagingLabel { get; init; } = "staged";
 
+    /// <summary>Stages files only (<see cref="IsolatedWorkspaceOptions.FilesOnly"/>): for a program that works in the copy on its own.</summary>
+    public bool StagesFilesOnly { get; init; }
+
     /// <summary>The Checker's findings for the task, when it ran (added to the review bundle as hints).</summary>
     public CheckerResult? Findings { get; set; }
 
@@ -87,6 +90,7 @@ public sealed partial class StagedWritingSession
             BranchName = CommandAllowlist.WorkspaceBranchPrefix + StagingLabel + "-" + Guid.NewGuid().ToString("N")[..8] + (slug.Length > 0 ? "-" + slug : string.Empty),
             DeleteBranchOnDispose = true,
             IncludeUncommittedChanges = true,
+            FilesOnly = StagesFilesOnly,
             Purpose = StagingLabel == "staged" ? "staged-writer" : StagingLabel
         };
         IIsolatedWorkspace workspace = await _workspaces.CreateFromFolderAsync(folder, options, progress, ct).ConfigureAwait(false);

@@ -388,6 +388,8 @@ public static class StagedWriterServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStagedCodeTaskExecutor, StagedWriterExecutor>(sp => sp.GetRequiredService<StagedWriterExecutor>()));
         services.AddSingleton(sp => new ClaudeCodeReviewLauncher(sp.GetRequiredService<TerminalSessionService>()));
         services.AddSingleton<StagedWriterOpener>();
+        services.AddSingleton<TerminalAgentWorkers>();
+        services.AddSingleton<Elements.AgenticCodeRuns>();
         services.AddSingleton<StagedWriterHostFactory>();
         return services;
     }

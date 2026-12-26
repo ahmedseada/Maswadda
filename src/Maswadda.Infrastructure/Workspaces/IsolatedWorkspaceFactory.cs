@@ -65,15 +65,25 @@ public sealed class IsolatedWorkspaceFactory : IIsolatedWorkspaceFactory
         var notes = new List<string>();
         try
         {
-            if (!options.ForceCopy && await TryCreateWorktreeAsync(folder, source, options, notes, log, ct).ConfigureAwait(false) is { } gitWorkspace)
+            if (!options.ForceCopy && !options.FilesOnly && await TryCreateWorktreeAsync(folder, source, options, notes, log, ct).ConfigureAwait(false) is { } gitWorkspace)
             {
                 return gitWorkspace;
             }
 
             folder.WriteManifest(new WorkspaceManifest("copy", source, null, null, null, false, options.Purpose, DateTimeOffset.Now, Environment.ProcessId));
-            log?.Report("Copying the folder into a temporary sandbox (it is not a git repository)…");
             long budget = options.MaxCopyBytes;
-            int files = FileCopy.CopyTree(source, folder.WorkPath, ExcludedDirectoryNames, ref budget, ct);
+            int files;
+            if (options.FilesOnly)
+            {
+                log?.Report("Making a safe copy of the folder…");
+                (files, budget) = await CopyFilesOnlyAsync(folder, source, notes, budget, ct).ConfigureAwait(false);
+            }
+            else
+            {
+                log?.Report("Copying the folder into a temporary sandbox (it is not a git repository)…");
+                files = FileCopy.CopyTree(source, folder.WorkPath, ExcludedDirectoryNames, ref budget, ct);
+            }
+
             CopySeeds(source, folder.WorkPath, options, ref budget, log, ct);
             log?.Report($"Sandbox ready: {files} files copied to {folder.WorkPath}");
             return new IsolatedWorkspace(this, folder, IsolatedWorkspaceKind.Copy, source, folder.WorkPath, null, null, null, null, false, notes);
@@ -197,6 +207,49 @@ public sealed class IsolatedWorkspaceFactory : IIsolatedWorkspaceFactory
         log?.Report($"Sandbox ready: {root}");
         return new IsolatedWorkspace(this, folder, IsolatedWorkspaceKind.GitWorktree, source, root, repo, folder.WorkPath, baseCommit, branch,
             branch is not null && options.DeleteBranchOnDispose, notes);
+    }
+
+    /// <summary>The files of <see cref="IsolatedWorkspaceOptions.FilesOnly"/>.</summary>
+    private async Task<(int Files, long Budget)> CopyFilesOnlyAsync(WorkspaceFolder folder, string source, List<string> notes, long budget, CancellationToken ct)
+    {
+        var leftOut = new List<string>();
+        bool IsWanted(FileInfo file, string relative)
+        {
+            if (!CredentialFiles.IsOne(file, relative))
+            {
+                return true;
+            }
+
+            leftOut.Add(relative.Replace('\\', '/'));
+            return false;
+        }
+
+        // git knows what the project ignores: build output, local settings, worktrees kept inside the folder.
+        SandboxRunResult list = await GitAsync(folder.Path, ct,
+            [.. SafeGitConfig(folder.NoHooksPath), "-C", source, "ls-files", "--cached", "--others", "--exclude-standard", "-z"]).ConfigureAwait(false);
+        int files;
+        if (list is { WasRefused: false, ExitCode: 0 } && list.Output.Length > 0)
+        {
+            if (list.OutputTruncated)
+            {
+                throw new InvalidOperationException("The folder has too many files for a safe copy. Choose a smaller part of the project.");
+            }
+
+            IEnumerable<string> paths = list.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries).Select(p => p.Trim('\n', '\r').Replace('/', Path.DirectorySeparatorChar))
+                .Distinct(StringComparer.OrdinalIgnoreCase);
+            files = FileCopy.CopyFiles(source, folder.WorkPath, paths, ExcludedDirectoryNames, ref budget, IsWanted, ct);
+        }
+        else
+        {
+            files = FileCopy.CopyTree(source, folder.WorkPath, ExcludedDirectoryNames, ref budget, ct, IsWanted);
+        }
+
+        if (leftOut.Count > 0)
+        {
+            notes.Add($"Left out because {(leftOut.Count == 1 ? "it looks" : "they look")} like credentials: {string.Join(", ", leftOut.Take(5))}{(leftOut.Count > 5 ? $" and {leftOut.Count - 5} more" : string.Empty)}.");
+        }
+
+        return (files, budget);
     }
 
     private async Task ApplyUncommittedAsync(WorkspaceFolder folder, string repo, List<string> notes, IProgress<string>? log, CancellationToken ct)

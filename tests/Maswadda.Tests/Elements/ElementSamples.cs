@@ -99,6 +99,7 @@ public static class ElementSamples
         CanvasItemType.Link => "https://example.com/articles/rivers",
         CanvasItemType.ClipboardShelf => """{"entries":[{"id":"a","kind":"Link","text":"https://example.com/plan"},{"id":"b","kind":"Text","text":"The meeting moved to Tuesday"},{"id":"c","kind":"Text","text":"شكرا، سأرسل الملف غدا"}]}""",
         CanvasItemType.Command => """{"command":"git status"}""",
+        CanvasItemType.AgenticCode => """{"job":"Fix the login page"}""",
         CanvasItemType.Calc => "price = 1200\nprice * 14%\ntotal",
         CanvasItemType.BulletList => "Buy a cable\n  USB-C, two metres\nCall the office\nاتصل بالمكتب",
         CanvasItemType.TaskList => "[x] Write the tests\n[ ] Review the change\n[ ] Update the notes",

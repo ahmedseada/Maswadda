@@ -1,0 +1,58 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sw="clr-namespace:Maswadda.App.StagedWriting">
+
+    <!-- How a line of a difference looks: in the staged writer's window and on the Agentic Code card. -->
+    <Style x:Key="CodeFont" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Courier New"/>
+        <Setter Property="FontSize" Value="12"/>
+    </Style>
+
+    <Style x:Key="DiffLineItemStyle" TargetType="ListBoxItem">
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="Margin" Value="0"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <ContentPresenter/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <DataTemplate x:Key="DiffLineTemplate" DataType="{x:Type sw:DiffLineViewModel}">
+        <Border x:Name="Row" Padding="4,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="26"/>
+                    <ColumnDefinition Width="44"/>
+                    <ColumnDefinition Width="44"/>
+                    <ColumnDefinition Width="16"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="{Binding ReviewMark}" Style="{StaticResource CodeFont}" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"
+                           ToolTip="Changed by Claude Code after the review was sent"/>
+                <TextBlock Grid.Column="1" Text="{Binding OldNumber}" Style="{StaticResource CodeFont}" Foreground="{DynamicResource TextMutedBrush}" TextAlignment="Right" Margin="0,0,6,0"/>
+                <TextBlock Grid.Column="2" Text="{Binding NewNumber}" Style="{StaticResource CodeFont}" Foreground="{DynamicResource TextMutedBrush}" TextAlignment="Right" Margin="0,0,6,0"/>
+                <TextBlock Grid.Column="3" Text="{Binding Prefix}" Style="{StaticResource CodeFont}"/>
+                <TextBlock Grid.Column="4" Text="{Binding Text}" Style="{StaticResource CodeFont}"/>
+            </Grid>
+        </Border>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Kind}" Value="Added">
+                <Setter TargetName="Row" Property="Background" Value="#3322C55E"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Kind}" Value="Removed">
+                <Setter TargetName="Row" Property="Background" Value="#33EF4444"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Kind}" Value="Gap">
+                <Setter TargetName="Row" Property="Background" Value="#18808080"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding ChangedByReview}" Value="True">
+                <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                <Setter TargetName="Row" Property="BorderThickness" Value="3,0,0,0"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+</ResourceDictionary>

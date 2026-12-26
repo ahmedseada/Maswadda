@@ -61,6 +61,7 @@ public sealed class DefaultCardPlainTextProvider : ICardPlainTextProvider
             case CanvasItemType.Chat:
             case CanvasItemType.ClipboardShelf:
             case CanvasItemType.Command:
+            case CanvasItemType.AgenticCode:
                 return string.Empty;
             case CanvasItemType.Event:
                 return EventElementCore.Load(content).ToPlainText();

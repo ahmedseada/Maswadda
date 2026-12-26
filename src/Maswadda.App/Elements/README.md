@@ -350,6 +350,10 @@ MCP, AI input or a shared pad.
 - **Command**: `CommandRuns` (Infrastructure) holds the runs, each in one `ProcessJob`, so a run goes on while another pad is open
   and ends with its card or the app. Only `RunCommand` and an allowed hook (`CommandRunner`) start one. `CommandApprovals` keeps marks of what the user of this
   computer wrote or allowed; any other command is asked about once. Output, exit code and duration are never stored.
+- **Agentic Code**: `AgenticCodeRuns` holds the runs by card, so a run goes on while another pad is open and ends with its card.
+  `AgenticCodeRun` makes the safe copy (`IsolatedWorkspaceOptions.FilesOnly`: no repository, no files that look like credentials),
+  gives it to an `ICodeWorker`, and then reads the differences and runs the tests itself. Only `ApplyAsync` writes the user's
+  folder, and only what the user looked at. `TerminalAgentWorker` is the user's own agent in a terminal tab.
 - `PrivateCards.Has` names the types whose content no model, agent, export or guest gets. Add a type there when it holds such.
 
 ## Account and Repository

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using Maswadda.Application.StagedWriting;
 using Microsoft.Extensions.Logging;
 
 namespace Maswadda.Infrastructure.Workspaces;
@@ -194,7 +195,7 @@ internal sealed class WorkspaceFolder
 /// <summary>Recursive copies with exclusions and a size budget; links are skipped (they could point outside).</summary>
 internal static class FileCopy
 {
-    public static int CopyTree(string from, string to, IReadOnlySet<string> excludedNames, ref long budget, CancellationToken ct)
+    public static int CopyTree(string from, string to, IReadOnlySet<string> excludedNames, ref long budget, CancellationToken ct, Func<FileInfo, string, bool>? isWanted = null)
     {
         Directory.CreateDirectory(to);
         int count = 0;
@@ -225,20 +226,107 @@ internal static class FileCopy
                 }
 
                 var file = (FileInfo)entry;
-                budget -= file.Length;
-                if (budget < 0)
+                if (isWanted?.Invoke(file, Path.GetRelativePath(from, file.FullName)) != false)
                 {
-                    throw new InvalidOperationException($"The folder is too large to copy into a sandbox (over the {FormatBytes(budget + file.Length)} limit left at {file.FullName}).");
+                    Copy(file, target, ref budget);
+                    count++;
                 }
-
-                file.CopyTo(target, overwrite: true);
-                File.SetAttributes(target, File.GetAttributes(target) & ~FileAttributes.ReadOnly);
-                count++;
             }
         }
 
         return count;
     }
 
+    /// <summary>Copies the named files, those that are still there. Links are not followed.</summary>
+    public static int CopyFiles(string from, string to, IEnumerable<string> paths, IReadOnlySet<string> excludedNames, ref long budget, Func<FileInfo, string, bool> isWanted, CancellationToken ct)
+    {
+        int count = 0;
+        var isPlainFolder = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        foreach (string relative in paths)
+        {
+            ct.ThrowIfCancellationRequested();
+            string[] parts = relative.Split(Path.DirectorySeparatorChar);
+            if (Path.IsPathRooted(relative) || parts.Contains("..") || parts[..^1].Any(excludedNames.Contains))
+            {
+                continue;
+            }
+
+            var file = new FileInfo(Path.Combine(from, relative));
+            if (!file.Exists || (file.Attributes & FileAttributes.ReparsePoint) != 0 || !IsPlain(Path.GetDirectoryName(relative) ?? string.Empty) || !isWanted(file, relative))
+            {
+                continue;
+            }
+
+            string target = Path.Combine(to, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            Copy(file, target, ref budget);
+            count++;
+        }
+
+        return count;
+
+        bool IsPlain(string folder)
+        {
+            if (folder.Length == 0)
+            {
+                return true;
+            }
+
+            if (!isPlainFolder.TryGetValue(folder, out bool isPlain))
+            {
+                isPlain = (new DirectoryInfo(Path.Combine(from, folder)).Attributes & FileAttributes.ReparsePoint) == 0 && IsPlain(Path.GetDirectoryName(folder) ?? string.Empty);
+                isPlainFolder[folder] = isPlain;
+            }
+
+            return isPlain;
+        }
+    }
+
+    private static void Copy(FileInfo file, string target, ref long budget)
+    {
+        budget -= file.Length;
+        if (budget < 0)
+        {
+            throw new InvalidOperationException($"The folder is too large to copy into a sandbox (over the {FormatBytes(budget + file.Length)} limit left at {file.FullName}).");
+        }
+
+        file.CopyTo(target, overwrite: true);
+        File.SetAttributes(target, File.GetAttributes(target) & ~FileAttributes.ReadOnly);
+    }
+
     private static string FormatBytes(long bytes) => bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.#} GB" : $"{bytes / (double)(1L << 20):0.#} MB";
+}
+
+/// <summary>Files that are left out of a copy somebody else works in.</summary>
+internal static class CredentialFiles
+{
+    private const int Longest = 1024 * 1024;
+
+    // Only these are read for keys and passwords. Leaving out source code with the word "password" in it would break the build.
+    private static readonly HashSet<string> Settings = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".json", ".config", ".xml", ".yml", ".yaml", ".ini", ".toml", ".properties", ".conf", ".cfg", ".txt", ".env", ".sh", ".ps1", ".cmd", ".bat", ".pubxml", ".user"
+    };
+
+    public static bool IsOne(FileInfo file, string relative)
+    {
+        if (CredentialFileDetector.Detect(relative) is not null)
+        {
+            return true;
+        }
+
+        if (file.Length is 0 or > Longest || !Settings.Contains(file.Extension))
+        {
+            return false;
+        }
+
+        try
+        {
+            return CredentialFileDetector.Detect(relative, File.ReadAllText(file.FullName)) is not null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return true; // what cannot be read is not handed on either
+        }
+    }
 }

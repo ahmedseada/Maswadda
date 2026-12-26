@@ -152,6 +152,7 @@ public static class BoardMarkdownExporter
             CanvasItemType.Command => "(command — private)",
             CanvasItemType.Event => EventElementCore.Load(card.TextContent).ToPlainText(),
             CanvasItemType.Hook => HookElementCore.Load(card.TextContent).ToPlainText(),
+            CanvasItemType.AgenticCode => "(job of a coding agent — private)",
             CanvasItemType.Repository => Elements.RepositoryElementCore.Load(text).ToPlainText(),
             CanvasItemType.Database => MarkdownBlocks.Fence(DatabaseElementCore.Load(card.TextContent).ToPlainText(), "sql"),
             CanvasItemType.ApiRequest => ApiRequestElementCore.Load(text).ToMarkdown(string.Empty).Trim(),

@@ -80,6 +80,7 @@ public static partial class CardSpeechText
             CanvasItemType.Command => Label(ar ? "أمر" : "Command", card.Title),
             CanvasItemType.Event => Label(ar ? "حدث" : "Event", card.Title),
             CanvasItemType.Hook => Label(ar ? "خطّاف" : "Hook", card.Title),
+            CanvasItemType.AgenticCode => Label(ar ? "مهمة برمجة" : "Coding job", card.Title),
             CanvasItemType.ApiRequest => Label(ar ? "طلب API" : "API request", card.Title),
             CanvasItemType.McpTool => Label(ar ? "أداة MCP" : "MCP tool", card.Title),
             CanvasItemType.Agenda => Label(ar ? "جدول المواعيد" : "Agenda", card.Title),

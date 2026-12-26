@@ -52,6 +52,13 @@ public sealed record IsolatedWorkspaceOptions
     /// <summary>Force a plain copy even for git repositories.</summary>
     public bool ForceCopy { get; init; }
 
+    /// <summary>
+    /// A plain copy for a program or a model that works on its own: without the repository, so that nothing done there can
+    /// reach the user's branches or history, and without files that look like credentials (named in
+    /// <see cref="IIsolatedWorkspace.Notes"/>). Of a git repository it has the files as they are now, except the ignored ones.
+    /// </summary>
+    public bool FilesOnly { get; init; }
+
     /// <summary>Largest total size copied (copy mode, untracked files and seed folders); bigger sources are refused.</summary>
     public long MaxCopyBytes { get; init; } = 2L * 1024 * 1024 * 1024;
 

@@ -71,6 +71,7 @@ public static partial class SharedCards
         [CanvasItemType.Command] = "Command",
         [CanvasItemType.Event] = "Event",
         [CanvasItemType.Hook] = "Hook",
+        [CanvasItemType.AgenticCode] = "Agentic code",
         [CanvasItemType.Calendar] = "Calendar",
         [CanvasItemType.Agenda] = "Agenda",
         [CanvasItemType.VideoSticker] = "Video sticker"
