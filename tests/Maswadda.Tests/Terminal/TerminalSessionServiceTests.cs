@@ -151,6 +151,36 @@ public sealed class TerminalSessionServiceTests : IDisposable
     }
 
     [Fact]
+    public void IsBusy_FromEnterToTheNextPrompt_AndWhileAProgramIsLeft()
+    {
+        using var service = new TerminalSessionService(_catalog, _factory, _ => null);
+        TerminalSession session = service.CreateSession(workingDirectory: _root)!;
+        FakePty shell = _factory.Started[0];
+        string prompt = $"\u001b]9;9;\"{_root}\"\u001b\\PS> ";
+        Assert.False(session.IsBusy);
+        shell.ProcessCount = 2; // a helper of the shell's own
+        shell.Emit(prompt);
+        session.Write("ping");
+        Assert.False(session.IsBusy);
+
+        session.Write("\r");
+        Assert.True(session.IsBusy);
+        shell.Emit("Reply\r\n" + prompt);
+        Assert.False(session.IsBusy);
+
+        shell.ProcessCount = 3; // started with "start /b"
+        Assert.True(session.IsBusy);
+        shell.Emit(prompt);
+        Assert.True(session.IsBusy);
+        shell.ProcessCount = 2;
+        Assert.False(session.IsBusy);
+
+        session.Write("exit\r");
+        shell.Exit(0);
+        Assert.False(session.IsBusy);
+    }
+
+    [Fact]
     public void Write_SendsUtf8ToShell_AndEnterRestartsEndedShell()
     {
         using var service = new TerminalSessionService(_catalog, _factory, _ => null);
@@ -279,6 +309,8 @@ public sealed class TerminalSessionServiceTests : IDisposable
         public string WrittenText => Encoding.UTF8.GetString(Written.ToArray());
 
         public int ProcessId => 4242;
+
+        public int ProcessCount { get; set; } = 1;
 
         public event Action<byte[], int>? OutputReceived;
 

@@ -21,6 +21,8 @@ public sealed class TerminalSession : IDisposable
     private List<string>? _typedEarly; // while the shell is being started
     private int _start;
     private bool _disposed;
+    private bool _awaitsPrompt; // something was entered, and the shell has not asked for more since
+    private int _idleProcesses; // of the shell at its prompt: some have a helper of their own. 0: not known yet
 
     public TerminalSession(
         ShellProfile profile,
@@ -60,6 +62,21 @@ public sealed class TerminalSession : IDisposable
 
     public int? ExitCode { get; private set; }
 
+    /// <summary>
+    /// A program still runs in the shell, or something that it started. A shell that does not report its prompt (WSL) counts as
+    /// busy as soon as something was entered.
+    /// </summary>
+    public bool IsBusy
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return IsRunning && (_awaitsPrompt || (_pty is { } pty && _idleProcesses > 0 && pty.ProcessCount > _idleProcesses));
+            }
+        }
+    }
+
     /// <summary>Tab caption: shell name and current folder, e.g. "PowerShell · Maswadda".</summary>
     public string Caption => Profile.ShortName + " · " + TerminalPaths.LeafName(WorkingDirectory);
 
@@ -87,6 +104,8 @@ public sealed class TerminalSession : IDisposable
             IsRunning = true;
             ExitCode = null;
             _typedEarly = [];
+            _awaitsPrompt = false;
+            _idleProcesses = 0;
         }
 
         QuickDisk.RunQuickly(() => StartShell(start));
@@ -224,6 +243,13 @@ public sealed class TerminalSession : IDisposable
 
     private void OnWorkingDirectoryReported(string raw)
     {
+        lock (_gate)
+        {
+            _awaitsPrompt = false;
+            int processes = _pty?.ProcessCount ?? 0;
+            _idleProcesses = _idleProcesses == 0 ? processes : Math.Min(_idleProcesses, processes);
+        }
+
         string? directory = TerminalPaths.NormalizeReportedDirectory(raw);
         if (directory is null)
         {
@@ -295,6 +321,7 @@ public sealed class TerminalSession : IDisposable
                 return;
             }
 
+            _awaitsPrompt |= data.Contains('\r');
             if (IsRunning && _typedEarly is not null)
             {
                 _typedEarly.Add(data);

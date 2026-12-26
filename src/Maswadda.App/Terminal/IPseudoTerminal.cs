@@ -11,6 +11,9 @@ public interface IPseudoTerminal : IDisposable
 {
     int ProcessId { get; }
 
+    /// <summary>How many programs live in the terminal, with the shell itself.</summary>
+    int ProcessCount => 1;
+
     /// <summary>Raw VT output bytes (raised on a background thread; the buffer is reused after the call).</summary>
     event Action<byte[], int>? OutputReceived;
 

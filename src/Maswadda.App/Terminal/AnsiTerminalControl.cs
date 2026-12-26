@@ -68,6 +68,7 @@ public sealed class AnsiTerminalControl : FrameworkElement
     private (TerminalLink Link, long Dropped)? _hoveredLink;
     private bool _wasAlternateScreen;
     private int _renderQueued;
+    private volatile bool _isSeen = true;
 
     public AnsiTerminalControl()
     {
@@ -118,6 +119,26 @@ public sealed class AnsiTerminalControl : FrameworkElement
     }
 
     public TerminalSession? Session => _session;
+
+    /// <summary>The wheel is taken only while the terminal has the keyboard; otherwise it belongs to what lies around it.</summary>
+    public bool WheelNeedsKeyboard { get; set; }
+
+    /// <summary>False while nobody can see the terminal: output is kept, and drawn when it is seen again.</summary>
+    public bool IsSeen
+    {
+        get => _isSeen;
+        set
+        {
+            if (_isSeen != value)
+            {
+                _isSeen = value;
+                if (value)
+                {
+                    Refresh();
+                }
+            }
+        }
+    }
 
     /// <summary>Ctrl+Tab / Ctrl+Shift+Tab inside the terminal: +1 next tab, -1 previous tab.</summary>
     public event EventHandler<int>? TabSwitchRequested;
@@ -215,7 +236,7 @@ public sealed class AnsiTerminalControl : FrameworkElement
 
     private void OnSessionOutput(object? sender, EventArgs e)
     {
-        if (Interlocked.Exchange(ref _renderQueued, 1) == 0)
+        if (_isSeen && Interlocked.Exchange(ref _renderQueued, 1) == 0)
         {
             Dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
             {
@@ -890,6 +911,11 @@ public sealed class AnsiTerminalControl : FrameworkElement
     /// <summary>Also for the wheel over the scroll bar, which lies on top of the terminal.</summary>
     internal void Wheel(MouseWheelEventArgs e)
     {
+        if (WheelNeedsKeyboard && !IsKeyboardFocused)
+        {
+            return;
+        }
+
         e.Handled = true;
         if ((Keyboard.Modifiers & ModifierKeys.Control) != 0)
         {

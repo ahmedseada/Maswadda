@@ -77,6 +77,11 @@ public sealed class TerminalPanelHost : IDisposable
         Key key = e.Key == Key.System ? e.SystemKey : e.Key;
         ModifierKeys modifiers = Keyboard.Modifiers;
         bool inTerminal = _panel.IsVisible && _panel.IsTerminalFocused;
+        if (!inTerminal && Keyboard.FocusedElement is AnsiTerminalControl)
+        {
+            return true; // the terminal of a card, which has Ctrl+` too: it gives the keyboard back to the pad
+        }
+
         if ((modifiers & ModifierKeys.Control) != 0 && (modifiers & (ModifierKeys.Alt | ModifierKeys.Shift)) == 0 &&
             (key == Key.Oem3 || key == Key.J && !inTerminal))
         {

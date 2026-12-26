@@ -41,6 +41,8 @@ public sealed class PseudoConsoleProcess : IPseudoTerminal
     /// <summary>The job holding the shell and its descendants (null only where jobs are unavailable).</summary>
     public ProcessJob? Job => _job;
 
+    public int ProcessCount => _job?.ActiveProcessCount ?? 1;
+
     public event Action<byte[], int>? OutputReceived;
 
     public event Action<int>? Exited;

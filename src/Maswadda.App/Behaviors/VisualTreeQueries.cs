@@ -24,8 +24,8 @@ public static class VisualTreeQueries
         return null;
     }
 
-    /// <summary>True for a box that takes typed text. A password box is none of the text boxes, but its keys are its own too.</summary>
-    public static bool IsTextInput(object? element) => element is TextBoxBase or PasswordBox;
+    /// <summary>True for a box that takes typed text. A password box and a terminal are none of the text boxes, but their keys are their own too.</summary>
+    public static bool IsTextInput(object? element) => element is TextBoxBase or PasswordBox or Terminal.AnsiTerminalControl;
 
     /// <summary>True when <paramref name="d"/> sits inside a button or text box below <paramref name="stopAt"/>.</summary>
     public static bool IsInsideInteractiveControl(DependencyObject? d, DependencyObject stopAt)
