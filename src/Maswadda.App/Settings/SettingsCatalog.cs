@@ -31,12 +31,16 @@ public static class SettingsCatalog
     public const string GetGiphyKeyAction = "GetGiphyApiKey";
     public const string SetGitHubTokenAction = "SetGitHubToken";
     public const string RemoveGitHubTokenAction = "RemoveGitHubToken";
+    public const string SetGitLabTokenAction = "SetGitLabToken";
+    public const string RemoveGitLabTokenAction = "RemoveGitLabToken";
+    public const string SetGitLabServerTokenAction = "SetGitLabServerToken";
+    public const string RemoveGitLabServerTokenAction = "RemoveGitLabServerToken";
     public const string SetAzureDevOpsTokenAction = "SetAzureDevOpsToken";
     public const string RemoveAzureDevOpsTokenAction = "RemoveAzureDevOpsToken";
 
     /// <summary>Section of Integrations holding the GIPHY rows.</summary>
     public const string OutlookSection = "Outlook";
-    public const string RepositorySection = "GitHub and Azure DevOps (Account and Repository cards)";
+    public const string RepositorySection = "GitHub, GitLab and Azure DevOps (Account and Repository cards)";
     public const string GiphySection = "GIPHY (GIF / Sticker picker)";
     public const string CheckVoiceReadinessAction = "CheckVoiceReadiness";
     public const string CompareModelsAction = "CompareModels";
@@ -45,6 +49,14 @@ public static class SettingsCatalog
     public const string DoctorSection = "AI Doctor";
 
     private static readonly Func<AppSettings, bool> AiOn = s => s.EnableAiFeatures;
+
+    /// <summary>The row where the pasted token of a site is set.</summary>
+    public static string SetTokenActionOf(RepositorySite site) => site.Service switch
+    {
+        RepositoryService.GitHub => SetGitHubTokenAction,
+        RepositoryService.GitLab => site.IsOwnServer ? SetGitLabServerTokenAction : SetGitLabTokenAction,
+        _ => SetAzureDevOpsTokenAction
+    };
 
     public static IReadOnlyList<SettingCategoryInfo> Categories { get; } =
     [
@@ -606,6 +618,57 @@ public static class SettingsCatalog
         {
             Section = RepositorySection, Placeholder = "Built in", Keywords = ["github", "app", "name", "install", "repositories", "account"],
             Check = t => GitHubAppRegistration.IsAppName(t.Trim()) ? null : "Only small letters, digits and dashes, as in the app's address."
+        });
+        list.Add(new ActionSettingDescriptor(
+            SetGitLabTokenAction, SettingCategory.Integrations,
+            "GitLab token",
+            "Lets Repository cards read private projects on gitlab.com. On GitLab, make a personal access token with the scope read_api. A Repository card where you allow changes needs the scope api instead. Signing in on an Account card goes before this token. It is encrypted for your Windows account (DPAPI), never shown again, and sent only to gitlab.com.",
+            "Set token…")
+        { Section = RepositorySection, Keywords = ["gitlab", "token", "repository", "project", "issues", "merge request", "pipelines"] });
+        list.Add(new ActionSettingDescriptor(
+            RemoveGitLabTokenAction, SettingCategory.Integrations,
+            "Remove the GitLab token",
+            "Delete the saved token from this PC. It stays valid on GitLab until you revoke it there too.",
+            "Remove token")
+        { Section = RepositorySection, EnabledWhen = s => !string.IsNullOrWhiteSpace(s.GitLabTokenProtected), Keywords = ["gitlab", "token", "remove", "delete"] });
+        list.Add(new TextSettingDescriptor(
+            nameof(AppSettings.GitLabClientId), SettingCategory.Integrations,
+            "GitLab application ID",
+            "Lets Account cards sign in to gitlab.com in your browser. It is the public ID of the application that Maswadda uses there, not a secret. Leave it empty for the one that comes with Maswadda.",
+            s => s.GitLabClientId, (s, v) => s with { GitLabClientId = TextSettingDescriptor.Normalize(v) })
+        {
+            Section = RepositorySection, Placeholder = "Built in", Keywords = ["gitlab", "application", "client", "sign in", "login", "account"],
+            Check = t => GitHubAppRegistration.IsClientId(t.Trim()) ? null : "This is not an application ID. It has only letters, digits, dots and dashes."
+        });
+        list.Add(new TextSettingDescriptor(
+            nameof(AppSettings.GitLabServer), SettingCategory.Integrations,
+            "GitLab server",
+            "Your own GitLab server, for example git.example.com. Type only a server that you trust: Repository and Account cards then connect to it, over HTTPS only. Each token stays with the server it was made for.",
+            s => s.GitLabServer, (s, v) => s with { GitLabServer = TextSettingDescriptor.Normalize(v) })
+        {
+            Section = RepositorySection, Placeholder = "None", Keywords = ["gitlab", "server", "self-managed", "own", "company", "host", "address"],
+            Check = t => GitLabServers.HostOf(t) is not null ? null : "Type the name of the server only, for example git.example.com. It must use HTTPS on its normal port."
+        });
+        list.Add(new ActionSettingDescriptor(
+            SetGitLabServerTokenAction, SettingCategory.Integrations,
+            "Token for your GitLab server",
+            "The easy way in for your own server. There, make a personal access token with the scope read_api, or api where you allow changes. It is encrypted for your Windows account (DPAPI), never shown again, and sent only to the server above.",
+            "Set token…")
+        { Section = RepositorySection, EnabledWhen = s => GitLabServers.OwnServerOf(s) is not null, Keywords = ["gitlab", "server", "token", "self-managed", "own"] });
+        list.Add(new ActionSettingDescriptor(
+            RemoveGitLabServerTokenAction, SettingCategory.Integrations,
+            "Remove the token for your GitLab server",
+            "Delete the saved token from this PC. It stays valid on the server until you revoke it there too.",
+            "Remove token")
+        { Section = RepositorySection, EnabledWhen = s => !string.IsNullOrWhiteSpace(s.GitLabServerTokenProtected), Keywords = ["gitlab", "server", "token", "remove", "delete"] });
+        list.Add(new TextSettingDescriptor(
+            nameof(AppSettings.GitLabServerClientId), SettingCategory.Integrations,
+            "Application ID on your GitLab server",
+            "Lets Account cards sign in to your own server in your browser, when it has GitLab 17.9 or later. It is the public ID of an application that you or the server's administrator made there, not a secret. Without it a token works.",
+            s => s.GitLabServerClientId, (s, v) => s with { GitLabServerClientId = TextSettingDescriptor.Normalize(v) })
+        {
+            Section = RepositorySection, Placeholder = "None", Keywords = ["gitlab", "server", "application", "client", "sign in", "login", "account"],
+            Check = t => GitHubAppRegistration.IsClientId(t.Trim()) ? null : "This is not an application ID. It has only letters, digits, dots and dashes."
         });
         list.Add(new ActionSettingDescriptor(
             SetAzureDevOpsTokenAction, SettingCategory.Integrations,

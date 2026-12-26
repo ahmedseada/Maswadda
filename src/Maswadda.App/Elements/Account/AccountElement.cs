@@ -12,19 +12,19 @@ using Maswadda.Domain.Enums;
 
 namespace Maswadda.App.Elements;
 
-/// <summary>Account: the user's sign-ins at GitHub and Azure DevOps, which Repository cards use.</summary>
+/// <summary>Account: the user's sign-ins at GitHub, GitLab and Azure DevOps, which Repository cards use.</summary>
 public sealed class AccountElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Account;
     public override string DisplayName => "Account";
     public override string? SettingsKey => SettingsCatalog.SetGitHubTokenAction;
-    public override IReadOnlyList<string> OtherNames => ["sign in", "login", "github", "azure devops", "cloud", "حساب", "تسجيل الدخول"];
-    public override string Description => "Signs in to GitHub in your browser, for the Repository cards, and shows which accounts are connected";
+    public override IReadOnlyList<string> OtherNames => ["sign in", "login", "github", "gitlab", "azure devops", "cloud", "حساب", "تسجيل الدخول"];
+    public override string Description => "Signs in to GitHub and GitLab in your browser, for the Repository cards, and shows which accounts are connected";
     public override string BadgeColor => "#475569";
     public override string IconKey => "IconElementAccount";
     public override ElementCategory Category => ElementCategory.Tools;
     public override int SliderOrder => 31;
-    public override Size DefaultSize => new(340, 200);
+    public override Size DefaultSize => new(340, 280);
     public override ElementCapabilities Capabilities => ElementCapabilities.Direction;
     public override string? ResourceDictionaryPath => "Elements/Account/AccountElement.xaml";
 
@@ -40,14 +40,32 @@ public enum AccountDot
     Problem = 3
 }
 
-/// <summary>One service on the card.</summary>
-public sealed class AccountRow(RepositoryService service) : ObservableObject
+/// <summary>One site on the card.</summary>
+/// <param name="canUseBrowser">Maswadda knows how to sign in there. If not, a token is the only way.</param>
+public sealed class AccountRow(RepositorySite site, bool canUseBrowser) : ObservableObject
 {
-    public RepositoryService Service { get; } = service;
+    public RepositorySite Site { get; } = site;
 
-    public string Name { get; } = RepositoryAddress.NameOf(service);
+    public RepositoryService Service => Site.Service;
 
-    public bool IsGitHub => Service == RepositoryService.GitHub;
+    /// <summary>The service, or the user's own server.</summary>
+    public string Name { get; } = site.Name;
+
+    public bool CanUseBrowser { get; } = canUseBrowser;
+
+    /// <summary>On its page the user chooses the repositories that Maswadda may use. Only GitHub has this.</summary>
+    public bool CanChooseRepositories => IsSignedIn && Service == RepositoryService.GitHub;
+
+    public string SwitchToolTip => $"Another account. {Name} takes the one your browser is signed in to: change it there first";
+
+    public string SignInToolTip => $"Shows a code that you type on {Name}'s page in your browser";
+
+    public string OpenLabel => $"Open {RepositoryAddress.NameOf(Service)}";
+
+    /// <summary>The page the code is typed on.</summary>
+    public string CodePage { get; internal set; } = string.Empty;
+
+    public string CodeName => $"Code for {Name}";
 
     public RepositorySignInState State { get; private set; } = new(RepositorySignInStatus.SignedOut);
 
@@ -68,8 +86,8 @@ public sealed class AccountRow(RepositoryService service) : ObservableObject
     {
         RepositorySignInStatus.SignedIn => State.Account.Length > 0 ? State.Account : "Signed in",
         RepositorySignInStatus.SignInAgain => State.Account.Length > 0 ? $"{State.Account}: sign in again" : "Sign in again",
-        RepositorySignInStatus.Starting => "Asking GitHub for a code…",
-        RepositorySignInStatus.Waiting => "Waiting for GitHub…",
+        RepositorySignInStatus.Starting => $"Asking {RepositoryAddress.NameOf(Service)} for a code…",
+        RepositorySignInStatus.Waiting => $"Waiting for {RepositoryAddress.NameOf(Service)}…",
         _ => HasToken ? "Connected with a token" : "Not connected"
     };
 
@@ -81,18 +99,19 @@ public sealed class AccountRow(RepositoryService service) : ObservableObject
 
     public bool IsSignedIn => State.Status == RepositorySignInStatus.SignedIn;
 
-    public bool CanSignIn => !IsLoading && State.Status is RepositorySignInStatus.SignedOut or RepositorySignInStatus.SignInAgain && IsGitHub;
+    public bool CanSignIn => !IsLoading && State.Status is RepositorySignInStatus.SignedOut or RepositorySignInStatus.SignInAgain && CanUseBrowser;
 
     public bool CanSignOut => State.Status is RepositorySignInStatus.SignedIn or RepositorySignInStatus.SignInAgain;
 
     /// <summary>A pasted token is the way in while the browser is not, and always for Azure DevOps.</summary>
-    public bool CanUseToken => !IsLoading && (!IsGitHub || State.Status is RepositorySignInStatus.NotSetUp or RepositorySignInStatus.SignedOut);
+    public bool CanUseToken => !IsLoading && (!CanUseBrowser || State.Status is RepositorySignInStatus.NotSetUp or RepositorySignInStatus.SignedOut);
 
     public string TokenLabel => HasToken ? "Change token" : "Use a token";
 
     /// <summary>One quiet line under the row.</summary>
     public string Note => State.Message.Length > 0 ? State.Message
-        : IsGitHub && !IsLoading && State.Status == RepositorySignInStatus.NotSetUp ? "Browser sign-in is not set up yet: Maswadda has no GitHub App client ID. A pasted token works."
+        : CanUseBrowser && !IsLoading && State.Status == RepositorySignInStatus.NotSetUp
+            ? $"Browser sign-in is not set up yet: Maswadda has no {(Service == RepositoryService.GitHub ? "GitHub App client ID" : "application ID for it")}. A pasted token works."
         : string.Empty;
 
     public bool HasNote => Note.Length > 0;
@@ -131,7 +150,9 @@ public sealed class AccountElementViewModel : CanvasItemViewModel
         ChooseRepositoriesCommand = new RelayCommand<AccountRow>(row => Open(SignInOf(row)?.ChooseRepositoriesAddress), onError: OnError);
         SignOutCommand = new AsyncRelayCommand<AccountRow>(SignOutAsync, onError: OnError);
         UseTokenCommand = new RelayCommand<AccountRow>(
-            row => GetAppService<SettingsViewModel>()?.OpenAt(row?.Service == RepositoryService.AzureDevOps ? SettingsCatalog.SetAzureDevOpsTokenAction : SettingsCatalog.SetGitHubTokenAction), onError: OnError);
+            row => GetAppService<SettingsViewModel>()?.OpenAt(SettingsCatalog.SetTokenActionOf(row?.Site ?? RepositoryService.GitHub)), onError: OnError);
+        SetGitLabServerCommand = new RelayCommand(() => GetAppService<SettingsViewModel>()?.OpenAt(nameof(AppSettings.GitLabServer)), onError: OnError);
+        Rows = NewRows();
         foreach (IRepositorySignIn signIn in _signIns)
         {
             signIn.Changed += OnChanged;
@@ -145,8 +166,8 @@ public sealed class AccountElementViewModel : CanvasItemViewModel
         Loading = RefreshAsync();
     }
 
-    /// <summary>GitHub and Azure DevOps. GitLab comes when Maswadda can sign in there.</summary>
-    public IReadOnlyList<AccountRow> Rows { get; } = [new(RepositoryService.GitHub), new(RepositoryService.AzureDevOps)];
+    /// <summary>GitHub, gitlab.com, the user's own GitLab server when there is one, and Azure DevOps.</summary>
+    public IReadOnlyList<AccountRow> Rows { get; private set; }
 
     public bool IsLoading => Rows.Any(r => r.IsLoading);
 
@@ -171,6 +192,9 @@ public sealed class AccountElementViewModel : CanvasItemViewModel
 
     public ICommand UseTokenCommand { get; }
 
+    /// <summary>Opens the setting that holds the user's own GitLab server.</summary>
+    public ICommand SetGitLabServerCommand { get; }
+
     /// <summary>Opens an address in the browser; tests replace it. No address comes from an answer.</summary>
     public Action<string> OpenAddress { get; set; } = Browser.Open;
 
@@ -184,25 +208,38 @@ public sealed class AccountElementViewModel : CanvasItemViewModel
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);
-        AccountRow gitHub = Rows[0];
-        if (gitHub.CanSignIn)
+        int order = 0;
+        foreach (AccountRow row in Rows)
         {
-            actions.Add(new ActionDescriptor("account.signIn", "Sign In to GitHub…", SignInCommand, gitHub) { Group = ActionGroups.Element, Order = 0, Placement = ActionPlacement.ContextMenu });
-        }
-
-        if (gitHub.IsSignedIn)
-        {
-            actions.Add(new ActionDescriptor("account.choose", "Choose Repositories…", ChooseRepositoriesCommand, gitHub) { Group = ActionGroups.Element, Order = 1, Placement = ActionPlacement.ContextMenu });
-            actions.Add(new ActionDescriptor("account.switch", "Switch Account…", SignInCommand, gitHub)
+            string of = row.Service == RepositoryService.GitHub ? string.Empty : $".{row.Site.Server}";
+            if (row.CanSignIn)
             {
-                Group = ActionGroups.Element, Order = 2, Placement = ActionPlacement.ContextMenu, ToolTip = "GitHub takes the account that your browser is signed in to: change it there first"
-            });
+                Add($"account.signIn{of}", $"Sign In to {row.Name}…", SignInCommand, row);
+            }
+
+            if (row.CanChooseRepositories)
+            {
+                Add($"account.choose{of}", "Choose Repositories…", ChooseRepositoriesCommand, row);
+            }
+
+            if (row.IsSignedIn)
+            {
+                Add($"account.switch{of}", $"Switch {row.Name} Account…", SignInCommand, row, row.SwitchToolTip);
+            }
+
+            if (row.CanSignOut)
+            {
+                Add($"account.signOut{of}", $"Sign Out of {row.Name}…", SignOutCommand, row);
+            }
         }
 
-        if (gitHub.CanSignOut)
+        if (Rows.Any(r => r.Service == RepositoryService.GitLab))
         {
-            actions.Add(new ActionDescriptor("account.signOut", "Sign Out of GitHub…", SignOutCommand, gitHub) { Group = ActionGroups.Element, Order = 3, Placement = ActionPlacement.ContextMenu });
+            Add("account.gitLabServer", Rows.Any(r => r.Site.IsOwnServer) ? "Change Your GitLab Server…" : "Add Your GitLab Server…", SetGitLabServerCommand, null);
         }
+
+        void Add(string id, string label, ICommand command, AccountRow? row, string? toolTip = null) =>
+            actions.Add(new ActionDescriptor(id, label, command, row) { Group = ActionGroups.Element, Order = order++, Placement = ActionPlacement.ContextMenu, ToolTip = toolTip });
     }
 
     protected override void OnDisposing()
@@ -220,7 +257,14 @@ public sealed class AccountElementViewModel : CanvasItemViewModel
         base.OnDisposing();
     }
 
-    private IRepositorySignIn? SignInOf(AccountRow? row) => row is null ? null : _signIns.FirstOrDefault(s => s.Service == row.Service);
+    private IRepositorySignIn? SignInOf(AccountRow? row) => row is null ? null : _signIns.FirstOrDefault(s => s.Site == row.Site);
+
+    private IReadOnlyList<AccountRow> NewRows() =>
+    [
+        new(RepositoryService.GitHub, canUseBrowser: true),
+        .. _signIns.Select(s => s.Site).OfType<RepositorySite>().Where(s => s.Service == RepositoryService.GitLab).Select(s => new AccountRow(s, canUseBrowser: true)),
+        new(RepositoryService.AzureDevOps, canUseBrowser: false)
+    ];
 
     private void Open(string? address)
     {
@@ -235,7 +279,7 @@ public sealed class AccountElementViewModel : CanvasItemViewModel
         if (row is { Code.Length: > 0 } && GetAppService<IClipboardPort>() is { } clipboard)
         {
             clipboard.SetText(row.Code);
-            Notifications.Publish("Copied", "Paste the code on GitHub's page.", ToastSeverity.Success, NotificationCategory.Feature);
+            Notifications.Publish("Copied", $"Paste the code on {row.Name}'s page.", ToastSeverity.Success, NotificationCategory.Feature);
         }
     }
 
@@ -244,14 +288,19 @@ public sealed class AccountElementViewModel : CanvasItemViewModel
         if (row is null || SignInOf(row) is not { } signIn || Tools?.Dialogs is not { } dialogs
             || !await dialogs.ConfirmAsync(
                 $"Sign out of {row.Name}?",
-                $"The saved sign-in{(row.State.Account.Length > 0 ? $" of {row.State.Account}" : string.Empty)} is removed from this PC. Repository cards then read only what is public, or use the token in Settings.\n\n{row.Name} still lists Maswadda as allowed until you revoke it there. Its page opens next.",
+                $"The saved sign-in{(row.State.Account.Length > 0 ? $" of {row.State.Account}" : string.Empty)} is removed from this PC. Repository cards then read only what is public, or use the token in Settings.\n\n" + (row.Service == RepositoryService.GitLab
+                    ? $"Maswadda asks {row.Name} to end it too. If that does not work, its page opens, where you can revoke it."
+                    : $"{row.Name} still lists Maswadda as allowed until you revoke it there. Its page opens next."),
                 "Sign out"))
         {
             return;
         }
 
-        await Task.Run(signIn.SignOutAsync);
-        Open(signIn.RevokeAddress);
+        string page = signIn.RevokeAddress;
+        if (!await Task.Run(signIn.SignOutAsync))
+        {
+            Open(page);
+        }
     }
 
     private void OnChanged() => _ = DeliveryBus.RunOnUiAsync(() => { Loading = RefreshAsync(); });
@@ -263,19 +312,33 @@ public sealed class AccountElementViewModel : CanvasItemViewModel
     {
         try
         {
+            IReadOnlyList<AccountRow> rows = NewRows();
+            if (rows.Select(r => r.Site).SequenceEqual(Rows.Select(r => r.Site)))
+            {
+                rows = Rows; // the same objects, so that nothing on the card jumps
+            }
+
             bool[] tokens = await Task.Run(async () =>
             {
                 await Task.WhenAll(_signIns.Select(s => s.LoadAsync()));
-                return Rows.Select(r => _tokens?.GetToken(r.Service) is not null).ToArray();
+                return rows.Select(r => _tokens?.GetToken(r.Site) is not null).ToArray();
             });
             if (IsDisposed)
             {
                 return;
             }
 
-            for (int i = 0; i < Rows.Count; i++)
+            for (int i = 0; i < rows.Count; i++)
             {
-                Rows[i].Show(SignInOf(Rows[i])?.State ?? new RepositorySignInState(Rows[i].IsGitHub ? RepositorySignInStatus.NotSetUp : RepositorySignInStatus.SignedOut), tokens[i]);
+                IRepositorySignIn? signIn = SignInOf(rows[i]);
+                rows[i].CodePage = signIn?.CodeAddress ?? string.Empty;
+                rows[i].Show(signIn?.State ?? new RepositorySignInState(rows[i].CanUseBrowser ? RepositorySignInStatus.NotSetUp : RepositorySignInStatus.SignedOut), tokens[i]);
+            }
+
+            if (rows != Rows)
+            {
+                Rows = rows;
+                OnPropertyChanged(nameof(Rows));
             }
 
             OnPropertyChanged(nameof(IsLoading));

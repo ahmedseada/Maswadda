@@ -18,25 +18,25 @@ public sealed class RepositoryForm(RepositoryActionKind? kind, string heading, s
 
     public string SubmitLabel { get; } = submitLabel;
 
-    public bool HasTitle => Kind is RepositoryActionKind.CreateIssue or RepositoryActionKind.CreatePullRequest or RepositoryActionKind.CreateDraftRelease;
+    public bool HasTitle => Kind is RepositoryActionKind.CreateIssue or RepositoryActionKind.CreatePullRequest || IsRelease;
 
-    public string TitleHint => Kind == RepositoryActionKind.CreateDraftRelease ? "Name of the release" : "Title";
+    public string TitleHint => IsRelease ? "Name of the release" : "Title";
 
     public bool HasText => Kind is not (null or RepositoryActionKind.CreateBranch);
 
     public string TextHint => Kind switch
     {
         RepositoryActionKind.Comment => "Comment",
-        RepositoryActionKind.CreateDraftRelease => "What is new",
+        RepositoryActionKind.CreateDraftRelease or RepositoryActionKind.CreateRelease => "What is new",
         _ => "Description"
     };
 
-    public bool HasBranch => Kind is null or RepositoryActionKind.CreateBranch or RepositoryActionKind.CreatePullRequest or RepositoryActionKind.CreateDraftRelease;
+    public bool HasBranch => Kind is null or RepositoryActionKind.CreateBranch or RepositoryActionKind.CreatePullRequest || IsRelease;
 
     public string BranchHint => Kind switch
     {
         RepositoryActionKind.CreateBranch => "Name of the new branch",
-        RepositoryActionKind.CreateDraftRelease => "Tag, for example v1.2.0",
+        RepositoryActionKind.CreateDraftRelease or RepositoryActionKind.CreateRelease => "Tag, for example v1.2.0",
         _ => "Branch with the changes"
     };
 
@@ -70,6 +70,8 @@ public sealed class RepositoryForm(RepositoryActionKind? kind, string heading, s
         get => _target;
         set => SetProperty(ref _target, value ?? string.Empty);
     }
+
+    private bool IsRelease => Kind is RepositoryActionKind.CreateDraftRelease or RepositoryActionKind.CreateRelease;
 
     public RepositoryAction ToAction(RepositoryActionKind kind, string id, bool onPullRequest) => new(kind)
     {

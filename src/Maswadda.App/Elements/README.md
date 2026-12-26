@@ -354,11 +354,15 @@ MCP, AI input or a shared pad.
 
 ## Account and Repository
 
-- **Account** stores nothing. `IRepositorySignIn` (`GitHubSignIn`) owns the sign-in of this PC: tokens are encrypted in a file of
-  their own, renewed once at a time, and leave it only through `RepositoryApi`. Registration: `docs/SIGN-IN-REGISTRATION.md`.
+- **Account** stores nothing. `IRepositorySignIn` (`GitHubSignIn`, `GitLabSignIn`, both a `RepositoryDeviceSignIn`) owns the
+  sign-in of this PC: tokens are encrypted in a file of their own, renewed once at a time, and leave it only through `RepositoryApi`. Registration: `docs/SIGN-IN-REGISTRATION.md`.
 - **Repository** reads through `IRepositoryPort`, which never changes anything. Every change goes through `RepositoryControl.RunAsync`:
   it checks the switch, the account and the state, asks, checks again and sends once. A new caller uses it too, never
   `IRepositoryControlPort`. The switch (`RepositoryControlSwitch`) is in memory only; do not store it.
+- A `RepositorySite` is one server of a service; tokens belong to a site and go to no other. The only server a user can add is
+  the GitLab server in Settings (`GitLabServers`). `RepositoryAddress.ParseStored` shows a card of an unknown server, and
+  `RepositoryApi` sends nothing to it. What a service calls its things is in `RepositoryWords`; what it can't change, in
+  `IRepositoryControlPort.Can`.
 
 ## Event and Hook
 

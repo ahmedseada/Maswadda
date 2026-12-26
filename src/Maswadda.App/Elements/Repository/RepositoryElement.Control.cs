@@ -26,7 +26,7 @@ public sealed partial class RepositoryElementViewModel
 
     public ICommand ToggleControlCommand { get; private set; } = null!;
 
-    /// <summary>Opens the form for a new issue, pull request, branch or draft release, by the tab.</summary>
+    /// <summary>Opens the form for a new issue, pull request, branch or release, by the tab.</summary>
     public ICommand NewCommand { get; private set; } = null!;
 
     public ICommand CommentCommand { get; private set; } = null!;
@@ -70,18 +70,21 @@ public sealed partial class RepositoryElementViewModel
         private set
         {
             _overview = value;
-            Notify(nameof(Overview), nameof(HasOverview), nameof(OverviewText), nameof(MergeChoices));
+            Notify(nameof(Overview), nameof(HasOverview), nameof(OverviewText), nameof(LastBuildText), nameof(MergeChoices));
         }
     }
 
     public bool HasOverview => Overview is not null;
 
+    /// <summary>What the service of this card calls its things.</summary>
+    public RepositoryWords Words => Repository?.Words ?? RepositoryWords.For(RepositoryService.GitHub);
+
     /// <summary>For example "main · 4 issues · 2 pull requests"; the last build stands beside it.</summary>
     public string OverviewText => Overview is not { } top ? string.Empty : string.Join(" · ", new[]
     {
         top.Branch,
-        top.OpenIssues is { } issues ? issues == 1 ? "1 issue" : $"{issues.ToString("N0", _culture)} issues" : string.Empty,
-        top.OpenPullRequests is { } pulls ? pulls == 1 ? "1 pull request" : $"{pulls.ToString("N0", _culture)} pull requests" : string.Empty
+        top.OpenIssues is { } issues ? Count(issues, Words.Issue) : string.Empty,
+        top.OpenPullRequests is { } pulls ? Count(pulls, Words.Request) : string.Empty
     }.Where(p => p.Length > 0));
 
     public RepositoryForm? Form
@@ -119,10 +122,10 @@ public sealed partial class RepositoryElementViewModel
 
     public string NewLabel => ElementCore.Data.Tab switch
     {
-        RepositoryTab.PullRequests => "+ New pull request",
+        RepositoryTab.PullRequests => $"+ New {Words.Request}",
         RepositoryTab.Branches => "+ New branch",
-        RepositoryTab.Releases => "+ New draft release",
-        _ => "+ New issue"
+        RepositoryTab.Releases => HasDrafts ? "+ New draft release" : "+ New release",
+        _ => $"+ New {Words.Issue}"
     };
 
     public bool CanComment => IsControlOn && HasOpen && ElementCore.Data.Tab is RepositoryTab.Issues or RepositoryTab.PullRequests;
@@ -133,9 +136,17 @@ public sealed partial class RepositoryElementViewModel
 
     public bool CanReview => IsControlOn && IsOpenOf(RepositoryTab.PullRequests) && Open!.Details is { IsOpen: true, Commit.Length: > 0 };
 
-    public bool CanRerun => IsControlOn && IsOpenOf(RepositoryTab.Builds) && !Open!.Details.IsOpen;
+    public bool CanRerun => CanRunAgain(RepositoryActionKind.RerunBuild);
 
-    public bool CanRerunFailed => CanRerun && Open!.Details.HasFailed;
+    public bool CanRerunFailed => CanRunAgain(RepositoryActionKind.RerunFailedJobs) && (Open!.Details.HasFailed || Open.Details.WasStopped);
+
+    public string RerunFailedLabel => IsGitLab ? "Retry…" : "Run failed jobs…";
+
+    public string StopLabel => IsGitLab ? "Cancel pipeline…" : "Stop…";
+
+    public string LogLabel => IsGitLab ? "Log of the failed job" : "Log of the failed step";
+
+    public string LastBuildText => Overview?.LastBuild is { } last ? $"Last {Words.Build}{(IsGitLab ? string.Empty : $": {last.Name}")}" : string.Empty;
 
     public bool CanCancelBuild => IsControlOn && IsOpenOf(RepositoryTab.Builds) && Open!.Details.IsOpen;
 
@@ -150,6 +161,15 @@ public sealed partial class RepositoryElementViewModel
             method switch { RepositoryMergeMethod.Squash => "Squash and Merge…", RepositoryMergeMethod.Rebase => "Rebase and Merge…", _ => "Merge…" },
             ChangeCommand(() => OpenAction(RepositoryActionKind.Merge) with { Method = method })))
     ];
+
+    private bool IsGitLab => Repository?.Service == RepositoryService.GitLab;
+
+    private bool HasDrafts => Repository is not { } repository || _control?.Can(repository.Service, RepositoryActionKind.CreateRelease) != true;
+
+    private string Count(int count, string word) => count == 1 ? $"1 {word}" : $"{count.ToString("N0", _culture)} {word}s";
+
+    private bool CanRunAgain(RepositoryActionKind kind) =>
+        IsControlOn && IsOpenOf(RepositoryTab.Builds) && !Open!.Details.IsOpen && _control!.Can(Repository!.Service, kind);
 
     private bool IsOpenOf(RepositoryTab tab) => Open is not null && ElementCore.Data.Tab == tab;
 
@@ -234,7 +254,8 @@ public sealed partial class RepositoryElementViewModel
 
     private void NotifyControl() => Notify(
         nameof(CanControl), nameof(IsControlOn), nameof(CanCreate), nameof(NewLabel), nameof(CanComment), nameof(CanCloseIssue), nameof(CanReopenIssue), nameof(CanReview),
-        nameof(CanRerun), nameof(CanRerunFailed), nameof(CanCancelBuild), nameof(CanReadLog), nameof(IsBranches), nameof(HasFilters), nameof(IsChanging));
+        nameof(CanRerun), nameof(CanRerunFailed), nameof(CanCancelBuild), nameof(CanReadLog), nameof(IsBranches), nameof(HasFilters), nameof(IsChanging),
+        nameof(RerunFailedLabel), nameof(StopLabel), nameof(LogLabel));
 
     private void NewForm()
     {
@@ -246,10 +267,11 @@ public sealed partial class RepositoryElementViewModel
         string main = Overview?.Branch ?? string.Empty;
         Form = ElementCore.Data.Tab switch
         {
-            RepositoryTab.PullRequests => new RepositoryForm(RepositoryActionKind.CreatePullRequest, "New pull request", "Create…") { Target = main },
+            RepositoryTab.PullRequests => new RepositoryForm(RepositoryActionKind.CreatePullRequest, $"New {Words.Request}", "Create…") { Target = main },
             RepositoryTab.Branches => new RepositoryForm(RepositoryActionKind.CreateBranch, "New branch", "Create…") { Target = IsOpenOf(RepositoryTab.Branches) ? Open!.Row.Item.Id : main },
+            RepositoryTab.Releases when !HasDrafts => new RepositoryForm(RepositoryActionKind.CreateRelease, "New release", "Create…") { Target = main },
             RepositoryTab.Releases => new RepositoryForm(RepositoryActionKind.CreateDraftRelease, "New draft release", "Create draft…") { Target = main },
-            RepositoryTab.Issues => new RepositoryForm(RepositoryActionKind.CreateIssue, "New issue", "Create…"),
+            RepositoryTab.Issues => new RepositoryForm(RepositoryActionKind.CreateIssue, $"New {Words.Issue}", "Create…"),
             _ => null
         };
     }
@@ -422,7 +444,7 @@ public sealed partial class RepositoryElementViewModel
                 return;
             }
 
-            if (string.Equals(RepositoryAddress.Parse(origin.Value)?.WebAddress, repository.WebAddress, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(RepositoryAddress.Parse(origin.Value, OwnGitLab)?.WebAddress, repository.WebAddress, StringComparison.OrdinalIgnoreCase))
             {
                 if (OpenFolder is { } open)
                 {

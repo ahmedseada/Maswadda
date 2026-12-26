@@ -79,15 +79,15 @@
     <!-- What can be changed on the open row. Only the log is here without permission. DataContext: the card. -->
     <DataTemplate x:Key="RepositoryChangesTemplate">
         <WrapPanel>
-            <Button Content="Log of the failed step" Command="{Binding ReadLogCommand}" Style="{StaticResource ElementInlineButtonStyle}" Visibility="{Binding CanReadLog, Converter={StaticResource BoolToVisibility}}"/>
+            <Button Content="{Binding LogLabel}" Command="{Binding ReadLogCommand}" Style="{StaticResource ElementInlineButtonStyle}" Visibility="{Binding CanReadLog, Converter={StaticResource BoolToVisibility}}"/>
             <Button Content="Comment…" Command="{Binding CommentCommand}" Style="{StaticResource ElementInlineButtonStyle}" Visibility="{Binding CanComment, Converter={StaticResource BoolToVisibility}}"/>
             <Button Content="Close issue…" Command="{Binding CloseIssueCommand}" Style="{StaticResource ElementInlineButtonStyle}" Visibility="{Binding CanCloseIssue, Converter={StaticResource BoolToVisibility}}"/>
             <Button Content="Reopen issue…" Command="{Binding ReopenIssueCommand}" Style="{StaticResource ElementInlineButtonStyle}" Visibility="{Binding CanReopenIssue, Converter={StaticResource BoolToVisibility}}"/>
             <Button Content="Approve…" Command="{Binding ApproveCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Approves the commit that you see here" Visibility="{Binding CanReview, Converter={StaticResource BoolToVisibility}}"/>
             <Button Content="Merge ▾" elements:ElementBehaviors.ActionsMenuOnClick="{Binding MergeChoices}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Merges the commit that you see here, and nothing newer" Visibility="{Binding CanReview, Converter={StaticResource BoolToVisibility}}"/>
-            <Button Content="Run failed jobs…" Command="{Binding RerunFailedCommand}" Style="{StaticResource ElementInlineButtonStyle}" Visibility="{Binding CanRerunFailed, Converter={StaticResource BoolToVisibility}}"/>
+            <Button Content="{Binding RerunFailedLabel}" Command="{Binding RerunFailedCommand}" Style="{StaticResource ElementInlineButtonStyle}" Visibility="{Binding CanRerunFailed, Converter={StaticResource BoolToVisibility}}"/>
             <Button Content="Run again…" Command="{Binding RerunCommand}" Style="{StaticResource ElementInlineButtonStyle}" Visibility="{Binding CanRerun, Converter={StaticResource BoolToVisibility}}"/>
-            <Button Content="Stop…" Command="{Binding CancelBuildCommand}" Style="{StaticResource ElementInlineButtonStyle}" Visibility="{Binding CanCancelBuild, Converter={StaticResource BoolToVisibility}}"/>
+            <Button Content="{Binding StopLabel}" Command="{Binding CancelBuildCommand}" Style="{StaticResource ElementInlineButtonStyle}" Visibility="{Binding CanCancelBuild, Converter={StaticResource BoolToVisibility}}"/>
             <Button Content="Compare with…" Command="{Binding CompareCommand}" Style="{StaticResource ElementInlineButtonStyle}" Visibility="{Binding IsBranches, Converter={StaticResource BoolToVisibility}}"/>
         </WrapPanel>
     </DataTemplate>
@@ -200,11 +200,11 @@
                 <TextBlock Text="{Binding RepositoryLabel}" FontWeight="SemiBold" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding RepositoryLabel}"/>
             </DockPanel>
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5" Visibility="{Binding HasOverview, Converter={StaticResource BoolToVisibility}}">
-                <TextBlock DockPanel.Dock="Right" DataContext="{Binding Overview.LastBuild}" Style="{StaticResource RepositoryStateStyle}" ToolTip="{Binding Name, StringFormat='Last build: {0}'}" Margin="8,0,4,0"/>
+                <TextBlock DockPanel.Dock="Right" DataContext="{Binding Overview.LastBuild}" Style="{StaticResource RepositoryStateStyle}" ToolTip="{Binding DataContext.LastBuildText, RelativeSource={RelativeSource AncestorType=DockPanel}}" Margin="8,0,4,0"/>
                 <TextBlock Text="{Binding OverviewText}" FontSize="11" Opacity="0.8" TextTrimming="CharacterEllipsis"/>
             </DockPanel>
             <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6" Visibility="{Binding IsChoosing, Converter={StaticResource BoolToVisibility}}">
-                <TextBlock Text="Address of a repository on GitHub or Azure DevOps" FontSize="11.5" Opacity="0.85" TextWrapping="Wrap" Margin="0,0,0,3"/>
+                <TextBlock Text="Address of a repository on GitHub, GitLab or Azure DevOps" FontSize="11.5" Opacity="0.85" TextWrapping="Wrap" Margin="0,0,0,3"/>
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Content="Show" Command="{Binding ShowAddressCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Reads this repository"/>
                     <Border Style="{StaticResource ElementFieldPanelStyle}" Padding="6,2">

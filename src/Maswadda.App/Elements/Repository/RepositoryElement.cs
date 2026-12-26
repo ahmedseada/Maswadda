@@ -20,14 +20,14 @@ using Maswadda.Domain.Enums;
 
 namespace Maswadda.App.Elements;
 
-/// <summary>Repository: issues, pull requests and builds on GitHub or Azure DevOps. It only reads until the user allows changes.</summary>
+/// <summary>Repository: issues, pull requests and builds on GitHub, GitLab or Azure DevOps. It only reads until the user allows changes.</summary>
 public sealed class RepositoryElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Repository;
     public override string DisplayName => "Repository";
     public override string? SettingsKey => SettingsCatalog.SetGitHubTokenAction;
-    public override IReadOnlyList<string> OtherNames => ["github", "azure devops", "git", "issues", "pull request", "branch", "release", "مستودع"];
-    public override string Description => "Shows the issues, pull requests and builds of a repository on GitHub or Azure DevOps. It changes something only where you allow it, and asks each time";
+    public override IReadOnlyList<string> OtherNames => ["github", "gitlab", "azure devops", "git", "issues", "pull request", "merge request", "pipeline", "branch", "release", "مستودع"];
+    public override string Description => "Shows the issues, pull requests and builds of a repository on GitHub, GitLab or Azure DevOps. It changes something only where you allow it, and asks each time";
     public override string BadgeColor => "#4F46E5";
     public override string IconKey => "IconElementRepository";
     public override ElementCategory Category => ElementCategory.Tools;
@@ -60,7 +60,7 @@ public sealed class RepositoryRowViewModel(RepositoryItem item, CultureInfo cult
     public bool HasLabels => Item.Labels.Count > 0;
 
     /// <summary>What it becomes on the pad when it is dragged there; null for what is no work of its own.</summary>
-    public DraggedAnswer? Dragged { get; } = item.Kind is "Build" or "Branch" or "Release"
+    public DraggedAnswer? Dragged { get; } = item.Kind is "Build" or "Pipeline" or "Branch" or "Release"
         ? null
         : new DraggedAnswer(item.Title.Length == 0 ? $"{item.Kind} {item.Number}" : item.Title, $"{item.Title}\n{item.Kind} {item.Number}\n{item.WebAddress}", CanBeTask: true);
 
@@ -96,7 +96,7 @@ public sealed class RepositoryDetailsViewModel(RepositoryDetails details, Cultur
     public bool HasText => Details.Text.Length > 0;
 
     /// <summary>Builds and branches have no text of their own to copy.</summary>
-    public bool CanCopy => Row.Item.Kind is not ("Build" or "Branch");
+    public bool CanCopy => Row.Item.Kind is not ("Build" or "Pipeline" or "Branch");
 }
 
 /// <summary>A tab of the card.</summary>
@@ -159,7 +159,8 @@ public sealed partial class RepositoryElementViewModel : CoreElementViewModel<Re
         CancelCommand = new RelayCommand(Cancel, onError: OnError);
         OpenInBrowserCommand = new RelayCommand(() => { if (Open is { } open) { OpenAddress(open.Row.Item.WebAddress); } }, onError: OnError);
         OpenSettingsCommand = new RelayCommand(
-            () => GetAppService<SettingsViewModel>()?.OpenAt(Repository?.Service == RepositoryService.AzureDevOps ? SettingsCatalog.SetAzureDevOpsTokenAction : SettingsCatalog.SetGitHubTokenAction), onError: OnError);
+            () => GetAppService<SettingsViewModel>()?.OpenAt(
+                Repository is { Site.IsOwnServer: true } own && own.Server != OwnGitLab ? nameof(AppSettings.GitLabServer) : SettingsCatalog.SetTokenActionOf(Repository?.Site ?? RepositoryService.GitHub)), onError: OnError);
         MakeNoteCommand = new AsyncRelayCommand(() => MakeAsync(asTask: false), onError: OnError);
         MakeTaskCommand = new AsyncRelayCommand(() => MakeAsync(asTask: true), onError: OnError);
         SetUpControl();
@@ -305,6 +306,9 @@ public sealed partial class RepositoryElementViewModel : CoreElementViewModel<Re
 
     public bool HasNoOpen => Open is null;
 
+    /// <summary>The GitLab server that the user has typed in Settings, or null. No card can set one.</summary>
+    private string? OwnGitLab => GetAppService<ISettingsService>() is { } settings ? GitLabServers.OwnServerOf(settings.Current) : null;
+
     private IRepositoryPort? Port => Repository is { } repository ? _ports.FirstOrDefault(p => p.Service == repository.Service) : null;
 
     protected override string ContentName => "its repository and filters";
@@ -336,13 +340,12 @@ public sealed partial class RepositoryElementViewModel : CoreElementViewModel<Re
 
     protected override void OnCoreReloaded()
     {
-        bool isAzure = Repository?.Service == RepositoryService.AzureDevOps;
         RepositoryTab tab = ElementCore.Data.Tab;
         Tabs =
         [
-            new(RepositoryTab.Issues, isAzure ? "Work items" : "Issues") { IsSelected = tab == RepositoryTab.Issues },
-            new(RepositoryTab.PullRequests, "Pull requests") { IsSelected = tab == RepositoryTab.PullRequests },
-            new(RepositoryTab.Builds, "Builds") { IsSelected = tab == RepositoryTab.Builds },
+            new(RepositoryTab.Issues, $"{RepositoryWords.Start(Words.Issue)}s") { IsSelected = tab == RepositoryTab.Issues },
+            new(RepositoryTab.PullRequests, $"{RepositoryWords.Start(Words.Request)}s") { IsSelected = tab == RepositoryTab.PullRequests },
+            new(RepositoryTab.Builds, $"{RepositoryWords.Start(Words.Build)}s") { IsSelected = tab == RepositoryTab.Builds },
             .. Port?.HasTab(RepositoryTab.Branches) == true
                 ? (RepositoryTabViewModel[])[new(RepositoryTab.Branches, "Branches") { IsSelected = tab == RepositoryTab.Branches }, new(RepositoryTab.Releases, "Releases") { IsSelected = tab == RepositoryTab.Releases }]
                 : []
@@ -363,7 +366,7 @@ public sealed partial class RepositoryElementViewModel : CoreElementViewModel<Re
 
     private async Task ShowAddressAsync()
     {
-        if (await SetRepositoryAsync(Filled(Address), "This is not the address of a repository on GitHub or Azure DevOps. Example: https://github.com/owner/name"))
+        if (await SetRepositoryAsync(Filled(Address), "This is not the address of a repository on GitHub, GitLab or Azure DevOps. Example: https://github.com/owner/name. For your own GitLab server, type that server in Settings › Integrations first."))
         {
             await LoadAsync(null);
         }
@@ -397,12 +400,12 @@ public sealed partial class RepositoryElementViewModel : CoreElementViewModel<Re
             return;
         }
 
-        await SetRepositoryAsync(address, "This folder's repository is not on GitHub or Azure DevOps.");
+        await SetRepositoryAsync(address, "This folder's repository is not on GitHub, GitLab or Azure DevOps. For your own GitLab server, type that server in Settings › Integrations first.");
     }
 
     private async Task<bool> SetRepositoryAsync(string address, string problem)
     {
-        if (RepositoryAddress.Parse(address) is not { } repository)
+        if (RepositoryAddress.Parse(address, OwnGitLab) is not { } repository)
         {
             Tell(problem);
             return false;

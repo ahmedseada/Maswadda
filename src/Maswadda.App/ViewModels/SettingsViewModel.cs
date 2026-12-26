@@ -513,6 +513,10 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         SettingsCatalog.GetGiphyKeyAction => (GetGiphyKeyCommand, null),
         SettingsCatalog.SetGitHubTokenAction => (SetTokenCommand(RepositoryService.GitHub), () => TokenStatus(RepositoryService.GitHub)),
         SettingsCatalog.RemoveGitHubTokenAction => (RemoveTokenCommand(RepositoryService.GitHub), null),
+        SettingsCatalog.SetGitLabTokenAction => (SetTokenCommand(RepositoryService.GitLab), () => TokenStatus(RepositoryService.GitLab)),
+        SettingsCatalog.RemoveGitLabTokenAction => (RemoveTokenCommand(RepositoryService.GitLab), null),
+        SettingsCatalog.SetGitLabServerTokenAction => (SetTokenCommand(null), () => TokenStatus(null)),
+        SettingsCatalog.RemoveGitLabServerTokenAction => (RemoveTokenCommand(null), null),
         SettingsCatalog.SetAzureDevOpsTokenAction => (SetTokenCommand(RepositoryService.AzureDevOps), () => TokenStatus(RepositoryService.AzureDevOps)),
         SettingsCatalog.RemoveAzureDevOpsTokenAction => (RemoveTokenCommand(RepositoryService.AzureDevOps), null),
         SettingsCatalog.CheckVoiceReadinessAction => (CheckVoiceReadinessCommand, () => VoiceReadinessSummary),
@@ -850,50 +854,62 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         RefreshRows(SettingsCatalog.SetGiphyKeyAction, SettingsCatalog.RemoveGiphyKeyAction);
     }
 
-    private AsyncRelayCommand SetTokenCommand(RepositoryService service) =>
-        new(() => SetTokenAsync(service), () => _repositoryTokens is not null, ex => _notifications.ReportCrash("Set Token", ex));
+    /// <param name="service">Null for the user's own GitLab server, which can change while the page is open.</param>
+    private AsyncRelayCommand SetTokenCommand(RepositoryService? service) =>
+        new(() => SetTokenAsync(SiteOf(service)), () => _repositoryTokens is not null, ex => _notifications.ReportCrash("Set Token", ex));
 
-    private AsyncRelayCommand RemoveTokenCommand(RepositoryService service) =>
-        new(() => RemoveTokenAsync(service), () => _repositoryTokens is not null, ex => _notifications.ReportCrash("Remove Token", ex));
+    private AsyncRelayCommand RemoveTokenCommand(RepositoryService? service) =>
+        new(() => RemoveTokenAsync(SiteOf(service)), () => _repositoryTokens is not null, ex => _notifications.ReportCrash("Remove Token", ex));
 
     /// <summary>Status line of a token row (never the token itself).</summary>
-    private string TokenStatus(RepositoryService service) =>
-        _repositoryTokens?.GetToken(service) is not null ? "A token is saved, encrypted for your Windows account."
-        : string.IsNullOrWhiteSpace(service == RepositoryService.GitHub ? _settingsService.Current.GitHubTokenProtected : _settingsService.Current.AzureDevOpsTokenProtected) ? "No token yet."
-        : "The saved token cannot be read by this Windows account: set it again.";
-
-    private async Task SetTokenAsync(RepositoryService service)
+    private string TokenStatus(RepositoryService? service)
     {
-        string name = RepositoryAddress.NameOf(service);
-        if (_repositoryTokens is null || _dialog is null
-            || await _dialog.PromptAsync($"{name} token", $"Paste a personal access token of {name} that can only read. It is encrypted for your Windows account.", string.Empty, "Token", "Save token") is not { } token
+        RepositorySite site = SiteOf(service);
+        return site.Server.Length == 0 ? "Type your GitLab server first."
+            : _repositoryTokens?.GetToken(site) is not null ? "A token is saved, encrypted for your Windows account."
+            : string.IsNullOrWhiteSpace(site.StoredToken(_settingsService.Current)) ? "No token yet."
+            : site.IsOwnServer ? "The saved token is for another server, or can't be read by this Windows account: set it again."
+            : "The saved token cannot be read by this Windows account: set it again.";
+    }
+
+    /// <summary>While no server is typed, the own one has no name, and no token can be set for it.</summary>
+    private RepositorySite SiteOf(RepositoryService? service) =>
+        service is { } known ? known : new RepositorySite(RepositoryService.GitLab, GitLabServers.OwnServerOf(_settingsService.Current) ?? string.Empty);
+
+    private async Task SetTokenAsync(RepositorySite site)
+    {
+        string name = site.Name;
+        if (site.Server.Length == 0 || _repositoryTokens is null || _dialog is null
+            || await _dialog.PromptAsync($"{name} token", $"Paste a personal access token of {name}. For cards that only read, one that can only read is enough. It is encrypted for your Windows account.", string.Empty, "Token", "Save token") is not { } token
             || string.IsNullOrWhiteSpace(token))
         {
             return;
         }
 
-        bool isSaved = await _repositoryTokens.SaveTokenAsync(service, token);
+        bool isSaved = await _repositoryTokens.SaveTokenAsync(site, token);
         _notifications.Publish(
             name, isSaved ? "Token saved (encrypted). Repository cards use it from now on." : "This is not a token: it has spaces or unusual characters. Nothing was saved.",
             isSaved ? ToastSeverity.Success : ToastSeverity.Warning, NotificationCategory.System);
         RefreshTokenRows();
     }
 
-    private async Task RemoveTokenAsync(RepositoryService service)
+    private async Task RemoveTokenAsync(RepositorySite site)
     {
-        string name = RepositoryAddress.NameOf(service);
+        string name = site.Server.Length == 0 ? "GitLab server" : site.Name;
         if (_repositoryTokens is null
             || (_dialog is not null && !await _dialog.ConfirmAsync($"Remove the {name} token?", $"Repository cards can no longer read what needs it. The token stays valid at {name} until you delete it there.", "Remove token")))
         {
             return;
         }
 
-        await _repositoryTokens.SaveTokenAsync(service, null);
+        await _repositoryTokens.SaveTokenAsync(site, null);
         RefreshTokenRows();
     }
 
     private void RefreshTokenRows() =>
-        RefreshRows(SettingsCatalog.SetGitHubTokenAction, SettingsCatalog.RemoveGitHubTokenAction, SettingsCatalog.SetAzureDevOpsTokenAction, SettingsCatalog.RemoveAzureDevOpsTokenAction);
+        RefreshRows(
+            SettingsCatalog.SetGitHubTokenAction, SettingsCatalog.RemoveGitHubTokenAction, SettingsCatalog.SetGitLabTokenAction, SettingsCatalog.RemoveGitLabTokenAction,
+            SettingsCatalog.SetGitLabServerTokenAction, SettingsCatalog.RemoveGitLabServerTokenAction, SettingsCatalog.SetAzureDevOpsTokenAction, SettingsCatalog.RemoveAzureDevOpsTokenAction);
 
     private void RefreshRows(params string[] keys)
     {
