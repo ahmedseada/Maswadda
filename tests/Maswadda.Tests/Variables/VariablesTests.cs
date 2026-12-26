@@ -4,6 +4,7 @@ using System.Windows.Documents;
 using System.Windows.Threading;
 using Maswadda.App.Actions;
 using Maswadda.App.ClaudeCode;
+using Maswadda.App.Conversion;
 using Maswadda.App.Elements;
 using Maswadda.App.Variables;
 using Maswadda.App.ViewModels;
@@ -112,7 +113,7 @@ public sealed class VariablesTests(ITestOutputHelper output) : IAsyncLifetime
             await first.GetRequiredService<IBoardRepository>().SaveAsync(pad);
         }
 
-        await ExecuteAsync(database, "DROP TABLE variables; DELETE FROM schema_migrations WHERE version = 327;"); // as the version before left it
+        await ExecuteAsync(database, "DROP TABLE variables; DELETE FROM schema_migrations WHERE version IN (327, 330);"); // as the version before left it
         await using (ServiceProvider second = Services(root.Path))
         {
             await second.InitializeMaswaddaStorageAsync();
@@ -297,6 +298,99 @@ public sealed class VariablesTests(ITestOutputHelper output) : IAsyncLifetime
         vm.YesCommand.Execute(null);
         await delete;
         Assert.Null(_variables.Find("good", _pad.Id));
+    });
+
+    [Fact]
+    public async Task QuickWords_CompleteFirst_ThePadsOwnWins_AndNeverASecret()
+    {
+        async Task<PadVariable> Quick(string name, string value, bool shared = false, bool secret = false) => await _variables.SaveAsync(
+            new PadVariable { Name = name, BoardId = shared ? null : _pad.Id, IsSecret = secret, IsQuickWord = true }, value);
+        string[] Found(string typed, Guid? pad = null) => [.. _variables.QuickWords(typed, pad ?? _pad.Id).Select(v => $"{v.Name}={v.Stored}")];
+
+        Board other = await _h.CreatePadAsync("Other");
+        await Quick("great", "own");
+        await Quick("Greet", "shared", shared: true);
+        await Quick("greet-all", "all", shared: true);
+        await Quick("ترحيب", "أهلا");
+        await Quick("greedy", string.Empty);
+        PadVariable secret = await Quick("green", Secret, secret: true);
+        Assert.False(secret.IsQuickWord);
+
+        Assert.Equal(["great=own", "Greet=shared", "greet-all=all"], Found("GR"));
+        Assert.Equal(["Greet=shared", "greet-all=all"], Found("greet"));
+        Assert.Equal(["Greet=shared", "greet-all=all"], Found("gr", other.Id));
+        Assert.Equal(["ترحيب=أهلا"], Found("تر"));
+        Assert.Empty(Found("g"));
+        Assert.Empty(Found("reet"));
+
+        // Turning one into a secret takes it off the list; the pad's own hides the shared one, also when it is no quick word.
+        PadVariable own = await Add("greet", "plain");
+        Assert.DoesNotContain("Greet=shared", Found("greet"));
+        await _variables.SaveAsync(own with { IsQuickWord = true }, null);
+        Assert.Equal("greet=plain", Found("greet")[0]);
+        await _variables.SaveAsync(own with { IsQuickWord = true, IsSecret = true }, null);
+        Assert.Equal(["greet-all=all"], Found("greet"));
+        Assert.Equal("Greet=shared", Found("greet", other.Id)[0]);
+        Assert.Equal("Dear all", _variables.Fill("Dear {{greet-all}}", other.Id));
+    }
+
+    [Fact]
+    public async Task Storage_VariablesFromBeforeQuickWords_StayAsTheyAre_WithTheSwitchOff()
+    {
+        using var root = new TempFolder("MswQuickWords");
+        string database;
+        await using (ServiceProvider first = Services(root.Path))
+        {
+            await first.InitializeMaswaddaStorageAsync();
+            database = first.GetRequiredService<MaswaddaStorageOptions>().DatabasePath;
+            PadVariables store = first.GetRequiredService<PadVariables>();
+            await store.SaveAsync(new PadVariable { Name = "host", Description = "who" }, "a\nb");
+            await store.SaveAsync(new PadVariable { Name = "key", IsSecret = true }, Secret);
+        }
+
+        await ExecuteAsync(database, "ALTER TABLE variables DROP COLUMN is_quick_word; DELETE FROM schema_migrations WHERE version = 330;");
+        await using (ServiceProvider second = Services(root.Path))
+        {
+            await second.InitializeMaswaddaStorageAsync();
+            PadVariables store = second.GetRequiredService<PadVariables>();
+            PadVariable host = store.InScope("host", null)!;
+            Assert.Equal(("a\nb", "who", false), (host.Stored, host.Description, host.IsQuickWord));
+            Assert.Equal(Secret, store.Reveal(store.InScope("key", null)!));
+            await store.SaveAsync(host with { IsQuickWord = true }, null);
+        }
+
+        await using ServiceProvider third = Services(root.Path);
+        await third.InitializeMaswaddaStorageAsync();
+        Assert.Equal("a\nb", third.GetRequiredService<PadVariables>().QuickWords("host", Guid.NewGuid()).Single().Stored);
+    }
+
+    [Fact]
+    public Task ASelection_BecomesAQuickWord_AndTheTextStays() => OnUi(async () =>
+    {
+        CanvasItemViewModel note = await Card(CanvasItemType.Text, "A", "say hello from me now");
+        using var vm = new VariablesViewModel(_variables, _h.Board, ex => throw ex);
+        _h.Board.NewQuickWord = text => vm.NewFromSelectionAsync(text, isQuickWord: true);
+        var box = new TextBox { Text = note.TextContent };
+        ActionDescriptor Save() => ConversionActions.ForSelection(_h.Board, note, box).Single(a => a.Id == "variable.quickWord");
+        Assert.False(Save().IsEnabled);
+        box.Select(4, 13);
+        Task made = Run(Save().Command!);
+        Assert.Equal(("hello from me", true), (vm.Value, vm.IsQuickWord));
+        vm.Name = "g";
+        await Run(vm.SaveCommand);
+        Assert.Contains("at least 2 letters", vm.Message, StringComparison.Ordinal);
+        vm.Name = "greet";
+        await Run(vm.SaveCommand);
+        await made;
+        Assert.Equal("hello from me", _variables.QuickWords("greet", _pad.Id).Single().Stored);
+        Assert.Equal("say hello from me now", note.TextContent);
+        Assert.Equal("Quick word · This pad", vm.Selected!.Kind);
+
+        // A secret can't be one.
+        vm.IsSecret = true;
+        Assert.False(vm.IsQuickWord || vm.CanBeQuickWord);
+        await Run(vm.SaveCommand);
+        Assert.Empty(_variables.QuickWords("greet", _pad.Id));
     });
 
     [Fact]

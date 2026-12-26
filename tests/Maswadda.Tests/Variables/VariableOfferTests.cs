@@ -197,6 +197,223 @@ public sealed class VariableOfferTests(ITestOutputHelper output) : IAsyncLifetim
         window.Close();
     });
 
+    [Fact]
+    public void AQuickWord_IsOfferedFromItsSecondLetter_AndTabPutsTheText_AsOneUndoStep() => HiddenDesktop.Run(async () =>
+    {
+        await AddQuick("greet", "hello from me\nand welcome");
+        await Add("green", "not a quick word");
+        (Window window, TextBox box, CanvasItemViewModel card) = await Edit(CanvasItemType.Text);
+        await HiddenDesktop.TypeAsync(window, "Hi, G");
+        Assert.False(VariableOffer.IsOpen);
+        await HiddenDesktop.TypeAsync(window, "r");
+        Assert.Equal(["greet hello from me and welcome [Tab]"], Texts(List()));
+        Assert.Null(List().Selected);
+        AssertBesideCaret(box, List());
+        await HiddenDesktop.PressAsync(window, Key.Tab);
+        string text = "Hi, hello from me" + Environment.NewLine + "and welcome";
+        Assert.Equal((text, text.Length), (box.Text, box.CaretIndex));
+        Assert.Equal(text, card.TextContent);
+        Assert.False(VariableOffer.IsOpen);
+        Assert.True(box.IsKeyboardFocused);
+
+        box.Undo();
+        await HiddenDesktop.SettleAsync();
+        Assert.Equal("Hi, Gr", box.Text);
+        Assert.False(VariableOffer.IsOpen);
+        window.Close();
+    });
+
+    [Fact]
+    public void AQuickWord_LeavesEnterSpaceAndPunctuationToTheText_AndEscapeLastsForTheWord() => HiddenDesktop.Run(async () =>
+    {
+        await AddQuick("greet", "hello");
+        await AddQuick("greeting", "good morning");
+        (Window window, TextBox box, _) = await Edit(CanvasItemType.Text);
+        await HiddenDesktop.TypeAsync(window, "greet");
+        Assert.Equal(["greet hello [Tab]", "greeting good morning"], Texts(List()));
+        await HiddenDesktop.PressAsync(window, Key.Enter);
+        Assert.Equal("greet" + Environment.NewLine, box.Text);
+        Assert.False(VariableOffer.IsOpen);
+
+        foreach (string next in new[] { " ", ",", ")" })
+        {
+            await HiddenDesktop.TypeAsync(window, " greet");
+            Assert.True(VariableOffer.IsOpen);
+            await HiddenDesktop.TypeAsync(window, next);
+            Assert.False(VariableOffer.IsOpen);
+            Assert.EndsWith(" greet" + next, box.Text, StringComparison.Ordinal);
+        }
+
+        await HiddenDesktop.TypeAsync(window, " gr");
+        await HiddenDesktop.PressAsync(window, Key.Escape);
+        Assert.True(box.IsKeyboardFocused);
+        await HiddenDesktop.TypeAsync(window, "eet");
+        Assert.False(VariableOffer.IsOpen);
+        await HiddenDesktop.TypeAsync(window, " gr");
+        Assert.True(VariableOffer.IsOpen);
+
+        // The list is for the word at the caret only.
+        box.CaretIndex = 1;
+        string before = box.Text;
+        await HiddenDesktop.PressAsync(window, Key.Tab);
+        Assert.Equal(before, box.Text);
+        Assert.False(VariableOffer.IsOpen);
+        window.Close();
+    });
+
+    [Fact]
+    public void DownGoesToTheQuickWords_OnlyWhereTheTextDoesNotNeedIt() => HiddenDesktop.Run(async () =>
+    {
+        await AddQuick("greet", "hello");
+        await AddQuick("greeting", "good morning");
+        (Window window, TextBox box, _) = await Edit(CanvasItemType.Text);
+
+        // Half a word above another line: Down is the caret's.
+        box.Text = Environment.NewLine + "below";
+        await HiddenDesktop.TypeAsync(window, "gr");
+        Assert.True(VariableOffer.IsOpen);
+        await HiddenDesktop.PressAsync(window, Key.Down);
+        Assert.False(VariableOffer.IsOpen);
+        Assert.Equal(1, box.GetLineIndexFromCharacterIndex(box.CaretIndex));
+
+        // The whole word: Down chooses, Up from the first line gives the keys back, Enter takes what was chosen.
+        box.CaretIndex = 2;
+        await HiddenDesktop.TypeAsync(window, "eet");
+        await HiddenDesktop.PressAsync(window, Key.Down);
+        Assert.Equal("greet", ((QuickWordRow)List().Selected!).Name);
+        await HiddenDesktop.PressAsync(window, Key.Up);
+        Assert.Null(List().Selected);
+        await HiddenDesktop.PressAsync(window, Key.Down);
+        await HiddenDesktop.PressAsync(window, Key.Down);
+        await HiddenDesktop.PressAsync(window, Key.Enter);
+        Assert.Equal("good morning" + Environment.NewLine + "below", box.Text);
+
+        // On the last line Down would do nothing, so half a word is enough. Up is never taken first.
+        box.CaretIndex = box.Text.Length;
+        await HiddenDesktop.TypeAsync(window, " gr");
+        await HiddenDesktop.PressAsync(window, Key.Down);
+        await HiddenDesktop.PressAsync(window, Key.Tab);
+        Assert.EndsWith("below hello", box.Text, StringComparison.Ordinal);
+        await HiddenDesktop.TypeAsync(window, " greet");
+        await HiddenDesktop.PressAsync(window, Key.Up);
+        Assert.False(VariableOffer.IsOpen);
+        Assert.Equal(0, box.GetLineIndexFromCharacterIndex(box.CaretIndex));
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData(CanvasItemType.Code)]
+    [InlineData(CanvasItemType.Latex)]
+    [InlineData(CanvasItemType.Mermaid)]
+    public void InCode_AQuickWordIsOfferedOnlyWhenComplete_AndTabIsNotTaken(CanvasItemType type) => HiddenDesktop.Run(async () =>
+    {
+        await AddQuick("greet", "hello");
+        (Window window, TextBox box) = await New(type);
+        await HiddenDesktop.TypeAsync(window, "gree");
+        Assert.False(VariableOffer.IsOpen);
+        await HiddenDesktop.TypeAsync(window, "t");
+        Assert.Equal(["greet hello"], Texts(List()));
+        await HiddenDesktop.PressAsync(window, Key.Tab);
+        Assert.False(VariableOffer.IsOpen);
+        Assert.StartsWith("greet", box.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("hello", box.Text, StringComparison.Ordinal);
+
+        box.Focus();
+        box.Clear();
+        await HiddenDesktop.TypeAsync(window, "greet");
+        await HiddenDesktop.PressAsync(window, Key.Down);
+        await HiddenDesktop.PressAsync(window, Key.Tab);
+        Assert.Equal("hello", box.Text);
+        window.Close();
+    });
+
+    /// <summary>A new card has the cursor in its first box: a quick word can be the first thing typed.</summary>
+    [Theory]
+    [InlineData(CanvasItemType.Text)]
+    [InlineData(CanvasItemType.TaskList)]
+    [InlineData(CanvasItemType.BulletList)]
+    [InlineData(CanvasItemType.TreeView)]
+    [InlineData(CanvasItemType.Table)]
+    [InlineData(CanvasItemType.Contact)]
+    [InlineData(CanvasItemType.Reminder)]
+    [InlineData(CanvasItemType.QrCode)]
+    public void InTheFirstBoxOfANewCard_AQuickWordIsOffered(CanvasItemType type) => HiddenDesktop.Run(async () =>
+    {
+        await AddQuick("greet", "hello");
+        await AddQuick("greeting", "good morning");
+        (Window window, TextBox box) = await New(type);
+        await HiddenDesktop.TypeAsync(window, "gr");
+        Assert.Equal(["greet hello [Tab]", "greeting good morning"], Texts(List()));
+        double two = List().ActualHeight;
+        await HiddenDesktop.TypeAsync(window, "eeti");
+        Assert.Equal(["greeting good morning [Tab]"], Texts(List()));
+        Assert.True(List().ActualHeight < two - 10);
+        await HiddenDesktop.PressAsync(window, Key.Tab);
+        Assert.Equal("good morning", box.Text);
+        Assert.True(box.IsKeyboardFocused);
+        window.Close();
+    });
+
+    [Fact]
+    public void ArabicQuickWords_AndTheMouse_AndATitleOnOneLine() => HiddenDesktop.Run(async () =>
+    {
+        await AddQuick("ترحيب", "أهلا وسهلا\nمن فريقنا");
+        CanvasItemViewModel card = await Card(CanvasItemType.Text, "A", "x");
+        (Window window, ElementChrome chrome) = await Show(card, ElementScreen.LoadResources("Light"));
+        card.IsRenamingTitle = true;
+        await HiddenDesktop.SettleAsync();
+        var title = (TextBox)chrome.Template.FindName("PART_TitleEditor", chrome);
+        await HiddenDesktop.PressAsync(window, Key.End);
+        await HiddenDesktop.TypeAsync(window, " تر");
+        Assert.Equal(["ترحيب أهلا وسهلا من فريقنا [Tab]"], Texts(List()));
+        In<ListBoxItem>(List()).First().RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.PreviewMouseDownEvent });
+        Assert.Equal("A أهلا وسهلا من فريقنا", title.Text);
+        Assert.True(title.IsKeyboardFocused);
+        window.Close();
+    });
+
+    /// <summary>The list is kept between uses: one line after two long ones must not leave their room empty.</summary>
+    [Fact]
+    public void TheList_FitsItsLines_WhenItOpensAgain() => HiddenDesktop.Run(async () =>
+    {
+        await AddQuick("greet", new string('x', 300));
+        await AddQuick("greeting", "good morning");
+        await AddQuick("bye", "see you");
+        (Window window, TextBox box, _) = await Edit(CanvasItemType.Text);
+        await HiddenDesktop.TypeAsync(window, "by");
+        (double width, double height) = (List().ActualWidth, List().ActualHeight);
+        await HiddenDesktop.TypeAsync(window, " gr");
+        Assert.True(List().ActualWidth > width + 50 && List().ActualHeight > height + 10);
+        await HiddenDesktop.TypeAsync(window, " by");
+        Assert.Equal((width, height), (List().ActualWidth, List().ActualHeight));
+
+        await HiddenDesktop.TypeAsync(window, " gr");
+        await HiddenDesktop.PressAsync(window, Key.Escape);
+        box.FlowDirection = FlowDirection.RightToLeft;
+        await HiddenDesktop.TypeAsync(window, " by");
+        Assert.Equal((width, height), (List().ActualWidth, List().ActualHeight));
+
+        // The card goes while the list is open, and another one comes.
+        await HiddenDesktop.TypeAsync(window, " gr");
+        window.Close();
+        (Window next, _) = await New(CanvasItemType.Text);
+        await HiddenDesktop.TypeAsync(next, "by");
+        Assert.Equal((width, height), (List().ActualWidth, List().ActualHeight));
+        next.Close();
+    });
+
+    [Theory]
+    [InlineData("greet", 5, "greet")]
+    [InlineData("(greet)", 6, "greet")]
+    [InlineData("- greet", 7, "greet")]
+    [InlineData("a-greet", 7, "a-greet")]
+    [InlineData("regreet", 7, "regreet")]
+    [InlineData("greet", 3, null)] // the caret is in the word
+    [InlineData("greet ", 6, null)]
+    [InlineData("{{ greet", 8, null)] // a name of a variable
+    [InlineData("قل تَرح", 7, "تَرح")]
+    public void AWord_StartsAtItsBoundary_AndEndsAtTheCaret(string text, int caret, string? word) => Assert.Equal(word, VariableOffer.Word(text, caret));
+
     /// <summary>The pad's zoom, and a window whose card is at the right and bottom edge of the screen.</summary>
     [Theory]
     [InlineData(0.4, false)]
@@ -448,6 +665,15 @@ public sealed class VariableOfferTests(ITestOutputHelper output) : IAsyncLifetim
         return (window, box, card);
     }
 
+    private async Task<(Window, TextBox)> New(CanvasItemType type)
+    {
+        CanvasItemViewModel card = (await _h.Board.CreateElementAtAsync(type, 0, 0))!;
+        (Window window, _) = await Show(card, ElementScreen.LoadResources("Light"));
+        TextBox box = Assert.IsAssignableFrom<TextBox>(Keyboard.FocusedElement);
+        Assert.Equal(string.Empty, box.Text);
+        return (window, box);
+    }
+
     private static async Task<(Window, ElementChrome)> Show(CanvasItemViewModel card, ResourceDictionary resources)
     {
         var chrome = new ElementChrome { DataContext = card };
@@ -470,7 +696,12 @@ public sealed class VariableOfferTests(ITestOutputHelper output) : IAsyncLifetim
     private static Visibility NoneYet(VariableOfferList list) => ((TextBlock)list.FindName("NoneYet")).Visibility;
 
     private static IEnumerable<string> Texts(VariableOfferList list) =>
-        RowsOf(list).Cast<object>().Select(r => r is VariableRow v ? $"{v.Name} {v.Value} {v.Scope}" : ((NewVariableRow)r).Text);
+        RowsOf(list).Cast<object>().Select(r => r switch
+        {
+            VariableRow v => $"{v.Name} {v.Value} {v.Scope}",
+            QuickWordRow q => $"{q.Name} {q.Value}{(q.TakesTab ? " [Tab]" : string.Empty)}",
+            _ => ((NewVariableRow)r).Text
+        });
 
     private static IEnumerable<T> In<T>(DependencyObject parent)
         where T : DependencyObject
@@ -492,6 +723,9 @@ public sealed class VariableOfferTests(ITestOutputHelper output) : IAsyncLifetim
 
     private Task<PadVariable> Add(string name, string value, bool shared = false, bool secret = false) =>
         _variables.SaveAsync(new PadVariable { Name = name, BoardId = shared ? null : _pad.Id, IsSecret = secret }, value);
+
+    private Task<PadVariable> AddQuick(string name, string value, bool shared = false) =>
+        _variables.SaveAsync(new PadVariable { Name = name, BoardId = shared ? null : _pad.Id, IsQuickWord = true }, value);
 
     private async Task<CanvasItemViewModel> Card(CanvasItemType type, string title, string text)
     {
