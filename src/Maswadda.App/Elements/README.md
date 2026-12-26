@@ -113,7 +113,7 @@ save and reload. Do not touch `SpatialCanvasControl`, `MainWindow`, `BoardViewMo
 | `Type`, `DisplayName` | abstract | Persisted type; slider label and default title |
 | `Description`, `Shortcut` | name, null | Slider tooltip, Quick Open subtitle, display-only gesture |
 | `OtherNames` | none | Other plain words that find it in "Add an element", English and Arabic ("photo", "صورة") |
-| `Modes`, `ModeName`, `NewTitle` | none, name, name | Types that are one element with a switch: List (bullets, tasks, tree). The first is the element in the slider; each word finds the mode it names. The type stays the stored one; `CanvasItemViewModel.Mode.cs` switches it in one undo step and keeps in the metadata (`ModeContent`) what the new mode cannot show. Show the switch with `ElementModeSwitchStyle` |
+| `Modes`, `ModeName`, `NewTitle` | none, name, name | Types that are one element with a switch: List (bullets, tasks, tree), Date & Time (timer, reminder, calendar, agenda; the scheduler also reads those that are not shown). The first is the element in the slider; each word finds the mode it names. The type stays the stored one; `CanvasItemViewModel.Mode.cs` switches it in one undo step and keeps in the metadata (`ModeContent`) what the new mode cannot show. Show the switch with `ElementModeSwitchStyle` |
 | `SearchedAs(word)` | this | Another way to make the card for the typed word: "markdown" gives a Code card that starts as Markdown |
 | `BadgeText`, `BadgeColor`, `IconKey` | NAME, slate, `IconNote` | Header badge and slider/menu icon |
 | `Category`, `SliderOrder`, `ShowInSlider`, `IsPrimaryInSlider` | Text, 100, true, false | Slider grouping and order |

@@ -29,6 +29,7 @@ public sealed class QuickOpenVoiceActionSource : IVoiceActionSource, IVoiceQuick
         ["New List"] = ["new list", "new bullets", "bullet list", "bullets", "قائمة جديدة", "قائمة نقطية"],
         ["New Task List"] = ["new task list", "new checklist", "task list", "todo list", "to do list", "قائمة مهام", "مهام جديدة"],
         ["New Tree View"] = ["new tree", "tree view", "outline", "شجرة جديدة", "مخطط شجري"],
+        ["New Date & Time"] = ["new timer", "timer", "مؤقت جديد"],
         ["New Web Link"] = ["new link", "web link", "رابط جديد"],
         ["New Folder"] = ["folder shortcut", "اختصار مجلد"],
         ["New App"] = ["app shortcut", "application shortcut", "اختصار تطبيق"],

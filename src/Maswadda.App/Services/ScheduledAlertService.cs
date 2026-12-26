@@ -78,12 +78,13 @@ public sealed class BoardScheduledAlertTarget : IScheduledAlertTarget
     public async Task ApplyAsync(ScheduledAlert alert, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(alert);
-        await _capture.UpdateItemTextAsync(alert.ItemId, alert.UpdatedTextContent, ct);
+        await _capture.UpdateModeContentAsync(alert.ItemId, alert.ItemType, alert.UpdatedTextContent, ct);
         CanvasItemViewModel? open = _board.Items.FirstOrDefault(i => i.Id == alert.ItemId);
         if (open is not null && !open.IsEditing)
         {
-            open.Model.UpdateText(alert.UpdatedTextContent, _clock.UtcNow);
-            open.TextContent = alert.UpdatedTextContent;
+            ModeContent.Write(open.Model, alert.ItemType, alert.UpdatedTextContent, _clock.UtcNow);
+            open.TextContent = open.Model.TextContent;
+            open.RefreshMetadata();
         }
     }
 }

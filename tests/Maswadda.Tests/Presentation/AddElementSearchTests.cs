@@ -74,6 +74,14 @@ public sealed class AddElementSearchTests
     [InlineData("tree", CanvasItemType.TreeView)]
     [InlineData("outline", CanvasItemType.TreeView)]
     [InlineData("شجرة", CanvasItemType.TreeView)]
+    [InlineData("time", CanvasItemType.Timer)]
+    [InlineData("pomodoro", CanvasItemType.Timer)]
+    [InlineData("وقت", CanvasItemType.Timer)]
+    [InlineData("alarm", CanvasItemType.Reminder)]
+    [InlineData("منبه", CanvasItemType.Reminder)]
+    [InlineData("month", CanvasItemType.Calendar)]
+    [InlineData("تقويم", CanvasItemType.Calendar)]
+    [InlineData("agenda", CanvasItemType.Agenda)]
     public async Task OldNames_FindTheElementOnce_InTheirMode(string typed, CanvasItemType mode)
     {
         QuickOpenViewModel quickOpen = Open();

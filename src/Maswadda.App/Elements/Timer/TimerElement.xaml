@@ -16,6 +16,7 @@
     <!-- Body of the Timer element: preset, progress ring with the clock, start/pause, reset, skip. -->
     <DataTemplate DataType="{x:Type elements:TimerElementViewModel}">
         <DockPanel>
+            <ItemsControl DockPanel.Dock="Top" Style="{StaticResource ElementModeSwitchStyle}" Margin="0,0,0,6"/>
             <DockPanel DockPanel.Dock="Top" LastChildFill="False">
                 <ComboBox DockPanel.Dock="Left"
                           ItemsSource="{Binding Presets}"

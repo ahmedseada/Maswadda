@@ -17,8 +17,12 @@ namespace Maswadda.App.Elements;
 public sealed class TimerElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Timer;
-    public override string DisplayName => "Timer";
-    public override IReadOnlyList<string> OtherNames => ["pomodoro", "countdown", "stopwatch", "clock", "مؤقت", "ساعة"];
+    public override string DisplayName => "Date & Time";
+    public override IReadOnlyList<CanvasItemType> Modes => TimerElementViewModel.TimeModes;
+    public override string ModeName => "Timer";
+    public override string NewTitle => ModeName;
+    public override string BadgeText => "TIMER";
+    public override IReadOnlyList<string> OtherNames => ["timer", "date", "time", "التاريخ والوقت", "تاريخ", "وقت", "pomodoro", "countdown", "stopwatch", "clock", "مؤقت", "ساعة"];
     public override string Description => "Pomodoro, countdown or stopwatch: presets, start/pause/reset/skip, a notification when time is up";
     public override string BadgeColor => "#DC2626";
     public override string IconKey => "IconElementTimer";
@@ -42,6 +46,9 @@ public sealed class TimerElementDefinition : ElementDefinition
 /// </summary>
 public sealed class TimerElementViewModel : CanvasItemViewModel
 {
+    /// <summary>The modes of the Date &amp; Time element. What runs or waits in one goes on while another is shown.</summary>
+    public static IReadOnlyList<CanvasItemType> TimeModes { get; } = [CanvasItemType.Timer, CanvasItemType.Reminder, CanvasItemType.Calendar, CanvasItemType.Agenda];
+
     private IDateTimeProvider _clock;
     private ScheduledAlertService? _scheduler;
     private bool _schedulerOverridden;

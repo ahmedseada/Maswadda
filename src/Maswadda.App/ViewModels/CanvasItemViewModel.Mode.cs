@@ -29,6 +29,9 @@ public abstract partial class CanvasItemViewModel
     public IReadOnlyList<ActionDescriptor> ModeActions => [.. Definition.Modes.Select(ElementRegistry.Default.Get).Select(d =>
         new ActionDescriptor($"card.mode.{d.Type}", d.ModeName, SwitchModeCommand, d.Type) { IsChecked = d.Type == ItemType, ToolTip = d.Description })];
 
+    /// <summary>Reads what the scheduler wrote for a mode that is not shown.</summary>
+    internal void RefreshMetadata() => ApplyMetadata(CardMetadata.Parse(Model.Metadata));
+
     /// <summary>This card in another of its modes. The host saves it as one undo step.</summary>
     internal CanvasItem InMode(CanvasItemType mode, DateTimeOffset now)
     {
@@ -59,9 +62,14 @@ public abstract partial class CanvasItemViewModel
             return (Model.TextContent, Metadata);
         }
 
-        CardMetadata kept = Metadata.WithText(here, HasOwnContent ? Model.TextContent : null);
-        return (kept.GetText(there) ?? ElementRegistry.Default.Get(mode).InitialContent, kept.WithText(there, null));
+        CardMetadata kept = Metadata.WithText(here, HasModeContent ? Model.TextContent : null);
+        return kept.GetText(there) is { } text
+            ? (text, kept.WithText(there, null))
+            : (ElementRegistry.Default.Get(mode).InitialContent, mode == CanvasItemType.Reminder ? ModeContent.AsNew(kept, DateTimeOffset.UtcNow) : kept);
     }
+
+    /// <summary>Whether something would be missing when the card came back to this mode; also a choice of what to show.</summary>
+    protected virtual bool HasModeContent => !SameContent(Model.TextContent, Definition.InitialContent);
 
     /// <summary>A card with the size of a new one gets the other mode's; any other only grows, where other content needs room.</summary>
     private System.Windows.Size SizeInMode(ElementDefinition next)

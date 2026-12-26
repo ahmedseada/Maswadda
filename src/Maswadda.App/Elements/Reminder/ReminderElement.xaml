@@ -15,102 +15,107 @@
     <!-- Body of the Reminder element: text, date, time, repeat, status, Snooze / Done. -->
     <DataTemplate DataType="{x:Type elements:ReminderElementViewModel}">
         <DockPanel>
-            <Grid DockPanel.Dock="Top">
-                <TextBox x:Name="ReminderBox" elements:ElementBehaviors.TypeHereFirst="True" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
-                         Style="{StaticResource ElementRowEditorStyle}"
-                         FontWeight="SemiBold"
-                         ToolTip="What to be reminded of"
-                         AutomationProperties.Name="Reminder text"
-                         elements:ElementBehaviors.CommitOnLostFocus="True"/>
-                <TextBlock Text="What to be reminded of" Tag="{Binding ElementName=ReminderBox}" Style="{StaticResource ElementHintStyle}"/>
-            </Grid>
+            <ItemsControl DockPanel.Dock="Top" Style="{StaticResource ElementModeSwitchStyle}" Margin="0,0,0,6"/>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                <DockPanel>
+                    <Grid DockPanel.Dock="Top">
+                        <TextBox x:Name="ReminderBox" elements:ElementBehaviors.TypeHereFirst="True" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
+                                 Style="{StaticResource ElementRowEditorStyle}"
+                                 FontWeight="SemiBold"
+                                 ToolTip="What to be reminded of"
+                                 AutomationProperties.Name="Reminder text"
+                                 elements:ElementBehaviors.CommitOnLostFocus="True"/>
+                        <TextBlock Text="What to be reminded of" Tag="{Binding ElementName=ReminderBox}" Style="{StaticResource ElementHintStyle}"/>
+                    </Grid>
 
-            <WrapPanel DockPanel.Dock="Top" Margin="0,6,0,0">
-                <DatePicker SelectedDate="{Binding DueDate}"
-                            SelectedDateFormat="Short"
-                            Language="{x:Static elements:CalendarCardViewModel.ScreenLanguage}"
-                            Width="122"
-                            Margin="0,0,4,4"
-                            FontSize="11.5"
-                            ToolTip="Due date"
-                            AutomationProperties.Name="Due date"/>
-                <ComboBox ItemsSource="{x:Static elements:ReminderElementViewModel.TimeChoices}"
-                          IsEditable="True"
-                          IsTextSearchEnabled="False"
-                          Text="{Binding DueTimeText, UpdateSourceTrigger=LostFocus}"
-                          Width="74"
-                          Margin="0,0,4,4"
-                          FontSize="11.5"
-                          ToolTip="Due time (type any time, e.g. 14:45 or 9:30 pm)"
-                          AutomationProperties.Name="Due time"/>
-                <ComboBox ItemsSource="{x:Static elements:ReminderElementViewModel.RepeatOptions}"
-                          DisplayMemberPath="Label"
-                          SelectedValuePath="Value"
-                          SelectedValue="{Binding Repeat}"
-                          Width="122"
-                          Margin="0,0,0,4"
-                          FontSize="11.5"
-                          ToolTip="Repeat"
-                          AutomationProperties.Name="Repeat"/>
-            </WrapPanel>
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,6,0,0">
+                        <DatePicker SelectedDate="{Binding DueDate}"
+                                    SelectedDateFormat="Short"
+                                    Language="{x:Static elements:CalendarCardViewModel.ScreenLanguage}"
+                                    Width="122"
+                                    Margin="0,0,4,4"
+                                    FontSize="11.5"
+                                    ToolTip="Due date"
+                                    AutomationProperties.Name="Due date"/>
+                        <ComboBox ItemsSource="{x:Static elements:ReminderElementViewModel.TimeChoices}"
+                                  IsEditable="True"
+                                  IsTextSearchEnabled="False"
+                                  Text="{Binding DueTimeText, UpdateSourceTrigger=LostFocus}"
+                                  Width="74"
+                                  Margin="0,0,4,4"
+                                  FontSize="11.5"
+                                  ToolTip="Due time (type any time, e.g. 14:45 or 9:30 pm)"
+                                  AutomationProperties.Name="Due time"/>
+                        <ComboBox ItemsSource="{x:Static elements:ReminderElementViewModel.RepeatOptions}"
+                                  DisplayMemberPath="Label"
+                                  SelectedValuePath="Value"
+                                  SelectedValue="{Binding Repeat}"
+                                  Width="122"
+                                  Margin="0,0,0,4"
+                                  FontSize="11.5"
+                                  ToolTip="Repeat"
+                                  AutomationProperties.Name="Repeat"/>
+                    </WrapPanel>
 
-            <WrapPanel DockPanel.Dock="Top" Margin="0,1,0,0">
-                <CheckBox Content="All day" IsChecked="{Binding IsAllDay}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,8,0"
-                          ToolTip="It belongs to the whole day; the time above is when the notification comes"/>
-                <StackPanel Orientation="Horizontal" Margin="0,0,8,0" Visibility="{Binding IsAllDay, Converter={StaticResource InverseBoolToVisibility}}">
-                    <TextBlock Text="until" Style="{StaticResource ElementMutedTextStyle}" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                    <ComboBox ItemsSource="{x:Static elements:ReminderElementViewModel.TimeChoices}"
-                              IsEditable="True"
-                              IsTextSearchEnabled="False"
-                              Text="{Binding EndTimeText, UpdateSourceTrigger=LostFocus}"
-                              Width="74"
-                              FontSize="11.5"
-                              ToolTip="End time (optional; clear it for no end)"
-                              AutomationProperties.Name="End time"/>
-                </StackPanel>
-                <TextBlock Text="at" Style="{StaticResource ElementMutedTextStyle}" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                <TextBox Text="{Binding Place, UpdateSourceTrigger=LostFocus}" Style="{StaticResource ElementRowEditorStyle}" MinWidth="90" MaxWidth="180"
-                         ToolTip="Place (optional)" AutomationProperties.Name="Place"/>
-            </WrapPanel>
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,1,0,0">
+                        <CheckBox Content="All day" IsChecked="{Binding IsAllDay}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,8,0"
+                                  ToolTip="It belongs to the whole day; the time above is when the notification comes"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,8,0" Visibility="{Binding IsAllDay, Converter={StaticResource InverseBoolToVisibility}}">
+                            <TextBlock Text="until" Style="{StaticResource ElementMutedTextStyle}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                            <ComboBox ItemsSource="{x:Static elements:ReminderElementViewModel.TimeChoices}"
+                                      IsEditable="True"
+                                      IsTextSearchEnabled="False"
+                                      Text="{Binding EndTimeText, UpdateSourceTrigger=LostFocus}"
+                                      Width="74"
+                                      FontSize="11.5"
+                                      ToolTip="End time (optional; clear it for no end)"
+                                      AutomationProperties.Name="End time"/>
+                        </StackPanel>
+                        <TextBlock Text="at" Style="{StaticResource ElementMutedTextStyle}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                        <TextBox Text="{Binding Place, UpdateSourceTrigger=LostFocus}" Style="{StaticResource ElementRowEditorStyle}" MinWidth="90" MaxWidth="180"
+                                 ToolTip="Place (optional)" AutomationProperties.Name="Place"/>
+                    </WrapPanel>
 
-            <TextBlock DockPanel.Dock="Top" Text="{Binding TimeError}" Foreground="{DynamicResource DangerBrush}" FontSize="10.5"
-                       TextWrapping="Wrap" Margin="0,3,0,0"
-                       Visibility="{Binding HasTimeError, Converter={StaticResource BoolToVisibility}}"/>
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding TimeError}" Foreground="{DynamicResource DangerBrush}" FontSize="10.5"
+                               TextWrapping="Wrap" Margin="0,3,0,0"
+                               Visibility="{Binding HasTimeError, Converter={StaticResource BoolToVisibility}}"/>
 
-            <DockPanel DockPanel.Dock="Top" Margin="0,6,0,0" LastChildFill="False">
-                <TextBlock x:Name="DueText" DockPanel.Dock="Left" Text="{Binding DueDescription}" FontWeight="SemiBold" FontSize="12"
-                           VerticalAlignment="Center" AutomationProperties.AutomationId="ReminderDue"/>
-                <Button x:Name="DoneButton" DockPanel.Dock="Right" Content="Done" Command="{Binding DoneCommand}"
-                        Style="{StaticResource ElementActionButtonStyle}" Margin="4,0,0,0"
-                        ToolTip="Mark done (a repeating reminder moves to its next time)"/>
-                <Button x:Name="ReopenButton" DockPanel.Dock="Right" Content="Reopen" Command="{Binding ReopenCommand}"
-                        Style="{StaticResource ElementInlineButtonStyle}" Visibility="Collapsed"
-                        ToolTip="Make the reminder active again"/>
-            </DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,6,0,0" LastChildFill="False">
+                        <TextBlock x:Name="DueText" DockPanel.Dock="Left" Text="{Binding DueDescription}" FontWeight="SemiBold" FontSize="12"
+                                   VerticalAlignment="Center" AutomationProperties.AutomationId="ReminderDue"/>
+                        <Button x:Name="DoneButton" DockPanel.Dock="Right" Content="Done" Command="{Binding DoneCommand}"
+                                Style="{StaticResource ElementActionButtonStyle}" Margin="4,0,0,0"
+                                ToolTip="Mark done (a repeating reminder moves to its next time)"/>
+                        <Button x:Name="ReopenButton" DockPanel.Dock="Right" Content="Reopen" Command="{Binding ReopenCommand}"
+                                Style="{StaticResource ElementInlineButtonStyle}" Visibility="Collapsed"
+                                ToolTip="Make the reminder active again"/>
+                    </DockPanel>
 
-            <WrapPanel DockPanel.Dock="Top" Margin="0,4,0,0"
-                       Visibility="{Binding CanSnooze, Converter={StaticResource BoolToVisibility}}">
-                <TextBlock Text="Snooze:" Style="{StaticResource ElementMutedTextStyle}" Margin="0,0,4,0"/>
-                <ItemsControl ItemsSource="{Binding SnoozeOptions}" Focusable="False">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <WrapPanel/>
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Button Content="{Binding Label}"
-                                    Command="{Binding DataContext.SnoozeCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                    CommandParameter="{Binding Key}"
-                                    Style="{StaticResource ElementInlineButtonStyle}"
-                                    ToolTip="{Binding Label, StringFormat='Remind me again in {0}'}"/>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </WrapPanel>
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,4,0,0"
+                               Visibility="{Binding CanSnooze, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="Snooze:" Style="{StaticResource ElementMutedTextStyle}" Margin="0,0,4,0"/>
+                        <ItemsControl ItemsSource="{Binding SnoozeOptions}" Focusable="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Content="{Binding Label}"
+                                            Command="{Binding DataContext.SnoozeCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            CommandParameter="{Binding Key}"
+                                            Style="{StaticResource ElementInlineButtonStyle}"
+                                            ToolTip="{Binding Label, StringFormat='Remind me again in {0}'}"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </WrapPanel>
 
-            <TextBlock DockPanel.Dock="Top" Text="{Binding DueLocalText, StringFormat='Due {0}'}" Style="{StaticResource ElementMutedTextStyle}"
-                       Margin="0,4,0,0"/>
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding DueLocalText, StringFormat='Due {0}'}" Style="{StaticResource ElementMutedTextStyle}"
+                               Margin="0,4,0,0"/>
+                </DockPanel>
+            </ScrollViewer>
         </DockPanel>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding IsOverdue}" Value="True">

@@ -50,7 +50,7 @@ public sealed class D1ElementScreensTests : IDisposable
         CanvasItemType[] types =
         [
             CanvasItemType.Secret, CanvasItemType.Table, CanvasItemType.Frame, CanvasItemType.Ink,
-            CanvasItemType.Mermaid, CanvasItemType.Latex, CanvasItemType.Timer, CanvasItemType.Reminder
+            CanvasItemType.Mermaid, CanvasItemType.Latex, CanvasItemType.Timer
         ];
 
         foreach (CanvasItemType type in types)

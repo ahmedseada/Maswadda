@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using Maswadda.App.Actions;
 using Maswadda.App.Elements;
+using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements;
 using Maswadda.Domain.Entities;
@@ -10,6 +11,8 @@ using Maswadda.Domain.Enums;
 using Maswadda.Domain.ValueObjects;
 using Maswadda.Tests.WritingHelp;
 using Maswadda.Tests.TestDoubles;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Maswadda.Tests.Elements;
@@ -125,6 +128,106 @@ public sealed partial class ElementModesTests : IAsyncLifetime
         FrameworkElement drawn = await DrawAsync(cards, theme, $"list-{theme}");
         Assert.Equal(cards.Count, CodeLanguageCardTests.In<Button>(drawn).Count(b => Equals(b.Content, "Tasks")));
     });
+
+    [Fact]
+    public void ATimerAReminderAndEvents_AreAllKept_AndAlertWhileAnotherModeShows() => ElementScreen.OnUi(async () =>
+    {
+        DateTimeOffset now = _h.Clock.UtcNow;
+        var timer = TimerElementCore.Load("""{"mode":"Countdown","countdownSeconds":600}""", _h.Clock);
+        timer.Start();
+        CanvasItemViewModel card = await AddAsync(CanvasItemType.Timer, "Timer", timer.Save());
+        Guid id = card.Id;
+
+        // The reminder, with a time of its own.
+        var reminder = (ReminderElementViewModel)await SwitchAsync(id, CanvasItemType.Reminder);
+        Assert.Equal("Reminder", reminder.Title); // it had no title of its own
+        Assert.False(reminder.HasContent);
+        ReminderElementCore due = ReminderElementCore.CreateNew("Call Sam", _h.Clock);
+        reminder.TextContent = (due.Save().Replace(due.Data.DueAtUtc.ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture), now.AddMinutes(20).ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal));
+        await reminder.CommitEditsAsync();
+        await SwitchAsync(id, CanvasItemType.Calendar);
+
+        using var scheduler = new ScheduledAlertService(
+            _h.Services.GetRequiredService<IScheduledElementQuery>(),
+            new BoardScheduledAlertTarget(_h.Services.GetRequiredService<Maswadda.Application.Services.ItemCaptureService>(), Pad, _h.Clock),
+            _notified, _h.Clock, new NoWake(), NullLogger<ScheduledAlertService>.Instance);
+        await scheduler.CheckNowAsync();
+        Assert.Equal(timer.NextDueUtc, scheduler.NextAlertWakeUtc);
+        _h.Clock.Advance(TimeSpan.FromMinutes(25));
+        await scheduler.CheckNowAsync();
+        Assert.Equal([CanvasItemType.Timer, CanvasItemType.Reminder], _notified.Shown.Select(n => n.ItemType));
+        await scheduler.CheckNowAsync();
+        Assert.Equal(2, _notified.Shown.Count); // both are saved as told
+
+        // Switched on, not loaded again: the open card knows it too.
+        CanvasItemViewModel agenda = await SwitchAsync(id, CanvasItemType.Agenda);
+        Assert.Equal(new CalendarElementCore().Save(), agenda.TextContent);
+        Assert.Equal("Call Sam", ((ReminderElementViewModel)await SwitchAsync(id, CanvasItemType.Reminder)).Text);
+        var back = (TimerElementViewModel)await SwitchAsync(id, CanvasItemType.Timer);
+        Assert.True(TimerElementCore.Load(back.TextContent, _h.Clock).Data.CountdownSeconds == 600);
+        Assert.Null(TimerElementCore.Load(back.TextContent, _h.Clock).NextDueUtc);
+    });
+
+    [Fact]
+    public void LookingAtAMode_LeavesNothingBehind_AndEventsAreSharedByCalendarAndAgenda() => ElementScreen.OnUi(async () =>
+    {
+        CanvasItemViewModel card = await AddAsync(CanvasItemType.Timer, "Mine", null);
+        Assert.Equal(ElementRegistry.Default.Get(CanvasItemType.Calendar).DefaultSize, Size(await SwitchAsync(card.Id, CanvasItemType.Calendar)));
+        await SwitchAsync(card.Id, CanvasItemType.Reminder);
+        CanvasItemViewModel back = await SwitchAsync(card.Id, CanvasItemType.Timer);
+        Assert.Equal("Mine", back.Title);
+        Assert.Empty(ModeContent.Kept(CanvasItemType.Timer, back.Model.Metadata));
+        Assert.Equal(ElementRegistry.Default.Get(CanvasItemType.Timer).DefaultSize, Size(back));
+
+        CanvasItemViewModel agenda = await AddAsync(CanvasItemType.Agenda, "Plans", ElementSamples.TextFor(CanvasItemType.Agenda));
+        string events = agenda.TextContent!;
+        Assert.Equal(events, (await SwitchAsync(agenda.Id, CanvasItemType.Calendar)).TextContent);
+        await SwitchAsync(agenda.Id, CanvasItemType.Timer);
+        Assert.Equal(events, (await SwitchAsync(agenda.Id, CanvasItemType.Agenda)).TextContent);
+
+        static Size Size(CanvasItemViewModel vm) => new(vm.Width, vm.Height);
+    });
+
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public void DateAndTime_IsDrawnInEveryMode(string theme) => ElementScreen.OnUi(async () =>
+    {
+        List<CanvasItemViewModel> cards = [];
+        foreach (CanvasItemType mode in TimerElementViewModel.TimeModes)
+        {
+            cards.Add(await AddAsync(mode, ElementRegistry.Default.Get(mode).NewTitle, ElementSamples.TextFor(mode)));
+        }
+
+        FrameworkElement drawn = await DrawAsync(cards, theme, $"time-{theme}", 960, 1000);
+        Assert.Equal(cards.Count, CodeLanguageCardTests.In<Button>(drawn).Count(b => Equals(b.Content, "Agenda")));
+    });
+
+    private readonly Notified _notified = new();
+
+    private sealed class Notified : IElementNotificationService
+    {
+        public List<ElementAlertNotification> Shown { get; } = [];
+
+        public void Notify(ElementAlertNotification notification) => Shown.Add(notification);
+    }
+
+    private sealed class NoWake : IUiWakeTimer
+    {
+        public event EventHandler? Elapsed { add { } remove { } }
+
+        public void Schedule(TimeSpan delay)
+        {
+        }
+
+        public void Stop()
+        {
+        }
+
+        public void Dispose()
+        {
+        }
+    }
 
     /// <summary>The cards side by side, as they are on the pad.</summary>
     private static async Task<FrameworkElement> DrawAsync(IEnumerable<CanvasItemViewModel> cards, string theme, string picture, double width = 1080, double height = 900)

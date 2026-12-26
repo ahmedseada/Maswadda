@@ -16,13 +16,14 @@ public sealed class ReminderElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Reminder;
     public override string DisplayName => "Reminder";
+    public override IReadOnlyList<CanvasItemType> Modes => TimerElementViewModel.TimeModes;
     public override IReadOnlyList<string> OtherNames => ["alarm", "alert", "notification", "due date", "تذكير", "منبه"];
     public override string Description => "Text with a date and time: a notification when due (even for pads that are not open), Snooze, Done, repeats";
     public override string BadgeColor => "#EA580C";
     public override string IconKey => "IconElementReminder";
     public override ElementCategory Category => ElementCategory.Tools;
     public override int SliderOrder => 20;
-    public override Size DefaultSize => new(320, 240);
+    public override Size DefaultSize => new(320, 280);
     public override ElementCapabilities Capabilities => ElementCapabilities.Direction;
     public override string? ResourceDictionaryPath => "Elements/Reminder/ReminderElement.xaml";
 
@@ -327,10 +328,12 @@ public sealed class ReminderElementViewModel : CanvasItemViewModel
 
     protected override string ContentName => "its text, time and repeat";
 
+    protected override bool HasModeContent => HasOwnContent;
+
     /// <summary>A new reminder is due an hour after it was made, so its time only counts when it was changed.</summary>
     protected override bool HasOwnContent =>
         Text.Trim().Length > 0 || _reminder.Data with { DueAtUtc = default } != new ReminderElementData() ||
-        (_reminder.Data.DueAtUtc - ReminderElementCore.DefaultDueAt(Model.CreatedAt)).Duration() > TimeSpan.FromMinutes(5); // rounded, so a moment can make 5 minutes
+        (_reminder.Data.DueAtUtc - ReminderElementCore.DefaultDueAt(ModeContent.NewSince(Metadata) ?? Model.CreatedAt)).Duration() > TimeSpan.FromMinutes(5); // rounded, so a moment can make 5 minutes
 
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {

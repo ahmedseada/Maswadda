@@ -5,7 +5,7 @@ using Maswadda.Domain.Enums;
 namespace Maswadda.Application.Elements;
 
 /// <summary>A Timer, Reminder, Calendar or Agenda card as stored, from any pad.</summary>
-public sealed record ScheduledElementRecord(Guid ItemId, Guid BoardId, CanvasItemType ItemType, string Title, string? TextContent);
+public sealed record ScheduledElementRecord(Guid ItemId, Guid BoardId, CanvasItemType ItemType, string Title, string? TextContent, string? Metadata = null);
 
 /// <summary>Reads every Timer, Reminder, Calendar and Agenda card across all pads, so alerts fire even for pads that are not open.</summary>
 public interface IScheduledElementQuery
@@ -15,7 +15,8 @@ public interface IScheduledElementQuery
 
 /// <summary>
 /// An alert to show now. <see cref="UpdatedTextContent"/> is the element's new stored content (reminder marked fired,
-/// timer finished or moved to its next phase) and must be saved so the alert is not repeated.
+/// timer finished or moved to its next phase) and must be saved so the alert is not repeated
+/// (<see cref="ModeContent.Write"/>: <see cref="ItemType"/> is the mode it belongs to, not always the one the card shows).
 /// </summary>
 public sealed record ScheduledAlert(
     Guid ItemId,
@@ -48,7 +49,9 @@ public static class ScheduledAlertPlanner
         List<ScheduledAlert> due = [];
         DateTimeOffset? nextWake = null;
 
-        foreach (ScheduledElementRecord item in items)
+        // A timer that runs, a reminder and events go on while their card shows another mode.
+        foreach (ScheduledElementRecord item in items.SelectMany(i =>
+                     ModeContent.Kept(i.ItemType, i.Metadata).Select(k => i with { ItemType = k.Mode, TextContent = k.Text }).Prepend(i)))
         {
             switch (item.ItemType)
             {

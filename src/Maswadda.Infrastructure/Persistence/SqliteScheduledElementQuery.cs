@@ -18,7 +18,7 @@ public sealed class SqliteScheduledElementQuery : IScheduledElementQuery
     {
         await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
         await using SqliteCommand cmd = connection.CreateCommand();
-        cmd.CommandText = "SELECT id, board_id, item_type, title, text_content FROM canvas_items WHERE item_type IN (@timer, @reminder, @calendar, @agenda);";
+        cmd.CommandText = "SELECT id, board_id, item_type, title, text_content, metadata FROM canvas_items WHERE item_type IN (@timer, @reminder, @calendar, @agenda);";
         cmd.Parameters.AddWithValue("@timer", (int)CanvasItemType.Timer);
         cmd.Parameters.AddWithValue("@reminder", (int)CanvasItemType.Reminder);
         cmd.Parameters.AddWithValue("@calendar", (int)CanvasItemType.Calendar);
@@ -33,7 +33,8 @@ public sealed class SqliteScheduledElementQuery : IScheduledElementQuery
                 Guid.Parse(reader.GetString(1)),
                 (CanvasItemType)reader.GetInt32(2),
                 reader.GetString(3),
-                reader.IsDBNull(4) ? null : reader.GetString(4)));
+                reader.IsDBNull(4) ? null : reader.GetString(4),
+                reader.IsDBNull(5) ? null : reader.GetString(5)));
         }
 
         return records;

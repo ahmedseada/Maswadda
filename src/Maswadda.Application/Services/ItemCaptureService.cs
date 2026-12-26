@@ -1,3 +1,4 @@
+using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
@@ -476,6 +477,15 @@ public sealed class ItemCaptureService
 
         item.UpdateText(textContent, _clock.UtcNow);
         await _items.SaveAsync(item, ct);
+    }
+
+    /// <summary>Saves the content of one mode of a card (<see cref="ModeContent"/>).</summary>
+    public async Task UpdateModeContentAsync(Guid itemId, CanvasItemType mode, string? content, CancellationToken ct = default)
+    {
+        if (await _items.GetByIdAsync(itemId, ct) is { } item && ModeContent.Write(item, mode, content, _clock.UtcNow))
+        {
+            await _items.SaveAsync(item, ct);
+        }
     }
 
     public async Task RenameItemAsync(Guid itemId, string newTitle, CancellationToken ct = default)
