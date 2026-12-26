@@ -33,6 +33,7 @@ public sealed class GitHubControl(RepositoryApi api) : IRepositoryControlPort
         {
             RepositoryActionKind.Comment => CheckCommentAsync(root, action, account, ct),
             RepositoryActionKind.CloseIssue or RepositoryActionKind.ReopenIssue => CheckIssueAsync(root, action, ct),
+            RepositoryActionKind.MoveItem or RepositoryActionKind.AssignToMe => CheckPlaceAsync(root, action, account, ct),
             RepositoryActionKind.Approve or RepositoryActionKind.Merge => CheckPullAsync(root, action, account, ct),
             RepositoryActionKind.RerunBuild or RepositoryActionKind.RerunFailedJobs or RepositoryActionKind.CancelBuild => CheckBuildAsync(root, action, ct),
             RepositoryActionKind.CreateIssue => CheckNewIssueAsync(root, action, account, ct),
@@ -55,8 +56,16 @@ public sealed class GitHubControl(RepositoryApi api) : IRepositoryControlPort
             {
                 case RepositoryActionKind.CreateIssue:
                 {
-                    string number = Number(await PostAsync($"{root}/issues", new { title = action.Title.Trim(), body = action.Text }, Issues).ConfigureAwait(false));
-                    return new RepositoryDone($"Issue {Named(number)} was created.", number.Length > 0 ? $"{web}/issues/{number}" : $"{web}/issues");
+                    int? milestone = GitHubProject.MilestoneOf(action.To);
+                    var issue = new Dictionary<string, object> { ["title"] = action.Title.Trim(), ["body"] = action.Text };
+                    if (milestone is { } place)
+                    {
+                        issue["milestone"] = place;
+                    }
+
+                    RepositoryAnswer made = await PostAsync($"{root}/issues", issue, Issues).ConfigureAwait(false);
+                    string number = Number(made);
+                    return new RepositoryDone($"Issue {Named(number)} was created{(IsIn(made, milestone) ? string.Empty : ", but without the milestone: your account may not set it")}.", number.Length > 0 ? $"{web}/issues/{number}" : $"{web}/issues");
                 }
 
                 case RepositoryActionKind.Comment:
@@ -68,6 +77,25 @@ public sealed class GitHubControl(RepositoryApi api) : IRepositoryControlPort
                 case RepositoryActionKind.ReopenIssue:
                     await api.ChangeAsync(Service, HttpMethod.Patch, $"{root}/issues/{id}", new { state = "open" }, Issues, ct).ConfigureAwait(false);
                     return new RepositoryDone($"Issue #{action.Id} is open again.", $"{web}/issues/{id}");
+                case RepositoryActionKind.MoveItem:
+                {
+                    // GitHub answers "done" and leaves the milestone out when the account has no right to set it.
+                    int? milestone = GitHubProject.MilestoneOf(action.To);
+                    RepositoryAnswer moved = await api.ChangeAsync(Service, HttpMethod.Patch, $"{root}/issues/{id}", new { milestone }, Issues, ct).ConfigureAwait(false);
+                    return IsIn(moved, milestone)
+                        ? new RepositoryDone($"Issue #{action.Id} is now in “{action.To!.Name}”.", $"{web}/issues/{id}")
+                        : throw new RepositoryException(RepositoryProblem.NoAccess, "GitHub left the milestone as it was. Your account needs the right to write in this repository.");
+                }
+
+                case RepositoryActionKind.AssignToMe:
+                {
+                    string me = (await api.GetAsync(Service, "user", "Metadata: Read-only", ct).ConfigureAwait(false)).Json.Line("login");
+                    RepositoryAnswer assigned = await PostAsync($"{root}/issues/{id}/assignees", new { assignees = new[] { me } }, Issues).ConfigureAwait(false);
+                    return IsAssigned(assigned.Json, me)
+                        ? new RepositoryDone($"Issue #{action.Id} is assigned to {me}.", $"{web}/issues/{id}")
+                        : throw new RepositoryException(RepositoryProblem.NoAccess, "GitHub did not assign it. Your account needs the right to write in this repository.");
+                }
+
                 case RepositoryActionKind.CreatePullRequest:
                 {
                     string number = Number(await PostAsync(
@@ -132,6 +160,39 @@ public sealed class GitHubControl(RepositoryApi api) : IRepositoryControlPort
             ? new RepositoryActionState(Subject(issue), false, $"#{action.Id} is a pull request, not an issue.", [])
             : new RepositoryActionState($"Issue {Subject(issue)}", isOpen == (action.Kind == RepositoryActionKind.ReopenIssue), string.Empty, []);
     }
+
+    /// <summary>The milestone or the people of an issue, before one of them changes.</summary>
+    private async Task<RepositoryActionState> CheckPlaceAsync(string root, RepositoryAction action, string account, CancellationToken ct)
+    {
+        JsonElement issue = await ReadAsync($"{root}/issues/{Uri.EscapeDataString(action.Id)}", Issues, ct).ConfigureAwait(false);
+        string subject = $"issue {Subject(issue)}";
+        if (issue.At("pull_request").ValueKind == JsonValueKind.Object)
+        {
+            return new RepositoryActionState(subject, false, $"#{action.Id} is a pull request, not an issue.", []);
+        }
+
+        if (action.Kind == RepositoryActionKind.AssignToMe)
+        {
+            string assigned = GitHubRepository.AssignedIn(issue);
+            return new RepositoryActionState($"{subject}\nAssigned to: {(assigned.Length > 0 ? $"{assigned}, and " : "nobody → ")}{account}", IsAssigned(issue, account), string.Empty, []);
+        }
+
+        int? wanted = GitHubProject.MilestoneOf(action.To);
+        if (wanted is null && action.To!.Id != ProjectColumn.OpenId)
+        {
+            return new RepositoryActionState(subject, false, "This is not a milestone.", []);
+        }
+
+        // The name in the question comes from GitHub now, not from the card.
+        string to = wanted is { } number ? (await ReadAsync($"{root}/milestones/{number}", Issues, ct).ConfigureAwait(false)).Line("title") : "none";
+        string from = issue.Line("milestone", "title") is { Length: > 0 } title ? title : "none";
+        bool isThere = issue.Line("milestone", "number") == (wanted?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty);
+        return new RepositoryActionState($"{subject}\nMilestone: {from} → {to}", isThere, string.Empty, []);
+    }
+
+    private static bool IsIn(RepositoryAnswer issue, int? milestone) => issue.Json.Line("milestone", "number") == (milestone?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty);
+
+    private static bool IsAssigned(JsonElement issue, string account) => issue.Each("assignees").Any(a => string.Equals(a.Line("login"), account, StringComparison.OrdinalIgnoreCase));
 
     private async Task<RepositoryActionState> CheckPullAsync(string root, RepositoryAction action, string account, CancellationToken ct)
     {

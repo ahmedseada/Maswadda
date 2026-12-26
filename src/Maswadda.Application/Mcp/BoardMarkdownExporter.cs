@@ -153,6 +153,7 @@ public static class BoardMarkdownExporter
             CanvasItemType.Event => EventElementCore.Load(card.TextContent).ToPlainText(),
             CanvasItemType.Hook => HookElementCore.Load(card.TextContent).ToPlainText(),
             CanvasItemType.Repository => Elements.RepositoryElementCore.Load(text).ToPlainText(),
+            CanvasItemType.Project => Elements.ProjectElementCore.Load(text).ToPlainText(),
             CanvasItemType.Database => MarkdownBlocks.Fence(DatabaseElementCore.Load(card.TextContent).ToPlainText(), "sql"),
             CanvasItemType.ApiRequest => ApiRequestElementCore.Load(text).ToMarkdown(string.Empty).Trim(),
             CanvasItemType.Calc => MarkdownBlocks.Fence(text),

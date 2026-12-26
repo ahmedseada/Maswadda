@@ -181,10 +181,12 @@ public sealed class RepositoryControl(IEnumerable<IRepositoryControlPort> ports)
         string merge = repository.Service == RepositoryService.AzureDevOps ? "Complete" : "Merge";
         (string title, string what, string confirm) = action.Kind switch
         {
-            RepositoryActionKind.CreateIssue => ($"Create this {issue}?", $"New {issue}: {action.Title.Trim()}{(subject.Length > 0 ? $"\n{subject}" : string.Empty)}{words}", $"Create {issue}"),
+            RepositoryActionKind.CreateIssue => ($"Create this {issue}?", $"New {issue}: {action.Title.Trim()}{(subject.Length > 0 ? $"\n{subject}" : string.Empty)}{(action.Sprint.Length > 0 ? $"\nSprint: {action.Sprint}" : string.Empty)}{(action.To is { } column ? $"\nIn: {column.Name}" : string.Empty)}{words}", $"Create {issue}"),
             RepositoryActionKind.Comment => ("Send this comment?", $"Comment on {subject}:{words}", "Send comment"),
             RepositoryActionKind.CloseIssue => ($"Close this {issue}?", $"Close {subject}", $"Close {issue}"),
             RepositoryActionKind.ReopenIssue => ($"Open this {issue} again?", $"Open again: {subject}", $"Reopen {issue}"),
+            RepositoryActionKind.MoveItem => ($"Move this {issue}?", $"Move {subject}", $"Move {issue}"),
+            RepositoryActionKind.AssignToMe => ($"Assign this {issue} to you?", $"Assign {subject}", "Assign to me"),
             RepositoryActionKind.CreatePullRequest => ($"Create this {request}?", $"New {request}: {action.Title.Trim()}\n{action.Branch} → {action.Target}{words}", $"Create {request}"),
             RepositoryActionKind.Approve => ($"Approve this {request}?", $"Approve {subject}\nCommit {commit}{words}", "Approve"),
             RepositoryActionKind.Merge => ($"{merge} this {request}?", $"{merge} {subject}\nCommit {commit}, {MethodName(repository.Service, action.Method)}", merge),

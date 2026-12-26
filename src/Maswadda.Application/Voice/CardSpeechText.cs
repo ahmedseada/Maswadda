@@ -71,6 +71,7 @@ public static partial class CardSpeechText
             CanvasItemType.Calendar => Label(ar ? "تقويم" : "Calendar", card.Title),
             CanvasItemType.Mail => Label(ar ? "بريد" : "Mail", card.Title),
             CanvasItemType.Repository => Label(ar ? "مستودع" : "Repository", card.Title),
+            CanvasItemType.Project => Label(ar ? "مشروع" : "Project", card.Title),
             CanvasItemType.Database => Label(ar ? "قاعدة بيانات" : "Database", card.Title),
             CanvasItemType.Environment => Label(ar ? "بيئة" : "Environment", card.Title),
             CanvasItemType.Account => Label(ar ? "حساب" : "Account", card.Title),

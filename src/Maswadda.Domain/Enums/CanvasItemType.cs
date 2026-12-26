@@ -94,5 +94,8 @@ public enum CanvasItemType
     Hook = 67,
 
     /// <summary>The user's sign-ins at GitHub, GitLab and Azure DevOps. The card stores nothing: they belong to this PC, not to a pad.</summary>
-    Account = 68
+    Account = 68,
+
+    /// <summary>The work of one project: a sprint, a board, or issues by milestone. The card stores the address and the filters.</summary>
+    Project = 70
 }

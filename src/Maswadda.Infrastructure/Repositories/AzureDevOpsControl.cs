@@ -40,6 +40,7 @@ public sealed class AzureDevOpsControl(RepositoryApi api) : IRepositoryControlPo
             RepositoryActionKind.CreateIssue => CheckNewWorkItemAsync(repository, action, ct),
             RepositoryActionKind.Comment => action.OnPullRequest ? CheckRequestCommentAsync(repository, action, ct) : CheckWorkCommentAsync(repository, action, ct),
             RepositoryActionKind.CloseIssue or RepositoryActionKind.ReopenIssue => CheckWorkItemAsync(repository, action, ct),
+            RepositoryActionKind.MoveItem or RepositoryActionKind.AssignToMe => CheckPlaceAsync(repository, action, account, ct),
             RepositoryActionKind.CreatePullRequest => CheckNewRequestAsync(repository, action, ct),
             RepositoryActionKind.Approve or RepositoryActionKind.Merge => CheckRequestAsync(repository, action, ct),
             RepositoryActionKind.RerunBuild or RepositoryActionKind.RerunFailedJobs or RepositoryActionKind.CancelBuild => CheckBuildAsync(repository, action, ct),
@@ -70,6 +71,11 @@ public sealed class AzureDevOpsControl(RepositoryApi api) : IRepositoryControlPo
                         steps.Add(new { op = "add", path = "/fields/System.Description", value = Html(action.Text) });
                     }
 
+                    if (action.Sprint.Length > 0)
+                    {
+                        steps.Add(new { op = "add", path = "/fields/System.IterationPath", value = action.Sprint });
+                    }
+
                     string number = Number((await api.ChangeWorkItemAsync(HttpMethod.Post, $"{root}/_apis/wit/workitems/${Uri.EscapeDataString(type)}?{Version}", steps, WriteWork, ct).ConfigureAwait(false)).Json.Line("id"));
                     return new RepositoryDone(
                         $"{type} {(number.Length > 0 ? $"#{number}" : "(its number is unknown)")} was created.", number.Length > 0 ? $"{repository.ProjectAddress}/_workitems/edit/{number}" : $"{repository.ProjectAddress}/_workitems");
@@ -97,6 +103,21 @@ public sealed class AzureDevOpsControl(RepositoryApi api) : IRepositoryControlPo
                     ];
                     await api.ChangeWorkItemAsync(HttpMethod.Patch, $"{root}/_apis/wit/workitems/{id}?{Version}", steps, WriteWork, ct).ConfigureAwait(false);
                     return new RepositoryDone($"Work item #{action.Id} is now “{state}”.", workPage);
+                }
+
+                case RepositoryActionKind.MoveItem or RepositoryActionKind.AssignToMe:
+                {
+                    JsonElement item = await ReadAsync($"{root}/_apis/wit/workitems/{id}?{Version}", AzureDevOpsRepository.WorkItems, ct).ConfigureAwait(false);
+                    (string field, string value) = action.Kind == RepositoryActionKind.MoveItem
+                        ? ("System.State", AzureDevOpsProject.StateOf(action.To) ?? throw NoSuchChange())
+                        : ("System.AssignedTo", (await AzureDevOpsRepository.WhoAsync(api, repository, ct).ConfigureAwait(false)).Name);
+                    object[] steps =
+                    [
+                        new { op = "test", path = "/rev", value = int.Parse(item.Line("rev"), CultureInfo.InvariantCulture) },
+                        new { op = "add", path = $"/fields/{field}", value }
+                    ];
+                    await api.ChangeWorkItemAsync(HttpMethod.Patch, $"{root}/_apis/wit/workitems/{id}?{Version}", steps, WriteWork, ct).ConfigureAwait(false);
+                    return new RepositoryDone(action.Kind == RepositoryActionKind.MoveItem ? $"Work item #{action.Id} is now “{value}”." : $"Work item #{action.Id} is assigned to {value}.", workPage);
                 }
 
                 case RepositoryActionKind.CreatePullRequest:
@@ -222,6 +243,25 @@ public sealed class AzureDevOpsControl(RepositoryApi api) : IRepositoryControlPo
         return new RepositoryActionState(
             isDone || next.Length == 0 ? Subject(item) : $"{Subject(item)}\nState: {now} → {next}", isDone,
             next.Length > 0 ? string.Empty : $"In this project there is no step from “{now}” to {(action.Kind == RepositoryActionKind.CloseIssue ? "a finished" : "an open")} state. Move it in the browser.", []);
+    }
+
+    /// <summary>The state or the person of a work item, before one of them changes.</summary>
+    private async Task<RepositoryActionState> CheckPlaceAsync(RepositoryAddress repository, RepositoryAction action, string account, CancellationToken ct)
+    {
+        JsonElement item = await ReadAsync($"{AzureDevOpsRepository.Root(repository)}/_apis/wit/workitems/{Uri.EscapeDataString(action.Id)}?{Version}", AzureDevOpsRepository.WorkItems, ct).ConfigureAwait(false);
+        if (action.Kind == RepositoryActionKind.AssignToMe)
+        {
+            string assigned = AzureDevOpsRepository.AssignedIn(item);
+            return new RepositoryActionState(
+                $"{Subject(item)}\nAssigned to: {(assigned.Length > 0 ? assigned : "nobody")} → {account}", IsSame(item.Line("fields", "System.AssignedTo", "uniqueName"), account), string.Empty, []);
+        }
+
+        string now = item.Line("fields", "System.State");
+        string to = AzureDevOpsProject.StateOf(action.To) ?? string.Empty;
+        string kind = item.Line("fields", "System.WorkItemType");
+        JsonElement type = await AzureDevOpsProject.TypeAsync(api, repository, kind, ct).ConfigureAwait(false);
+        string refusal = now == to || AzureDevOpsProject.NextStates(type, now).Contains(to) ? string.Empty : $"A {kind} can't go from “{now}” to “{to}” in this project.";
+        return new RepositoryActionState($"{Subject(item)}\nState: {now} → {to}", now == to, refusal, []);
     }
 
     private async Task<RepositoryActionState> CheckRequestCommentAsync(RepositoryAddress repository, RepositoryAction action, CancellationToken ct)

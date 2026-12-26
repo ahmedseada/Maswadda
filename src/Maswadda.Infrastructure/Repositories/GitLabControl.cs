@@ -45,6 +45,8 @@ public sealed partial class GitLabControl(RepositoryApi api) : IRepositoryContro
             {
                 RepositoryActionKind.Comment => CheckCommentAsync(repository, action, account, ct),
                 RepositoryActionKind.CloseIssue or RepositoryActionKind.ReopenIssue => CheckIssueAsync(repository, action, ct),
+                RepositoryActionKind.MoveItem => CheckMoveAsync(repository, action, ct),
+                RepositoryActionKind.AssignToMe => CheckAssignAsync(repository, action, account, ct),
                 RepositoryActionKind.Approve or RepositoryActionKind.Merge => CheckRequestAsync(repository, action, ct),
                 RepositoryActionKind.RerunFailedJobs or RepositoryActionKind.CancelBuild => CheckPipelineAsync(repository, action, ct),
                 RepositoryActionKind.CreateIssue => CheckNewIssueAsync(repository, action, account, ct),
@@ -68,7 +70,13 @@ public sealed partial class GitLabControl(RepositoryApi api) : IRepositoryContro
             {
                 case RepositoryActionKind.CreateIssue:
                 {
-                    string number = Number(await SendAsync(HttpMethod.Post, "issues", new { title = action.Title.Trim(), description = action.Text }).ConfigureAwait(false));
+                    var issue = new Dictionary<string, string> { ["title"] = action.Title.Trim(), ["description"] = action.Text };
+                    if (GitLabProject.LabelOf(action.To) is { } label)
+                    {
+                        issue["labels"] = label;
+                    }
+
+                    string number = Number(await SendAsync(HttpMethod.Post, "issues", issue).ConfigureAwait(false));
                     return new RepositoryDone($"Issue {(number.Length > 0 ? $"#{number}" : "(its number is unknown)")} was created.", number.Length > 0 ? $"{web}/issues/{number}" : $"{web}/issues");
                 }
 
@@ -85,6 +93,16 @@ public sealed partial class GitLabControl(RepositoryApi api) : IRepositoryContro
                 case RepositoryActionKind.ReopenIssue:
                     await SendAsync(HttpMethod.Put, $"issues/{id}", new { state_event = "reopen" }).ConfigureAwait(false);
                     return new RepositoryDone($"Issue #{action.Id} is open again.", $"{web}/issues/{id}");
+                case RepositoryActionKind.MoveItem:
+                    await SendAsync(HttpMethod.Put, $"issues/{id}", new { add_labels = GitLabProject.LabelOf(action.To) ?? string.Empty, remove_labels = GitLabProject.LabelOf(action.From) ?? string.Empty }).ConfigureAwait(false);
+                    return new RepositoryDone($"Issue #{action.Id} is now in “{action.To!.Name}”.", $"{web}/issues/{id}");
+                case RepositoryActionKind.AssignToMe:
+                {
+                    JsonElement me = await ReadAsync(repository, "user", ct).ConfigureAwait(false);
+                    await SendAsync(HttpMethod.Put, $"issues/{id}", new { assignee_ids = new[] { long.Parse(me.Line("id"), System.Globalization.CultureInfo.InvariantCulture) } }).ConfigureAwait(false);
+                    return new RepositoryDone($"Issue #{action.Id} is assigned to {me.Line("username")}.", $"{web}/issues/{id}");
+                }
+
                 case RepositoryActionKind.CreatePullRequest:
                 {
                     string number = Number(await SendAsync(
@@ -138,6 +156,42 @@ public sealed partial class GitLabControl(RepositoryApi api) : IRepositoryContro
     {
         JsonElement issue = await ReadAsync(repository, $"{GitLabRepository.Root(repository)}/issues/{Uri.EscapeDataString(action.Id)}", ct).ConfigureAwait(false);
         return new RepositoryActionState($"Issue {Subject(issue, '#')}", issue.Line("state") == "opened" == (action.Kind == RepositoryActionKind.ReopenIssue), string.Empty, []);
+    }
+
+    /// <summary>A list is a label, so a move takes one label off and puts another on.</summary>
+    private async Task<RepositoryActionState> CheckMoveAsync(RepositoryAddress repository, RepositoryAction action, CancellationToken ct)
+    {
+        JsonElement issue = await ReadAsync(repository, $"{GitLabRepository.Root(repository)}/issues/{Uri.EscapeDataString(action.Id)}", ct).ConfigureAwait(false);
+        string subject = $"issue {Subject(issue, '#')}";
+        (string? from, string? to) = (GitLabProject.LabelOf(action.From), GitLabProject.LabelOf(action.To));
+        if ((to is null && action.To!.Id != ProjectColumn.OpenId) || from?.Contains(',', StringComparison.Ordinal) == true || to?.Contains(',', StringComparison.Ordinal) == true)
+        {
+            return new RepositoryActionState(subject, false, "This is not a list of the board.", []);
+        }
+
+        if (to is not null)
+        {
+            // GitLab would make a label that is gone again.
+            if (!await ExistsAsync(repository, $"{GitLabRepository.Root(repository)}/labels/{Uri.EscapeDataString(to)}", ct).ConfigureAwait(false))
+            {
+                return new RepositoryActionState(subject, false, $"There is no label “{to}” any more. Read the board again.", []);
+            }
+        }
+
+        string[] labels = [.. issue.Each("labels").Select(l => l.Line())];
+        bool isDone = (to is null || labels.Contains(to)) && (from is null || !labels.Contains(from));
+        string change = string.Join(", ", new[] { from is null ? string.Empty : $"without the label {from}", to is null ? string.Empty : $"with the label {to}" }.Where(p => p.Length > 0));
+        return new RepositoryActionState($"{subject}\n{action.From?.Name ?? "No list"} → {action.To!.Name}{(change.Length > 0 ? $" ({change})" : string.Empty)}", isDone, string.Empty, []);
+    }
+
+    /// <summary>GitLab's free edition has one person for an issue, so the user takes the place of who is there.</summary>
+    private async Task<RepositoryActionState> CheckAssignAsync(RepositoryAddress repository, RepositoryAction action, string account, CancellationToken ct)
+    {
+        JsonElement issue = await ReadAsync(repository, $"{GitLabRepository.Root(repository)}/issues/{Uri.EscapeDataString(action.Id)}", ct).ConfigureAwait(false);
+        string assigned = GitLabRepository.AssignedIn(issue);
+        return new RepositoryActionState(
+            $"issue {Subject(issue, '#')}\nAssigned to: {(assigned.Length > 0 ? assigned : "nobody")} → {account}",
+            issue.Each("assignees").Any(a => string.Equals(a.Line("username"), account, StringComparison.OrdinalIgnoreCase)), string.Empty, []);
     }
 
     private async Task<RepositoryActionState> CheckRequestAsync(RepositoryAddress repository, RepositoryAction action, CancellationToken ct)

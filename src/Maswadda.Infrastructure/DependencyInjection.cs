@@ -115,6 +115,11 @@ public static class DependencyInjection
         services.AddSingleton<Application.Repositories.IRepositoryPort, Repositories.GitLabRepository>();
         services.AddSingleton<Application.Repositories.IRepositoryPort, Repositories.AzureDevOpsRepository>();
 
+        // Project cards: a sprint, a board or the issues by milestone.
+        services.AddSingleton<Application.Repositories.IProjectPort, Repositories.GitHubProject>();
+        services.AddSingleton<Application.Repositories.IProjectPort, Repositories.GitLabProject>();
+        services.AddSingleton<Application.Repositories.IProjectPort, Repositories.AzureDevOpsProject>();
+
         // Changes are apart from reading, and go through one service that checks and asks.
         services.AddSingleton<Application.Repositories.IRepositoryControlPort, Repositories.GitHubControl>();
         services.AddSingleton<Application.Repositories.IRepositoryControlPort, Repositories.GitLabControl>();

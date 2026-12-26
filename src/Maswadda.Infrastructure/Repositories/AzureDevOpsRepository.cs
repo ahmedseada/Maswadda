@@ -58,7 +58,6 @@ public sealed partial class AzureDevOpsRepository(RepositoryApi api) : IReposito
     private async Task<RepositoryPage> WorkItemsAsync(RepositoryAddress repository, RepositoryQuery query, CancellationToken ct)
     {
         Dictionary<string, string> categories = await CategoriesAsync(repository, ct).ConfigureAwait(false);
-        int skip = Skip(query);
         string where = "[System.TeamProject] = @project";
         string[] closed = [.. categories.Where(c => IsClosed(c.Value)).Select(c => $"'{c.Key.Replace("'", "''", StringComparison.Ordinal)}'")];
         if (query.Filter != RepositoryFilter.All && closed.Length > 0)
@@ -70,6 +69,14 @@ public sealed partial class AzureDevOpsRepository(RepositoryApi api) : IReposito
         {
             where += " AND [System.AssignedTo] = @Me";
         }
+
+        return await QueryAsync(repository, where, query.Start, w => WorkItem(repository, w, categories), ct).ConfigureAwait(false);
+    }
+
+    /// <summary>One part of the work items that match, the newest first.</summary>
+    internal async Task<RepositoryPage> QueryAsync(RepositoryAddress repository, string where, string? start, Func<JsonElement, RepositoryItem> read, CancellationToken ct)
+    {
+        int skip = Skip(start);
 
         // The query gives ids only and has no "skip", so each part asks for the ids up to its end.
         RepositoryAnswer ids = await api.QueryWorkItemsAsync(
@@ -83,20 +90,21 @@ public sealed partial class AzureDevOpsRepository(RepositoryApi api) : IReposito
 
         RepositoryAnswer answer = await api.GetAsync(
             Service,
-            $"{Root(repository)}/_apis/wit/workitems?ids={string.Join(',', wanted)}&fields=System.Id,System.WorkItemType,System.Title,System.State,System.CreatedBy,System.CreatedDate,System.Tags&errorPolicy=omit&{Version}",
+            $"{Root(repository)}/_apis/wit/workitems?ids={string.Join(',', wanted)}&fields=System.Id,System.WorkItemType,System.Title,System.State,System.CreatedBy,System.CreatedDate,System.AssignedTo,System.Tags&errorPolicy=omit&{Version}",
             WorkItems, ct).ConfigureAwait(false);
         return new RepositoryPage(
-            [.. answer.Json.Each("value").Where(w => w.ValueKind == JsonValueKind.Object).Select(w => WorkItem(repository, w, categories)).OrderBy(w => Array.IndexOf(wanted, w.Id))],
+            [.. answer.Json.Each("value").Where(w => w.ValueKind == JsonValueKind.Object).Select(read).OrderBy(w => Array.IndexOf(wanted, w.Id))],
             all.Length > skip + PageSize ? Next(skip + PageSize) : null);
     }
 
-    private async Task<RepositoryDetails> WorkItemAsync(RepositoryAddress repository, string id, CancellationToken ct)
+    internal async Task<RepositoryDetails> WorkItemAsync(RepositoryAddress repository, string id, CancellationToken ct)
     {
         Dictionary<string, string> categories = await CategoriesAsync(repository, ct).ConfigureAwait(false);
         JsonElement json = (await api.GetAsync(Service, $"{Root(repository)}/_apis/wit/workitems/{id}?{Version}", WorkItems, ct).ConfigureAwait(false)).Json;
         JsonElement fields = json.At("fields");
         List<string> facts = [];
-        if (Person(fields.At("System.AssignedTo")) is { Length: > 0 } assigned)
+        string assigned = AssignedIn(json);
+        if (assigned.Length > 0)
         {
             facts.Add($"Assigned to {assigned}");
         }
@@ -113,12 +121,12 @@ public sealed partial class AzureDevOpsRepository(RepositoryApi api) : IReposito
                 .Select(f => ImportParsers.HtmlToText(fields.At(f).Raw())).Where(t => t.Length > 0)
         ];
         (string text, bool isCut) = RepositoryJson.Text(string.Join("\n\n", parts));
-        return new RepositoryDetails(WorkItem(repository, json, categories), text, isCut, facts, [], string.Empty, IsOpen: !IsClosed(categories.GetValueOrDefault(fields.Line("System.State"))));
+        return new RepositoryDetails(WorkItem(repository, json, categories), text, isCut, facts, [], string.Empty, IsOpen: !IsClosed(categories.GetValueOrDefault(fields.Line("System.State"))), Assigned: assigned);
     }
 
     private async Task<RepositoryPage> PullsAsync(RepositoryAddress repository, RepositoryQuery query, CancellationToken ct)
     {
-        int skip = Skip(query);
+        int skip = Skip(query.Start);
         string mine = query.Mine ? $"&searchCriteria.creatorId={Uri.EscapeDataString((await WhoAsync(api, repository, ct).ConfigureAwait(false)).Id)}" : string.Empty;
         if (query.Filter == RepositoryFilter.Closed)
         {
@@ -186,7 +194,7 @@ public sealed partial class AzureDevOpsRepository(RepositoryApi api) : IReposito
             BuildItem(repository, json), string.Empty, false, facts, jobs, note, IsOpen: json.Line("status") != "completed", HasFailed: json.Line("result") is "failed" or "partiallySucceeded", WasStopped: json.Line("result") == "canceled");
     }
 
-    private async Task<Dictionary<string, string>> CategoriesAsync(RepositoryAddress repository, CancellationToken ct)
+    internal async Task<Dictionary<string, string>> CategoriesAsync(RepositoryAddress repository, CancellationToken ct)
     {
         string root = Root(repository);
         if (!_categories.TryGetValue(root, out Dictionary<string, string>? categories))
@@ -216,11 +224,13 @@ public sealed partial class AzureDevOpsRepository(RepositoryApi api) : IReposito
 
     internal static string RepositoryRoot(RepositoryAddress repository) => $"{Root(repository)}/_apis/git/repositories/{Uri.EscapeDataString(repository.Name)}";
 
-    private static int Skip(RepositoryQuery query) => int.TryParse(query.Start, NumberStyles.None, CultureInfo.InvariantCulture, out int skip) ? skip : 0;
+    private static int Skip(string? start) => int.TryParse(start, NumberStyles.None, CultureInfo.InvariantCulture, out int skip) ? skip : 0;
 
     private static string Next(int skip) => skip.ToString(CultureInfo.InvariantCulture);
 
-    private static RepositoryItem WorkItem(RepositoryAddress repository, JsonElement json, Dictionary<string, string> categories)
+    internal static string AssignedIn(JsonElement json) => Person(json.At("fields", "System.AssignedTo"));
+
+    internal static RepositoryItem WorkItem(RepositoryAddress repository, JsonElement json, Dictionary<string, string> categories)
     {
         JsonElement fields = json.At("fields");
         string id = json.Line("id");
