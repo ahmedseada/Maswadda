@@ -126,6 +126,9 @@ public static class DependencyInjection
         // Staged writer: the repository's file list for its plan prompt, through Idrak's coding tools.
         services.TryAddSingleton<IRepoFileList, IdrakRepoFileList>();
 
+        // Agentic Code: a model on this computer does the job, with Idrak's coding agent.
+        services.TryAddSingleton<Maswadda.Application.AgenticCode.ICodeModelWorkers, AgenticCode.IdrakCodeModelWorkers>();
+
         // Event cards: what Idrak itself reports.
         services.TryAddSingleton<Maswadda.Application.Automation.IModelEventSource, Automation.IdrakModelEvents>();
 

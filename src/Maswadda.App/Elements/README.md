@@ -353,7 +353,8 @@ MCP, AI input or a shared pad.
 - **Agentic Code**: `AgenticCodeRuns` holds the runs by card, so a run goes on while another pad is open and ends with its card.
   `AgenticCodeRun` makes the safe copy (`IsolatedWorkspaceOptions.FilesOnly`: no repository, no files that look like credentials),
   gives it to an `ICodeWorker`, and then reads the differences and runs the tests itself. Only `ApplyAsync` writes the user's
-  folder, and only what the user looked at. `TerminalAgentWorker` is the user's own agent in a terminal tab.
+  folder, and only what the user looked at. `TerminalAgentWorker` is the user's own agent in a terminal tab; `ICodeModelWorkers`
+  gives a model on this computer, run by Idrak, that edits files of the copy and starts no program.
 - `PrivateCards.Has` names the types whose content no model, agent, export or guest gets. Add a type there when it holds such.
 
 ## Terminal

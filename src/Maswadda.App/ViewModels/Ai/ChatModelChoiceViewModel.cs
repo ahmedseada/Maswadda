@@ -10,14 +10,29 @@ public sealed class ChatModelOption(string? path, string label, string detail) :
 {
     private string _label = label;
     private string _detail = detail;
+    private string? _short;
 
     public string? Path { get; } = path;
+
+    /// <summary>The model's name alone.</summary>
+    public string? Name { get; internal set; }
 
     public string Label
     {
         get => _label;
-        internal set => SetProperty(ref _label, value);
+        internal set
+        {
+            if (SetProperty(ref _label, value))
+            {
+                OnPropertyChanged(nameof(Short));
+            }
+        }
     }
+
+    /// <summary>For the closed list: without the remark on a model.</summary>
+    public string Short => _short ?? Label;
+
+    internal void Shorten(string text) => SetProperty(ref _short, text, nameof(Short));
 
     public string Detail
     {
@@ -43,12 +58,18 @@ public sealed class ChatModelChoiceViewModel : ObservableObject
     private const string SettingsDetail = "The chat model chosen in Settings → AI & Models.";
 
     private readonly ChatModelListing? _models;
+    private readonly ChatModelOption? _first;
+    private readonly Func<string, string>? _remark;
     private ChatModelOption _selected;
 
-    public ChatModelChoiceViewModel(ChatModelListing? models)
+    /// <param name="first">What can be chosen instead of a model; null for the model from Settings.</param>
+    /// <param name="remark">A few words about a model by its name, shown beside it.</param>
+    public ChatModelChoiceViewModel(ChatModelListing? models, ChatModelOption? first = null, Func<string, string>? remark = null)
     {
         _models = models;
-        _selected = new ChatModelOption(null, "Model from Settings", SettingsDetail);
+        _first = first;
+        _remark = remark;
+        _selected = first ?? new ChatModelOption(null, "Model from Settings", SettingsDetail);
         Options.Add(_selected);
     }
 
@@ -72,15 +93,15 @@ public sealed class ChatModelChoiceViewModel : ObservableObject
     /// <summary>Whether an installed model can be chosen instead of the one from Settings.</summary>
     public bool HasChoice => Options.Count > 1;
 
-    /// <summary>Selects a choice that was saved before. It stays when the model is gone, and says so: Settings' model never takes its place unasked.</summary>
-    public void Keep(string? path)
+    /// <summary>Selects a choice that was saved before, <paramref name="name"/> until the models are read. It stays when the model is gone, and says so: Settings' model never takes its place unasked.</summary>
+    public void Keep(string? path, string? name = null)
     {
         if (path is not null)
         {
             ChatModelOption? kept = Options.FirstOrDefault(o => o.Path == path);
             if (kept is null)
             {
-                Options.Add(kept = new ChatModelOption(path, NameOf(path), path));
+                Options.Add(kept = new ChatModelOption(path, name ?? NameOf(path), path) { Name = name });
                 OnPropertyChanged(nameof(HasChoice));
             }
 
@@ -120,7 +141,7 @@ public sealed class ChatModelChoiceViewModel : ObservableObject
 
     private async Task ShowSettingsAsync()
     {
-        if (_models!.KnowsSettings)
+        if (_first is null && _models!.KnowsSettings)
         {
             NameSettings(await _models.SettingsModelAsync());
         }
@@ -149,7 +170,7 @@ public sealed class ChatModelChoiceViewModel : ObservableObject
         {
             if (gone == _selected)
             {
-                gone.Label = $"{NameOf(gone.Path!)} · not installed";
+                gone.Label = $"{gone.Name ?? NameOf(gone.Path!)} · not installed";
             }
             else
             {
@@ -166,6 +187,12 @@ public sealed class ChatModelChoiceViewModel : ObservableObject
                 Options.Insert(Math.Min(place, Options.Count), option = new ChatModelOption(model.Id, Label(model), model.Name));
             }
 
+            option.Name = model.Name;
+            if (_remark is not null)
+            {
+                option.Shorten(model.Name);
+            }
+
             if (areFits || !option.HasFit)
             {
                 (option.Label, option.Detail, option.HasFit) = (Label(model), areFits ? model.FitReason : model.Name, areFits);
@@ -179,10 +206,10 @@ public sealed class ChatModelChoiceViewModel : ObservableObject
 
     private static string NameOf(string path) => System.IO.Path.GetFileName(path.TrimEnd('/', '\\'));
 
-    private static string Label(ArenaModelInfo model)
+    private string Label(ArenaModelInfo model)
     {
         string size = model.ParameterCount is > 0 and { } p ? $" · {ModelFitRules.FormatCount(p)}" : string.Empty;
         string fit = model.FitVerdict == MachineFitVerdict.DoesNotFit ? " · may not fit this machine now" : string.Empty;
-        return $"{model.Name}{size}{fit}";
+        return $"{model.Name}{size}{fit}{(_remark is null ? string.Empty : " · " + _remark(model.Name))}";
     }
 }

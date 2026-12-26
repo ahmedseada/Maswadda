@@ -7,6 +7,7 @@ using Maswadda.App.Checker;
 using Maswadda.App.ProjectFolders;
 using Maswadda.App.StagedWriting;
 using Maswadda.App.ViewModels;
+using Maswadda.App.ViewModels.Ai;
 using Maswadda.Application.AgenticCode;
 using Maswadda.Application.CardGraph;
 using Maswadda.Application.ClaudeCode;
@@ -28,7 +29,7 @@ public sealed class AgenticCodeElementDefinition : ElementDefinition
     public override string DisplayName => "Agentic Code";
     public override string? SettingsKey => nameof(AppSettings.DefaultAgentCommand);
     public override IReadOnlyList<string> OtherNames => ["agent", "coding agent", "claude", "fix", "برمجة", "وكيل برمجة"];
-    public override string Description => "Gives a coding job to your agent. It works in a safe copy, Maswadda runs the tests, and you apply or discard the changes";
+    public override string Description => "Gives a coding job to your agent, or to a model on this PC. It works in a safe copy, Maswadda runs the tests, and you apply or discard the changes";
     public override string BadgeColor => "#7C3AED";
     public override string IconKey => "IconElementAgenticCode";
     public override ElementCategory Category => ElementCategory.Tools;
@@ -82,6 +83,7 @@ public sealed class AgenticCodeElementViewModel : CoreElementViewModel<AgenticCo
     private static readonly TimeSpan LookEvery = TimeSpan.FromMilliseconds(200);
 
     private readonly HashSet<Guid> _added = [];
+    private readonly ChatModelOption _agentOption = new(null, "Your agent", string.Empty);
     private BoardViewModel? _board;
     private ISettingsService? _settings;
     private AgenticCodeRun? _run;
@@ -98,6 +100,8 @@ public sealed class AgenticCodeElementViewModel : CoreElementViewModel<AgenticCo
     public AgenticCodeElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
         : base(definition, model, services)
     {
+        ModelChoice = new ChatModelChoiceViewModel(GetAppService<ChatModelListing>()?.WithCoders, _agentOption, CodeModelTrials.Of);
+        ModelChoice.PropertyChanged += OnWorkerChosen;
         RunCommand = Command(RunAsync, () => CanRun);
         StopCommand = Command(StopAsync, () => IsBusy, allowReentrancy: true);
         FinishCommand = Command(() => { _run?.Finish(); return Task.CompletedTask; }, () => CanFinish);
@@ -169,10 +173,19 @@ public sealed class AgenticCodeElementViewModel : CoreElementViewModel<AgenticCo
     /// <summary>The command name of the agent, from the pad or from Settings.</summary>
     private string Agent => CliAgent.For(_board?.AgentCommand, _settings?.Current.DefaultAgentCommand);
 
-    public string WorkerName => _run is { IsOpen: true } run ? run.WorkerName : CliAgent.Label(Agent);
+    /// <summary>The user's own agent, the default, or an installed model.</summary>
+    public ChatModelChoiceViewModel ModelChoice { get; }
+
+    public bool CanChooseWorker => IsIdle && IsMine;
+
+    private string? ModelName => ModelChoice.SelectedPath is null ? null : ModelChoice.Selected.Name ?? ModelChoice.Selected.Label;
+
+    public string WorkerName => _run is { IsOpen: true } run ? run.WorkerName : ModelName ?? CliAgent.Label(Agent);
 
     /// <summary>Where the code goes, in plain words.</summary>
-    public string WorkerNote => $"{WorkerName} gets this job and can read the whole copy, so your code goes to its service.";
+    public string WorkerNote => ModelName is { } model
+        ? $"{model} works on this PC, so your code stays here. In our small test: {CodeModelTrials.Of(model)}. Look at every change before you apply it."
+        : $"{WorkerName} gets this job and can read the whole copy, so your code goes to its service.";
 
     /// <summary>The folder it works on a copy of; null: a draft around the code of a joined card, or nothing yet.</summary>
     private string? Folder => _wantsDraft ? null : ElementCore.Data.Folder ?? _board?.ProjectFolder;
@@ -264,6 +277,9 @@ public sealed class AgenticCodeElementViewModel : CoreElementViewModel<AgenticCo
 
     public bool CanDecide => IsReady && !_isDeciding && IsMine;
 
+    /// <summary>The copy or the model is not ready yet.</summary>
+    public bool IsLoading => _run is { IsLoading: true };
+
     /// <summary>The steps matter while it works; after that the files do.</summary>
     public bool ShowsSteps => Steps.Count > 0 && (IsBusy || Files.Count == 0);
 
@@ -344,10 +360,15 @@ public sealed class AgenticCodeElementViewModel : CoreElementViewModel<AgenticCo
 
         ReadParts();
         NotifyRun();
+        if (IsMine)
+        {
+            _ = ListModelsAsync();
+        }
     }
 
     protected override void OnCoreReloaded()
     {
+        ShowChosenWorker();
         // It only looks at a run that the user started before, for example before another pad was opened.
         if (_run is null && Runs?.Find(Id) is { } run)
         {
@@ -445,6 +466,74 @@ public sealed class AgenticCodeElementViewModel : CoreElementViewModel<AgenticCo
         Notify(nameof(Parts), nameof(HasParts), nameof(FolderChoices));
     }
 
+    // ---------------------------------------------------------------- who does it
+
+    /// <summary>The stored choice; showing it stores nothing.</summary>
+    private void ShowChosenWorker()
+    {
+        if (ElementCore.Data.ModelPath is { } path)
+        {
+            ModelChoice.Keep(path, ElementCore.Data.ModelName);
+        }
+        else
+        {
+            ModelChoice.Selected = _agentOption;
+        }
+    }
+
+    private void OnWorkerChosen(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(ChatModelChoiceViewModel.SelectedPath))
+        {
+            return;
+        }
+
+        (string? path, string? name) = (ModelChoice.SelectedPath, ModelName);
+        if (path != ElementCore.Data.ModelPath)
+        {
+            if (!CanChooseWorker)
+            {
+                ShowChosenWorker();
+                return;
+            }
+
+            Notice = null;
+            _ = KeepWorkerAsync(path, name);
+        }
+
+        NotifyRun();
+    }
+
+    private async Task KeepWorkerAsync(string? path, string? name)
+    {
+        try
+        {
+            await ApplyAsync(core => (core.Data.ModelPath, core.Data.ModelName) = (path, name));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            OnError(ex);
+        }
+    }
+
+    /// <summary>The names, read in the background; how they fit this PC comes when the list is opened.</summary>
+    private async Task ListModelsAsync()
+    {
+        try
+        {
+            await ModelChoice.ListAsync(withFits: false);
+            NotifyRun();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            OnError(ex);
+        }
+    }
+
+    private ICodeWorker? CreateWorker() => ModelChoice.SelectedPath is { } model
+        ? GetAppService<ICodeModelWorkers>()?.Create(model, ModelName!)
+        : GetAppService<TerminalAgentWorkers>()?.Create(Agent);
+
     // ---------------------------------------------------------------- its folder
 
     private async Task ChooseFolderAsync()
@@ -471,7 +560,7 @@ public sealed class AgenticCodeElementViewModel : CoreElementViewModel<AgenticCo
 
     private async Task RunAsync()
     {
-        if (!CanRun || Runs is not { } runs || GetAppService<TerminalAgentWorkers>() is not { } workers)
+        if (!CanRun || Runs is not { } runs || CreateWorker() is not { } worker)
         {
             return;
         }
@@ -498,7 +587,7 @@ public sealed class AgenticCodeElementViewModel : CoreElementViewModel<AgenticCo
             }
 
             _lastPrompt = CodeJobPrompt.First(Filled(ElementCore.Job), [.. Parts.Where(p => p.IsAdded).Select(p => new CodeJobPart(p.Title, p.Card.ToFilledPlainText()))]);
-            AgenticCodeRun run = await runs.CreateAsync(Id, workers.Create(Agent), folder, draft);
+            AgenticCodeRun run = await runs.CreateAsync(Id, worker, folder, draft);
             Task work = run.StartAsync(_lastPrompt);
             SetStarting(false);
             Follow(run);
@@ -765,7 +854,8 @@ public sealed class AgenticCodeElementViewModel : CoreElementViewModel<AgenticCo
 
     private void NotifyRun()
     {
-        Notify(nameof(Phase), nameof(IsOpen), nameof(IsIdle), nameof(IsBusy), nameof(IsWorking), nameof(IsWaiting), nameof(IsReady), nameof(CanFinish), nameof(CanDecide),
+        (_agentOption.Label, _agentOption.Detail) = (CliAgent.Label(Agent), "Your own agent, in the terminal. The default is in Settings.");
+        Notify(nameof(IsLoading), nameof(CanChooseWorker), nameof(Phase), nameof(IsOpen), nameof(IsIdle), nameof(IsBusy), nameof(IsWorking), nameof(IsWaiting), nameof(IsReady), nameof(CanFinish), nameof(CanDecide),
             nameof(ShowsSteps), nameof(ShowsFiles), nameof(ApplyLabel), nameof(Status), nameof(HasStatus), nameof(HasFailed), nameof(Warnings), nameof(HasWarnings), nameof(FailedTests),
             nameof(CanRun), nameof(CanShowRun), nameof(MessageHint), nameof(WorkerName), nameof(WorkerNote), nameof(FolderName), nameof(FolderText), nameof(JobLine));
         RaiseCanExecute(RunCommand, StopCommand, FinishCommand, SendCommand, ApplyCommand, DiscardCommand, ChooseFolderCommand, CopyJobCommand);

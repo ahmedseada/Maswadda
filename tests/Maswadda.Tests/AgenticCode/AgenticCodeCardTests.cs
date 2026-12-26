@@ -447,6 +447,7 @@ public sealed class AgenticCodeCardTests(ITestOutputHelper output) : IAsyncLifet
         Assert.EndsWith("applied", card.Status, StringComparison.Ordinal);
         Assert.True(SmallCard.In<ListBoxItem>(chrome).Count() < 80);
         Assert.All(new[] { start, steps, check, open, apply }, p => Assert.True(p < UiPause.Allowed, $"{p.TotalMilliseconds} ms"));
+        await _kit.EndJobsAsync();
         window.Close();
     });
 

@@ -4,6 +4,7 @@ using Maswadda.App.Elements;
 using Maswadda.App.StagedWriting;
 using Maswadda.App.Terminal;
 using Maswadda.App.ViewModels;
+using Maswadda.App.ViewModels.Ai;
 using Maswadda.Application.AgenticCode;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Models;
@@ -43,6 +44,8 @@ internal sealed class AgenticKit : IAsyncDisposable
 
     public PretendTests Tests { get; } = new();
 
+    public PretendModels Models { get; } = new();
+
     public TerminalSessionService Terminals { get; private set; } = null!;
 
     public IsolatedWorkspaceFactoryOf Workspaces { get; private set; } = null!;
@@ -68,6 +71,7 @@ internal sealed class AgenticKit : IAsyncDisposable
         {
             kit.Runs ??= new AgenticCodeRuns(kit.Workspaces, kit.Tests, pads.Items, NullLogger<AgenticCodeRuns>.Instance);
             return new DictionaryServiceProvider(pads.Services).Add(kit.Runs).Add(new TerminalAgentWorkers(launcher, kit.Terminals))
+                .Add<ICodeModelWorkers>(kit.Models).Add(new ChatModelListing(kit.Models.Installed))
                 .Add<ISettingsService>(kit.Settings).Add<IIsolatedWorkspaceFactory>(kit.Workspaces);
         });
         kit.Pad = await kit.Pads.CreatePadAsync("Pad");

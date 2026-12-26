@@ -50,7 +50,7 @@ public sealed class IdrakPadAgentService(IdrakAiContext ai, IdrakHybridSearchSer
             // Its own generator: the shared one of the chats would be held while the user decides.
             TextGenerator generator = lease.Model.CreateGenerator();
             using var watching = CancellationTokenSource.CreateLinkedTokenSource(run.Token);
-            Task watch = WatchPreparingAsync(desk, watching.Token);
+            Task watch = WatchPreparingAsync(desk.Report, watching.Token);
             try
             {
                 run.Report(55, "Working on the pad");
@@ -143,7 +143,7 @@ public sealed class IdrakPadAgentService(IdrakAiContext ai, IdrakHybridSearchSer
     private static string? Join(params string?[] notices) => string.Join(' ', notices.Where(n => !string.IsNullOrWhiteSpace(n))) is { Length: > 0 } all ? all : null;
 
     // Idrak counts the measurements it makes of a new model on this computer; while the count moves, that is what takes the time.
-    private static async Task WatchPreparingAsync(IPadAgentDesk desk, CancellationToken ct)
+    internal static async Task WatchPreparingAsync(Action<string?> report, CancellationToken ct)
     {
         long before = Backend.TuningMeasurements;
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
@@ -152,13 +152,13 @@ public sealed class IdrakPadAgentService(IdrakAiContext ai, IdrakHybridSearchSer
             while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
             {
                 long now = Backend.TuningMeasurements;
-                desk.Report(now == before ? null : Preparing);
+                report(now == before ? null : Preparing);
                 before = now;
             }
         }
         catch (OperationCanceledException)
         {
-            desk.Report(null);
+            report(null);
         }
     }
 }
