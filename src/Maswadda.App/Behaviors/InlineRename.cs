@@ -123,8 +123,8 @@ public static class InlineRename
             return;
         }
 
-        // The box's own right-click menu (Cut / Copy / Paste) takes focus without ending the rename.
-        if (e.NewFocus is DependencyObject next && VisualTreeQueries.FindAncestor<ContextMenu>(next) is not null)
+        // The box's own right-click menu (Cut / Copy / Paste) takes focus without ending the rename, and so does "New variable…".
+        if (Variables.VariableOffer.IsMakingFor(tb) || (e.NewFocus is DependencyObject next && VisualTreeQueries.FindAncestor<ContextMenu>(next) is not null))
         {
             return;
         }

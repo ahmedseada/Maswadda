@@ -303,7 +303,7 @@ public sealed class VariablesTests(ITestOutputHelper output) : IAsyncLifetime
     public async Task ASelection_BecomesAVariable()
     {
         CanvasItemViewModel note = await Card(CanvasItemType.Text, "A", "server db-01 is up");
-        _h.Board.NewVariable = async value => (await Add("server", value)).Name;
+        _h.Board.NewVariable = async (value, _) => (await Add("server", value)).Name;
         await _h.Board.MakeVariableFromSelectionAsync(note, "server db-01 is up", 7, 5);
         Assert.Equal(("server {{server}} is up", "server db-01 is up"), (note.TextContent, note.ToFilledPlainText()));
         await _h.Board.UndoAsync();

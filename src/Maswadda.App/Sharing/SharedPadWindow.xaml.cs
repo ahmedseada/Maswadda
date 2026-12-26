@@ -230,6 +230,11 @@ public partial class SharedPadWindow : Window
         bool isTyping = Keyboard.FocusedElement is TextBoxBase;
         if (e.Key == Key.Escape)
         {
+            if (Variables.VariableOffer.Close())
+            {
+                return true;
+            }
+
             if (isTyping)
             {
                 FocusPad();

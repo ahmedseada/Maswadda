@@ -169,10 +169,11 @@ public sealed class VariablesViewModel : ObservableObject, IDisposable
 
     public string NoText { get => _noText; private set => SetProperty(ref _noText, value); }
 
-    /// <summary>Starts a new variable with this value (a selection on a card) and waits until it is saved or given up.</summary>
-    public Task<string?> NewFromSelectionAsync(string value)
+    /// <summary>Starts a new variable with this value (a selection on a card) or name (typed after "{{") and waits until it is saved or given up.</summary>
+    public Task<string?> NewFromSelectionAsync(string value, string name = "")
     {
         New(value);
+        Name = name;
         _fromSelection = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         return _fromSelection.Task;
     }

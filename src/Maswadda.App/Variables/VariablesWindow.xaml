@@ -132,7 +132,7 @@
                                       ToolTip="For a password or a key: encrypted, and never shown on a card or copied"/>
                             <TextBlock Text="Value" Style="{StaticResource Quiet}" VerticalAlignment="Bottom"/>
                         </DockPanel>
-                        <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" FlowDirection="{Binding ValueDirection}" Padding="6,4"
+                        <TextBox x:Name="ValueBox" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" FlowDirection="{Binding ValueDirection}" Padding="6,4"
                                  AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54" MaxHeight="150" VerticalScrollBarVisibility="Auto" MaxLength="20000"
                                  Visibility="{Binding ShowsPlainValue, Converter={StaticResource BoolToVisibility}}" AutomationProperties.Name="Value"/>
                         <PasswordBox x:Name="SecretBox" Padding="6,4" MaxLength="20000" PasswordChanged="OnSecretTyped"

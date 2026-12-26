@@ -25,6 +25,13 @@ public static class VariableView
     public static readonly DependencyProperty InEditorProperty = DependencyProperty.RegisterAttached(
         "InEditor", typeof(bool), typeof(VariableView), new PropertyMetadata(false, OnInEditorChanged));
 
+    /// <summary>
+    /// Only the names: for boxes whose text is used with its values but always shown as written (source code, requests,
+    /// connections, titles). <see cref="InEditorProperty"/> offers them too.
+    /// </summary>
+    public static readonly DependencyProperty OffersProperty = DependencyProperty.RegisterAttached(
+        "Offers", typeof(bool), typeof(VariableView), new PropertyMetadata(false, OnOffersChanged));
+
     /// <summary>True while a known variable is used; the editor style then lays the values over a text box.</summary>
     public static readonly DependencyProperty HasValuesProperty = DependencyProperty.RegisterAttached(
         "HasValues", typeof(bool), typeof(VariableView), new PropertyMetadata(false));
@@ -42,6 +49,10 @@ public static class VariableView
     public static bool GetInEditor(DependencyObject element) => (bool)element.GetValue(InEditorProperty);
 
     public static void SetInEditor(DependencyObject element, bool value) => element.SetValue(InEditorProperty, value);
+
+    public static bool GetOffers(DependencyObject element) => (bool)element.GetValue(OffersProperty);
+
+    public static void SetOffers(DependencyObject element, bool value) => element.SetValue(OffersProperty, value);
 
     public static bool GetHasValues(DependencyObject element) => (bool)element.GetValue(HasValuesProperty);
 
@@ -75,6 +86,22 @@ public static class VariableView
             box.ClearValue(HasValuesProperty);
         }
     }
+
+    private static void OnOffersChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not TextBox box)
+        {
+            return;
+        }
+
+        box.TextChanged -= OnOfferTextChanged;
+        if ((bool)e.NewValue)
+        {
+            box.TextChanged += OnOfferTextChanged;
+        }
+    }
+
+    private static void OnOfferTextChanged(object sender, TextChangedEventArgs e) => VariableOffer.OnTextChanged((TextBox)sender);
 
     private static void OnEditorTextChanged(object sender, TextChangedEventArgs e)
     {

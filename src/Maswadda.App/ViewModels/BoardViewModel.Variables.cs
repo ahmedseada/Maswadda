@@ -10,8 +10,8 @@ public sealed partial class BoardViewModel
 {
     private PadVariables? _padVariables;
 
-    /// <summary>Set by <see cref="VariablesHost"/>: starts a new variable with this value and gives back its name, or null.</summary>
-    public Func<string, Task<string?>>? NewVariable { get; set; }
+    /// <summary>Set by <see cref="VariablesHost"/>: starts a new variable with this value and name (both may be empty) and gives back its saved name, or null.</summary>
+    public Func<string, string, Task<string?>>? NewVariable { get; set; }
 
     private void WatchVariables()
     {
@@ -82,7 +82,7 @@ public sealed partial class BoardViewModel
         item.TextContent = fullText;
         await CommitAllEditsAsync();
         await SaveItemTextAsync(item);
-        if (await NewVariable(fullText.Substring(start, length)) is { } name && string.Equals(item.TextContent, fullText, StringComparison.Ordinal))
+        if (await NewVariable(fullText.Substring(start, length), string.Empty) is { } name && string.Equals(item.TextContent, fullText, StringComparison.Ordinal))
         {
             item.TextContent = string.Concat(fullText.AsSpan(0, start), "{{" + name + "}}", fullText.AsSpan(start + length));
             await SaveItemTextAsync(item);

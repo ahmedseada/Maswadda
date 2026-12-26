@@ -17,9 +17,9 @@ public partial class VariablesWindow : Window
         InitializeComponent();
         DataContext = viewModel;
         viewModel.PropertyChanged += OnViewModelChanged;
-        viewModel.NameWanted += FocusName;
+        viewModel.NameWanted += FocusFirst;
         Activated += (_, _) => viewModel.Refresh();
-        Loaded += (_, _) => FocusName();
+        Loaded += (_, _) => FocusFirst();
         Closed += (_, _) => viewModel.Dispose();
     }
 
@@ -42,7 +42,8 @@ public partial class VariablesWindow : Window
         base.OnKeyDown(e);
     }
 
-    private void FocusName() => Dispatcher.BeginInvoke(DispatcherPriority.Input, () => NameBox.Focus());
+    /// <summary>The name, or the value when a new variable already has its name.</summary>
+    private void FocusFirst() => Dispatcher.BeginInvoke(DispatcherPriority.Input, () => (_viewModel.IsNew && _viewModel.Name.Length > 0 ? ValueBox : NameBox).Focus());
 
     private void OnSecretTyped(object sender, RoutedEventArgs e)
     {

@@ -19,7 +19,7 @@ public sealed class VariablesHost(MainViewModel main, PadVariables store, INotif
         VariableOffer.Register();
         mainWindow.VariablesButton.Click += (_, _) => Open();
         main.CommandEntryProviders.Add(CommandEntries);
-        main.Board.NewVariable = value => Open().NewFromSelectionAsync(value);
+        main.Board.NewVariable = NewAsync;
     }
 
     public IEnumerable<QuickOpenEntry> CommandEntries() =>
@@ -29,6 +29,26 @@ public sealed class VariablesHost(MainViewModel main, PadVariables store, INotif
             Group = QuickOpenViewModel.CommandsGroup
         }
     ];
+
+    /// <summary>A window that was opened only for this closes after saving, so the user is back in the card.</summary>
+    private async Task<string?> NewAsync(string value, string name)
+    {
+        bool wasOpen = _window is not null;
+        string? saved = await Open().NewFromSelectionAsync(value, name);
+        if (saved is not null && value.Length == 0)
+        {
+            if (wasOpen)
+            {
+                _mainWindow?.Activate();
+            }
+            else
+            {
+                _window?.Close();
+            }
+        }
+
+        return saved;
+    }
 
     private VariablesViewModel Open()
     {
