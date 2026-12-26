@@ -761,7 +761,7 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
                 }
                 else
                 {
-                    using FileStream stream = File.OpenRead(filePath); // given a path, a picture that cannot be read keeps its file open
+                    using FileStream stream = ImageElementViewModel.OpenPicture(filePath); // given a path, a picture that cannot be read keeps its file open
                     var bitmap = new BitmapImage();
                     bitmap.BeginInit();
                     bitmap.CacheOption = BitmapCacheOption.OnLoad;

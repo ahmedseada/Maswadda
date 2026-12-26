@@ -123,7 +123,7 @@ public sealed class ShelfRow : ObservableObject
     {
         try
         {
-            using FileStream stream = System.IO.File.OpenRead(path);
+            using FileStream stream = ImageElementViewModel.OpenPicture(path);
             var bitmap = new BitmapImage();
             bitmap.BeginInit();
             bitmap.CacheOption = BitmapCacheOption.OnLoad;

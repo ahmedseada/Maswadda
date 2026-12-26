@@ -183,7 +183,7 @@ public sealed class ImageElementViewModel : FileElementViewModel
         }
 
         int width = IsMediaCover ? CoverDecodeWidth(path) : ThumbnailDecodeWidth;
-        using FileStream stream = File.OpenRead(path); // given a path, a picture that cannot be read keeps its file open
+        using FileStream stream = OpenPicture(path); // given a path, a picture that cannot be read keeps its file open
         var bitmap = new BitmapImage();
         bitmap.BeginInit();
         bitmap.CacheOption = BitmapCacheOption.OnLoad;
@@ -194,10 +194,13 @@ public sealed class ImageElementViewModel : FileElementViewModel
         return bitmap;
     }
 
+    /// <summary>Opens a picture to read it, so that the card or its pad can still be deleted, with the file, at that moment.</summary>
+    internal static FileStream OpenPicture(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+
     /// <summary>A wide picture that fills a tall card is drawn by its height, so it needs more than the usual width.</summary>
     private static int CoverDecodeWidth(string path)
     {
-        using FileStream stream = File.OpenRead(path);
+        using FileStream stream = OpenPicture(path);
         BitmapFrame frame = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0];
         int wanted = (int)Math.Min((double)ThumbnailDecodeWidth * frame.PixelWidth / frame.PixelHeight, frame.PixelWidth);
         return Math.Clamp(wanted, ThumbnailDecodeWidth, MaxCoverDecodeWidth);
