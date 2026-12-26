@@ -41,14 +41,14 @@ public sealed class Level1PresentationTests : IDisposable
             return;
         }
 
-        for (int attempt = 0; attempt < 3; attempt++)
+        for (int attempt = 0; attempt < 40; attempt++)
         {
             try
             {
                 Directory.Delete(_tempRoot, recursive: true);
                 return;
             }
-            catch (IOException) when (attempt < 2)
+            catch (IOException) when (attempt < 39) // the picture is still being read
             {
                 Thread.Sleep(50);
             }

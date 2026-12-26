@@ -197,7 +197,8 @@ public sealed class EnvironmentCardTests
         await RunAsync(kit.Row("B").RemoveCommand);
         Assert.Equal(("A", 3), (Assert.Single(card.Rows).Name, kit.Catalog.Data.Apps.Count));
 
-        // A copy of the card on any pad has the same stored text.
+        // A copy of the card on any pad has the same stored text. Nobody waited for the save of the choice above.
+        await CardWrites.OneByOneAsync(kit.Harness.Items, () => Task.CompletedTask);
         CanvasItem stored = (await kit.Harness.Items.GetByIdAsync(card.Id))!;
         Assert.Equal(work.Id, EnvironmentElementCore.Load(stored.TextContent).Data.EnvironmentId);
         await kit.OpenAsync(EnvironmentElementCore.Load(stored.TextContent));

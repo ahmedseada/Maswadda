@@ -427,6 +427,7 @@ public sealed class ToolbarsMenusTests
     }
 
     [Fact]
+    [OneAtATime]
     public async Task QuickOpen_StartsSearchByMeaning_AndShowsTheWordMatchesFirst()
     {
         var meaning = new FirstMeaningSearch();

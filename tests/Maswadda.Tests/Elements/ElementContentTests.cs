@@ -490,6 +490,7 @@ public sealed class ElementContentTests : IDisposable
     // ------------------------------------------------------------------ File: font preview
 
     [Fact]
+    [OneAtATime]
     public async Task FontFiles_ShowASampleAndWhatTheFontCovers_OtherFilesDoNot()
     {
         string ttf = Path.Combine(_tempRoot, "Amiri-Regular.ttf");

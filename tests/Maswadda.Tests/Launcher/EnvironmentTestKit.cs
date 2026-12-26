@@ -114,6 +114,7 @@ internal sealed class EnvironmentTestKit : IAsyncDisposable
     {
         await Harness.OpenPadAsync(id => CanvasItem.Create(id, CanvasItemType.Environment, "Environment", CanvasRect.Create(0, 0, width, 340), StorageMode.Inline, Clock.UtcNow, textContent: core.Save()));
         Card = (EnvironmentElementViewModel)Harness.Board.Items.Single();
+        await Card.Loading; // its last step fills the rows on another thread here, so half of them can be there earlier
         await WaitAsync(() => Card.EnvironmentName.Length > 0 && (Card.IsEmpty || Card.Rows.Count > 0));
     }
 

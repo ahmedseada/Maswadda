@@ -11,6 +11,7 @@ namespace Maswadda.Tests.CodeHelp;
 
 /// <summary>"Improve This Code…" (C14).</summary>
 [Trait("Category", "Ai")]
+[OneAtATime]
 public sealed class ImproveCodeTests
 {
     private const string Code = "int Add(int a, int b)\r\n{\r\n    return a + b;\r\n}\r\n";

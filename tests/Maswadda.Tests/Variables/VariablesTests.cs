@@ -28,6 +28,7 @@ using Xunit.Abstractions;
 namespace Maswadda.Tests.Variables;
 
 /// <summary>Variables on a real pad (SQLite in a temp folder): {{name}} is stored, the value is shown, copied and sent.</summary>
+[OneAtATime]
 public sealed class VariablesTests(ITestOutputHelper output) : IAsyncLifetime
 {
     private const string Secret = "s3cr3t-value";
@@ -170,6 +171,7 @@ public sealed class VariablesTests(ITestOutputHelper output) : IAsyncLifetime
         var link = (LinkElementViewModel)await Card(CanvasItemType.Link, "Docs", "https://{{host}}/start");
         _h.Board.SelectByIds([link.Id]);
         _h.Board.OpenPrimaryExternalCommand.Execute(null);
+        await Eventually.TrueAsync(() => _h.Shell.OpenedPaths.Count > 0);
         Assert.Equal(["https://docs.example.com/start"], _h.Shell.OpenedPaths);
 
         // A value can't turn the card into a way to start a program or open a file.
