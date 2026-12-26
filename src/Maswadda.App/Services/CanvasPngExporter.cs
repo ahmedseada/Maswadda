@@ -45,7 +45,8 @@ public static class CanvasPngExporter
             }
         }
 
-        ExportBoardToPng(canvasControl, outputFilePath, snapshots, includeBackground);
+        RenderTargetBitmap picture = Draw(canvasControl, snapshots, includeBackground);
+        await Task.Run(() => Save(picture, outputFilePath), ct); // packing it takes up to a second, and the place can be slow
     }
 
     public static void ExportBoardToPng(
@@ -60,6 +61,23 @@ public static class CanvasPngExporter
             throw new ArgumentException("Output file path is required.", nameof(outputFilePath));
         }
 
+        Save(Draw(canvasControl, snapshots, includeBackground), outputFilePath);
+    }
+
+    private static void Save(BitmapSource picture, string outputFilePath)
+    {
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(picture));
+
+        using FileStream fs = File.Create(outputFilePath);
+        encoder.Save(fs);
+    }
+
+    private static RenderTargetBitmap Draw(
+        SpatialCanvasControl canvasControl,
+        IReadOnlyList<(FrameworkElement Host, ImageSource Image)>? snapshots,
+        bool includeBackground)
+    {
         Elements.LateCard.DrawAll();
         canvasControl.UpdateLayout();
         Emoji.EmojiPictures.Finish();
@@ -114,12 +132,8 @@ public static class CanvasPngExporter
 
             var rtb = new RenderTargetBitmap(pixelWidth, pixelHeight, 96, 96, PixelFormats.Pbgra32);
             rtb.Render(drawingVisual);
-
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(rtb));
-
-            using FileStream fs = File.Create(outputFilePath);
-            encoder.Save(fs);
+            rtb.Freeze();
+            return rtb;
         }
         finally
         {

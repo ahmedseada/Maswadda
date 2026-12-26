@@ -1,3 +1,4 @@
+using Maswadda.Application.CardGraph;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Elements.Conversion;
@@ -195,7 +196,7 @@ public sealed class ItemCaptureService
         using IOperationHandle? op = _tracker?.Begin("Pasting from clipboard", "Inspecting clipboard...");
         try
         {
-            ClipboardPayload payload = _clipboard.InspectClipboard();
+            ClipboardPayload payload = await _clipboard.InspectClipboardAsync();
             switch (payload.Kind)
             {
                 case ClipboardPayloadKind.ImagePng when payload.ImagePngBytes is { Length: > 0 }:
@@ -228,7 +229,7 @@ public sealed class ItemCaptureService
                 case ClipboardPayloadKind.Text when !string.IsNullOrWhiteSpace(payload.Text):
                 {
                     string text = payload.Text.Trim();
-                    if (Directory.Exists(text))
+                    if (await Task.Run(() => Directory.Exists(text), ct))
                     {
                         (double fw, double fh) = FileTypeClassifier.GetDefaultSize(CanvasItemType.FolderShortcut);
                         string folderName = Path.GetFileName(text.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
@@ -462,7 +463,7 @@ public sealed class ItemCaptureService
         CancellationToken ct = default)
     {
         (double w, double h) = FileTypeClassifier.GetDefaultSize(CanvasItemType.Audio);
-        long? fileSize = _vault.GetFileSize(vaultRelativeWavPath);
+        long? fileSize = await Task.Run(() => _vault.GetFileSize(vaultRelativeWavPath), ct);
         CanvasItem voiceItem = CanvasItem.Create(
             boardId,
             CanvasItemType.Audio,
@@ -495,7 +496,8 @@ public sealed class ItemCaptureService
                 return item;
             }
 
-            if (!File.Exists(item.FilePath))
+            string source = item.FilePath;
+            if (!await Task.Run(() => File.Exists(source), ct))
             {
                 op?.Fail("Source file was not found on disk");
                 return item;
@@ -503,10 +505,14 @@ public sealed class ItemCaptureService
 
             op?.Report(45, $"Copying {Path.GetFileName(item.FilePath)}...");
             string relPath = await _vault.CopyFileToVaultAsync(item.BoardId, item.FilePath, ct);
-            long? size = _vault.GetFileSize(relPath);
-            item.ConvertToVaultManaged(relPath, size, _clock.UtcNow);
+            long? size = await Task.Run(() => _vault.GetFileSize(relPath), ct);
             op?.Report(85, "Updating SQLite metadata...");
-            await _items.SaveAsync(item, ct);
+            await CardWrites.OneByOneAsync(_items, async () =>
+            {
+                item = await _items.GetByIdAsync(itemId, ct) ?? item; // copying took a while: it can be changed since
+                item.ConvertToVaultManaged(relPath, size, _clock.UtcNow);
+                await _items.SaveAsync(item, ct);
+            }, ct);
             _logger.LogInformation("Embedded linked file for item {ItemId} into vault", itemId);
             op?.Complete("Embedded in vault");
             return item;
@@ -518,50 +524,58 @@ public sealed class ItemCaptureService
         }
     }
 
-    public async Task UpdateItemTextAsync(Guid itemId, string? textContent, CancellationToken ct = default)
-    {
-        CanvasItem? item = await _items.GetByIdAsync(itemId, ct);
-        if (item is null)
+    /// <param name="saved">Runs right after the write and before any other change of a card, so undo steps keep their order.</param>
+    public Task UpdateItemTextAsync(Guid itemId, string? textContent, CancellationToken ct = default, Action? saved = null) =>
+        CardWrites.OneByOneAsync(_items, async () =>
         {
-            return;
-        }
+            CanvasItem? item = await _items.GetByIdAsync(itemId, ct);
+            if (item is null)
+            {
+                return;
+            }
 
-        item.UpdateText(textContent, _clock.UtcNow);
-        await _items.SaveAsync(item, ct);
-    }
+            item.UpdateText(textContent, _clock.UtcNow);
+            await _items.SaveAsync(item, ct);
+            saved?.Invoke();
+        }, ct);
 
     /// <summary>Saves the content of one mode of a card (<see cref="ModeContent"/>).</summary>
-    public async Task UpdateModeContentAsync(Guid itemId, CanvasItemType mode, string? content, CancellationToken ct = default)
-    {
-        if (await _items.GetByIdAsync(itemId, ct) is { } item && ModeContent.Write(item, mode, content, _clock.UtcNow))
+    public Task UpdateModeContentAsync(Guid itemId, CanvasItemType mode, string? content, CancellationToken ct = default) =>
+        CardWrites.OneByOneAsync(_items, async () =>
         {
+            if (await _items.GetByIdAsync(itemId, ct) is { } item && ModeContent.Write(item, mode, content, _clock.UtcNow))
+            {
+                await _items.SaveAsync(item, ct);
+            }
+        }, ct);
+
+    /// <param name="saved">Runs right after the write and before any other change of a card, so undo steps keep their order.</param>
+    public Task RenameItemAsync(Guid itemId, string newTitle, CancellationToken ct = default, Action? saved = null) =>
+        CardWrites.OneByOneAsync(_items, async () =>
+        {
+            CanvasItem? item = await _items.GetByIdAsync(itemId, ct);
+            if (item is null)
+            {
+                return;
+            }
+
+            item.Rename(newTitle, _clock.UtcNow);
             await _items.SaveAsync(item, ct);
-        }
-    }
+            saved?.Invoke();
+        }, ct);
 
-    public async Task RenameItemAsync(Guid itemId, string newTitle, CancellationToken ct = default)
-    {
-        CanvasItem? item = await _items.GetByIdAsync(itemId, ct);
-        if (item is null)
+    public Task SetAccentColorAsync(Guid itemId, string? accentColor, CancellationToken ct = default) =>
+        CardWrites.OneByOneAsync(_items, async () =>
         {
-            return;
-        }
+            CanvasItem? item = await _items.GetByIdAsync(itemId, ct);
+            if (item is null)
+            {
+                return;
+            }
 
-        item.Rename(newTitle, _clock.UtcNow);
-        await _items.SaveAsync(item, ct);
-    }
-
-    public async Task SetAccentColorAsync(Guid itemId, string? accentColor, CancellationToken ct = default)
-    {
-        CanvasItem? item = await _items.GetByIdAsync(itemId, ct);
-        if (item is null)
-        {
-            return;
-        }
-
-        item.SetAccentColor(accentColor, _clock.UtcNow);
-        await _items.SaveAsync(item, ct);
-    }
+            item.SetAccentColor(accentColor, _clock.UtcNow);
+            await _items.SaveAsync(item, ct);
+        }, ct);
 
     public async Task<CanvasConnection> ConnectItemsAsync(
         Guid boardId,

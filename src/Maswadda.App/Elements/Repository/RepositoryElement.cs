@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Input;
 using Maswadda.App.Actions;
 using Maswadda.App.ProjectFolders;
+using Maswadda.App.Services;
 using Maswadda.App.Settings;
 using Maswadda.App.Validation;
 using Maswadda.App.ViewModels;
@@ -184,17 +185,7 @@ public sealed class RepositoryElementViewModel : CoreElementViewModel<Repository
     public ICommand MakeTaskCommand { get; }
 
     /// <summary>Opens an address in the browser; tests replace it. The addresses are made by <see cref="RepositoryAddress"/>.</summary>
-    public Action<string> OpenAddress { get; set; } = address =>
-    {
-        try
-        {
-            Process.Start(new ProcessStartInfo(address) { UseShellExecute = true })?.Dispose();
-        }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            // No default browser: nothing to open.
-        }
-    };
+    public Action<string> OpenAddress { get; set; } = Browser.Open;
 
     /// <summary>Asks git where a folder came from; tests replace it. Its own runner, with the Git window's short list of commands.</summary>
     public Func<string, Task<GitResult<string>>> ReadOrigin { get; set; } =

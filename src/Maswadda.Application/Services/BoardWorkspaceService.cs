@@ -1,3 +1,4 @@
+using Maswadda.Application.CardGraph;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
@@ -72,6 +73,7 @@ public sealed class BoardWorkspaceService
         using IOperationHandle? op = _tracker?.Begin("Loading board", "Fetching items and connections...");
         try
         {
+            await CardWrites.OneByOneAsync(_items, () => Task.CompletedTask, ct); // after the changes of its cards that are still being written
             Board? board = await _boards.GetByIdAsync(boardId, ct);
             if (board is null)
             {

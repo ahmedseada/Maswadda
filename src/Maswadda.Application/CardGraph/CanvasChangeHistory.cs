@@ -45,8 +45,11 @@ public interface ICanvasChangeHistory
     /// <summary>Why Redo is unavailable although a step was undone (part of it can only be undone), else null.</summary>
     string? RedoBlockedReason { get; }
 
-    /// <summary>Records a change that was already written to storage on the active pad (clears that pad's redo stack).</summary>
-    void Record(CanvasChangeSet change);
+    /// <summary>
+    /// Records a change that was already written to storage on <paramref name="pad"/>, or on the active pad when it is null
+    /// (clears that pad's redo stack).
+    /// </summary>
+    void Record(CanvasChangeSet change, Guid? pad = null);
 
     /// <summary>
     /// Makes the two newest steps of a pad one step named <paramref name="description"/>, so one Undo takes both back. They stay
@@ -101,7 +104,6 @@ public sealed class CanvasChangeHistory : ICanvasChangeHistory
     private readonly ILogger _logger;
     private readonly Dictionary<Guid, PadStacks> _pads = [];
     private readonly object _sync = new();
-    private readonly SemaphoreSlim _gate = new(1, 1);
     private Guid? _lastRecordedPad;
 
     public CanvasChangeHistory(
@@ -141,7 +143,7 @@ public sealed class CanvasChangeHistory : ICanvasChangeHistory
         }
     }
 
-    public void Record(CanvasChangeSet change)
+    public void Record(CanvasChangeSet change, Guid? pad = null)
     {
         ArgumentNullException.ThrowIfNull(change);
         if (change.IsEmpty)
@@ -149,11 +151,11 @@ public sealed class CanvasChangeHistory : ICanvasChangeHistory
             return;
         }
 
-        Guid pad = ActivePadId ?? change.AffectedBoardIds.FirstOrDefault();
+        Guid owner = pad ?? ActivePadId ?? change.AffectedBoardIds.FirstOrDefault();
         var expired = new List<(CanvasChangeSet Step, bool Undone)>();
         lock (_sync)
         {
-            PadStacks stacks = StacksFor(pad);
+            PadStacks stacks = StacksFor(owner);
             stacks.Undo.AddLast(change);
             while (stacks.Undo.Count > MaxDepth)
             {
@@ -166,10 +168,10 @@ public sealed class CanvasChangeHistory : ICanvasChangeHistory
                 expired.Add((stacks.Redo.Pop(), true));
             }
 
-            _lastRecordedPad = pad;
+            _lastRecordedPad = owner;
         }
 
-        Changed?.Invoke(new CanvasChangeEvent(change, CanvasChangeKind.Applied, pad));
+        Changed?.Invoke(new CanvasChangeEvent(change, CanvasChangeKind.Applied, owner));
         if (expired.Count > 0)
         {
             _ = ReleaseSafeAsync(expired, CancellationToken.None);
@@ -243,93 +245,95 @@ public sealed class CanvasChangeHistory : ICanvasChangeHistory
 
     public async Task<CanvasChangeSet?> UndoAsync(CancellationToken ct = default)
     {
+        Guid pad = CurrentPad();
+        CanvasChangeSet? change = await CardWrites.OneByOneAsync(_items, () => UndoCoreAsync(pad, ct), ct);
+        if (change is not null)
+        {
+            Changed?.Invoke(new CanvasChangeEvent(change, CanvasChangeKind.Undone, pad));
+        }
+
+        return change;
+    }
+
+    private async Task<CanvasChangeSet?> UndoCoreAsync(Guid pad, CancellationToken ct)
+    {
         // No ConfigureAwait(false): the caller (the UI) gets its context back, and workspace steps touch the UI.
-        await _gate.WaitAsync(ct);
         CanvasChangeSet? change;
-        Guid pad;
-        try
+        lock (_sync)
         {
-            lock (_sync)
-            {
-                pad = CurrentPad();
-                change = _pads.TryGetValue(pad, out PadStacks? s) ? s.Undo.Last?.Value : null;
-                DropIfChangedByOthers(s, change, undone: false);
-            }
-
-            if (change is null)
-            {
-                return null;
-            }
-
-            CanvasChangeSet inverse = change.Inverse();
-            await CanvasChangeApplier.ApplyAsync(inverse, _items, _connections, ct);
-            if (inverse.Workspace?.Apply is { } revertWorkspace)
-            {
-                await revertWorkspace(ct);
-            }
-
-            lock (_sync)
-            {
-                PadStacks stacks = StacksFor(pad);
-                if (ReferenceEquals(stacks.Undo.Last?.Value, change))
-                {
-                    stacks.Undo.RemoveLast();
-                }
-
-                stacks.Redo.Push(change);
-            }
-        }
-        finally
-        {
-            _gate.Release();
+            change = _pads.TryGetValue(pad, out PadStacks? s) ? s.Undo.Last?.Value : null;
+            DropIfChangedByOthers(s, change, undone: false);
         }
 
-        Changed?.Invoke(new CanvasChangeEvent(change, CanvasChangeKind.Undone, pad));
+        if (change is null)
+        {
+            return null;
+        }
+
+        CanvasChangeSet inverse = change.Inverse();
+        await CanvasChangeApplier.ApplyAsync(inverse, _items, _connections, ct);
+        if (inverse.Workspace?.Apply is { } revertWorkspace)
+        {
+            await revertWorkspace(ct);
+        }
+
+        lock (_sync)
+        {
+            PadStacks stacks = StacksFor(pad);
+            if (ReferenceEquals(stacks.Undo.Last?.Value, change))
+            {
+                stacks.Undo.RemoveLast();
+            }
+
+            stacks.Redo.Push(change);
+        }
+
         return change;
     }
 
     public async Task<CanvasChangeSet?> RedoAsync(CancellationToken ct = default)
     {
-        await _gate.WaitAsync(ct);
+        Guid pad = CurrentPad();
+        CanvasChangeSet? change = await CardWrites.OneByOneAsync(_items, () => RedoCoreAsync(pad, ct), ct);
+        if (change is not null)
+        {
+            Changed?.Invoke(new CanvasChangeEvent(change, CanvasChangeKind.Redone, pad));
+        }
+
+        return change;
+    }
+
+    private async Task<CanvasChangeSet?> RedoCoreAsync(Guid pad, CancellationToken ct)
+    {
         CanvasChangeSet? change;
-        Guid pad;
-        try
+        lock (_sync)
         {
-            lock (_sync)
-            {
-                pad = CurrentPad();
-                change = _pads.TryGetValue(pad, out PadStacks? s) && s.Redo.Count > 0 ? s.Redo.Peek() : null;
-                DropIfChangedByOthers(s, change, undone: true);
-            }
-
-            if (change is null || !change.CanReapply)
-            {
-                return null;
-            }
-
-            await CanvasChangeApplier.ApplyAsync(change, _items, _connections, ct);
-            if (change.Workspace?.Apply is { } applyWorkspace)
-            {
-                await applyWorkspace(ct);
-            }
-
-            lock (_sync)
-            {
-                PadStacks stacks = StacksFor(pad);
-                if (stacks.Redo.Count > 0 && ReferenceEquals(stacks.Redo.Peek(), change))
-                {
-                    stacks.Redo.Pop();
-                }
-
-                stacks.Undo.AddLast(change);
-            }
-        }
-        finally
-        {
-            _gate.Release();
+            change = _pads.TryGetValue(pad, out PadStacks? s) && s.Redo.Count > 0 ? s.Redo.Peek() : null;
+            DropIfChangedByOthers(s, change, undone: true);
         }
 
-        Changed?.Invoke(new CanvasChangeEvent(change, CanvasChangeKind.Redone, pad));
+        if (change is null || !change.CanReapply)
+        {
+            return null;
+        }
+
+        await CanvasChangeApplier.ApplyAsync(change, _items, _connections, ct);
+        if (change.Workspace?.Apply is { } applyWorkspace)
+        {
+            await applyWorkspace(ct);
+        }
+
+        lock (_sync)
+        {
+            PadStacks stacks = StacksFor(pad);
+            if (stacks.Redo.Count > 0 && ReferenceEquals(stacks.Redo.Peek(), change))
+            {
+                stacks.Redo.Pop();
+            }
+
+            stacks.Undo.AddLast(change);
+        }
+
         return change;
     }
 

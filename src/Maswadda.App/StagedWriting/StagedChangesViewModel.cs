@@ -88,6 +88,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
     private readonly Dictionary<string, string> _keptResults = new(StringComparer.OrdinalIgnoreCase);
     private SnippetDraftFolder? _draft;
     private string? _draftProblem;
+    private int _draftRequest;
     private bool _isDraftTask;
     private bool _refreshQueued;
     private bool _disposed;
@@ -247,6 +248,7 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
                 }
                 else
                 {
+                    _draftRequest++; // a draft that is still being made is not wanted
                     TargetFolder = value.Path;
                 }
             }
@@ -552,21 +554,40 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
         }
     }
 
+    /// <summary>Completes when the draft folder asked for last is made and shown, or could not be made.</summary>
+    public Task DraftReady { get; private set; } = Task.CompletedTask;
+
+    private void EnsureDraft() => DraftReady = EnsureDraftAsync();
+
     /// <summary>Puts the draft folder in the folder box, making it first when there is none.</summary>
-    private void EnsureDraft()
+    private async Task EnsureDraftAsync()
     {
+        int request = ++_draftRequest;
         if (_draft is null && _services.DraftWorkspaces is { } workspaces)
         {
             bool forTests = _services.Executor.Kind == CodeTaskExecutorKind.TestWriter;
+            IReadOnlyList<CodeSnippet> snippets = _packet.Snippets;
+            _draftProblem = "Making a draft folder for this code…";
+            TargetFolder = string.Empty;
+            OnPropertyChanged(nameof(AvailabilityText));
+            SnippetDraftFolder? draft = null;
+            string? problem;
             try
             {
-                // A few small files; off the UI thread's context so waiting here cannot block their continuations.
-                (_draft, _draftProblem) = Task.Run(() => SnippetDraftFolder.CreateAsync(workspaces, _packet.Snippets, forTests)).GetAwaiter().GetResult();
+                (draft, problem) = await Task.Run(() => SnippetDraftFolder.CreateAsync(workspaces, snippets, forTests));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                _draftProblem = $"The draft folder could not be made ({ex.Message}). Choose a project folder.";
+                problem = $"The draft folder could not be made ({ex.Message}). Choose a project folder.";
             }
+
+            if (request != _draftRequest || TargetFolder.Trim().Length > 0)
+            {
+                DeleteDraft(draft); // the window was closed, or serves another task, or another folder was chosen
+                return;
+            }
+
+            (_draft, _draftProblem) = (draft, problem);
         }
 
         TargetFolder = _draft?.Path ?? string.Empty;
@@ -581,13 +602,17 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
     /// <summary>Deletes the draft folder in the background. Only the app's own workspace is deleted, never the folder in the box.</summary>
     private void ReleaseDraft()
     {
-        if (_draft is not { } draft)
-        {
-            return;
-        }
-
+        _draftRequest++;
+        DeleteDraft(_draft);
         _draft = null;
-        DraftCleanup = Task.WhenAll(DraftCleanup, Task.Run(async () => await draft.DisposeAsync()));
+    }
+
+    private void DeleteDraft(SnippetDraftFolder? draft)
+    {
+        if (draft is not null)
+        {
+            DraftCleanup = Task.WhenAll(DraftCleanup, Task.Run(async () => await draft.DisposeAsync()));
+        }
     }
 
     /// <summary>Completes when every released draft folder is deleted (or left for the next start's cleanup).</summary>
@@ -1022,8 +1047,14 @@ public sealed class StagedChangesViewModel : ObservableObject, IDisposable, ICod
 
         if (!await _refreshGate.WaitAsync(0))
         {
+            // The refresh that runs starts over; who asked for this one waits until the list is up to date.
             _refreshQueued = true;
-            return;
+            await _refreshGate.WaitAsync();
+            if (!_refreshQueued)
+            {
+                _refreshGate.Release();
+                return;
+            }
         }
 
         try

@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Maswadda.App.Emoji;
+using Maswadda.App.Services;
 
 namespace Maswadda.App.Terminal;
 
@@ -1032,7 +1033,7 @@ public sealed class AnsiTerminalControl : FrameworkElement
         e.Handled = true;
     }
 
-    private void CopySelection()
+    private async void CopySelection()
     {
         string text = SelectedText;
         ClearSelection();
@@ -1042,44 +1043,33 @@ public sealed class AnsiTerminalControl : FrameworkElement
             return;
         }
 
-        for (int attempt = 0; attempt < 5; attempt++)
+        await UseClipboardAsync(() =>
         {
-            try
-            {
-                Clipboard.SetText(text);
-                return;
-            }
-            catch (COMException)
-            {
-                Thread.Sleep(20);
-            }
+            Clipboard.SetText(text);
+            return true;
+        });
+    }
+
+    private async void PasteFromClipboard()
+    {
+        TerminalSession? session = _session;
+        string? text = session is null ? null : await UseClipboardAsync(() => Clipboard.ContainsText() ? Clipboard.GetText() : null);
+        if (!string.IsNullOrEmpty(text))
+        {
+            session!.Paste(text);
+            ScrollToEnd();
         }
     }
 
-    private void PasteFromClipboard()
+    private static async Task<T?> UseClipboardAsync<T>(Func<T?> use)
     {
-        if (_session is null)
+        try
         {
-            return;
+            return await ClipboardThread.Shared.RunAsync(use);
         }
-
-        string? text = null;
-        for (int attempt = 0; attempt < 5 && text is null; attempt++)
+        catch (Exception ex) when (ex is ExternalException or OutOfMemoryException)
         {
-            try
-            {
-                text = Clipboard.ContainsText() ? Clipboard.GetText() : string.Empty;
-            }
-            catch (COMException)
-            {
-                Thread.Sleep(20);
-            }
-        }
-
-        if (!string.IsNullOrEmpty(text))
-        {
-            _session.Paste(text);
-            ScrollToEnd();
+            return default; // another program holds it: nothing is copied or pasted
         }
     }
 }

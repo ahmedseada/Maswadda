@@ -25,7 +25,7 @@ public sealed class FakeClipboardPort : IClipboardPort
     public string? LastSetText { get; private set; }
     public string? LastSetImagePath { get; private set; }
 
-    public ClipboardPayload InspectClipboard() => NextPayload;
+    public Task<ClipboardPayload> InspectClipboardAsync() => Task.FromResult(NextPayload);
 
     public void SetText(string text)
     {
@@ -44,7 +44,7 @@ public sealed class FakeClipboardPort : IClipboardPort
         NextPayload = text.Length == 0 ? new(ClipboardPayloadKind.Empty) : new(ClipboardPayloadKind.Text, Text: text);
     }
 
-    public ClipboardCards? GetCards() => ClipboardCards.Read(LastSetCards);
+    public Task<ClipboardCards?> GetCardsAsync() => Task.FromResult(ClipboardCards.Read(LastSetCards));
 
     public void SetImageFromFile(string imagePath)
     {

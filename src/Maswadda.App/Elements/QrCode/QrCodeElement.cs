@@ -275,7 +275,7 @@ public sealed class QrCodeElementViewModel : CoreElementViewModel<QrCodeElementC
     {
         if (_png is not null)
         {
-            SaveFile(_png, "Save QR code", "PNG image (*.png)|*.png", ElementCore.SuggestedFileName(Title), "QR code");
+            _ = SaveFileAsync(_png, "Save QR code", "PNG image (*.png)|*.png", ElementCore.SuggestedFileName(Title), "QR code");
         }
     }
 

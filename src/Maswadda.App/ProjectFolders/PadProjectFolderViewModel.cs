@@ -17,7 +17,7 @@ public sealed class PadProjectFolderViewModel : ObservableObject, IDisposable
     private readonly BoardViewModel _board;
     private readonly IShellLauncherPort _shell;
     private readonly INotificationCenter? _notifications;
-    private readonly RelayCommand _open;
+    private readonly AsyncRelayCommand _open;
     private readonly AsyncRelayCommand _unlink;
     private string _typedPath = string.Empty;
     private string? _problem;
@@ -32,7 +32,7 @@ public sealed class PadProjectFolderViewModel : ObservableObject, IDisposable
         _notifications = notifications;
         ChooseCommand = new AsyncRelayCommand(() => ChooseAsync(_board.ActiveBoard?.Id, FolderPath), onError: Report);
         LinkTypedCommand = new AsyncRelayCommand(LinkTypedAsync, onError: Report);
-        _open = new RelayCommand(Open, () => HasFolder && !IsMissing, Report);
+        _open = new AsyncRelayCommand(OpenAsync, () => HasFolder && !IsMissing, Report);
         _unlink = new AsyncRelayCommand(UnlinkAsync, () => HasFolder, Report);
         _board.PropertyChanged += OnBoardPropertyChanged;
         LastRead = ReadFolderAsync();
@@ -131,9 +131,9 @@ public sealed class PadProjectFolderViewModel : ObservableObject, IDisposable
         TypedPath = string.Empty;
     }
 
-    private void Open()
+    private async Task OpenAsync()
     {
-        if (FolderPath is { } folder && !(Directory.Exists(folder) && _shell.OpenInDefaultApp(folder)))
+        if (FolderPath is { } folder && !await Task.Run(() => Directory.Exists(folder) && _shell.OpenInDefaultApp(folder)))
         {
             _notifications?.Publish("Project Folder", $"This folder could not be opened: {folder}", ToastSeverity.Warning);
             Refresh();

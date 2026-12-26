@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
+using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
 using Microsoft.Win32;
 
@@ -35,14 +36,14 @@ public partial class StagedChangesWindow : Window
         Task.WaitAny([_viewModel.DraftCleanup], TimeSpan.FromSeconds(3));
     }
 
-    private void OnBrowseFolderClick(object sender, RoutedEventArgs e)
+    private async void OnBrowseFolderClick(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFolderDialog
         {
             Title = "Choose the project folder",
             Multiselect = false
         };
-        if (Directory.Exists(_viewModel.TargetFolder))
+        if (await QuickDisk.FolderExistsAsync(_viewModel.TargetFolder))
         {
             dialog.InitialDirectory = _viewModel.TargetFolder;
         }

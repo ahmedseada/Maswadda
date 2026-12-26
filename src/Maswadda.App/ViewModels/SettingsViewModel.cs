@@ -84,8 +84,8 @@ public sealed class SettingsViewModel : DrawerViewModelBase
         OpenSettingsCommand = new RelayCommand(Open, onError: ex => _notifications.ReportCrash("Open Settings", ex));
         CloseSettingsCommand = new RelayCommand(Close, onError: ex => _notifications.ReportCrash("Close Settings", ex));
         ResetToDefaultsCommand = new AsyncRelayCommand(ResetToDefaultsAsync, onError: ex => _notifications.ReportCrash("Reset Settings", ex));
-        OpenDataFolderCommand = new RelayCommand(() => OpenDirectory(MaswaddaStorageOptions.Default.DataDirectory, "Data"), onError: ex => _notifications.ReportCrash("Open Data Folder", ex));
-        OpenLogsFolderCommand = new RelayCommand(() => OpenDirectory(MaswaddaStorageOptions.Default.LogsDirectory, "Logs"), onError: ex => _notifications.ReportCrash("Open Logs Folder", ex));
+        OpenDataFolderCommand = new AsyncRelayCommand(() => OpenDirectoryAsync(MaswaddaStorageOptions.Default.DataDirectory, "Data"), onError: ex => _notifications.ReportCrash("Open Data Folder", ex));
+        OpenLogsFolderCommand = new AsyncRelayCommand(() => OpenDirectoryAsync(MaswaddaStorageOptions.Default.LogsDirectory, "Logs"), onError: ex => _notifications.ReportCrash("Open Logs Folder", ex));
         RefreshHardwareInfoCommand = new AsyncRelayCommand(RefreshHardwareInfoAsync, onError: ex => _notifications.ReportCrash("Detect Hardware", ex));
         UnloadIdleModelsCommand = new AsyncRelayCommand(UnloadIdleModelsAsync, onError: ex => _notifications.ReportCrash("Unload Idle Models", ex));
         SelectCategoryCommand = new RelayCommand<SettingsCategoryViewModel>(c =>
@@ -114,7 +114,7 @@ public sealed class SettingsViewModel : DrawerViewModelBase
             ex => _notifications.ReportCrash("Open Model Arena", ex));
         SetGiphyKeyCommand = new AsyncRelayCommand(SetGiphyKeyAsync, () => _giphyKeys is not null, ex => _notifications.ReportCrash("Set GIPHY Key", ex));
         RemoveGiphyKeyCommand = new AsyncRelayCommand(RemoveGiphyKeyAsync, () => _giphyKeys?.HasKey == true, ex => _notifications.ReportCrash("Remove GIPHY Key", ex));
-        GetGiphyKeyCommand = new RelayCommand(() => _shellLauncher.OpenInDefaultApp(Maswadda.Application.Giphy.GiphyMessages.DevelopersUrl), onError: ex => _notifications.ReportCrash("Open GIPHY Developers", ex));
+        GetGiphyKeyCommand = new AsyncRelayCommand(() => _shellLauncher.OpenInDefaultAppAsync(Maswadda.Application.Giphy.GiphyMessages.DevelopersUrl), onError: ex => _notifications.ReportCrash("Open GIPHY Developers", ex));
         OpenCategoryCommand = new RelayCommand<object>(p =>
         {
             Open();
@@ -708,35 +708,35 @@ public sealed class SettingsViewModel : DrawerViewModelBase
             Category: NotificationCategory.System));
     }
 
-    private Task BrowseFolderAsync(TextSettingRow row, string title)
+    private async Task BrowseFolderAsync(TextSettingRow row, string title)
     {
         var dialog = new OpenFolderDialog { Title = $"Choose the {title.ToLowerInvariant()}", Multiselect = false };
-        if (!string.IsNullOrWhiteSpace(row.Text) && Directory.Exists(row.Text))
+        if (!string.IsNullOrWhiteSpace(row.Text) && await QuickDisk.FolderExistsAsync(row.Text))
         {
             dialog.InitialDirectory = row.Text;
         }
 
         if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.FolderName))
         {
-            return Task.CompletedTask;
+            return;
         }
 
         row.Text = dialog.FolderName;
-        return row.CommitAsync();
+        await row.CommitAsync();
     }
 
-    private void OpenDirectory(string path, string label)
+    private async Task OpenDirectoryAsync(string path, string label)
     {
         try
         {
-            Directory.CreateDirectory(path);
+            await Task.Run(() => Directory.CreateDirectory(path));
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Could not create {Label} directory {Path}.", label, path);
         }
 
-        if (!_shellLauncher.OpenInDefaultApp(path))
+        if (!await _shellLauncher.OpenInDefaultAppAsync(path))
         {
             _notifications.Publish($"Cannot Open {label} Folder", $"Failed to open {path}.", ToastSeverity.Warning);
         }

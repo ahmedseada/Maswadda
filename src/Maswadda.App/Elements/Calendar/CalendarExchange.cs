@@ -21,7 +21,7 @@ internal static class CalendarExchange
     };
 
     /// <summary>Asks where to save and writes the events as an .ics file.</summary>
-    public static bool Save(IReadOnlyList<CalendarEvent> events, string name, IServiceProvider? services, INotificationCenter notifications, TimeZoneInfo? zone = null)
+    public static async Task<bool> SaveAsync(IReadOnlyList<CalendarEvent> events, string name, IServiceProvider? services, INotificationCenter notifications, TimeZoneInfo? zone = null)
     {
         if (events.Count == 0)
         {
@@ -39,7 +39,7 @@ internal static class CalendarExchange
         DateTimeOffset now = (Get<IDateTimeProvider>(services) ?? ElementAppServicesRegistration.SystemClock).UtcNow;
         try
         {
-            File.WriteAllText(path, IcsCalendar.Write(events, now, zone ?? TimeZoneInfo.Local), new UTF8Encoding(false));
+            await Task.Run(() => File.WriteAllText(path, IcsCalendar.Write(events, now, zone ?? TimeZoneInfo.Local), new UTF8Encoding(false)));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

@@ -204,7 +204,7 @@ public abstract class CoreElementViewModel<TCore> : CanvasItemViewModel
     }
 
     /// <summary>Asks where to save and writes the bytes; false when cancelled or failed (a toast explains failures).</summary>
-    protected bool SaveFile(byte[] content, string title, string filter, string suggestedFileName, string what)
+    protected async Task<bool> SaveFileAsync(byte[] content, string title, string filter, string suggestedFileName, string what)
     {
         ArgumentNullException.ThrowIfNull(content);
         IElementFilePicker picker = GetAppService<IElementFilePicker>() ?? WpfElementFilePicker.Instance;
@@ -216,7 +216,7 @@ public abstract class CoreElementViewModel<TCore> : CanvasItemViewModel
 
         try
         {
-            File.WriteAllBytes(path, content);
+            await File.WriteAllBytesAsync(path, content);
             Notifications.Publish("Saved", $"{what} saved to {Path.GetFileName(path)}.", ToastSeverity.Success, NotificationCategory.Feature);
             return true;
         }
@@ -236,6 +236,7 @@ public abstract class CoreElementViewModel<TCore> : CanvasItemViewModel
             return false;
         }
 
-        return shell.OpenInDefaultApp(uri.AbsoluteUri);
+        _ = shell.OpenInDefaultAppAsync(uri.AbsoluteUri);
+        return true;
     }
 }

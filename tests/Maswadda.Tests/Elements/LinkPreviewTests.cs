@@ -217,7 +217,7 @@ public sealed class LinkPreviewTests : IDisposable
         Assert.Equal(0, previews.FetchCount);
         LinkElementViewModel cached = Card(fixture, "https://cached.test/");
         LinkElementViewModel plain = Card(fixture, "https://plain.test/");
-        Assert.True(cached.HasPreview);
+        await Eventually.TrueAsync(() => cached.HasPreview); // the saved preview is read in the background
         Assert.Equal("From cache", cached.PageTitle);
         Assert.True(plain.ShowEmptyHint);
 
@@ -306,6 +306,7 @@ public sealed class LinkPreviewTests : IDisposable
         await using SqliteBoardFixture fixture = await SqliteBoardFixture.CreateAsync(linkPreviews: previews);
         await fixture.LoadPadAsync("Links", Link("https://ar.test/", "a"), Link("https://en.test/", "b"));
 
+        await Eventually.TrueAsync(() => Card(fixture, "https://ar.test/").HasPreview && Card(fixture, "https://en.test/").HasPreview);
         Assert.Equal(FlowDirection.RightToLeft, Card(fixture, "https://ar.test/").PageDirection);
         Assert.Equal(FlowDirection.LeftToRight, Card(fixture, "https://en.test/").PageDirection);
     }

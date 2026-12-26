@@ -11,7 +11,7 @@ public sealed class SqliteLauncherRepository(SqliteConnectionFactory connections
 
     public async Task<LauncherData> LoadAsync(CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await connections.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await using SqliteConnection connection = await connections.OpenToReadAsync(ct);
         List<LauncherAppType> types = await ReadAsync(connection, "SELECT id, name, is_project, start_command, entry_point, sort_order, import_key FROM launcher_types ORDER BY sort_order, rowid;",
             r => new LauncherAppType(Id(r, 0), r.GetString(1), r.GetBoolean(2), r.GetString(3), r.GetString(4), r.GetInt32(5), Text(r, 6)), ct).ConfigureAwait(false);
         List<LauncherIde> ides = await ReadAsync(connection, "SELECT id, name, program, type_id, is_default, uses_entry_point, import_key FROM launcher_ides ORDER BY rowid;",
@@ -34,7 +34,7 @@ public sealed class SqliteLauncherRepository(SqliteConnectionFactory connections
     public async Task SaveAsync(LauncherData changed, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(changed);
-        await using SqliteConnection connection = await connections.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await using SqliteConnection connection = await connections.OpenToWriteAsync(ct);
         await using SqliteTransaction tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
         foreach (LauncherAppType type in changed.Types)
         {
@@ -97,13 +97,13 @@ public sealed class SqliteLauncherRepository(SqliteConnectionFactory connections
 
     public async Task<IReadOnlyList<LauncherRun>> GetRunsAsync(Guid? appId = null, int limit = 100, CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await connections.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await using SqliteConnection connection = await connections.OpenToReadAsync(ct);
         return await ReadAsync(connection, $"{RunColumns} WHERE @0 IS NULL OR app_id = @0 ORDER BY started_at DESC LIMIT @1;", Run, ct, appId, limit).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<LauncherRun>> GetCurrentRunsAsync(CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await connections.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await using SqliteConnection connection = await connections.OpenToReadAsync(ct);
         return await ReadAsync(connection, $"{RunColumns} AS r WHERE outcome = 0 OR started_at = (SELECT MAX(started_at) FROM launcher_runs WHERE app_id = r.app_id);", Run, ct).ConfigureAwait(false);
     }
 
@@ -113,7 +113,7 @@ public sealed class SqliteLauncherRepository(SqliteConnectionFactory connections
 
     private async Task RunAloneAsync(string sql, CancellationToken ct, params object?[] values)
     {
-        await using SqliteConnection connection = await connections.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await using SqliteConnection connection = await connections.OpenToWriteAsync(ct);
         await RunAsync(connection, null, sql, ct, values).ConfigureAwait(false);
     }
 

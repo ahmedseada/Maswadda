@@ -233,7 +233,7 @@ public sealed class AudioElementViewModel : FileElementViewModel
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(input) || !File.Exists(input))
+        if (string.IsNullOrWhiteSpace(input) || !await QuickDisk.FileExistsAsync(input))
         {
             Notifications.Publish(actionName, "The audio file could not be found on disk.", ToastSeverity.Warning, NotificationCategory.System, input);
             return;
@@ -252,7 +252,7 @@ public sealed class AudioElementViewModel : FileElementViewModel
             produced = await Task.Run(() => run(input, output, ct), ct).ConfigureAwait(true);
         });
 
-        if (!finished || produced is null || produced.Error is not null || !File.Exists(output))
+        if (!finished || produced is null || produced.Error is not null || !await QuickDisk.FileExistsAsync(output))
         {
             await DiscardDerivedFileAsync(relativePath);
             if (finished)
@@ -327,7 +327,7 @@ public sealed class AudioElementViewModel : FileElementViewModel
         }
 
         string? path = ResolvedFilePath;
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        if (string.IsNullOrWhiteSpace(path) || !HasFileOnDisk)
         {
             Notifications.Publish("Audio Missing", "The audio file could not be found on disk.", ToastSeverity.Warning, NotificationCategory.System, path);
             return;

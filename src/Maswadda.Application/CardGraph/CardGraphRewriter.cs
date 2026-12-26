@@ -34,9 +34,14 @@ public sealed class CardGraphRewriter : ICardGraphRewriter
         _plainText = plainText ?? throw new ArgumentNullException(nameof(plainText));
     }
 
-    public async Task<CardGraphResult> MergeAsync(CardMergeRequest request, CancellationToken ct = default)
+    public Task<CardGraphResult> MergeAsync(CardMergeRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        return InTurnAsync(pad => MergeCoreAsync(request, pad, ct), ct);
+    }
+
+    private async Task<CardGraphResult> MergeCoreAsync(CardMergeRequest request, Guid? pad, CancellationToken ct)
+    {
         CanvasItem survivor = await RequireAsync(request.SurvivorId, ct).ConfigureAwait(false);
         var others = new List<CanvasItem>();
         foreach (Guid id in request.MergedIds.Distinct().Where(id => id != survivor.Id))
@@ -109,13 +114,18 @@ public sealed class CardGraphRewriter : ICardGraphRewriter
         }
 
         string description = request.Description ?? $"Merge {others.Count + 1} cards into “{merged.Title}”";
-        CanvasChangeSet change = await CommitAsync(new CardGraphEdit(description, upserts, deletes, add, remove), ct).ConfigureAwait(false);
+        CanvasChangeSet change = await CommitAsync(new CardGraphEdit(description, upserts, deletes, add, remove), pad, ct).ConfigureAwait(false);
         return new CardGraphResult(change, survivor.Id, created, notes);
     }
 
-    public async Task<CardGraphResult> SplitAsync(CardSplitRequest request, CancellationToken ct = default)
+    public Task<CardGraphResult> SplitAsync(CardSplitRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        return InTurnAsync(pad => SplitCoreAsync(request, pad, ct), ct);
+    }
+
+    private async Task<CardGraphResult> SplitCoreAsync(CardSplitRequest request, Guid? pad, CancellationToken ct)
+    {
         if (request.Parts.Count == 0)
         {
             throw new CardGraphException("A split needs at least one part.");
@@ -155,37 +165,52 @@ public sealed class CardGraphRewriter : ICardGraphRewriter
         }
 
         string description = request.Description ?? $"Split “{source.Title}” into {request.Parts.Count} cards";
-        CanvasChangeSet change = await CommitAsync(new CardGraphEdit(description, request.Parts, deletes, add, remove), ct).ConfigureAwait(false);
+        CanvasChangeSet change = await CommitAsync(new CardGraphEdit(description, request.Parts, deletes, add, remove), pad, ct).ConfigureAwait(false);
         return new CardGraphResult(change, request.Parts[0].Id, [.. request.Parts.Select(p => p.Id)], []);
     }
 
-    public async Task<CardGraphResult> ReplaceAsync(CanvasItem replacement, string description, CancellationToken ct = default)
+    public Task<CardGraphResult> ReplaceAsync(CanvasItem replacement, string description, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(replacement);
+        return InTurnAsync(pad => ReplaceCoreAsync(replacement, description, pad, ct), ct);
+    }
+
+    private async Task<CardGraphResult> ReplaceCoreAsync(CanvasItem replacement, string description, Guid? pad, CancellationToken ct)
+    {
         CanvasItem existing = await RequireAsync(replacement.Id, ct).ConfigureAwait(false);
         if (existing.BoardId != replacement.BoardId)
         {
             throw new CardGraphException("Use a transfer to move a card to another pad.");
         }
 
-        CanvasChangeSet change = await CommitAsync(CardGraphEdit.Of(description, [replacement]), ct).ConfigureAwait(false);
+        CanvasChangeSet change = await CommitAsync(CardGraphEdit.Of(description, [replacement]), pad, ct).ConfigureAwait(false);
         return new CardGraphResult(change, replacement.Id, [], []);
     }
 
-    public async Task<CardGraphResult> TransferAsync(CardTransferRequest request, CancellationToken ct = default)
+    public Task<CardGraphResult> TransferAsync(CardTransferRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        return InTurnAsync(pad => TransferOneAsync(request, pad, ct), ct);
+    }
+
+    private async Task<CardGraphResult> TransferOneAsync(CardTransferRequest request, Guid? pad, CancellationToken ct)
+    {
         TransferPlan plan = await PlanTransferAsync(request, ct).ConfigureAwait(false);
         string verb = request.Copy ? "Copy" : "Move";
         string description = request.Description ?? (plan.Sources.Count == 1
             ? $"{verb} “{plan.Sources[0].Title}” to another pad"
             : $"{verb} {plan.Sources.Count} cards to another pad");
-        return await TransferAsync([plan], description, ct).ConfigureAwait(false);
+        return await TransferAsync([plan], description, pad, ct).ConfigureAwait(false);
     }
 
-    public async Task<CardGraphResult> TransferManyAsync(IReadOnlyList<CardTransferRequest> requests, string description, CancellationToken ct = default)
+    public Task<CardGraphResult> TransferManyAsync(IReadOnlyList<CardTransferRequest> requests, string description, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(requests);
+        return InTurnAsync(pad => TransferManyCoreAsync(requests, description, pad, ct), ct);
+    }
+
+    private async Task<CardGraphResult> TransferManyCoreAsync(IReadOnlyList<CardTransferRequest> requests, string description, Guid? pad, CancellationToken ct)
+    {
         if (requests.Count == 0)
         {
             throw new CardGraphException("No card was chosen.");
@@ -197,7 +222,7 @@ public sealed class CardGraphRewriter : ICardGraphRewriter
             plans.Add(await PlanTransferAsync(request, ct).ConfigureAwait(false));
         }
 
-        return await TransferAsync(plans, description, ct).ConfigureAwait(false);
+        return await TransferAsync(plans, description, pad, ct).ConfigureAwait(false);
     }
 
     /// <summary>What one transfer writes. <paramref name="DroppedLines"/> are the lines to cards that do not come along.</summary>
@@ -209,7 +234,7 @@ public sealed class CardGraphRewriter : ICardGraphRewriter
         IReadOnlyList<Guid> DroppedLines,
         IReadOnlyList<string> Notes);
 
-    private async Task<CardGraphResult> TransferAsync(IReadOnlyList<TransferPlan> plans, string description, CancellationToken ct)
+    private async Task<CardGraphResult> TransferAsync(IReadOnlyList<TransferPlan> plans, string description, Guid? pad, CancellationToken ct)
     {
         List<CanvasItem> upserts = [.. plans.SelectMany(p => p.Upserts)];
         List<string> notes = [.. plans.SelectMany(p => p.Notes)];
@@ -219,7 +244,7 @@ public sealed class CardGraphRewriter : ICardGraphRewriter
             notes.Add($"{dropped} line(s) to cards that stayed behind were removed (Undo restores them).");
         }
 
-        CanvasChangeSet change = await CommitAsync(new CardGraphEdit(description, upserts, [], [.. plans.SelectMany(p => p.Lines)], []), ct).ConfigureAwait(false);
+        CanvasChangeSet change = await CommitAsync(new CardGraphEdit(description, upserts, [], [.. plans.SelectMany(p => p.Lines)], []), pad, ct).ConfigureAwait(false);
         return new CardGraphResult(change, upserts[0].Id, [.. plans.Where(p => p.Request.Copy).SelectMany(p => p.Upserts).Select(u => u.Id)], notes);
     }
 
@@ -322,21 +347,34 @@ public sealed class CardGraphRewriter : ICardGraphRewriter
         }
     }
 
-    public async Task<CardGraphResult> ApplyAsync(CardGraphEdit edit, CancellationToken ct = default)
+    public Task<CardGraphResult> ApplyAsync(CardGraphEdit edit, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(edit);
-        CanvasChangeSet change = await CommitAsync(edit, ct).ConfigureAwait(false);
+        CardGraphEdit now = edit with { Upserts = [.. edit.Upserts.Select(CanvasItemCopy.Clone)] }; // the cards go on changing while this waits
+        return InTurnAsync(pad => ApplyCoreAsync(now, pad, ct), ct);
+    }
+
+    private async Task<CardGraphResult> ApplyCoreAsync(CardGraphEdit edit, Guid? pad, CancellationToken ct)
+    {
+        CanvasChangeSet change = await CommitAsync(edit, pad, ct).ConfigureAwait(false);
         HashSet<Guid> existed = change.ItemsBefore.Select(i => i.Id).ToHashSet();
         List<Guid> created = change.ItemsAfter.Where(i => !existed.Contains(i.Id)).Select(i => i.Id).ToList();
         return new CardGraphResult(change, edit.Upserts.FirstOrDefault()?.Id, created, []);
     }
 
+    // The step belongs to the pad that was open when it was asked for: the user can be on another one when it is written.
+    private Task<CardGraphResult> InTurnAsync(Func<Guid?, Task<CardGraphResult>> work, CancellationToken ct)
+    {
+        Guid? pad = _history.ActivePadId;
+        return CardWrites.OneByOneAsync(_items, () => work(pad), ct);
+    }
+
     /// <summary>Snapshots the "before" state of everything the edit touches, writes it, and records one undo step.</summary>
-    private async Task<CanvasChangeSet> CommitAsync(CardGraphEdit edit, CancellationToken ct)
+    private async Task<CanvasChangeSet> CommitAsync(CardGraphEdit edit, Guid? pad, CancellationToken ct)
     {
         CanvasChangeSet change = await BuildChangeAsync(edit, ct).ConfigureAwait(false);
         await CanvasChangeApplier.ApplyAsync(change, _items, _connections, ct).ConfigureAwait(false);
-        _history.Record(change);
+        _history.Record(change, pad);
         return change;
     }
 

@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using Maswadda.App.Actions;
 using Maswadda.App.Elements;
+using Maswadda.App.Services;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
@@ -888,25 +889,23 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
     }
 
     /// <summary>True when the attached file exists (folders override this).</summary>
-    public virtual bool HasFileOnDisk
-    {
-        get
-        {
-            string? path = ResolvedFilePath;
-            if (string.IsNullOrWhiteSpace(path))
-            {
-                return false;
-            }
+    public virtual bool HasFileOnDisk =>
+        QuickDisk.FileExists(ResolvedFilePath, () => _ = DeliveryBus.RunOnUiAsync(NotifyFileOnDisk));
 
-            try
-            {
-                return File.Exists(path);
-            }
-            catch
-            {
-                return false;
-            }
+    /// <summary>A slow drive answered after all, and other than was thought.</summary>
+    protected virtual void NotifyFileOnDisk()
+    {
+        if (IsDisposed)
+        {
+            return;
         }
+
+        OnPropertyChanged(nameof(HasFileOnDisk));
+        OnPropertyChanged(nameof(CanEmbedToVault));
+        OnPropertyChanged(nameof(CanOptimizeImage));
+        OnPropertyChanged(nameof(CanProcessAudio));
+        OnPropertyChanged(nameof(CanTranscribeWithIdrak));
+        OnPropertyChanged(nameof(CanOcrWithIdrak));
     }
 
     public string FormattedSize
@@ -1614,14 +1613,9 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
         OnPropertyChanged(nameof(IsExternalLinked));
         OnPropertyChanged(nameof(IsVaultManaged));
         OnPropertyChanged(nameof(ResolvedFilePath));
-        OnPropertyChanged(nameof(HasFileOnDisk));
-        OnPropertyChanged(nameof(CanEmbedToVault));
+        NotifyFileOnDisk();
         OnPropertyChanged(nameof(FormattedSize));
         OnPropertyChanged(nameof(FormattedDuration));
-        OnPropertyChanged(nameof(CanOptimizeImage));
-        OnPropertyChanged(nameof(CanProcessAudio));
-        OnPropertyChanged(nameof(CanTranscribeWithIdrak));
-        OnPropertyChanged(nameof(CanOcrWithIdrak));
         OnModelRefreshed();
     }
 

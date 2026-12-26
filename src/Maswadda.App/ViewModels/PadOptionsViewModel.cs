@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows.Input;
 using System.Windows.Media;
 using Maswadda.App.CanvasLayer;
+using Maswadda.App.Services;
 using Maswadda.App.Settings;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
@@ -75,6 +76,7 @@ public sealed class PadOptionsViewModel : ObservableObject, IDisposable
     private readonly SettingsViewModel _settings;
     private readonly IClipboardPort? _clipboard;
     private readonly INotificationCenter? _notifications;
+    private int _imageRefresh;
     private readonly BackgroundImageStore _images;
     private readonly List<SettingRowViewModel> _imageRows = [];
     private bool _isOpen;
@@ -254,7 +256,7 @@ public sealed class PadOptionsViewModel : ObservableObject, IDisposable
     public static bool IsImageFile(string? path) =>
         !string.IsNullOrWhiteSpace(path)
         && ImageExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)
-        && File.Exists(path);
+        && QuickDisk.FileExists(path);
 
     private async Task ChooseImageAsync()
     {
@@ -273,7 +275,7 @@ public sealed class PadOptionsViewModel : ObservableObject, IDisposable
 
     private async Task PasteImageAsync()
     {
-        ClipboardPayload? payload = _clipboard?.InspectClipboard();
+        ClipboardPayload? payload = _clipboard is null ? null : await _clipboard.InspectClipboardAsync();
         if (payload?.Kind == ClipboardPayloadKind.ImagePng && payload.ImagePngBytes is { Length: > 0 } bytes)
         {
             await ImportAndUseAsync(() => _images.ImportBytes(bytes));
@@ -322,7 +324,7 @@ public sealed class PadOptionsViewModel : ObservableObject, IDisposable
 
     private async Task UseImageKeyAsync(string key)
     {
-        _images.Touch(key);
+        await Task.Run(() => _images.Touch(key));
         CanvasBackgroundSpec spec = Spec;
         await ApplySpecAsync(spec with { ImageKey = key });
         RefreshImageOptions();
@@ -353,12 +355,34 @@ public sealed class PadOptionsViewModel : ObservableObject, IDisposable
         return ((AsyncRelayCommand<string>)_board.SetCanvasBackgroundStyleCommand).ExecuteAsync(serialized);
     }
 
-    private void RefreshImageOptions()
+    // Reading and drawing them takes a few hundred milliseconds: the ones that are shown stay until the new ones are there.
+    private void RefreshImageOptions() => LastImageRefresh = RefreshImageOptionsAsync(++_imageRefresh);
+
+    /// <summary>The last reading of the pictures to choose from (tests wait for it).</summary>
+    internal Task LastImageRefresh { get; private set; } = Task.CompletedTask;
+
+    private async Task RefreshImageOptionsAsync(int refresh)
     {
-        ImageOptions.Clear();
-        foreach (BackgroundImageEntry entry in _images.Recent(6).Concat(BackgroundImageStore.BuiltInWallpapers))
+        try
         {
-            ImageOptions.Add(new BackgroundImageOptionViewModel(entry, _images.Load(entry.Key)));
+            List<(BackgroundImageEntry Entry, ImageSource? Image)> found = await Task.Run(() =>
+                _images.Recent(6).Concat(BackgroundImageStore.BuiltInWallpapers).Select(entry => (entry, _images.Load(entry.Key))).ToList());
+            if (refresh != _imageRefresh)
+            {
+                return;
+            }
+
+            ImageOptions.Clear();
+            foreach ((BackgroundImageEntry entry, ImageSource? image) in found)
+            {
+                ImageOptions.Add(new BackgroundImageOptionViewModel(entry, image));
+            }
+
+            SyncSelection();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Report(ex);
         }
     }
 

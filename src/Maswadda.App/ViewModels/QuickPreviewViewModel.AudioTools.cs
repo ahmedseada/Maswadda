@@ -214,7 +214,7 @@ public sealed partial class QuickPreviewViewModel
     public async Task LoadSpectrogramAsync()
     {
         string? path = ResolvedPath;
-        if (_elementTools?.Spectrogram is not { } port || string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        if (_elementTools?.Spectrogram is not { } port || string.IsNullOrWhiteSpace(path) || !await QuickDisk.FileExistsAsync(path))
         {
             SpectrogramStatus = "The spectrogram is not available for this file.";
             return;
@@ -263,7 +263,7 @@ public sealed partial class QuickPreviewViewModel
     {
         string? input = ResolvedPath;
         if (_elementTools?.AudioClipEditor is not { } editor || CurrentItem is not AudioElementViewModel source ||
-            !HasSpectrogramSelection || string.IsNullOrWhiteSpace(input) || !File.Exists(input) ||
+            !HasSpectrogramSelection || string.IsNullOrWhiteSpace(input) || !await QuickDisk.FileExistsAsync(input) || !HasSpectrogramSelection ||
             source.Host?.CreateActionContext().Board is not { } board)
         {
             return;
@@ -292,7 +292,7 @@ public sealed partial class QuickPreviewViewModel
         }
 
         string range = $"{FormatClock(start.TotalSeconds)}–{FormatClock(end.TotalSeconds)}";
-        if (ct.IsCancellationRequested || result is not { IsSuccess: true } || !File.Exists(output))
+        if (ct.IsCancellationRequested || result is not { IsSuccess: true } || !await QuickDisk.FileExistsAsync(output))
         {
             await source.DiscardDerivedFileAsync(relativePath);
             if (!ct.IsCancellationRequested)

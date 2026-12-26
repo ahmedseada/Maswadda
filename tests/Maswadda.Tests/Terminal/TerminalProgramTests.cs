@@ -127,13 +127,15 @@ public sealed class TerminalProgramTests : IDisposable
     public void PanelShortcuts_LeaveCtrlJToTheTerminal() => HiddenDesktop.Run(async () =>
     {
         using TerminalStage stage = await TerminalStage.OpenAsync();
-        var service = new TerminalSessionService(new ShellProfileCatalog(new SystemShellEnvironment()), new QuietPtyFactory(), _ => null);
+        stage.Shells = new QuietPtyFactory();
+        var service = new TerminalSessionService(new ShellProfileCatalog(new SystemShellEnvironment()), stage.Shells, _ => null);
         var row = new RowDefinition();
         var splitter = new GridSplitter();
         using var host = new TerminalPanelHost(stage.Window, service, stage.Panel, row, splitter);
         service.TogglePanel();
         stage.Window.PreviewKeyDown += (_, e) => host.HandleWindowPreviewKeyDown(e);
         stage.View.Focus();
+        await Eventually.TrueAsync(() => stage.Shells.Last is not null);
         await HiddenDesktop.SettleAsync();
         stage.Sent();
 

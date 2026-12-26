@@ -1,3 +1,4 @@
+using Maswadda.Application.CardGraph;
 using Maswadda.App.Proposals;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements;
@@ -209,18 +210,21 @@ public sealed class ChatCardAnswers(
         await _saving.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (await items.GetByIdAsync(card).ConfigureAwait(false) is not { } item)
+            return await CardWrites.OneByOneAsync(items, async () =>
             {
-                return false;
-            }
+                if (await items.GetByIdAsync(card).ConfigureAwait(false) is not { } item)
+                {
+                    return false;
+                }
 
-            if (change(item.TextContent) is { } text)
-            {
-                item.UpdateText(text, clock.UtcNow);
-                await items.SaveAsync(item).ConfigureAwait(false);
-            }
+                if (change(item.TextContent) is { } text)
+                {
+                    item.UpdateText(text, clock.UtcNow);
+                    await items.SaveAsync(item).ConfigureAwait(false);
+                }
 
-            return true;
+                return true;
+            }).ConfigureAwait(false);
         }
         finally
         {

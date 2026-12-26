@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -10,6 +9,7 @@ using Markdig.Extensions.TaskLists;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 using Maswadda.App.Emoji;
+using Maswadda.App.Services;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Services;
 using MdBlock = Markdig.Syntax.Block;
@@ -619,14 +619,7 @@ public static class MarkdownFlowDocumentBuilder
         hyperlink.Click += (_, e) =>
         {
             e.Handled = true;
-            try
-            {
-                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
-            }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
-            {
-                // No default browser: nothing to open.
-            }
+            Browser.Open(url);
         };
     }
 

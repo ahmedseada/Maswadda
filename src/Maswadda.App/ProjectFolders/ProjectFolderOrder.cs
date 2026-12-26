@@ -1,4 +1,5 @@
 using System.IO;
+using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
 
 namespace Maswadda.App.ProjectFolders;
@@ -48,7 +49,7 @@ public static class ProjectFolderOrder
     private static string? FullPathIfExists(string? path)
     {
         string trimmed = path?.Trim().Trim('"') ?? string.Empty;
-        return Path.IsPathFullyQualified(trimmed) && Directory.Exists(trimmed)
+        return Path.IsPathFullyQualified(trimmed) && QuickDisk.FolderExists(trimmed)
             ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(trimmed))
             : null;
     }

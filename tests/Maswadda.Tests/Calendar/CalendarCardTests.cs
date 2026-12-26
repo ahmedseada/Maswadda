@@ -67,6 +67,7 @@ public sealed class CalendarCardTests : IAsyncLifetime
         using var folder = new Validation.TempFolder("MswCalendar");
         _files.Path = Path.Combine(folder.Path, "own.ics");
         calendar.ExportCommand.Execute(null);
+        await Eventually.WrittenAsync(_files.Path!);
         string file = await File.ReadAllTextAsync(_files.Path);
         Assert.Contains("Review in Hall 3", file, StringComparison.Ordinal);
         Assert.DoesNotContain("s3cret", file, StringComparison.Ordinal);
@@ -218,7 +219,9 @@ public sealed class CalendarCardTests : IAsyncLifetime
             Assert.False(calendar.HasImport);
             Assert.Equal("موعد", Assert.Single(calendar.SelectedEntries).Title);
 
+            File.Delete(path);
             calendar.ExportCommand.Execute(null);
+            await Eventually.WrittenAsync(path);
             Assert.Equal("موعد", Assert.Single(IcsCalendar.Read(await File.ReadAllTextAsync(path), Cet).Events).Title);
 
             await Run(calendar.ImportCommand);

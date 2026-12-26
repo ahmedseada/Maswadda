@@ -24,7 +24,7 @@ public sealed class SqliteBoardRepository : IBoardRepository
 
     public async Task<IReadOnlyList<Board>> GetAllAsync(CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await _connectionFactory.OpenToReadAsync(ct);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = $"SELECT {SelectColumns} FROM boards ORDER BY is_pinned DESC, sort_order ASC, updated_at DESC, created_at DESC;";
 
@@ -40,7 +40,7 @@ public sealed class SqliteBoardRepository : IBoardRepository
 
     public async Task<Board?> GetByIdAsync(Guid boardId, CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await _connectionFactory.OpenToReadAsync(ct);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = $"SELECT {SelectColumns} FROM boards WHERE id = @id LIMIT 1;";
         cmd.Parameters.AddWithValue("@id", boardId.ToString("D"));
@@ -53,7 +53,7 @@ public sealed class SqliteBoardRepository : IBoardRepository
     {
         ArgumentNullException.ThrowIfNull(board);
 
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await _connectionFactory.OpenToWriteAsync(ct);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = """
             INSERT INTO boards (
@@ -105,7 +105,7 @@ public sealed class SqliteBoardRepository : IBoardRepository
 
     public async Task<IReadOnlyList<BoardFolder>> GetFoldersAsync(CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await _connectionFactory.OpenToReadAsync(ct);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = "SELECT id, name, is_collapsed, sort_order, created_at, updated_at FROM board_folders ORDER BY sort_order ASC, name ASC;";
 
@@ -129,7 +129,7 @@ public sealed class SqliteBoardRepository : IBoardRepository
     {
         ArgumentNullException.ThrowIfNull(folder);
 
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await _connectionFactory.OpenToWriteAsync(ct);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = """
             INSERT INTO board_folders (id, name, is_collapsed, sort_order, created_at, updated_at)
@@ -152,7 +152,7 @@ public sealed class SqliteBoardRepository : IBoardRepository
 
     public async Task DeleteFolderAsync(Guid folderId, CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await _connectionFactory.OpenToWriteAsync(ct);
         await using SqliteTransaction tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
 
         await using (SqliteCommand ungroupCmd = connection.CreateCommand())
@@ -176,7 +176,7 @@ public sealed class SqliteBoardRepository : IBoardRepository
 
     public async Task DeleteAsync(Guid boardId, CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await _connectionFactory.OpenToWriteAsync(ct);
         await using SqliteTransaction tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
 
         // Explicitly delete items before the board so FTS5 delete triggers fire reliably.
@@ -210,7 +210,7 @@ public sealed class SqliteBoardRepository : IBoardRepository
     /// <summary>One query: each pad's last edit (pad row or any card) and its open / done card tasks.</summary>
     public async Task<IReadOnlyList<PadActivity>> GetPadActivityAsync(CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await _connectionFactory.OpenToReadAsync(ct);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = """
             SELECT b.id,
@@ -281,7 +281,7 @@ public sealed class SqliteBoardRepository : IBoardRepository
     /// <summary>Runs <c>UPDATE {table} SET {assignments}, updated_at WHERE id</c>; values bind to @v, @v1, @v2, ...</summary>
     private async Task UpdateAsync(string table, Guid id, string assignments, DateTimeOffset updatedAt, CancellationToken ct, params object[] values)
     {
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await _connectionFactory.OpenToWriteAsync(ct);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = $"UPDATE {table} SET {assignments}, updated_at = @updatedAt WHERE id = @id;";
         for (int i = 0; i < values.Length; i++)
@@ -301,7 +301,7 @@ public sealed class SqliteBoardRepository : IBoardRepository
             return;
         }
 
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await _connectionFactory.OpenToWriteAsync(ct);
         await using SqliteTransaction tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
         await using (SqliteCommand cmd = connection.CreateCommand())
         {

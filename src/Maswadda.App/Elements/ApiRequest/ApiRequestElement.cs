@@ -832,7 +832,7 @@ public sealed class ApiRequestElementViewModel : CoreElementViewModel<ApiRequest
     {
         try
         {
-            CurlImport import = CurlCommand.Parse(GetAppService<IClipboardPort>()?.InspectClipboard().Text);
+            CurlImport import = CurlCommand.Parse(GetAppService<IClipboardPort>() is { } clipboard ? (await clipboard.InspectClipboardAsync()).Text : null);
             foreach (ApiSecretViewModel old in AllRows.Select(r => r.Secret).Concat(SignInSecrets).ToList())
             {
                 Forget(old);

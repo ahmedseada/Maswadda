@@ -64,6 +64,7 @@ public static class DependencyInjection
         // SQLite persistence
         services.AddSingleton<SqliteConnectionFactory>();
         services.AddSingleton<SqliteSchemaMigrator>();
+        services.AddSingleton<IPendingWrites, PendingWrites>();
         services.AddSingleton<IBoardRepository, SqliteBoardRepository>();
         services.AddSingleton<ICanvasItemRepository, SqliteCanvasItemRepository>();
         services.AddSingleton<IConnectionRepository, SqliteConnectionRepository>();

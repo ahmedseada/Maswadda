@@ -112,12 +112,12 @@ public abstract class ShortcutElementViewModel : CanvasItemViewModel, IPasteTarg
     public async Task<bool> PasteAsync()
     {
         IClipboardPort? clipboard = GetAppService<IClipboardPort>();
-        if (!AsksForTarget || clipboard is null || clipboard.GetCards() is not null)
+        if (!AsksForTarget || clipboard is null || await clipboard.GetCardsAsync() is not null)
         {
             return false;
         }
 
-        ClipboardPayload clip = clipboard.InspectClipboard();
+        ClipboardPayload clip = await clipboard.InspectClipboardAsync();
         string? path = clip.Kind switch
         {
             ClipboardPayloadKind.Files when clip.FilePaths is { Count: 1 } files => files[0],

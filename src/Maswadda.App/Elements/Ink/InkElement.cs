@@ -303,7 +303,7 @@ public sealed class InkElementViewModel : CoreElementViewModel<InkElementCore>
 
     /// <summary>Asks where to save (the shared <see cref="IElementFilePicker"/>) and writes the PNG or SVG.</summary>
     private void Export(bool png) =>
-        SaveFile(
+        _ = SaveFileAsync(
             png ? ToPng() : System.Text.Encoding.UTF8.GetBytes(ToSvg()),
             png ? "Export drawing as PNG" : "Export drawing as SVG",
             png ? "PNG image (*.png)|*.png" : "SVG image (*.svg)|*.svg",

@@ -77,12 +77,12 @@ public abstract class FileElementViewModel : CanvasItemViewModel, IPasteTarget
     /// <summary>Ctrl+V on the empty card: one file, or a picture for an Image or File card. Anything else is a paste for the pad.</summary>
     public async Task<bool> PasteAsync()
     {
-        if (!AsksForTarget || GetAppService<IClipboardPort>() is not { } clipboard || clipboard.GetCards() is not null)
+        if (!AsksForTarget || GetAppService<IClipboardPort>() is not { } clipboard || await clipboard.GetCardsAsync() is not null)
         {
             return false;
         }
 
-        ClipboardPayload clip = clipboard.InspectClipboard();
+        ClipboardPayload clip = await clipboard.InspectClipboardAsync();
         string? file = clip is { Kind: ClipboardPayloadKind.Files, FilePaths: [var only] } ? only : null;
         byte[]? png = clip.Kind == ClipboardPayloadKind.ImagePng && ItemType is CanvasItemType.Image or CanvasItemType.File ? clip.ImagePngBytes : null;
         if (file is null && png is null)
@@ -133,6 +133,12 @@ public abstract class FileElementViewModel : CanvasItemViewModel, IPasteTarget
         OnPropertyChanged(nameof(FileElsewhereText));
         OnPropertyChanged(nameof(IsFileMissing));
         NotifyTarget();
+    }
+
+    protected override void NotifyFileOnDisk()
+    {
+        base.NotifyFileOnDisk();
+        NotifyFilePlace();
     }
 
     protected override void OnModelRefreshed()

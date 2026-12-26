@@ -146,6 +146,7 @@ public sealed partial class BoardListItemViewModel : ObservableObject
 public sealed partial class MainViewModel : ObservableObject, IElementCreationServices, IDisposable
 {
     private readonly BoardWorkspaceService _workspace;
+    private readonly IPendingWrites? _pendingWrites;
     private readonly IVaultStorageService _vault;
     private readonly IAudioRecorderPort _audioRecorder;
     private readonly IShellLauncherPort _shellLauncher;
@@ -204,8 +205,10 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         WritingHelp.WritingHelpViewModel? writingHelp = null,
         MyWeek.MyWeekViewModel? myWeek = null,
         AskPads.AskPadsViewModel? askPads = null,
-        PadChat.PadChatViewModel? padChat = null)
+        PadChat.PadChatViewModel? padChat = null,
+        IPendingWrites? pendingWrites = null)
     {
+        _pendingWrites = pendingWrites;
         WritingHelp = writingHelp;
         MyWeek = myWeek;
         Voice = voice;
@@ -321,7 +324,7 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
 
         ToggleThemeCommand = new AsyncRelayCommand(CycleThemeAsync, onError: ex => ReportFault("Switch Theme", ex));
         ToggleSidebarCommand = new RelayCommand(() => IsSidebarOpen = !IsSidebarOpen, onError: ex => ReportFault("Toggle Sidebar", ex));
-        OpenLogsFolderCommand = new RelayCommand(OpenLogsFolder, onError: ex => ReportFault("Open Logs", ex));
+        OpenLogsFolderCommand = new AsyncRelayCommand(OpenLogsFolderAsync, onError: ex => ReportFault("Open Logs", ex));
 
         Board.NavigateToBoardRequested += (_, targetBoardId) => _ = FollowPortalAsync(targetBoardId);
         Board.CreationServices = this;
@@ -883,19 +886,19 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         OnPropertyChanged(nameof(ElementsToolbarEntries));
     }
 
-    private void OpenLogsFolder()
+    private async Task OpenLogsFolderAsync()
     {
         string logsDir = MaswaddaStorageOptions.Default.LogsDirectory;
         try
         {
-            Directory.CreateDirectory(logsDir);
+            await Task.Run(() => Directory.CreateDirectory(logsDir));
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Could not ensure logs directory exists.");
         }
 
-        if (!_shellLauncher.OpenInDefaultApp(logsDir))
+        if (!await _shellLauncher.OpenInDefaultAppAsync(logsDir))
         {
             Notifications.Publish("Cannot Open Logs", "Could not open the logs directory.", ToastSeverity.Warning, details: logsDir);
         }
@@ -911,6 +914,20 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         await Board.CommitAllEditsAsync();
         await CommitPadEditsForCloseAsync();
         await ReleaseDeletedCardFilesAsync();
+        await FinishWritesAsync();
+    }
+
+    // Saving goes on in the background, also saves that nobody waits for. A disk that hangs must not keep the app open for ever.
+    private async Task FinishWritesAsync()
+    {
+        try
+        {
+            await (_pendingWrites?.WhenWrittenAsync() ?? Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(30));
+        }
+        catch (TimeoutException ex)
+        {
+            _logger.LogWarning(ex, "Closing before every change was written.");
+        }
     }
 
     /// <summary>

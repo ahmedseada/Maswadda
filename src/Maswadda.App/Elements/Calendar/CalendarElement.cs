@@ -61,7 +61,7 @@ public sealed class CalendarElementDefinition : ElementDefinition, ICardActionPr
         }
 
         actions.Add(new ActionDescriptor("reminder.ics", "Export as Calendar File…", new RelayCommand(
-            () => CalendarExchange.Save([CalendarExchange.Filled(reminder.ToCalendarEvent(), reminder)], reminder.Filled(reminder.Title), services, notifications), onError: ex => notifications.ReportCrash("Export Reminder", ex)))
+            () => _ = CalendarExchange.SaveAsync([CalendarExchange.Filled(reminder.ToCalendarEvent(), reminder)], reminder.Filled(reminder.Title), services, notifications), onError: ex => notifications.ReportCrash("Export Reminder", ex)))
         {
             Group = ActionGroups.Element, Order = 20, Placement = Menus, ToolTip = "Saves an .ics file for Outlook, Google Calendar and others"
         });

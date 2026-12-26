@@ -127,6 +127,9 @@ public sealed class BackgroundImageStore
             .ToList();
     }
 
+    /// <summary>The image for a key when <see cref="Load"/> has read it before.</summary>
+    public static ImageSource? Loaded(string? key) => key is not null && Cache.TryGetValue(key, out ImageSource? image) ? image : null;
+
     /// <summary>Loads (and caches) the image for a key: a frozen bitmap, or null when it is missing or unreadable.</summary>
     public ImageSource? Load(string? key)
     {

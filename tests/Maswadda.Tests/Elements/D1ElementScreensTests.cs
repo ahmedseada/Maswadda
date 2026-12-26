@@ -104,12 +104,12 @@ public sealed class D1ElementScreensTests : IDisposable
         secret.BeginSetValue();
         Assert.False(await secret.PasteAsync());
 
-        clipboard.SetSensitiveText("hunter2\r\n");
+        await clipboard.SetSensitiveTextAsync("hunter2\r\n");
         Assert.True(await secret.PasteAsync());
         Assert.False(secret.IsEditingValue);
         Assert.DoesNotContain("hunter2", secret.TextContent);
 
-        clipboard.SetSensitiveText("other");
+        await clipboard.SetSensitiveTextAsync("other");
         Assert.True(await secret.PasteAsync());
         Assert.True(secret.IsEditingValue);
         secret.AddRevealer();
@@ -290,7 +290,7 @@ public sealed class D1ElementScreensTests : IDisposable
     }
 
     [Fact]
-    public void Ink_ExportsSvgAndPng_ThroughTheSharedFilePicker()
+    public async Task Ink_ExportsSvgAndPng_ThroughTheSharedFilePicker()
     {
         InkElementCore core = new();
         core.AddStroke([new InkPoint(10, 10), new InkPoint(60, 40)]);
@@ -300,6 +300,7 @@ public sealed class D1ElementScreensTests : IDisposable
             Create(CanvasItemType.Ink, "Sketch", core.Save(), new DictionaryServiceProvider().Add<IElementFilePicker>(picker)));
 
         ink.ExportSvgCommand.Execute(null);
+        await Eventually.WrittenAsync(svgPath);
 
         Assert.StartsWith("<svg", File.ReadAllText(svgPath));
         Assert.Equal("Sketch.svg", Assert.Single(picker.Requests).FileName);
@@ -456,15 +457,20 @@ public sealed class D1ElementScreensTests : IDisposable
 
         public bool WasSensitive { get; private set; }
 
-        public void SetSensitiveText(string text)
+        public Task SetSensitiveTextAsync(string text)
         {
             Text = text;
             WasSensitive = true;
+            return Task.CompletedTask;
         }
 
-        public string? GetText() => Text;
+        public Task<string?> GetTextAsync() => Task.FromResult(Text);
 
-        public void Clear() => Text = null;
+        public Task ClearAsync()
+        {
+            Text = null;
+            return Task.CompletedTask;
+        }
 
         public Task DelayAsync(TimeSpan delay, CancellationToken ct)
         {

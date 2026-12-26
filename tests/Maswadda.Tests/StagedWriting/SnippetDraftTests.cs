@@ -76,6 +76,7 @@ public sealed class SnippetDraftTests : IDisposable
     {
         StagedChangesViewModel vm = Window(tests);
         vm.LoadRequest(new StagedWriterRequest(Card(Python, "python")));
+        await vm.DraftReady;
 
         Assert.True(vm.IsUsingDraft);
         Assert.Equal(Python.TrimEnd(), File.ReadAllText(Path.Combine(vm.TargetFolder, "snippet.py")));
@@ -99,11 +100,13 @@ public sealed class SnippetDraftTests : IDisposable
         string real = Path.GetDirectoryName(_root.Write("real/keep.py", "x = 1\n"))!;
         StagedChangesViewModel vm = Window();
         vm.LoadRequest(new StagedWriterRequest(Card(Python, "python") with { TargetRepoFolder = real }));
+        await vm.DraftReady;
         Assert.Equal(real, vm.TargetFolder);
         Assert.False(vm.IsUsingDraft);
         Assert.Equal(0, Workspaces);
 
         vm.SelectedFolderChoice = FolderChoice.Draft;
+        await vm.DraftReady;
         string draft = vm.TargetFolder;
         Assert.True(vm.IsUsingDraft);
 
@@ -129,8 +132,10 @@ public sealed class SnippetDraftTests : IDisposable
     {
         using StagedChangesViewModel vm = Window();
         vm.LoadRequest(new StagedWriterRequest(Card(Python, "python")));
+        await vm.DraftReady;
         string first = vm.TargetFolder;
         vm.LoadRequest(new StagedWriterRequest(Card(JavaScript, "javascript")));
+        await vm.DraftReady;
         await vm.DraftCleanup;
 
         Assert.NotEqual(first, vm.TargetFolder);
@@ -177,10 +182,11 @@ public sealed class SnippetDraftTests : IDisposable
     [Theory]
     [InlineData("typescript", "function add(a: number, b: number): number { return a + b; }", "TypeScript needs a project")]
     [InlineData("sql", "SELECT 1 FROM t", "can't make a draft folder for sql code")]
-    public void ALanguageWithoutADraft_SaysWhy_AndAsksForAFolder(string language, string code, string reason)
+    public async Task ALanguageWithoutADraft_SaysWhy_AndAsksForAFolder(string language, string code, string reason)
     {
         using StagedChangesViewModel vm = Window();
         vm.LoadRequest(new StagedWriterRequest(Card(code, language)));
+        await vm.DraftReady;
 
         Assert.Equal(string.Empty, vm.TargetFolder);
         Assert.Contains(reason, vm.AvailabilityText, StringComparison.Ordinal);
@@ -267,6 +273,7 @@ public sealed class SnippetDraftTests : IDisposable
         Guid card = Guid.NewGuid();
         StagedChangesViewModel vm = Window();
         vm.LoadRequest(new StagedWriterRequest(Card(code, cardLanguage, card)));
+        await vm.DraftReady;
         Assert.True(vm.IsUsingDraft, vm.AvailabilityText);
         string draft = vm.TargetFolder;
         _model.Replies.Enqueue($"C1: normal input\n  - {passing} @ {testFile}: normal\nC2: edge cases\n  - {failing} @ {testFile}: edge\n");

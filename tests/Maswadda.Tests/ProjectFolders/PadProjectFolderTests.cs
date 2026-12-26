@@ -155,6 +155,7 @@ public sealed class PadProjectFolderTests : IDisposable
         Assert.Equal(("pad", "feature/x", false), (vm.Name, vm.Branch, vm.IsMissing));
         Assert.Contains(_pad, vm.ToolTip);
         vm.OpenCommand.Execute(null);
+        await Eventually.TrueAsync(() => h.Shell.OpenedPaths.Count > 0);
         Assert.Equal([_pad], h.Shell.OpenedPaths);
 
         Directory.Delete(_pad, recursive: true);
@@ -261,6 +262,7 @@ public sealed class PadProjectFolderTests : IDisposable
         window.LoadRequest(new StagedWriterRequest(Packet(plain)));
         Assert.Equal((_pad, "This pad's folder", false), (window.TargetFolder, window.SelectedFolderChoice?.Title, window.IsUsingDraft));
         window.SelectedFolderChoice = window.FolderChoices.Single(c => ReferenceEquals(c, FolderChoice.Draft));
+        await window.DraftReady;
         Assert.True(window.IsUsingDraft);
 
         window.LoadRequest(new StagedWriterRequest(Packet(linked)));

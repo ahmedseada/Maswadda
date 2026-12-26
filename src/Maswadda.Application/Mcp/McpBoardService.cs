@@ -1,3 +1,4 @@
+using Maswadda.Application.CardGraph;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
@@ -107,7 +108,10 @@ public sealed class McpBoardService
         _items.SearchAsync(query, boardId, ct);
 
     /// <summary>Creates a card (type required) or updates one (card id given); returns the saved card and whether it is new.</summary>
-    public async Task<(CanvasItem Card, bool Created)> UpsertCardAsync(Guid boardId, CardUpsertRequest request, CancellationToken ct = default)
+    public Task<(CanvasItem Card, bool Created)> UpsertCardAsync(Guid boardId, CardUpsertRequest request, CancellationToken ct = default) =>
+        CardWrites.OneByOneAsync(_items, () => UpsertCardCoreAsync(boardId, request, ct), ct);
+
+    private async Task<(CanvasItem Card, bool Created)> UpsertCardCoreAsync(Guid boardId, CardUpsertRequest request, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         CanvasItem card;

@@ -39,7 +39,13 @@ public sealed partial class BoardViewModel
         }
 
         string absolutePath = _vault.ResolveAbsolutePath(vaultRelativePath);
-        long size = File.Exists(absolutePath) ? new FileInfo(absolutePath).Length : 0;
+        Guid boardId = ActiveBoard.Id;
+        long size = await Task.Run(() => new FileInfo(absolutePath) is { Exists: true } file ? file.Length : 0);
+        if (ActiveBoard?.Id != boardId)
+        {
+            return null;
+        }
+
         (double w, double h) = FileTypeClassifier.GetDefaultSize(type);
         System.Windows.Point at = FreeSpotBeside(source, type, gap: 40);
 

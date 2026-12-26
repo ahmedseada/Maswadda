@@ -30,10 +30,10 @@ public sealed partial class AskTextViewModel
     {
         if (!ValidationEditorLauncher.IsVsCodeAvailable && FileTypeClassifier.RunsWhenOpened(path))
         {
-            _shell.RevealInExplorer(path);
+            _ = _shell.RevealInExplorerAsync(path);
             return;
         }
 
-        ValidationEditorLauncher.Open(path, line, preferVsCode: true, _shell, _notifications);
+        _ = ValidationEditorLauncher.OpenAsync(path, line, preferVsCode: true, _shell, _notifications);
     }
 }

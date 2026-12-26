@@ -8,6 +8,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using Maswadda.App.Services;
 
 namespace Maswadda.App.Terminal;
 
@@ -223,17 +224,7 @@ public partial class IntegratedTerminalPanel : UserControl
         FocusTerminal();
     }
 
-    private static void OpenInBrowser(string address)
-    {
-        try
-        {
-            Process.Start(new ProcessStartInfo(address) { UseShellExecute = true })?.Dispose();
-        }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
-        {
-            // No browser to open it with.
-        }
-    }
+    private static void OpenInBrowser(string address) => Browser.Open(address);
 
     private static TerminalTabViewModel? TabFrom(object sender) =>
         (sender as FrameworkElement)?.DataContext as TerminalTabViewModel;

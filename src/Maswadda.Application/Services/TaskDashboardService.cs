@@ -1,3 +1,4 @@
+using Maswadda.Application.CardGraph;
 using Maswadda.Application.Calendar;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Proposals;
@@ -113,9 +114,14 @@ public sealed class TaskDashboardService
     }
 
     /// <summary>Ticks or unticks a task in storage and returns the updated card, or null when the card no longer exists.</summary>
-    public async Task<CanvasItem?> SetDoneAsync(TaskEntry entry, bool done, CancellationToken ct = default)
+    public Task<CanvasItem?> SetDoneAsync(TaskEntry entry, bool done, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(entry);
+        return CardWrites.OneByOneAsync(_items, () => SetDoneCoreAsync(entry, done, ct), ct);
+    }
+
+    private async Task<CanvasItem?> SetDoneCoreAsync(TaskEntry entry, bool done, CancellationToken ct)
+    {
         CanvasItem? item = await _items.GetByIdAsync(entry.ItemId, ct).ConfigureAwait(false);
         if (item is null)
         {

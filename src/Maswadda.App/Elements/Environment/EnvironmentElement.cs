@@ -273,7 +273,7 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
         else if (!_isLoading && _runner is not null && Catalog is not null)
         {
             _isLoading = true;
-            _ = LoadAsync();
+            Loading = LoadAsync();
         }
     }
 
@@ -294,8 +294,9 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
     public async Task<bool> PasteAsync()
     {
         // Cards that were copied on a pad are for the pad, also when their text happens to be a path.
-        IClipboardPort? clipboard = GetAppService<IClipboardPort>();
-        ClipboardPayload? clip = clipboard?.GetCards() is null ? clipboard?.InspectClipboard() : null;
+        ClipboardPayload? clip = GetAppService<IClipboardPort>() is { } clipboard && await clipboard.GetCardsAsync() is null
+            ? await clipboard.InspectClipboardAsync()
+            : null;
         IReadOnlyList<string> found = clip?.Kind switch
         {
             ClipboardPayloadKind.Files => clip.FilePaths ?? [],
@@ -438,7 +439,10 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
     internal async Task OpenFolderAsync(EnvironmentServiceRow row)
     {
         string folder = await _runner!.FolderOfAsync(row.App, BoardId);
-        GetAppService<IShellLauncherPort>()?.OpenInDefaultApp(folder);
+        if (GetAppService<IShellLauncherPort>() is { } shell)
+        {
+            await shell.OpenInDefaultAppAsync(folder);
+        }
     }
 
     internal async Task RemoveAsync(EnvironmentServiceRow row)
@@ -521,6 +525,9 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
     internal bool IsFolder(string path) => _folders.GetValueOrDefault(path);
 
     internal void RefreshCount() => Notify(nameof(CountText), nameof(HasAlive));
+
+    /// <summary>The first reading of the services (tests wait for it).</summary>
+    public Task Loading { get; private set; } = Task.CompletedTask;
 
     private async Task LoadAsync()
     {

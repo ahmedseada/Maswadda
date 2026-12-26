@@ -22,7 +22,7 @@ public sealed class JsonFileUiStateStore : IUiStateStore
 
     public async Task<T?> LoadAsync<T>(string key, CancellationToken ct = default) where T : class
     {
-        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        await _gate.WaitAsync(ct).ConfigureAwait(ConfigureAwaitOptions.ForceYielding); // off the caller's thread
         try
         {
             JsonObject root = await ReadRootAsync(ct).ConfigureAwait(false);
@@ -41,11 +41,12 @@ public sealed class JsonFileUiStateStore : IUiStateStore
 
     public async Task SaveAsync<T>(string key, T value, CancellationToken ct = default) where T : class
     {
-        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        JsonNode? node = JsonSerializer.SerializeToNode(value, Options); // now: the value can change while this waits
+        await _gate.WaitAsync(ct).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         try
         {
             JsonObject root = await ReadRootAsync(ct).ConfigureAwait(false);
-            root[key] = JsonSerializer.SerializeToNode(value, Options);
+            root[key] = node;
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
             string temp = _path + ".tmp";
             await File.WriteAllTextAsync(temp, root.ToJsonString(Options), ct).ConfigureAwait(false);

@@ -1,3 +1,4 @@
+using Maswadda.Application.CardGraph;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
@@ -83,7 +84,7 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
 
     public async Task<IReadOnlyList<CanvasItem>> GetByBoardIdAsync(Guid boardId, CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await _connectionFactory.OpenToReadAsync(ct);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = $"SELECT {SelectColumns} FROM canvas_items WHERE board_id = @boardId ORDER BY z_index ASC, created_at ASC;";
         cmd.Parameters.AddWithValue("@boardId", boardId.ToString("D"));
@@ -100,7 +101,7 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
 
     public async Task<CanvasItem?> GetByIdAsync(Guid itemId, CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await _connectionFactory.OpenToReadAsync(ct);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = $"SELECT {SelectColumns} FROM canvas_items WHERE id = @id LIMIT 1;";
         cmd.Parameters.AddWithValue("@id", itemId.ToString("D"));
@@ -112,10 +113,11 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
     public async Task SaveAsync(CanvasItem item, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(item);
+        CanvasItem state = CanvasItemCopy.Clone(item); // the card goes on changing while this waits for its turn
 
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await _connectionFactory.OpenToWriteAsync(ct);
         await using SqliteCommand cmd = CreateUpsertCommand(connection, transaction: null, out UpsertParameters parameters);
-        BindUpsertParameters(parameters, item);
+        BindUpsertParameters(parameters, state);
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
@@ -127,12 +129,13 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
             return;
         }
 
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        CanvasItem[] states = [.. items.Select(CanvasItemCopy.Clone)];
+        await using SqliteConnection connection = await _connectionFactory.OpenToWriteAsync(ct);
         await using SqliteTransaction tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
         await using SqliteCommand cmd = CreateUpsertCommand(connection, tx, out UpsertParameters parameters);
         await cmd.PrepareAsync(ct);
 
-        foreach (CanvasItem item in items)
+        foreach (CanvasItem item in states)
         {
             BindUpsertParameters(parameters, item);
             await cmd.ExecuteNonQueryAsync(ct);
@@ -149,7 +152,7 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
             return;
         }
 
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await _connectionFactory.OpenToWriteAsync(ct);
         await using SqliteTransaction tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
 
         for (int offset = 0; offset < itemIds.Count; offset += DeleteChunkSize)
@@ -186,7 +189,7 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
         string trimmed = query.Trim();
         string? ftsQuery = SqliteSchemaMigrator.BuildSafeFtsQuery(trimmed);
 
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await _connectionFactory.OpenToReadAsync(ct);
 
         if (ftsQuery is not null && trimmed.Length >= 2)
         {

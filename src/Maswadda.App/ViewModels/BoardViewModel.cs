@@ -55,7 +55,10 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     private readonly ISpatialAudioWorkflowPort? _spatialAudio;
     private readonly IBatchEnrichmentQueuePort? _batchEnrichment;
 
+    private const int CountedAtOnce = 4_000; // characters
     private TokenBudgetEstimate? _selectionTokenBudget;
+    private Task _countingTokens = Task.CompletedTask;
+    private int _tokenCount;
     private bool _selectionHasText;
 
     private Board? _activeBoard;
@@ -192,8 +195,8 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         BeginRenameItemCommand = new RelayCommand<CanvasItemViewModel>(BeginRenameItem, onError: ex => ReportFault("Rename Card", ex));
         CommitRenameItemCommand = new AsyncRelayCommand<CanvasItemViewModel>(CommitRenameItemAsync, onError: ex => ReportFault("Rename Card", ex), allowReentrancy: true);
         CancelRenameItemCommand = new RelayCommand<CanvasItemViewModel>(CancelRenameItem, onError: ex => ReportFault("Rename Card", ex));
-        OpenPrimaryExternalCommand = new RelayCommand(OpenPrimaryExternal, () => PrimarySelectedItem is not null && (PrimarySelectedItem.HasFileOnDisk || PrimarySelectedItem.CanOpenLink), ex => ReportFault("Open External", ex));
-        RevealPrimaryCommand = new RelayCommand(RevealPrimaryInExplorer, () => PrimarySelectedItem?.HasFileOnDisk ?? false, ex => ReportFault("Reveal in Explorer", ex));
+        OpenPrimaryExternalCommand = new AsyncRelayCommand(OpenPrimaryExternalAsync, () => PrimarySelectedItem is not null && (PrimarySelectedItem.HasFileOnDisk || PrimarySelectedItem.CanOpenLink), ex => ReportFault("Open External", ex));
+        RevealPrimaryCommand = new AsyncRelayCommand(RevealPrimaryInExplorerAsync, () => PrimarySelectedItem?.HasFileOnDisk ?? false, ex => ReportFault("Reveal in Explorer", ex));
         EmbedPrimaryCommand = new AsyncRelayCommand(EmbedPrimaryToVaultAsync, () => PrimarySelectedItem?.CanEmbedToVault ?? false, ex => ReportFault("Embed to Vault", ex));
         BringPrimaryToFrontCommand = new AsyncRelayCommand(BringPrimaryToFrontAsync, () => PrimarySelectedItem is not null, ex => ReportFault("Bring To Front", ex));
         SendPrimaryToBackCommand = new AsyncRelayCommand(SendPrimaryToBackAsync, () => PrimarySelectedItem is not null, ex => ReportFault("Send To Back", ex));
@@ -685,6 +688,11 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     public void SelectItem(CanvasItemViewModel item, bool additive)
     {
         ArgumentNullException.ThrowIfNull(item);
+        if (ActiveBoard is { } open && item.BoardId != open.Id)
+        {
+            return; // made on a pad that is not open any more
+        }
+
         SelectedConnection = null;
 
         if (!additive)
@@ -817,14 +825,17 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             return;
         }
 
-        CanvasConnection conn = await _capture.ConnectItemsAsync(
-            ActiveBoard.Id,
-            PendingConnectionSource.Id,
-            clickedItem.Id);
-
-        Connections.Add(new ConnectionViewModel(conn, PendingConnectionSource, clickedItem));
-        RecordCreated("Link two cards", [], [conn]);
+        CanvasItemViewModel source = PendingConnectionSource;
         CancelConnectMode();
+        CanvasConnection conn = await _capture.ConnectItemsAsync(ActiveBoard.Id, source.Id, clickedItem.Id);
+
+        // Another pad can be open by now, or one of the cards gone.
+        if (Items.Contains(source) && Items.Contains(clickedItem))
+        {
+            Connections.Add(new ConnectionViewModel(conn, source, clickedItem));
+        }
+
+        RecordCreated("Link two cards", [], [conn]);
         _notifications.Publish("Cards Linked", "Mind-map connection saved.", ToastSeverity.Success, NotificationCategory.Feature);
     }
 
@@ -866,21 +877,18 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             bool changed = !string.Equals(item.Model.TextContent ?? string.Empty, item.TextContent ?? string.Empty, StringComparison.Ordinal);
             CanvasItem before = CanvasItemCopy.Clone(item.Model);
             item.Model.UpdateText(item.TextContent, _clock.UtcNow);
+            string step = $"Edit “{item.Title}”";
             if (item is CodeElementViewModel code && code.FindLanguage())
             {
                 // The text and the language found in it are one undo step.
-                await SaveCardsAsync($"Edit “{item.Title}”", [item.Model]);
-                changed = false;
+                await SaveCardsAsync(step, [item.Model]);
             }
             else
             {
-                await _capture.UpdateItemTextAsync(item.Id, item.TextContent);
+                CanvasItem after = CanvasItemCopy.Clone(item.Model); // typing goes on while this is written
+                await _capture.UpdateItemTextAsync(item.Id, item.TextContent, saved: changed ? () => RecordUpdated(step, [before], [after]) : null);
             }
 
-            if (changed)
-            {
-                RecordUpdated($"Edit “{item.Title}”", [before], [CanvasItemCopy.Clone(item.Model)]);
-            }
             if (item.IsSelected)
             {
                 RefreshSelectionTokenBudget();
@@ -908,9 +916,10 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             }
 
             CanvasItem before = CanvasItemCopy.Clone(item.Model);
-            await _capture.RenameItemAsync(item.Id, item.Title);
             item.Model.Rename(item.Title, _clock.UtcNow);
-            RecordUpdated($"Rename to “{item.Title}”", [before], [CanvasItemCopy.Clone(item.Model)]);
+            string step = $"Rename to “{item.Title}”";
+            CanvasItem after = CanvasItemCopy.Clone(item.Model);
+            await _capture.RenameItemAsync(item.Id, item.Title, saved: () => RecordUpdated(step, [before], [after]));
         }
         catch (Exception ex)
         {
@@ -1127,13 +1136,14 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         }
 
         // Clean text means text, also when the clipboard holds cards.
-        if (!clean && await TryPasteCardsAsync(x, y))
+        Guid padId = ActiveBoard.Id;
+        if ((!clean && await TryPasteCardsAsync(x, y)) || ActiveBoard?.Id != padId)
         {
             return;
         }
 
         IReadOnlyList<CanvasItem> created = await _capture.PasteFromClipboardAsync(
-            ActiveBoard.Id,
+            padId,
             SnapCoordinate(x),
             SnapCoordinate(y),
             GetNextZIndex());
@@ -1360,9 +1370,9 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             return;
         }
 
-        await _workspace.SetGridSnapAsync(ActiveBoard.Id, enabled);
         ActiveBoard.SetGridSnap(enabled, _clock.UtcNow);
         IsGridSnapEnabled = enabled;
+        await _workspace.SetGridSnapAsync(ActiveBoard.Id, enabled);
     }
 
     private void ToggleConnectMode()
@@ -1728,7 +1738,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         OnPropertyChanged(nameof(TaskDashboardItems));
     }
 
-    private void OpenPrimaryExternal()
+    private async Task OpenPrimaryExternalAsync()
     {
         CanvasItemViewModel? item = PrimarySelectedItem;
         if (item is null)
@@ -1748,16 +1758,16 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(target) || !_shellLauncher.OpenInDefaultApp(target))
+        if (string.IsNullOrWhiteSpace(target) || !await _shellLauncher.OpenInDefaultAppAsync(target))
         {
             _notifications.Publish("Could Not Open", "Target file or link could not be opened in its default application.", ToastSeverity.Warning);
         }
     }
 
-    private void RevealPrimaryInExplorer()
+    private async Task RevealPrimaryInExplorerAsync()
     {
         string? path = PrimarySelectedItem?.ResolvedFilePath;
-        if (string.IsNullOrWhiteSpace(path) || !_shellLauncher.RevealInExplorer(path))
+        if (string.IsNullOrWhiteSpace(path) || !await _shellLauncher.RevealInExplorerAsync(path))
         {
             _notifications.Publish("Could Not Reveal", "File was not found on disk.", ToastSeverity.Warning);
         }
@@ -1770,10 +1780,11 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             return;
         }
 
-        CanvasItem? updated = await _capture.EmbedLinkedFileAsync(PrimarySelectedItem.Id);
+        CanvasItemViewModel item = PrimarySelectedItem;
+        CanvasItem? updated = await _capture.EmbedLinkedFileAsync(item.Id);
         if (updated is not null)
         {
-            PrimarySelectedItem.RefreshFromModel(updated);
+            item.RefreshFromModel(updated);
             RefreshSelectionCommandStates();
             _notifications.Publish("Embedded to Vault", "File copied safely into Maswadda's local vault.", ToastSeverity.Success);
         }
@@ -1787,8 +1798,8 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         }
 
         PrimarySelectedItem.Model.SetMinimal(!PrimarySelectedItem.IsMinimal, _clock.UtcNow);
-        await SaveCardsAsync($"Toggle header of “{PrimarySelectedItem.Title}”", [PrimarySelectedItem.Model]);
         PrimarySelectedItem.RefreshFromModel();
+        await SaveCardsAsync($"Toggle header of “{PrimarySelectedItem.Title}”", [PrimarySelectedItem.Model]);
     }
 
     /// <summary>
@@ -2666,15 +2677,49 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
 
     public void RefreshSelectionTokenBudget()
     {
-        IReadOnlyList<string> texts = GetSelectedItems()
+        int count = ++_tokenCount;
+        List<string> texts = GetSelectedItems()
             .Select(i => i.AiContextText)
             .OfType<string>()
             .Where(t => !string.IsNullOrWhiteSpace(t))
             .ToList();
 
         _selectionHasText = texts.Count > 0;
-        _selectionTokenBudget = _tokenCounter?.EstimateTokens(texts);
+        if (_tokenCounter is null || texts.Sum(t => (long)t.Length) <= CountedAtOnce)
+        {
+            _selectionTokenBudget = _tokenCounter?.EstimateTokens(texts);
+        }
+        else
+        {
+            _countingTokens = CountInBackgroundAsync(_countingTokens, _tokenCounter, texts, count);
+        }
 
+        NotifyTokenBudget();
+    }
+
+    // A long text takes the tokenizer up to seconds. The last count stays until the new one is there; one count at a time,
+    // and only for the newest selection.
+    private async Task CountInBackgroundAsync(Task before, ITokenCounterPort counter, IReadOnlyList<string> texts, int count)
+    {
+        await before.ConfigureAwait(ConfigureAwaitOptions.ForceYielding | ConfigureAwaitOptions.SuppressThrowing);
+        if (count != Volatile.Read(ref _tokenCount) || _disposed != 0)
+        {
+            return;
+        }
+
+        TokenBudgetEstimate? budget = counter.EstimateTokens(texts);
+        await _deliveryBus.RunOnUiAsync(() =>
+        {
+            if (count == _tokenCount && _disposed == 0)
+            {
+                _selectionTokenBudget = budget;
+                NotifyTokenBudget();
+            }
+        });
+    }
+
+    private void NotifyTokenBudget()
+    {
         OnPropertyChanged(nameof(SelectionTokenCount));
         OnPropertyChanged(nameof(SelectionTokenLimit));
         OnPropertyChanged(nameof(HasSelectionTokens));
@@ -2696,7 +2741,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     {
         ClearSelection();
         CanvasItemViewModel? last = null;
-        foreach (CanvasItem entity in created)
+        foreach (CanvasItem entity in created.Where(c => c.BoardId == ActiveBoard?.Id))
         {
             CanvasItemViewModel vm = AddItemViewModel(entity);
             vm.IsSelected = true;
@@ -2708,9 +2753,22 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         ((AsyncRelayCommand)DeleteSelectedCommand).NotifyCanExecuteChanged();
     }
 
+    // The card was saved a moment ago. Meanwhile another pad can have been opened (then the card is not shown here), or this
+    // one again (then it is there already).
     private CanvasItemViewModel AddItemViewModel(CanvasItem entity)
     {
+        if (Items.FirstOrDefault(i => i.Id == entity.Id) is { } shown)
+        {
+            return shown;
+        }
+
         CanvasItemViewModel vm = CreateItemViewModel(entity);
+        if (ActiveBoard is { } open && entity.BoardId != open.Id)
+        {
+            vm.Dispose();
+            return vm;
+        }
+
         Items.Add(vm);
         OnPropertyChanged(nameof(IsEmptyBoard));
         NotifyTaskStatsChanged();
@@ -2736,8 +2794,8 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         ((RelayCommand)PreviewPrimaryCommand).NotifyCanExecuteChanged();
         ((RelayCommand)EditPrimaryCommand).NotifyCanExecuteChanged();
         ((RelayCommand)RenamePrimaryCommand).NotifyCanExecuteChanged();
-        ((RelayCommand)OpenPrimaryExternalCommand).NotifyCanExecuteChanged();
-        ((RelayCommand)RevealPrimaryCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)OpenPrimaryExternalCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)RevealPrimaryCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)EmbedPrimaryCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)BringPrimaryToFrontCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)SendPrimaryToBackCommand).NotifyCanExecuteChanged();

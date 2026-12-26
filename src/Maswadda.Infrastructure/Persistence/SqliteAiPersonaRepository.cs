@@ -16,7 +16,7 @@ public sealed class SqliteAiPersonaRepository : IAiPersonaRepository
     /// <inheritdoc />
     public async Task<string?> GetBoardPersonaIdAsync(Guid boardId, CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await _connectionFactory.OpenToReadAsync(ct);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = "SELECT persona_id FROM board_ai_settings WHERE board_id = @boardId;";
         cmd.Parameters.AddWithValue("@boardId", boardId.ToString("D"));
@@ -27,7 +27,7 @@ public sealed class SqliteAiPersonaRepository : IAiPersonaRepository
     /// <inheritdoc />
     public async Task SetBoardPersonaIdAsync(Guid boardId, string? personaId, DateTimeOffset now, CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await _connectionFactory.OpenToWriteAsync(ct);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = """
             INSERT INTO board_ai_settings (board_id, persona_id, updated_at)
@@ -45,7 +45,7 @@ public sealed class SqliteAiPersonaRepository : IAiPersonaRepository
     /// <inheritdoc />
     public async Task<IReadOnlyList<AiPersona>> GetCustomPersonasAsync(CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await _connectionFactory.OpenToReadAsync(ct);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = "SELECT id, name, instructions, tone, language, output_format FROM ai_personas ORDER BY name COLLATE NOCASE;";
 
@@ -78,7 +78,7 @@ public sealed class SqliteAiPersonaRepository : IAiPersonaRepository
             throw new InvalidOperationException("Built-in personas are not stored.");
         }
 
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await _connectionFactory.OpenToWriteAsync(ct);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = """
             INSERT INTO ai_personas (id, name, instructions, tone, language, output_format, created_at, updated_at)
@@ -105,7 +105,7 @@ public sealed class SqliteAiPersonaRepository : IAiPersonaRepository
     public async Task DeleteCustomPersonaAsync(string personaId, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(personaId);
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await _connectionFactory.OpenToWriteAsync(ct);
         await using SqliteTransaction tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
         await using (SqliteCommand cmd = connection.CreateCommand())
         {

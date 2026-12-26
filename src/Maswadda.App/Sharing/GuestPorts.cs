@@ -30,7 +30,7 @@ internal sealed class GuestPorts(ISettingsService settings, Action<string> tell)
 
     public bool RevealInExplorer(string filePath) => false;
 
-    public ClipboardPayload InspectClipboard() => new(ClipboardPayloadKind.Empty);
+    public Task<ClipboardPayload> InspectClipboardAsync() => Task.FromResult(new ClipboardPayload(ClipboardPayloadKind.Empty));
 
     public void SetText(string text)
     {
@@ -44,7 +44,7 @@ internal sealed class GuestPorts(ISettingsService settings, Action<string> tell)
     {
     }
 
-    public ClipboardCards? GetCards() => null;
+    public Task<ClipboardCards?> GetCardsAsync() => Task.FromResult<ClipboardCards?>(null);
 
     public void Publish(string title, string message, ToastSeverity severity = ToastSeverity.Info, NotificationCategory category = NotificationCategory.System, string? details = null) =>
         tell($"{title}: {message}");

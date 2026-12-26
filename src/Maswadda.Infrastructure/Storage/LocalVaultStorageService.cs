@@ -23,14 +23,15 @@ public sealed class LocalVaultStorageService : IVaultStorageService
         _vaultRootWithSeparator = _vaultRootFull + Path.DirectorySeparatorChar;
     }
 
-    public async Task<string> SaveBytesAsync(
-        Guid boardId,
-        string fileExtension,
-        byte[] content,
-        CancellationToken ct = default)
+    // Opening, copying and deleting files waits for the disk, or for a network drive that is gone: never on the caller's thread.
+    public Task<string> SaveBytesAsync(Guid boardId, string fileExtension, byte[] content, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(content);
+        return Task.Run(() => SaveBytesCoreAsync(boardId, fileExtension, content, ct), ct);
+    }
 
+    private async Task<string> SaveBytesCoreAsync(Guid boardId, string fileExtension, byte[] content, CancellationToken ct)
+    {
         string destinationPath = AllocateVaultFilePath(boardId, fileExtension, out string relativePath);
         try
         {
@@ -53,10 +54,10 @@ public sealed class LocalVaultStorageService : IVaultStorageService
         }
     }
 
-    public async Task<string> CopyFileToVaultAsync(
-        Guid boardId,
-        string sourceFilePath,
-        CancellationToken ct = default)
+    public Task<string> CopyFileToVaultAsync(Guid boardId, string sourceFilePath, CancellationToken ct = default) =>
+        Task.Run(() => CopyFileCoreAsync(boardId, sourceFilePath, ct), ct);
+
+    private async Task<string> CopyFileCoreAsync(Guid boardId, string sourceFilePath, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(sourceFilePath))
         {
@@ -154,12 +155,13 @@ public sealed class LocalVaultStorageService : IVaultStorageService
 
         EnsurePathInsideVault(candidatePath);
 
-        if (File.Exists(candidatePath))
+        return Task.Run(() =>
         {
-            File.Delete(candidatePath);
-        }
-
-        return Task.CompletedTask;
+            if (File.Exists(candidatePath))
+            {
+                File.Delete(candidatePath);
+            }
+        }, ct);
     }
 
     public Task DeleteBoardVaultAsync(Guid boardId, CancellationToken ct = default)
@@ -174,12 +176,13 @@ public sealed class LocalVaultStorageService : IVaultStorageService
         string boardDirectory = Path.GetFullPath(Path.Combine(_vaultRootFull, boardId.ToString("D")));
         EnsurePathInsideVault(boardDirectory);
 
-        if (Directory.Exists(boardDirectory))
+        return Task.Run(() =>
         {
-            Directory.Delete(boardDirectory, recursive: true);
-        }
-
-        return Task.CompletedTask;
+            if (Directory.Exists(boardDirectory))
+            {
+                Directory.Delete(boardDirectory, recursive: true);
+            }
+        }, ct);
     }
 
     public bool FileExists(string storedPath)

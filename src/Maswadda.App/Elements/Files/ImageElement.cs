@@ -76,13 +76,13 @@ public sealed class ImageElementViewModel : FileElementViewModel
         IImageSmartInvertPort? port = Tools?.ImageInvert;
         string? path = ResolvedFilePath;
         if (port is null || settings is not { SmartInvertImagesInDarkThemes: true, IsDarkTheme: true } ||
-            string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            string.IsNullOrWhiteSpace(path) || await Task.Run(() => File.Exists(path) ? File.GetLastWriteTimeUtc(path).Ticks : 0) is not (> 0 and var changed))
         {
             SetInverted(null);
             return;
         }
 
-        string key = $"{path}|{File.GetLastWriteTimeUtc(path).Ticks}";
+        string key = $"{path}|{changed}";
         if (!InvertCache.TryGetValue(key, out InvertCacheEntry? entry))
         {
             _invertCts?.Cancel();
@@ -101,7 +101,7 @@ public sealed class ImageElementViewModel : FileElementViewModel
             InvertCache[key] = entry;
         }
 
-        if (!IsDisposed && Tools?.Settings?.Current is { SmartInvertImagesInDarkThemes: true, IsDarkTheme: true })
+        if (!IsDisposed && ResolvedFilePath == path && Tools?.Settings?.Current is { SmartInvertImagesInDarkThemes: true, IsDarkTheme: true })
         {
             SetInverted(entry.Inverted);
         }
@@ -183,12 +183,12 @@ public sealed class ImageElementViewModel : FileElementViewModel
         }
 
         int width = IsMediaCover ? CoverDecodeWidth(path) : ThumbnailDecodeWidth;
+        using FileStream stream = File.OpenRead(path); // given a path, a picture that cannot be read keeps its file open
         var bitmap = new BitmapImage();
         bitmap.BeginInit();
         bitmap.CacheOption = BitmapCacheOption.OnLoad;
-        bitmap.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
         bitmap.DecodePixelWidth = width;
-        bitmap.UriSource = new Uri(path, UriKind.Absolute);
+        bitmap.StreamSource = stream;
         bitmap.EndInit();
         bitmap.Freeze();
         return bitmap;

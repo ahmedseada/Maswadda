@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
+using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Validation;
@@ -88,9 +89,9 @@ public static class ValidationEditorLauncher
         return "vscode://file" + absolute + (line is > 0 ? $":{line}" : string.Empty);
     }
 
-    public static bool Open(string path, int? line, bool preferVsCode, IShellLauncherPort shell, INotificationCenter notifications)
+    public static async Task<bool> OpenAsync(string path, int? line, bool preferVsCode, IShellLauncherPort shell, INotificationCenter notifications)
     {
-        if (!File.Exists(path))
+        if (!await QuickDisk.FileExistsAsync(path))
         {
             notifications.Publish("Open file", $"File not found: {path}", ToastSeverity.Warning, NotificationCategory.Feature);
             return false;
@@ -100,7 +101,7 @@ public static class ValidationEditorLauncher
         {
             try
             {
-                Process.Start(new ProcessStartInfo(VsCodeUrl(path, line)) { UseShellExecute = true })?.Dispose();
+                await Task.Run(() => Process.Start(new ProcessStartInfo(VsCodeUrl(path, line)) { UseShellExecute = true })?.Dispose());
                 return true;
             }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
@@ -109,6 +110,6 @@ public static class ValidationEditorLauncher
             }
         }
 
-        return shell.OpenInDefaultApp(path);
+        return await shell.OpenInDefaultAppAsync(path);
     }
 }

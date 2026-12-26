@@ -97,7 +97,7 @@ public sealed class GenericFileElementViewModel : FileElementViewModel
             return;
         }
 
-        if (!File.Exists(path))
+        if (!await QuickDisk.FileExistsAsync(path))
         {
             FontPreviewStatus = "Font file missing on disk.";
             return;

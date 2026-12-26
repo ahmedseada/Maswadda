@@ -8,6 +8,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Maswadda.App.CanvasLayer;
 using Maswadda.App.Controls;
+using Maswadda.App.Services;
 using Maswadda.Application.Elements;
 using Microsoft.Web.WebView2.Core;
 
@@ -343,17 +344,7 @@ public sealed class CardWebView : ContentControl
         Fail("The page stopped working.");
     }
 
-    private static void OpenInBrowser(Uri uri)
-    {
-        try
-        {
-            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true })?.Dispose();
-        }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            // No default browser: nothing to open.
-        }
-    }
+    private static void OpenInBrowser(Uri uri) => Browser.Open(uri.AbsoluteUri);
 
     private bool IsDarkTheme() =>
         TryFindResource("SurfaceBrush") is SolidColorBrush { Color: var c } && (0.299 * c.R) + (0.587 * c.G) + (0.114 * c.B) < 128;

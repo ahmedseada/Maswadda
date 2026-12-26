@@ -451,6 +451,7 @@ public sealed class NewElementScreensTests : IDisposable, IClassFixture<ElementS
         Assert.True(File.Exists(_clipboard.LastSetImagePath));
 
         vm.SavePngCommand.Execute(null);
+        await Eventually.WrittenAsync(target);
         Assert.Equal(vm.Png, await File.ReadAllBytesAsync(target));
         Assert.EndsWith(".png", picker.Requests.Single().FileName, StringComparison.Ordinal);
 
@@ -483,7 +484,7 @@ public sealed class NewElementScreensTests : IDisposable, IClassFixture<ElementS
     // ------------------------------------------------------------------ Contact
 
     [Fact]
-    public void Contact_LinksOpenOnlyValidMailtoTelAndHttpTargets()
+    public async Task Contact_LinksOpenOnlyValidMailtoTelAndHttpTargets()
     {
         using var vm = Create<ContactElementViewModel>(CanvasItemType.Contact, null);
         Assert.Equal("NC", vm.Initials);
@@ -509,7 +510,8 @@ public sealed class NewElementScreensTests : IDisposable, IClassFixture<ElementS
         Assert.Equal("https://example.com/", vm.WebsiteLink);
         vm.OpenWebsiteCommand.Execute(null);
 
-        Assert.Equal(["mailto:ahmed@example.com", "tel:+201001234567", "https://example.com/"], _shell.OpenedPaths.ToArray());
+        await Eventually.TrueAsync(() => _shell.OpenedPaths.Count == 3); // Windows is asked in the background, in any order
+        Assert.Equal(["https://example.com/", "mailto:ahmed@example.com", "tel:+201001234567"], _shell.OpenedPaths.Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -536,6 +538,7 @@ public sealed class NewElementScreensTests : IDisposable, IClassFixture<ElementS
         Assert.Contains("FN:Ahmed Ali", _clipboard.LastSetText, StringComparison.Ordinal);
 
         vm.ExportVcfCommand.Execute(null);
+        await Eventually.WrittenAsync(target);
         Assert.Equal(_clipboard.LastSetText, await File.ReadAllTextAsync(target));
 
         using var reloaded = Reload<ContactElementViewModel>(vm);

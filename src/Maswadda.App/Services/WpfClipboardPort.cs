@@ -10,14 +10,11 @@ using Microsoft.Extensions.Logging;
 namespace Maswadda.App.Services;
 
 /// <summary>
-/// Defensive WPF implementation of <see cref="IClipboardPort"/> that retries transient
-/// Win32 STA clipboard lock errors and never throws unhandled exceptions to the UI thread.
+/// Defensive WPF implementation of <see cref="IClipboardPort"/>: works on the <see cref="ClipboardThread"/>, which retries
+/// transient Win32 clipboard lock errors, and never throws unhandled exceptions to the UI thread.
 /// </summary>
 public sealed class WpfClipboardPort : IClipboardPort
 {
-    private const int MaxAttempts = 5;
-    private const int RetryDelayMs = 25;
-
     private readonly ILogger<WpfClipboardPort> _logger;
 
     public WpfClipboardPort(ILogger<WpfClipboardPort> logger)
@@ -26,9 +23,9 @@ public sealed class WpfClipboardPort : IClipboardPort
     }
 
     /// <inheritdoc />
-    public ClipboardPayload InspectClipboard()
+    public async Task<ClipboardPayload> InspectClipboardAsync()
     {
-        ClipboardPayload? result = TryWithClipboardRetry(() =>
+        ClipboardPayload? result = await TryAsync(() =>
         {
             if (Clipboard.ContainsImage())
             {
@@ -75,7 +72,7 @@ public sealed class WpfClipboardPort : IClipboardPort
             }
 
             return new ClipboardPayload(ClipboardPayloadKind.Empty);
-        }, "InspectClipboard");
+        }, "InspectClipboard").ConfigureAwait(false);
 
         return result ?? new ClipboardPayload(ClipboardPayloadKind.Empty);
     }
@@ -88,7 +85,7 @@ public sealed class WpfClipboardPort : IClipboardPort
             return;
         }
 
-        TryWithClipboardRetry(() =>
+        _ = TryAsync(() =>
         {
             Clipboard.SetText(text);
             return true;
@@ -98,13 +95,18 @@ public sealed class WpfClipboardPort : IClipboardPort
     /// <inheritdoc />
     public void SetImageFromFile(string imagePath)
     {
-        if (string.IsNullOrWhiteSpace(imagePath) || !File.Exists(imagePath))
+        if (string.IsNullOrWhiteSpace(imagePath))
         {
             return;
         }
 
-        TryWithClipboardRetry(() =>
+        _ = TryAsync(() =>
         {
+            if (!File.Exists(imagePath))
+            {
+                return false;
+            }
+
             var bitmap = new BitmapImage();
             bitmap.BeginInit();
             bitmap.CacheOption = BitmapCacheOption.OnLoad;
@@ -122,7 +124,7 @@ public sealed class WpfClipboardPort : IClipboardPort
     public void SetCards(ClipboardCards cards, string text)
     {
         ArgumentNullException.ThrowIfNull(cards);
-        TryWithClipboardRetry(() =>
+        _ = TryAsync(() =>
         {
             var data = new DataObject();
             if (!string.IsNullOrEmpty(text))
@@ -138,8 +140,8 @@ public sealed class WpfClipboardPort : IClipboardPort
     }
 
     /// <inheritdoc />
-    public ClipboardCards? GetCards() =>
-        TryWithClipboardRetry(() =>
+    public Task<ClipboardCards?> GetCardsAsync() =>
+        TryAsync(() =>
         {
             if (!Clipboard.ContainsData(ClipboardCards.Format)
                 || Clipboard.GetData(ClipboardCards.Format) is not MemoryStream { Length: <= ClipboardCards.MaxLength } stream)
@@ -160,34 +162,16 @@ public sealed class WpfClipboardPort : IClipboardPort
         return stream.ToArray();
     }
 
-    private T? TryWithClipboardRetry<T>(Func<T> action, string operationName)
+    private async Task<T?> TryAsync<T>(Func<T?> action, string operationName)
     {
-        for (int attempt = 1; attempt <= MaxAttempts; attempt++)
+        try
         {
-            try
-            {
-                return action();
-            }
-            catch (COMException ex) when (attempt < MaxAttempts)
-            {
-                _logger.LogDebug(ex, "Clipboard contention during {Operation} (attempt {Attempt}/{Max}).",
-                    operationName, attempt, MaxAttempts);
-                Thread.Sleep(RetryDelayMs);
-            }
-            catch (ExternalException ex) when (attempt < MaxAttempts)
-            {
-                _logger.LogDebug(ex, "Clipboard external lock during {Operation} (attempt {Attempt}/{Max}).",
-                    operationName, attempt, MaxAttempts);
-                Thread.Sleep(RetryDelayMs);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Clipboard operation {Operation} failed safely.", operationName);
-                return default;
-            }
+            return await ClipboardThread.Shared.RunAsync(action).ConfigureAwait(false);
         }
-
-        _logger.LogWarning("Clipboard operation {Operation} exhausted {Max} retry attempts.", operationName, MaxAttempts);
-        return default;
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Clipboard operation {Operation} failed safely.", operationName);
+            return default;
+        }
     }
 }

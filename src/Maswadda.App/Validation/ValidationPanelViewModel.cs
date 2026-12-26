@@ -670,7 +670,7 @@ public sealed class ValidationPanelViewModel : DrawerViewModelBase, ICardActionP
     {
         if (failure.FilePath is { } path)
         {
-            ValidationEditorLauncher.Open(path, failure.Line, PreferVsCode, _shell, _notifications);
+            _ = ValidationEditorLauncher.OpenAsync(path, failure.Line, PreferVsCode, _shell, _notifications);
         }
     }
 

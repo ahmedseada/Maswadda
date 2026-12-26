@@ -45,7 +45,7 @@ public sealed class SqliteVariableRepository(SqliteConnectionFactory connections
 {
     public async Task<IReadOnlyList<PadVariable>> LoadAllAsync(CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await connections.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await connections.OpenToReadAsync(ct);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = "SELECT id, board_id, name, value, description, is_secret, is_quick_word FROM variables ORDER BY rowid;";
         List<PadVariable> all = [];
@@ -70,7 +70,7 @@ public sealed class SqliteVariableRepository(SqliteConnectionFactory connections
     public async Task SaveAsync(PadVariable variable, Guid? replacedId, DateTimeOffset now, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(variable);
-        await using SqliteConnection connection = await connections.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await connections.OpenToWriteAsync(ct);
         await using SqliteTransaction tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
         await using (SqliteCommand cmd = connection.CreateCommand())
         {
@@ -105,7 +105,7 @@ public sealed class SqliteVariableRepository(SqliteConnectionFactory connections
 
     public async Task DeleteAsync(Guid id, CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await connections.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await connections.OpenToWriteAsync(ct);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = "DELETE FROM variables WHERE id = @id;";
         cmd.Parameters.AddWithValue("@id", id.ToString("D"));

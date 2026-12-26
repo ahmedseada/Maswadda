@@ -46,11 +46,12 @@ public sealed class SqliteSettingsService : ISettingsService, IDisposable
     public async Task<AppSettings> LoadAsync(CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        AppSettings before = Current;
 
-        await _gate.WaitAsync(ct);
+        await _gate.WaitAsync(ct).ConfigureAwait(ConfigureAwaitOptions.ForceYielding); // off the caller's thread
         try
         {
-            await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+            await using SqliteConnection connection = await _connectionFactory.OpenToReadAsync(ct);
             await using SqliteCommand cmd = connection.CreateCommand();
             cmd.CommandText = "SELECT value_json FROM app_settings WHERE key = @key LIMIT 1;";
             cmd.Parameters.AddWithValue("@key", SettingsKey);
@@ -59,8 +60,7 @@ public sealed class SqliteSettingsService : ISettingsService, IDisposable
             string? json = scalar as string;
             AppSettings resolved = ParseSettingsOrDefault(json);
 
-            Volatile.Write(ref _current, resolved);
-            return resolved;
+            return Interlocked.CompareExchange(ref _current, resolved, before) == before ? resolved : Current; // changed meanwhile: that is newer
         }
         finally
         {
@@ -112,10 +112,25 @@ public sealed class SqliteSettingsService : ISettingsService, IDisposable
         string json = JsonSerializer.Serialize(settings, JsonOptions);
         DateTimeOffset now = _clock?.UtcNow ?? DateTimeOffset.UtcNow;
 
-        await _gate.WaitAsync(ct);
+        // Current changes at once: the next change is made from it, also while this one still waits to be written.
+        AppSettings before = Interlocked.Exchange(ref _current, settings);
         try
         {
-            await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+            await WriteAsync(json, now, ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            Interlocked.CompareExchange(ref _current, before, settings);
+            throw;
+        }
+    }
+
+    private async Task WriteAsync(string json, DateTimeOffset now, CancellationToken ct)
+    {
+        await _gate.WaitAsync(ct).ConfigureAwait(ConfigureAwaitOptions.ForceYielding); // off the caller's thread
+        try
+        {
+            await using SqliteConnection connection = await _connectionFactory.OpenToWriteAsync(ct);
             await using SqliteCommand cmd = connection.CreateCommand();
             cmd.CommandText = """
                 INSERT INTO app_settings (key, value_json, updated_at)
@@ -129,8 +144,6 @@ public sealed class SqliteSettingsService : ISettingsService, IDisposable
             cmd.Parameters.AddWithValue("@valueJson", json);
             cmd.Parameters.AddWithValue("@updatedAt", SqlitePersistenceHelpers.FormatTimestamp(now));
             await cmd.ExecuteNonQueryAsync(ct);
-
-            Volatile.Write(ref _current, settings);
         }
         finally
         {

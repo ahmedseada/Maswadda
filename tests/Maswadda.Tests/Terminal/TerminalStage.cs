@@ -41,10 +41,16 @@ internal sealed class TerminalStage : IDisposable
 
     public TerminalSession Session { get; }
 
+    /// <summary>What starts the quiet shells of the panel; a test that shows another service sets its own.</summary>
+    public QuietPtyFactory? Shells { get; set; }
+
+    public QuietPtyFactory.Pty Shell => Shells!.Last!;
+
     public static async Task<TerminalStage> OpenAsync(IPseudoTerminalFactory? factory = null, string theme = "Dark", double width = 900, double height = 420)
     {
+        factory ??= new QuietPtyFactory();
         var environment = new SystemShellEnvironment();
-        var service = new TerminalSessionService(new ShellProfileCatalog(environment), factory ?? new QuietPtyFactory(), _ => null);
+        var service = new TerminalSessionService(new ShellProfileCatalog(environment), factory, _ => null);
         string cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
         service.CreateSession(new ShellProfile(TerminalShellKind.Cmd, "Command Prompt", "CMD", cmd, string.Empty), Path.GetTempPath());
         var window = new Window { Left = 0, Top = 0, Resources = ElementScreen.LoadResources(theme), Width = width, Height = height, WindowStyle = WindowStyle.None, ShowInTaskbar = false, ShowActivated = true };
@@ -55,18 +61,19 @@ internal sealed class TerminalStage : IDisposable
         window.Activate();
         panel.Initialize(service);
         panel.FocusTerminal();
+        await Eventually.TrueAsync(() => factory is not QuietPtyFactory { Last: null }); // a shell starts in the background
         await HiddenDesktop.SettleAsync();
-        return new TerminalStage(window, panel, service) { Opened = opened };
+        return new TerminalStage(window, panel, service) { Opened = opened, Shells = factory as QuietPtyFactory };
     }
 
     public async Task FeedAsync(string output)
     {
-        ((QuietPtyFactory.Pty)QuietPtyFactory.Last!).Show(output);
+        Shell.Show(output);
         await HiddenDesktop.SettleAsync();
     }
 
     /// <summary>What the program was sent since the last call.</summary>
-    public string Sent() => ((QuietPtyFactory.Pty)QuietPtyFactory.Last!).TakeSent();
+    public string Sent() => Shell.TakeSent();
 
     /// <summary>The middle of a cell, in the terminal.</summary>
     public Point Cell(int column, int row) =>
@@ -169,12 +176,9 @@ internal sealed class TerminalStage : IDisposable
 /// <summary>A shell that says only what the test tells it to, and keeps what it is sent.</summary>
 internal sealed class QuietPtyFactory : IPseudoTerminalFactory
 {
-    [ThreadStatic]
-    private static Pty? _last;
+    public Pty? Last { get; private set; }
 
-    public static IPseudoTerminal? Last => _last;
-
-    public IPseudoTerminal Start(TerminalLaunchSpec spec, short columns, short rows) => _last = new Pty();
+    public IPseudoTerminal Start(TerminalLaunchSpec spec, short columns, short rows) => Last = new Pty();
 
     internal sealed class Pty : IPseudoTerminal
     {

@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -9,6 +8,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Maswadda.App.Actions;
 using Maswadda.App.CanvasLayer;
+using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements;
 using Maswadda.Domain.Entities;
@@ -75,7 +75,7 @@ public sealed class SecretElementViewModel : CoreElementViewModel<SecretElementC
         BeginSetValueCommand = new RelayCommand(BeginSetValue, onError: ex => Notifications.ReportCrash("Secret", ex));
         SaveValueCommand = new AsyncRelayCommand(SaveValueAsync, onError: ex => Notifications.ReportCrash("Save Secret", ex));
         CancelSetValueCommand = new RelayCommand(() => IsEditingValue = false);
-        CopyValueCommand = new RelayCommand(CopyValue, () => HasValue, ex => Notifications.ReportCrash("Copy Secret", ex));
+        CopyValueCommand = new AsyncRelayCommand(CopyValueAsync, () => HasValue, ex => Notifications.ReportCrash("Copy Secret", ex));
         SetClipboardClearCommand = new AsyncRelayCommand<string>(SetClipboardClearAsync, onError: ex => Notifications.ReportCrash("Secret", ex));
     }
 
@@ -176,7 +176,7 @@ public sealed class SecretElementViewModel : CoreElementViewModel<SecretElementC
     /// </summary>
     public async Task<bool> PasteAsync()
     {
-        string? text = Clipboard.GetText()?.TrimEnd('\r', '\n');
+        string? text = (await Clipboard.GetTextAsync())?.TrimEnd('\r', '\n');
         if (string.IsNullOrEmpty(text))
         {
             return false;
@@ -321,7 +321,7 @@ public sealed class SecretElementViewModel : CoreElementViewModel<SecretElementC
         await SetValueAsync(value);
     }
 
-    private void CopyValue()
+    private async Task CopyValueAsync()
     {
         if (!Secret.TryGetValue(Protector, out string value, out string? error))
         {
@@ -335,7 +335,7 @@ public sealed class SecretElementViewModel : CoreElementViewModel<SecretElementC
             return;
         }
 
-        Clipboard.SetSensitiveText(value);
+        await Clipboard.SetSensitiveTextAsync(value);
         _clipboardClear?.Cancel();
         _clipboardClear?.Dispose();
         _clipboardClear = null;
@@ -356,21 +356,18 @@ public sealed class SecretElementViewModel : CoreElementViewModel<SecretElementC
         try
         {
             await _delay(delay, ct);
+            bool clear = SecretElementCore.ShouldClearClipboard(await Clipboard.GetTextAsync(), copied);
+            ct.ThrowIfCancellationRequested();
+            if (clear)
+            {
+                await Clipboard.ClearAsync();
+            }
+
             await DeliveryBus.RunOnUiAsync(() =>
             {
-                if (ct.IsCancellationRequested)
+                if (!ct.IsCancellationRequested)
                 {
-                    return;
-                }
-
-                if (SecretElementCore.ShouldClearClipboard(Clipboard.GetText(), copied))
-                {
-                    Clipboard.Clear();
-                    StatusText = "Clipboard cleared.";
-                }
-                else
-                {
-                    StatusText = null;
+                    StatusText = clear ? "Clipboard cleared." : null;
                 }
             }, ct);
         }
@@ -399,7 +396,7 @@ public sealed class SecretElementViewModel : CoreElementViewModel<SecretElementC
         OnPropertyChanged(nameof(ClipboardClearSeconds));
         OnPropertyChanged(nameof(CopyToolTip));
         NotifyRevealState();
-        (CopyValueCommand as RelayCommand)?.NotifyCanExecuteChanged();
+        (CopyValueCommand as INotifyCanExecute)?.NotifyCanExecuteChanged();
     }
 
     private void NotifyRevealState()
@@ -413,11 +410,11 @@ public sealed class SecretElementViewModel : CoreElementViewModel<SecretElementC
 /// <summary>Clipboard access for secrets: copy outside clipboard history/cloud sync, read back, clear.</summary>
 public interface ISecretClipboard
 {
-    void SetSensitiveText(string text);
+    Task SetSensitiveTextAsync(string text);
 
-    string? GetText();
+    Task<string?> GetTextAsync();
 
-    void Clear();
+    Task ClearAsync();
 }
 
 /// <summary>
@@ -426,41 +423,28 @@ public interface ISecretClipboard
 /// </summary>
 public sealed class WpfSecretClipboard : ISecretClipboard
 {
-    public void SetSensitiveText(string text)
+    public Task SetSensitiveTextAsync(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        DataObject data = new();
-        data.SetText(text, TextDataFormat.UnicodeText);
-        data.SetData("ExcludeClipboardContentFromMonitorProcessing", new MemoryStream(new byte[4]));
-        data.SetData("CanIncludeInClipboardHistory", new MemoryStream(BitConverter.GetBytes(0)));
-        data.SetData("CanUploadToCloudClipboard", new MemoryStream(BitConverter.GetBytes(0)));
-        Retry(() => System.Windows.Clipboard.SetDataObject(data, copy: true));
-    }
-
-    public string? GetText()
-    {
-        string? text = null;
-        Retry(() => text = System.Windows.Clipboard.ContainsText() ? System.Windows.Clipboard.GetText() : null);
-        return text;
-    }
-
-    public void Clear() => Retry(System.Windows.Clipboard.Clear);
-
-    private static void Retry(Action action)
-    {
-        for (int attempt = 0; ; attempt++)
+        return ClipboardThread.Shared.RunAsync(() =>
         {
-            try
-            {
-                action();
-                return;
-            }
-            catch (COMException) when (attempt < 4)
-            {
-                Thread.Sleep(25);
-            }
-        }
+            DataObject data = new();
+            data.SetText(text, TextDataFormat.UnicodeText);
+            data.SetData("ExcludeClipboardContentFromMonitorProcessing", new MemoryStream(new byte[4]));
+            data.SetData("CanIncludeInClipboardHistory", new MemoryStream(BitConverter.GetBytes(0)));
+            data.SetData("CanUploadToCloudClipboard", new MemoryStream(BitConverter.GetBytes(0)));
+            Clipboard.SetDataObject(data, copy: true);
+            return true;
+        });
     }
+
+    public Task<string?> GetTextAsync() => ClipboardThread.Shared.RunAsync(() => Clipboard.ContainsText() ? Clipboard.GetText() : null);
+
+    public Task ClearAsync() => ClipboardThread.Shared.RunAsync(() =>
+    {
+        Clipboard.Clear();
+        return true;
+    });
 }
 
 /// <summary>

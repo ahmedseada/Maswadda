@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text;
 using System.Windows.Input;
+using Maswadda.App.Services;
 
 namespace Maswadda.App.Terminal;
 
@@ -17,6 +18,8 @@ public sealed class TerminalSession : IDisposable
     private IPseudoTerminal? _pty;
     private Decoder _decoder = Encoding.UTF8.GetDecoder();
     private char[] _chars = new char[16 * 1024];
+    private List<string>? _typedEarly; // while the shell is being started
+    private int _start;
     private bool _disposed;
 
     public TerminalSession(
@@ -32,10 +35,10 @@ public sealed class TerminalSession : IDisposable
         _getEnvironmentVariable = getEnvironmentVariable ?? Environment.GetEnvironmentVariable;
         StartDirectory = workingDirectory;
         WorkingDirectory = workingDirectory;
-        GitBranch = GitBranchResolver.TryGetBranch(workingDirectory);
         Buffer = new TerminalScreenBuffer(columns, rows);
         Buffer.WorkingDirectoryReported += OnWorkingDirectoryReported;
         Buffer.ResponseRequested += OnResponseRequested;
+        RefreshGitBranch();
     }
 
     public Guid Id { get; } = Guid.NewGuid();
@@ -69,18 +72,41 @@ public sealed class TerminalSession : IDisposable
     /// <summary>Raised (UI thread) when the screen was wiped for a restart.</summary>
     public event EventHandler? Reset;
 
+    /// <summary>Starts the shell. That can take long, so after a moment it goes on in the background; what is typed until then waits for it.</summary>
     public void Start()
+    {
+        int start;
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            start = ++_start;
+            IsRunning = true;
+            ExitCode = null;
+            _typedEarly = [];
+        }
+
+        QuickDisk.RunQuickly(() => StartShell(start));
+    }
+
+    private void StartShell(int start)
     {
         IPseudoTerminal? pty = null;
         try
         {
+            (int columns, int rows) = (Buffer.Columns, Buffer.Rows);
             TerminalLaunchSpec spec = ShellLaunchBuilder.Build(Profile, StartDirectory, _getEnvironmentVariable);
-            pty = _factory.Start(spec, (short)Math.Min(Buffer.Columns, short.MaxValue), (short)Math.Min(Buffer.Rows, short.MaxValue));
+            pty = _factory.Start(spec, (short)Math.Min(columns, short.MaxValue), (short)Math.Min(rows, short.MaxValue));
             IPseudoTerminal started = pty;
+            started.OutputReceived += (bytes, count) => OnPtyOutput(started, bytes, count);
+            started.Exited += code => OnPtyExited(started, code);
 
             lock (_gate)
             {
-                if (_disposed)
+                if (_disposed || start != _start)
                 {
                     started.Dispose();
                     return;
@@ -88,17 +114,36 @@ public sealed class TerminalSession : IDisposable
 
                 _pty = started;
                 _decoder = Encoding.UTF8.GetDecoder();
-                IsRunning = true;
-                ExitCode = null;
+                foreach (string data in _typedEarly ?? [])
+                {
+                    started.Write(Encoding.UTF8.GetBytes(data));
+                }
+
+                _typedEarly = null;
             }
 
-            started.OutputReceived += (bytes, count) => OnPtyOutput(started, bytes, count);
-            started.Exited += code => OnPtyExited(started, code);
+            if (columns != Buffer.Columns || rows != Buffer.Rows)
+            {
+                ResizeShell(started, Buffer.Columns, Buffer.Rows);
+            }
+
             started.StartReading();
         }
         catch (Exception ex)
         {
             pty?.Dispose();
+            lock (_gate)
+            {
+                if (_disposed || start != _start)
+                {
+                    return;
+                }
+
+                _pty = null;
+                _typedEarly = null;
+                IsRunning = false;
+            }
+
             Buffer.Feed($"\x1b[31mCould not start {Profile.DisplayName}: {ex.Message}\x1b[0m\r\n");
             string? hint = Profile.Kind switch
             {
@@ -212,18 +257,19 @@ public sealed class TerminalSession : IDisposable
     }
 
     /// <summary>Re-reads the git branch of the current folder; raises <see cref="StateChanged"/> when it changed.</summary>
-    public void RefreshGitBranch()
+    public void RefreshGitBranch() => QuickDisk.RunQuickly(() =>
     {
         if (UpdateGitBranch())
         {
             StateChanged?.Invoke(this, EventArgs.Empty);
         }
-    }
+    });
 
     private bool UpdateGitBranch()
     {
-        string? branch = GitBranchResolver.TryGetBranch(WorkingDirectory);
-        if (string.Equals(branch, GitBranch, StringComparison.Ordinal))
+        string folder = WorkingDirectory;
+        string? branch = GitBranchResolver.TryGetBranch(folder);
+        if (folder != WorkingDirectory || string.Equals(branch, GitBranch, StringComparison.Ordinal))
         {
             return false;
         }
@@ -246,6 +292,12 @@ public sealed class TerminalSession : IDisposable
         {
             if (_disposed)
             {
+                return;
+            }
+
+            if (IsRunning && _typedEarly is not null)
+            {
+                _typedEarly.Add(data);
                 return;
             }
 
@@ -297,9 +349,17 @@ public sealed class TerminalSession : IDisposable
             pty = _pty;
         }
 
+        if (pty is not null)
+        {
+            ResizeShell(pty, columns, rows);
+        }
+    }
+
+    private static void ResizeShell(IPseudoTerminal pty, int columns, int rows)
+    {
         try
         {
-            pty?.Resize((short)Math.Min(columns, short.MaxValue), (short)Math.Min(rows, short.MaxValue));
+            pty.Resize((short)Math.Min(columns, short.MaxValue), (short)Math.Min(rows, short.MaxValue));
         }
         catch
         {
@@ -345,6 +405,8 @@ public sealed class TerminalSession : IDisposable
         {
             pty = _pty;
             _pty = null;
+            _typedEarly = null;
+            _start++; // a shell that is still being started is not wanted any more
             IsRunning = false;
         }
 

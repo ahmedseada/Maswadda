@@ -238,8 +238,10 @@ public sealed partial class BoardViewModel
         s_boardOperation.Value = true;
         try
         {
-            _history.ActivePadId = ActiveBoard?.Id ?? _history.ActivePadId;
-            _history.Record(change);
+            // The pad of the change: another one can have been opened while it was saved.
+            Guid? open = ActiveBoard?.Id ?? _history.ActivePadId;
+            _history.ActivePadId = open;
+            _history.Record(change, change.AffectedBoardIds is { Count: > 0 } pads && !(open is { } id && pads.Contains(id)) ? pads.First() : open);
         }
         finally
         {
@@ -262,6 +264,7 @@ public sealed partial class BoardViewModel
         }
 
         (IReadOnlyList<CanvasItem> itemsBefore, IReadOnlyList<CanvasConnection> linesBefore) = CaptureGraphSnapshot();
+        Guid padId = ActiveBoard.Id;
         T result;
         s_oneStep.Value = true;
         try
@@ -271,6 +274,11 @@ public sealed partial class BoardViewModel
         finally
         {
             s_oneStep.Value = false;
+        }
+
+        if (ActiveBoard?.Id != padId)
+        {
+            return result; // another pad is open now: comparing the two would record every card as deleted
         }
 
         (IReadOnlyList<CanvasItem> itemsAfter, IReadOnlyList<CanvasConnection> linesAfter) = CaptureGraphSnapshot();

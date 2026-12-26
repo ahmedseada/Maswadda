@@ -216,5 +216,5 @@ public sealed class ContactElementViewModel : CoreElementViewModel<ContactElemen
     }
 
     private void ExportVcf() =>
-        SaveFile(new UTF8Encoding(false).GetBytes(Shown.ToVCard()), "Export contact", "vCard (*.vcf)|*.vcf", ElementCore.SuggestedFileName(), "Contact");
+        _ = SaveFileAsync(new UTF8Encoding(false).GetBytes(Shown.ToVCard()), "Export contact", "vCard (*.vcf)|*.vcf", ElementCore.SuggestedFileName(), "Contact");
 }

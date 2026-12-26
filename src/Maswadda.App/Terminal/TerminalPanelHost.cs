@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using Maswadda.App.Services;
 
 namespace Maswadda.App.Terminal;
 
@@ -105,7 +106,7 @@ public sealed class TerminalPanelHost : IDisposable
     public bool OpenFolder(string? path)
     {
         string? trimmed = path?.Trim().Trim('"');
-        if (string.IsNullOrWhiteSpace(trimmed) || !(Directory.Exists(trimmed) || File.Exists(trimmed)))
+        if (string.IsNullOrWhiteSpace(trimmed) || !(QuickDisk.FolderExists(trimmed) || QuickDisk.FileExists(trimmed)))
         {
             return false;
         }

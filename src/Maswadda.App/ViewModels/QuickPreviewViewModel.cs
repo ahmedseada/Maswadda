@@ -169,8 +169,8 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
 
         CloseCommand = new RelayCommand(Close, onError: ex => _notifications.ReportCrash("Close Preview", ex));
         ToggleExpandCommand = new RelayCommand(() => IsExpandedFullSize = !IsExpandedFullSize, onError: ex => _notifications.ReportCrash("Toggle Full Preview", ex));
-        OpenInDefaultAppCommand = new RelayCommand(OpenInDefaultApp, () => CanOpenExternally, ex => _notifications.ReportCrash("Open Default App", ex));
-        RevealInExplorerCommand = new RelayCommand(RevealInExplorer, () => HasFileOnDisk, ex => _notifications.ReportCrash("Reveal in Explorer", ex));
+        OpenInDefaultAppCommand = new AsyncRelayCommand(OpenInDefaultAppAsync, () => CanOpenExternally, ex => _notifications.ReportCrash("Open Default App", ex));
+        RevealInExplorerCommand = new AsyncRelayCommand(RevealInExplorerAsync, () => HasFileOnDisk, ex => _notifications.ReportCrash("Reveal in Explorer", ex));
         ZoomImageInCommand = new RelayCommand(() => ImageZoom = Math.Min(4.0, Math.Round(ImageZoom + 0.25, 2)), () => IsImagePreview, ex => _notifications.ReportCrash("Image Zoom", ex));
         ZoomImageOutCommand = new RelayCommand(() => ImageZoom = Math.Max(0.25, Math.Round(ImageZoom - 0.25, 2)), () => IsImagePreview, ex => _notifications.ReportCrash("Image Zoom", ex));
         ResetImageZoomCommand = new RelayCommand(() => ImageZoom = 1.0, () => IsImagePreview, ex => _notifications.ReportCrash("Image Zoom", ex));
@@ -183,7 +183,7 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
         LoadTimestampedTranscriptCommand = new AsyncRelayCommand(LoadTimestampedTranscriptAsync, () => IsMediaPreview && HasFileOnDisk, ex => _notifications.ReportCrash("Timestamped Transcript", ex));
         SeekToSegmentCommand = new RelayCommand<TranscriptSegmentItemViewModel>(SeekToSegment, onError: ex => _notifications.ReportCrash("Seek Segment", ex));
         GenerateSubtitlesCommand = new AsyncRelayCommand<string>(GenerateSubtitlesAsync, _ => IsMediaPreview && HasFileOnDisk, ex => _notifications.ReportCrash("Generate Subtitles", ex));
-        ExportSubtitlesCommand = new RelayCommand(ExportSubtitles, () => !string.IsNullOrWhiteSpace(LastSubtitlesContent), ex => _notifications.ReportCrash("Export Subtitles", ex));
+        ExportSubtitlesCommand = new AsyncRelayCommand(ExportSubtitlesAsync, () => !string.IsNullOrWhiteSpace(LastSubtitlesContent), ex => _notifications.ReportCrash("Export Subtitles", ex));
         AlignScriptCommand = new AsyncRelayCommand(AlignScriptAsync, () => IsMediaPreview && HasFileOnDisk, ex => _notifications.ReportCrash("Align Script", ex));
         SaveBrowserUrlToCardCommand = new AsyncRelayCommand(SaveBrowserUrlToCardAsync, () => CanSaveBrowserUrlToCard, ex => _notifications.ReportCrash("Save URL to Card", ex));
     }
@@ -345,8 +345,8 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
             {
                 OnPropertyChanged(nameof(HasFileOnDisk));
                 OnPropertyChanged(nameof(CanOpenExternally));
-                ((RelayCommand)OpenInDefaultAppCommand).NotifyCanExecuteChanged();
-                ((RelayCommand)RevealInExplorerCommand).NotifyCanExecuteChanged();
+                ((AsyncRelayCommand)OpenInDefaultAppCommand).NotifyCanExecuteChanged();
+                ((AsyncRelayCommand)RevealInExplorerCommand).NotifyCanExecuteChanged();
             }
         }
     }
@@ -470,7 +470,7 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
         {
             if (SetProperty(ref _lastSubtitlesContent, value))
             {
-                ((RelayCommand)ExportSubtitlesCommand).NotifyCanExecuteChanged();
+                ((AsyncRelayCommand)ExportSubtitlesCommand).NotifyCanExecuteChanged();
             }
         }
     }
@@ -536,14 +536,7 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
                 return item.HasFileOnDisk;
             }
 
-            try
-            {
-                return File.Exists(ResolvedPath);
-            }
-            catch
-            {
-                return false;
-            }
+            return QuickDisk.FileExists(ResolvedPath, () => _ = _deliveryBus.RunOnUiAsync(() => OnPropertyChanged(nameof(HasFileOnDisk))));
         }
     }
 
@@ -609,7 +602,7 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
             item.StopMedia();
             CancelPendingImageLoad();
 
-            PreviewDescriptor descriptor = _resolver.Resolve(item.Model);
+            PreviewDescriptor descriptor = _resolver.Resolve(item.Model, path => QuickDisk.FileExists(path), path => QuickDisk.FolderExists(path));
 
             CurrentItem = item;
             Title = descriptor.Title;
@@ -704,7 +697,7 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
         OnPropertyChanged(nameof(IsFallbackPreview));
     }
 
-    private void OpenInDefaultApp()
+    private async Task OpenInDefaultAppAsync()
     {
         if (CurrentItem is FolderShortcutElementViewModel folder)
         {
@@ -724,13 +717,13 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
             return;
         }
 
-        if (!_shellLauncher.OpenInDefaultApp(target))
+        if (!await _shellLauncher.OpenInDefaultAppAsync(target))
         {
             _notifications.Publish("Open Failed", "Windows could not launch the default application.", ToastSeverity.Warning, details: target);
         }
     }
 
-    private void RevealInExplorer()
+    private async Task RevealInExplorerAsync()
     {
         if (CurrentItem is FolderShortcutElementViewModel folder)
         {
@@ -744,7 +737,7 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
             return;
         }
 
-        if (!_shellLauncher.RevealInExplorer(ResolvedPath))
+        if (!await _shellLauncher.RevealInExplorerAsync(ResolvedPath))
         {
             _notifications.Publish("Explorer Failed", "Could not highlight the file in Windows Explorer.", ToastSeverity.Warning);
         }
@@ -768,11 +761,11 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
                 }
                 else
                 {
+                    using FileStream stream = File.OpenRead(filePath); // given a path, a picture that cannot be read keeps its file open
                     var bitmap = new BitmapImage();
                     bitmap.BeginInit();
                     bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                    bitmap.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
-                    bitmap.UriSource = new Uri(filePath, UriKind.Absolute);
+                    bitmap.StreamSource = stream;
                     bitmap.EndInit();
                     bitmap.Freeze();
                     loaded = bitmap;
@@ -818,7 +811,7 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
 
     private async Task ApplyImageEnhancementAsync(string? presetName)
     {
-        if (!IsImagePreview || string.IsNullOrWhiteSpace(ResolvedPath) || !File.Exists(ResolvedPath))
+        if (!IsImagePreview || ResolvedPath is not { Length: > 0 } path || !await QuickDisk.FileExistsAsync(path) || path != ResolvedPath)
         {
             return;
         }
@@ -831,7 +824,7 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
         if (preset == ImageEnhancementPreset.Reset || _imageEnhancement is null)
         {
             ActiveEnhancement = ImageEnhancementPreset.Reset;
-            LoadFullImageOffUiThread(ResolvedPath);
+            LoadFullImageOffUiThread(path);
             if (_imageEnhancement is null && preset != ImageEnhancementPreset.Reset)
             {
                 _notifications.Publish("Enhancement Unavailable", "Image enhancement filter service is not wired.", ToastSeverity.Info);
@@ -840,7 +833,7 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
             return;
         }
 
-        string filePath = ResolvedPath;
+        string filePath = path;
         IsEnhancingImage = true;
         try
         {
@@ -912,7 +905,7 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
     /// <summary>Runs line-by-line interactive OCR bounding-box detection on the previewed image (L2.04).</summary>
     public async Task DetectOcrLinesAsync()
     {
-        if (!IsImagePreview || string.IsNullOrWhiteSpace(ResolvedPath) || !File.Exists(ResolvedPath))
+        if (!IsImagePreview || ResolvedPath is not { Length: > 0 } path || !await QuickDisk.FileExistsAsync(path) || path != ResolvedPath)
         {
             return;
         }
@@ -923,7 +916,6 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
             return;
         }
 
-        string path = ResolvedPath;
         using IOperationHandle? op = _operations?.Begin("Interactive OCR Overlay", Title);
         AiResult<OcrLineOverlayResult> result = await Task.Run(() => _spatialVision.ExtractInteractiveOcrLinesAsync(path)).ConfigureAwait(false);
 
@@ -970,7 +962,7 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
     /// <summary>Loads timestamped Whisper transcript segments for click-to-seek scrubbing (L2.16).</summary>
     public async Task LoadTimestampedTranscriptAsync()
     {
-        if (!IsMediaPreview || string.IsNullOrWhiteSpace(ResolvedPath) || !File.Exists(ResolvedPath))
+        if (!IsMediaPreview || ResolvedPath is not { Length: > 0 } path || !await QuickDisk.FileExistsAsync(path) || path != ResolvedPath)
         {
             return;
         }
@@ -981,7 +973,6 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
             return;
         }
 
-        string path = ResolvedPath;
         using IOperationHandle? op = _operations?.Begin("Timestamped Whisper Scrubber", Title);
         AiResult<IReadOnlyList<TimestampedTranscriptSegment>> result = await Task.Run(() => _spatialAudio.TranscribeWithTimestampsAsync(path)).ConfigureAwait(false);
         IReadOnlyList<double> waveform = result.IsSuccess
@@ -1029,7 +1020,7 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
     /// <summary>Generates .srt or .vtt subtitles and populates live caption overlay (L2.17).</summary>
     public async Task GenerateSubtitlesAsync(string? formatArg)
     {
-        if (!IsMediaPreview || string.IsNullOrWhiteSpace(ResolvedPath) || !File.Exists(ResolvedPath))
+        if (!IsMediaPreview || ResolvedPath is not { Length: > 0 } path || !await QuickDisk.FileExistsAsync(path) || path != ResolvedPath)
         {
             return;
         }
@@ -1054,7 +1045,6 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
 
         IReadOnlyList<TimestampedTranscriptSegment> existing = TranscriptSegments.Select(t => t.Segment).ToList();
 
-        string path = ResolvedPath;
         AiResult<SubtitleExportResult> result = await Task.Run(() =>
             _spatialAudio.GenerateSubtitlesAsync(path, existing, vtt))
             .ConfigureAwait(false);
@@ -1073,7 +1063,7 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
         });
     }
 
-    private void ExportSubtitles()
+    private async Task ExportSubtitlesAsync()
     {
         if (string.IsNullOrWhiteSpace(LastSubtitlesContent))
         {
@@ -1097,7 +1087,7 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
 
         if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.FileName))
         {
-            File.WriteAllText(dialog.FileName, LastSubtitlesContent);
+            await File.WriteAllTextAsync(dialog.FileName, LastSubtitlesContent);
             _notifications.Publish("Subtitles Saved", $"Exported {Path.GetFileName(dialog.FileName)}.", ToastSeverity.Success, NotificationCategory.Feature);
         }
     }
@@ -1105,7 +1095,7 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
     /// <summary>Runs forced audio-to-script word alignment for live word highlighting (L2.19).</summary>
     public async Task AlignScriptAsync()
     {
-        if (!IsMediaPreview || string.IsNullOrWhiteSpace(ResolvedPath) || !File.Exists(ResolvedPath))
+        if (!IsMediaPreview || ResolvedPath is not { Length: > 0 } path || !await QuickDisk.FileExistsAsync(path) || path != ResolvedPath)
         {
             return;
         }
@@ -1122,7 +1112,6 @@ public sealed partial class QuickPreviewViewModel : ObservableObject, IDisposabl
             return;
         }
 
-        string path = ResolvedPath;
         string script = AlignmentScriptInput.Trim();
         AiResult<IReadOnlyList<AlignedScriptWord>> result = await Task.Run(() =>
             _spatialAudio.AlignAudioToScriptAsync(path, script))

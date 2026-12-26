@@ -15,7 +15,8 @@ public sealed class QuickPreviewResolver
         _vault = vault;
     }
 
-    public PreviewDescriptor Resolve(CanvasItem item)
+    /// <param name="fileExists">Asks for a file in place of the disk, for a caller that cannot wait for it; the same for folders.</param>
+    public PreviewDescriptor Resolve(CanvasItem item, Func<string, bool>? fileExists = null, Func<string, bool>? folderExists = null)
     {
         if (item.ItemType is CanvasItemType.Link or CanvasItemType.EmbedBrowser)
         {
@@ -59,7 +60,7 @@ public sealed class QuickPreviewResolver
         }
 
         string resolvedPath = _vault.ResolveAbsolutePath(item.FilePath);
-        if (!File.Exists(resolvedPath))
+        if (!(fileExists ?? File.Exists)(resolvedPath))
         {
             return new PreviewDescriptor(PreviewKind.None, false, item.Title, resolvedPath, item.TextContent,
                 "File was not found on disk. It may have been moved or deleted.");

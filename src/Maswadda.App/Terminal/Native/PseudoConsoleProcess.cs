@@ -22,6 +22,8 @@ public sealed class PseudoConsoleProcess : IPseudoTerminal
     private readonly FileStream _output;
     private readonly ProcessJob? _job;
     private readonly object _writeLock = new();
+    private readonly Lock _inputLock = new();
+    private Task _lastInput = Task.CompletedTask;
     private int _disposed;
 
     private PseudoConsoleProcess(IntPtr hPC, SafeProcessHandle processHandle, int processId, FileStream input, FileStream output, ProcessJob? job)
@@ -253,20 +255,26 @@ public sealed class PseudoConsoleProcess : IPseudoTerminal
             return;
         }
 
-        lock (_writeLock)
+        // A program that does not read its input (a long paste) stops the write, so it happens elsewhere, in the order of typing.
+        lock (_inputLock)
         {
-            try
-            {
-                _input.Write(data, 0, data.Length);
-                _input.Flush();
-            }
-            catch (IOException)
-            {
-                // The shell is ending: typed input goes nowhere.
-            }
-            catch (ObjectDisposedException)
-            {
-            }
+            _lastInput = _lastInput.ContinueWith(_ => WriteNow(data), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        }
+    }
+
+    private void WriteNow(byte[] data)
+    {
+        try
+        {
+            _input.Write(data, 0, data.Length);
+            _input.Flush();
+        }
+        catch (IOException)
+        {
+            // The shell is ending: typed input goes nowhere.
+        }
+        catch (ObjectDisposedException)
+        {
         }
     }
 
@@ -332,17 +340,6 @@ public sealed class PseudoConsoleProcess : IPseudoTerminal
             }
         }
 
-        lock (_writeLock)
-        {
-            try
-            {
-                _input.Dispose();
-            }
-            catch
-            {
-            }
-        }
-
         // ClosePseudoConsole can block until pending output is drained (before Windows 11 24H2):
         // never block the UI thread that closes a tab.
         ThreadPool.QueueUserWorkItem(_ =>
@@ -350,6 +347,14 @@ public sealed class PseudoConsoleProcess : IPseudoTerminal
             try
             {
                 CloseConsole();
+            }
+            catch
+            {
+            }
+
+            try
+            {
+                _input.Dispose();
             }
             catch
             {

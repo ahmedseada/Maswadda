@@ -21,7 +21,7 @@ public sealed class SqliteConnectionRepository : IConnectionRepository
 
     public async Task<IReadOnlyList<CanvasConnection>> GetByBoardIdAsync(Guid boardId, CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await _connectionFactory.OpenToReadAsync(ct);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = $"SELECT {SelectColumns} FROM canvas_connections WHERE board_id = @boardId ORDER BY created_at ASC;";
         cmd.Parameters.AddWithValue("@boardId", boardId.ToString("D"));
@@ -38,7 +38,7 @@ public sealed class SqliteConnectionRepository : IConnectionRepository
 
     public async Task<CanvasConnection?> GetByIdAsync(Guid connectionId, CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await _connectionFactory.OpenToReadAsync(ct);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = $"SELECT {SelectColumns} FROM canvas_connections WHERE id = @id;";
         cmd.Parameters.AddWithValue("@id", connectionId.ToString("D"));
@@ -50,7 +50,7 @@ public sealed class SqliteConnectionRepository : IConnectionRepository
     {
         ArgumentNullException.ThrowIfNull(connectionEntity);
 
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await _connectionFactory.OpenToWriteAsync(ct);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = """
             INSERT INTO canvas_connections (id, board_id, source_item_id, target_item_id, label, style, created_at)
@@ -73,7 +73,7 @@ public sealed class SqliteConnectionRepository : IConnectionRepository
 
     public async Task DeleteAsync(Guid connectionId, CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await _connectionFactory.OpenToWriteAsync(ct);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = "DELETE FROM canvas_connections WHERE id = @id;";
         cmd.Parameters.AddWithValue("@id", connectionId.ToString("D"));
@@ -88,7 +88,7 @@ public sealed class SqliteConnectionRepository : IConnectionRepository
             return;
         }
 
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await _connectionFactory.OpenToWriteAsync(ct);
         await using SqliteTransaction tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
 
         for (int offset = 0; offset < itemIds.Count; offset += DeleteChunkSize)

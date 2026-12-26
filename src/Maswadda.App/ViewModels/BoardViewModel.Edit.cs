@@ -240,7 +240,7 @@ public sealed partial class BoardViewModel
     /// </summary>
     private async Task<bool> TryPasteCardsAsync(double x, double y)
     {
-        if (ActiveBoard is not { } pad || _cardGraph is null || _clipboard?.GetCards() is not { } copied)
+        if (ActiveBoard is not { } pad || _cardGraph is null || _clipboard is null || await _clipboard.GetCardsAsync() is not { } copied)
         {
             return false;
         }

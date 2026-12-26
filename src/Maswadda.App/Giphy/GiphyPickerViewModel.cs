@@ -105,7 +105,7 @@ public sealed class GiphyPickerViewModel : ObservableObject, IDisposable
         ChangeKeyCommand = new RelayCommand(() => IsKeyEditorOpen = true, onError: OnError);
         CancelKeyEditCommand = new RelayCommand(() => { IsKeyEditorOpen = false; ApiKeyInput = string.Empty; }, onError: OnError);
         RemoveKeyCommand = new AsyncRelayCommand(RemoveKeyAsync, () => _keys.HasKey, OnError);
-        OpenDevelopersCommand = new RelayCommand(() => _shell?.OpenInDefaultApp(GiphyMessages.DevelopersUrl), onError: OnError);
+        OpenDevelopersCommand = new AsyncRelayCommand(() => _shell is null ? Task.CompletedTask : _shell.OpenInDefaultAppAsync(GiphyMessages.DevelopersUrl), onError: OnError);
         SelectKindCommand = new RelayCommand<string>(k => { if (Enum.TryParse(k, out GiphyMediaKind kind)) { SelectedKind = kind; } }, onError: OnError);
         CloseCommand = new RelayCommand(() => CloseRequested?.Invoke(this, EventArgs.Empty), onError: OnError);
         OpenIntegrationsSettingsCommand = new RelayCommand(() =>

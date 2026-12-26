@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using Maswadda.App.Actions;
+using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Models;
@@ -183,17 +184,7 @@ public sealed class MailElementViewModel : CoreElementViewModel<MailElementCore>
     public ICommand MakeReminderCommand { get; }
 
     /// <summary>Opens an address in the browser; tests replace it.</summary>
-    public Action<string> OpenAddress { get; set; } = address =>
-    {
-        try
-        {
-            Process.Start(new ProcessStartInfo(address) { UseShellExecute = true })?.Dispose();
-        }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            // No default browser: nothing to open.
-        }
-    };
+    public Action<string> OpenAddress { get; set; } = Browser.Open;
 
     public ObservableCollection<MailRowViewModel> Messages { get; } = [];
 

@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using System.Windows;
 using System.Windows.Input;
+using Maswadda.App.Services;
 using Maswadda.App.StagedWriting;
 using Maswadda.App.Terminal;
 using Maswadda.App.ViewModels;
@@ -313,13 +314,17 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
     {
         Files.Clear();
         UpdateAdditions();
-        if (SelectedFolder is not { Length: > 0 } folder || !Directory.Exists(folder))
+        FilesStatus = "Looking for files that fit…";
+        if (SelectedFolder is not { Length: > 0 } folder || !await QuickDisk.FolderExistsAsync(folder))
         {
-            FilesStatus = "Choose a project folder to see its files here.";
+            if (!ct.IsCancellationRequested) // another folder was not chosen meanwhile
+            {
+                FilesStatus = "Choose a project folder to see its files here.";
+            }
+
             return;
         }
 
-        FilesStatus = "Looking for files that fit…";
         try
         {
             ProjectFileMatches found = await finder.FindAsync(folder, _task, ct);
@@ -452,7 +457,7 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
     {
         string folder = SelectedFolder!;
         string agent = CliAgent.Parse(AgentText)!;
-        if (!Directory.Exists(folder))
+        if (!await QuickDisk.FolderExistsAsync(folder))
         {
             StatusText = "This folder no longer exists. Choose another one.";
             return;

@@ -43,7 +43,7 @@ public sealed class SqliteValidationResultRepository : IValidationResultReposito
 
     public async Task<IReadOnlyList<StoredValidationResult>> GetAllAsync(CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await OpenAsync(ct).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenAsync(toWrite: false, ct).ConfigureAwait(false);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = "SELECT item_id, board_id, result_json, result_item_id FROM validation_results;";
         var list = new List<StoredValidationResult>();
@@ -61,7 +61,7 @@ public sealed class SqliteValidationResultRepository : IValidationResultReposito
 
     public async Task<StoredValidationResult?> GetAsync(Guid itemId, CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await OpenAsync(ct).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenAsync(toWrite: false, ct).ConfigureAwait(false);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = "SELECT item_id, board_id, result_json, result_item_id FROM validation_results WHERE item_id = $id;";
         cmd.Parameters.AddWithValue("$id", itemId.ToString());
@@ -71,7 +71,7 @@ public sealed class SqliteValidationResultRepository : IValidationResultReposito
 
     public async Task SaveAsync(StoredValidationResult result, CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await OpenAsync(ct).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenAsync(toWrite: true, ct).ConfigureAwait(false);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = """
             INSERT INTO validation_results (item_id, board_id, status, result_json, result_item_id, updated_at)
@@ -94,7 +94,7 @@ public sealed class SqliteValidationResultRepository : IValidationResultReposito
 
     public async Task DeleteAsync(Guid itemId, CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await OpenAsync(ct).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenAsync(toWrite: true, ct).ConfigureAwait(false);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = "DELETE FROM validation_results WHERE item_id = $id;";
         cmd.Parameters.AddWithValue("$id", itemId.ToString());
@@ -103,7 +103,7 @@ public sealed class SqliteValidationResultRepository : IValidationResultReposito
 
     public async Task<ValidationOverride?> GetOverrideAsync(string folderPath, CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await OpenAsync(ct).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenAsync(toWrite: false, ct).ConfigureAwait(false);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = "SELECT override_json FROM validation_folder_overrides WHERE folder_key = $key;";
         cmd.Parameters.AddWithValue("$key", FolderKey(folderPath));
@@ -121,7 +121,7 @@ public sealed class SqliteValidationResultRepository : IValidationResultReposito
 
     public async Task SaveOverrideAsync(ValidationOverride value, CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await OpenAsync(ct).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenAsync(toWrite: true, ct).ConfigureAwait(false);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = """
             INSERT INTO validation_folder_overrides (folder_key, override_json, updated_at) VALUES ($key, $json, $now)
@@ -135,7 +135,7 @@ public sealed class SqliteValidationResultRepository : IValidationResultReposito
 
     public async Task DeleteOverrideAsync(string folderPath, CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await OpenAsync(ct).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenAsync(toWrite: true, ct).ConfigureAwait(false);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = "DELETE FROM validation_folder_overrides WHERE folder_key = $key;";
         cmd.Parameters.AddWithValue("$key", FolderKey(folderPath));
@@ -177,9 +177,9 @@ public sealed class SqliteValidationResultRepository : IValidationResultReposito
         }
     }
 
-    private async Task<SqliteConnection> OpenAsync(CancellationToken ct)
+    private async Task<SqliteConnection> OpenAsync(bool toWrite, CancellationToken ct)
     {
-        SqliteConnection connection = await _connections.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        SqliteConnection connection = toWrite || !_schemaReady ? await _connections.OpenToWriteAsync(ct) : await _connections.OpenToReadAsync(ct);
         if (_schemaReady)
         {
             return connection;

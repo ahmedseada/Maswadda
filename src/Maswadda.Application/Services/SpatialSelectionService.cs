@@ -1,3 +1,4 @@
+using Maswadda.Application.CardGraph;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
@@ -44,7 +45,8 @@ public sealed class SpatialSelectionService
             movedItems.Count == 1 ? "Saving item position" : $"Saving {movedItems.Count} positions");
         try
         {
-            await _items.SaveBatchAsync(movedItems, ct);
+            CanvasItem[] states = [.. movedItems.Select(CanvasItemCopy.Clone)]; // the cards go on changing while this waits
+            await CardWrites.OneByOneAsync(_items, () => _items.SaveBatchAsync(states, ct), ct);
             op?.Complete();
         }
         catch (Exception ex)

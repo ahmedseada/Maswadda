@@ -4,6 +4,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using XamlAnimatedGif;
+using Maswadda.App.Services;
 
 namespace Maswadda.App.Giphy;
 
@@ -104,7 +105,7 @@ public partial class AnimatedMediaView : System.Windows.Controls.UserControl
 
         Release();
         _loadedPath = path;
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        if (string.IsNullOrWhiteSpace(path) || !QuickDisk.FileExists(path))
         {
             ShowMissing("Media file is missing from the vault");
             return;

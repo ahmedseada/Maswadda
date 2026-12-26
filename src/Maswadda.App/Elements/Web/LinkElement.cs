@@ -811,7 +811,18 @@ public sealed class LinkElementViewModel : CanvasItemViewModel, ICardPage
         }
 
         _cacheChecked = true;
-        if (Host?.CreateActionContext().Board.LinkPreviews?.TryLoadCached(LinkTarget ?? Url) is { } cached)
+        if (Host?.CreateActionContext().Board.LinkPreviews is { } previews)
+        {
+            _ = LoadCacheAsync(previews, LinkTarget ?? Url);
+        }
+    }
+
+    private async Task LoadCacheAsync(ILinkPreviewService previews, string address)
+    {
+        LinkPreview? cached = await Task.Run(() => previews.TryLoadCached(address));
+
+        // Nothing newer came meanwhile, and the card still shows this address.
+        if (cached is not null && !IsDisposed && _preview is null && address == (LinkTarget ?? Url))
         {
             SetPreview(cached);
         }

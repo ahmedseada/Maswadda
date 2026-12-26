@@ -14,6 +14,8 @@ namespace Maswadda.App.PadChat;
 /// </summary>
 public sealed class PadChatViewModel : DrawerViewModelBase, IDisposable
 {
+    private const int CountedAtOnce = 4_000; // characters
+    private int _noteCount;
     private readonly IPadChatPort _port;
     private readonly BoardViewModel _board;
     private readonly ISettingsService _settings;
@@ -271,8 +273,37 @@ public sealed class PadChatViewModel : DrawerViewModelBase, IDisposable
         RefreshCardsNote(chat);
     }
 
-    private void RefreshCardsNote(PadChatConversation chat) =>
-        chat.CardsNote = _tokens?.EstimateTokens(TextsOf(chat)) is { } count && count.TokenCount > count.ContextLimit * IPadChatPort.CardsShare
+    // A long card takes the tokenizer up to seconds: the note stays until the new count is there, and only the newest one shows.
+    private void RefreshCardsNote(PadChatConversation chat)
+    {
+        int count = ++_noteCount;
+        IReadOnlyList<string> texts = TextsOf(chat);
+        if (_tokens is not { } tokens || texts.Sum(t => (long)t.Length) <= CountedAtOnce)
+        {
+            chat.CardsNote = NoteOf(_tokens?.EstimateTokens(texts));
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            if (count != Volatile.Read(ref _noteCount))
+            {
+                return;
+            }
+
+            string? note = NoteOf(tokens.EstimateTokens(texts));
+            await _bus.RunOnUiAsync(() =>
+            {
+                if (count == _noteCount)
+                {
+                    chat.CardsNote = note;
+                }
+            });
+        });
+    }
+
+    private static string? NoteOf(TokenBudgetEstimate? estimate) =>
+        estimate is { } count && count.TokenCount > count.ContextLimit * IPadChatPort.CardsShare
             ? $"They do not all fit: {count.TokenCount} tokens, and the chat has room for {count.ContextLimit * IPadChatPort.CardsShare:0}. The model will see the first part."
             : null;
 

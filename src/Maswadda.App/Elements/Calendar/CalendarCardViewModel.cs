@@ -730,7 +730,7 @@ public abstract class CalendarCardViewModel : CoreElementViewModel<CalendarEleme
         IcsContent content;
         try
         {
-            if (new FileInfo(path).Length > IcsCalendar.MaxFileBytes)
+            if (await Task.Run(() => new FileInfo(path).Length) > IcsCalendar.MaxFileBytes)
             {
                 Notifications.Publish("File too large", "Calendar files up to 5 MB can be read.", ToastSeverity.Warning, NotificationCategory.Feature);
                 return;
@@ -778,7 +778,7 @@ public abstract class CalendarCardViewModel : CoreElementViewModel<CalendarEleme
     private void PublishFull() =>
         Notifications.Publish("The card is full", $"One card holds {CalendarElementCore.MaxEvents:N0} events.", ToastSeverity.Warning, NotificationCategory.Feature);
 
-    private void Export(IReadOnlyList<CalendarEvent> events) => CalendarExchange.Save(events, Filled(Title), AppServices, Notifications, _zone);
+    private void Export(IReadOnlyList<CalendarEvent> events) => _ = CalendarExchange.SaveAsync(events, Filled(Title), AppServices, Notifications, _zone);
 
     /// <summary>What is on screen, each series once. Outlook's appointments have no event and stay out.</summary>
     private IReadOnlyList<CalendarEvent> ShownEvents()

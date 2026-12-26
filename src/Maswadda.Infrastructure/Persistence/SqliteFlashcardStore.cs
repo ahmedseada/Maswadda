@@ -73,7 +73,7 @@ public sealed class SqliteFlashcardStore : IFlashcardStore
         }
 
         await EnsureSchemaAsync(ct).ConfigureAwait(false);
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await using SqliteConnection connection = await _connectionFactory.OpenToWriteAsync(ct);
         await using var tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
         string now = Format(DateTimeOffset.UtcNow);
         foreach (Flashcard card in cards)
@@ -116,7 +116,7 @@ public sealed class SqliteFlashcardStore : IFlashcardStore
         }
 
         await EnsureSchemaAsync(ct).ConfigureAwait(false);
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await using SqliteConnection connection = await _connectionFactory.OpenToWriteAsync(ct);
         foreach (string[] chunk in keys.Distinct(StringComparer.Ordinal).Chunk(400))
         {
             await using SqliteCommand cmd = connection.CreateCommand();
@@ -135,7 +135,7 @@ public sealed class SqliteFlashcardStore : IFlashcardStore
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentNullException.ThrowIfNull(state);
         await EnsureSchemaAsync(ct).ConfigureAwait(false);
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await using SqliteConnection connection = await _connectionFactory.OpenToWriteAsync(ct);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = """
             UPDATE flashcards SET ease = $ease, interval_days = $interval, repetitions = $reps, lapses = $lapses,
@@ -164,7 +164,7 @@ public sealed class SqliteFlashcardStore : IFlashcardStore
     private async Task<IReadOnlyList<StudyFlashcard>> QueryAsync(string whereAndOrder, Action<SqliteCommand> bind, CancellationToken ct)
     {
         await EnsureSchemaAsync(ct).ConfigureAwait(false);
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await using SqliteConnection connection = await _connectionFactory.OpenToReadAsync(ct);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = $"SELECT {Columns} FROM flashcards {whereAndOrder};";
         bind(cmd);
@@ -210,7 +210,7 @@ public sealed class SqliteFlashcardStore : IFlashcardStore
                 return;
             }
 
-            await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+            await using SqliteConnection connection = await _connectionFactory.OpenToWriteAsync(ct);
             await using SqliteCommand cmd = connection.CreateCommand();
             cmd.CommandText = """
                 CREATE TABLE IF NOT EXISTS flashcards (

@@ -130,34 +130,36 @@ public static partial class ElementBehaviors
         // Push the text box's pending text into the row before the row model changes.
         box.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
 
+        // The cursor moves at once and the save follows: a key typed while the save waits belongs to the new row.
+        Task saved = Task.CompletedTask;
         try
         {
             switch (action)
             {
                 case RowKeyAction.InsertRow:
                     ListRowViewModel created = list.InsertRowAfter(row, caret);
-                    await list.CommitEditsAsync();
+                    saved = list.CommitEditsAsync();
                     FocusRow(host, created, 0);
                     break;
                 case RowKeyAction.RemoveEmptyRow:
                     ListRowViewModel? next = list.RemoveRowKeepingChildren(row);
-                    await list.CommitEditsAsync();
+                    saved = list.CommitEditsAsync();
                     FocusRow(host, next, int.MaxValue);
                     break;
                 case RowKeyAction.Indent:
-                    await list.EditAndSaveAsync(() => list.IndentRow(row));
+                    saved = list.EditAndSaveAsync(() => list.IndentRow(row));
                     FocusRow(host, row, caret);
                     break;
                 case RowKeyAction.Outdent:
-                    await list.EditAndSaveAsync(() => list.OutdentRow(row));
+                    saved = list.EditAndSaveAsync(() => list.OutdentRow(row));
                     FocusRow(host, row, caret);
                     break;
                 case RowKeyAction.MoveUp:
-                    await list.EditAndSaveAsync(() => list.MoveRowUp(row));
+                    saved = list.EditAndSaveAsync(() => list.MoveRowUp(row));
                     FocusRow(host, row, caret);
                     break;
                 case RowKeyAction.MoveDown:
-                    await list.EditAndSaveAsync(() => list.MoveRowDown(row));
+                    saved = list.EditAndSaveAsync(() => list.MoveRowDown(row));
                     FocusRow(host, row, caret);
                     break;
                 case RowKeyAction.FocusAbove:
@@ -167,9 +169,11 @@ public static partial class ElementBehaviors
                     FocusRow(host, list.RowBelow(row), caret);
                     break;
                 case RowKeyAction.ToggleChecked when list is TaskListElementViewModel tasks:
-                    await tasks.EditAndSaveAsync(() => tasks.ToggleChecked(row));
+                    saved = tasks.EditAndSaveAsync(() => tasks.ToggleChecked(row));
                     break;
             }
+
+            await saved;
         }
         catch (Exception)
         {

@@ -200,7 +200,7 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
         History = new CanvasChangeHistory(items, connections, vault);
         var rewriter = new CardGraphRewriter(items, connections, vault, Clock, History, DefaultCardPlainTextProvider.Instance);
         var board = new BoardViewModel(Workspace, capture, selection, vault, Shell, Clock, settings, ops, Bus, notifications, preview, NullLogger<BoardViewModel>.Instance,
-            dialogService: _dialogs, cardLanguage: _cardLanguage, spatialConversation: _conversation, spatialAudio: _spatialAudio, cardClassifier: _cardClassifier, spatialVision: _spatialVision, textAssistant: _textAssistant, cardGraph: rewriter, history: History, clipboard: Clipboard, bidi: _services.GetService<IBidiTextPort>(), cleaner: _services.GetService<ITextCleanerPort>(), appServices: _appServices?.Invoke(this) ?? (_withAppServices ? _services : null), elementTools: _tools);
+            dialogService: _dialogs, cardLanguage: _cardLanguage, spatialConversation: _conversation, spatialAudio: _spatialAudio, cardClassifier: _cardClassifier, spatialVision: _spatialVision, textAssistant: _textAssistant, tokenCounter: _tokens, cardGraph: rewriter, history: History, clipboard: Clipboard, bidi: _services.GetService<IBidiTextPort>(), cleaner: _services.GetService<ITextCleanerPort>(), appServices: _appServices?.Invoke(this) ?? (_withAppServices ? _services : null), elementTools: _tools);
         board.AttachConversion(new Maswadda.Application.Elements.Conversion.ElementConversionService(
             Maswadda.Application.Elements.Conversion.ElementConversionRegistry.CreateDefault(), Clock));
         var settingsVm = new SettingsViewModel(settings, ai, Shell, Bus, notifications, NullLogger<SettingsViewModel>.Instance);

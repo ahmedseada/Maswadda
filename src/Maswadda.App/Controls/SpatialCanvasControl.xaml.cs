@@ -133,6 +133,7 @@ public partial class SpatialCanvasControl : UserControl
     private double _snapGridTilePixels;
     private ImageBrush? _imageBrush;
     private string? _imageKey;
+    private string? _imageBeingRead;
 
     /// <summary>Where background pictures come from; a shared pad of somebody else has its own place for them.</summary>
     internal void UseBackgrounds(BackgroundImageStore store) => _backgroundImages = store;
@@ -220,9 +221,37 @@ public partial class SpatialCanvasControl : UserControl
         }
     }
 
+    /// <summary>The background picture; null while it is read, and the layers are drawn again when it is there.</summary>
+    private ImageSource? LoadedBackground(string key)
+    {
+        ImageSource? image = BackgroundImageStore.Loaded(key);
+        if (image is null && _imageBeingRead != key)
+        {
+            _imageBeingRead = key;
+            _ = ReadBackgroundAsync(_backgroundImages, key);
+        }
+
+        return image;
+    }
+
+    private async Task ReadBackgroundAsync(BackgroundImageStore store, string key)
+    {
+        ImageSource? image = await Task.Run(() => store.Load(key));
+        if (_imageBeingRead != key)
+        {
+            return;
+        }
+
+        _imageBeingRead = null;
+        if (image is not null)
+        {
+            UpdateCanvasLayer();
+        }
+    }
+
     private void UpdateImageLayer(CanvasBackgroundSpec spec, double zoom)
     {
-        ImageSource? image = spec.HasImage ? _backgroundImages.Load(spec.ImageKey) : null;
+        ImageSource? image = spec.HasImage ? LoadedBackground(spec.ImageKey!) : null;
         if (image is null)
         {
             BackgroundImageLayer.Visibility = Visibility.Collapsed;

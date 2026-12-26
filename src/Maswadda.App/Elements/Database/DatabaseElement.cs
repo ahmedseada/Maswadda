@@ -170,7 +170,7 @@ public sealed class DatabaseElementViewModel : CoreElementViewModel<DatabaseElem
             onError: OnError);
         SaveConnectionCommand = new AsyncRelayCommand<object>(SaveConnectionAsync, onError: OnError);
         TestConnectionCommand = new AsyncRelayCommand<object>(TestConnectionAsync, onError: OnError);
-        PasteConnectionCommand = new RelayCommand(PasteConnection, onError: OnError);
+        PasteConnectionCommand = new AsyncRelayCommand(PasteConnectionAsync, onError: OnError);
         ForgetPasswordCommand = new AsyncRelayCommand(ForgetPasswordAsync, onError: OnError);
         ChooseFileCommand = new RelayCommand(ChooseFile, onError: OnError);
         RunCommand = new AsyncRelayCommand(RunQueryAsync, onError: OnError);
@@ -447,9 +447,9 @@ public sealed class DatabaseElementViewModel : CoreElementViewModel<DatabaseElem
         IsEditingConnection = false;
     }
 
-    private void PasteConnection()
+    private async Task PasteConnectionAsync()
     {
-        ConnectionStringResult read = ConnectionStringReader.Read(GetAppService<IClipboardPort>()?.InspectClipboard().Text);
+        ConnectionStringResult read = ConnectionStringReader.Read(GetAppService<IClipboardPort>() is { } clipboard ? (await clipboard.InspectClipboardAsync()).Text : null);
         if (read.Connection is { } connection)
         {
             Form.Value = DatabaseElementCore.Clean(connection);

@@ -16,7 +16,7 @@ public sealed class SqliteScheduledElementQuery : IScheduledElementQuery
 
     public async Task<IReadOnlyList<ScheduledElementRecord>> GetScheduledElementsAsync(CancellationToken ct = default)
     {
-        await using SqliteConnection connection = await _connectionFactory.CreateOpenConnectionAsync(ct);
+        await using SqliteConnection connection = await _connectionFactory.OpenToReadAsync(ct);
         await using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = "SELECT id, board_id, item_type, title, text_content, metadata FROM canvas_items WHERE item_type IN (@timer, @reminder, @calendar, @agenda);";
         cmd.Parameters.AddWithValue("@timer", (int)CanvasItemType.Timer);

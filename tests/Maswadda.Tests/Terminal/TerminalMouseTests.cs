@@ -134,7 +134,7 @@ public sealed class TerminalMouseTests
         await stage.PressAsync(stage.Cell(4, 0));
         Assert.True(stage.View.IsMouseCaptured);
 
-        ((QuietPtyFactory.Pty)QuietPtyFactory.Last!).Exit(1);
+        stage.Shell.Exit(1);
         await HiddenDesktop.SettleAsync();
 
         Assert.False(stage.View.IsMouseCaptured);

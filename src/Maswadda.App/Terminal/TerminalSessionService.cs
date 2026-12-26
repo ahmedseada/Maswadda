@@ -1,4 +1,5 @@
 using System.IO;
+using Maswadda.App.Services;
 
 namespace Maswadda.App.Terminal;
 
@@ -210,12 +211,12 @@ public sealed class TerminalSessionService : IDisposable
         try
         {
             string trimmed = path.Trim().Trim('"');
-            if (Directory.Exists(trimmed))
+            if (QuickDisk.FolderExists(trimmed))
             {
                 return Path.GetFullPath(trimmed);
             }
 
-            if (File.Exists(trimmed) && Path.GetDirectoryName(Path.GetFullPath(trimmed)) is { } parent && Directory.Exists(parent))
+            if (QuickDisk.FileExists(trimmed) && Path.GetDirectoryName(Path.GetFullPath(trimmed)) is { } parent)
             {
                 return parent;
             }

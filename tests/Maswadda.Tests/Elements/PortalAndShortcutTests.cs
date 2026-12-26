@@ -99,7 +99,7 @@ public sealed class PortalAndShortcutTests : IDisposable
         fixture.Board.BoardTitleResolver = id => titles.GetValueOrDefault(id);
         Guid target = Guid.NewGuid();
         titles[target] = "Ideas";
-        await fixture.LoadPadAsync("Home",
+        Board home = await fixture.LoadPadAsync("Home",
             Portal(target, "Pad: Old name"),
             Portal(target, "My shortcut to ideas", y: 300));
         BoardPortalElementViewModel auto = Assert.IsType<BoardPortalElementViewModel>(fixture.Board.Items.Single(i => i.Title.StartsWith("Pad: ", StringComparison.Ordinal) || i.Title == "Pad: Ideas"));
@@ -109,7 +109,7 @@ public sealed class PortalAndShortcutTests : IDisposable
         await fixture.Board.RefreshPortalTitlesAsync();
         Assert.Equal("Ideas", auto.TargetTitle);
         Assert.Equal("Pad: Ideas", auto.Title);
-        Assert.Equal("Pad: Ideas", (await fixture.Items.GetByIdAsync(auto.Id))!.Title);
+        Assert.Equal("Pad: Ideas", (await fixture.Workspace.LoadBoardAsync(home.Id))!.Items.Single(i => i.Id == auto.Id).Title);
         Assert.Equal("My shortcut to ideas", custom.Title);
         Assert.Equal("Ideas", custom.TargetLabel);
 

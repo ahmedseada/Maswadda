@@ -40,7 +40,9 @@ public sealed record ClipboardPayload(
 /// <summary>Clipboard abstraction for pasting text, screenshots, or files.</summary>
 public interface IClipboardPort
 {
-    ClipboardPayload InspectClipboard();
+    // Another program can hold the clipboard for seconds, so nothing here is waited for on the caller's thread: reading is
+    // asynchronous, and the Set methods return at once and work in the order they were called.
+    Task<ClipboardPayload> InspectClipboardAsync();
     void SetText(string text);
     void SetImageFromFile(string imagePath);
 
@@ -48,7 +50,7 @@ public interface IClipboardPort
     void SetCards(ClipboardCards cards, string text);
 
     /// <summary>The cards of the last <see cref="SetCards"/>, or null when something else was copied since.</summary>
-    ClipboardCards? GetCards();
+    Task<ClipboardCards?> GetCardsAsync();
 }
 
 /// <summary>Microphone capture port for voice notes.</summary>
@@ -64,4 +66,14 @@ public interface IShellLauncherPort
 {
     bool OpenInDefaultApp(string pathOrUrl);
     bool RevealInExplorer(string filePath);
+}
+
+/// <summary>The same for the window: Windows takes long to open something on a drive that is slow or gone.</summary>
+public static class ShellLauncherPortExtensions
+{
+    public static Task<bool> OpenInDefaultAppAsync(this IShellLauncherPort shell, string pathOrUrl) =>
+        Task.Run(() => shell.OpenInDefaultApp(pathOrUrl));
+
+    public static Task<bool> RevealInExplorerAsync(this IShellLauncherPort shell, string filePath) =>
+        Task.Run(() => shell.RevealInExplorer(filePath));
 }

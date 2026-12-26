@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
+using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Models;
 using Maswadda.Infrastructure.Configuration;
@@ -91,7 +92,7 @@ public partial class QuickPreviewDrawer : UserControl
 
             if (_viewModel.IsMediaPreview && !string.IsNullOrWhiteSpace(_viewModel.ResolvedPath))
             {
-                LoadMediaSafely(_viewModel.ResolvedPath);
+                await LoadMediaSafelyAsync(_viewModel.ResolvedPath);
             }
             else if (_viewModel.Kind == PreviewKind.Pdf && !string.IsNullOrWhiteSpace(_viewModel.ResolvedPath))
             {
@@ -281,11 +282,17 @@ public partial class QuickPreviewDrawer : UserControl
         }
     }
 
-    private void LoadMediaSafely(string filePath)
+    private async Task LoadMediaSafelyAsync(string filePath)
     {
         try
         {
-            if (!File.Exists(filePath))
+            bool isThere = await QuickDisk.FileExistsAsync(filePath);
+            if (_viewModel is not { IsOpen: true, IsMediaPreview: true } || _viewModel.ResolvedPath != filePath)
+            {
+                return; // closed, or another file was opened meanwhile
+            }
+
+            if (!isThere)
             {
                 _viewModel?.ReportMediaFailure("Media file could not be found on disk.");
                 return;
