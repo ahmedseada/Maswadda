@@ -596,29 +596,11 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
             return;
         }
 
-        bool added = definition is FileElementDefinition
-            ? await AddFileAtCenterAsync(definition)
-            : await definition.CreateNewAsync(new ElementCreationContext(Board, Board.GetViewportCenterWorld(), this)) is not null;
-        if (added)
+        if (await definition.CreateNewAsync(new ElementCreationContext(Board, Board.GetViewportCenterWorld(), this)) is not null)
         {
             _recentElements.RemoveAll(e => e == definition || e.Modes.Contains(definition.Type));
             _recentElements.Insert(0, definition);
         }
-    }
-
-    // File elements have no toolbar button; found in Quick Open they ask for the file, which is added as if it was dropped.
-    private async Task<bool> AddFileAtCenterAsync(ElementDefinition definition)
-    {
-        string types = string.Join(';', FileTypeClassifier.ExtensionsOf(definition.Type).Select(e => "*" + e));
-        string filter = types.Length == 0 ? "All files (*.*)|*.*" : $"{definition.DisplayName}|{types}|All files (*.*)|*.*";
-        if (AskForFile($"Add to the pad: {definition.DisplayName}", filter) is not { } file)
-        {
-            return false;
-        }
-
-        System.Windows.Point center = Board.GetViewportCenterWorld();
-        await Board.ImportFilesAtAsync([file], center.X - (definition.DefaultSize.Width / 2), center.Y - (definition.DefaultSize.Height / 2));
-        return true;
     }
 
     /// <summary>The file dialog (title, filter); tests answer it themselves.</summary>

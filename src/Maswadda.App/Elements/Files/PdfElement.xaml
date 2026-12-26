@@ -3,31 +3,35 @@
                     xmlns:elements="clr-namespace:Maswadda.App.Elements">
 
     <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/EmptyCard.xaml"/>
         <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Files/FileParts.xaml"/>
     </ResourceDictionary.MergedDictionaries>
 
     <!-- Body of the PDF element: first-page thumbnail when Windows provides one (D27), name, size, caption. -->
     <DataTemplate DataType="{x:Type elements:PdfElementViewModel}">
         <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="*"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource EmptyCardTemplate}" Visibility="{Binding AsksForTarget, Converter={StaticResource BoolToVisibility}}"/>
+            <Grid Visibility="{Binding AsksForTarget, Converter={StaticResource InverseBoolToVisibility}}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
 
-            <Border Grid.Row="0"
-                    Background="White"
-                    CornerRadius="6"
-                    ClipToBounds="True"
-                    Margin="0,0,0,6"
-                    Visibility="{Binding HasThumbnail, Converter={StaticResource BoolToVisibility}}"
-                    ToolTip="First page">
-                <Image Source="{Binding ThumbnailSource}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
-            </Border>
+                <Border Grid.Row="0"
+                        Background="White"
+                        CornerRadius="6"
+                        ClipToBounds="True"
+                        Margin="0,0,0,6"
+                        Visibility="{Binding HasThumbnail, Converter={StaticResource BoolToVisibility}}"
+                        ToolTip="First page">
+                    <Image Source="{Binding ThumbnailSource}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                </Border>
 
-            <ContentPresenter Grid.Row="1" Content="{Binding}" ContentTemplate="{StaticResource FileInfoPanelTemplate}"/>
+                <ContentPresenter Grid.Row="1" Content="{Binding}" ContentTemplate="{StaticResource FileInfoPanelTemplate}"/>
 
-            <ContentPresenter Grid.Row="2" Content="{Binding}" ContentTemplate="{StaticResource ElementCaptionTemplate}"/>
+                <ContentPresenter Grid.Row="2" Content="{Binding}" ContentTemplate="{StaticResource ElementCaptionTemplate}"/>
+            </Grid>
         </Grid>
     </DataTemplate>
 </ResourceDictionary>

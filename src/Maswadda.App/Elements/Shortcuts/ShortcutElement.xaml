@@ -4,32 +4,27 @@
                     xmlns:emoji="clr-namespace:Maswadda.App.Emoji">
 
     <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/EmptyCard.xaml"/>
         <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Shortcuts/FolderTreeView.xaml"/>
     </ResourceDictionary.MergedDictionaries>
 
     <!-- Body of the Folder card: asks for a folder, or shows it (FolderTreeView.xaml); a small card has its path and Open. -->
     <DataTemplate DataType="{x:Type elements:FolderShortcutElementViewModel}">
-        <elements:FolderCardPanel x:Name="Card" Style="{StaticResource ElementInsetPanelStyle}" Padding="6">
-            <Grid>
-                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="{Binding AsksForFolder, Converter={StaticResource BoolToVisibility}}">
-                    <Button Content="Choose folder…" Command="{Binding ChangeTargetCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="0" HorizontalAlignment="Center"/>
-                    <TextBlock Text="or drop one here, or paste its path" Style="{StaticResource ElementMutedTextStyle}" HorizontalAlignment="Center" Margin="0,7,0,0" TextWrapping="Wrap" TextAlignment="Center"/>
-                    <TextBlock Text="{Binding EmptyNotice}" Visibility="{Binding EmptyNotice, Converter={StaticResource NullToVisibility}}" FontSize="11"
-                               Foreground="{DynamicResource WarningBrush}" HorizontalAlignment="Center" Margin="0,5,0,0"/>
-                </StackPanel>
-                <TextBlock Text="{Binding ElsewhereText}" Visibility="{Binding ElsewhereText, Converter={StaticResource NullToVisibility}}"
-                           Style="{StaticResource ElementMutedTextStyle}" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
-                <ContentPresenter x:Name="Tree" Content="{Binding Tree}"/>
-                <StackPanel x:Name="Small" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" ToolTip="{Binding TargetPath}">
-                    <TextBlock emoji:EmojiText.Text="{Binding TargetPath}" Style="{StaticResource ElementMutedTextStyle}" FlowDirection="LeftToRight" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"/>
-                    <Button Content="Open" Command="{Binding OpenFolderCommand}" Style="{StaticResource ElementInlineButtonStyle}" HorizontalAlignment="Center" Margin="0,3,0,0"/>
-                </StackPanel>
-            </Grid>
-        </elements:FolderCardPanel>
+        <Grid>
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource EmptyCardTemplate}" Visibility="{Binding AsksForTarget, Converter={StaticResource BoolToVisibility}}"/>
+            <elements:FolderCardPanel x:Name="Card" Style="{StaticResource ElementInsetPanelStyle}" Padding="6" Visibility="{Binding AsksForTarget, Converter={StaticResource InverseBoolToVisibility}}">
+                <Grid>
+                    <TextBlock Text="{Binding ElsewhereText}" Visibility="{Binding ElsewhereText, Converter={StaticResource NullToVisibility}}"
+                               Style="{StaticResource ElementMutedTextStyle}" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
+                    <ContentPresenter x:Name="Tree" Content="{Binding Tree}"/>
+                    <StackPanel x:Name="Small" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" ToolTip="{Binding TargetPath}">
+                        <TextBlock emoji:EmojiText.Text="{Binding TargetPath}" Style="{StaticResource ElementMutedTextStyle}" FlowDirection="LeftToRight" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"/>
+                        <Button Content="Open" Command="{Binding OpenFolderCommand}" Style="{StaticResource ElementInlineButtonStyle}" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                    </StackPanel>
+                </Grid>
+            </elements:FolderCardPanel>
+        </Grid>
         <DataTemplate.Triggers>
-            <DataTrigger Binding="{Binding AsksForFolder}" Value="True">
-                <Setter TargetName="Card" Property="DropCommand" Value="{Binding UseFolderCommand}"/>
-            </DataTrigger>
             <MultiDataTrigger>
                 <MultiDataTrigger.Conditions>
                     <Condition Binding="{Binding IsSmall, ElementName=Card}" Value="True"/>

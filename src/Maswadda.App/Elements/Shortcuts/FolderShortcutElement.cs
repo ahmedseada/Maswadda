@@ -30,7 +30,6 @@ public sealed class FolderShortcutElementDefinition : ShortcutElementDefinition
 public sealed partial class FolderShortcutElementViewModel : ShortcutElementViewModel, IPasteTarget, IFolderTreeHost
 {
     private FolderTreeViewModel? _tree;
-    private string? _emptyNotice;
     private bool _isMissing;
 
     public FolderShortcutElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
@@ -39,12 +38,15 @@ public sealed partial class FolderShortcutElementViewModel : ShortcutElementView
         OpenInTerminalCommand = new AsyncRelayCommand(() => OpenInTerminalAsync(TargetPath), onError: ex => Notifications.ReportCrash("Open in Terminal", ex));
         OpenFolderCommand = new AsyncRelayCommand(() => OpenInWindowsAsync(TargetPath, isFolder: true), onError: ex => Notifications.ReportCrash("Open Folder", ex));
         RevealFolderCommand = new AsyncRelayCommand(() => RevealAsync(TargetPath), onError: ex => Notifications.ReportCrash("Show in Parent Folder", ex));
-        UseFolderCommand = new AsyncRelayCommand<string>(UseAsync, onError: ex => Notifications.ReportCrash("Choose Folder", ex));
     }
 
     public override string OpenLabel => "Open Folder";
 
-    public override string ChangeTargetLabel => IsEmpty ? "Choose Folder…" : "Change Folder…";
+    public override string ChooseLabel => "Choose folder…";
+
+    public override string ChooseHint => "or drop one here, or paste its path";
+
+    public override string ChangeTargetLabel => "Change Folder…";
 
     public override string RevealLabel => "Show in Parent Folder";
 
@@ -58,9 +60,6 @@ public sealed partial class FolderShortcutElementViewModel : ShortcutElementView
 
     public ICommand RevealFolderCommand { get; }
 
-    /// <summary>Gets the path that was dropped on the empty card.</summary>
-    public ICommand UseFolderCommand { get; }
-
     public override string FallbackIconKey => "IconFolder";
 
     protected override bool IsFolder => true;
@@ -68,16 +67,10 @@ public sealed partial class FolderShortcutElementViewModel : ShortcutElementView
     /// <summary>Its icon is drawn: Windows would read the folder for it.</summary>
     protected override bool LoadsThumbnail => false;
 
-    public bool IsEmpty => TargetPath.Length == 0;
+    public bool IsEmpty => NeedsTarget;
 
     /// <summary>On a guest's screen: where the folder is.</summary>
     public string? ElsewhereText => Host is BoardViewModel { IsGuestPad: true } ? "This folder is on the owner's computer." : null;
-
-    /// <summary>The empty card asks for a folder.</summary>
-    public bool AsksForFolder => IsEmpty && ElsewhereText is null;
-
-    /// <summary>What was wrong with the last thing dropped on the empty card.</summary>
-    public string? EmptyNotice { get => _emptyNotice; private set => SetProperty(ref _emptyNotice, value); }
 
     /// <summary>The folder view; null while there is no folder to show.</summary>
     public FolderTreeViewModel? Tree
@@ -109,7 +102,7 @@ public sealed partial class FolderShortcutElementViewModel : ShortcutElementView
     public override bool HasFileOnDisk => !IsEmpty && !_isMissing && ElsewhereText is null;
 
     public override ActionDescriptor? GetPrimaryAction(ElementActionContext context) =>
-        IsEmpty ? new ActionDescriptor("folder.choose", ChangeTargetLabel, ChangeTargetCommand) : new ActionDescriptor("card.openExternal", OpenLabel, OpenFolderCommand);
+        IsEmpty ? new ActionDescriptor("card.choose", ChooseLabel, ChooseCommand) : new ActionDescriptor("card.openExternal", OpenLabel, OpenFolderCommand);
 
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
@@ -118,7 +111,6 @@ public sealed partial class FolderShortcutElementViewModel : ShortcutElementView
         const ActionPlacement InMenu = ActionPlacement.ContextMenu | ActionPlacement.CommandPalette;
         if (IsEmpty)
         {
-            actions.Add("card.edit", ChangeTargetLabel, ChangeTargetCommand, ActionGroups.Open, 10, Everywhere, iconKey: "IconEdit");
             return;
         }
 
@@ -156,7 +148,7 @@ public sealed partial class FolderShortcutElementViewModel : ShortcutElementView
     public async Task<bool> PasteAsync()
     {
         IClipboardPort? clipboard = GetAppService<IClipboardPort>();
-        if (!AsksForFolder || clipboard is null || clipboard.GetCards() is not null)
+        if (!AsksForTarget || clipboard is null || clipboard.GetCards() is not null)
         {
             return false;
         }
@@ -177,9 +169,9 @@ public sealed partial class FolderShortcutElementViewModel : ShortcutElementView
         return true;
     }
 
-    private async Task UseAsync(string? path)
+    protected override async Task UseFileAsync(string path)
     {
-        bool isFolder = path is not null && await IsFolderAsync(path);
+        bool isFolder = await IsFolderAsync(path);
         EmptyNotice = isFolder ? null : "That is not a folder.";
         if (isFolder)
         {
@@ -213,9 +205,8 @@ public sealed partial class FolderShortcutElementViewModel : ShortcutElementView
     {
         OnPropertyChanged(nameof(HasFileOnDisk));
         OnPropertyChanged(nameof(IsEmpty));
-        OnPropertyChanged(nameof(AsksForFolder));
+        NotifyTarget();
         OnPropertyChanged(nameof(ElsewhereText));
-        OnPropertyChanged(nameof(ChangeTargetLabel));
         OnPropertyChanged(nameof(Tree));
     }
 }

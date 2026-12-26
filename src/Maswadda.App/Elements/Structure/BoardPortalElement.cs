@@ -99,7 +99,7 @@ public sealed class BoardPortalElementViewModel : CanvasItemViewModel
     /// </summary>
     public async Task SyncTargetTitleAsync()
     {
-        NotifyTarget();
+        NotifyPad();
         if (TargetTitle is not { } target || !Title.StartsWith(BoardPortalElementDefinition.AutoTitlePrefix, StringComparison.Ordinal))
         {
             return;
@@ -139,12 +139,12 @@ public sealed class BoardPortalElementViewModel : CanvasItemViewModel
     protected override void OnTextContentChanged()
     {
         base.OnTextContentChanged();
-        NotifyTarget();
+        NotifyPad();
     }
 
-    protected override void OnModelRefreshed() => NotifyTarget();
+    protected override void OnModelRefreshed() => NotifyPad();
 
-    private void NotifyTarget()
+    private void NotifyPad()
     {
         OnPropertyChanged(nameof(TargetBoardId));
         OnPropertyChanged(nameof(TargetTitle));
@@ -180,6 +180,6 @@ public sealed class BoardPortalElementViewModel : CanvasItemViewModel
             await Host.SaveElementTitleAsync(this);
         }
 
-        NotifyTarget();
+        NotifyPad();
     }
 }

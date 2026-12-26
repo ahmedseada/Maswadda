@@ -1,6 +1,7 @@
 using System.Windows.Input;
 using Maswadda.App.Elements;
 using Maswadda.App.Services;
+using Maswadda.Application.Elements.Conversion;
 using Maswadda.Application.CardGraph;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
@@ -63,6 +64,31 @@ public sealed partial class BoardViewModel
         }
 
         (AppServices?.GetService(typeof(ScheduledAlertService)) as ScheduledAlertService)?.RequestCheck();
+    }
+
+    /// <summary>Puts a file, or else the picture of the clipboard, in a card that is still empty, as one undo step.</summary>
+    public async Task FillWithFileAsync(CanvasItemViewModel card, string? path, byte[]? png = null)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        bool useVault = _settings.Current.DefaultDroppedFileStorage == StorageMode.VaultManaged;
+        CanvasItem filled = png is null
+            ? await _capture.WithFileAsync(CanvasItemFields.Snapshot(card.Model), path!, useVault)
+            : await _capture.WithImageAsync(CanvasItemFields.Snapshot(card.Model), png);
+        if (await ReplaceEmptyAsync(card, filled))
+        {
+            await ShrinkLargeImagesAsync([filled]);
+        }
+    }
+
+    /// <summary>Saves what an empty card became, unless it is gone or was filled meanwhile.</summary>
+    internal async Task<bool> ReplaceEmptyAsync(CanvasItemViewModel card, CanvasItem filled)
+    {
+        if (Items.FirstOrDefault(i => i.Id == filled.Id) is not { AsksForTarget: true } current || !ReferenceEquals(current, card))
+        {
+            return false;
+        }
+
+        return await CommitGraphEditAsync(CardGraphEdit.Of($"Add “{filled.Title}”", [filled]), syncView: true) is not null;
     }
 
     /// <summary>The shortcut's command: formats the card that is typed in or selected.</summary>

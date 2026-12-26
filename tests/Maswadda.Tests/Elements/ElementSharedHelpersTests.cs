@@ -88,7 +88,6 @@ public sealed class ElementSharedHelpersTests
     {
         Assert.Equal("My title", ElementText.OneLine(" My\r\n title "));
         Assert.Equal(string.Empty, ElementText.OneLine(null));
-        Assert.Equal("fallback", ElementText.OneLineOr(" \n ", "fallback"));
     }
 
     [Fact]

@@ -154,7 +154,7 @@ public sealed class AddElementSearchTests
     }
 
     [Fact]
-    public async Task AFileElement_AsksForAFile_AndAddsItsCard()
+    public async Task AFileElement_IsPlacedEmpty_AndThenAsks()
     {
         await using PadWorkspaceHarness h = await StartAsync();
         string file = Path.Combine(Path.GetTempPath(), $"maswadda-{Guid.NewGuid():N}.mp3");
@@ -166,14 +166,15 @@ public sealed class AddElementSearchTests
             h.Main.OpenAddElementCommand.Execute(null);
             h.Main.QuickOpen.Query = "+music";
             await RunSelectedAsync(h);
+            Assert.Null(filter);
+            CanvasItemViewModel card = Assert.Single(h.Board.Items);
+            await ((AsyncRelayCommand)card.ChooseCommand).ExecuteAsync(null);
             Assert.Contains("*.mp3", filter, StringComparison.Ordinal);
-            Assert.Empty(h.Board.Items);
+            Assert.True(card.AsksForTarget);
 
             h.Main.AskForFile = (_, _) => file;
-            h.Main.OpenAddElementCommand.Execute(null);
-            h.Main.QuickOpen.Query = "+music";
-            await RunSelectedAsync(h);
-            Assert.Equal(CanvasItemType.Audio, Assert.Single(h.Board.Items).ItemType);
+            await ((AsyncRelayCommand)card.ChooseCommand).ExecuteAsync(null);
+            Assert.Equal((CanvasItemType.Audio, true), (Assert.Single(h.Board.Items).ItemType, h.Board.Items[0].HasFileOnDisk));
         }
         finally
         {

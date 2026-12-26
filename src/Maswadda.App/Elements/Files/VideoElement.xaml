@@ -2,52 +2,59 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:elements="clr-namespace:Maswadda.App.Elements">
 
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/EmptyCard.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+
     <!-- Body of the Video element: first-frame poster, play badge, file strip and caption. -->
     <DataTemplate DataType="{x:Type elements:VideoElementViewModel}">
         <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="*"/>
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource EmptyCardTemplate}" Visibility="{Binding AsksForTarget, Converter={StaticResource BoolToVisibility}}"/>
+            <Grid Visibility="{Binding AsksForTarget, Converter={StaticResource InverseBoolToVisibility}}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
 
-            <Border Grid.Row="0" Style="{StaticResource ElementInsetPanelStyle}" BorderThickness="0" Padding="0" CornerRadius="8" ClipToBounds="True">
-                <elements:RoundedGrid CornerRadius="8">
-                    <Image Source="{Binding ThumbnailSource}"
-                           Stretch="{Binding MediaStretch}"
-                           HorizontalAlignment="Center"
-                           VerticalAlignment="Center"
-                           RenderOptions.BitmapScalingMode="HighQuality"
-                           Visibility="{Binding HasVideoPoster, Converter={StaticResource BoolToVisibility}}"/>
-
-                    <TextBlock Text="VIDEO"
-                               Visibility="{Binding IsVideoWithoutPoster, Converter={StaticResource BoolToVisibility}}"
-                               Opacity="0.6"
-                               FontSize="11"
-                               FontWeight="Bold"
+                <Border Grid.Row="0" Style="{StaticResource ElementInsetPanelStyle}" BorderThickness="0" Padding="0" CornerRadius="8" ClipToBounds="True">
+                    <elements:RoundedGrid CornerRadius="8">
+                        <Image Source="{Binding ThumbnailSource}"
+                               Stretch="{Binding MediaStretch}"
                                HorizontalAlignment="Center"
-                               VerticalAlignment="Center"/>
+                               VerticalAlignment="Center"
+                               RenderOptions.BitmapScalingMode="HighQuality"
+                               Visibility="{Binding HasVideoPoster, Converter={StaticResource BoolToVisibility}}"/>
 
-                    <Border Width="38" Height="38"
-                            CornerRadius="19"
-                            Background="#AA000000"
-                            BorderBrush="#CCFFFFFF"
-                            BorderThickness="1.2"
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Center"
-                            IsHitTestVisible="False">
-                        <Path Data="M 14,11 L 27,19 L 14,27 Z" Fill="White" Width="16" Height="16" Stretch="Uniform" Margin="2,0,0,0"/>
-                    </Border>
+                        <TextBlock Text="VIDEO"
+                                   Visibility="{Binding IsVideoWithoutPoster, Converter={StaticResource BoolToVisibility}}"
+                                   Opacity="0.6"
+                                   FontSize="11"
+                                   FontWeight="Bold"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"/>
 
-                    <Border VerticalAlignment="Bottom" Background="#99000000" Padding="8,4">
-                        <DockPanel LastChildFill="True">
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding FormattedSize}" Foreground="#E2E8F0" FontSize="10.5" Margin="8,0,0,0"/>
-                            <TextBlock Text="{Binding DisplayFileName}" Foreground="White" FontSize="11" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
-                        </DockPanel>
-                    </Border>
-                </elements:RoundedGrid>
-            </Border>
+                        <Border Width="38" Height="38"
+                                CornerRadius="19"
+                                Background="#AA000000"
+                                BorderBrush="#CCFFFFFF"
+                                BorderThickness="1.2"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                IsHitTestVisible="False">
+                            <Path Data="M 14,11 L 27,19 L 14,27 Z" Fill="White" Width="16" Height="16" Stretch="Uniform" Margin="2,0,0,0"/>
+                        </Border>
 
-            <ContentPresenter Grid.Row="1" Content="{Binding}" ContentTemplate="{StaticResource ElementCaptionTemplate}"/>
+                        <Border VerticalAlignment="Bottom" Background="#99000000" Padding="8,4">
+                            <DockPanel LastChildFill="True">
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding FormattedSize}" Foreground="#E2E8F0" FontSize="10.5" Margin="8,0,0,0"/>
+                                <TextBlock Text="{Binding DisplayFileName}" Foreground="White" FontSize="11" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                        </Border>
+                    </elements:RoundedGrid>
+                </Border>
+
+                <ContentPresenter Grid.Row="1" Content="{Binding}" ContentTemplate="{StaticResource ElementCaptionTemplate}"/>
+            </Grid>
         </Grid>
     </DataTemplate>
 </ResourceDictionary>

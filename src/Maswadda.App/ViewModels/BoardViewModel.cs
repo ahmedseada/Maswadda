@@ -1182,19 +1182,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         RecordCreated(created.Count == 1 ? $"Add “{created[0].Title}”" : $"Add {created.Count} files", created);
         _notifications.Publish("Files Added", $"Added {created.Count} file(s) onto the canvas.", ToastSeverity.Success);
 
-        if (_settings.Current.EnableAiFeatures && _settings.Current.AutoCompactLargeVaultImages)
-        {
-            // Settings > AI & Models "Shrink large dropped images": recompress big images copied into the vault.
-            foreach (CanvasItem image in created.Where(c => c.ItemType == CanvasItemType.Image
-                && c.StorageMode == StorageMode.VaultManaged
-                && c.FileSizeBytes is > AutoCompactThresholdBytes))
-            {
-                if (Items.FirstOrDefault(i => i.Id == image.Id) is { } imageVm)
-                {
-                    await CompactImageItemAsync(imageVm);
-                }
-            }
-        }
+        await ShrinkLargeImagesAsync(created);
 
         if (created.Count(IsBatchEnrichable) >= 3
             && _batchEnrichment is not null
@@ -1202,6 +1190,23 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             && _settings.Current.EnableBatchDropEnrichment)
         {
             EnqueueForBatchEnrichment(created);
+        }
+    }
+
+    // Settings > AI & Models "Shrink large dropped images": recompress big images copied into the vault.
+    private async Task ShrinkLargeImagesAsync(IReadOnlyList<CanvasItem> added)
+    {
+        if (!_settings.Current.EnableAiFeatures || !_settings.Current.AutoCompactLargeVaultImages)
+        {
+            return;
+        }
+
+        foreach (CanvasItem image in added.Where(c => c is { ItemType: CanvasItemType.Image, StorageMode: StorageMode.VaultManaged, FileSizeBytes: > AutoCompactThresholdBytes }))
+        {
+            if (Items.FirstOrDefault(i => i.Id == image.Id) is { } card)
+            {
+                await CompactImageItemAsync(card);
+            }
         }
     }
 

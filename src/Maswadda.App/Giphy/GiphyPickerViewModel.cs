@@ -20,7 +20,8 @@ public sealed record GiphyPickerContext(
     int SourceCardCount = 0,
     Guid? ReactToItemId = null,
     string? ReactToTitle = null,
-    GiphyMediaKind? PreferredKind = null)
+    GiphyMediaKind? PreferredKind = null,
+    Guid? FillItemId = null)
 {
     public static GiphyPickerContext Empty { get; } = new([]);
 

@@ -77,16 +77,16 @@ public sealed class FolderCardTests(ITestOutputHelper output) : IAsyncLifetime, 
     public void ANewCard_IsEmpty_AndTakesAFolderByChoosingDroppingOrPasting() => ElementScreen.OnUi(async () =>
     {
         FolderShortcutElementViewModel card = await NewAsync();
-        Assert.True(card.AsksForFolder);
+        Assert.True(card.AsksForTarget);
         Assert.Equal("Folder", card.Title);
         Assert.Equal(new Size(320, 300), new Size(card.Width, card.Height));
         Assert.Null(card.Tree);
         Assert.False(card.HasFileOnDisk);
-        Assert.Equal("folder.choose", card.GetPrimaryAction(_h.Board.CreateActionContext())?.Id);
+        Assert.Equal("card.choose", card.GetPrimaryAction(_h.Board.CreateActionContext())?.Id);
 
         _picked = null; // cancelled
         await ((AsyncRelayCommand)card.ChangeTargetCommand).ExecuteAsync(null);
-        Assert.True(card.AsksForFolder);
+        Assert.True(card.AsksForTarget);
         Assert.Contains(card, _h.Board.Items);
 
         _picked = _folder.At("src");
@@ -96,10 +96,10 @@ public sealed class FolderCardTests(ITestOutputHelper output) : IAsyncLifetime, 
         Assert.Equal("Change Folder…", card.ChangeTargetLabel);
 
         FolderShortcutElementViewModel dropped = await NewAsync();
-        await ((AsyncRelayCommand<string>)dropped.UseFolderCommand).ExecuteAsync(_folder.At("readme.md"));
+        await ((AsyncRelayCommand<string>)dropped.UseFileCommand!).ExecuteAsync(_folder.At("readme.md"));
         Assert.Equal("That is not a folder.", dropped.EmptyNotice);
-        Assert.True(dropped.AsksForFolder);
-        await ((AsyncRelayCommand<string>)dropped.UseFolderCommand).ExecuteAsync(_folder.At("docs"));
+        Assert.True(dropped.AsksForTarget);
+        await ((AsyncRelayCommand<string>)dropped.UseFileCommand!).ExecuteAsync(_folder.At("docs"));
         Assert.Equal("docs", dropped.Title);
 
         FolderShortcutElementViewModel pasted = await NewAsync();
@@ -334,7 +334,7 @@ public sealed class FolderCardTests(ITestOutputHelper output) : IAsyncLifetime, 
         using (var pause = new WindowPause())
         {
             _ = card.OpenFileAsync(readme);
-            _ = ((AsyncRelayCommand<string>)empty.UseFolderCommand).ExecuteAsync(_folder.At("src"));
+            _ = ((AsyncRelayCommand<string>)empty.UseFileCommand!).ExecuteAsync(_folder.At("src"));
             _h.Clipboard.SetText(_folder.At("src"));
             _ = empty.PasteAsync();
             _ = tree.RefreshAsync();
@@ -379,7 +379,7 @@ public sealed class FolderCardTests(ITestOutputHelper output) : IAsyncLifetime, 
         (Window window, ElementChrome chrome) = await ShowAsync(card, "Light");
         using (var pause = new WindowPause())
         {
-            await ((AsyncRelayCommand<string>)card.UseFolderCommand).ExecuteAsync(big);
+            await ((AsyncRelayCommand<string>)card.UseFileCommand!).ExecuteAsync(big);
             FolderTreeViewModel tree = card.Tree!;
             await UntilAsync(() => tree.Rows.Count == FolderRow.FirstPage + 1, "the first page");
             Assert.Equal("… 49,800 more", tree.Rows[^1].Text);

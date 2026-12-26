@@ -3,6 +3,10 @@
                     xmlns:elements="clr-namespace:Maswadda.App.Elements"
                     xmlns:giphy="clr-namespace:Maswadda.App.Giphy">
 
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/EmptyCard.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+
     <!--
         Body of the GIF, Sticker and Video sticker elements: the vault copy playing in AnimatedMediaView (hover for
         play/pause and, on video stickers with sound, mute), with the "via GIPHY" attribution in the corner (none for
@@ -20,7 +24,8 @@
                     </Style.Triggers>
                 </Style>
             </elements:RoundedGrid.Style>
-            <giphy:AnimatedMediaView FilePath="{Binding ResolvedFilePath, Mode=OneWay}"
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource EmptyCardTemplate}" Visibility="{Binding AsksForTarget, Converter={StaticResource BoolToVisibility}}"/>
+            <giphy:AnimatedMediaView Visibility="{Binding AsksForTarget, Converter={StaticResource InverseBoolToVisibility}}" FilePath="{Binding ResolvedFilePath, Mode=OneWay}"
                                      HasSound="{Binding HasSound, Mode=OneWay}"
                                      AutomationProperties.Name="{Binding Title}">
                 <!-- The popup always shows the whole picture. -->

@@ -752,7 +752,7 @@ public sealed class QuickOpenViewModel : ObservableObject
 
     private QuickOpenEntry ElementEntry(ElementDefinition element, string group, TextSearchHit? hit) =>
         new(QuickOpenKind.AddElement, element.BadgeText, element.DisplayName,
-            element is FileElementDefinition ? "Choose a file on this computer" : element.Description, element.Shortcut,
+            element.Description, element.Shortcut,
             () => _catalog.AddElement?.Invoke(element))
         {
             Group = group,

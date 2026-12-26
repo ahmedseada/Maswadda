@@ -66,11 +66,16 @@ public sealed class GiphyPickerLauncher
     public ICommand ReactWithGifCommand { get; }
 
     /// <summary>Opens (or re-focuses) the picker for the current selection.</summary>
-    public void Open(GiphyMediaKind? preferredKind = null)
+    public void Open(GiphyMediaKind? preferredKind = null) => ShowPicker(ContextOfSelection(preferredKind));
+
+    /// <summary>Opens the picker for an empty card, which gets the pick.</summary>
+    public void OpenFor(CanvasItemViewModel empty, GiphyPickerContext context) => ShowPicker(context with { FillItemId = empty.Id });
+
+    internal GiphyPickerContext ContextOfSelection(GiphyMediaKind? preferredKind)
     {
         List<CanvasItemViewModel> selected = _board.Items.Where(i => i.IsSelected).ToList();
         List<string> texts = selected.Select(CardText).Where(t => t.Length > 0).ToList();
-        ShowPicker(new GiphyPickerContext(texts, texts.Count, PreferredKind: preferredKind));
+        return new GiphyPickerContext(texts, texts.Count, PreferredKind: preferredKind);
     }
 
     /// <summary>Opens the picker to react to <paramref name="card"/>.</summary>
@@ -151,7 +156,9 @@ public sealed class GiphyPickerLauncher
         (double width, double height) = GiphyCardSizing.Fit(rendition?.Width ?? 0, rendition?.Height ?? 0, item.Kind);
 
         CanvasItemViewModel? reactTo = e.Context.ReactToItemId is { } id ? _board.Items.FirstOrDefault(i => i.Id == id) : null;
-        Point center = reactTo is not null
+        CanvasItemViewModel? empty = e.Context.FillItemId is { } fill ? _board.Items.FirstOrDefault(i => i.Id == fill && i.AsksForTarget) : null;
+        Point center = empty is not null ? new Point(empty.X + (empty.Width / 2.0), empty.Y + (empty.Height / 2.0))
+            : reactTo is not null
             ? _board.FreeSpot(reactTo.X + reactTo.Width + ReactionGap, reactTo.Y, width, height) + new Vector(width / 2.0, height / 2.0)
             : _board.GetViewportCenterWorld();
 
@@ -163,7 +170,8 @@ public sealed class GiphyPickerLauncher
             center.Y,
             NextZIndex(),
             e.SearchPhrase,
-            reactTo?.Id));
+            reactTo?.Id,
+            Into: empty?.Model));
 
         if (!result.IsSuccess)
         {
@@ -172,14 +180,21 @@ public sealed class GiphyPickerLauncher
             return;
         }
 
-        await _board.RunAsOneStepAsync($"Add “{item.DisplayTitle}”", async () =>
+        if (empty is not null)
         {
-            CanvasItemViewModel card = _board.AddSavedItem(result.Value!);
-            if (reactTo is not null)
+            await _board.ReplaceEmptyAsync(empty, result.Value!);
+        }
+        else
+        {
+            await _board.RunAsOneStepAsync($"Add “{item.DisplayTitle}”", async () =>
             {
-                await _board.ConnectCardsAsync(reactTo, card, "reaction");
-            }
-        });
+                CanvasItemViewModel card = _board.AddSavedItem(result.Value!);
+                if (reactTo is not null)
+                {
+                    await _board.ConnectCardsAsync(reactTo, card, "reaction");
+                }
+            });
+        }
 
         op.Complete("Saved");
         _picker.IsInserting = false;

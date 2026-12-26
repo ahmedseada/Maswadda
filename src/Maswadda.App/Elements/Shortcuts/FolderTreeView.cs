@@ -371,57 +371,18 @@ public sealed class FolderSearchBox : TextBox
     }
 }
 
-/// <summary>
-/// The body of the Folder card. It says whether there is room for the folder view, and while the card has no folder it takes
-/// one that is dropped on it.
-/// </summary>
+/// <summary>The body of the Folder card. It says whether there is room for the folder view.</summary>
 public sealed class FolderCardPanel : Border
 {
     private static readonly DependencyPropertyKey IsSmallKey = DependencyProperty.RegisterReadOnly(nameof(IsSmall), typeof(bool), typeof(FolderCardPanel), new PropertyMetadata(true));
 
     public static readonly DependencyProperty IsSmallProperty = IsSmallKey.DependencyProperty;
 
-    public static readonly DependencyProperty DropCommandProperty = DependencyProperty.Register(nameof(DropCommand), typeof(ICommand), typeof(FolderCardPanel));
-
-    public FolderCardPanel()
-    {
-        AllowDrop = true;
-    }
-
     public bool IsSmall => (bool)GetValue(IsSmallProperty);
-
-    /// <summary>Gets the dropped path; null while the card has a folder, and a drop then makes a card as elsewhere.</summary>
-    public ICommand? DropCommand
-    {
-        get => (ICommand?)GetValue(DropCommandProperty);
-        set => SetValue(DropCommandProperty, value);
-    }
 
     protected override Size ArrangeOverride(Size finalSize)
     {
         SetValue(IsSmallKey, finalSize.Height < 130 || finalSize.Width < 170);
         return base.ArrangeOverride(finalSize);
-    }
-
-    protected override void OnPreviewDragEnter(DragEventArgs e) => Accept(e);
-
-    protected override void OnPreviewDragOver(DragEventArgs e) => Accept(e);
-
-    protected override void OnPreviewDrop(DragEventArgs e)
-    {
-        if (DropCommand is not null && e.Data.GetData(DataFormats.FileDrop) is string[] { Length: 1 } dropped)
-        {
-            e.Handled = true;
-            DropCommand.Execute(dropped[0]);
-        }
-    }
-
-    private void Accept(DragEventArgs e)
-    {
-        if (DropCommand is not null && e.Data.GetDataPresent(DataFormats.FileDrop))
-        {
-            e.Effects = (e.AllowedEffects & DragDropEffects.Copy) != 0 ? DragDropEffects.Copy : DragDropEffects.Link;
-            e.Handled = true;
-        }
     }
 }

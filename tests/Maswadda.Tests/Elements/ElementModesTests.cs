@@ -248,7 +248,7 @@ public sealed partial class ElementModesTests : IAsyncLifetime
     }
 
     /// <summary>The cards side by side, as they are on the pad.</summary>
-    private static async Task<FrameworkElement> DrawAsync(IEnumerable<CanvasItemViewModel> cards, string theme, string picture, double width = 1080, double height = 900)
+    internal static async Task<FrameworkElement> DrawAsync(IEnumerable<CanvasItemViewModel> cards, string theme, string picture, double width = 1080, double height = 900)
     {
         ResourceDictionary resources = ElementScreen.LoadResources(theme);
         var stage = new WrapPanel();

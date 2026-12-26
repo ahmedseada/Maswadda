@@ -30,6 +30,10 @@ public abstract class ShortcutElementViewModel : CanvasItemViewModel
     /// <summary>Label of "show it in its parent folder" (Explorer with the item selected).</summary>
     public abstract string RevealLabel { get; }
 
+    protected override bool NeedsTarget => TargetPath.Length == 0;
+
+    protected override Task ChooseAsync() => ChangeTargetAsync();
+
     /// <summary>Asks for the new target through the board's pickers; null when cancelled.</summary>
     protected abstract string? PickTarget(IElementCreationServices services);
 
@@ -79,8 +83,14 @@ public abstract class ShortcutElementViewModel : CanvasItemViewModel
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);
+        AddChooseAction(actions);
         const ActionPlacement Everywhere = ActionPlacement.Popover | ActionPlacement.ContextMenu | ActionPlacement.CommandPalette;
         BoardViewModel b = context.Board;
+        if (AsksForTarget)
+        {
+            return;
+        }
+
         if (HasFileOnDisk)
         {
             actions.Add("card.openExternal", OpenLabel, b.OpenPrimaryExternalCommand, ActionGroups.Open, 0, Everywhere, iconKey: "IconExternal",
@@ -118,7 +128,11 @@ public abstract class ShortcutElementViewModel : CanvasItemViewModel
     public override string ToMarkdown() =>
         MarkdownBlocks.Heading(Title) + (string.IsNullOrWhiteSpace(TargetPath) ? string.Empty : MarkdownBlocks.InlineCode(TargetPath));
 
-    protected override void OnModelRefreshed() => OnPropertyChanged(nameof(TargetPath));
+    protected override void OnModelRefreshed() 
+    {
+        OnPropertyChanged(nameof(TargetPath));
+        NotifyTarget();
+    }
 }
 
 /// <summary>Shared definition defaults of shortcut elements.</summary>

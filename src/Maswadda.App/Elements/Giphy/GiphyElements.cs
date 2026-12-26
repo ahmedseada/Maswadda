@@ -13,7 +13,7 @@ namespace Maswadda.App.Elements;
 /// <summary>
 /// Shared definition of the GIPHY elements (GIF 46, Sticker 47, Video sticker 48): a vault copy of the media playing
 /// in <see cref="AnimatedMediaView"/>, the GIPHY metadata as JSON in <c>TextContent</c> (<see cref="GiphyElementCore"/>).
-/// New cards come from the picker (<see cref="GiphyPickerLauncher"/>), never from an empty card.
+/// A new card is empty until something is picked for it (<see cref="GiphyPickerLauncher"/>).
 /// </summary>
 public abstract class GiphyElementDefinitionBase : ElementDefinition
 {
@@ -43,17 +43,26 @@ public abstract class GiphyElementDefinitionBase : ElementDefinition
     protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
         new GiphyMediaElementViewModel(this, model, services);
 
-    /// <summary>Opens the GIF picker on this kind's tab; the pick becomes the card (nothing is created when it is closed).</summary>
-    public override Task<CanvasItemViewModel?> CreateNewAsync(ElementCreationContext context)
+    /// <summary>
+    /// Places the empty card, then opens the GIF picker on this kind's tab for it (the picker suggests from the cards that were
+    /// selected). When the picker is closed the card stays, and "Choose GIF…" opens it again.
+    /// </summary>
+    public override async Task<CanvasItemViewModel?> CreateNewAsync(ElementCreationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        if (context.Board.AppServices?.GetService(typeof(GiphyPickerLauncher)) is GiphyPickerLauncher launcher)
+        var launcher = context.Board.AppServices?.GetService(typeof(GiphyPickerLauncher)) as GiphyPickerLauncher;
+        GiphyPickerContext? suggestFrom = launcher?.ContextOfSelection(Kind);
+        Point origin = context.TopLeftFor(DefaultSize);
+        CanvasItemViewModel? card = await context.Board.CreateElementAtAsync(Type, origin.X, origin.Y, title: NewTitle, enterEditMode: false, size: DefaultSize);
+        if (card is not null && suggestFrom is not null)
         {
-            launcher.Open(Kind);
+            launcher!.OpenFor(card, suggestFrom);
         }
 
-        return Task.FromResult<CanvasItemViewModel?>(null);
+        return card;
     }
+
+    public override string NewTitle => GiphyMediaKinds.DisplayName(Kind);
 
     /// <summary>The launcher behind the cross-card GIPHY actions, when the app provides one.</summary>
     protected static GiphyPickerLauncher? LauncherOf(ElementActionContext context) =>
@@ -139,7 +148,34 @@ public sealed class GiphyMediaElementViewModel : CanvasItemViewModel
     /// <summary>"via GIPHY · @user", or null for stickers cut out of the user's own images.</summary>
     public string? Attribution => _giphy.Attribution;
 
-    public bool HasAttribution => Attribution is not null;
+    public bool HasAttribution => Attribution is not null && !NeedsTarget;
+
+    protected override bool NeedsTarget => string.IsNullOrWhiteSpace(Model.FilePath);
+
+    protected override bool TakesDrop => false;
+
+    public override bool CanPreviewInApp => !AsksForTarget;
+
+    public override string ChooseLabel => $"Choose {(Kind == GiphyMediaKind.Gif ? "GIF" : GiphyMediaKinds.DisplayName(Kind).ToLowerInvariant())}…";
+
+    protected override Task ChooseAsync()
+    {
+        if (GetAppService<GiphyPickerLauncher>() is { } launcher)
+        {
+            launcher.OpenFor(this, new GiphyPickerContext([], PreferredKind: Kind));
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public override ActionDescriptor? GetPrimaryAction(ElementActionContext context) =>
+        AsksForTarget ? new ActionDescriptor("card.choose", ChooseLabel, ChooseCommand) : base.GetPrimaryAction(context);
+
+    protected override void ContributeActions(ActionList actions, ElementActionContext context)
+    {
+        base.ContributeActions(actions, context);
+        AddChooseAction(actions);
+    }
 
     /// <summary>GIPHY metadata is not editable text: no Edit and no caption.</summary>
     public override bool CanEditText => false;
@@ -163,7 +199,12 @@ public sealed class GiphyMediaElementViewModel : CanvasItemViewModel
         OnPropertyChanged(nameof(HasAttribution));
     }
 
-    protected override void OnModelRefreshed() => OnPropertyChanged(nameof(ResolvedFilePath));
+    protected override void OnModelRefreshed()
+    {
+        OnPropertyChanged(nameof(ResolvedFilePath));
+        OnPropertyChanged(nameof(HasAttribution));
+        NotifyTarget();
+    }
 
     private GiphyElementCore LoadGiphy() => GiphyElementCore.Load(TextContent, Kind);
 }

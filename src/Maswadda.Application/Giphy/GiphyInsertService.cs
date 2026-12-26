@@ -1,4 +1,5 @@
 using Maswadda.Application.Elements;
+using Maswadda.Application.Elements.Conversion;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
@@ -15,6 +16,7 @@ namespace Maswadda.Application.Giphy;
 /// <param name="CenterY">World Y of the card's centre.</param>
 /// <param name="ZIndex">Stacking order of the new card.</param>
 /// <param name="SearchPhrase">The phrase that found it (kept as metadata).</param>
+/// <param name="Into">An empty card that becomes this item. The result is then not saved yet.</param>
 /// <param name="ReactsToItemId">The card this item reacts to, for "React with a GIF".</param>
 public sealed record GiphyInsertRequest(
     Guid BoardId,
@@ -24,7 +26,8 @@ public sealed record GiphyInsertRequest(
     int ZIndex,
     string? SearchPhrase = null,
     Guid? ReactsToItemId = null,
-    double MaxSide = GiphyCardSizing.DefaultMaxSide);
+    double MaxSide = GiphyCardSizing.DefaultMaxSide,
+    CanvasItem? Into = null);
 
 /// <summary>
 /// Downloads the chosen rendition into the board's vault and creates the GIF / Sticker / Video sticker card, so
@@ -107,6 +110,15 @@ public sealed class GiphyInsertService
             mimeType: rendition.MimeType,
             fileSizeBytes: bytes.LongLength,
             zIndex: request.ZIndex);
+
+        if (request.Into is { } empty)
+        {
+            return GiphyResult<CanvasItem>.Ok((CanvasItemFields.From(card) with
+            {
+                Id = empty.Id, ZIndex = empty.ZIndex, Metadata = empty.Metadata, CreatedAt = empty.CreatedAt, AccentColor = empty.AccentColor, BorderColor = empty.BorderColor,
+                BackgroundColor = empty.BackgroundColor
+            }).ToCanvasItem());
+        }
 
         await _items.SaveAsync(card, ct).ConfigureAwait(false);
         _logger.LogInformation(

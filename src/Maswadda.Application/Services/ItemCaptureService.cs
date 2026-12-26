@@ -1,5 +1,6 @@
 using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Elements.Conversion;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 using Maswadda.Domain.ValueObjects;
@@ -399,6 +400,56 @@ public sealed class ItemCaptureService
             op?.Fail("File import failed", ex);
             throw;
         }
+    }
+
+    /// <summary>
+    /// The empty card <paramref name="empty"/> with a file on this computer in it, not saved yet: its place, style and caption stay.
+    /// It becomes the element of that file, so a video chosen in an Image card is a video.
+    /// </summary>
+    public Task<CanvasItem> WithFileAsync(CanvasItem empty, string path, bool copyToVault, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(empty);
+        return Task.Run(async () =>
+        {
+            var file = new FileInfo(path);
+            if (!file.Exists)
+            {
+                throw new FileNotFoundException(Directory.Exists(path) ? "That is a folder, not a file." : "The file is not there.", path);
+            }
+
+            (CanvasItemType type, string mimeType) = FileTypeClassifier.ClassifyFile(path);
+            string stored = copyToVault ? await _vault.CopyFileToVaultAsync(empty.BoardId, path, ct).ConfigureAwait(false) : path;
+            return Filled(empty, type is CanvasItemType.Image or CanvasItemType.Audio or CanvasItemType.Video or CanvasItemType.Pdf ? type : CanvasItemType.File,
+                copyToVault ? StorageMode.VaultManaged : StorageMode.ExternalLinked, stored, file.Name, mimeType, file.Length);
+        }, ct);
+    }
+
+    /// <summary>The empty card with a picture from the clipboard in it, not saved yet.</summary>
+    public Task<CanvasItem> WithImageAsync(CanvasItem empty, byte[] png, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(empty);
+        ArgumentNullException.ThrowIfNull(png);
+        return Task.Run(async () =>
+        {
+            string stored = await _vault.SaveBytesAsync(empty.BoardId, ".png", png, ct).ConfigureAwait(false);
+            return Filled(empty, CanvasItemType.Image, StorageMode.VaultManaged, stored, $"Snippet {_clock.UtcNow.ToLocalTime():HH.mm}.png", "image/png", png.LongLength);
+        }, ct);
+    }
+
+    private CanvasItem Filled(CanvasItem empty, CanvasItemType type, StorageMode mode, string path, string name, string mimeType, long size)
+    {
+        CanvasItemFields fields = CanvasItemFields.From(empty);
+        return (fields with
+        {
+            ItemType = type,
+            Title = string.Equals(fields.Title, fields.ItemType.ToString(), StringComparison.OrdinalIgnoreCase) ? Path.GetFileNameWithoutExtension(name) : fields.Title,
+            StorageMode = mode,
+            FilePath = path,
+            OriginalFileName = name,
+            MimeType = mimeType,
+            FileSizeBytes = size,
+            UpdatedAt = _clock.UtcNow
+        }).ToCanvasItem();
     }
 
     public async Task<CanvasItem> SaveVoiceNoteAsync(
