@@ -275,8 +275,8 @@ public sealed class CodeLanguageCardTests : IAsyncLifetime
         await HiddenDesktop.SettleAsync();
         list.SelectedItem = "Go";
         list.IsDropDownOpen = false;
-        await HiddenDesktop.SettleAsync();
-        Assert.Equal(("go", "Go"), (card.CodeLanguage, list.Text));
+        await WaitAsync(() => Task.FromResult(card.CodeLanguage == "go")); // the list fades out first
+        Assert.Equal("Go", list.Text);
 
         TextBox box = In<TextBox>(list).Single();
         box.Focus();
@@ -297,8 +297,8 @@ public sealed class CodeLanguageCardTests : IAsyncLifetime
         list.IsDropDownOpen = true;
         list.SelectedItem = "Auto";
         list.IsDropDownOpen = false;
-        await HiddenDesktop.SettleAsync();
-        Assert.Equal((true, "Auto: Python"), (card.IsAutoLanguage, list.Text));
+        await WaitAsync(() => Task.FromResult(list.Text == "Auto: Python"));
+        Assert.True(card.IsAutoLanguage);
         window.Close();
     });
 
@@ -311,6 +311,13 @@ public sealed class CodeLanguageCardTests : IAsyncLifetime
         Assert.True(view.IsVisible);
         Assert.False(Editor(chrome).IsVisible);
         Assert.DoesNotContain(In<TextBlock>(chrome), t => t.IsVisible && t.Name == "Gutter");
+
+        // A link takes the click itself, so the pad does not start a drag.
+        var link = In(view.Document).OfType<System.Windows.Documents.Hyperlink>().Single();
+        Rect at = link.ContentStart.GetCharacterRect(System.Windows.Documents.LogicalDirection.Forward);
+        var viewer = In<System.Windows.Controls.Primitives.IScrollInfo>(view).OfType<UIElement>().First();
+        DependencyObject? hit = (DependencyObject?)viewer.InputHitTest(new Point(at.X + 6, at.Y + (at.Height / 2)));
+        Assert.Same(link, hit is System.Windows.Documents.Run run ? run.Parent : hit);
 
         // Double-click, as the pad runs it.
         card.ActivatePrimary();
@@ -433,12 +440,12 @@ public sealed class CodeLanguageCardTests : IAsyncLifetime
         bad.RunSyntaxCheck(null);
         await Draw("check-error", bad);
         await Draw("markdown-empty", await AddAsync("markdown", string.Empty));
-        await Draw("markdown-view", await AddAsync("markdown", Notes));
-        CodeElementViewModel source = await AddAsync("markdown", Notes);
+        await Draw("markdown-view", await AddAsync("markdown", Notes, height: 476));
+        CodeElementViewModel source = await AddAsync("markdown", Notes, height: 476);
         source.IsEditing = true;
         await Draw("markdown-source", source);
-        await Draw("markdown-arabic", await AddAsync("markdown", Arabic));
-        CodeElementViewModel coloured = await AddAsync("markdown", Notes);
+        await Draw("markdown-arabic", await AddAsync("markdown", Arabic, height: 476));
+        CodeElementViewModel coloured = await AddAsync("markdown", Notes, height: 476);
         coloured.Model.SetBackgroundColor("#FEF3C7", _h.Clock.UtcNow);
         coloured.RefreshFromModel();
         await Draw("markdown-coloured", coloured);
@@ -472,9 +479,9 @@ public sealed class CodeLanguageCardTests : IAsyncLifetime
         Assert.IsType<CodeElementViewModel>(await (definition ?? ElementRegistry.Default.Get(CanvasItemType.Code))
             .CreateNewAsync(new ElementCreationContext(_h.Board, new Point(300, 300), _h.Main)));
 
-    private async Task<CodeElementViewModel> AddAsync(string? language, string text, bool auto = false)
+    private async Task<CodeElementViewModel> AddAsync(string? language, string text, bool auto = false, double height = 246)
     {
-        CanvasItem item = CanvasItem.Create(_pad.Id, CanvasItemType.Code, "Card", CanvasRect.Create(0, 0, 420, 246), StorageMode.Inline, _h.Clock.UtcNow, textContent: text, codeLanguage: language);
+        CanvasItem item = CanvasItem.Create(_pad.Id, CanvasItemType.Code, "Card", CanvasRect.Create(0, 0, 420, height), StorageMode.Inline, _h.Clock.UtcNow, textContent: text, codeLanguage: language);
         if (auto)
         {
             AutoCodeLanguage.Set(item, language!, _h.Clock.UtcNow);
@@ -516,8 +523,11 @@ public sealed class CodeLanguageCardTests : IAsyncLifetime
 
     private static TextBox Editor(DependencyObject card) => In<TextBox>(card).Single(b => b.AcceptsReturn);
 
+    private static IEnumerable<object> In(DependencyObject document) =>
+        LogicalTreeHelper.GetChildren(document).OfType<DependencyObject>().SelectMany(c => In(c).Prepend(c));
+
     private static IEnumerable<T> In<T>(DependencyObject parent)
-        where T : DependencyObject
+        where T : class
     {
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
         {

@@ -113,6 +113,7 @@ save and reload. Do not touch `SpatialCanvasControl`, `MainWindow`, `BoardViewMo
 | `Type`, `DisplayName` | abstract | Persisted type; slider label and default title |
 | `Description`, `Shortcut` | name, null | Slider tooltip, Quick Open subtitle, display-only gesture |
 | `OtherNames` | none | Other plain words that find it in "Add an element", English and Arabic ("photo", "صورة") |
+| `SearchedAs(word)` | this | Another way to make the card for the typed word: "markdown" gives a Code card that starts as Markdown |
 | `BadgeText`, `BadgeColor`, `IconKey` | NAME, slate, `IconNote` | Header badge and slider/menu icon |
 | `Category`, `SliderOrder`, `ShowInSlider`, `IsPrimaryInSlider` | Text, 100, true, false | Slider grouping and order |
 | `DefaultSize` | `FileTypeClassifier` size | Size of a new card |
@@ -284,7 +285,7 @@ of `ActionDescriptor`s). Also: `CodeGutter.Gutter` (line numbers that follow wra
 card, registered with `CardSnapshotRegistry` for PNG export; `LivePages` decides which cards on screen have one of the few
 browsers, `PageBrowser` holds them and refuses what a page may not do; the others show the page's last picture),
 `ReaderList` with `ReaderParts` (a long text in short parts, of which only those on screen are laid out),
-`MarkdownView` (formatted Markdown, Markdig), `AllTrueToVisibilityConverter`.
+`MarkdownView` (formatted Markdown, Markdig), `CodeBehaviors.ChooseCommand` (a dropdown that can be typed in, taken as a whole), `AllTrueToVisibilityConverter`.
 
 Rule: **no code-behind event handlers in element templates** (the XAML compiler cannot wire template events on
 controls defined in this assembly); use commands and the behaviours above.
@@ -298,7 +299,7 @@ controls defined in this assembly); use commands and the behaviours above.
   `CardMetadata`: `reactions` (`[{emoji, count}]`), `reactionsHidden`, `direction` (`"rtl"`/`"ltr"` once the user
   or an action they ran chose the card's direction; null = detected from the text on load) and `frame` (below); unknown
   properties are preserved. Elements keep small per-card settings there with `GetFlag/WithFlag` and `GetText/WithText`
-  (e.g. Link `linkView`, Code `templateOutput`), read through `Metadata` and changed with `UpdateMetadataAsync` in the base.
+  (e.g. Link `linkView`, Code `templateOutput`, and `autoLanguage`, see `AutoCodeLanguage`: `code_language` always holds a real language, never "auto"), read through `Metadata` and changed with `UpdateMetadataAsync` in the base.
 * **Direction:** setting `CanvasItemViewModel.Direction` stores the choice; `TextAlign` is the WPF value (Left/Right
   mirrored on RTL cards) of the on-screen `VisualTextAlign`; code typed into an RTL card switches it to LTR once
   (`TextDirectionRules`, Application layer), and list rows that read as code are laid out LTR on their own.

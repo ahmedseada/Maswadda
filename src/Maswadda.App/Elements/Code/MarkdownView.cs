@@ -47,6 +47,7 @@ public sealed class MarkdownView : FlowDocumentScrollViewer
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
         IsToolBarVisible = false;
+        MinZoom = MaxZoom = 100; // Ctrl+wheel must not make the text of one card bigger
         Focusable = false;
         DataObject.AddCopyingHandler(this, (_, e) => EmojiCopy.Fill(e.DataObject, Selection));
     }
@@ -120,6 +121,9 @@ public static class MarkdownFlowDocumentBuilder
     internal const string CodeFont = "Consolas, Cascadia Mono";
 
     private static readonly FontFamily Mono = new(CodeFont);
+
+    // Both boxes in one font, or one of them comes from the emoji font.
+    private static readonly FontFamily Symbols = new("Segoe UI Symbol");
 
     public static FlowDocument Build(string markdown, Func<string, CancellationToken, Task<string?>>? pictures = null)
     {
@@ -415,7 +419,7 @@ public static class MarkdownFlowDocumentBuilder
             }
 
             case TaskList task:
-                return new Run(task.Checked ? "☑ " : "☐ ");
+                return new Run(task.Checked ? "☑ " : "☐ ") { FontFamily = Symbols };
 
             case LineBreakInline lineBreak:
                 return lineBreak.IsHard ? new LineBreak() : new Run(" ");

@@ -59,7 +59,7 @@ public sealed class BasicCodeSyntaxVerifier : ICodeSyntaxVerifierPort
         }
 
         string summary = diags.Count == 0
-            ? "Basic syntax check OK"
+            ? "The brackets match (only they were checked)."
             : $"{diags.Count} syntax issue(s): {diags[0].Message}";
 
         return new CodeSyntaxCheckResult(diags.Count == 0, diags.Count, 0, summary, diags, []);
