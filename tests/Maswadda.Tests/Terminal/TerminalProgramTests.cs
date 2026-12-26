@@ -55,9 +55,9 @@ public sealed class TerminalProgramTests : IDisposable
         string[] expected =
         [
             "[<35;5;6M", "[<0;5;6M", "[<32;9;6M", "[<0;9;6m", "[<64;9;6M", "[A", "[1;5D", "[13;2u", "[9;2u", "[27u",
-            "\u0633\n\u0644\n\u0627\n\u0645", "[200~a<CR>b" + Esc + "[201~"
+            "\u0633\u0644\u0627\u0645", "[200~a<CR>b" + Esc + "[201~"
         ];
-        await UntilAsync(() => expected.All(Read().Contains), Read);
+        await UntilAsync(() => AreInOrder(expected, ReadAsOne()), Read);
 
         // It ends without putting anything back.
         await HiddenDesktop.TypeAsync(stage.Window, "q");
@@ -164,7 +164,27 @@ public sealed class TerminalProgramTests : IDisposable
     private string Read()
     {
         using var file = new FileStream(Log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        return new StreamReader(file).ReadToEnd().Replace("\r\n", "\n").Replace("[200~\n", "[200~");
+        return new StreamReader(file).ReadToEnd().Replace("\r\n", "\n");
+    }
+
+    /// <summary>All input in one line. The program writes a line for each read, and a busy computer gives it several keys in one read.</summary>
+    private string ReadAsOne() => Read().Replace("\n", string.Empty);
+
+    private static bool AreInOrder(string[] parts, string text)
+    {
+        int from = 0;
+        foreach (string part in parts)
+        {
+            int at = text.IndexOf(part, from, StringComparison.Ordinal);
+            if (at < 0)
+            {
+                return false;
+            }
+
+            from = at + part.Length;
+        }
+
+        return true;
     }
 
     private static async Task UntilAsync(Func<bool> done, Func<string> state)
