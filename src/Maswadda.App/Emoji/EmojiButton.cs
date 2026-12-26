@@ -16,12 +16,38 @@ public static class EmojiButton
     public static readonly DependencyProperty ShowProperty = DependencyProperty.RegisterAttached(
         "Show", typeof(bool), typeof(EmojiButton), new PropertyMetadata(false, OnShowChanged));
 
+    /// <summary>On a button of a view's own: the text box it opens the list for.</summary>
+    public static readonly DependencyProperty OpensProperty = DependencyProperty.RegisterAttached(
+        "Opens", typeof(TextBox), typeof(EmojiButton), new PropertyMetadata(null, OnOpensChanged));
+
     private static readonly DependencyProperty AdornerProperty = DependencyProperty.RegisterAttached(
         "Adorner", typeof(ButtonAdorner), typeof(EmojiButton), new PropertyMetadata(null));
 
     public static bool GetShow(DependencyObject element) => (bool)element.GetValue(ShowProperty);
 
     public static void SetShow(DependencyObject element, bool value) => element.SetValue(ShowProperty, value);
+
+    public static TextBox? GetOpens(DependencyObject element) => (TextBox?)element.GetValue(OpensProperty);
+
+    public static void SetOpens(DependencyObject element, TextBox? value) => element.SetValue(OpensProperty, value);
+
+    private static void OnOpensChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is Button button)
+        {
+            button.Click -= OnOpen;
+            button.Click += OnOpen;
+        }
+    }
+
+    private static void OnOpen(object sender, RoutedEventArgs e)
+    {
+        if (GetOpens((Button)sender) is { } box)
+        {
+            e.Handled = true;
+            EmojiPanel.OpenFor(box);
+        }
+    }
 
     private static void OnShowChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {

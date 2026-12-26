@@ -1,6 +1,7 @@
 <UserControl x:Class="Maswadda.App.PadChat.PadChatDrawer"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:emoji="clr-namespace:Maswadda.App.Emoji"
              xmlns:ai="clr-namespace:Maswadda.App.Controls.Ai"
              xmlns:controls="clr-namespace:Maswadda.App.Controls"
              xmlns:elements="clr-namespace:Maswadda.App.Elements"
@@ -25,7 +26,7 @@
                                 Padding="4,0,7,1"
                                 ToolTip="Talk without this card"
                                 AutomationProperties.Name="Talk without this card"/>
-                        <TextBlock Text="{Binding Title}"
+                        <TextBlock emoji:EmojiText.Text="{Binding Title}"
                                    ToolTip="{Binding Title}"
                                    FontSize="11.5"
                                    Margin="9,4,0,4"

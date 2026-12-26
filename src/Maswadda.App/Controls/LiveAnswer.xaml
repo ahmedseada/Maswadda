@@ -1,6 +1,7 @@
 <UserControl x:Class="Maswadda.App.Controls.LiveAnswer"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:emoji="clr-namespace:Maswadda.App.Emoji"
              xmlns:controls="clr-namespace:Maswadda.App.Controls"
              xmlns:elements="clr-namespace:Maswadda.App.Elements"
              Foreground="{DynamicResource TextSecondaryBrush}">
@@ -16,7 +17,7 @@
                       elements:ChatView.FollowsEnd="True">
             <StackPanel>
                 <controls:ReasoningView DataContext="{Binding Reasoning}"/>
-                <TextBlock Text="{Binding Text}"
+                <TextBlock emoji:EmojiText.Text="{Binding Text}"
                            FlowDirection="{Binding Direction}"
                            FontSize="13"
                            LineHeight="19"

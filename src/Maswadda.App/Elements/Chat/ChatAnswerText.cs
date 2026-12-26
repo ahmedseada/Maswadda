@@ -5,6 +5,7 @@ using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Threading;
+using Maswadda.App.Emoji;
 
 namespace Maswadda.App.Elements;
 
@@ -35,6 +36,7 @@ public sealed class ChatAnswerText : RichTextBox
         IsUndoEnabled = false;
         IsTabStop = false;
         Document = new FlowDocument { PagePadding = new Thickness(0), TextAlignment = TextAlignment.Left };
+        DataObject.AddCopyingHandler(this, (_, e) => EmojiCopy.Fill(e.DataObject, Selection));
     }
 
     public string? Markdown

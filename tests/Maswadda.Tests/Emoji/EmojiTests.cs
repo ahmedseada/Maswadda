@@ -7,6 +7,7 @@ using System.Windows.Media.Imaging;
 using Maswadda.App.Actions;
 using Maswadda.App.Elements;
 using Maswadda.App.Emoji;
+using Maswadda.App.PadChat;
 using Maswadda.App.Variables;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Calendar;
@@ -298,6 +299,82 @@ public sealed class EmojiTests : IDisposable
         window.Close();
     });
 
+    /// <summary>The conversation is in colour, code stays as it is, and a copy of an answer has the emoji, not the pictures.</summary>
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public void TheChat_ShowsEmojiInColour_AndCopiesThemAsText(string theme) => HiddenDesktop.Run(async () =>
+    {
+        EmojiPictures.Reset();
+        ResourceDictionary resources = ElementScreen.LoadResources(theme);
+        var bus = new SynchronousUiDeliveryBus();
+        PadChatTurn[] turns = [.. new[] { $"Ideas for the launch {Rocket}?", $"ما الخطة {Heart}؟" }.Select(q => new PadChatTurn(q, new AnswerPreview(q, bus, _ => { })))];
+        turns[0].End($"## Launch {Rocket}\n\n{Face} One **bold {Thumb}** word, \u2713 stays.\n\n- tea {Heart}\n- plain\n\n```\nprint(\"{Face}\")\n```", null);
+        turns[1].End($"نبدأ {Rocket} يوم الأحد {Family} مع الفريق.", null);
+        var message = new ChatMessageBox(new RelayCommand(() => { }), () => [], _ => false, _ => { });
+        var list = new ChatTurnList { ItemsSource = turns, Style = (Style)resources["ChatTurnListStyle"], Height = 420 };
+        var composer = new ChatComposer { Message = message, Placeholder = "Ask", Style = (Style)resources["ChatComposerStyle"], Margin = new Thickness(16) };
+        var other = new TextBox();
+        var stage = new StackPanel { Children = { list, composer, other }, Background = (Brush)resources["SurfaceBrush"] };
+        TextElement.SetForeground(stage, (Brush)resources["TextPrimaryBrush"]);
+        var window = new Window { Resources = resources, Content = stage, Width = 460, Height = 640 };
+        window.Show();
+        window.Activate();
+        await Settle(null, default);
+
+        List<ChatAnswerText> answers = [.. In<ChatAnswerText>(list)];
+        Assert.Equal([Rocket, Face, Thumb, Heart], InDocument(answers[0].Document).Select(p => p.Emoji));
+        Assert.Equal([Rocket, Family], InDocument(answers[1].Document).Select(p => p.Emoji));
+        Assert.Equal([Rocket, Heart], In<EmojiPicture>(list).Select(p => p.Emoji));
+        Assert.All(answers.SelectMany(a => InDocument(a.Document)).Concat(In<EmojiPicture>(list)), p => Assert.True(p.IsInColour, p.Emoji));
+
+        // Nothing goes to the clipboard here: only what a copy would hold is read.
+        FlowDocument document = answers[0].Document;
+        answers[0].SelectAll();
+        int blocks = document.Blocks.Count, symbols = document.ContentStart.GetOffsetToPosition(document.ContentEnd);
+        var data = new DataObject();
+        data.SetData(DataFormats.Rtf, "old", false);
+        data.SetData(DataFormats.Xaml, "old", false);
+        data.SetData(DataFormats.XamlPackage, "old", false);
+        answers[0].RaiseEvent(new DataObjectCopyingEventArgs(data, isDragDrop: false));
+        string copied = (string)data.GetData(DataFormats.UnicodeText)!;
+        Assert.Contains($"Launch {Rocket}\r\n{Face} One bold {Thumb} word", copied, StringComparison.Ordinal);
+        Assert.Contains($"tea {Heart}", copied, StringComparison.Ordinal);
+        Assert.Contains(Rocket, (string)data.GetData(DataFormats.Xaml, false)!, StringComparison.Ordinal);
+        Assert.True(((MemoryStream)data.GetData(DataFormats.XamlPackage, false)!).Length > 100);
+        Assert.StartsWith("{\\rtf", (string)data.GetData(DataFormats.Rtf, false)!, StringComparison.Ordinal);
+        Assert.Equal((blocks, symbols), (document.Blocks.Count, document.ContentStart.GetOffsetToPosition(document.ContentEnd)));
+
+        // One emoji alone.
+        EmojiPicture face = InDocument(document).First(p => p.Emoji == Face);
+        var place = (InlineUIContainer)LogicalTreeHelper.GetParent(face);
+        answers[0].Selection.Select(place.ElementStart, place.ElementEnd);
+        data = new DataObject();
+        answers[0].RaiseEvent(new DataObjectCopyingEventArgs(data, isDragDrop: false));
+        Assert.Equal(Face, data.GetData(DataFormats.UnicodeText));
+
+        // The message box: one colour with the keyboard, coloured without it.
+        answers[0].Selection.Select(document.ContentStart, document.ContentStart);
+        ChatInputBox box = In<ChatInputBox>(composer).Single();
+        box.Focus();
+        await HiddenDesktop.TypeAsync(window, $"Hi {Face}");
+        Assert.Equal($"Hi {Face}", message.Text);
+        Assert.DoesNotContain(In<EmojiPicture>(box), p => p.IsVisible);
+        Button button = Assert.Single(Buttons(window));
+        Assert.Same(box, EmojiButton.GetOpens(button));
+        await Settle(null, default);
+        var all = (FrameworkElement)VisualTreeHelper.GetChild(window, 0); // with the button
+        Save(all, new Size(all.ActualWidth, all.ActualHeight), $"chat-typing-{theme}");
+        double height = box.ActualHeight;
+        other.Focus();
+        await Settle(null, default);
+        EmojiPicture picture = Assert.Single(In<EmojiPicture>(box));
+        Assert.True(picture.IsVisible && picture.IsInColour);
+        Assert.InRange(box.ActualHeight, height - 1, height + 1);
+        Save(stage, new Size(stage.ActualWidth, stage.ActualHeight), $"chat-{theme}");
+        window.Close();
+    });
+
     [Fact]
     public void TheButton_OpensTheWindowsList_AtTheBoxInUse_AndFailsQuietly() => HiddenDesktop.Run(async () =>
     {
@@ -343,8 +420,6 @@ public sealed class EmojiTests : IDisposable
         {
             (EmojiPanel.ByApi, EmojiPanel.ByKeys) = (api, keys);
         }
-
-        static IEnumerable<Button> Buttons(Window window) => In<Button>(window).Where(b => AutomationProperties.GetName(b) == "Emoji");
     });
 
     [Fact]
@@ -388,6 +463,8 @@ public sealed class EmojiTests : IDisposable
         await h.Main.InitializeAsync();
         Assert.Equal(Family, h.Main.Boards.Single(b => b.Id == pad.Id).ShortBadge);
     }
+
+    private static IEnumerable<Button> Buttons(Window window) => In<Button>(window).Where(b => AutomationProperties.GetName(b) == "Emoji");
 
     /// <summary>Lays out until every emoji is drawn and shown.</summary>
     private static async Task Settle(FrameworkElement? content, Size size)
@@ -484,6 +561,9 @@ public sealed class EmojiTests : IDisposable
             }
         }
     }
+
+    private static IEnumerable<EmojiPicture> InDocument(DependencyObject parent) => LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>()
+        .SelectMany(child => child is EmojiPicture picture ? [picture] : InDocument(child));
 
     private static IEnumerable<T> InInlines<T>(InlineCollection inlines) => inlines.SelectMany(i => i switch
     {

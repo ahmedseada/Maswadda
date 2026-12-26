@@ -7,6 +7,7 @@ using Markdig;
 using Markdig.Extensions.TaskLists;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
+using Maswadda.App.Emoji;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Services;
 using MdBlock = Markdig.Syntax.Block;
@@ -42,6 +43,7 @@ public sealed class MarkdownView : FlowDocumentScrollViewer
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
         IsToolBarVisible = false;
         Focusable = false;
+        DataObject.AddCopyingHandler(this, (_, e) => EmojiCopy.Fill(e.DataObject, Selection));
     }
 
     public string? Markdown
@@ -341,7 +343,7 @@ public static class MarkdownFlowDocumentBuilder
         switch (inline)
         {
             case LiteralInline literal:
-                return new Run(literal.Content.ToString());
+                return EmojiText.ToInline(literal.Content.ToString());
 
             case EmphasisInline emphasis:
             {
@@ -399,7 +401,7 @@ public static class MarkdownFlowDocumentBuilder
                 return lineBreak.IsHard ? new LineBreak() : new Run(" ");
 
             case HtmlEntityInline entity:
-                return new Run(entity.Transcoded.ToString());
+                return EmojiText.ToInline(entity.Transcoded.ToString());
 
             case HtmlInline html:
                 return new Run(html.Tag) { Foreground = Brushes.Gray };

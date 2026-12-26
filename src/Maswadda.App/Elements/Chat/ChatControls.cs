@@ -4,12 +4,18 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Maswadda.App.AskPads;
+using Maswadda.App.Emoji;
 
 namespace Maswadda.App.Elements;
 
 /// <summary>The box of a <see cref="ChatMessageBox"/>, its DataContext: Enter sends, Shift+Enter starts a new line, @ opens the list of cards.</summary>
 public sealed class ChatInputBox : TextBox
 {
+    private static readonly DependencyPropertyKey HasEmojiKey = DependencyProperty.RegisterReadOnly(
+        nameof(HasEmoji), typeof(bool), typeof(ChatInputBox), new PropertyMetadata(false));
+
+    public static readonly DependencyProperty HasEmojiProperty = HasEmojiKey.DependencyProperty;
+
     private ChatMessageBox? _followed;
 
     public ChatInputBox()
@@ -19,11 +25,15 @@ public sealed class ChatInputBox : TextBox
         DataContextChanged += (_, _) => Follow(IsLoaded ? Message : null);
     }
 
+    /// <summary>True when the box shows its emoji in colour while the keyboard is elsewhere.</summary>
+    public bool HasEmoji => (bool)GetValue(HasEmojiProperty);
+
     private ChatMessageBox? Message => DataContext as ChatMessageBox;
 
     protected override void OnTextChanged(TextChangedEventArgs e)
     {
         base.OnTextChanged(e);
+        SetValue(HasEmojiKey, EmojiRules.HasEmoji(Text));
         if (Message?.TakeCaret() is { } caret)
         {
             CaretIndex = caret;
