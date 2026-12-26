@@ -14,28 +14,14 @@ namespace Maswadda.App.Elements;
 /// </summary>
 public sealed partial class RepositoryElementViewModel
 {
-    private CancellationTokenSource? _change;
     private CancellationTokenSource? _overviewCall;
-    private RepositoryControl? _control;
     private RepositoryOverview? _overview;
-    private RepositoryForm? _form;
     private RepositoryText? _reading;
-
-    /// <summary>Whether this card may change its repository. In memory only: it is never in the card's data.</summary>
-    public RepositoryControlSwitch Control { get; } = new();
-
-    public ICommand ToggleControlCommand { get; private set; } = null!;
 
     /// <summary>Opens the form for a new issue, pull request, branch or release, by the tab.</summary>
     public ICommand NewCommand { get; private set; } = null!;
 
-    public ICommand CommentCommand { get; private set; } = null!;
-
     public ICommand CompareCommand { get; private set; } = null!;
-
-    public ICommand SubmitFormCommand { get; private set; } = null!;
-
-    public ICommand CloseFormCommand { get; private set; } = null!;
 
     public ICommand CloseIssueCommand { get; private set; } = null!;
 
@@ -58,12 +44,6 @@ public sealed partial class RepositoryElementViewModel
     /// <summary>Opens a folder in Explorer; tests replace it.</summary>
     public Action<string>? OpenFolder { get; set; }
 
-    public bool CanControl => Repository is { } repository && _control?.CanControl(repository.Service) == true;
-
-    public bool IsControlOn => CanControl && Control.IsOnFor(Repository);
-
-    public bool IsChanging => _change is not null;
-
     public RepositoryOverview? Overview
     {
         get => _overview;
@@ -76,9 +56,6 @@ public sealed partial class RepositoryElementViewModel
 
     public bool HasOverview => Overview is not null;
 
-    /// <summary>What the service of this card calls its things.</summary>
-    public RepositoryWords Words => Repository?.Words ?? RepositoryWords.For(RepositoryService.GitHub);
-
     /// <summary>For example "main · 4 issues · 2 pull requests"; the last build stands beside it.</summary>
     public string OverviewText => Overview is not { } top ? string.Empty : string.Join(" · ", new[]
     {
@@ -86,19 +63,6 @@ public sealed partial class RepositoryElementViewModel
         top.OpenIssues is { } issues ? Count(issues, Words.Issue) : string.Empty,
         top.OpenPullRequests is { } pulls ? Count(pulls, Words.Request) : string.Empty
     }.Where(p => p.Length > 0));
-
-    public RepositoryForm? Form
-    {
-        get => _form;
-        private set
-        {
-            _form = value;
-            Notify(nameof(Form), nameof(HasForm));
-            NotifyControl();
-        }
-    }
-
-    public bool HasForm => Form is not null;
 
     /// <summary>A log or a comparison, shown over the open row.</summary>
     public RepositoryText? Reading
@@ -118,7 +82,7 @@ public sealed partial class RepositoryElementViewModel
 
     public bool IsBranches => ElementCore.Data.Tab == RepositoryTab.Branches;
 
-    public bool CanCreate => IsControlOn && _isShown && !HasForm && ElementCore.Data.Tab != RepositoryTab.Builds;
+    public bool CanCreate => IsControlOn && IsShown && !HasForm && ElementCore.Data.Tab != RepositoryTab.Builds;
 
     public string NewLabel => ElementCore.Data.Tab switch
     {
@@ -128,7 +92,7 @@ public sealed partial class RepositoryElementViewModel
         _ => $"+ New {Words.Issue}"
     };
 
-    public bool CanComment => IsControlOn && HasOpen && ElementCore.Data.Tab is RepositoryTab.Issues or RepositoryTab.PullRequests;
+    public override bool CanComment => base.CanComment && ElementCore.Data.Tab is RepositoryTab.Issues or RepositoryTab.PullRequests;
 
     public bool CanCloseIssue => IsControlOn && IsOpenOf(RepositoryTab.Issues) && Open!.Details.IsOpen;
 
@@ -180,26 +144,20 @@ public sealed partial class RepositoryElementViewModel
 
     private bool IsAzure => Repository?.Service == RepositoryService.AzureDevOps;
 
-    private bool HasDrafts => Repository is not { } repository || _control?.Can(repository.Service, RepositoryActionKind.CreateRelease) != true;
+    private bool HasDrafts => Repository is not { } repository || Changes?.Can(repository.Service, RepositoryActionKind.CreateRelease) != true;
 
-    private string Count(int count, string word) => count == 1 ? $"1 {word}" : $"{count.ToString("N0", _culture)} {word}s";
+    private string Count(int count, string word) => count == 1 ? $"1 {word}" : $"{count.ToString("N0", Culture)} {word}s";
 
     private bool CanRunAgain(RepositoryActionKind kind) =>
-        IsControlOn && IsOpenOf(RepositoryTab.Builds) && !Open!.Details.IsOpen && _control!.Can(Repository!.Service, kind);
+        IsControlOn && IsOpenOf(RepositoryTab.Builds) && !Open!.Details.IsOpen && Changes!.Can(Repository!.Service, kind);
 
     private bool IsOpenOf(RepositoryTab tab) => Open is not null && ElementCore.Data.Tab == tab;
 
     private void SetUpControl()
     {
-        _control = GetAppService<RepositoryControl>();
-        ToggleControlCommand = new RelayCommand(ToggleControl, onError: OnError);
         NewCommand = new RelayCommand(NewForm, onError: OnError);
-        CommentCommand = new RelayCommand(
-            () => Form = CanComment ? new RepositoryForm(RepositoryActionKind.Comment, $"Comment on {Open!.Heading.ToLowerInvariant()}", "Send…") : Form, onError: OnError);
         CompareCommand = new RelayCommand(
             () => Form = new RepositoryForm(null, "Compare two branches", "Compare") { Branch = IsOpenOf(RepositoryTab.Branches) ? Open!.Row.Item.Id : string.Empty, Target = Overview?.Branch ?? string.Empty }, onError: OnError);
-        SubmitFormCommand = new AsyncRelayCommand(SubmitFormAsync, onError: OnError);
-        CloseFormCommand = new RelayCommand(() => Form = null, onError: OnError);
         CloseIssueCommand = ChangeCommand(() => OpenAction(RepositoryActionKind.CloseIssue));
         ReopenIssueCommand = ChangeCommand(() => OpenAction(RepositoryActionKind.ReopenIssue));
         ApproveCommand = ChangeCommand(() => OpenAction(RepositoryActionKind.Approve));
@@ -213,42 +171,19 @@ public sealed partial class RepositoryElementViewModel
 
     private void AddControlActions(ActionList actions)
     {
-        if (CanControl)
-        {
-            actions.Add(new ActionDescriptor("repository.control", $"Allow Changes to {RepositoryLabel}", ToggleControlCommand)
-            {
-                Group = ActionGroups.Element, Order = 1, Placement = ActionPlacement.ContextMenu, IsChecked = IsControlOn,
-                ToolTip = "For this card only, until its pad closes. Maswadda asks before each change"
-            });
-        }
-
+        AddControlAction(actions, RepositoryLabel);
         actions.Add(new ActionDescriptor("repository.folder", "Open Its Folder on This PC", OpenLinkedFolderCommand)
         {
             Group = ActionGroups.Element, Order = 2, Placement = ActionPlacement.ContextMenu, ToolTip = "The pad's project folder, or a connected Folder card, that came from this repository"
         });
     }
 
-    private void ToggleControl()
-    {
-        if (IsControlOn)
-        {
-            Control.TurnOff();
-            Form = null;
-        }
-        else if (CanControl)
-        {
-            Control.TurnOn(Repository!);
-        }
+    protected override void OnOpenChanged() => Reading = null;
 
-        NotifyControl();
-    }
-
-    /// <summary>Another repository on the card, from wherever that came, starts without permission.</summary>
-    private void CheckControl()
+    protected override void CheckControl()
     {
         if (!Control.IsOnFor(Repository))
         {
-            Control.TurnOff();
             _overviewCall?.Cancel();
             if (Overview is not null)
             {
@@ -256,22 +191,24 @@ public sealed partial class RepositoryElementViewModel
             }
         }
 
-        NotifyControl();
+        base.CheckControl();
     }
 
-    private void StopControl()
+    protected override void StopControl()
     {
-        Control.TurnOff();
-        _change?.Cancel();
+        base.StopControl();
         _overviewCall?.Cancel();
         Overview = null;
-        Form = null;
     }
 
-    private void NotifyControl() => Notify(
-        nameof(CanControl), nameof(IsControlOn), nameof(CanCreate), nameof(NewLabel), nameof(CanComment), nameof(CanCloseIssue), nameof(CanReopenIssue), nameof(CanReview),
-        nameof(CanRerun), nameof(CanRerunFailed), nameof(CanCancelBuild), nameof(CanReadLog), nameof(IsBranches), nameof(HasFilters), nameof(IsChanging),
-        nameof(RerunFailedLabel), nameof(StopLabel), nameof(LogLabel), nameof(CloseIssueLabel), nameof(ReopenIssueLabel), nameof(MergeLabel), nameof(MergeToolTip), nameof(MergeChoices));
+    protected override void NotifyControl()
+    {
+        base.NotifyControl();
+        Notify(
+            nameof(CanCreate), nameof(NewLabel), nameof(CanCloseIssue), nameof(CanReopenIssue), nameof(CanReview),
+            nameof(CanRerun), nameof(CanRerunFailed), nameof(CanCancelBuild), nameof(CanReadLog), nameof(IsBranches), nameof(HasFilters),
+            nameof(RerunFailedLabel), nameof(StopLabel), nameof(LogLabel), nameof(CloseIssueLabel), nameof(ReopenIssueLabel), nameof(MergeLabel), nameof(MergeToolTip), nameof(MergeChoices));
+    }
 
     private void NewForm()
     {
@@ -292,7 +229,7 @@ public sealed partial class RepositoryElementViewModel
         };
     }
 
-    private async Task SubmitFormAsync()
+    protected override async Task SubmitFormAsync()
     {
         if (Form is not { } form || Repository is not { } repository)
         {
@@ -319,68 +256,7 @@ public sealed partial class RepositoryElementViewModel
 
     private RepositoryAction OpenAction(RepositoryActionKind kind) => new(kind) { Id = Open?.Row.Item.Id ?? string.Empty, Commit = Open?.Details.Commit ?? string.Empty };
 
-    private AsyncRelayCommand ChangeCommand(Func<RepositoryAction> action) => new(() => ChangeAsync(action()), onError: OnError);
-
-    /// <summary>One change at a time on a card. True when it is done.</summary>
-    private async Task<bool> ChangeAsync(RepositoryAction action)
-    {
-        if (Repository is not { } repository || _control is not { } control || _change is not null || IsDisposed)
-        {
-            return false;
-        }
-
-        using var change = new CancellationTokenSource();
-        _change = change;
-        Say(string.Empty, RepositoryProblem.None);
-        NotifyControl();
-        RepositoryResult<RepositoryDone> result;
-        try
-        {
-            result = await Task.Run(() => control.RunAsync(Control, repository, action, AskAsync, change.Token), change.Token);
-        }
-        catch (OperationCanceledException) when (change.IsCancellationRequested)
-        {
-            return false;
-        }
-        finally
-        {
-            _change = null;
-            if (!IsDisposed)
-            {
-                NotifyControl();
-            }
-        }
-
-        // The answer also counts when the card is gone meanwhile: the user was told that it would be sent.
-        if (result.Value is { } done)
-        {
-            Notifications.Publish(repository.Label, done.Message, done.WasDoneBefore ? ToastSeverity.Info : ToastSeverity.Success, NotificationCategory.Feature);
-            if (!IsDisposed && Repository == repository)
-            {
-                await ReadAgainAsync(repository, action);
-            }
-
-            return true;
-        }
-
-        if (!IsDisposed && result.Problem != RepositoryProblem.None)
-        {
-            Say(result.Message, result.Problem);
-        }
-
-        return false;
-    }
-
-    private async Task<bool> AskAsync(RepositoryPlan plan, CancellationToken ct)
-    {
-        bool isAgreed = false;
-        await DeliveryBus.RunOnUiAsync(
-            async () => isAgreed = Tools?.Dialogs is { } dialogs && !IsDisposed && await dialogs.ConfirmAsync(plan.Title, plan.Message, plan.ConfirmLabel, "Cancel", DialogTone.Warning), ct).ConfigureAwait(false);
-        return isAgreed;
-    }
-
-    /// <summary>Shows how it is after a change: the open row again, or the list with what is new.</summary>
-    private async Task ReadAgainAsync(RepositoryAddress repository, RepositoryAction action)
+    protected override async Task ReadAgainAsync(RepositoryAddress repository, RepositoryAction action)
     {
         if (action.Id.Length == 0)
         {
@@ -395,12 +271,12 @@ public sealed partial class RepositoryElementViewModel
             return;
         }
 
-        Open = new RepositoryDetailsViewModel(details, _culture);
+        Open = new RepositoryDetailsViewModel(details, Culture);
         for (int i = 0; i < Items.Count; i++)
         {
             if (Items[i].Item.Id == action.Id)
             {
-                Items[i] = new RepositoryRowViewModel(details.Item, _culture) { IsSelected = true };
+                Items[i] = new RepositoryRowViewModel(details.Item, Culture) { IsSelected = true };
             }
         }
     }
