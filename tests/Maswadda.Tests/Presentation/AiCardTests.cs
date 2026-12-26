@@ -162,32 +162,19 @@ public sealed class AiCardTests
     [InlineData(8, false)]
     [InlineData(24, true)]
     [InlineData(96, true)]
-    public async Task AMindMap_NeverCoversTheCardsOrFramesOfThePad(double grid, bool snap)
+    public async Task AMindMap_NeverCoversTheCardsOfThePad(double grid, bool snap)
     {
         await using PadWorkspaceHarness h = await StartWithAllFakesAsync();
         await h.Settings.SaveAsync(h.Settings.Current with { GridSize = grid });
         await h.Board.SetGridSnapAsync(snap);
         await h.Board.CreateTextNoteWithContentAsync(0, 0, "In the middle", "text");
-        await h.Board.CreateElementAtAsync(CanvasItemType.Frame, 300, 200, title: "Frame", enterEditMode: false);
+        await h.Board.CreateElementAtAsync(CanvasItemType.Table, 300, 200, title: "Table", enterEditMode: false);
         List<CanvasItemViewModel> old = h.Board.Items.ToList();
 
         IReadOnlyList<CanvasItemViewModel> map = await h.Board.MaterializeMindMapAsync(MindMap, 100, 100);
 
         Assert.Equal(MindMap.Nodes.Count, map.Count);
         Assert.All(map, card => Assert.DoesNotContain(old, o => Area(o).IntersectsWith(Area(card))));
-    }
-
-    [Fact]
-    public async Task AnAiCard_FromACardInAFrame_StaysBesideIt()
-    {
-        await using PadWorkspaceHarness h = await StartWithAllFakesAsync();
-        await h.Board.SetGridSnapAsync(false);
-        await h.Board.CreateElementAtAsync(CanvasItemType.Frame, 0, 0, title: "Frame", enterEditMode: false, size: new Size(1200, 900));
-        CanvasItemViewModel note = (await h.Board.CreateTextNoteWithContentAsync(50, 80, "Note", "Meeting on Thursday"))!;
-
-        CanvasItemViewModel voice = (await h.Board.SynthesizeSpeechCardAsync("Meeting on Thursday", note))!;
-
-        Assert.Equal((note.X + note.Width + 44, note.Y), (voice.X, voice.Y));
     }
 
     private static MindMapGraphResult MindMap { get; } = new(

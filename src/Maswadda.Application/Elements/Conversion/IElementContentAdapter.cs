@@ -48,10 +48,10 @@ public enum ContentShape
     /// <summary>Rows with nesting (Bullet list, Task list, Tree, Data viewer, Mind map).</summary>
     Outline = 1,
 
-    /// <summary>A grid (Table, Decision matrix).</summary>
+    /// <summary>A grid (Table).</summary>
     Table = 2,
 
-    /// <summary>One value (Link, QR code, Counter, Timer, Reminder, Flow shape, Secret, LaTeX).</summary>
+    /// <summary>One value (Link, QR code, Counter, Timer, Reminder, Secret, LaTeX).</summary>
     Single = 3
 }
 

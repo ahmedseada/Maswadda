@@ -41,8 +41,6 @@ public sealed class ElementCorePersistenceTests : IDisposable
     {
         var colorPalette = new ColorPaletteElementCore();
         colorPalette.Add("#123456", "Deep");
-        var decision = new DecisionMatrixElementCore();
-        decision.SetScore(decision.Options[2].Id, decision.Criteria[0].Id, 10);
         var counter = new CounterElementCore(new CounterElementData { Mode = CounterMode.Progress, Value = 3, Target = 7 });
         var contact = new ContactElementCore(new ContactElementData { Name = "أحمد سعادة", Email = "a@b.co" });
 
@@ -51,8 +49,6 @@ public sealed class ElementCorePersistenceTests : IDisposable
             [CanvasItemType.DataViewer] = new DataViewerElementCore(new DataViewerElementData { Source = "a: [1, 2]", Format = DataFormat.Yaml }),
             [CanvasItemType.TextDiff] = TextDiffElementCore.FromTexts("L", "one\ntwo", "R", "one\nthree"),
             [CanvasItemType.ColorPalette] = colorPalette,
-            [CanvasItemType.FlowShape] = FlowShapeElementCore.Create(FlowShapeKind.Database),
-            [CanvasItemType.DecisionMatrix] = decision,
             [CanvasItemType.Counter] = counter,
             [CanvasItemType.QrCode] = QrCodeElementCore.FromLink("https://example.com"),
             [CanvasItemType.Contact] = contact
@@ -102,8 +98,6 @@ public sealed class ElementCorePersistenceTests : IDisposable
         DataViewerElementCore c => c.Save(),
         TextDiffElementCore c => c.Save(),
         ColorPaletteElementCore c => c.Save(),
-        FlowShapeElementCore c => c.Save(),
-        DecisionMatrixElementCore c => c.Save(),
         CounterElementCore c => c.Save(),
         QrCodeElementCore c => c.Save(),
         ContactElementCore c => c.Save(),
@@ -115,8 +109,6 @@ public sealed class ElementCorePersistenceTests : IDisposable
         CanvasItemType.DataViewer => DataViewerElementCore.Load(json),
         CanvasItemType.TextDiff => TextDiffElementCore.Load(json),
         CanvasItemType.ColorPalette => ColorPaletteElementCore.Load(json),
-        CanvasItemType.FlowShape => FlowShapeElementCore.Load(json),
-        CanvasItemType.DecisionMatrix => DecisionMatrixElementCore.Load(json),
         CanvasItemType.Counter => CounterElementCore.Load(json),
         CanvasItemType.QrCode => QrCodeElementCore.Load(json),
         CanvasItemType.Contact => ContactElementCore.Load(json),

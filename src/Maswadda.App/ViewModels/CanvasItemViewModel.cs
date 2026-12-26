@@ -1580,25 +1580,6 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
         }
     }
 
-    /// <summary>Property name raised when <see cref="GetConnectionAnchor"/> moves without the card's bounds changing.</summary>
-    public const string ConnectionAnchorsPropertyName = "ConnectionAnchors";
-
-    /// <summary>
-    /// Where connections attach on <paramref name="side"/>, relative to the card's top-left corner. Default: the middle
-    /// of that edge of the card (a folded card uses its header). Elements drawing a shape (FlowShape) override it so
-    /// arrows meet the drawn outline, and call <see cref="NotifyConnectionAnchorsChanged"/> when the shape changes.
-    /// </summary>
-    public virtual Point GetConnectionAnchor(ShapeAnchorSide side) => side switch
-    {
-        ShapeAnchorSide.Top => new Point(Width / 2.0, 0),
-        ShapeAnchorSide.Bottom => new Point(Width / 2.0, EffectiveHeight),
-        ShapeAnchorSide.Left => new Point(0, EffectiveHeight / 2.0),
-        _ => new Point(Width, EffectiveHeight / 2.0)
-    };
-
-    /// <summary>Tells connections to re-read <see cref="GetConnectionAnchor"/>.</summary>
-    protected void NotifyConnectionAnchorsChanged() => OnPropertyChanged(ConnectionAnchorsPropertyName);
-
     /// <summary>Re-reads every observable property from <see cref="Model"/> after it was mutated.</summary>
     public void RefreshFromModel()
     {

@@ -137,7 +137,7 @@ public sealed class SharedPadViewModel : ObservableObject, IAsyncDisposable, ICa
     /// <summary>The kinds of cards a guest can add: the basic ones. A guest has no switch on a card, so tasks have a line of their own.</summary>
     public static IReadOnlyList<ElementDefinition> Addable { get; } =
     [
-        .. new[] { CanvasItemType.Text, CanvasItemType.BulletList, CanvasItemType.TaskList, CanvasItemType.Table, CanvasItemType.Code, CanvasItemType.Frame, CanvasItemType.Link }
+        .. new[] { CanvasItemType.Text, CanvasItemType.BulletList, CanvasItemType.TaskList, CanvasItemType.Table, CanvasItemType.Code, CanvasItemType.Link }
             .Select(ElementRegistry.Default.Get)
     ];
 
@@ -704,7 +704,7 @@ public sealed class SharedPadViewModel : ObservableObject, IAsyncDisposable, ICa
     }
 
     private CanvasItem ItemOf(SharedCard card) =>
-        SharedCards.ToItem(SharedCards.MapIds(card, Map), Map(card.Id), _boardId, _clock.UtcNow, card.File is { } file ? _files.GetValueOrDefault(file.Tag) : null);
+        SharedCards.ToItem(card, Map(card.Id), _boardId, _clock.UtcNow, card.File is { } file ? _files.GetValueOrDefault(file.Tag) : null);
 
     private CanvasConnection LineOf(SharedLine line) =>
         CanvasConnection.Rehydrate(Map(line.Id), _boardId, Map(line.From), Map(line.To), line.Label, (ConnectionStyle)line.Style, _clock.UtcNow);

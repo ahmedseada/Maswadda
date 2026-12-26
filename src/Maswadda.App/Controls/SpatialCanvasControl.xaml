@@ -167,20 +167,6 @@
                         <Canvas/>
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
-                <!-- Links to cards hidden by a folded Frame are hidden with them. -->
-                <ItemsControl.ItemContainerStyle>
-                    <Style TargetType="ContentPresenter">
-                        <Setter Property="Visibility">
-                            <Setter.Value>
-                                <MultiBinding Converter="{x:Static elements:FrameMembership.ConnectionVisibilityConverter}">
-                                    <Binding Path="Source.Id"/>
-                                    <Binding Path="Target.Id"/>
-                                    <Binding Path="(elements:FrameMembership.Version)"/>
-                                </MultiBinding>
-                            </Setter.Value>
-                        </Setter>
-                    </Style>
-                </ItemsControl.ItemContainerStyle>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="{x:Type vm:ConnectionViewModel}">
                         <Canvas>
@@ -285,19 +271,6 @@
                         <Canvas/>
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemContainerStyle>
-                    <Style TargetType="ContentPresenter">
-                        <Setter Property="Visibility">
-                            <Setter.Value>
-                                <MultiBinding Converter="{x:Static elements:FrameMembership.ConnectionVisibilityConverter}">
-                                    <Binding Path="Line.Source.Id"/>
-                                    <Binding Path="Line.Target.Id"/>
-                                    <Binding Path="(elements:FrameMembership.Version)"/>
-                                </MultiBinding>
-                            </Setter.Value>
-                        </Setter>
-                    </Style>
-                </ItemsControl.ItemContainerStyle>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="{x:Type related:SuggestedLinkViewModel}">
                         <Canvas ToolTip="{Binding ToolTip}">
@@ -330,15 +303,6 @@
                         <Setter Property="Canvas.Left" Value="{Binding X}"/>
                         <Setter Property="Canvas.Top" Value="{Binding Y}"/>
                         <Setter Property="Panel.ZIndex" Value="{Binding ZIndex}"/>
-                        <!-- Cards hidden by a folded Frame (src/Maswadda.App/Elements/Frame). -->
-                        <Setter Property="Visibility">
-                            <Setter.Value>
-                                <MultiBinding Converter="{x:Static elements:FrameMembership.VisibilityConverter}">
-                                    <Binding Path="Id"/>
-                                    <Binding Path="(elements:FrameMembership.Version)"/>
-                                </MultiBinding>
-                            </Setter.Value>
-                        </Setter>
                     </Style>
                 </ItemsControl.ItemContainerStyle>
                 <ItemsControl.ItemTemplate>
@@ -383,19 +347,6 @@
                         <Canvas/>
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemContainerStyle>
-                    <Style TargetType="ContentPresenter">
-                        <Setter Property="Visibility">
-                            <Setter.Value>
-                                <MultiBinding Converter="{x:Static elements:FrameMembership.ConnectionVisibilityConverter}">
-                                    <Binding Path="Line.Source.Id"/>
-                                    <Binding Path="Line.Target.Id"/>
-                                    <Binding Path="(elements:FrameMembership.Version)"/>
-                                </MultiBinding>
-                            </Setter.Value>
-                        </Setter>
-                    </Style>
-                </ItemsControl.ItemContainerStyle>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="{x:Type related:SuggestedLinkViewModel}">
                         <Canvas>

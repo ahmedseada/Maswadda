@@ -84,9 +84,9 @@ public sealed class ElementBoardIntegrationTests : IDisposable
         Assert.Equal(15, md.FontSize);
         Assert.True(md.IsTask);
 
-        FrameElementViewModel frame = Assert.IsType<FrameElementViewModel>(board.Items.Single(i => i.Id == section.Id));
-        Assert.Equal("Group related cards", frame.FrameDescription);
-        Assert.Equal("#6366F1", frame.BorderColor);
+        TextElementViewModel header = Assert.IsType<TextElementViewModel>(board.Items.Single(i => i.Id == section.Id));
+        Assert.Equal("Group related cards", header.TextContent);
+        Assert.Equal("#6366F1", header.BorderColor);
 
         TextElementViewModel text = Assert.IsType<TextElementViewModel>(board.Items.Single(i => i.Id == callout.Id));
         Assert.Equal("Careful here", text.TextContent);
@@ -101,7 +101,7 @@ public sealed class ElementBoardIntegrationTests : IDisposable
         await board.SaveMovedItemsAsync(board.Items.ToList());
 
         Assert.Equal((int)CanvasItemType.Code, await ReadStoredTypeAsync(markdown.Id));
-        Assert.Equal((int)CanvasItemType.Frame, await ReadStoredTypeAsync(section.Id));
+        Assert.Equal((int)CanvasItemType.Text, await ReadStoredTypeAsync(section.Id));
         Assert.Equal((int)CanvasItemType.Text, await ReadStoredTypeAsync(callout.Id));
         Assert.Equal((int)CanvasItemType.Link, await ReadStoredTypeAsync(browser.Id));
 

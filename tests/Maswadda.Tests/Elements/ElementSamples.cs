@@ -102,7 +102,6 @@ public static class ElementSamples
         CanvasItemType.Table => new TableElementCore(new TableElementData { Cells = [["Item", "Price"], ["Cable", "12"], ["Screen", "240"], ["Desk", "310"]] }).Save(),
         CanvasItemType.TextDiff => new TextDiffElementCore(new TextDiffElementData { Left = "one\ntwo\nthree", Right = "one\n2\nthree\nfour" }).Save(),
         CanvasItemType.Contact => new ContactElementCore(new ContactElementData { Name = "Sample Person", Role = "Engineer", Company = "Example", Phone = "+1 555 0100", Email = "person@example.com" }).Save(),
-        CanvasItemType.Frame => new FrameElementCore(new FrameElementData { Description = "Cards of the first milestone" }).Save(),
         CanvasItemType.Ink => new InkElementCore(new InkElementData
         {
             Strokes = [new InkStrokeData { Color = "#2563EB", Thickness = 4, Points = [20, 30, 60, 70, 110, 40, 160, 90, 210, 50] }]

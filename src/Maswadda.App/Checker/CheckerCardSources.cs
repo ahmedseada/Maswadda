@@ -21,7 +21,7 @@ public static class CheckerCardSources
         {
             CanvasItemType.Code => new CodeTaskSource(CodeTaskSourceKind.Code, text, card.Title, (card as CodeElementViewModel)?.EffectiveCodeLanguage, card.Id),
             CanvasItemType.TaskList => new CodeTaskSource(CodeTaskSourceKind.TaskList, text, card.Title, null, card.Id),
-            CanvasItemType.Text or CanvasItemType.Markdown or CanvasItemType.Callout or CanvasItemType.SectionHeader
+            CanvasItemType.Text or CanvasItemType.Markdown or CanvasItemType.Callout
                 or CanvasItemType.BulletList or CanvasItemType.TreeView when !string.IsNullOrWhiteSpace(text) =>
                 new CodeTaskSource(CodeTaskSourceKind.Text, text, card.Title, null, card.Id),
             CanvasItemType.File when card.ResolvedFilePath is { Length: > 0 } path =>

@@ -288,7 +288,6 @@ public sealed class NarratedTourViewModel : ObservableObject, IDisposable
     public bool SkipCode { get => _skip.HasFlag(TourSkip.Code); set => SetSkip(TourSkip.Code, value); }
     public bool SkipLinks { get => _skip.HasFlag(TourSkip.Links); set => SetSkip(TourSkip.Links, value); }
     public bool SkipShortcuts { get => _skip.HasFlag(TourSkip.Shortcuts); set => SetSkip(TourSkip.Shortcuts, value); }
-    public bool SkipSectionHeadings { get => _skip.HasFlag(TourSkip.SectionHeadings); set => SetSkip(TourSkip.SectionHeadings, value); }
     public bool SkipTasks { get => _skip.HasFlag(TourSkip.Tasks); set => SetSkip(TourSkip.Tasks, value); }
 
     /// <summary>The canvas area's size (the overlay reports it), for framing cards.</summary>
@@ -636,7 +635,6 @@ public sealed class NarratedTourViewModel : ObservableObject, IDisposable
             TourSkip.Code => nameof(SkipCode),
             TourSkip.Links => nameof(SkipLinks),
             TourSkip.Shortcuts => nameof(SkipShortcuts),
-            TourSkip.SectionHeadings => nameof(SkipSectionHeadings),
             _ => nameof(SkipTasks)
         });
 
@@ -728,7 +726,7 @@ public sealed class NarratedTourViewModel : ObservableObject, IDisposable
         StatusText = problems.Count == 0
             ? $"{_plan.Stops.Count} cards · {(_plan.RightToLeft ? "right-to-left" : "left-to-right")} order"
             : ok.Count == 0 ? "Silent tour (captions): no voice can run" : $"Some cards silent: {string.Join(", ", problems.Select(p => p.Label))} can't run";
-        StatusTooltip = string.Join("\n", ok.Concat(problems).Select(r => r.Tooltip).DefaultIfEmpty("Reading order: frames, then top-to-bottom rows."));
+        StatusTooltip = string.Join("\n", ok.Concat(problems).Select(r => r.Tooltip).DefaultIfEmpty("Reading order: top-to-bottom rows."));
     }
 
     private void OnViewportChanged(object? sender, EventArgs e) => UpdateHighlight();

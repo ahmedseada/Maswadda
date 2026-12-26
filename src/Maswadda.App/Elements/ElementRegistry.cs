@@ -31,23 +31,11 @@ public sealed class ElementRegistry
                     $"{definition.GetType().Name} registers legacy type {definition.Type}; legacy types are migrated on load and need no definition.");
             }
 
-            if (_byType.TryGetValue(definition.Type, out ElementDefinition? existing))
+            if (!_byType.TryAdd(definition.Type, definition))
             {
-                if (existing.IsPlaceholder == definition.IsPlaceholder)
-                {
-                    throw new InvalidOperationException(
-                        $"Element type {definition.Type} is registered twice ({existing.GetType().Name} and {definition.GetType().Name}).");
-                }
-
-                if (existing.IsPlaceholder)
-                {
-                    _byType[definition.Type] = definition;
-                }
-
-                continue;
+                throw new InvalidOperationException(
+                    $"Element type {definition.Type} is registered twice ({_byType[definition.Type].GetType().Name} and {definition.GetType().Name}).");
             }
-
-            _byType[definition.Type] = definition;
         }
 
         All = _byType.Values.OrderBy(d => d.Category).ThenBy(d => d.SliderOrder).ThenBy(d => d.DisplayName, StringComparer.Ordinal).ToList();

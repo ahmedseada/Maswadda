@@ -19,9 +19,6 @@ public enum ReadingOrderSource
     /// <summary>Top-to-bottom rows, left-to-right (right-to-left on Arabic pads).</summary>
     Spatial = 0,
 
-    /// <summary>Inside a Frame: the frame is read first, then its cards in spatial order.</summary>
-    Frame = 1,
-
     /// <summary>The pad's table of contents.</summary>
     TableOfContents = 2
 }
@@ -29,14 +26,14 @@ public enum ReadingOrderSource
 /// <summary>One card in reading order.</summary>
 /// <param name="Id">The card.</param>
 /// <param name="Index">0-based position.</param>
-/// <param name="Depth">Nesting: 0 at the top level, +1 inside each Frame or TOC level.</param>
-/// <param name="ParentId">The Frame (or TOC parent) it is read under, or null.</param>
+/// <param name="Depth">Nesting: 0 at the top level, +1 inside each TOC level.</param>
+/// <param name="ParentId">The TOC parent it is read under, or null.</param>
 /// <param name="Source">Why it is here.</param>
 public sealed record ReadingOrderEntry(Guid Id, int Index, int Depth, Guid? ParentId, ReadingOrderSource Source);
 
 /// <summary>How <see cref="ReadingOrder.Compute"/> orders a pad.</summary>
 /// <param name="RightToLeft">Read rows right to left (Arabic pads; see <see cref="ReadingOrder.DetectRightToLeft"/>).</param>
-/// <param name="TableOfContents">The pad's table of contents, when it has one: it wins over frames and geometry.</param>
+/// <param name="TableOfContents">The pad's table of contents, when it has one: it wins over geometry.</param>
 /// <param name="IncludeSecret">Keep Secret cards (only for a pure layout use; voice, AI and export never do).</param>
 public sealed record ReadingOrderOptions(
     bool RightToLeft = false,
@@ -45,8 +42,8 @@ public sealed record ReadingOrderOptions(
 
 /// <summary>
 /// The ONE reading order of a pad, shared by the narrated tour (S-B7), flashcard sessions (L4.13), the table of contents
-/// (K1, L3.05) and exports: the table of contents when the pad has one; otherwise Frames first-class (a frame, then the
-/// cards inside it), and everything else in spatial order: rows top to bottom, each row left to right, or right to left
+/// (K1, L3.05) and exports: the table of contents when the pad has one; otherwise
+/// spatial order: rows top to bottom, each row left to right, or right to left
 /// on Arabic pads. Secret cards are left out unless asked for.
 /// </summary>
 public static class ReadingOrder
@@ -76,7 +73,9 @@ public static class ReadingOrder
         }
 
         List<ReadingOrderItem> remaining = candidates.Where(i => !emitted.Contains(i.Id)).ToList();
-        EmitFramesAndSpatial(remaining, options.RightToLeft, emitted, result);
+        int first = result.Count;
+        result.AddRange(SortSpatially(remaining, i => i.Bounds, options.RightToLeft)
+            .Select((item, i) => new ReadingOrderEntry(item.Id, first + i, 0, null, ReadingOrderSource.Spatial)));
         return result;
     }
 
@@ -120,16 +119,6 @@ public static class ReadingOrder
 
         return ordered;
     }
-
-    /// <summary>
-    /// True when a card with <paramref name="item"/> bounds belongs to a frame with <paramref name="frame"/> bounds: its
-    /// centre lies inside the frame and it is smaller (so overlapping frames never capture each other).
-    /// </summary>
-    // WAVE2-MERGE: same rule as D1's FrameElementCore.Contains; switch to it once D1's cores are on main.
-    public static bool FrameContains(CanvasRect frame, CanvasRect item) =>
-        item.CenterX >= frame.X && item.CenterX <= frame.Right &&
-        item.CenterY >= frame.Y && item.CenterY <= frame.Bottom &&
-        item.Width * item.Height < frame.Width * frame.Height;
 
     /// <summary>True when the pad reads right to left: its text has more Arabic letters than Latin ones.</summary>
     public static bool DetectRightToLeft(IEnumerable<string?> texts)
@@ -183,57 +172,6 @@ public static class ReadingOrder
             if (node.Children.Count > 0)
             {
                 EmitToc(node.Children, known ? depth + 1 : depth, known ? node.ItemId : parentId, byId, emitted, result);
-            }
-        }
-    }
-
-    private static void EmitFramesAndSpatial(
-        List<ReadingOrderItem> items,
-        bool rightToLeft,
-        HashSet<Guid> emitted,
-        List<ReadingOrderEntry> result)
-    {
-        if (items.Count == 0)
-        {
-            return;
-        }
-
-        List<ReadingOrderItem> frames = items.Where(i => i.Type == CanvasItemType.Frame).ToList();
-
-        // Each card's parent is the smallest frame that contains it (nested frames nest).
-        var parentOf = new Dictionary<Guid, Guid?>(items.Count);
-        foreach (ReadingOrderItem item in items)
-        {
-            ReadingOrderItem? parent = frames
-                .Where(f => f.Id != item.Id && FrameContains(f.Bounds, item.Bounds))
-                .OrderBy(f => f.Bounds.Width * f.Bounds.Height)
-                .FirstOrDefault();
-            parentOf[item.Id] = parent?.Id;
-        }
-
-        ILookup<Guid?, ReadingOrderItem> childrenOf = items.ToLookup(i => parentOf[i.Id]);
-        Emit(childrenOf[null], depth: 0, parentId: null);
-
-        void Emit(IEnumerable<ReadingOrderItem> level, int depth, Guid? parentId)
-        {
-            foreach (ReadingOrderItem item in SortSpatially(level, i => i.Bounds, rightToLeft))
-            {
-                if (!emitted.Add(item.Id))
-                {
-                    continue;
-                }
-
-                result.Add(new ReadingOrderEntry(
-                    item.Id,
-                    result.Count,
-                    depth,
-                    parentId,
-                    parentId is null ? ReadingOrderSource.Spatial : ReadingOrderSource.Frame));
-
-                if (item.Type == CanvasItemType.Frame)
-                {
-                    Emit(childrenOf[item.Id], depth + 1, item.Id);
-                }
             }
         }
     }

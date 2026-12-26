@@ -393,7 +393,7 @@ public sealed class SqliteCanvasItemRepository : ICanvasItemRepository
         p.Metadata.Value = SqlitePersistenceHelpers.ToDbValue(item.Metadata);
     }
 
-    // Legacy element types (Markdown, SectionHeader, Callout, EmbedBrowser) are migrated as they are read,
+    // Retired element types (LegacyElementMigration) are migrated as they are read,
     // so every consumer sees the replacement type and the next save persists it.
     private static CanvasItem ReadItem(SqliteDataReader reader) =>
         LegacyElementMigration.Migrate(ReadStoredItem(reader));

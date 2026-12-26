@@ -129,6 +129,24 @@ public sealed partial class ElementModesTests : IAsyncLifetime
         Assert.Equal(cards.Count, CodeLanguageCardTests.In<Button>(drawn).Count(b => Equals(b.Content, "Tasks")));
     });
 
+    /// <summary>Cards of the three elements that are gone open from the store as a note, a note and a table.</summary>
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public void OldFrames_Shapes_AndMatrices_AreNotesAndATable(string theme) => ElementScreen.OnUi(async () =>
+    {
+        CanvasItemViewModel frame = await AddAsync(CanvasItemType.Frame, "First milestone", """{"description":"What we finish before May","fillColor":"#3B82F6"}""");
+        CanvasItemViewModel arabic = await AddAsync(CanvasItemType.Frame, "المرحلة الأولى", """{"description":"ما ننجزه قبل مايو"}""");
+        CanvasItemViewModel shape = await AddAsync(CanvasItemType.FlowShape, "Decision", """{"shape":1,"text":"Ready to ship?"}""");
+        CanvasItemViewModel matrix = await AddAsync(CanvasItemType.DecisionMatrix, "Trip", """
+            {"criteria":[{"id":"c","name":"Cost","weight":3},{"id":"q","name":"الراحة","weight":1.5}],
+             "options":[{"id":"a","name":"Train","scores":{"c":8,"q":5}},{"id":"b","name":"Bus","scores":{"c":4}}],"maxScore":10}
+            """);
+        Assert.All([frame, arabic, shape], c => Assert.IsType<TextElementViewModel>(c));
+        Assert.IsType<TableElementViewModel>(matrix);
+        await DrawAsync([frame, arabic, shape, matrix], theme, $"old-{theme}");
+    });
+
     [Fact]
     public void ATimerAReminderAndEvents_AreAllKept_AndAlertWhileAnotherModeShows() => ElementScreen.OnUi(async () =>
     {

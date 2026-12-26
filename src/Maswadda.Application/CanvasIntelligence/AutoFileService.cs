@@ -119,11 +119,11 @@ public sealed class AutoFileService
         return SuggestCoreAsync(null, text.Trim(), excludeBoardId, maxSuggestions, progress, ct);
     }
 
-    /// <summary>The best pad for every card of an Inbox pad (O13); frames and portals are not cards to file.</summary>
+    /// <summary>The best pad for every card of an Inbox pad (O13); portals are not cards to file.</summary>
     public async Task<InboxSortResult> SuggestForPadAsync(Guid boardId, IProgress<EmbeddingProgress>? progress = null, CancellationToken ct = default)
     {
         List<CanvasItem> cards = (await _items.GetByBoardIdAsync(boardId, ct).ConfigureAwait(false))
-            .Where(i => i.ItemType is not (CanvasItemType.BoardPortal or CanvasItemType.Frame))
+            .Where(i => i.ItemType is not CanvasItemType.BoardPortal)
             .OrderBy(i => i.Bounds.Y).ThenBy(i => i.Bounds.X)
             .ToList();
         IReadOnlyList<Board> boards = (await _boards.GetAllAsync(ct).ConfigureAwait(false)).Where(b => b.Id != boardId).ToList();

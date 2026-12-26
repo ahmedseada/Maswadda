@@ -24,8 +24,7 @@ public static class CardMergeRules
     /// <summary>How a card type stores its content, which decides how it can absorb another card.</summary>
     public static MergeContentKind KindOf(CanvasItemType type) => type switch
     {
-        CanvasItemType.Text or CanvasItemType.Code or CanvasItemType.Markdown or CanvasItemType.Callout
-            or CanvasItemType.SectionHeader => MergeContentKind.FreeText,
+        CanvasItemType.Text or CanvasItemType.Code or CanvasItemType.Markdown or CanvasItemType.Callout => MergeContentKind.FreeText,
         CanvasItemType.TaskList or CanvasItemType.BulletList or CanvasItemType.TreeView => MergeContentKind.List,
         CanvasItemType.Image or CanvasItemType.Audio or CanvasItemType.Video or CanvasItemType.Pdf
             or CanvasItemType.File or CanvasItemType.Gif or CanvasItemType.Sticker

@@ -86,7 +86,7 @@ public static class VoiceExperienceActions
 
         return
         [
-            new("voice.tour.play", "Play narrated tour", "Read this pad aloud card by card, panning to each card (frames → contents → top-to-bottom)", GroupTour,
+            new("voice.tour.play", "Play narrated tour", "Read this pad aloud card by card, panning to each card (contents → top-to-bottom)", GroupTour,
                 VoiceActionPlacement.PadMenu | VoiceActionPlacement.QuickOpen | VoiceActionPlacement.VoiceCommand,
                 ["start tour", "play tour", "narrate this pad", "read the pad", "ابدأ الجولة", "اقرأ اللوحة"],
                 VoiceCommands.PlayTour, () => tour.StartForActivePad(null), () => tour.CanStart),

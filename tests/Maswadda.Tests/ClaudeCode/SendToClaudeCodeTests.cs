@@ -112,18 +112,17 @@ public sealed class SendToClaudeCodeTests
     }
 
     [Fact]
-    public async Task Prompt_LeavesASecretOut_EvenWhileItIsRevealed_AndInsideAFrame()
+    public async Task Prompt_LeavesASecretOut_EvenWhileItIsRevealed()
     {
         await using ElementBoardHarness harness = await ElementBoardHarness.CreateAsync();
         await harness.OpenPadAsync(
-            pad => CanvasItem.Create(pad, CanvasItemType.Frame, "Group", CanvasRect.Create(0, 0, 1000, 800), StorageMode.VaultManaged, DateTimeOffset.UtcNow, new FrameElementCore().Save()),
             pad => Item(pad, CanvasItemType.Text, "Note", "inside", 40, 60),
             pad => Item(pad, CanvasItemType.Secret, "Key", SecretText("hunter2"), 400, 60));
         var secret = (SecretElementViewModel)Card(harness.Board, "Key");
         secret.AddRevealer();
         Assert.Equal("hunter2", secret.RevealedText);
 
-        CardPrompt prompt = CardPrompt.Build([Card(harness.Board, "Group")]);
+        CardPrompt prompt = CardPrompt.Build(harness.Board.Items);
 
         Assert.Equal("From my Maswadda pad (1 card):\n\n## Note\n\ninside", prompt.Text);
         Assert.Equal((1, 0, 1), (prompt.Cards, prompt.WithoutText, prompt.Secrets));

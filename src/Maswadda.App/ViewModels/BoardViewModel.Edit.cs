@@ -310,24 +310,7 @@ public sealed partial class BoardViewModel
         }
     }
 
-    /// <summary>The selected cards, and the cards inside the selected frames (a folded frame hides its cards, so nobody can select them).</summary>
-    private List<CanvasItem> CardsToCopy()
-    {
-        var found = new Dictionary<Guid, CanvasItem>();
-        var open = new Queue<CanvasItemViewModel>(GetSelectedItems());
-        while (open.TryDequeue(out CanvasItemViewModel? card))
-        {
-            if (found.TryAdd(card.Id, card.Model) && card is FrameElementViewModel frame)
-            {
-                foreach (CanvasItemViewModel member in frame.GetMembers())
-                {
-                    open.Enqueue(member);
-                }
-            }
-        }
-
-        return [.. found.Values];
-    }
+    private List<CanvasItem> CardsToCopy() => [.. GetSelectedItems().Select(c => c.Model)];
 
     private static double Left(IReadOnlyList<CanvasItem> cards) => cards.Min(c => c.Bounds.X);
 

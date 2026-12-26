@@ -39,7 +39,6 @@ public static partial class ArenaInputBuilder
         CanvasItemType.TreeView,
         CanvasItemType.TaskList,
         CanvasItemType.Markdown,
-        CanvasItemType.SectionHeader,
         CanvasItemType.Callout
     };
 

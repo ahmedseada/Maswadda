@@ -86,7 +86,6 @@ public static class FileTypeClassifier
             CanvasItemType.AppShortcut => (280, 124),
             CanvasItemType.BoardPortal => (280, 134),
             CanvasItemType.Markdown => (320, 210),
-            CanvasItemType.SectionHeader => (420, 84),
             CanvasItemType.Callout => (300, 128),
             CanvasItemType.EmbedBrowser => (460, 340),
             _ => (250, 120)

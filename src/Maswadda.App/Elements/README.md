@@ -123,7 +123,6 @@ save and reload. Do not touch `SpatialCanvasControl`, `MainWindow`, `BoardViewMo
 | `DefaultMediaFit` | null | Fit or Cover for a picture or video body (below) |
 | `ResourceDictionaryPath` | null | The element's body-template dictionary |
 | `LoadCore(string?)` | null | Tolerant factory of the element's `IPersistedElementCore` |
-| `IsPlaceholder` | false | A real definition for the same type replaces a placeholder (Frame used one until its real definition landed) |
 | `Create(model, services)` | abstract | Constructs the view model (registry calls `CreateViewModel`, which initializes it) |
 | `CreateInitialContent()` | null | The stored text of a new card. Only what the card needs to work (an empty grid, a shape), never sample content |
 | `CreateNewAsync(context)` | element at the viewport centre | Creation from the slider / Quick Open; override for prompts and pickers (`context.Services`) |
@@ -153,7 +152,6 @@ save and reload. Do not touch `SpatialCanvasControl`, `MainWindow`, `BoardViewMo
 | `StopMedia()`, `ReloadMedia()` | nothing, reload thumbnail | inline playback, waveform |
 | `LoadsThumbnail`, `DecodeThumbnail(path)`, `ReportsThumbnailErrors` | false, null, false | off-UI-thread thumbnails |
 | `OnModelRefreshed()`, `OnThumbnailChanged()`, `OnDisposing()` | nothing | extra notifications, cleanup |
-| `GetConnectionAnchor(side)` | middle of that card edge | where connections attach (FlowShape: on the drawn outline); call `NotifyConnectionAnchorsChanged()` when it moves |
 
 ### New cards are empty
 
@@ -206,8 +204,6 @@ background via `ColorValue.ReadableForeground`), `Direction`, `Reactions`, `IsFr
   inform; clicking one brings the card forward.
 * **Mermaid rendering** (`Services/MermaidRenderService.cs`): one hidden WebView2 with the bundled
   `Assets/Mermaid/mermaid.min.js` (virtual host, no CDN) rasterizes diagrams to PNG, so cards zoom and export normally.
-* **Frame membership** (`Elements/Frame/FrameElement.cs`, `FrameMembership`): cards hidden by a folded frame; the canvas
-  binds card and connection visibility to it.
 
 ## App services
 
@@ -219,7 +215,7 @@ Elements reach optional app services without touching a shared file: `ElementSer
 ## Core-backed elements: `CoreElementViewModel<TCore>`
 
 Elements whose data lives in an `IPersistedElementCore` derive from `CoreElementViewModel<TCore>` (DataViewer, TextDiff,
-ColorPalette, FlowShape, DecisionMatrix, Counter, QrCode, Contact): implement `OnCoreReloaded()` (rebuild rows, raise
+ColorPalette, Counter, QrCode, Contact): implement `OnCoreReloaded()` (rebuild rows, raise
 properties); change data with `ApplyAsync(core => …)` / `CoreCommand(…)` (change → refresh → persist); `PersistCommand`
 saves without leaving edit mode (bind it to editors' `LostFocusCommand` when a card has several fields), and
 `DoneEditingCommand` / `StartEditingCommand` toggle `IsEditing`. Outside text changes (undo, AI, refresh) reload the
@@ -355,7 +351,8 @@ and "Custom emoji…"), a strip on the card and in the popup (click a chip to re
 | Old type | Becomes |
 |---|---|
 | Markdown (14) | Code with language `markdown` (Copy with format emits the Markdown itself) |
-| SectionHeader (15) | Frame; the old text is the frame description (`FrameElementCore.FromLegacySectionText`) |
+| SectionHeader (15) | Text |
+| Frame, FlowShape, DecisionMatrix (42) | a note with the description, where the frame's header was; a note with the label; a table with the scores and totals (`RetiredCards`) |
 | Callout (16) | Text with the Callout style preset (`ElementStylePresets.Callout`) unless colours were customised |
 | EmbedBrowser (17) | Link |
 

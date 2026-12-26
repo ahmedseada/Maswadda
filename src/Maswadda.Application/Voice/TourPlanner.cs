@@ -21,9 +21,6 @@ public enum TourSkip
     /// <summary>Folder, app and pad shortcuts.</summary>
     Shortcuts = 8,
 
-    /// <summary>Frame and section headings (their cards are still read).</summary>
-    SectionHeadings = 16,
-
     /// <summary>Task lists.</summary>
     Tasks = 32
 }
@@ -158,7 +155,6 @@ public static class TourPlanner
             CanvasItemType.Code => !CardStructure.IsMarkdownLanguage(card.CodeLanguage) && skip.HasFlag(TourSkip.Code),
             CanvasItemType.Link or CanvasItemType.EmbedBrowser => skip.HasFlag(TourSkip.Links),
             CanvasItemType.FolderShortcut or CanvasItemType.AppShortcut or CanvasItemType.BoardPortal => skip.HasFlag(TourSkip.Shortcuts),
-            CanvasItemType.Frame or CanvasItemType.SectionHeader => skip.HasFlag(TourSkip.SectionHeadings),
             CanvasItemType.TaskList => skip.HasFlag(TourSkip.Tasks),
             _ => false
         };

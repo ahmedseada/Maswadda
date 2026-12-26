@@ -119,34 +119,6 @@ public sealed class SmartMappingTests
     }
 
     [Fact]
-    public void DecisionMatrix_ToTable_AndBack_KeepsCriteriaWeightsAndScores()
-    {
-        CanvasItem matrix = _kit.Samples().Single(c => c.ItemType == CanvasItemType.DecisionMatrix);
-        CanvasItem table = _kit.Convert(matrix, CanvasItemType.Table, out var losses);
-        Assert.Empty(losses);
-        TableElementCore grid = TableElementCore.Load(table.TextContent);
-        Assert.Equal(["Option", "Cost (×3)", "Quality (×2)", "Speed (×1)", "Total"], grid.GetHeaders());
-
-        DecisionMatrixElementCore back = DecisionMatrixElementCore.Load(_kit.Convert(table, CanvasItemType.DecisionMatrix, out var backLosses).TextContent);
-        Assert.Empty(backLosses);
-        DecisionMatrixElementCore original = DecisionMatrixElementCore.Load(matrix.TextContent);
-        Assert.Equal(original.Criteria.Select(c => (c.Name, c.Weight)), back.Criteria.Select(c => (c.Name, c.Weight)));
-        Assert.Equal(original.Compute().Options.Select(o => (o.Name, o.WeightedTotal)), back.Compute().Options.Select(o => (o.Name, o.WeightedTotal)));
-    }
-
-    [Fact]
-    public void Table_WithNumbers_BecomesDecisionMatrix_NonNumbersWarn()
-    {
-        var table = new TableElementCore(new TableElementData { HasHeaderRow = true, Cells = [["Car", "Price", "Comfort"], ["A", "7", "9"], ["B", "8", "n/a"]] });
-        DecisionMatrixElementCore matrix = DecisionMatrixElementCore.Load(
-            _kit.Convert(_kit.Card(CanvasItemType.Table, table.Save()), CanvasItemType.DecisionMatrix, out var losses).TextContent);
-        Assert.Equal(["Price", "Comfort"], matrix.Criteria.Select(c => c.Name));
-        Assert.Equal(["A", "B"], matrix.Options.Select(o => o.Name));
-        Assert.Equal(9, matrix.GetScore(matrix.Options[0].Id, matrix.Criteria[1].Id));
-        Assert.Contains(losses, l => l.Contains("not numbers", StringComparison.Ordinal));
-    }
-
-    [Fact]
     public void NoteWithCode_BecomesCode_WithDetectedLanguage_Verbatim()
     {
         const string source = "using System;\n\npublic class Greeter\n{\n    public void Hi() => Console.WriteLine(\"hi\");\n}";

@@ -49,31 +49,6 @@ public sealed class ReadingOrderTests
     }
 
     [Fact]
-    public void Frames_AreReadFirstClass_WithTheirCardsNestedInSpatialOrder()
-    {
-        Guid frame = Guid.NewGuid(), inner1 = Guid.NewGuid(), inner2 = Guid.NewGuid(), outside = Guid.NewGuid(), nested = Guid.NewGuid(), nestedCard = Guid.NewGuid();
-        var items = new[]
-        {
-            Item(outside, 0, 0),                                   // top-level card above the frame
-            Item(frame, 0, 200, 900, 700, CanvasItemType.Frame),   // frame
-            Item(inner2, 400, 260),                                // in frame, right
-            Item(inner1, 40, 270),                                 // in frame, left
-            Item(nested, 40, 500, 500, 350, CanvasItemType.Frame), // nested frame
-            Item(nestedCard, 80, 560, 150, 100)                    // in nested frame
-        };
-
-        IReadOnlyList<ReadingOrderEntry> order = ReadingOrder.Compute(items);
-
-        Assert.Equal([outside, frame, inner1, inner2, nested, nestedCard], order.Select(o => o.Id));
-        Assert.Equal(0, order.Single(o => o.Id == frame).Depth);
-        Assert.Equal(1, order.Single(o => o.Id == inner1).Depth);
-        Assert.Equal(frame, order.Single(o => o.Id == inner1).ParentId);
-        Assert.Equal(ReadingOrderSource.Frame, order.Single(o => o.Id == inner2).Source);
-        Assert.Equal(2, order.Single(o => o.Id == nestedCard).Depth);
-        Assert.Equal(nested, order.Single(o => o.Id == nestedCard).ParentId);
-    }
-
-    [Fact]
     public void TableOfContents_WinsOverGeometry_AndUnlistedCardsFollowSpatially()
     {
         Guid a = Guid.NewGuid(), b = Guid.NewGuid(), c = Guid.NewGuid(), loose = Guid.NewGuid();

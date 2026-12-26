@@ -8,11 +8,4 @@ public static class ElementText
         string.IsNullOrWhiteSpace(text)
             ? string.Empty
             : string.Join(' ', text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-
-    /// <summary>The one-line form of <paramref name="text"/>, or <paramref name="fallback"/> when it is blank.</summary>
-    public static string OneLineOr(string? text, string fallback)
-    {
-        string clean = OneLine(text);
-        return clean.Length == 0 ? fallback : clean;
-    }
 }

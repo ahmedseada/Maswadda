@@ -29,7 +29,7 @@ public sealed class SortInboxTests(ITestOutputHelper output)
         CanvasItem cake = await f.AddCardAsync(inbox.Id, "Cake", "sugar flour oven", y: 200);
         CanvasItem trip = await f.AddCardAsync(inbox.Id, "Flight", "passport and hotel", y: 400);
         CanvasItem secret = await f.AddCardAsync(inbox.Id, "Wifi", "quantum password", CanvasItemType.Secret, y: 600);
-        await f.AddCardAsync(inbox.Id, "Group", null, CanvasItemType.Frame, y: 800);
+        await f.AddCardAsync(inbox.Id, "Group", null, CanvasItemType.BoardPortal, y: 800);
         var port = new FakeEmbeddingPort(TopicVectors.Embed);
 
         InboxSortResult result = await Service(f, port).SuggestForPadAsync(inbox.Id);

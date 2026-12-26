@@ -35,7 +35,6 @@ public static partial class FlashcardExtractor
             CanvasItemType.TaskList => FromLines(CardStructure.TaskRows(card.Text).Select(r => r.Text).ToList()),
             CanvasItemType.TreeView => FromOutline(CardStructure.OutlineNodes(card.Text)),
             CanvasItemType.Table => FromTable(CardStructure.Table(card.Text)),
-            CanvasItemType.Frame or CanvasItemType.SectionHeader => FromProse(CardStructure.FrameDescription(card.Text)),
             _ => []
         };
 

@@ -23,7 +23,8 @@ public sealed class ElementFrameworkTests : IDisposable
 
     private static readonly CanvasItemType[] LegacyTypes =
     [
-        CanvasItemType.Markdown, CanvasItemType.SectionHeader, CanvasItemType.Callout, CanvasItemType.EmbedBrowser
+        CanvasItemType.Markdown, CanvasItemType.SectionHeader, CanvasItemType.Callout, CanvasItemType.EmbedBrowser,
+        CanvasItemType.Frame, CanvasItemType.FlowShape, CanvasItemType.DecisionMatrix
     ];
 
     private readonly string _tempRoot = Path.Combine(Path.GetTempPath(), $"MaswaddaElementTests_{Guid.NewGuid():N}");
@@ -86,11 +87,9 @@ public sealed class ElementFrameworkTests : IDisposable
         Assert.Contains(CanvasItemType.BoardPortal, slider);
         Assert.DoesNotContain(slider, LegacyElementMigration.IsLegacy);
 
-        // Files arrive by drop/paste/recording (no "Add file" button); the real Frame replaced its hidden placeholder.
+        // Files arrive by drop/paste/recording (no "Add file" button);
         Assert.DoesNotContain(CanvasItemType.Image, slider);
         Assert.DoesNotContain(CanvasItemType.File, slider);
-        Assert.Contains(CanvasItemType.Frame, slider);
-        Assert.IsType<FrameElementDefinition>(ElementRegistry.Default.Get(CanvasItemType.Frame));
     }
 
     [Fact]
@@ -98,20 +97,17 @@ public sealed class ElementFrameworkTests : IDisposable
     {
         ElementRegistry registry = ElementRegistry.Default;
         Assert.Equal(CanvasItemType.Code, registry.Get(CanvasItemType.Markdown).Type);
-        Assert.Equal(CanvasItemType.Frame, registry.Get(CanvasItemType.SectionHeader).Type);
+        Assert.Equal(CanvasItemType.Text, registry.Get(CanvasItemType.SectionHeader).Type);
+        Assert.Equal(CanvasItemType.Text, registry.Get(CanvasItemType.Frame).Type);
+        Assert.Equal(CanvasItemType.Text, registry.Get(CanvasItemType.FlowShape).Type);
+        Assert.Equal(CanvasItemType.Table, registry.Get(CanvasItemType.DecisionMatrix).Type);
         Assert.Equal(CanvasItemType.Text, registry.Get(CanvasItemType.Callout).Type);
         Assert.Equal(CanvasItemType.Link, registry.Get(CanvasItemType.EmbedBrowser).Type);
     }
 
     [Fact]
-    public void Registry_RealDefinitionReplacesPlaceholder_AndDuplicatesThrow()
+    public void Registry_TwoDefinitionsOfAType_AndOneOfARetiredType_Throw()
     {
-        var registry = new ElementRegistry([new PlaceholderFrameDefinition(), new TestFrameDefinition()]);
-        Assert.IsType<TestFrameDefinition>(registry.Get(CanvasItemType.Frame));
-
-        var reversed = new ElementRegistry([new TestFrameDefinition(), new PlaceholderFrameDefinition()]);
-        Assert.IsType<TestFrameDefinition>(reversed.Get(CanvasItemType.Frame));
-
         Assert.Throws<InvalidOperationException>(() => new ElementRegistry([new TextElementDefinition(), new TextElementDefinition()]));
         Assert.Throws<InvalidOperationException>(() => new ElementRegistry([new LegacyMarkdownDefinition()]));
     }
@@ -177,19 +173,57 @@ public sealed class ElementFrameworkTests : IDisposable
     }
 
     [Fact]
-    public void Migration_SectionHeader_BecomesFrame_WithTextAsDescription()
+    public void Migration_SectionHeader_BecomesANote()
     {
         CanvasItem legacy = Item(CanvasItemType.SectionHeader, "Group", "Group related cards", border: "#6366F1");
-
         CanvasItem migrated = LegacyElementMigration.Migrate(legacy);
-
-        Assert.Equal(CanvasItemType.Frame, migrated.ItemType);
-        Assert.Equal("Group related cards", migrated.TextContent);
+        Assert.Equal((CanvasItemType.Text, "Group related cards"), (migrated.ItemType, migrated.TextContent));
         AssertSameCommonColumns(legacy, migrated);
+    }
 
-        using FrameElementViewModel vm = Assert.IsType<FrameElementViewModel>(Create(legacy));
-        Assert.Equal("Group related cards", vm.FrameDescription);
-        Assert.Contains("Group related cards", vm.ToPlainText());
+    [Theory]
+    [InlineData("""{"description":"أول مرحلة\nمن العمل","fillColor":"#3B82F6","collapsedChildIds":["6f9619ff-8b86-d011-b42d-00c04fc964ff"]}""", "أول مرحلة\nمن العمل")]
+    [InlineData("Old banner text", "Old banner text")]
+    [InlineData("{\"description\":", "{\"description\":")] // damaged: nothing is thrown away
+    [InlineData("""{"description":null}""", null)]
+    [InlineData(null, null)]
+    public void Migration_Frame_BecomesASmallNote_AboveItsCards(string? stored, string? text)
+    {
+        CanvasItem frame = CanvasItem.Create(Guid.NewGuid(), CanvasItemType.Frame, "Sprint", CanvasRect.Create(100, 200, 640, 420), StorageMode.Inline, DateTimeOffset.UnixEpoch, textContent: stored);
+        frame.SetCollapsed(true, DateTimeOffset.UnixEpoch);
+        CanvasItem note = LegacyElementMigration.Migrate(frame);
+        Assert.Equal((frame.Id, CanvasItemType.Text, "Sprint", text), (note.Id, note.ItemType, note.Title, note.TextContent));
+        Assert.False(note.IsCollapsed);
+        Assert.Equal((100, 420, 244), (note.Bounds.X, note.Bounds.Width, note.Bounds.Bottom)); // where its header ended
+        Assert.True(note.Bounds.Height < 120);
+        Assert.Equal(stored?.Contains("fillColor", StringComparison.Ordinal) == true ? "#3B82F6" : null, note.AccentColor);
+    }
+
+    [Theory]
+    [InlineData("""{"shape":1,"text":"جاهز؟"}""", "جاهز؟")]
+    [InlineData("Start", "Start")]
+    public void Migration_FlowShape_BecomesANoteWithItsLabel(string stored, string text)
+    {
+        CanvasItem shape = Item(CanvasItemType.FlowShape, "Step", stored);
+        CanvasItem note = LegacyElementMigration.Migrate(shape);
+        Assert.Equal((shape.Id, CanvasItemType.Text, "Step", text, shape.Bounds), (note.Id, note.ItemType, note.Title, note.TextContent, note.Bounds));
+    }
+
+    [Fact]
+    public void Migration_DecisionMatrix_BecomesATable_WithWeightsScoresAndTotals()
+    {
+        const string Stored = """
+            {"criteria":[{"id":"c","name":"Cost","weight":3},{"id":"q","name":"الجودة","weight":1.5}],
+             "options":[{"id":"a","name":"Train","scores":{"c":8,"q":5}},{"id":"b","name":"Bus","scores":{"c":4}}],"maxScore":10}
+            """;
+        CanvasItem table = LegacyElementMigration.Migrate(Item(CanvasItemType.DecisionMatrix, "Trip", Stored));
+        Assert.Equal((CanvasItemType.Table, "Trip"), (table.ItemType, table.Title));
+        Assert.Equal("Option\tCost ×3\tالجودة ×1.5\tTotal\nTrain\t8\t5\t31.5\nBus\t4\t0\t12",
+            TableElementCore.Load(table.TextContent).ToPlainText().ReplaceLineEndings("\n").TrimEnd('\n'));
+
+        CanvasItem damaged = LegacyElementMigration.Migrate(Item(CanvasItemType.DecisionMatrix, "Trip", "{broken"));
+        Assert.Contains("{broken", TableElementCore.Load(damaged.TextContent).ToPlainText(), StringComparison.Ordinal);
+        Assert.Null(LegacyElementMigration.Migrate(Item(CanvasItemType.DecisionMatrix, "Trip", null!)).TextContent);
     }
 
     [Fact]
@@ -352,17 +386,14 @@ public sealed class ElementFrameworkTests : IDisposable
     [Fact]
     public void Base_DelegatesRenderingsToTheElementCore_AndSavesIt()
     {
-        using FrameElementViewModel frame = Assert.IsType<FrameElementViewModel>(
-            Create(Item(CanvasItemType.Frame, "Sprint", "Old banner text")));
+        using LatexElementViewModel formula = Assert.IsType<LatexElementViewModel>(Create(Item(CanvasItemType.Latex, "Area", "a^2")));
+        Assert.Equal(LatexElementCore.Load("a^2").ToMarkdown("Area"), formula.ToMarkdown());
 
-        Assert.Equal(FrameElementCore.Load("Old banner text").ToMarkdown("Sprint"), frame.ToMarkdown());
+        formula.Source = "b^2";
+        formula.CommitCommand.Execute(null);
 
-        frame.FrameDescription = "New description";
-        frame.CommitCommand.Execute(null);
-
-        Assert.StartsWith("{", frame.TextContent);
-        Assert.Equal("New description", FrameElementCore.Load(frame.TextContent).Description);
-        Assert.Equal("New description", Assert.IsType<FrameElementCore>(ElementRegistry.Default.Get(CanvasItemType.Frame).LoadCore(frame.TextContent)).Description);
+        Assert.StartsWith("{", formula.TextContent);
+        Assert.Equal("b^2", Assert.IsType<LatexElementCore>(ElementRegistry.Default.Get(CanvasItemType.Latex).LoadCore(formula.TextContent)).Source);
     }
 
     [Fact]
@@ -481,25 +512,6 @@ public sealed class ElementFrameworkTests : IDisposable
         Assert.Equal(legacy.CreatedAt, migrated.CreatedAt);
         Assert.Equal(legacy.UpdatedAt, migrated.UpdatedAt);
         Assert.Equal(legacy.Metadata, migrated.Metadata);
-    }
-
-    private sealed class PlaceholderFrameDefinition : ElementDefinition
-    {
-        public override CanvasItemType Type => CanvasItemType.Frame;
-        public override string DisplayName => "Frame placeholder";
-        public override bool IsPlaceholder => true;
-
-        protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
-            new GenericElementViewModel(this, model, services);
-    }
-
-    private sealed class TestFrameDefinition : ElementDefinition
-    {
-        public override CanvasItemType Type => CanvasItemType.Frame;
-        public override string DisplayName => "Real Frame";
-
-        protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) =>
-            new GenericElementViewModel(this, model, services);
     }
 
     private sealed class LegacyMarkdownDefinition : ElementDefinition

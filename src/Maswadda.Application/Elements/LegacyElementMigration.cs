@@ -1,10 +1,11 @@
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
+using Maswadda.Domain.ValueObjects;
 
 namespace Maswadda.Application.Elements;
 
 /// <summary>
-/// Maps retired element types onto the element that replaced them, without losing any stored column.
+/// Maps retired element types onto the element that replaced them, without losing what was written in them.
 /// Applied when items are read from storage, so every consumer (canvas, search, AI, MCP) sees the new type
 /// and the next save of the item persists it. Integer type values are never reused.
 /// </summary>
@@ -14,14 +15,14 @@ public static class LegacyElementMigration
     public const string MarkdownLanguage = "markdown";
 
     public static bool IsLegacy(CanvasItemType type) =>
-        type is CanvasItemType.Markdown or CanvasItemType.SectionHeader or CanvasItemType.Callout or CanvasItemType.EmbedBrowser;
+        TargetOf(type) != type;
 
     /// <summary>The type a legacy type migrates to; any other type maps to itself.</summary>
     public static CanvasItemType TargetOf(CanvasItemType type) => type switch
     {
         CanvasItemType.Markdown => CanvasItemType.Code,
-        CanvasItemType.SectionHeader => CanvasItemType.Frame,
-        CanvasItemType.Callout => CanvasItemType.Text,
+        CanvasItemType.SectionHeader or CanvasItemType.Callout or CanvasItemType.Frame or CanvasItemType.FlowShape => CanvasItemType.Text,
+        CanvasItemType.DecisionMatrix => CanvasItemType.Table,
         CanvasItemType.EmbedBrowser => CanvasItemType.Link,
         _ => type
     };
@@ -39,6 +40,9 @@ public static class LegacyElementMigration
         string? accent = item.AccentColor;
         string? border = item.BorderColor;
         string? background = item.BackgroundColor;
+        string? text = item.TextContent;
+        CanvasRect bounds = item.Bounds;
+        bool isCollapsed = item.IsCollapsed;
 
         switch (item.ItemType)
         {
@@ -51,6 +55,18 @@ public static class LegacyElementMigration
                 border ??= callout.BorderColor;
                 background ??= callout.BackgroundColor;
                 break;
+            case CanvasItemType.Frame:
+                text = RetiredCards.NoteText(item.ItemType, text);
+                accent ??= RetiredCards.FrameTint(item.TextContent);
+                bounds = RetiredCards.NoteBounds(bounds, text);
+                isCollapsed = false; // it was the cards inside that were folded away
+                break;
+            case CanvasItemType.FlowShape:
+                text = RetiredCards.NoteText(item.ItemType, text);
+                break;
+            case CanvasItemType.DecisionMatrix:
+                text = RetiredCards.MatrixTable(text);
+                break;
         }
 
         return CanvasItem.Rehydrate(
@@ -58,14 +74,14 @@ public static class LegacyElementMigration
             item.BoardId,
             TargetOf(item.ItemType),
             item.Title,
-            item.TextContent,
+            text,
             item.StorageMode,
             item.FilePath,
             item.OriginalFileName,
             item.MimeType,
             item.FileSizeBytes,
             item.DurationMs,
-            item.Bounds,
+            bounds,
             item.ZIndex,
             accent,
             item.CreatedAt,
@@ -78,7 +94,7 @@ public static class LegacyElementMigration
             item.IsItalic,
             item.TextColor,
             background,
-            item.IsCollapsed,
+            isCollapsed,
             item.IsTask,
             item.IsTaskDone,
             border,

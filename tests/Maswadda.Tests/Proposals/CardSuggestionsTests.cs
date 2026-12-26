@@ -100,17 +100,18 @@ public sealed class CardSuggestionsTests
         window.Items[2].Fields[0].Text = "Sara Adel";
         await window.AcceptCommand.ExecuteAsync();
 
-        Dictionary<CanvasItemType, CanvasItem> cards = (await harness.Items.GetByBoardIdAsync(note.BoardId)).ToDictionary(c => c.ItemType);
-        Assert.Equal(6, cards.Count);
+        IReadOnlyList<CanvasItem> all = await harness.Items.GetByBoardIdAsync(note.BoardId);
+        Assert.Equal(6, all.Count);
+        Dictionary<CanvasItemType, CanvasItem> cards = all.DistinctBy(c => c.ItemType).ToDictionary(c => c.ItemType);
+        List<string> tables = [.. all.Where(c => c.ItemType == CanvasItemType.Table).Select(c => TableElementCore.Load(c.TextContent).ToPlainText().ReplaceLineEndings("\n").TrimEnd('\n'))];
         Assert.Equal(Note, cards[CanvasItemType.Text].TextContent);
         Assert.Equal(new DateTime(2026, 12, 27, 17, 0, 0), ReminderElementCore.Load(cards[CanvasItemType.Reminder].TextContent, harness.Clock).DueLocal);
         var contact = ContactElementCore.Load(cards[CanvasItemType.Contact].TextContent);
         Assert.Equal(("Sara Adel", "0100"), (contact.Name, contact.Phone));
         Assert.Equal("[ ] Paint\n[ ] Brushes", cards[CanvasItemType.TaskList].TextContent);
-        Assert.Equal("Item\tPrice\nPaint\t20\nBrushes\t", TableElementCore.Load(cards[CanvasItemType.Table].TextContent).ToPlainText().ReplaceLineEndings("\n").TrimEnd('\n'));
-        var decision = DecisionMatrixElementCore.Load(cards[CanvasItemType.DecisionMatrix].TextContent);
-        Assert.Equal(["Train", "Bus"], decision.Options.Select(o => o.Name));
-        Assert.Equal(["Price"], decision.Criteria.Select(c => c.Name));
+        Assert.Equal(2, tables.Count);
+        Assert.Contains("Item\tPrice\nPaint\t20\nBrushes\t", tables);
+        Assert.Contains("Option\tPrice\nTrain\t\nBus\t", tables); // the decision
         Assert.Equal(5, (await harness.ReloadConnectionsAsync(note.BoardId)).Count(l => l.SourceItemId == note.Id));
 
         await harness.Board.UndoAsync();

@@ -16,7 +16,7 @@ using DataFormat = Maswadda.Application.Elements.DataFormat;
 
 namespace Maswadda.Tests.Elements;
 
-/// <summary>View-model behaviour of the DataViewer, TextDiff, ColorPalette, FlowShape, DecisionMatrix, Counter, QrCode and Contact screens.</summary>
+/// <summary>View-model behaviour of the DataViewer, TextDiff, ColorPalette, Counter, QrCode and Contact screens.</summary>
 public sealed class NewElementScreensTests : IDisposable, IClassFixture<ElementScreenBoardFixture>
 {
     private readonly ElementScreenBoardFixture _board;
@@ -53,8 +53,6 @@ public sealed class NewElementScreensTests : IDisposable, IClassFixture<ElementS
     [InlineData(CanvasItemType.DataViewer, typeof(DataViewerElementViewModel))]
     [InlineData(CanvasItemType.TextDiff, typeof(TextDiffElementViewModel))]
     [InlineData(CanvasItemType.ColorPalette, typeof(ColorPaletteElementViewModel))]
-    [InlineData(CanvasItemType.FlowShape, typeof(FlowShapeElementViewModel))]
-    [InlineData(CanvasItemType.DecisionMatrix, typeof(DecisionMatrixElementViewModel))]
     [InlineData(CanvasItemType.Counter, typeof(CounterElementViewModel))]
     [InlineData(CanvasItemType.QrCode, typeof(QrCodeElementViewModel))]
     [InlineData(CanvasItemType.Contact, typeof(ContactElementViewModel))]
@@ -78,13 +76,6 @@ public sealed class NewElementScreensTests : IDisposable, IClassFixture<ElementS
         Assert.Equal("card.delete", ids[^1]);
         Assert.Equal(definition.LoadCore(vm.TextContent)!.ToPlainText(), vm.ToPlainText());
         Assert.StartsWith("## Card", vm.ToMarkdown(), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void FlowShape_IsFramelessByDefault_AndTheOthersUseTheStandardChrome()
-    {
-        Assert.Equal(ElementChromeMode.Frameless, ElementRegistry.Default.Get(CanvasItemType.FlowShape).ChromeMode);
-        Assert.Equal(ElementChromeMode.Standard, ElementRegistry.Default.Get(CanvasItemType.Contact).ChromeMode);
     }
 
     // ------------------------------------------------------------------ DataViewer
@@ -348,120 +339,6 @@ public sealed class NewElementScreensTests : IDisposable, IClassFixture<ElementS
         await ((AsyncRelayCommand)background.Command!).ExecuteAsync(background.CommandParameter);
         Assert.Equal("#3B82F6", note.BackgroundColor);
         Assert.Equal("#3B82F6", (await harness.Items.GetByIdAsync(note.Id))!.BackgroundColor);
-    }
-
-    // ------------------------------------------------------------------ FlowShape
-
-    [Fact]
-    public async Task FlowShape_SwitchesShapes_EditsCentredText_AndPersists()
-    {
-        using var vm = Create<FlowShapeElementViewModel>(CanvasItemType.FlowShape, null);
-        Assert.Equal(FlowShapeKind.Process, vm.Shape);
-        Assert.Equal("card.edit", vm.GetPrimaryAction(Context())!.Id);
-
-        await Run(vm.SetShapeCommand, "Decision");
-        Assert.Equal(FlowShapeKind.Decision, vm.Shape);
-        Assert.Equal("Decision", vm.SelectedShape!.Name);
-        await Run(vm.NextShapeCommand);
-        Assert.Equal(FlowShapeKind.Terminator, vm.Shape);
-
-        vm.Text = "Start here";
-        await vm.CommitEditsAsync();
-        using var reloaded = Reload<FlowShapeElementViewModel>(vm);
-        Assert.Equal(FlowShapeKind.Terminator, reloaded.Shape);
-        Assert.Equal("Start here", reloaded.Text);
-        Assert.EndsWith("**Start / End:** Start here", reloaded.ToMarkdown(), StringComparison.Ordinal);
-
-        ActionDescriptor shapeMenu = reloaded.GetActions(Context()).Single(a => a.Id == "shape.kind");
-        Assert.Equal(FlowShapeElementCore.AllShapes.Count, shapeMenu.Children.Count);
-        Assert.True(shapeMenu.Children.Single(c => c.Label == "Start / End").IsChecked);
-    }
-
-    [Fact]
-    public async Task FlowShape_ConnectionAnchors_FollowTheShapeOutline()
-    {
-        using var shape = Create<FlowShapeElementViewModel>(CanvasItemType.FlowShape, null, x: 100, y: 50);
-        using CanvasItemViewModel note = Create(CanvasItemType.Text, "Note", "x", x: 600, y: 50);
-        Assert.True(shape.IsFrameless);
-
-        await Run(shape.SetShapeCommand, "InputOutput");
-        Point left = shape.GetConnectionAnchor(ShapeAnchorSide.Left);
-        ShapePoint expected = FlowShapeGeometry.Anchor(FlowShapeKind.InputOutput, shape.Width, shape.EffectiveHeight, ShapeAnchorSide.Left);
-        Assert.Equal(expected.X, left.X, 3);
-        Assert.True(left.X > 0);
-
-        // Connections attach at the anchors (the right side of the parallelogram faces the note).
-        using var connection = new ConnectionViewModel(CanvasConnection.Create(shape.BoardId, shape.Id, note.Id, _now), shape, note);
-        Point right = shape.GetConnectionAnchor(ShapeAnchorSide.Right);
-        Assert.Equal(shape.X + right.X, connection.StartPoint.X, 3);
-        Assert.Equal(note.X, connection.EndPoint.X, 3);
-
-        // A folded shape falls back to the card edge.
-        shape.Model.SetCollapsed(true, _now);
-        shape.RefreshFromModel();
-        Assert.Equal(0, shape.GetConnectionAnchor(ShapeAnchorSide.Left).X);
-    }
-
-    [Fact]
-    public void FlowShape_TextMargin_KeepsTheLabelInsideTheShape()
-    {
-        var converter = new FlowShapeTextMarginConverter();
-        var margin = (Thickness)converter.Convert([FlowShapeKind.Decision, 200.0, 140.0], typeof(Thickness), null!, CultureInfo.InvariantCulture);
-        Assert.Equal(50, margin.Left, 3);
-        Assert.Equal(35, margin.Top, 3);
-        Assert.Equal(50, margin.Right, 3);
-
-        var anchor = (Thickness)new FlowShapeAnchorMarginConverter().Convert([FlowShapeKind.Decision, 200.0, 140.0], typeof(Thickness), "Top", CultureInfo.InvariantCulture);
-        Assert.Equal(96, anchor.Left, 3);
-        Assert.Equal(-4, anchor.Top, 3);
-    }
-
-    // ------------------------------------------------------------------ DecisionMatrix
-
-    [Fact]
-    public async Task DecisionMatrix_ScoresClampAndRecompute_TiesShow_AndRowsPersist()
-    {
-        using var vm = Create<DecisionMatrixElementViewModel>(CanvasItemType.DecisionMatrix, null);
-        Assert.Equal(3, vm.Options.Count);
-        Assert.Equal(3, vm.Criteria.Count);
-        Assert.Equal("Winner: Option B (43 points, 72% of max)", vm.ResultText);
-        Assert.True(vm.Options[1].IsWinner);
-        Assert.Equal("#1", vm.Options[1].RankText);
-
-        DecisionScoreViewModel cell = vm.Options[0].Scores[0];
-        cell.ScoreText = "15";
-        Assert.Equal("46", vm.Options[0].TotalText);
-        Assert.True(vm.Options[0].IsWinner);
-        await Run(cell.CommitCommand);
-        Assert.Equal("10", cell.ScoreText);
-
-        vm.Options[0].Scores[0].ScoreText = "8";
-        vm.Options[0].Scores[1].ScoreText = "6.5";
-        Assert.True(vm.IsTie);
-        Assert.StartsWith("Tie: Option A, Option B", vm.ResultText, StringComparison.Ordinal);
-        Assert.True(vm.Options[0].IsWinner && vm.Options[1].IsWinner);
-
-        vm.Criteria[2].WeightText = "0";
-        Assert.Equal("37", vm.Options[0].TotalText);
-        Assert.Equal("36", vm.Options[1].TotalText);
-        Assert.False(vm.IsTie);
-
-        await Run(vm.AddOptionCommand);
-        await Run(vm.AddCriterionCommand);
-        Assert.Equal(4, vm.Options.Count);
-        Assert.Equal(4, vm.Options[0].Scores.Count);
-        await Run(vm.RemoveCriterionCommand, vm.Criteria[^1]);
-        await Run(vm.MoveOptionDownCommand, vm.Options[0]);
-        Assert.Equal("Option B", vm.Options[0].Name);
-
-        vm.MaxScoreText = "5";
-        await Run(vm.CommitMaxScoreCommand);
-        Assert.Equal("5", vm.Options[0].Scores[0].ScoreText);
-
-        using var reloaded = Reload<DecisionMatrixElementViewModel>(vm);
-        Assert.Equal(4, reloaded.Options.Count);
-        Assert.Equal("5", reloaded.MaxScoreText);
-        Assert.Contains("| :--- | ---: | ---: | ---: | ---: |", reloaded.ToMarkdown(), StringComparison.Ordinal);
     }
 
     [Fact]

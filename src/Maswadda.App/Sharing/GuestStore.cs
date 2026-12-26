@@ -121,7 +121,7 @@ internal sealed class GuestStore(
             SharedCard? old = there.GetValueOrDefault(id);
             if (old is not null && SharedCards.TypeOf(old) is null)
             {
-                // The owner's side keeps these; a frame that moves takes them along on the screen only.
+                // The owner's side keeps these.
                 left.Add(id);
             }
             else if (item is null)
@@ -147,7 +147,7 @@ internal sealed class GuestStore(
             }
             else
             {
-                edited.Add(SharedCards.MapIds(card, map) with { Id = map(id) });
+                edited.Add(card with { Id = map(id) });
             }
         }
 

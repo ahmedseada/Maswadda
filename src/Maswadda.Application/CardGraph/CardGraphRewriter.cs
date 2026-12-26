@@ -302,17 +302,12 @@ public sealed class CardGraphRewriter : ICardGraphRewriter
     }
 
     /// <summary>
-    /// Cards that name other cards by id (a folded frame its hidden cards, a template its output) name the copies when both were
+    /// Cards that name other cards by id (a template its output) name the copies when both were
     /// copied, so the copy never acts on the originals' group.
     /// </summary>
     private static void PointAtCopies(CanvasItem copy, IReadOnlyDictionary<Guid, Guid> copyOf, DateTimeOffset now)
     {
-        if (copy.ItemType == CanvasItemType.Frame && FrameElementCore.Load(copy.TextContent) is { HasHiddenChildren: true } frame)
-        {
-            frame.PointAtCopies(copyOf);
-            copy.UpdateText(frame.Save(), now);
-        }
-        else if (copy.ItemType == CanvasItemType.Chat)
+        if (copy.ItemType == CanvasItemType.Chat)
         {
             ChatElementCore chat = ChatElementCore.Load(copy.TextContent);
             if (chat.PointAtCopies(copyOf))

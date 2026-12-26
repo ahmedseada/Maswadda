@@ -148,7 +148,7 @@ public sealed class SharingHost(
         foreach (CopiedCard card in cards)
         {
             string? stored = card.File is null ? null : await vault.SaveBytesAsync(pad.Id, card.Extension!, card.File, _closed.Token);
-            SharedCard mapped = SharedCards.MapIds(card.Card, id => ids.GetValueOrDefault(id, id));
+            SharedCard mapped = card.Card;
             items.Add(SharedCards.ToItem(mapped with { X = mapped.X + x, Y = mapped.Y + y }, ids[card.Card.Id], pad.Id, clock.UtcNow, stored));
         }
 

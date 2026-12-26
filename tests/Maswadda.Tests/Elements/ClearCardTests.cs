@@ -186,14 +186,14 @@ public sealed class ClearCardTests(ITestOutputHelper output) : IAsyncLifetime
             (CanvasItemType.TaskList, "Trip", "[ ] Book the train\n[x] Pack\n[ ] رحلة إلى المدينة", new Size(320, 200), false, null),
             (CanvasItemType.Text, "A small card with a long title", "Short", new Size(180, 90), false, null),
             (CanvasItemType.Text, "Quick Text", "A quick text", new Size(220, 88), true, null),
-            (CanvasItemType.FlowShape, "Step", """{"shape":"Decision","text":"Ready?"}""", new Size(200, 140), false, null),
+            (CanvasItemType.Counter, "Step", new CounterElementCore(new CounterElementData { Value = 3 }).Save(), new Size(200, 140), false, null),
             (CanvasItemType.Text, "Frameless", "Without a frame", new Size(260, 120), false, "{\"frame\":\"frameless\"}"),
             (CanvasItemType.Table, "Empty table", null, new Size(320, 180), false, null)
         ];
         foreach (var c in cards)
         {
             CanvasItem item = CanvasItem.Create(_pad.Id, c.Type, c.Title, CanvasRect.Create(0, 0, c.Size.Width, c.Size.Height), StorageMode.Inline, _h.Clock.UtcNow,
-                textContent: c.Text ?? TableElementCore.CreateEmpty().Save(), isMinimal: c.Minimal, metadata: c.Metadata);
+                textContent: c.Text ?? (c.Type == CanvasItemType.Table ? TableElementCore.CreateEmpty().Save() : null), isMinimal: c.Minimal, metadata: c.Metadata);
             await _h.Items.SaveAsync(item);
         }
 

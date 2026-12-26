@@ -79,7 +79,7 @@ public sealed class SharedCardsTests
         Assert.Equal((SharedCard.Hidden, null, null), (secretCard.Kind, secretCard.Title, secretCard.Text));
 
         // An allow list: this many types show their content, and everything else, so also type 99, is a placeholder.
-        Assert.Equal(28, sara.Cards.Values.Count(c => c.Kind != SharedCard.Hidden));
+        Assert.Equal(25, sara.Cards.Values.Count(c => c.Kind != SharedCard.Hidden));
         Assert.Null(sara.Cards.Values.Single(c => c.Of == "Card").Title);
 
         static string Plant(JsonObject data)

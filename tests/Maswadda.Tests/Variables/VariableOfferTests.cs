@@ -70,7 +70,7 @@ public sealed class VariableOfferTests(ITestOutputHelper output) : IAsyncLifetim
             // Compared or read exactly as written, so a name would never become its value.
             "TextDiff: Original label", "TextDiff: Original text", "TextDiff: Changed label", "TextDiff: Changed text", "DataViewer: Data source",
             // Numbers and colours.
-            "Counter: Step", "Counter: Target", "Counter: Reset value", "DecisionMatrix: Maximum score", "DecisionMatrix: Criterion weight", "DecisionMatrix: Score",
+            "Counter: Step", "Counter: Target", "Counter: Reset value",
             "Database: Most rows", "Database: Time limit in seconds", "ApiRequest: Time limit in seconds", "QrCode: Dark colour", "QrCode: Light colour", "ColorPalette: New colour",
             // Names of things, which decide how the value is kept or what it is for.
             "ApiRequest: Name", "ApiRequest: Header", "Environment: Name", "Environment: Variable name",

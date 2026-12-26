@@ -128,7 +128,7 @@ public abstract class ElementDefinition
     /// <summary>Order inside the category (lower first).</summary>
     public virtual int SliderOrder => 100;
 
-    /// <summary>False hides the element from the slider and Quick Open "New …" (legacy or placeholder types, and other modes).</summary>
+    /// <summary>False hides the element from the slider and Quick Open "New …" (legacy types, and other modes).</summary>
     public virtual bool ShowInSlider => Modes.Count == 0 || Modes[0] == Type;
 
     /// <summary>True draws the slider button in the accent style (only Note).</summary>
@@ -136,12 +136,6 @@ public abstract class ElementDefinition
 
     /// <summary>Display-only shortcut that creates this element ("Ctrl+N").</summary>
     public virtual string? Shortcut => null;
-
-    /// <summary>
-    /// True for a stand-in definition that a real one may replace later; when two definitions claim the same
-    /// type, the registry keeps the non-placeholder one.
-    /// </summary>
-    public virtual bool IsPlaceholder => false;
 
     /// <summary>Default card size on creation.</summary>
     public virtual Size DefaultSize

@@ -163,33 +163,6 @@ public static partial class CardStructure
         return Grid(parsed, hasHeader: true);
     }
 
-    /// <summary>A Frame's description: D1's JSON data (<c>{"description":…}</c>) or a legacy SectionHeader's plain text.</summary>
-    public static string? FrameDescription(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return null;
-        }
-
-        string trimmed = text.Trim();
-        if (trimmed.StartsWith('{'))
-        {
-            try
-            {
-                using JsonDocument doc = JsonDocument.Parse(trimmed);
-                return TryGetProperty(doc.RootElement, "description", out JsonElement d) && d.ValueKind == JsonValueKind.String
-                    ? d.GetString()?.Trim()
-                    : null;
-            }
-            catch (JsonException)
-            {
-                return trimmed;
-            }
-        }
-
-        return trimmed;
-    }
-
     /// <summary>Markdown to readable text: headings, emphasis, code fences, links ([t](u) → t), images and list markers removed.</summary>
     public static string StripMarkdown(string? text)
     {
@@ -245,7 +218,6 @@ public static partial class CardStructure
             CanvasItemType.Table => Table(card.Text) is { } grid
                 ? string.Join('\n', (grid.Header is null ? grid.Rows : grid.Rows.Prepend(grid.Header)).Select(r => string.Join(" | ", r)))
                 : string.Empty,
-            CanvasItemType.Frame or CanvasItemType.SectionHeader => FrameDescription(card.Text) ?? string.Empty,
             CanvasItemType.Markdown => StripMarkdown(card.Text),
             CanvasItemType.Code when IsMarkdownLanguage(card.CodeLanguage) => StripMarkdown(card.Text),
             CanvasItemType.Text or CanvasItemType.Callout or CanvasItemType.Code => card.Text?.Trim() ?? string.Empty,

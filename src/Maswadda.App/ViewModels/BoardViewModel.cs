@@ -584,9 +584,8 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
 
     /// <summary>
     /// Where a new card of this size goes: at the wanted place, or straight below the cards that are already there.
-    /// An open frame holds cards, so it doesn't take the place, unless <paramref name="avoidFrames"/>.
     /// </summary>
-    public Point FreeSpot(double x, double y, double width, double height, bool avoidFrames = false)
+    public Point FreeSpot(double x, double y, double width, double height)
     {
         const double Gap = 28;
         x = SnapCoordinate(x);
@@ -595,7 +594,6 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         {
             var wanted = new Rect(x, y, width, height);
             List<CanvasItemViewModel> covered = Items
-                .Where(i => avoidFrames || i is not FrameElementViewModel || i.IsCollapsed)
                 .Where(i => i.X < wanted.Right && i.X + i.Width > wanted.Left && i.Y < wanted.Bottom && i.Y + i.EffectiveHeight > wanted.Top)
                 .ToList();
             if (covered.Count == 0)
@@ -1278,14 +1276,14 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
 
     /// <summary>
     /// Zooms and pans so the selected cards fill the view (up to the same 125 % as Fit Pad, so a small card is not blown
-    /// up). An open frame brings the cards inside it. The selection stays.
+    /// up). The selection stays.
     /// </summary>
     public void FitSelection()
     {
         IReadOnlyList<CanvasItemViewModel> selected = GetSelectedItems();
         if (selected.Count > 0)
         {
-            FitCards([.. selected, .. selected.OfType<FrameElementViewModel>().Where(f => !f.IsCollapsed).SelectMany(f => f.GetMembers())]);
+            FitCards(selected);
         }
     }
 
@@ -3033,8 +3031,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             left,
             top,
             places.Max(p => p.Node.X + p.Width) - left + step,
-            places.Max(p => p.Node.Y + p.Height) - top + step,
-            avoidFrames: true);
+            places.Max(p => p.Node.Y + p.Height) - top + step);
         double shiftY = free.Y - top;
 
         var createdByKey = new Dictionary<string, CanvasItemViewModel>(StringComparer.OrdinalIgnoreCase);

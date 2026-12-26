@@ -178,31 +178,20 @@ public sealed class CopyBetweenPadsTests
     }
 
     [Fact]
-    public async Task AFoldedFrame_BringsItsCards_AndTheCopyFoldsItsOwn()
+    public async Task ACardThatNamesAnother_NamesTheCopy()
     {
         await using PadWorkspaceHarness h = await PadWorkspaceHarness.CreateAsync();
         (Board from, Board to) = await TwoPadsAsync(h);
-        CanvasItem inside = await SaveAsync(h, from.Id, CanvasItemType.Text, "Inside", 50, 80, "inside");
-        CanvasItem frame = CanvasItem.Create(from.Id, CanvasItemType.Frame, "Frame", CanvasRect.Create(0, 0, 640, 420), StorageMode.Inline, h.Clock.UtcNow,
-            textContent: new FrameElementCore(new FrameElementData { CollapsedChildIds = [inside.Id] }).Save());
-        frame.SetCollapsed(true, h.Clock.UtcNow);
-        await h.Items.SaveAsync(frame);
-        inside.SetMetadata($$"""{"templateOutput":"{{frame.Id:D}}"}""", h.Clock.UtcNow); // a card that names another one
-        await h.Items.SaveAsync(inside);
+        CanvasItem output = await SaveAsync(h, from.Id, CanvasItemType.Text, "Output", 400, 0);
+        CanvasItem template = await SaveAsync(h, from.Id, CanvasItemType.Text, "Template", 0, 0);
+        template.SetMetadata($$"""{"templateOutput":"{{output.Id:D}}"}""", h.Clock.UtcNow);
+        await h.Items.SaveAsync(template);
         await h.Main.OpenPadAsync(from.Id);
-        BoardViewModel board = h.Board;
-
-        board.SelectByIds([frame.Id]);
-        board.CopyPlainCommand.Execute(null);
+        h.Board.SelectByIds([template.Id, output.Id]);
+        h.Board.CopyPlainCommand.Execute(null);
         await h.Main.OpenPadAsync(to.Id);
         await RunAsync(h.Main.PasteCommand);
-
-        CanvasItemViewModel insideCopy = board.Items.Single(i => i.Title == "Inside");
-        var frameCopy = (FrameElementViewModel)board.Items.Single(i => i.Title == "Frame");
-        Assert.True(frameCopy.IsCollapsed);
-        Assert.Equal([insideCopy.Id], frameCopy.GetMembers().Select(m => m.Id));
-        Assert.True(FrameMembership.IsHidden(insideCopy.Id));
-        Assert.Contains(frameCopy.Id.ToString("D"), insideCopy.Model.Metadata, StringComparison.Ordinal);
+        Assert.Contains(h.Board.Items.Single(i => i.Title == "Output").Id.ToString("D"), h.Board.Items.Single(i => i.Title == "Template").Model.Metadata, StringComparison.Ordinal);
     }
 
     [Fact]

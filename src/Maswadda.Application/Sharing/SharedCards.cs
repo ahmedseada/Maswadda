@@ -37,7 +37,7 @@ public static partial class SharedCards
     private static readonly FrozenDictionary<CanvasItemType, FrozenSet<string>> Data = new Dictionary<CanvasItemType, string>
     {
         [CanvasItemType.Table] = "hasHeaderRow cells",
-        [CanvasItemType.Frame] = "description fillColor collapsedChildIds",
+        [CanvasItemType.Frame] = "description fillColor", // these three only come from an older Maswadda
         [CanvasItemType.Ink] = "strokes color thickness isHighlighter points tool penColor penThickness highlighterColor highlighterThickness",
         [CanvasItemType.Mermaid] = "source",
         [CanvasItemType.Latex] = "source isDisplayMode fontSize",
@@ -298,27 +298,6 @@ public static partial class SharedCards
             card.LineNumbers,
             card.Marker,
             metadata.WithText(TaskDue.MetadataName, card.Due).WithText(MediaFits.MetadataName, card.Fit).ToJson());
-    }
-
-    /// <summary>The ids of the cards a folded frame hides are another card's ids: they follow <paramref name="map"/>.</summary>
-    public static SharedCard MapIds(SharedCard card, Func<Guid, Guid> map)
-    {
-        ArgumentNullException.ThrowIfNull(card);
-        ArgumentNullException.ThrowIfNull(map);
-        if (TypeOf(card) != CanvasItemType.Frame || string.IsNullOrEmpty(card.Text))
-        {
-            return card;
-        }
-
-        try
-        {
-            FrameElementData data = ElementJson.Deserialize<FrameElementData>(card.Text) ?? new FrameElementData();
-            return card with { Text = ElementJson.Serialize(data with { CollapsedChildIds = [.. (data.CollapsedChildIds ?? []).Select(map)] }) };
-        }
-        catch (JsonException)
-        {
-            return card with { Text = null };
-        }
     }
 
     private static string? CleanText(CanvasItemType type, string? text, IReadOnlySet<Guid>? onPad)

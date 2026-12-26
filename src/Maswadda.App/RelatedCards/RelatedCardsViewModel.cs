@@ -87,7 +87,7 @@ public sealed class RelatedCardsViewModel : ObservableObject, ICardActionProvide
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(actions);
-        if (element.ItemType is CanvasItemType.Secret or CanvasItemType.Frame or CanvasItemType.BoardPortal)
+        if (element.ItemType is CanvasItemType.Secret or CanvasItemType.BoardPortal)
         {
             return;
         }

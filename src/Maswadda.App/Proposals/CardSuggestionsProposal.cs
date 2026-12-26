@@ -83,10 +83,10 @@ public sealed class CardSuggestionsProposal(ICardSuggestionsPort port, ICanvasIt
                 return new NewCard(CanvasItemType.Table, item.Text, new TableElementCore(new TableElementData { HasHeaderRow = true, Cells = rows }).Save());
 
             default:
-                var decision = new DecisionMatrixElementCore(new DecisionMatrixElementData());
-                LinesOf(item, Options).ForEach(o => decision.AddOption(o));
-                LinesOf(item, Criteria).ForEach(c => decision.AddCriterion(c));
-                return new NewCard(CanvasItemType.DecisionMatrix, item.Text, decision.Save());
+                // A decision: the options down, what counts across, and room to write.
+                List<string> criteria = LinesOf(item, Criteria);
+                List<List<string>> options = [["Option", .. criteria], .. LinesOf(item, Options).Select(o => (List<string>)[o, .. criteria.Select(_ => string.Empty)])];
+                return new NewCard(CanvasItemType.Table, item.Text, new TableElementCore(new TableElementData { HasHeaderRow = true, Cells = options }).Save());
         }
     }
 

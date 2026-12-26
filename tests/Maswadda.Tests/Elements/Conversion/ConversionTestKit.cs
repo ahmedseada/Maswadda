@@ -83,7 +83,6 @@ internal sealed class ConversionTestKit
         var table = new TableElementCore(new TableElementData { HasHeaderRow = true, Cells = [["Fruit", "Qty"], ["Apple", "3"], ["Pear", "5"]] });
         var contact = new ContactElementCore(new ContactElementData { Name = "Ann Lee", Email = "ann@example.com", Phone = "+1 555 0100", Company = "Acme" });
         var counter = new CounterElementCore(new CounterElementData { Value = 12, Unit = "km" });
-        var frame = new FrameElementCore(FrameElementCore.FromLegacySectionText("Sprint plan\n- design\n- build"));
         return
         [
             Card(CanvasItemType.Text, "Groceries\n  milk\n  eggs\nWork\n  fix bug", "Note"),
@@ -98,9 +97,6 @@ internal sealed class ConversionTestKit
             Card(CanvasItemType.Latex, new LatexElementCore().Save(), "Euler"),
             Card(CanvasItemType.DataViewer, new DataViewerElementCore().Save(), "Settings"),
             Card(CanvasItemType.TextDiff, new TextDiffElementCore().Save(), "Diff"),
-            Card(CanvasItemType.DecisionMatrix, new DecisionMatrixElementCore().Save(), "Choice"),
-            Card(CanvasItemType.Frame, frame.Save(), "Sprint"),
-            Card(CanvasItemType.FlowShape, FlowShapeElementCore.Create(FlowShapeKind.Process).Save(), "Step"),
             Card(CanvasItemType.Reminder, ReminderElementCore.CreateNew("Call mom", Clock, TimeZoneInfo.Utc).Save(), "Reminder"),
             Card(CanvasItemType.Calendar, new CalendarElementCore(new CalendarElementData { Events = [new() { Title = "Review", StartUtc = Clock.UtcNow, DurationMinutes = 30 }] }).Save(), "Calendar"),
             Card(CanvasItemType.Agenda, new CalendarElementCore(new CalendarElementData { Events = [new() { Title = "Trip", Day = new DateOnly(2026, 12, 30) }] }).Save(), "Agenda"),

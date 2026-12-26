@@ -37,8 +37,7 @@ public sealed record CardPrompt(string Text, int Cards, int WithoutText, int Sec
     }
 
     /// <summary>
-    /// The prompt for <paramref name="cards"/> in reading order: each card's title and plain text, code in fences. A frame
-    /// brings its cards, each under the same rules. Variables are filled in, secret ones stay {{name}}. The text holds no control characters.
+    /// The prompt for <paramref name="cards"/> in reading order: each card's title and plain text, code in fences. Variables are filled in, secret ones stay {{name}}. The text holds no control characters.
     /// </summary>
     public static CardPrompt Build(IEnumerable<CanvasItemViewModel> cards)
     {
@@ -46,7 +45,7 @@ public sealed record CardPrompt(string Text, int Cards, int WithoutText, int Sec
         var sections = new List<string>();
         int withoutText = 0;
         int secrets = 0;
-        foreach (CanvasItemViewModel card in Expand(cards))
+        foreach (CanvasItemViewModel card in InOrder(cards))
         {
             if (IsSecret(card))
             {
@@ -56,7 +55,7 @@ public sealed record CardPrompt(string Text, int Cards, int WithoutText, int Sec
             {
                 sections.Add(Section(card, text));
             }
-            else if (card is not FrameElementViewModel frame || frame.GetMembers().Count == 0)
+            else
             {
                 withoutText++;
             }
@@ -85,10 +84,10 @@ public sealed record CardPrompt(string Text, int Cards, int WithoutText, int Sec
 
     /// <summary>True when at least one of the cards can go into a prompt.</summary>
     public static bool HasText(IEnumerable<CanvasItemViewModel> cards) =>
-        Expand(cards).Any(c => !IsSecret(c) && TextOf(c) is not null);
+        InOrder(cards).Any(c => !IsSecret(c) && TextOf(c) is not null);
 
-    /// <summary>The ids of the cards, with those inside frames.</summary>
-    public static IReadOnlySet<Guid> IdsOf(IEnumerable<CanvasItemViewModel> cards) => Expand(cards).Select(c => c.Id).ToHashSet();
+    /// <summary>The ids of the cards.</summary>
+    public static IReadOnlySet<Guid> IdsOf(IEnumerable<CanvasItemViewModel> cards) => InOrder(cards).Select(c => c.Id).ToHashSet();
 
     /// <summary>False for cards whose plain text only describes the picture or the link to a pad.</summary>
     internal static bool HasOwnText(CanvasItemType type) =>
@@ -106,11 +105,7 @@ public sealed record CardPrompt(string Text, int Cards, int WithoutText, int Sec
 
     private static string? TextOf(CanvasItemViewModel card)
     {
-        string? text = card switch
-        {
-            FrameElementViewModel frame => frame.Filled(frame.FrameDescription), // its cards are listed on their own
-            _ => HasOwnText(card.ItemType) ? card.ToFilledPlainText() : null
-        };
+        string? text = HasOwnText(card.ItemType) ? card.ToFilledPlainText() : null;
         return string.IsNullOrWhiteSpace(text) ? null : text;
     }
 
@@ -136,26 +131,5 @@ public sealed record CardPrompt(string Text, int Cards, int WithoutText, int Sec
         return section.ToString();
     }
 
-    private static List<CanvasItemViewModel> Expand(IEnumerable<CanvasItemViewModel> cards)
-    {
-        var all = new List<CanvasItemViewModel>();
-        var seen = new HashSet<Guid>();
-        void Add(IEnumerable<CanvasItemViewModel> level)
-        {
-            foreach (CanvasItemViewModel card in level.OrderBy(c => c.Y).ThenBy(c => c.X))
-            {
-                if (seen.Add(card.Id))
-                {
-                    all.Add(card);
-                    if (card is FrameElementViewModel frame)
-                    {
-                        Add(frame.GetMembers());
-                    }
-                }
-            }
-        }
-
-        Add(cards);
-        return all;
-    }
+    private static IEnumerable<CanvasItemViewModel> InOrder(IEnumerable<CanvasItemViewModel> cards) => cards.DistinctBy(c => c.Id).OrderBy(c => c.Y).ThenBy(c => c.X);
 }

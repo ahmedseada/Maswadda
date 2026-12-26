@@ -52,8 +52,8 @@ public sealed class WpfElementFilePicker : IElementFilePicker
 /// Base of elements whose data lives in a UI-free core (<see cref="IPersistedElementCore"/>, JSON in TextContent):
 /// one "change the core → refresh the view → persist" cycle, reload on outside text changes (undo, AI, refresh)
 /// but not on the element's own saves (so a focused editor keeps its caret), and the small services element commands
-/// share (clipboard with a toast, save dialog, shell). Elements: DataViewer, TextDiff, ColorPalette, FlowShape,
-/// DecisionMatrix, Counter, QrCode, Contact.
+/// share (clipboard with a toast, save dialog, shell). Elements: DataViewer, TextDiff, ColorPalette,
+/// Counter, QrCode, Contact.
 /// </summary>
 /// <typeparam name="TCore">The element's core type returned by its definition's <c>LoadCore</c>.</typeparam>
 public abstract class CoreElementViewModel<TCore> : CanvasItemViewModel

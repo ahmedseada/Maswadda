@@ -24,7 +24,7 @@ public sealed class QuickPreviewResolver
 
         if (item.ItemType is CanvasItemType.Text or CanvasItemType.Code or CanvasItemType.BulletList
             or CanvasItemType.TreeView or CanvasItemType.TaskList or CanvasItemType.Markdown
-            or CanvasItemType.SectionHeader or CanvasItemType.Callout)
+            or CanvasItemType.Callout)
         {
             return new PreviewDescriptor(PreviewKind.Text, true, item.Title, item.FilePath, item.TextContent);
         }

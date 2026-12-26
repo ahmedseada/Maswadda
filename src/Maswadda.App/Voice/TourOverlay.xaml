@@ -146,14 +146,12 @@
                                       Foreground="{DynamicResource TextSecondaryBrush}" ToolTip="Leave link cards out"/>
                             <CheckBox Content="Shortcuts" IsChecked="{Binding SkipShortcuts}" Margin="0,0,14,6"
                                       Foreground="{DynamicResource TextSecondaryBrush}" ToolTip="Leave folder, app and pad shortcuts out"/>
-                            <CheckBox Content="Section headings" IsChecked="{Binding SkipSectionHeadings}" Margin="0,0,14,6"
-                                      Foreground="{DynamicResource TextSecondaryBrush}" ToolTip="Don't announce frames and sections (their cards are still read)"/>
                             <CheckBox Content="Task lists" IsChecked="{Binding SkipTasks}" Margin="0,0,14,6"
                                       Foreground="{DynamicResource TextSecondaryBrush}" ToolTip="Leave task lists out"/>
                         </WrapPanel>
                         <CheckBox Content="Read long cards as a one-line summary" IsChecked="{Binding SummarizeLongCards}" Margin="0,4,0,0"
                                   Foreground="{DynamicResource TextSecondaryBrush}" ToolTip="{Binding SummarizeTooltip}"/>
-                        <TextBlock Text="Secret cards are never read. Order: frames first, then top-to-bottom rows (right-to-left on Arabic pads)."
+                        <TextBlock Text="Secret cards are never read. Order: top-to-bottom rows (right-to-left on Arabic pads)."
                                    TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,6,0,0"/>
                     </StackPanel>
                 </Border>

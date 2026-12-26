@@ -36,7 +36,7 @@ public sealed class SharedPadViewTests
             await File.WriteAllBytesAsync(png, Picture());
             note = await f.AddAsync("Note", text: "one");
             picture = await f.AddAsync("Chart", CanvasItemType.Image, file: png);
-            frame = await f.AddAsync("Steps", CanvasItemType.Frame, $$"""{"collapsedChildIds":["{{note.Id}}"]}""");
+            frame = await f.AddAsync("Steps", CanvasItemType.Frame, """{"description":"Pack first"}""");
             await f.AddAsync("Token", CanvasItemType.Secret, "hush");
             await f.Lines.SaveAsync(CanvasConnection.Create(f.Pad.Id, note.Id, picture.Id, f.Clock.UtcNow, "first"));
         });
@@ -61,10 +61,10 @@ public sealed class SharedPadViewTests
         CanvasItemViewModel secret = view.Board.Items.Single(i => i.Title == "Secret");
         Assert.Equal((CanvasItemType.Text, SharedCards.HiddenText), (secret.ItemType, secret.TextContent));
 
-        // Its ids are its own, so an owner who visits the own pad does not mix the two; the frame finds its cards all the same.
+        // Its ids are its own, so an owner who visits the own pad does not mix the two. A frame from before is a note here too.
         Assert.DoesNotContain(view.Board.Items, i => i.Id == note.Id || i.Id == picture.Id || i.Id == frame.Id);
         CanvasItemViewModel shownNote = view.Board.Items.Single(i => i.Title == "Note");
-        Assert.Contains(shownNote.Id.ToString(), view.Board.Items.Single(i => i.Title == "Steps").TextContent);
+        Assert.Equal((CanvasItemType.Text, "Pack first"), (view.Board.Items.Single(i => i.Title == "Steps").ItemType, view.Board.Items.Single(i => i.Title == "Steps").TextContent));
 
         CanvasItem changed = (await owner.Items.GetByIdAsync(note.Id))!;
         changed.UpdateText("two", owner.Clock.UtcNow);

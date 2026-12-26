@@ -49,14 +49,13 @@ public sealed class D1ElementScreensTests : IDisposable
     {
         CanvasItemType[] types =
         [
-            CanvasItemType.Secret, CanvasItemType.Table, CanvasItemType.Frame, CanvasItemType.Ink,
+            CanvasItemType.Secret, CanvasItemType.Table, CanvasItemType.Ink,
             CanvasItemType.Mermaid, CanvasItemType.Latex, CanvasItemType.Timer
         ];
 
         foreach (CanvasItemType type in types)
         {
             ElementDefinition definition = Assert.IsAssignableFrom<ElementDefinition>(ElementRegistry.Default.Find(type));
-            Assert.False(definition.IsPlaceholder);
             Assert.Contains(definition, ElementRegistry.Default.SliderEntries);
             Assert.False(string.IsNullOrWhiteSpace(definition.ResourceDictionaryPath));
             Assert.NotNull(definition.LoadCore(null));

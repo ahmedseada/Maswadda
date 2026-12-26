@@ -23,7 +23,6 @@ public sealed class ElementConversionRegistry
         var text = new TextContentAdapter();
         var code = new CodeContentAdapter();
         var link = new LinkContentAdapter();
-        var frame = new CoreContentAdapter<FrameElementCore>(CanvasItemType.Frame, "Frame", (640, 420), ContentShape.Text);
 
         registry.Register(text);
         registry.Register(code);
@@ -37,9 +36,6 @@ public sealed class ElementConversionRegistry
         registry.Register(new CoreContentAdapter<LatexElementCore>(CanvasItemType.Latex, "LaTeX formula", (320, 140), ContentShape.Single));
         registry.Register(new CoreContentAdapter<DataViewerElementCore>(CanvasItemType.DataViewer, "Data viewer (JSON/YAML)", (380, 300), ContentShape.Outline));
         registry.Register(new CoreContentAdapter<TextDiffElementCore>(CanvasItemType.TextDiff, "Text diff", (520, 320), ContentShape.Text));
-        registry.Register(new CoreContentAdapter<DecisionMatrixElementCore>(CanvasItemType.DecisionMatrix, "Decision matrix", (480, 260), ContentShape.Table, growsWithRows: true));
-        registry.Register(frame);
-        registry.Register(new CoreContentAdapter<FlowShapeElementCore>(CanvasItemType.FlowShape, "Flow shape", (190, 100), ContentShape.Single));
         registry.Register(new CoreContentAdapter<ReminderElementCore>(CanvasItemType.Reminder, "Reminder", (300, 150), ContentShape.Single));
         registry.Register(new CoreContentAdapter<CalendarElementCore>(CanvasItemType.Calendar, "Calendar", (560, 460), ContentShape.Outline));
         registry.Register(new CoreContentAdapter<CalendarElementCore>(CanvasItemType.Agenda, "Agenda", (340, 420), ContentShape.Outline));
@@ -73,7 +69,7 @@ public sealed class ElementConversionRegistry
         registry.RegisterAlias(new LegacyAliasAdapter(CanvasItemType.Markdown, new CodeContentAdapter(CanvasItemType.Markdown, "Markdown", fixedLanguage: CodeLanguageDetector.Markdown)));
         registry.RegisterAlias(new LegacyAliasAdapter(CanvasItemType.Callout, text));
         registry.RegisterAlias(new LegacyAliasAdapter(CanvasItemType.EmbedBrowser, link));
-        registry.RegisterAlias(new LegacyAliasAdapter(CanvasItemType.SectionHeader, frame));
+        registry.RegisterAlias(new LegacyAliasAdapter(CanvasItemType.SectionHeader, text));
         return registry;
     }
 

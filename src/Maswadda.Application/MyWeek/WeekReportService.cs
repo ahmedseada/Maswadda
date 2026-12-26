@@ -44,7 +44,7 @@ public sealed class WeekReportService(IBoardRepository boards, ICanvasItemReposi
         foreach (Board board in await boards.GetAllAsync(ct).ConfigureAwait(false))
         {
             List<CanvasItem> cards = (await items.GetByBoardIdAsync(board.Id, ct).ConfigureAwait(false))
-                .Where(i => i.ItemType is not (CanvasItemType.Secret or CanvasItemType.Frame or CanvasItemType.BoardPortal) && !WeekReportText.IsReport(i))
+                .Where(i => i.ItemType is not (CanvasItemType.Secret or CanvasItemType.BoardPortal) && !WeekReportText.IsReport(i))
                 .ToList();
             HashSet<Guid> thisWeek = [.. cards.Where(i => i.UpdatedAt >= from).Select(i => i.Id)];
             foreach (TaskEntry task in TaskDashboardService.CollectTasks(board.Id, cards).Where(t => !string.IsNullOrWhiteSpace(t.Text)))
@@ -81,10 +81,9 @@ public sealed class WeekReportService(IBoardRepository boards, ICanvasItemReposi
         return new WeekReport(from, to, decisions, finished, open, [.. changed.OrderByDescending(c => c.At).Select(c => c.Entry)], olderOpen);
     }
 
-    /// <summary>A Decision Matrix, a card that Auto-tag marked as a decision, or a text that begins like one.</summary>
+    /// <summary>A card that Auto-tag marked as a decision, or a text that begins like one.</summary>
     private static bool IsDecision(CanvasItem card, string text) =>
-        card.ItemType == CanvasItemType.DecisionMatrix
-        || (IsDecisionColor(card.AccentColor) && IsDecisionColor(card.BorderColor))
+        (IsDecisionColor(card.AccentColor) && IsDecisionColor(card.BorderColor))
         || text.Split('\n').Take(2).Any(line => DecisionWords.Any(w => line.TrimStart().StartsWith(w, StringComparison.OrdinalIgnoreCase)));
 
     private static bool IsDecisionColor(string? hex) => string.Equals(hex, CardClassificationResult.DecisionColorHex, StringComparison.OrdinalIgnoreCase);

@@ -184,7 +184,7 @@ public static class ConversionActions
             Group = "Each",
             IsEnabled = linesAvailable,
             ToolTip = linesAvailable
-                ? "Split by line and make every piece the chosen type (e.g. links → Link cards, steps → Flow shapes)."
+                ? "Split by line and make every piece the chosen type (e.g. links → Link cards, dates → Reminders)."
                 : "The card has a single line.",
             LazyChildren = () => Targets(conversion.GetSplitPieceOptions(card, SplitMode.Lines),
                 target => board.SplitCardAsync(clicked, new SplitOptions(SplitMode.Lines, target, _connectPieces, !_replaceSource)))

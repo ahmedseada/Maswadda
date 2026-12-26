@@ -74,23 +74,6 @@ public sealed class FitSelectionTests
     }
 
     [Fact]
-    public async Task AnOpenFrame_BringsTheCardsInsideIt()
-    {
-        await using PadWorkspaceHarness h = await OpenAsync();
-        CanvasItemViewModel frame = (await h.Board.CreateElementAtAsync(CanvasItemType.Frame, 0, 0, "Frame", string.Empty, enterEditMode: false))!;
-        frame.UpdateBoundsFromResize(0, 0, 800, 600, DateTimeOffset.UtcNow);
-        CanvasItemViewModel member = await AddAsync(h.Board, 600, 200);
-        member.UpdateBoundsFromResize(500, 200, 590, 300, DateTimeOffset.UtcNow); // inside, but it sticks out on the right
-        Assert.Contains(member, Assert.IsType<FrameElementViewModel>(frame).GetMembers());
-        h.Board.SelectItem(frame, additive: false);
-
-        h.Board.FitSelection();
-
-        AssertInView(h.Board, frame);
-        AssertInView(h.Board, member);
-    }
-
-    [Fact]
     public async Task ACardTooLargeEvenForTheSmallestZoom_IsStillCentred()
     {
         await using PadWorkspaceHarness h = await OpenAsync();
