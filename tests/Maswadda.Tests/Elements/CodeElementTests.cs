@@ -144,7 +144,7 @@ public sealed class CodeElementTests
         Assert.Equal(0, verifier.Calls);
         Assert.False(py.IsSyntaxValid);
         Assert.Contains("Python", py.SyntaxStatusText);
-        Assert.Equal("Check Python", py.CheckSyntaxLabel);
+        Assert.Equal("Python", py.LanguageName);
 
         // Markdown: no check at all (button hidden, command disabled, no action).
         board.SelectItem(md, additive: false);

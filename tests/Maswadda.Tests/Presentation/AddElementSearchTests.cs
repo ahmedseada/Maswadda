@@ -75,6 +75,9 @@ public sealed class AddElementSearchTests
     [InlineData("ملاحظة", "Note")]
     [InlineData("جدول", "Table")]
     [InlineData("كود", "Code")]
+    [InlineData("markdown", "Markdown")]
+    [InlineData("md", "Markdown")]
+    [InlineData("ماركداون", "Markdown")]
     [InlineData("new code", "Code")]
     [InlineData("link", "Web Link")]
     [InlineData("remindr", "Reminder")] // a typing mistake

@@ -85,7 +85,7 @@ public sealed class SqliteSettingsServiceTests : IDisposable
         Assert.Equal("Doodle", loaded.DefaultCanvasBackground);
         Assert.True(loaded.DefaultShowCodeLineNumbers);
         Assert.False(loaded.WrapCodeLines);
-        Assert.Equal("csharp", loaded.DefaultCodeLanguage);
+        Assert.Equal("auto", loaded.DefaultCodeLanguage);
         Assert.True(loaded.EnableLocalRagSearch);
         Assert.Equal(IdrakComputeDevice.Auto, loaded.PreferredIdrakDevice);
         Assert.Null(loaded.IdrakModelsDirectory);
