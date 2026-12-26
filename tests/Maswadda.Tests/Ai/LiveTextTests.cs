@@ -69,7 +69,7 @@ public sealed class LiveTextTests : IDisposable
 
     /// <summary>With a tiny model of drawn weights: what it writes means nothing, but it comes through the real path.</summary>
     [Fact]
-    public async Task EveryTextFeature_ReportsItsPieces_AndEndsOnTheSameText()
+    public async Task EveryTextFeature_ReportsItsPieces()
     {
         await using ServiceProvider sp = await StartAsync();
         var text = sp.GetRequiredService<IAiTextAssistant>();
@@ -87,9 +87,16 @@ public sealed class LiveTextTests : IDisposable
 
         foreach ((string name, Func<IProgress<string>?, Task<string?>> run) in features)
         {
-            var seen = new Seen();
-            await run(seen);
-            Assert.True(seen.All.Count > 1, $"{name}: {seen.All.Count} pieces");
+            // The features draw their words, so this model may end a reply after one letter: then it is asked again.
+            int most = 0;
+            for (int asked = 0; asked < 20 && most < 2; asked++)
+            {
+                var seen = new Seen();
+                await run(seen);
+                most = Math.Max(most, seen.All.Count);
+            }
+
+            Assert.True(most > 1, $"{name}: {most} pieces");
         }
     }
 
