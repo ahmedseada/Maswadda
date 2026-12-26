@@ -5,14 +5,12 @@
                     xmlns:controls="clr-namespace:Maswadda.App.Controls"
                     xmlns:elements="clr-namespace:Maswadda.App.Elements">
 
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Chat/ChatParts.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+
     <!-- Slider/menu icon: two speech bubbles. -->
     <Geometry x:Key="IconElementChat">M 1.8,2.5 L 11,2.5 L 11,9 L 5.5,9 L 3.2,11 L 3.2,9 L 1.8,9 Z M 13,5.5 L 14.2,5.5 L 14.2,12 L 12.8,12 L 12.8,14 L 10.4,12 L 6.5,12 L 6.5,11</Geometry>
-
-    <Style x:Key="ChatNoteStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="11"/>
-        <Setter Property="Opacity" Value="0.8"/>
-        <Setter Property="TextWrapping" Value="Wrap"/>
-    </Style>
 
     <Style x:Key="ChatChipStyle" TargetType="Border">
         <Setter Property="Background" Value="{StaticResource ElementInsetBrush}"/>
@@ -42,21 +40,6 @@
             <DataTrigger Binding="{Binding HasText}" Value="False">
                 <Setter TargetName="Name" Property="Opacity" Value="0.6"/>
                 <Setter TargetName="Name" Property="TextDecorations" Value="Strikethrough"/>
-            </DataTrigger>
-        </DataTemplate.Triggers>
-    </DataTemplate>
-
-    <DataTemplate x:Key="ChatChoiceTemplate">
-        <Button x:Name="Row" Command="{Binding (elements:ElementChrome.Owner).PickCommand, RelativeSource={RelativeSource Self}}" CommandParameter="{Binding}"
-                Style="{StaticResource ElementInlineButtonStyle}" Focusable="False" Padding="6,3" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-            <DockPanel>
-                <TextBlock DockPanel.Dock="Right" Text="{Binding Card.Definition.DisplayName}" FontSize="10.5" Opacity="0.65" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                <TextBlock Text="{Binding Title}" FontSize="12" TextTrimming="CharacterEllipsis"/>
-            </DockPanel>
-        </Button>
-        <DataTemplate.Triggers>
-            <DataTrigger Binding="{Binding IsCurrent}" Value="True">
-                <Setter TargetName="Row" Property="Background" Value="{StaticResource ElementInsetBorderBrush}"/>
             </DataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>
@@ -177,12 +160,7 @@
             <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
                 <TextBlock Text="{Binding CardsNote}" Style="{StaticResource ChatNoteStyle}" Foreground="{DynamicResource WarningBrush}" Opacity="1" Margin="0,0,0,4"
                            Visibility="{Binding CardsNote, Converter={StaticResource NullToVisibility}}"/>
-                <Border Style="{StaticResource ElementFieldPanelStyle}" Padding="3" Margin="0,0,0,5" Visibility="{Binding IsChoosing, Converter={StaticResource BoolToVisibility}}">
-                    <StackPanel>
-                        <ItemsControl ItemsSource="{Binding Choices}" ItemTemplate="{StaticResource ChatChoiceTemplate}" Focusable="False"/>
-                        <TextBlock Text="{Binding MoreChoices}" Style="{StaticResource ChatNoteStyle}" FontSize="10.5" Margin="6,2,0,1" Visibility="{Binding MoreChoices, Converter={StaticResource NullToVisibility}}"/>
-                    </StackPanel>
-                </Border>
+                <ContentControl Content="{Binding Message}" ContentTemplate="{StaticResource ChatCardListTemplate}" Focusable="False"/>
                 <ItemsControl ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource ChatChipTemplate}" Focusable="False" Visibility="{Binding HasCards, Converter={StaticResource BoolToVisibility}}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
@@ -210,7 +188,7 @@
                                 Visibility="{Binding IsAnswering, Converter={StaticResource BoolToVisibility}}"/>
                     </StackPanel>
                     <Grid>
-                        <elements:ChatInputBox x:Name="Message" Text="{Binding Draft, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernSearchBoxStyle}" behaviors:VoiceDictation.ShowMic="True"
+                        <elements:ChatInputBox x:Name="Message" DataContext="{Binding Message}" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernSearchBoxStyle}" behaviors:VoiceDictation.ShowMic="True"
                                                behaviors:VoiceDictation.TargetName="the chat" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="48" MaxHeight="120" MaxLength="20000" Padding="6,5"
                                                VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Message"
                                                ToolTip="Enter sends, Shift+Enter starts a new line, @ chooses a card"/>

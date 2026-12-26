@@ -1,4 +1,6 @@
+using System.Windows.Input;
 using Maswadda.App.AskPads;
+using Maswadda.App.Elements;
 using Maswadda.App.PadChat;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Ports;
@@ -40,6 +42,37 @@ public sealed class PadChatPanelTests
         chat.ForgetCardsCommand.Execute(null);
         await SendAsync(chat, "Thanks", port, AiResult<PadChatReply>.Ok(new PadChatReply("You are welcome.", null, null)));
         Assert.Empty(port.Requests[2].Cards);
+    }
+
+    [Fact]
+    public async Task TheAtList_ChoosesCards_ThatStayBesideTheSelection_AndAreReadWhenSent_AndTheModelIsPassed()
+    {
+        var port = new FakeChat();
+        await using PadWorkspaceHarness h = await StartAsync(port);
+        foreach (CanvasItemType type in new[] { CanvasItemType.Secret, CanvasItemType.Chat })
+        {
+            await h.Items.SaveAsync(CanvasItem.Create(h.Board.ActiveBoard!.Id, type, $"{type} card", CanvasRect.Create(0, 0, 200, 100), StorageMode.Inline, h.Clock.UtcNow, textContent: "x"));
+        }
+
+        h.Board.LoadSnapshot((await h.Workspace.LoadBoardAsync(h.Board.ActiveBoard!.Id))!);
+        PadChatViewModel chat = h.Main.PadChat!;
+        chat.ToggleDrawerCommand.Execute(null);
+        chat.Current!.Draft = "Where is @";
+        chat.Current.Message.CaretMoved(10);
+        Assert.Equal(["Hosting", "Logo"], chat.Current.Message.Choices.Select(c => c.Title));
+        Assert.True(ChatInputBox.Press(chat.Current.Message, Key.Enter, shift: false));
+        Assert.Equal("Where is “Hosting” ", chat.Current.Draft);
+
+        h.Board.SelectItem(h.Board.Items.First(i => i.Title == "Logo"), additive: false);
+        Assert.Equal([("Hosting", true), ("Logo", false)], chat.Current.Cards.Select(c => (c.Title, c.IsChosen)));
+        h.Board.Items.First(i => i.Title == "Hosting").TextContent = "Paris";
+        chat.ModelChoice.Keep(@"D:\models\Other");
+        await SendAsync(chat, "Where?", port, AiResult<PadChatReply>.Ok(new PadChatReply("Paris.", null, null)));
+        Assert.Contains(port.Requests[0].Cards, c => c.Contains("Paris", StringComparison.Ordinal));
+        Assert.Equal(@"D:\models\Other", port.Requests[0].ModelPath);
+
+        chat.ForgetCardCommand.Execute(chat.Current.Cards[0]);
+        Assert.Equal("Logo", Assert.Single(chat.Current.Cards).Title);
     }
 
     [Fact]

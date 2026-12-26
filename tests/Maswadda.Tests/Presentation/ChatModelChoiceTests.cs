@@ -12,14 +12,14 @@ namespace Maswadda.Tests.Presentation;
 [Trait("Category", "Presentation")]
 public sealed class ChatModelChoiceTests
 {
-    private static readonly ArenaModelInfo Small = Model("Qwen3-0.6B", 600_000_000, MachineFitVerdict.Fits);
+    internal static readonly ArenaModelInfo Small = Model("Qwen3-0.6B", 600_000_000, MachineFitVerdict.Fits);
     private static readonly ArenaModelInfo Medium = Model("Qwen3-4B", 4_000_000_000, MachineFitVerdict.Tight);
     private static readonly ArenaModelInfo Huge = Model("Qwen3-32B", 32_000_000_000, MachineFitVerdict.DoesNotFit);
 
     [Fact]
     public async Task EveryInstalledModel_IsOffered_SmallestFirst_WhateverItsSize()
     {
-        var choice = new ChatModelChoiceViewModel(new Installed(Huge, Small, Medium));
+        var choice = new ChatModelChoiceViewModel(new ChatModelListing(new Installed(Huge, Small, Medium)));
 
         await choice.RefreshAsync("Qwen3-0.6B");
 
@@ -33,19 +33,62 @@ public sealed class ChatModelChoiceTests
     }
 
     [Fact]
-    public async Task WithOneModel_ThereIsNothingToChoose()
+    public async Task TheModelOfSettings_IsThereAtOnce_AndTheNames_WhileTheFitIsStillWorkedOut()
     {
-        var choice = new ChatModelChoiceViewModel(new Installed(Small));
+        var models = new Installed(Small, Huge) { Fits = new() };
+        var choice = new ChatModelChoiceViewModel(new ChatModelListing(models));
+        Assert.Equal("Model from Settings", Assert.Single(choice.Options).Label);
 
-        await choice.RefreshAsync("Qwen3-0.6B");
+        Task reading = choice.RefreshAsync("Qwen3-0.6B");
+        await AskPadsPanelTests.UntilAsync(() => choice.Options.Count == 3);
+        Assert.Equal(["From Settings: Qwen3-0.6B", "Qwen3-0.6B · 600M", "Qwen3-32B · 32B"], choice.Options.Select(o => o.Label));
+        ChatModelOption huge = choice.Options[2];
+        int changes = 0;
+        choice.Options.CollectionChanged += (_, _) => changes++;
+        choice.Selected = huge;
+        choice.PropertyChanged += (_, e) => changes += e.PropertyName is nameof(choice.Selected) or nameof(choice.SelectedPath) ? 1 : 0;
 
-        Assert.False(choice.HasChoice);
+        models.Fits.SetResult();
+        await reading;
+
+        Assert.Same(huge, choice.Options[2]);
+        Assert.Contains("may not fit", huge.Label, StringComparison.Ordinal);
+        Assert.Equal("Reason.", huge.Detail);
+        Assert.Equal(0, changes); // the open list and the choice stay as they are, so no model is unloaded
+    }
+
+    [Fact]
+    public async Task AListingThatFailed_IsReadAgain_AndManyChatsShareOne()
+    {
+        var models = new Installed(Small) { Failures = 1 };
+        var listing = new ChatModelListing(models);
+        var choice = new ChatModelChoiceViewModel(listing);
+        await Assert.ThrowsAsync<IOException>(() => choice.ListAsync(withFits: true));
+        await choice.ListAsync(withFits: true);
+        Assert.Equal(Small.Id, choice.Options[1].Path); // one installed model is shown as well
+
+        models.Fits = new();
+        int before = models.FitReads;
+        Task all = Task.WhenAll(Enumerable.Range(0, 20).Select(_ => new ChatModelChoiceViewModel(listing).ListAsync(withFits: true)));
+        await AskPadsPanelTests.UntilAsync(() => models.FitReads > before);
+        models.Fits.SetResult();
+        await all;
+        Assert.InRange(models.FitReads - before, 1, 3);
+    }
+
+    [Fact]
+    public async Task AKeptModelThatIsGone_StaysChosen_AndSaysSo()
+    {
+        var choice = new ChatModelChoiceViewModel(new ChatModelListing(new Installed(Small)));
+        choice.Keep(@"D:\models\Old");
+        await choice.RefreshAsync(null);
+        Assert.Equal((@"D:\models\Old", "Old · not installed"), (choice.SelectedPath, choice.Selected.Label));
     }
 
     [Fact]
     public async Task WhenTheSettingsModelCannotRun_TheOneInstalledModelIsOffered()
     {
-        var choice = new ChatModelChoiceViewModel(new Installed(Small));
+        var choice = new ChatModelChoiceViewModel(new ChatModelListing(new Installed(Small)));
 
         await choice.RefreshAsync(null);
 
@@ -56,7 +99,7 @@ public sealed class ChatModelChoiceTests
     [Fact]
     public async Task ChosenModel_IsKept_WhenTheListIsReadAgain()
     {
-        var choice = new ChatModelChoiceViewModel(new Installed(Small, Medium));
+        var choice = new ChatModelChoiceViewModel(new ChatModelListing(new Installed(Small, Medium)));
         await choice.RefreshAsync("Qwen3-0.6B");
         choice.Selected = choice.Options[2];
 
@@ -69,7 +112,7 @@ public sealed class ChatModelChoiceTests
     public async Task AskMaswadda_SendsTheRequestToTheChosenModel()
     {
         var text = new Recorder();
-        var ask = new AskMaswaddaViewModel(new BoardCommandPlanner(text), new BoardCommandExecutor(), new Pad(), new Silent(), models: new Installed(Small, Medium));
+        var ask = new AskMaswaddaViewModel(new BoardCommandPlanner(text), new BoardCommandExecutor(), new Pad(), new Silent(), models: new ChatModelListing(new Installed(Small, Medium)));
         ask.Begin("give my stuff some room");
         for (int i = 0; i < 200 && ask.ModelChoice.Options.Count < 3; i++)
         {
@@ -85,10 +128,25 @@ public sealed class ChatModelChoiceTests
     private static ArenaModelInfo Model(string name, long parameters, MachineFitVerdict fit) =>
         new($@"D:\models\{name}", name, "Chat", false, parameters, parameters * 2, 0, "CPU", fit, "Reason.");
 
-    private sealed class Installed(params ArenaModelInfo[] models) : IModelRunner
+    internal sealed class Installed(params ArenaModelInfo[] models) : IModelRunner
     {
-        public Task<AiResult<IReadOnlyList<ArenaModelInfo>>> ListModelsAsync(ArenaTaskKind task, CancellationToken ct = default) =>
-            Task.FromResult(AiResult<IReadOnlyList<ArenaModelInfo>>.Ok(models));
+        /// <summary>Keeps the load plans waiting.</summary>
+        public TaskCompletionSource? Fits { get; set; }
+
+        public int Failures { get; set; }
+
+        public int FitReads { get; private set; }
+
+        public Task<AiResult<IReadOnlyList<ArenaModelInfo>>> ListInstalledAsync(ArenaTaskKind task, CancellationToken ct = default) =>
+            Failures-- > 0 ? throw new IOException("The disk is busy.")
+                : Task.FromResult(AiResult<IReadOnlyList<ArenaModelInfo>>.Ok([.. models.Select(m => m with { FitVerdict = MachineFitVerdict.Unknown, FitReason = m.Name })]));
+
+        public async Task<AiResult<IReadOnlyList<ArenaModelInfo>>> ListModelsAsync(ArenaTaskKind task, CancellationToken ct = default)
+        {
+            FitReads++;
+            await (Fits?.Task ?? Task.CompletedTask);
+            return AiResult<IReadOnlyList<ArenaModelInfo>>.Ok(models);
+        }
 
         public Task<AiResult<ModelRunOutput>> GenerateAsync(string modelId, string systemPrompt, string userPrompt, ModelRunOptions options, CancellationToken ct = default) => throw new NotSupportedException();
 

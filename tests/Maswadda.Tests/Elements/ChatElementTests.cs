@@ -51,19 +51,19 @@ public sealed class ChatElementTests : IAsyncLifetime
     public async Task TheAtList_AndLines_ChooseTheCards_WhoseTextIsReadWhenTheQuestionIsSent()
     {
         Card.Draft = "mail a@b.com about @";
-        Card.CaretMoved("mail a@".Length);
-        Assert.False(Card.IsChoosing); // an address is no mention
-        Card.CaretMoved(Card.Draft.Length);
-        Assert.Equal(["Budget", "Hosting", "Joined", "Photo"], Card.Choices.Select(c => c.Title)); // no secret, no chat
+        Card.Message.CaretMoved("mail a@".Length);
+        Assert.False(Card.Message.IsChoosing); // an address is no mention
+        Card.Message.CaretMoved(Card.Draft.Length);
+        Assert.Equal(["Budget", "Hosting", "Joined", "Photo"], Card.Message.Choices.Select(c => c.Title)); // no secret, no chat
         Card.Draft = "about @ho?";
-        Card.CaretMoved("about @ho".Length);
-        Assert.Equal(["Hosting", "Photo"], Card.Choices.Select(c => c.Title));
-        var box = new KeyPresses(Card);
+        Card.Message.CaretMoved("about @ho".Length);
+        Assert.Equal(["Hosting", "Photo"], Card.Message.Choices.Select(c => c.Title));
+        var box = new KeyPresses(Card.Message);
         box.Press(Key.Down);
         box.Press(Key.Up);
         box.Press(Key.Enter);
         Assert.Equal("about “Hosting” ?", Card.Draft);
-        Assert.False(Card.IsChoosing);
+        Assert.False(Card.Message.IsChoosing);
         Assert.Equal([("Hosting", true), ("Joined", false)], Card.Cards.Select(c => (c.Card.Title, c.IsChosen)));
 
         CanvasItemViewModel hosting = Item("Hosting");
@@ -114,11 +114,11 @@ public sealed class ChatElementTests : IAsyncLifetime
     public void ACardWithNothingToRead_IsNotSent_AndSaysWhy()
     {
         Card.Draft = "@Joined";
-        Card.CaretMoved(7);
-        Card.PickCurrent();
+        Card.Message.CaretMoved(7);
+        Card.Message.PickCurrent();
         Card.Draft = "@Photo";
-        Card.CaretMoved(6);
-        Card.PickCurrent();
+        Card.Message.CaretMoved(6);
+        Card.Message.PickCurrent();
 
         Assert.Equal("There is nothing to read in “Photo”.", Card.CardsNote);
         Assert.Equal([true, false], Card.Cards.Select(c => c.HasText));
@@ -287,9 +287,9 @@ public sealed class ChatElementTests : IAsyncLifetime
     }
 
     // The keys as the message box gives them to the card.
-    private sealed class KeyPresses(ChatElementViewModel card)
+    private sealed class KeyPresses(ChatMessageBox message)
     {
-        public void Press(Key key) => Assert.True(ChatInputBox.Press(card, key, shift: false));
+        public void Press(Key key) => Assert.True(ChatInputBox.Press(message, key, shift: false));
     }
 
     private sealed class FakeChat : IChatCardPort

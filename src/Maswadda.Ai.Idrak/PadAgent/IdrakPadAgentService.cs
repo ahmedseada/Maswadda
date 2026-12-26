@@ -35,7 +35,7 @@ public sealed class IdrakPadAgentService(IdrakAiContext ai, IdrakHybridSearchSer
             return Task.FromResult(AiResult<PadAgentReply>.Fail("Type a request first."));
         }
 
-        if (request.ModelPath is { } own && !Directory.Exists(own) && !File.Exists(own))
+        if (IdrakChatCardService.IsGone(request.ModelPath))
         {
             return Task.FromResult(AiResult<PadAgentReply>.Fail(IdrakChatCardService.ModelGone));
         }

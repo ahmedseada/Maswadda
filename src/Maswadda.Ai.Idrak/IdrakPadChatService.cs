@@ -30,9 +30,14 @@ public sealed class IdrakPadChatService(IdrakAiContext ai, IdrakSpatialConversat
             return Task.FromResult(AiResult<PadChatReply>.Fail("Type a message first."));
         }
 
+        if (IdrakChatCardService.IsGone(request.ModelPath))
+        {
+            return Task.FromResult(AiResult<PadChatReply>.Fail(IdrakChatCardService.ModelGone));
+        }
+
         return RunAsync(AiFeatureId.PadChat, null, async run =>
         {
-            using ModelLease<PretrainedModel> lease = await run.LeaseTextAsync().ConfigureAwait(false);
+            using ModelLease<PretrainedModel> lease = await run.LeaseTextAsync(request.ModelPath).ConfigureAwait(false);
             int context = Math.Min(IdrakModelHost.ContextLength, lease.Model.MaxPositions);
             return await threads.WithGeneratorAsync(lease.Model, async generator =>
             {
@@ -49,7 +54,7 @@ public sealed class IdrakPadChatService(IdrakAiContext ai, IdrakSpatialConversat
 
                 return ToReply(reply, fitted.Notice);
             }, run.Token).ConfigureAwait(false);
-        }, ct);
+        }, ct, hasOwnModel: request.ModelPath is not null);
     }
 
     /// <summary>What is sent: the system message with the cards, the turns that fit, and the new message.</summary>

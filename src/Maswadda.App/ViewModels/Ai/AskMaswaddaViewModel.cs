@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using Maswadda.Application.Ai.Commands;
-using Maswadda.Application.Arena;
 using Maswadda.Application.CardGraph;
 using Maswadda.Application.Ports;
 using Microsoft.Extensions.Logging;
@@ -63,7 +62,7 @@ public sealed class AskMaswaddaViewModel : ObservableObject
         INotificationCenter notifications,
         ILogger<AskMaswaddaViewModel>? logger = null,
         BoardViewModel? board = null,
-        IModelRunner? models = null)
+        ChatModelListing? models = null)
     {
         _planner = planner;
         _executor = executor;

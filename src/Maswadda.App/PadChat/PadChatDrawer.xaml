@@ -1,10 +1,16 @@
 <UserControl x:Class="Maswadda.App.PadChat.PadChatDrawer"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ai="clr-namespace:Maswadda.App.Controls.Ai"
              xmlns:controls="clr-namespace:Maswadda.App.Controls"
+             xmlns:elements="clr-namespace:Maswadda.App.Elements"
              x:Name="Root"
              UseLayoutRounding="True"
              SnapsToDevicePixels="True">
+
+    <UserControl.Resources>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Chat/ChatParts.xaml"/>
+    </UserControl.Resources>
 
     <controls:DrawerFrame Title="Chat"
                           Subtitle="On this device, kept until the app closes"
@@ -124,6 +130,9 @@
 
         <controls:DrawerFrame.FooterContent>
             <Border Padding="14,10" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0">
+                <StackPanel>
+                <ai:ChatModelChoice DataContext="{Binding ModelChoice}" Margin="0,0,0,8"/>
+                <ContentControl Content="{Binding Current.Message}" ContentTemplate="{StaticResource ChatCardListTemplate}" Focusable="False"/>
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Margin="6,0,0,0" VerticalAlignment="Bottom">
                         <Button Content="Try again"
@@ -146,7 +155,8 @@
                                 Padding="12,5"
                                 ToolTip="Stop writing; what is there stays"/>
                     </StackPanel>
-                    <TextBox Text="{Binding Current.Draft, UpdateSourceTrigger=PropertyChanged}"
+                    <elements:ChatInputBox DataContext="{Binding Current.Message}"
+                             Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
                              Style="{StaticResource ModernSearchBoxStyle}"
                              AcceptsReturn="True"
                              TextWrapping="Wrap"
@@ -156,12 +166,9 @@
                              VerticalScrollBarVisibility="Auto"
                              Padding="8,6"
                              AutomationProperties.Name="Message"
-                             ToolTip="Enter sends, Shift+Enter starts a new line">
-                        <TextBox.InputBindings>
-                            <KeyBinding Key="Enter" Command="{Binding SendCommand}"/>
-                        </TextBox.InputBindings>
-                    </TextBox>
+                             ToolTip="Enter sends, Shift+Enter starts a new line, @ chooses a card"/>
                 </DockPanel>
+                </StackPanel>
             </Border>
         </controls:DrawerFrame.FooterContent>
     </controls:DrawerFrame>

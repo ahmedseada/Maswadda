@@ -32,6 +32,9 @@ public sealed record ModelRunOutput(
 /// <remarks>The Idrak implementation runs on the shared adapter base (lease by path on the slot's device).</remarks>
 public interface IModelRunner
 {
+    /// <summary>The same models by name and size only, without waiting for the load plans.</summary>
+    Task<AiResult<IReadOnlyList<ArenaModelInfo>>> ListInstalledAsync(ArenaTaskKind task, CancellationToken ct = default) => ListModelsAsync(task, ct);
+
     /// <summary>Installed models that can do <paramref name="task"/>, with Idrak's load plan for each.</summary>
     Task<AiResult<IReadOnlyList<ArenaModelInfo>>> ListModelsAsync(ArenaTaskKind task, CancellationToken ct = default);
 

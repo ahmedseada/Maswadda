@@ -1,4 +1,5 @@
 using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows;
@@ -7,6 +8,7 @@ using System.Windows.Markup;
 using System.Windows.Threading;
 using Maswadda.App.Elements;
 using Maswadda.Tests.TestDoubles;
+using Xunit;
 
 namespace Maswadda.Tests.Elements;
 
@@ -73,34 +75,92 @@ public static partial class ElementScreen
     public static void OnUi(Func<Task> work)
     {
         ExceptionDispatchInfo? failure = null;
-        var thread = new Thread(() =>
-        {
-            Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
-            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
-            _ = RunAsync();
-            Dispatcher.Run();
-
-            async Task RunAsync()
-            {
-                try
-                {
-                    await work();
-                }
-                catch (Exception ex)
-                {
-                    failure = ExceptionDispatchInfo.Capture(ex);
-                }
-                finally
-                {
-                    dispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
-                }
-            }
-        });
+        var thread = new Thread(() => failure = Pump(work));
         thread.SetApartmentState(ApartmentState.STA);
         thread.IsBackground = true;
         thread.Start();
         thread.Join();
         failure?.Throw();
+    }
+
+    /// <summary>
+    /// The same on a Windows desktop of its own, which nobody sees: windows can be real there and hold the keyboard focus without
+    /// taking it from the person at the computer.
+    /// </summary>
+    public static void OnHiddenDesktop(Func<Task> work)
+    {
+        nint desktop = CreateDesktop($"MaswaddaTest_{Guid.NewGuid():N}", 0, 0, 0, 0x10000000 /* GENERIC_ALL */, 0);
+        Assert.NotEqual(0, desktop);
+        ExceptionDispatchInfo? failure = null;
+
+        // A native thread: a managed STA thread has a window of COM from its start, and then cannot change its desktop.
+        ThreadStart start = () =>
+        {
+            try
+            {
+                Assert.True(SetThreadDesktop(desktop));
+                _ = CoInitializeEx(0, 2 /* STA */);
+                failure = Pump(work);
+            }
+            catch (Exception ex)
+            {
+                failure = ExceptionDispatchInfo.Capture(ex);
+            }
+        };
+        nint thread = CreateThread(0, 0, start, 0, 0, 0);
+        _ = WaitForSingleObject(thread, uint.MaxValue);
+        CloseHandle(thread);
+        CloseDesktop(desktop);
+        GC.KeepAlive(start);
+        failure?.Throw();
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "CreateDesktopW", SetLastError = true)]
+    private static extern nint CreateDesktop(string name, nint device, nint mode, uint flags, uint access, nint security);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetThreadDesktop(nint desktop);
+
+    [DllImport("user32.dll")]
+    private static extern bool CloseDesktop(nint desktop);
+
+    [DllImport("kernel32.dll")]
+    private static extern nint CreateThread(nint security, nint stack, ThreadStart start, nint parameter, uint flags, nint id);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint WaitForSingleObject(nint handle, uint milliseconds);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool CloseHandle(nint handle);
+
+    [DllImport("ole32.dll")]
+    private static extern int CoInitializeEx(nint reserved, int apartment);
+
+    /// <summary>Runs <paramref name="work"/> with a dispatcher on this thread until it ends; returns what it threw.</summary>
+    private static ExceptionDispatchInfo? Pump(Func<Task> work)
+    {
+        ExceptionDispatchInfo? failure = null;
+        Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
+        _ = RunAsync();
+        Dispatcher.Run();
+        return failure;
+
+        async Task RunAsync()
+        {
+            try
+            {
+                await work();
+            }
+            catch (Exception ex)
+            {
+                failure = ExceptionDispatchInfo.Capture(ex);
+            }
+            finally
+            {
+                dispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
+            }
+        }
     }
 
     [GeneratedRegex("clr-namespace:(Maswadda\\.App[\\w.]*)\"")]

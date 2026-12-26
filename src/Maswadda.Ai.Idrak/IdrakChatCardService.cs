@@ -23,7 +23,9 @@ public sealed class IdrakChatCardService(
 {
     public const string NoCardUsed = "No card of this pad was used.";
 
-    internal const string ModelGone = "The model chosen for this card is not installed any more. Choose another one on the card, or download it in Settings → AI & Models.";
+    internal const string ModelGone = "The model chosen for this chat is not installed any more. Choose another one here, or download it in Settings → AI & Models.";
+
+    internal static bool IsGone(string? modelPath) => modelPath is not null && !Directory.Exists(modelPath) && !File.Exists(modelPath);
 
     private const int Passages = 6;
 
@@ -44,7 +46,7 @@ public sealed class IdrakChatCardService(
             return Task.FromResult(AiResult<ChatCardReply>.Fail("Type a question first."));
         }
 
-        if (request.ModelPath is { } own && !Directory.Exists(own) && !File.Exists(own))
+        if (IsGone(request.ModelPath))
         {
             return Task.FromResult(AiResult<ChatCardReply>.Fail(ModelGone));
         }

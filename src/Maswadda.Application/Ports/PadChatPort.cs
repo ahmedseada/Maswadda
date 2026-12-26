@@ -1,10 +1,12 @@
 namespace Maswadda.Application.Ports;
 
 /// <summary>The next message of a chat beside a pad.</summary>
-/// <param name="Cards">The texts of the cards the user selected.</param>
+/// <param name="Cards">The texts of the cards the user selected or chose with @.</param>
 /// <param name="History">The conversation so far, oldest first.</param>
 /// <param name="Think">Lets a reasoning model reason before it answers.</param>
-public sealed record PadChatRequest(IReadOnlyList<string> Cards, IReadOnlyList<ConversationTurnInput> History, string Prompt, bool Think);
+/// <param name="ModelPath">The installed model to use, or null for the one from Settings.</param>
+public sealed record PadChatRequest(
+    IReadOnlyList<string> Cards, IReadOnlyList<ConversationTurnInput> History, string Prompt, bool Think, string? ModelPath = null);
 
 /// <summary>A reply of the chat; <paramref name="Notice"/> says what the model could not read or finish, or is null.</summary>
 public sealed record PadChatReply(string Answer, string? Reasoning, string? Notice);

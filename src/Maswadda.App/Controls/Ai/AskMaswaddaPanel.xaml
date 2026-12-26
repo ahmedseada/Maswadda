@@ -52,7 +52,7 @@
                    Margin="0,0,0,8"
                    Visibility="{Binding HasPreview, Converter={StaticResource InverseBoolToVisibility}}"/>
 
-        <!-- The model for this request (only when more than one is installed) -->
+        <!-- The model for this request -->
         <StackPanel Grid.Row="1" Margin="0,0,0,8" Visibility="{Binding HasPreview, Converter={StaticResource InverseBoolToVisibility}}">
             <local:ChatModelChoice DataContext="{Binding ModelChoice}" Margin="0,0,0,6"/>
             <CheckBox Content="Think first (slower, right more often)"

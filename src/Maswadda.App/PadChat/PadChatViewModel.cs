@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using System.Windows.Input;
 using Maswadda.App.AskPads;
+using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
+using Maswadda.App.ViewModels.Ai;
 using Maswadda.Application.Ports;
 
 namespace Maswadda.App.PadChat;
@@ -22,7 +24,8 @@ public sealed class PadChatViewModel : DrawerViewModelBase, IDisposable
     private PadChatConversation? _current;
 
     public PadChatViewModel(
-        IPadChatPort port, BoardViewModel board, ISettingsService settings, IUiDeliveryBus bus, INotificationCenter notifications, ITokenCounterPort? tokens = null)
+        IPadChatPort port, BoardViewModel board, ISettingsService settings, IUiDeliveryBus bus, INotificationCenter notifications, ITokenCounterPort? tokens = null,
+        ChatModelListing? models = null, IModelLeaseManagerPort? leases = null)
         : base(ex => notifications.ReportCrash("Chat", ex))
     {
         _port = port;
@@ -31,11 +34,20 @@ public sealed class PadChatViewModel : DrawerViewModelBase, IDisposable
         _bus = bus;
         _notifications = notifications;
         _tokens = tokens;
+        ModelChoice = new ChatModelChoiceViewModel(models);
+        ModelChoice.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ChatModelChoiceViewModel.SelectedPath))
+            {
+                _ = ModelChoice.UnloadOthersAsync(leases, Report);
+            }
+        };
         SendCommand = new AsyncRelayCommand(SendAsync, onError: Report, allowReentrancy: true); // another pad's chat may be answering
         StopCommand = new RelayCommand(() => Stop(Current), onError: Report);
         RetryCommand = new AsyncRelayCommand(RetryAsync, onError: Report, allowReentrancy: true);
         NewChatCommand = new RelayCommand(StartAgain, onError: Report);
         ForgetCardsCommand = new RelayCommand(() => SetCards(Current, []), onError: Report);
+        ForgetCardCommand = new RelayCommand<PadChatCard>(card => SetCards(Current, [.. Current?.Cards.Where(c => c != card) ?? []]), onError: Report);
         AddCardCommand = new AsyncRelayCommand<PadChatTurn>(AddCardAsync, onError: Report);
         _board.PropertyChanged += OnBoardPropertyChanged;
         if (_tokens is not null)
@@ -58,6 +70,12 @@ public sealed class PadChatViewModel : DrawerViewModelBase, IDisposable
     public ICommand NewChatCommand { get; }
 
     public ICommand ForgetCardsCommand { get; }
+
+    /// <summary>Talks without one of the cards.</summary>
+    public ICommand ForgetCardCommand { get; }
+
+    /// <summary>The model that answers here, for as long as the app is open.</summary>
+    public ChatModelChoiceViewModel ModelChoice { get; }
 
     /// <summary>Puts a turn's answer on the pad as a card.</summary>
     public ICommand AddCardCommand { get; }
@@ -90,7 +108,23 @@ public sealed class PadChatViewModel : DrawerViewModelBase, IDisposable
         }
     }
 
-    protected override void OnOpened() => FollowSelection();
+    protected override void OnOpened()
+    {
+        FollowSelection();
+        _ = ListModelsAsync();
+    }
+
+    private async Task ListModelsAsync()
+    {
+        try
+        {
+            await ModelChoice.ListAsync(withFits: true);
+        }
+        catch (Exception ex)
+        {
+            Report(ex);
+        }
+    }
 
     private Task SendAsync()
     {
@@ -126,7 +160,7 @@ public sealed class PadChatViewModel : DrawerViewModelBase, IDisposable
                 turn.Status = null;
             }
         };
-        var request = new PadChatRequest(TextsOf(chat), chat.History(), question, _settings.Current.EnableThinkingReasoningCards);
+        var request = new PadChatRequest(TextsOf(chat), chat.History(), question, _settings.Current.EnableThinkingReasoningCards, ModelChoice.SelectedPath);
         chat.Turns.Add(turn);
         chat.Running = running;
 
@@ -205,19 +239,27 @@ public sealed class PadChatViewModel : DrawerViewModelBase, IDisposable
 
         if (!_pads.TryGetValue(pad.Id, out PadChatConversation? chat))
         {
-            _pads[pad.Id] = chat = new PadChatConversation();
+            _pads[pad.Id] = chat = new PadChatConversation(NewMessage);
         }
 
         Current = chat;
     }
+
+    // The box of a pad that is not open can still hold text, but only the open pad's cards can be named.
+    private ChatMessageBox NewMessage(PadChatConversation chat) => new(
+        SendCommand,
+        () => chat == Current ? _board.Items : [],
+        card => chat.Cards.Any(c => c.Id == card.Id && c.IsChosen),
+        card => SetCards(chat, [.. chat.Cards.Where(c => c.Id != card.Id), new PadChatCard(card.Id, ChatMessageBox.TitleOf(card), IsChosen: true)]));
 
     // Clearing the selection keeps the cards: a click on the empty pad must not change what the chat is about.
     private void FollowSelection()
     {
         if (IsOpen && _board.GetSelectedItems() is { Count: > 0 } selected && selected[0].BoardId == _board.ActiveBoard?.Id)
         {
-            SetCards(Current, [.. selected.Where(i => !string.IsNullOrWhiteSpace(i.AiContextText))
-                .Select(i => new PadChatCard(i.Id, string.IsNullOrWhiteSpace(i.Title) ? "Untitled" : i.Title))]);
+            List<PadChatCard> chosen = [.. Current?.Cards.Where(c => c.IsChosen) ?? []];
+            SetCards(Current, [.. chosen, .. selected.Where(i => !string.IsNullOrWhiteSpace(i.AiContextText) && chosen.All(c => c.Id != i.Id))
+                .Select(i => new PadChatCard(i.Id, ChatMessageBox.TitleOf(i)))]);
         }
     }
 

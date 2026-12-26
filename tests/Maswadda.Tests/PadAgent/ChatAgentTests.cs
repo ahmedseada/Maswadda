@@ -65,6 +65,18 @@ public sealed class ChatAgentTests
     });
 
     [Fact]
+    public void ACardChosenWithAt_ReachesTheAgent() => OnPad(async () =>
+    {
+        Card.ToggleAgentCommand.Execute(null);
+        Card.Draft = "Clean @pl";
+        Card.Message.CaretMoved(Card.Draft.Length);
+        Card.Message.PickCurrent();
+        await AskAsync(Card.Draft + "up", _ => Task.CompletedTask);
+        Assert.Equal([Item("Plan").Id], _agent.Request!.Mentioned);
+        Assert.Equal("Clean “Plan” up", _agent.Request.Question);
+    });
+
+    [Fact]
     public void AChange_IsShownAsItWillBeStored_AndMadeAfterAYes_AndOneUndoTakesTheRequestBack() => OnPad(async () =>
     {
         Card.ToggleAgentCommand.Execute(null);
@@ -211,8 +223,11 @@ public sealed class ChatAgentTests
 
         public TaskCompletionSource Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        public PadAgentRequest? Request { get; private set; }
+
         public async Task<AiResult<PadAgentReply>> RunAsync(PadAgentRequest request, IPadAgentDesk desk, IProgress<string>? preview = null, CancellationToken ct = default)
         {
+            Request = request;
             try
             {
                 await Work(new Desk(desk, ct));

@@ -7,8 +7,6 @@ using Maswadda.App.Actions;
 using Maswadda.App.AskPads;
 using Maswadda.App.ViewModels;
 using Maswadda.App.ViewModels.Ai;
-using Maswadda.Application.Ai;
-using Maswadda.Application.Arena;
 using Maswadda.Application.Documents;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
@@ -48,36 +46,20 @@ public sealed record ChatCardChip(CanvasItemViewModel Card, bool IsChosen, bool 
     public string Help => (IsChosen ? "Asked about this card" : "Asked about this card, because a line joins it to the chat") + (HasText ? string.Empty : ". There is nothing to read in it");
 }
 
-/// <summary>A line of the @ list.</summary>
-public sealed record ChatCardChoice(CanvasItemViewModel Card, string Title, bool IsCurrent);
-
 /// <summary>
 /// The Chat card. It keeps the conversation (<see cref="ChatElementCore"/>) in the card and saves it past the pad's undo: an
 /// undo of a move never takes messages away. Its text is private: no AI feature, search of all pads, MCP tool or guest gets it.
 /// </summary>
 public sealed class ChatElementViewModel : CanvasItemViewModel
 {
-    /// <summary>The lines the @ list shows at once; the arrow keys move it on.</summary>
-    public const int ShownChoices = 6;
-
     private const int MostCardsAgain = 3;
-    private const int LongestFilter = 40;
 
     private readonly ChatCardAnswers? _answers;
     private readonly ISettingsService? _settings;
     private ChatElementCore? _chat;
     private BoardViewModel? _board;
-    private string _draft = string.Empty;
     private bool _isAnswering;
-    private bool _modelsListed;
     private IReadOnlyList<ChatCardChip> _cards = [];
-    private List<CanvasItemViewModel> _found = [];
-    private IReadOnlyList<ChatCardChoice> _choices = [];
-    private int _current;
-    private int _at = -1;
-    private int _caret;
-    private int _dismissed = -1;
-    private int? _caretAfterPick;
     private ChatAgentRun? _agent;
     private AgentNumbers? _numbers;
 
@@ -86,7 +68,7 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
     {
         _answers = GetAppService<ChatCardAnswers>();
         _settings = GetAppService<ISettingsService>();
-        ModelChoice = new ChatModelChoiceViewModel(GetAppService<IModelRunner>());
+        ModelChoice = new ChatModelChoiceViewModel(GetAppService<ChatModelListing>());
         ModelChoice.PropertyChanged += OnModelChosen;
         PropertyChanged += OnSelfChanged;
         SendCommand = new RelayCommand(Send, onError: OnError);
@@ -101,7 +83,8 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
         SkipCommand = new RelayCommand(() => Agent?.Answer(false), onError: OnError);
         ToggleAgentCommand = new RelayCommand(() => ChangeMentions(c => c.SetUseAgent(!UseAgent)), () => !IsAnswering, OnError);
         TogglePadCommand = new RelayCommand(() => ChangeMentions(c => c.SetUsePad(!UsePad)), onError: OnError);
-        PickCommand = new RelayCommand<ChatCardChoice>(choice => { if (choice is not null) { Pick(choice.Card); } }, onError: OnError);
+        Message = new ChatMessageBox(SendCommand, () => _board?.Items.Where(IsOffered) ?? [], c => Chat.Data.Mentions.Contains(c.Id), c => ChangeMentions(m => m.Mention(c.Id)));
+        Message.PropertyChanged += OnMessageChanged;
     }
 
     public ICommand SendCommand { get; }
@@ -136,8 +119,6 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
     /// <summary>No to the change; the agent hears it.</summary>
     public ICommand SkipCommand { get; }
 
-    public ICommand PickCommand { get; }
-
     public ObservableCollection<ChatTurnViewModel> Turns { get; } = [];
 
     public bool IsEmpty => Turns.Count == 0;
@@ -149,17 +130,14 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
 
     public ChatModelChoiceViewModel ModelChoice { get; }
 
+    /// <summary>The message box, with its list of cards.</summary>
+    public ChatMessageBox Message { get; }
+
     /// <summary>The message being typed.</summary>
     public string Draft
     {
-        get => _draft;
-        set
-        {
-            if (SetProperty(ref _draft, value ?? string.Empty))
-            {
-                _answers?.KeepDraft(Id, _draft);
-            }
-        }
+        get => Message.Text;
+        set => Message.Text = value;
     }
 
     public bool IsAnswering
@@ -242,13 +220,6 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
         }
     }
 
-    public IReadOnlyList<ChatCardChoice> Choices => _choices;
-
-    /// <summary>True while the @ list is open.</summary>
-    public bool IsChoosing => _choices.Count > 0;
-
-    public string? MoreChoices => _found.Count > _choices.Count ? $"{_found.Count} cards. Type to find one, or use the arrow keys." : null;
-
     /// <summary>Null: an answer of a model is no source for another.</summary>
     public override string? AiContextText => null;
 
@@ -268,12 +239,13 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
         board.Items.CollectionChanged += OnBoardItemsChanged;
         board.Connections.CollectionChanged += OnBoardLinesChanged;
         RefreshCards();
+        _ = ListModelsAsync(withFits: false);
         if (_answers is null)
         {
             return;
         }
 
-        _draft = _answers.DraftOf(Id);
+        Message.Text = _answers.DraftOf(Id);
         if (_answers.Attach(this) is { } answer && Turns.LastOrDefault(t => t.Id == answer.TurnId) is { } turn)
         {
             if (answer.Finished is { } finished)
@@ -324,7 +296,7 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
         if (e.PropertyName == nameof(IsSelected) && IsSelected)
         {
             RefreshCards();
-            _ = ListModelsAsync();
+            _ = ListModelsAsync(withFits: true);
         }
     }
 
@@ -361,7 +333,6 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
 
         string question = Draft.Trim();
         Draft = string.Empty;
-        CloseChoices();
         Ask(question);
     }
 
@@ -501,10 +472,9 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
 
     // ---------------------------------------------------------------- cards
 
-    private static string TitleOf(CanvasItemViewModel card) => string.IsNullOrWhiteSpace(card.Title) ? "Untitled" : card.Title;
+    private static string TitleOf(CanvasItemViewModel card) => ChatMessageBox.TitleOf(card);
 
-    // Secrets are not even named; a chat is no source.
-    private bool IsOffered(CanvasItemViewModel card) => card != this && card.ItemType is not (CanvasItemType.Secret or CanvasItemType.Chat);
+    private bool IsOffered(CanvasItemViewModel card) => card != this && ChatMessageBox.CanName(card);
 
     // The index has each card's plain text: a card that gives AI less than that must not be found through it.
     private bool IsSearchable(CanvasItemViewModel card) =>
@@ -582,88 +552,6 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
         }
     }
 
-    // ---------------------------------------------------------------- the @ list
-
-    /// <summary>Opens, filters or closes the @ list for the text before the caret.</summary>
-    public void CaretMoved(int caret)
-    {
-        _caret = Math.Clamp(caret, 0, Draft.Length);
-        int at = _caret == 0 ? -1 : Draft.LastIndexOf('@', _caret - 1);
-        string typed = at < 0 ? string.Empty : Draft[(at + 1).._caret];
-        bool opens = at >= 0 && (at == 0 || char.IsWhiteSpace(Draft[at - 1])) && typed.Length <= LongestFilter && !typed.Contains('\n', StringComparison.Ordinal);
-        if (!opens || at == _dismissed || _board is null)
-        {
-            _dismissed = opens ? _dismissed : -1;
-            CloseChoices();
-            return;
-        }
-
-        _at = at;
-        _current = 0;
-        _found =
-        [
-            .. _board.Items.Where(i => IsOffered(i) && !Chat.Data.Mentions.Contains(i.Id) && TitleOf(i).Contains(typed, StringComparison.CurrentCultureIgnoreCase))
-                .OrderByDescending(i => TitleOf(i).StartsWith(typed, StringComparison.CurrentCultureIgnoreCase))
-                .ThenBy(TitleOf, StringComparer.CurrentCultureIgnoreCase)
-        ];
-        ShowChoices();
-    }
-
-    public void MoveChoice(int by)
-    {
-        if (IsChoosing)
-        {
-            _current = Math.Clamp(_current + by, 0, _found.Count - 1);
-            ShowChoices();
-        }
-    }
-
-    /// <summary>Takes the marked card of the @ list.</summary>
-    public void PickCurrent() => Pick(_found[_current]);
-
-    /// <summary>Where the caret goes after the text was changed by a choice, once.</summary>
-    internal int? TakeCaret()
-    {
-        int? caret = _caretAfterPick;
-        _caretAfterPick = null;
-        return caret;
-    }
-
-    /// <summary>Escape: the list stays closed for this @.</summary>
-    public void DismissChoices()
-    {
-        _dismissed = _at;
-        CloseChoices();
-    }
-
-    private void Pick(CanvasItemViewModel card)
-    {
-        string name = $"“{TitleOf(card)}” ";
-        _caretAfterPick = _at + name.Length;
-        string draft = string.Concat(Draft.AsSpan(0, _at), name, Draft.AsSpan(_caret));
-        CloseChoices();
-        Draft = draft;
-        ChangeMentions(c => c.Mention(card.Id));
-    }
-
-    private void CloseChoices()
-    {
-        if (IsChoosing || _found.Count > 0)
-        {
-            _found = [];
-            ShowChoices();
-        }
-    }
-
-    private void ShowChoices()
-    {
-        int first = Math.Max(0, _current - ShownChoices + 1);
-        _choices = [.. _found.Skip(first).Take(ShownChoices).Select((c, i) => new ChatCardChoice(c, TitleOf(c), first + i == _current))];
-        OnPropertyChanged(nameof(Choices));
-        OnPropertyChanged(nameof(IsChoosing));
-        OnPropertyChanged(nameof(MoreChoices));
-    }
-
     // ---------------------------------------------------------------- the model
 
     private void OnModelChosen(object? sender, PropertyChangedEventArgs e)
@@ -672,39 +560,25 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
         {
             Chat.SetModel(ModelChoice.SelectedPath);
             Save();
-            _ = UnloadOthersAsync(ModelChoice.SelectedPath);
+            _ = ModelChoice.UnloadOthersAsync(GetAppService<IModelLeaseManagerPort>(), OnError);
         }
     }
 
-    private async Task UnloadOthersAsync(string? chosen)
+    private void OnMessageChanged(object? sender, PropertyChangedEventArgs e)
     {
-        try
+        if (e.PropertyName == nameof(ChatMessageBox.Text))
         {
-            if (GetAppService<IModelLeaseManagerPort>() is { } models)
-            {
-                await Task.Run(() => models.UnloadOtherTextModelsAsync(chosen));
-            }
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            OnError(ex);
+            _answers?.KeepDraft(Id, Draft);
+            OnPropertyChanged(nameof(Draft));
         }
     }
 
-    // The installed models are looked up when the card is used, not for every chat of a pad that opens.
-    private async Task ListModelsAsync()
+    // The names when the pad opens; how they fit this machine when the card is used.
+    private async Task ListModelsAsync(bool withFits)
     {
-        if (_modelsListed)
-        {
-            return;
-        }
-
-        _modelsListed = true;
         try
         {
-            IAiFeatureReadinessPort? readiness = GetAppService<IAiFeatureReadinessPort>();
-            string? name = await Task.Run(() => readiness?.Check(AiFeatureId.ChatCard) is { CanRun: true } ready ? ready.ModelName : null);
-            await ModelChoice.RefreshAsync(name);
+            await ModelChoice.ListAsync(withFits);
         }
         catch (Exception ex)
         {

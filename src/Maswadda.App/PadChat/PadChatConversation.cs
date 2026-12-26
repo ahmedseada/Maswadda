@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Windows;
+using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
@@ -50,20 +51,20 @@ public sealed class PadChatTurn(string question, AnswerPreview answer) : Observa
     public bool HasText => Text is not null;
 }
 
-/// <summary>A card the chat sees.</summary>
-public sealed record PadChatCard(Guid Id, string Title);
+/// <summary>A card the chat sees: chosen with @, or selected on the pad.</summary>
+public sealed record PadChatCard(Guid Id, string Title, bool IsChosen = false);
 
 /// <summary>The chat of one pad. It lives as long as the app.</summary>
-public sealed class PadChatConversation : ObservableObject
+public sealed class PadChatConversation(Func<PadChatConversation, ChatMessageBox> newMessage) : ObservableObject
 {
     private IReadOnlyList<PadChatCard> _cards = [];
-    private string _draft = string.Empty;
     private string? _cardsNote;
     private CancellationTokenSource? _running;
+    private ChatMessageBox? _message;
 
     public ObservableCollection<PadChatTurn> Turns { get; } = [];
 
-    /// <summary>The cards selected last; they stay when the selection is cleared.</summary>
+    /// <summary>The cards chosen with @ and the ones selected last; these stay when the selection is cleared.</summary>
     public IReadOnlyList<PadChatCard> Cards
     {
         get => _cards;
@@ -81,7 +82,7 @@ public sealed class PadChatConversation : ObservableObject
 
     public string CardsLabel => Cards.Count switch
     {
-        0 => "Select cards on the pad to talk about them.",
+        0 => "Select cards on the pad, or type @, to talk about them.",
         1 => $"Sees 1 card: \u2068{Cards[0].Title}\u2069",
         _ => $"Sees {Cards.Count} cards: {string.Join(", ", Cards.Select(c => $"\u2068{c.Title}\u2069"))}"
     };
@@ -93,11 +94,14 @@ public sealed class PadChatConversation : ObservableObject
         internal set => SetProperty(ref _cardsNote, value);
     }
 
+    /// <summary>The message box, with its list of cards.</summary>
+    public ChatMessageBox Message => _message ??= newMessage(this);
+
     /// <summary>The message being typed.</summary>
     public string Draft
     {
-        get => _draft;
-        set => SetProperty(ref _draft, value ?? string.Empty);
+        get => Message.Text;
+        set => Message.Text = value;
     }
 
     public bool IsAnswering => Running is not null;

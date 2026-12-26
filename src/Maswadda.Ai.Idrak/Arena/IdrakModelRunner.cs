@@ -39,16 +39,28 @@ public sealed class IdrakModelRunner : IdrakAiServiceBase, IModelRunner
         _ => []
     };
 
+    private static AiResult<IReadOnlyList<ArenaModelInfo>> AiOff => AiResult<IReadOnlyList<ArenaModelInfo>>.NotConfigured(AiGuidance.AiOff("The model arena"));
+
+    private List<DiscoveredIdrakModel> Installed(ArenaTaskKind task)
+    {
+        IReadOnlyList<IdrakModelRole> roles = RolesFor(task);
+        return [.. Ai.Locator.DiscoverInstalledModels().Where(m => m.IsUsable && roles.Contains(m.Role))];
+    }
+
+    /// <inheritdoc />
+    public Task<AiResult<IReadOnlyList<ArenaModelInfo>>> ListInstalledAsync(ArenaTaskKind task, CancellationToken ct = default) =>
+        Task.FromResult(!Settings.EnableAiFeatures ? AiOff : AiResult<IReadOnlyList<ArenaModelInfo>>.Ok(
+            [.. Installed(task).Select(m => new ArenaModelInfo(m.Path, m.Name, m.Role.ToString(), m.IsGguf, m.Parameters, 0, 0, string.Empty, MachineFitVerdict.Unknown, m.Name))]));
+
     /// <inheritdoc />
     public async Task<AiResult<IReadOnlyList<ArenaModelInfo>>> ListModelsAsync(ArenaTaskKind task, CancellationToken ct = default)
     {
         if (!Settings.EnableAiFeatures)
         {
-            return AiResult<IReadOnlyList<ArenaModelInfo>>.NotConfigured(AiGuidance.AiOff("The model arena"));
+            return AiOff;
         }
 
-        IReadOnlyList<IdrakModelRole> roles = RolesFor(task);
-        List<DiscoveredIdrakModel> models = [.. Ai.Locator.DiscoverInstalledModels().Where(m => m.IsUsable && roles.Contains(m.Role))];
+        List<DiscoveredIdrakModel> models = Installed(task);
         if (models.Count == 0)
         {
             return AiResult<IReadOnlyList<ArenaModelInfo>>.Ok([]);

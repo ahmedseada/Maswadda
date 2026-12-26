@@ -5,15 +5,15 @@ using Maswadda.App.AskPads;
 
 namespace Maswadda.App.Elements;
 
-/// <summary>The message box of a Chat card: Enter sends, Shift+Enter starts a new line, @ opens the list of cards.</summary>
+/// <summary>The box of a <see cref="ChatMessageBox"/>, its DataContext: Enter sends, Shift+Enter starts a new line, @ opens the list of cards.</summary>
 public sealed class ChatInputBox : TextBox
 {
-    private ChatElementViewModel? Card => DataContext as ChatElementViewModel;
+    private ChatMessageBox? Message => DataContext as ChatMessageBox;
 
     protected override void OnTextChanged(TextChangedEventArgs e)
     {
         base.OnTextChanged(e);
-        if (Card?.TakeCaret() is { } caret)
+        if (Message?.TakeCaret() is { } caret)
         {
             CaretIndex = caret;
         }
@@ -30,29 +30,29 @@ public sealed class ChatInputBox : TextBox
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e);
-        if (!e.Handled && Card is { } card)
+        if (!e.Handled && Message is { } message)
         {
-            e.Handled = Press(card, e.Key, (Keyboard.Modifiers & ModifierKeys.Shift) != 0);
+            e.Handled = Press(message, e.Key, (Keyboard.Modifiers & ModifierKeys.Shift) != 0);
         }
     }
 
     /// <summary>True when the key was for the chat and not for the text.</summary>
-    public static bool Press(ChatElementViewModel card, Key key, bool shift)
+    public static bool Press(ChatMessageBox message, Key key, bool shift)
     {
-        ArgumentNullException.ThrowIfNull(card);
+        ArgumentNullException.ThrowIfNull(message);
         switch (key)
         {
-            case Key.Down or Key.Up when card.IsChoosing:
-                card.MoveChoice(key == Key.Down ? 1 : -1);
+            case Key.Down or Key.Up when message.IsChoosing:
+                message.MoveChoice(key == Key.Down ? 1 : -1);
                 return true;
-            case Key.Enter or Key.Tab when card.IsChoosing && !shift:
-                card.PickCurrent();
+            case Key.Enter or Key.Tab when message.IsChoosing && !shift:
+                message.PickCurrent();
                 return true;
-            case Key.Escape when card.IsChoosing:
-                card.DismissChoices();
+            case Key.Escape when message.IsListOpen:
+                message.Dismiss();
                 return true;
             case Key.Enter when !shift:
-                card.SendCommand.Execute(null);
+                message.SendCommand.Execute(null);
                 return true;
             default:
                 return false;
@@ -62,9 +62,9 @@ public sealed class ChatInputBox : TextBox
     // While the binding still carries the typed text to the card, the next change follows.
     private void FollowCaret()
     {
-        if (Card is { } card && IsKeyboardFocusWithin && card.Draft == Text)
+        if (Message is { } message && IsKeyboardFocusWithin && message.Text == Text)
         {
-            card.CaretMoved(CaretIndex);
+            message.CaretMoved(CaretIndex);
         }
     }
 }
