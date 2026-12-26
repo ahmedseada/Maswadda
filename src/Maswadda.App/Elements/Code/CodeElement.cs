@@ -94,6 +94,7 @@ public sealed partial class CodeElementViewModel : CanvasItemViewModel
     private bool _showMarkdownSource;
     private int _findRound;
     private bool _isFoundLanguageUnsaved;
+    private string? _lookedAt; // the text whose language is known
 
     public CodeElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
         : base(definition, model, services)
@@ -225,7 +226,7 @@ public sealed partial class CodeElementViewModel : CanvasItemViewModel
         }
 
         _findRound++;
-        bool changed = TakeFound(AutoCodeLanguage.Find(TextContent, _codeLanguage)) || _isFoundLanguageUnsaved;
+        bool changed = TakeFound(TextContent is { Length: > 0 } && ReferenceEquals(_lookedAt, TextContent) ? _codeLanguage! : AutoCodeLanguage.Find(TextContent, _codeLanguage)) || _isFoundLanguageUnsaved;
         _isFoundLanguageUnsaved = false;
         return changed;
     }
@@ -245,7 +246,13 @@ public sealed partial class CodeElementViewModel : CanvasItemViewModel
         string found = await Task.Run(() => AutoCodeLanguage.Find(text, current));
         await DeliveryBus.RunOnUiAsync(async () =>
         {
-            if (round != _findRound || !IsAutoLanguage || !TakeFound(found))
+            if (round != _findRound || !IsAutoLanguage)
+            {
+                return;
+            }
+
+            _lookedAt = text;
+            if (!TakeFound(found))
             {
                 return;
             }
@@ -307,13 +314,16 @@ public sealed partial class CodeElementViewModel : CanvasItemViewModel
     /// Runs the check of this card's language and shows the result on the card; null when the language has no check
     /// or the C# verifier is unavailable.
     /// </summary>
-    public CodeSyntaxCheckResult? RunSyntaxCheck(ICodeSyntaxVerifierPort? csharpVerifier)
+    public async Task<CodeSyntaxCheckResult?> RunSyntaxCheckAsync(ICodeSyntaxVerifierPort? csharpVerifier)
     {
         string code = TextContent ?? string.Empty;
-        CodeSyntaxCheckResult? result = CheckLanguage == CodeCheckLanguage.CSharp
+        string language = EffectiveCodeLanguage;
+        CodeSyntaxCheckResult? result = await Task.Run(() => CodeLanguages.CheckerFor(language) == CodeCheckLanguage.CSharp
             ? csharpVerifier?.VerifyCSharpSyntax(code)
-            : LightSyntaxChecker.Check(EffectiveCodeLanguage, code);
-        if (result is not null)
+            : LightSyntaxChecker.Check(language, code));
+
+        // The code may have changed meanwhile; then the result says nothing about it.
+        if (result is not null && code == (TextContent ?? string.Empty) && language == EffectiveCodeLanguage)
         {
             SetSyntaxDiagnostics(result);
         }
@@ -547,7 +557,8 @@ public sealed partial class CodeElementViewModel : CanvasItemViewModel
 
         if (IsMarkdown || language is "text" or "plaintext" or "txt")
         {
-            return new TidyResult(ContentTidy.Note(text, keepHardBreaks: IsMarkdown));
+            bool isMarkdown = IsMarkdown;
+            return await Task.Run(() => new TidyResult(ContentTidy.Note(text, keepHardBreaks: isMarkdown)), ct);
         }
 
         if (language is "diff" or "patch")
@@ -568,7 +579,8 @@ public sealed partial class CodeElementViewModel : CanvasItemViewModel
 
         if (FormatsWithProgram)
         {
-            if (CheckLanguage == CodeCheckLanguage.CSharp && GetAppService<ICodeSyntaxVerifierPort>()?.VerifyCSharpSyntax(HiddenVariables().Replace(text, "v")) is { IsValid: false } check)
+            if (CheckLanguage == CodeCheckLanguage.CSharp && GetAppService<ICodeSyntaxVerifierPort>() is { } verifier &&
+                await Task.Run(() => verifier.VerifyCSharpSyntax(HiddenVariables().Replace(text, "v")), ct) is { IsValid: false } check)
             {
                 return TidyResult.Broken($"The code has a mistake, so it was not formatted. {check.Summary}. “Check” shows where.");
             }
@@ -583,7 +595,7 @@ public sealed partial class CodeElementViewModel : CanvasItemViewModel
         string why = CodeToolFormatter.ToolName(_codeLanguage) is { } tool
             ? $"To format {LanguageName}, {tool} must be installed on this computer. Without it"
             : $"Maswadda has no formatter for {LanguageName}, so";
-        return new TidyResult(ContentTidy.LineEnds(text), $"{why} only spaces at line ends and empty lines around the code are tidied.");
+        return new TidyResult(await Task.Run(() => ContentTidy.LineEnds(text), ct), $"{why} only spaces at line ends and empty lines around the code are tidied.");
     }
 
     [GeneratedRegex(@"\{\{[^{}\r\n]*\}\}")]

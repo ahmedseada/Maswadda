@@ -179,7 +179,7 @@ public static partial class CodeLanguageDetector
 
     private static string Beginning(string text)
     {
-        string all = text.ReplaceLineEndings("\n").Trim();
+        string all = (text.Length > Judged * 2 ? text[..(Judged * 2)] : text).ReplaceLineEndings("\n").Trim();
         return all.Length > Judged ? all[..Judged] : all;
     }
 

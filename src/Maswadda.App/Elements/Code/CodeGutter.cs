@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -8,8 +9,9 @@ namespace Maswadda.App.Elements;
 
 /// <summary>
 /// Keeps a line-number gutter (a TextBlock) level with a code TextBox, including wrapped lines: after each text, size,
-/// font or wrapping change it reads the editor's visual rows and writes <see cref="CodeGutterLayout"/>'s text into the
-/// gutter (numbers on the first row of each logical line, blanks on continuation rows). Usage:
+/// font, wrapping or scroll change it reads the rows that show and writes <see cref="CodeGutterLayout"/>'s text into the
+/// gutter (numbers on the first row of each logical line, blanks on continuation rows). The box scrolls itself, so that a long
+/// text is laid out only where it shows; the gutter's parent clips. Usage:
 /// <c>&lt;TextBox elements:CodeGutter.Gutter="{Binding ElementName=Gutter}"/&gt;</c>.
 /// </summary>
 public static class CodeGutter
@@ -40,6 +42,7 @@ public static class CodeGutter
         box.TextChanged -= OnChanged;
         box.SizeChanged -= OnChanged;
         box.Loaded -= OnChanged;
+        box.RemoveHandler(ScrollViewer.ScrollChangedEvent, OnScrolled);
         WrappingDescriptor?.RemoveValueChanged(box, OnPropertyChanged);
         FontSizeDescriptor?.RemoveValueChanged(box, OnPropertyChanged);
         if (e.NewValue is TextBlock)
@@ -47,11 +50,18 @@ public static class CodeGutter
             box.TextChanged += OnChanged;
             box.SizeChanged += OnChanged;
             box.Loaded += OnChanged;
+            box.AddHandler(ScrollViewer.ScrollChangedEvent, OnScrolled);
             WrappingDescriptor?.AddValueChanged(box, OnPropertyChanged);
             FontSizeDescriptor?.AddValueChanged(box, OnPropertyChanged);
             Schedule(box);
         }
     }
+
+    private static readonly ScrollChangedEventHandler OnScrolled = (sender, _) =>
+    {
+        Update((TextBox)sender);
+        Schedule((TextBox)sender); // the box may still be laying out more rows
+    };
 
     private static void OnChanged(object sender, RoutedEventArgs e) => Schedule((TextBox)sender);
 
@@ -87,25 +97,38 @@ public static class CodeGutter
         }
 
         string text = box.Text ?? string.Empty;
-        if (box.TextWrapping == TextWrapping.NoWrap)
+        List<int> starts = [];
+        double top = 0;
+
+        // By place and not by row index: WPF rounds the height of a row, so its indexes are some rows off far down in a long text.
+        for (double y = 1; y < box.ViewportHeight;)
         {
-            gutter.Text = CodeGutterLayout.Build(text);
+            int index = box.GetCharacterIndexFromPoint(new Point(0, y), snapToText: true);
+            if (index < 0 || box.GetRectFromCharacterIndex(index) is not { Height: > 0 } row || row.Bottom <= y)
+            {
+                break; // nothing is laid out here, or this is below the last row
+            }
+
+            int line = index == 0 ? 0 : text.LastIndexOf('\n', index - 1) + 1;
+            bool startsLine = Math.Abs(box.GetRectFromCharacterIndex(line).Top - row.Top) < 1;
+            if (starts.Count == 0)
+            {
+                top = row.Top;
+            }
+
+            starts.Add(startsLine ? line : index);
+            y = row.Bottom + 1;
+        }
+
+        if (starts.Count == 0)
+        {
+            gutter.Text = "1";
             return;
         }
 
-        int rows = box.LineCount;
-        if (rows <= 0)
-        {
-            gutter.Text = CodeGutterLayout.Build(text);
-            return;
-        }
-
-        var starts = new int[rows];
-        for (int row = 0; row < rows; row++)
-        {
-            starts[row] = box.GetCharacterIndexFromLineIndex(row);
-        }
-
-        gutter.Text = CodeGutterLayout.Build(text, starts);
+        // As wide as the last number, so that the code does not move while it is scrolled.
+        int width = (LongText.WholeOf(box).AsSpan().Count('\n') + 1).ToString(CultureInfo.InvariantCulture).Length;
+        gutter.Text = string.Join('\n', CodeGutterLayout.Build(text, starts).Split('\n').Select(n => n.PadLeft(width)));
+        gutter.Margin = gutter.Margin with { Top = top };
     }
 }

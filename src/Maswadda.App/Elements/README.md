@@ -281,7 +281,7 @@ Header extras: a `DataTemplate` keyed `"{ViewModelTypeName}.HeaderExtras"` in yo
 Behaviours (`ElementBehaviors`): `CommitOnLostFocus`, `CommitOnEnter` (single-line editors), `FocusWhenVisible`,
 `FocusWhenEditing` (always-visible editors focus when Edit starts), `FimShortcut` (Ctrl+Space), `LostFocusCommand`,
 `ReactPickerOnClick`, `RowEditing` (the row keyboard of list elements), `ActionsMenuOnClick` (a button that opens a menu
-of `ActionDescriptor`s). Also: `CodeGutter.Gutter` (line numbers that follow wrapping), `CardWebView` (a live web page in a
+of `ActionDescriptor`s). Also: `CodeGutter.Gutter` (line numbers that follow wrapping), `LongText.Text` (instead of `Text` for a box whose text may be very long; the box must scroll itself), `CardWebView` (a live web page in a
 card, registered with `CardSnapshotRegistry` for PNG export; `LivePages` decides which cards on screen have one of the few
 browsers, `PageBrowser` holds them and refuses what a page may not do; the others show the page's last picture),
 `ReaderList` with `ReaderParts` (a long text in short parts, of which only those on screen are laid out),

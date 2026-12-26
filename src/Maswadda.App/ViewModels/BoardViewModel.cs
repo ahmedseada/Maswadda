@@ -233,7 +233,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         CompactPrimaryImageCommand = new AsyncRelayCommand(CompactPrimaryImageAsync, () => PrimarySelectedItem?.CanOptimizeImage ?? false, ex => ReportFault("Optimize Vault Image", ex));
         CleanPrimaryAudioCommand = new AsyncRelayCommand(CleanPrimaryAudioAsync, () => PrimarySelectedItem?.CanProcessAudio ?? false, ex => ReportFault("Clean Audio", ex));
         ExportPrimaryAudioAsMp3Command = new AsyncRelayCommand(ExportPrimaryAudioAsMp3Async, () => PrimarySelectedItem?.CanProcessAudio ?? false, ex => ReportFault("Export Audio MP3", ex));
-        VerifyPrimaryCodeSyntaxCommand = new RelayCommand(VerifyPrimaryCodeSyntax, () => PrimarySelectedItem is CodeElementViewModel { CanCheckSyntax: true }, ex => ReportFault("Check Syntax", ex));
+        VerifyPrimaryCodeSyntaxCommand = new AsyncRelayCommand(VerifyPrimaryCodeSyntaxAsync, () => PrimarySelectedItem is CodeElementViewModel { CanCheckSyntax: true }, ex => ReportFault("Check Syntax", ex));
 
         // Level 2 Spatial Canvas Workflows
         BranchConversationFromPrimaryCommand = new AsyncRelayCommand(() => PrimarySelectedItem is not null ? BranchConversationAsync(PrimarySelectedItem) : Task.CompletedTask, () => PrimarySelectedItem is not null, ex => ReportFault("Branch Conversation", ex));
@@ -2637,7 +2637,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     }
 
     /// <summary>Check Syntax for the selected Code card, with the checker of its language (D21).</summary>
-    private void VerifyPrimaryCodeSyntax()
+    private async Task VerifyPrimaryCodeSyntaxAsync()
     {
         if (PrimarySelectedItem is not CodeElementViewModel item)
         {
@@ -2650,7 +2650,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             return;
         }
 
-        CodeSyntaxCheckResult? result = item.RunSyntaxCheck(_codeSyntaxVerifier);
+        CodeSyntaxCheckResult? result = await item.RunSyntaxCheckAsync(_codeSyntaxVerifier);
         if (result is null)
         {
             _notifications.Publish("Syntax Verifier Unavailable", "The C# syntax verifier is not available in this build.", ToastSeverity.Info);
@@ -2768,7 +2768,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         ((AsyncRelayCommand)CompactPrimaryImageCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)CleanPrimaryAudioCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)ExportPrimaryAudioAsMp3Command).NotifyCanExecuteChanged();
-        ((RelayCommand)VerifyPrimaryCodeSyntaxCommand).NotifyCanExecuteChanged();
+        ((AsyncRelayCommand)VerifyPrimaryCodeSyntaxCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)BranchConversationFromPrimaryCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)RectifyPrimaryImageCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)IsolatePrimaryInkCommand).NotifyCanExecuteChanged();

@@ -30,10 +30,10 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <elements:MarkdownView Pictures="{Binding DataContext.ReaderPicture, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                        <elements:MarkdownView VerticalScrollBarVisibility="Disabled"
+                                               Pictures="{Binding DataContext.ReaderPicture, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                Direction="{Binding DataContext.ReaderDirection, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                Markdown="{Binding}"
-                                               VerticalScrollBarVisibility="Disabled"
                                                IsSelectionEnabled="{Binding DataContext.IsSelected, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                Foreground="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                FontFamily="{Binding DataContext.EffectiveFontFamily, RelativeSource={RelativeSource AncestorType=ItemsControl}}"

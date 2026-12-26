@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Markdig;
 using Markdig.Extensions.TaskLists;
 using Markdig.Syntax;
@@ -42,6 +43,15 @@ public sealed class MarkdownView : FlowDocumentScrollViewer
     public static readonly DependencyProperty DoubleClickCommandProperty = DependencyProperty.Register(
         nameof(DoubleClickCommand), typeof(ICommand), typeof(MarkdownView));
 
+    /// <summary>A shorter text is there at once. A longer one is read away from the UI thread, and more of it is made as it is
+    /// scrolled to. A view that does not scroll itself is a part of a list (<see cref="ReaderList"/>) and has its whole height at once.</summary>
+    private const int LongText = 12_000;
+    private const int PartsInATurn = 4; // laying them out takes longer than making them
+
+    private IEnumerator<Func<WpfBlock?>>? _rest;
+    private int _round;
+    private bool _isAdding;
+
     public MarkdownView()
     {
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
@@ -50,6 +60,7 @@ public sealed class MarkdownView : FlowDocumentScrollViewer
         MinZoom = MaxZoom = 100; // Ctrl+wheel must not make the text of one card bigger
         Focusable = false;
         DataObject.AddCopyingHandler(this, (_, e) => EmojiCopy.Fill(e.DataObject, Selection));
+        AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => AddSoon()));
     }
 
     public string? Markdown
@@ -89,10 +100,76 @@ public sealed class MarkdownView : FlowDocumentScrollViewer
 
     private void Render()
     {
-        FlowDocument document = MarkdownFlowDocumentBuilder.Build(Markdown ?? string.Empty, Pictures);
+        _round++;
+        _rest = null;
+        string markdown = Markdown ?? string.Empty;
+        if (markdown.Length > LongText && VerticalScrollBarVisibility != ScrollBarVisibility.Disabled)
+        {
+            _ = RenderLongAsync(markdown, _round);
+            return;
+        }
+
+        FlowDocument document = MarkdownFlowDocumentBuilder.Build(markdown, Pictures);
+        Show(document, new TextRange(document.ContentStart, document.ContentEnd).Text);
+    }
+
+    private async Task RenderLongAsync(string markdown, int round)
+    {
+        Func<string, CancellationToken, Task<string?>>? pictures = Pictures;
+        List<Func<WpfBlock?>> parts = await Task.Run(() => MarkdownFlowDocumentBuilder.ReadParts(markdown, pictures).ToList());
+        if (round != _round)
+        {
+            return;
+        }
+
+        _rest = parts.GetEnumerator();
+        FlowDocument document = MarkdownFlowDocumentBuilder.NewDocument();
+        AddSome(document);
+        Show(document, markdown[..LongText]);
+        AddSoon();
+    }
+
+    private void AddSoon()
+    {
+        if (_rest is not null && !_isAdding)
+        {
+            _isAdding = true;
+            Dispatcher.BeginInvoke(AddMore, DispatcherPriority.Background); // behind input and painting
+        }
+    }
+
+    /// <summary>Goes on until there is enough below the part that shows; scrolling asks again.</summary>
+    private void AddMore()
+    {
+        _isAdding = false;
+        if (_rest is not null && Document is { } document && Template?.FindName("PART_ContentHost", this) is ScrollViewer { ViewportHeight: > 0 } scroll &&
+            scroll.ExtentHeight - scroll.VerticalOffset < scroll.ViewportHeight * 4)
+        {
+            AddSome(document);
+            AddSoon();
+        }
+    }
+
+    private void AddSome(FlowDocument document)
+    {
+        for (int part = 0; part < PartsInATurn && _rest is not null; part++)
+        {
+            if (!_rest.MoveNext())
+            {
+                _rest = null;
+            }
+            else if (_rest.Current() is { } block)
+            {
+                document.Blocks.Add(block);
+            }
+        }
+    }
+
+    private void Show(FlowDocument document, string text)
+    {
         document.SetBinding(FlowDocument.FontFamilyProperty, new System.Windows.Data.Binding(nameof(FontFamily)) { Source = this });
         document.SetBinding(FlowDocument.FontSizeProperty, new System.Windows.Data.Binding(nameof(FontSize)) { Source = this });
-        document.FlowDirection = Direction ?? (ScriptDriftGuard.IsPrimarilyArabic(new TextRange(document.ContentStart, document.ContentEnd).Text)
+        document.FlowDirection = Direction ?? (ScriptDriftGuard.IsPrimarilyArabic(text)
             ? FlowDirection.RightToLeft
             : FlowDirection.LeftToRight);
         document.SetBinding(FlowDocument.ForegroundProperty, new System.Windows.Data.Binding(nameof(Foreground)) { Source = this });
@@ -127,7 +204,7 @@ public static class MarkdownFlowDocumentBuilder
 
     public static FlowDocument Build(string markdown, Func<string, CancellationToken, Task<string?>>? pictures = null)
     {
-        var document = new FlowDocument { PagePadding = new Thickness(2), TextAlignment = TextAlignment.Left };
+        FlowDocument document = NewDocument();
         foreach ((_, Func<WpfBlock?> make) in Read(markdown, pictures))
         {
             if (make() is { } converted)
@@ -139,21 +216,95 @@ public static class MarkdownFlowDocumentBuilder
         return document;
     }
 
+    internal static FlowDocument NewDocument() => new() { PagePadding = new Thickness(2), TextAlignment = TextAlignment.Left };
+
+    /// <summary>As <see cref="Read"/>, for a long text: a long list, table, piece of code or paragraph comes in several parts, so that none takes long to draw.</summary>
+    internal static IEnumerable<Func<WpfBlock?>> ReadParts(string text, Func<string, CancellationToken, Task<string?>>? pictures = null)
+    {
+        const int Lines = 60;
+        const int Characters = 4_000;
+        foreach (MdBlock block in Parse(text, pictures))
+        {
+            switch (block)
+            {
+                case ListBlock { Count: > Lines } or MdTable { Count: > Lines }:
+                {
+                    var whole = (ContainerBlock)block;
+                    for (int from = 0; from < whole.Count; from += Lines)
+                    {
+                        (int first, int count) = (from, Math.Min(Lines, whole.Count - from));
+                        yield return () => whole is ListBlock list ? ConvertList(list, first, count) : ConvertTable((MdTable)whole, first, count);
+                    }
+
+                    break;
+                }
+
+                case CodeBlock code when code.Lines.Count > Lines || code.Span.Length > Characters:
+                    foreach (string piece in Pieces(code.Lines.ToString().TrimEnd('\n', '\r'), Lines, Characters))
+                    {
+                        yield return () => ConvertCode(piece, isPart: true);
+                    }
+
+                    break;
+
+                // Nobody writes a paragraph this long. It is shown as it is.
+                case LeafBlock when block.Span.Length > Characters:
+                    foreach (string piece in Pieces(text.Substring(block.Span.Start, block.Span.Length), Lines, Characters))
+                    {
+                        yield return () => new Paragraph(EmojiText.ToInline(piece)) { Margin = new Thickness(0) };
+                    }
+
+                    break;
+
+                default:
+                    yield return () => Convert(block);
+                    break;
+            }
+        }
+    }
+
+    private static IEnumerable<string> Pieces(string text, int lines, int characters)
+    {
+        int start = 0;
+        while (start < text.Length)
+        {
+            int end = start;
+            for (int line = 0; line < lines && end < text.Length && end - start < characters; line++)
+            {
+                int next = text.IndexOf('\n', end);
+                end = Math.Min(next < 0 ? text.Length : next + 1, start + characters);
+            }
+
+            if (end < text.Length && char.IsHighSurrogate(text[end - 1]))
+            {
+                end--;
+            }
+
+            yield return text[start..end].TrimEnd('\n', '\r');
+            start = end;
+        }
+    }
+
     /// <summary>The outer blocks with their source text, for a view that makes only the ones that changed.</summary>
     internal static IEnumerable<(string Source, Func<WpfBlock?> Make)> Read(string? markdown, Func<string, CancellationToken, Task<string?>>? pictures = null)
     {
         string text = markdown ?? string.Empty;
+        foreach (MdBlock block in Parse(text, pictures))
+        {
+            int end = Math.Min(block.Span.End + 1, text.Length);
+            yield return (text[Math.Min(block.Span.Start, end)..end], () => Convert(block));
+        }
+    }
+
+    private static MarkdownDocument Parse(string text, Func<string, CancellationToken, Task<string?>>? pictures)
+    {
         MarkdownDocument parsed = Markdig.Markdown.Parse(text, Pipeline);
         foreach (LinkInline image in parsed.Descendants<LinkInline>().Where(l => l.IsImage && pictures is not null))
         {
             image.SetData(typeof(MarkdownPicture), pictures!);
         }
 
-        foreach (MdBlock block in parsed)
-        {
-            int end = Math.Min(block.Span.End + 1, text.Length);
-            yield return (text[Math.Min(block.Span.Start, end)..end], () => Convert(block));
-        }
+        return parsed;
     }
 
     private static WpfBlock? Convert(MdBlock block)
@@ -179,20 +330,8 @@ public static class MarkdownFlowDocumentBuilder
                 return paragraph;
             }
 
-            case FencedCodeBlock or CodeBlock:
-            {
-                var code = (LeafBlock)block;
-                var paragraph = new Paragraph(new Run(code.Lines.ToString().TrimEnd('\n', '\r')))
-                {
-                    FontFamily = Mono,
-                    FontSize = 12,
-                    FlowDirection = FlowDirection.LeftToRight,
-                    Background = CodeBackground,
-                    Padding = new Thickness(8, 6, 8, 6),
-                    Margin = new Thickness(0, 2, 0, 8)
-                };
-                return paragraph;
-            }
+            case CodeBlock code:
+                return ConvertCode(code.Lines.ToString().TrimEnd('\n', '\r'));
 
             case QuoteBlock quote:
             {
@@ -216,13 +355,13 @@ public static class MarkdownFlowDocumentBuilder
             }
 
             case ListBlock list:
-                return ConvertList(list);
+                return ConvertList(list, 0, list.Count);
 
             case ThematicBreakBlock:
                 return new BlockUIContainer(new Border { Height = 1, Background = RuleBrush, Margin = new Thickness(0, 6, 0, 6) });
 
             case MdTable table:
-                return ConvertTable(table);
+                return ConvertTable(table, 0, table.Count);
 
             case HtmlBlock html:
                 return new Paragraph(new Run(html.Lines.ToString())) { FontFamily = Mono, FontSize = 11.5, Foreground = Brushes.Gray };
@@ -253,7 +392,17 @@ public static class MarkdownFlowDocumentBuilder
         }
     }
 
-    private static List ConvertList(ListBlock list)
+    private static Paragraph ConvertCode(string code, bool isPart = false) => new(new Run(code))
+    {
+        FontFamily = Mono,
+        FlowDirection = FlowDirection.LeftToRight,
+        FontSize = 12,
+        Background = CodeBackground,
+        Padding = isPart ? new Thickness(8, 0, 8, 0) : new Thickness(8, 6, 8, 6),
+        Margin = isPart ? new Thickness(0) : new Thickness(0, 2, 0, 8)
+    };
+
+    private static List ConvertList(ListBlock list, int first, int count)
     {
         var result = new List
         {
@@ -261,9 +410,9 @@ public static class MarkdownFlowDocumentBuilder
             Margin = new Thickness(0, 0, 0, 7),
             Padding = new Thickness(18, 0, 0, 0)
         };
-        if (list.IsOrdered && int.TryParse(list.OrderedStart, out int start) && start > 1)
+        if (list.IsOrdered)
         {
-            result.StartIndex = start;
+            result.StartIndex = Math.Max(1, int.TryParse(list.OrderedStart, out int start) ? start : 1) + first;
         }
 
         bool isTaskList = list.OfType<ListItemBlock>().Any(item => item.Descendants<TaskList>().Any());
@@ -273,7 +422,7 @@ public static class MarkdownFlowDocumentBuilder
             result.Padding = new Thickness(4, 0, 0, 0);
         }
 
-        foreach (ListItemBlock item in list.OfType<ListItemBlock>())
+        foreach (ListItemBlock item in list.Skip(first).Take(count).OfType<ListItemBlock>())
         {
             var listItem = new ListItem();
             foreach (MdBlock child in item)
@@ -295,7 +444,7 @@ public static class MarkdownFlowDocumentBuilder
         return result;
     }
 
-    private static WpfTable ConvertTable(MdTable table)
+    private static WpfTable ConvertTable(MdTable table, int first, int count)
     {
         var result = new WpfTable { CellSpacing = 0, Margin = new Thickness(0, 2, 0, 8), BorderBrush = RuleBrush, BorderThickness = new Thickness(1, 1, 0, 0) };
         int columns = table.OfType<MdTableRow>().Select(r => r.Count).DefaultIfEmpty(0).Max();
@@ -306,7 +455,7 @@ public static class MarkdownFlowDocumentBuilder
 
         var group = new TableRowGroup();
         // Markdown has no table without a heading row, so a table that has none gives an empty one.
-        foreach (MdTableRow row in table.OfType<MdTableRow>().Where(r => !r.IsHeader || r.Descendants<LeafInline>().Any()))
+        foreach (MdTableRow row in table.Skip(first).Take(count).OfType<MdTableRow>().Where(r => !r.IsHeader || r.Descendants<LeafInline>().Any()))
         {
             var tableRow = new System.Windows.Documents.TableRow();
             foreach (MdTableCell cell in row.OfType<MdTableCell>())

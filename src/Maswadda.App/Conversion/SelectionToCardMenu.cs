@@ -35,7 +35,7 @@ public static class SelectionToCardMenu
         if (sender is not TextBox editor || editor.ContextMenu is { Tag: MenuTag } ||
             editor.DataContext is not CanvasItemViewModel item ||
             item.ItemType is not (CanvasItemType.Text or CanvasItemType.Code) ||
-            BindingOperations.GetBinding(editor, TextBox.TextProperty)?.Path?.Path != nameof(CanvasItemViewModel.TextContent))
+            (BindingOperations.GetBinding(editor, TextBox.TextProperty) ?? BindingOperations.GetBinding(editor, Elements.LongText.TextProperty))?.Path?.Path != nameof(CanvasItemViewModel.TextContent))
         {
             return;
         }

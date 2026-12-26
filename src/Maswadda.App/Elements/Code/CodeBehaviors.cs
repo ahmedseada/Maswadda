@@ -18,6 +18,14 @@ public static class CodeBehaviors
     public static readonly DependencyProperty TellsFocusProperty = DependencyProperty.RegisterAttached(
         "TellsFocus", typeof(bool), typeof(CodeBehaviors), new PropertyMetadata(false, OnTellsFocusChanged));
 
+    /// <summary>Takes the keyboard when it turns true, only in the popup: the card on the pad below shows the same value.</summary>
+    public static readonly DependencyProperty FocusInPopupProperty = DependencyProperty.RegisterAttached(
+        "FocusInPopup", typeof(bool), typeof(CodeBehaviors), new PropertyMetadata(false, OnFocusInPopupChanged));
+
+    public static bool GetFocusInPopup(DependencyObject d) => (bool)d.GetValue(FocusInPopupProperty);
+
+    public static void SetFocusInPopup(DependencyObject d, bool value) => d.SetValue(FocusInPopupProperty, value);
+
     public static ICommand? GetChooseCommand(DependencyObject d) => (ICommand?)d.GetValue(ChooseCommandProperty);
 
     public static void SetChooseCommand(DependencyObject d, ICommand? value) => d.SetValue(ChooseCommandProperty, value);
@@ -97,6 +105,18 @@ public static class CodeBehaviors
     }
 
     private static void ShowValue(ComboBox box) => box.GetBindingExpression(ComboBox.TextProperty)?.UpdateTarget();
+
+    private static void OnFocusInPopupChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is true && d is TextBox { IsKeyboardFocusWithin: false } box && ElementChrome.GetIsPreview(box))
+        {
+            box.Dispatcher.BeginInvoke(() =>
+            {
+                box.Focus();
+                box.CaretIndex = box.Text.Length;
+            }, System.Windows.Threading.DispatcherPriority.Loaded); // it shows only after this change
+        }
+    }
 
     private static void OnTellsFocusChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
