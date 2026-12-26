@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
@@ -17,7 +18,7 @@ public sealed class HookElementDefinition : ElementDefinition
     public override CanvasItemType Type => CanvasItemType.Hook;
     public override string DisplayName => "Hook";
     public override IReadOnlyList<string> OtherNames => ["action", "automation", "rule", "then", "do", "خطاف", "إجراء", "أتمتة"];
-    public override string Description => "Does one thing when a linked Event sees something: a notification, a line in a card, a summary, or running a card";
+    public override string Description => "Does one thing when a linked Event sees something: a notification, a line in a card, a summary, running a card, or a new issue in a repository";
     public override string BadgeText => "HOOK";
     public override string BadgeColor => "#6D28D9";
     public override string IconKey => "IconElementHook";
@@ -44,6 +45,7 @@ public sealed class HookElementViewModel : AutomationCardViewModel<HookElementCo
     private readonly ICanvasChangeHistory? _history;
     private HookLinks? _links;
     private int _linksRound;
+    private RepositoryElementViewModel? _repository;
 
     public HookElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
         : base(definition, model, services)
@@ -86,12 +88,14 @@ public sealed class HookElementViewModel : AutomationCardViewModel<HookElementCo
                 : _links is { Events: 0 } ? "Draw a line from an Event to this card."
                 : needsTarget && _links is { Target: null } ? TargetHint
                 : !IsOn ? State.OffReason ?? "Off"
+                : ElementCore.Data.Action == HookAction.CreateIssue && _repository is { HasRepository: true, IsControlOn: false } ? "Allow changes in the right-click menu of the Repository card."
                 : string.Empty;
         }
     }
 
     private string TargetHint => ElementCore.Data.Action switch
     {
+        HookAction.CreateIssue => "Draw a line from this card to a Repository card.",
         HookAction.Run => $"Draw a line from this card to a card that runs: {string.Join(", ", (Engine?.Runners.Keys ?? []).Select(t => ElementRegistry.Default.Get(t).DisplayName).Order())}.",
         HookAction.AddLine or HookAction.Summarize or HookAction.Translate or HookAction.Tag => "Draw a line from this card to a text or a list.",
         _ => "Draw a line from this card to another one."
@@ -149,6 +153,7 @@ public sealed class HookElementViewModel : AutomationCardViewModel<HookElementCo
             _history.Changed -= OnPadChanged;
         }
 
+        Follow(null);
         base.OnDisposing();
     }
 
@@ -192,12 +197,43 @@ public sealed class HookElementViewModel : AutomationCardViewModel<HookElementCo
             if (round == _linksRound && !IsDisposed)
             {
                 _links = links;
+                Follow(action == HookAction.CreateIssue && links.Target is { } target
+                    ? (Host as BoardViewModel)?.Items.OfType<RepositoryElementViewModel>().FirstOrDefault(c => c.Id == target.Id) : null);
                 RefreshAll();
             }
         }
         catch (Exception ex)
         {
             OnError(ex);
+        }
+    }
+
+    /// <summary>Whether changes are allowed is only in the memory of the Repository card.</summary>
+    private void Follow(RepositoryElementViewModel? card)
+    {
+        if (ReferenceEquals(card, _repository))
+        {
+            return;
+        }
+
+        if (_repository is not null)
+        {
+            _repository.PropertyChanged -= OnRepositoryChanged;
+        }
+
+        _repository = card;
+        if (card is not null)
+        {
+            card.PropertyChanged += OnRepositoryChanged;
+        }
+    }
+
+    private void OnRepositoryChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(RepositoryElementViewModel.IsControlOn))
+        {
+            OnPropertyChanged(nameof(Note));
+            OnPropertyChanged(nameof(HasLast));
         }
     }
 
@@ -219,6 +255,7 @@ public sealed class HookElementViewModel : AutomationCardViewModel<HookElementCo
             One(HookAction.Colour, "Colour the Linked Card"),
             One(HookAction.Move, "Bring the Linked Card Here"),
             One(HookAction.Run, "Run the Linked Card", "It asks before the first run and shows what will happen"),
+            One(HookAction.CreateIssue, "Create an Issue in the Linked Repository", "It asks before each one, here on the card. The Repository card must allow changes. On Azure DevOps it is a work item"),
             new("hook.do.model", "With Your Model")
             {
                 RequiresAi = true,

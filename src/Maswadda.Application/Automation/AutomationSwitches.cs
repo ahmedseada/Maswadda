@@ -46,6 +46,12 @@ public sealed record CardSwitch
 
     public RunPermission? Permission { get; init; }
 
+    /// <summary>What an Event has seen in its repository; null before the first look.</summary>
+    public RepositoryMemory? Memory { get; init; }
+
+    /// <summary>The issues a Hook created, newest first.</summary>
+    public IReadOnlyList<MadeIssue> Made { get; init; } = [];
+
     /// <summary>Newest first.</summary>
     public IReadOnlyList<Happened> History { get; init; } = [];
 }

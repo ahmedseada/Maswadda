@@ -47,7 +47,10 @@ public enum HookAction
 
     Summarize,
     Translate,
-    Tag
+    Tag,
+
+    /// <summary>A new issue or work item in the repository of the linked Repository card, after the user's yes to each one.</summary>
+    CreateIssue
 }
 
 /// <summary>Stored data of a Hook card. Its switch, its permission and its history are kept apart: a copy of the card is off.</summary>
@@ -107,6 +110,7 @@ public sealed class HookElementCore : ElementCoreBase<HookElementData>
         HookAction.Summarize => "summarize it into",
         HookAction.Translate => "translate it into",
         HookAction.Tag => "write tags for it into",
+        HookAction.CreateIssue => "create an issue in",
         _ => "do something"
     };
 

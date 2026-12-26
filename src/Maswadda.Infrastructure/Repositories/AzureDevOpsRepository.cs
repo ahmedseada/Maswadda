@@ -42,6 +42,18 @@ public sealed partial class AzureDevOpsRepository(RepositoryApi api) : IReposito
         });
     }
 
+    public Task<RepositoryResult<RepositoryPage>> GetReviewRequestsAsync(RepositoryAddress repository, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        return RepositoryApi.ResultOfAsync(async () =>
+        {
+            string me = (await WhoAsync(api, repository, ct).ConfigureAwait(false)).Id;
+            RepositoryAnswer answer = await PullPageAsync(repository, $"active&searchCriteria.reviewerId={Uri.EscapeDataString(me)}", 0, ct).ConfigureAwait(false);
+            RepositoryItem[] pulls = [.. answer.Json.Each("value").Select(p => Pull(repository, p))];
+            return new RepositoryPage(pulls, pulls.Length == PageSize ? Next(PageSize) : null);
+        });
+    }
+
     public Task<RepositoryResult<RepositoryDetails>> GetDetailsAsync(RepositoryAddress repository, RepositoryTab tab, string id, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(repository);

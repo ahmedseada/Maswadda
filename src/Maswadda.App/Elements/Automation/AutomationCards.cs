@@ -116,6 +116,17 @@ public abstract class AutomationCardViewModel<TCore> : CoreElementViewModel<TCor
 
     protected abstract IReadOnlyList<SentencePart> CreateSentence();
 
+    /// <summary>The card says how long ago something was, so it follows the clock.</summary>
+    protected virtual bool SaysWhen => _state.History.Count > 0;
+
+    /// <summary>Called about once a minute while <see cref="SaysWhen"/>, and after each refresh.</summary>
+    protected virtual void OnMinute()
+    {
+    }
+
+    /// <summary>How long ago, in the words of the history.</summary>
+    protected string AgoOf(DateTimeOffset at) => Ago(_clock.UtcNow - at, at);
+
     /// <summary>Called when the engine has something new about this card, on the thread of the window.</summary>
     protected virtual void OnStateChanged(AutomationState before)
     {
@@ -240,7 +251,8 @@ public abstract class AutomationCardViewModel<TCore> : CoreElementViewModel<TCor
         }
 
         // "2 min ago" needs a minute hand, but only on a card that says it.
-        if (lines.Count > 0)
+        OnMinute();
+        if (SaysWhen)
         {
             _minutes ??= GetAppService<ScheduledAlertService>()?.SubscribeLive(RefreshLines, LiveTickRate.Minute);
         }

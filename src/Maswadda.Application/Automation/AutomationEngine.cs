@@ -4,6 +4,7 @@ using Maswadda.Application.CardGraph;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Git;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Repositories;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 using Microsoft.Extensions.Logging;
@@ -25,16 +26,37 @@ public sealed record AutomationParts(
 
     public FolderEventTiming FolderTiming { get; init; } = FolderEventTiming.Default;
 
+    /// <summary>Looks at repositories for the Event cards.</summary>
+    public RepositoryEvents? Repositories { get; init; }
+
+    /// <summary>The one way to change a repository; it asks the user each time.</summary>
+    public RepositoryControl? Changes { get; init; }
+
+    public IAutomationWindow? Window { get; init; }
+
     /// <summary>How a hook waits; replaced in tests.</summary>
     public Func<TimeSpan, CancellationToken, Task> Wait { get; init; } = Task.Delay;
 }
 
-/// <summary>A question a hook asks before it runs a card: exactly what will happen.</summary>
-public sealed record HookQuestion(string Title, string Details, string Fingerprint, Guid LineId, Guid TargetId);
+/// <summary>A question a hook asks before it runs a card or changes a repository: exactly what will happen.</summary>
+public sealed record HookQuestion(string Title, string Details, string Fingerprint, Guid LineId, Guid TargetId)
+{
+    public string ConfirmLabel { get; init; } = "Allow";
+
+    /// <summary>Set for a question about one change only: the answer ends the wait and is not kept as a permission.</summary>
+    internal TaskCompletionSource<bool>? Once { get; init; }
+}
 
 /// <summary>What an Event or Hook card shows beside its stored text.</summary>
 /// <param name="Problem">Why it cannot notice anything now, or null.</param>
-public sealed record AutomationState(bool IsOn, string? OffReason, IReadOnlyList<Happened> History, string? Problem, HookQuestion? Question, bool IsWorking);
+public sealed record AutomationState(bool IsOn, string? OffReason, IReadOnlyList<Happened> History, string? Problem, HookQuestion? Question, bool IsWorking)
+{
+    /// <summary>When the repository was last read; null when it never was, or for another kind of card.</summary>
+    public DateTimeOffset? LookedAt { get; init; }
+
+    /// <summary>The first look is under way.</summary>
+    public bool IsLooking { get; init; }
+}
 
 /// <summary>What the lines of a hook lead to.</summary>
 /// <param name="Target">The card its action works on; null when none fits or the action needs none.</param>
@@ -50,7 +72,7 @@ public sealed record HookLinks(int Events, CanvasItem? Target, Guid? LineId);
 /// <item>What a hook changes carries the hook's id (<see cref="HookChain"/>), through other hooks too, and never starts it again.</item>
 /// </list>
 /// </summary>
-public sealed class AutomationEngine : IAsyncDisposable
+public sealed partial class AutomationEngine : IAsyncDisposable
 {
     /// <summary>More runs than this in one minute switch a hook off.</summary>
     public const int MaxRunsPerMinute = 12;
@@ -108,6 +130,7 @@ public sealed class AutomationEngine : IAsyncDisposable
     public bool CanNotice(EventKind kind) =>
         kind is EventKind.AtTime or EventKind.Every or EventKind.TimerEnds or EventKind.ReminderDue ? _parts.Time is not null
         : EventElementCore.IsProject(kind) ? _parts.Git is not null
+        : EventElementCore.IsRepository(kind) ? _parts.Repositories is not null
         : !EventElementCore.IsIdrak(kind) || _parts.Models is not null;
 
     /// <summary>Reads the switches and starts what they ask for. Call it once, off the thread of the window.</summary>
@@ -153,9 +176,15 @@ public sealed class AutomationEngine : IAsyncDisposable
         bool isOn = _parts.Switches.IsOn(cardId, padId, text);
         lock (_gate)
         {
-            string? problem = isOn && _armed.FirstOrDefault(a => a.CardId == cardId) is { } armed ? _problems.GetValueOrDefault(armed.Key) : null;
+            Armed? armed = isOn ? _armed.FirstOrDefault(a => a.CardId == cardId) : null;
+            string? problem = armed is null ? null : _problems.GetValueOrDefault(armed.Key);
+            DateTimeOffset? looked = armed is not null && _looked.TryGetValue(armed.Key, out DateTimeOffset at) ? at : null;
             HookQuestion? question = isOn && _questions.TryGetValue(cardId, out var asked) ? asked.Question : null;
-            return new AutomationState(isOn, isOn ? null : kept.OffReason, kept.History, problem, question, isOn && _workers.GetValueOrDefault(cardId) is { IsBusy: true });
+            return new AutomationState(isOn, isOn ? null : kept.OffReason, kept.History, problem, question, isOn && _workers.GetValueOrDefault(cardId) is { IsBusy: true })
+            {
+                LookedAt = looked,
+                IsLooking = armed is not null && EventElementCore.IsRepository(armed.Data.Kind) && looked is null && problem is null
+            };
         }
     }
 
@@ -173,7 +202,8 @@ public sealed class AutomationEngine : IAsyncDisposable
             Hash = AutomationSwitches.HashOf(card.TextContent),
             Lines = [.. lines.Where(l => l.SourceItemId == card.Id || l.TargetItemId == card.Id).Select(l => l.Id)],
             Permission = kept?.PadId == card.BoardId ? kept.Permission : null, // still tied to its fingerprint
-            History = kept?.PadId == card.BoardId ? kept.History : []
+            Made = kept?.PadId == card.BoardId ? kept.Made : [],
+            History = kept?.PadId == card.BoardId ? kept.History : [] // and no memory: the first look after switching on only remembers
         });
         lock (_gate)
         {
@@ -248,6 +278,12 @@ public sealed class AutomationEngine : IAsyncDisposable
             }
 
             _questions.Remove(hookId);
+            if (asked.Question.Once is { } once)
+            {
+                once.TrySetResult(allow);
+                return;
+            }
+
             if (allow)
             {
                 waiting = asked.Waiting;
@@ -342,6 +378,7 @@ public sealed class AutomationEngine : IAsyncDisposable
 
         watches.ForEach(w => w.Dispose());
         workers.ForEach(w => w.Stop());
+        _parts.Repositories?.Dispose();
         await _parts.Switches.DisposeAsync().ConfigureAwait(false);
     }
 
@@ -446,6 +483,11 @@ public sealed class AutomationEngine : IAsyncDisposable
                     continue;
                 }
 
+                if (EventElementCore.IsRepository(data.Kind) && data.Repository.Length == 0)
+                {
+                    continue;
+                }
+
                 if (EventElementCore.IsProject(data.Kind) && data.Folder.Length == 0)
                 {
                     project ??= (await _parts.Pads.GetByIdAsync(pad.Key, _closing.Token).ConfigureAwait(false))?.ProjectFolder ?? string.Empty;
@@ -465,6 +507,7 @@ public sealed class AutomationEngine : IAsyncDisposable
         EventKind.TimerEnds or EventKind.ReminderDue => "alerts",
         EventKind.FileNew or EventKind.FileChanged => $"{data.Kind}|{data.Folder.ToUpperInvariant()}|{data.Filter.ToUpperInvariant()}",
         EventKind.Commit or EventKind.BranchChanged => $"git|{data.Folder.ToUpperInvariant()}",
+        _ when EventElementCore.IsRepository(data.Kind) => $"repository|{data.Kind}|{data.Repository.ToUpperInvariant()}",
         _ when EventElementCore.IsIdrak(data.Kind) => "idrak",
         _ => "pad"
     };
@@ -478,6 +521,7 @@ public sealed class AutomationEngine : IAsyncDisposable
         Dictionary<string, Armed> wanted = armed.Where(a => a.Key != "pad").DistinctBy(a => a.Key).ToDictionary(a => a.Key);
         List<IDisposable> ended = [];
         List<Guid> changed = [];
+        List<RepositoryWatch> late = [];
         lock (_gate)
         {
             if (_closing.IsCancellationRequested)
@@ -486,12 +530,18 @@ public sealed class AutomationEngine : IAsyncDisposable
             }
 
             changed.AddRange(_armed.Select(a => a.CardId).Except(armed.Select(a => a.CardId)));
+
+            // A card that joins a running watch needs its first look now, or it would miss what comes before the next one.
+            HashSet<(Guid, string)> known = [.. _armed.Select(a => (a.CardId, a.Key))];
+            late.AddRange(armed.Where(a => !known.Contains((a.CardId, a.Key)) && _parts.Switches.Get(a.CardId)?.Memory?.Key != a.Key)
+                .Select(a => _watches.GetValueOrDefault(a.Key)).OfType<RepositoryWatch>().Distinct());
             _armed = armed;
             foreach (string key in _watches.Keys.Except(wanted.Keys).ToList())
             {
                 ended.Add(_watches[key]);
                 _watches.Remove(key);
                 _problems.Remove(key);
+                _looked.Remove(key);
             }
 
             foreach (Guid gone in _lastTicks.Keys.Except(armed.Select(a => a.CardId)).ToList())
@@ -515,6 +565,7 @@ public sealed class AutomationEngine : IAsyncDisposable
         }
 
         ended.ForEach(w => w.Dispose());
+        late.ForEach(w => w.LookNow());
         changed.ForEach(id => Changed?.Invoke(id));
     }
 
@@ -570,6 +621,9 @@ public sealed class AutomationEngine : IAsyncDisposable
                 }
 
                 return new ProjectEvents(_parts.Git!, data.Folder, (kind, title, text) => Report(key, kind, title, text, Environment.TickCount64 - GitDelayMs, Environment.TickCount64), Problem);
+            case EventKind.BuildFailed or EventKind.ReviewRequested or EventKind.NewIssue:
+                RepositoryAddress repository = RepositoryAddress.ParseStored(data.Repository)!;
+                return _parts.Repositories!.Watch(repository, data.Kind, page => Looked(key, repository, data.Kind, page), Problem);
             default:
                 return _parts.Models!.Listen(reported, seen => Report(key, seen.Kind, seen.Title, string.Empty, Environment.TickCount64, Environment.TickCount64));
         }
@@ -690,7 +744,7 @@ public sealed class AutomationEngine : IAsyncDisposable
                 Changed?.Invoke(kept.CardId);
             }
 
-            DropQuestion(kept.CardId, q => gone.Contains(q.LineId) || ContentDiffers(q.TargetId));
+            DropQuestion(kept.CardId, q => gone.Contains(q.LineId) || (q.Once is null && ContentDiffers(q.TargetId))); // another tab on a Repository card is no other repository
         }
 
         if (step.Kind == CanvasChangeKind.Applied)
@@ -773,6 +827,7 @@ public sealed class AutomationEngine : IAsyncDisposable
             }
 
             _questions.Remove(hookId);
+            asked.Question.Once?.TrySetResult(false); // the wait for it ends with a no
         }
 
         Changed?.Invoke(hookId);
@@ -869,7 +924,7 @@ public sealed class AutomationEngine : IAsyncDisposable
 
         try
         {
-            outcome = await HookChain.RunAsync(chain, () => ActAsync(hook, data, occurrence, ct)).ConfigureAwait(false);
+            outcome = await HookChain.RunAsync(chain, () => ActAsync(hook, data, occurrence, chain, ct)).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -930,7 +985,7 @@ public sealed class AutomationEngine : IAsyncDisposable
         };
     }
 
-    private async Task<HookOutcome> ActAsync(CanvasItem hook, HookElementData data, EventOccurrence occurrence, CancellationToken ct)
+    private async Task<HookOutcome> ActAsync(CanvasItem hook, HookElementData data, EventOccurrence occurrence, IReadOnlyList<Guid> chain, CancellationToken ct)
     {
         if (data.Check == HookCheck.Ask)
         {
@@ -947,6 +1002,11 @@ public sealed class AutomationEngine : IAsyncDisposable
         if (HookElementCore.NeedsTarget(data.Action) && links.Target is null)
         {
             return HookOutcome.Failed("No linked card fits this action");
+        }
+
+        if (data.Action == HookAction.CreateIssue)
+        {
+            return await CreateIssueAsync(hook, links, occurrence, chain, ct).ConfigureAwait(false);
         }
 
         return data.Action == HookAction.Run

@@ -5,6 +5,7 @@ using Maswadda.Application.CardGraph;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Repositories;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 using Maswadda.Domain.ValueObjects;
@@ -275,6 +276,11 @@ public sealed class FakeWindow : IAutomationWindow
     public Task CommitEditsAsync(Guid padId, Guid cardId) => Commit(padId, cardId);
 
     public void Notify(string title, string text, Guid padId, Guid cardId) => Notes.Enqueue(text);
+
+    /// <summary>The switch of the Repository card; null while its pad is closed.</summary>
+    public RepositoryControlSwitch? Changes { get; set; }
+
+    public Task<RepositoryControlSwitch?> ChangesOfAsync(Guid padId, Guid cardId) => Task.FromResult(Changes);
 }
 
 /// <summary>Code cards "run" here: the text of the card is the command that is shown.</summary>
