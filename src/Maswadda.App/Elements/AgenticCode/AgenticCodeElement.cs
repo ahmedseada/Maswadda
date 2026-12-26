@@ -395,7 +395,15 @@ public sealed class AgenticCodeElementViewModel : CoreElementViewModel<AgenticCo
     /// <summary>The same card in another window started or cleared its job; this view shows the same.</summary>
     private void OnRunsChanged(Guid card)
     {
-        if (card != Id || _isStarting)
+        if (card == Id)
+        {
+            _ = DeliveryBus.RunOnUiAsync(ShowTheRun);
+        }
+    }
+
+    private void ShowTheRun()
+    {
+        if (IsDisposed || _isStarting)
         {
             return;
         }
@@ -418,9 +426,17 @@ public sealed class AgenticCodeElementViewModel : CoreElementViewModel<AgenticCo
 
     private void OnLinesChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        ReadParts();
-        NotifyRun();
+        // Most lines of a pad are between other cards.
+        if (!JoinedCards().SequenceEqual(Parts.Select(p => p.Card)))
+        {
+            ReadParts();
+            NotifyRun();
+        }
     }
+
+    private IEnumerable<CanvasItemViewModel> JoinedCards() => _board is null ? [] : _board.Connections.Where(c => c.Target == this && c.Source != this)
+        .Select(c => c.Source).Distinct()
+        .Where(c => !PrivateCards.Has(c.ItemType) && c.ItemType != CanvasItemType.File && CheckerCardSources.ToSource(c) is not null);
 
     private void OnBoardChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
@@ -438,10 +454,7 @@ public sealed class AgenticCodeElementViewModel : CoreElementViewModel<AgenticCo
             _ = part.IsAdded ? _added.Add(part.Card.Id) : _added.Remove(part.Card.Id);
         }
 
-        Parts = _board is null ? [] : [.. _board.Connections.Where(c => c.Target == this && c.Source != this)
-            .Select(c => c.Source).Distinct()
-            .Where(c => !PrivateCards.Has(c.ItemType) && c.ItemType != CanvasItemType.File && CheckerCardSources.ToSource(c) is not null)
-            .Select(c => new JobPartViewModel(c, _added.Contains(c.Id)))];
+        Parts = [.. JoinedCards().Select(c => new JobPartViewModel(c, _added.Contains(c.Id)))];
         Notify(nameof(Parts), nameof(HasParts), nameof(FolderChoices));
     }
 

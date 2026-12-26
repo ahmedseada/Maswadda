@@ -156,6 +156,7 @@ public sealed class HookTests
         await f.ChainAsync(source, now, notes);
         await f.AddAsync(CanvasItemType.Text, "One", "x");
         await f.UntilAsync(now, 1);
+        await Eventually.TrueAsync(() => waits.Count > 0); // the other hook starts at the same time, not before
         Assert.Equal(TimeSpan.FromMinutes(10), Assert.Single(waits));
         Assert.Empty(f.Window.Notes);
         f.Engine.SwitchOff(later.Id);

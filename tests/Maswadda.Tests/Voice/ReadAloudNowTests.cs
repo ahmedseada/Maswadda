@@ -58,7 +58,7 @@ public sealed class ReadAloudNowTests
         ReadAloudNowViewModel readAloud = ReadAloud(pad, player, messages);
 
         Task reading = readAloud.ToggleAsync();
-        Assert.True(SpinWait.SpinUntil(() => player.IsReading, Limit)); // the voice is looked for in the background
+        await Eventually.TrueAsync(() => player.IsReading); // the voice is looked for in the background
         Assert.Equal("Stop Reading", ActionOf(readAloud, card)!.Label);
         await readAloud.ToggleAsync();
         await reading.WaitAsync(Limit);
