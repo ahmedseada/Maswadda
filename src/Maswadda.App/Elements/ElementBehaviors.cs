@@ -75,7 +75,7 @@ public static partial class ElementBehaviors
 
         System.ComponentModel.PropertyChangedEventHandler handler = (_, args) =>
         {
-            if (args.PropertyName == nameof(CanvasItemViewModel.IsEditing) && owner.IsEditing && !element.IsKeyboardFocusWithin)
+            if (args.PropertyName == nameof(CanvasItemViewModel.IsEditing) && owner.IsEditing && !element.IsKeyboardFocusWithin && !IsWrittenIn(owner))
             {
                 element.Dispatcher.BeginInvoke(() =>
                 {
@@ -91,6 +91,10 @@ public static partial class ElementBehaviors
         element.SetValue(EditingSubscriptionProperty, handler);
         element.Tag ??= owner;
     }
+
+    /// <summary>Another editor of the card has the keyboard. Two that take it from each other would never stop.</summary>
+    private static bool IsWrittenIn(CanvasItemViewModel owner) =>
+        Keyboard.FocusedElement is TextBox box && GetFocusWhenEditing(box) && ReferenceEquals(ElementChrome.GetOwner(box), owner);
 
     private static void OnEditingTargetUnloaded(object sender, RoutedEventArgs e)
     {

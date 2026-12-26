@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
 
 namespace Maswadda.App.Elements;
@@ -22,6 +23,15 @@ public static class LongText
         });
 
     private static readonly ConditionalWeakTable<TextBox, Filling> Boxes = [];
+
+    // As a class handler it runs before those of the box, so that they find the bound text up to date, as with a bound Text.
+    static LongText() => EventManager.RegisterClassHandler(typeof(TextBox), TextBoxBase.TextChangedEvent, new TextChangedEventHandler((sender, _) =>
+    {
+        if (Boxes.TryGetValue((TextBox)sender, out Filling? filling))
+        {
+            filling.OnTyped();
+        }
+    }));
 
     public static string? GetText(DependencyObject d) => (string?)d.GetValue(TextProperty);
 
@@ -49,7 +59,6 @@ public static class LongText
         public Filling(TextBox box)
         {
             _box = box;
-            box.TextChanged += OnTyped;
             box.IsVisibleChanged += (_, _) => FillSoon();
         }
 
@@ -105,7 +114,7 @@ public static class LongText
             FillSoon();
         }
 
-        private void OnTyped(object sender, TextChangedEventArgs e)
+        public void OnTyped()
         {
             if (!_isOwnChange)
             {
