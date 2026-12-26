@@ -251,7 +251,7 @@ public sealed class TerminalSession : IDisposable
         }
 
         string? directory = TerminalPaths.NormalizeReportedDirectory(raw);
-        if (directory is null)
+        if (directory is null || TerminalPaths.IsOtherComputer(directory, StartDirectory))
         {
             return;
         }

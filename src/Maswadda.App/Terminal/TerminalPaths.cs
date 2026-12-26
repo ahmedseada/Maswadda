@@ -65,6 +65,13 @@ public static partial class TerminalPaths
         return path.Replace('/', '\\');
     }
 
+    /// <summary>
+    /// A network folder on another share than <paramref name="start"/>. Any program can print a folder report, and only looking at such
+    /// a folder would sign the user in at the computer it names.
+    /// </summary>
+    public static bool IsOtherComputer(string directory, string start) =>
+        directory.StartsWith(@"\\", StringComparison.Ordinal) && !string.Equals(Path.GetPathRoot(directory), Path.GetPathRoot(start), StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The last folder name, for tab captions ("C:\" stays "C:\").</summary>
     public static string LeafName(string? directory)
     {

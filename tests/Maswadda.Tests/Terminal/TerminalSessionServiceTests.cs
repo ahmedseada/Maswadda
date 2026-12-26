@@ -150,6 +150,23 @@ public sealed class TerminalSessionServiceTests : IDisposable
         Assert.Equal("feature", session.GitBranch);
     }
 
+    /// <summary>Any program can print such a report, and only looking at the folder would sign the user in at that computer.</summary>
+    [Theory]
+    [InlineData(@"\\elsewhere\share")]
+    [InlineData("//elsewhere/share")]
+    [InlineData(@"\\?\UNC\elsewhere\share")]
+    public void WorkingDirectoryReport_OfAnotherComputer_IsNotFollowed(string folder)
+    {
+        using var service = new TerminalSessionService(_catalog, _factory, _ => null);
+        TerminalSession session = service.CreateSession(workingDirectory: _root)!;
+
+        _factory.Started[0].Emit($"\u001b]9;9;\"{folder}\"\u001b\\");
+
+        Assert.Equal(_root, session.WorkingDirectory);
+        Assert.True(TerminalPaths.IsOtherComputer(@"\\elsewhere\share", @"\\server\share\folder"));
+        Assert.False(TerminalPaths.IsOtherComputer(@"\\server\share\other", @"\\server\share\folder"));
+    }
+
     [Fact]
     public void IsBusy_FromEnterToTheNextPrompt_AndWhileAProgramIsLeft()
     {
