@@ -17,35 +17,37 @@ namespace Maswadda.Tests.Presentation;
 public sealed class AddElementSearchTests
 {
     [Fact]
-    public async Task TheButtonTheKeysAndThePlus_OpenTheList_WithEveryElementOnce()
-    {
-        await using PadWorkspaceHarness h = await StartAsync();
-        QuickOpenViewModel quickOpen = h.Main.QuickOpen;
+    public void TheButtonTheKeysAndThePlus_OpenTheList_WithEveryElementOnce() =>
+        // With a UI thread, as in the app: the cards of the other pads arrive there while the list is in use.
+        HiddenDesktop.Run(async () =>
+        {
+            await using PadWorkspaceHarness h = await StartAsync();
+            QuickOpenViewModel quickOpen = h.Main.QuickOpen;
 
-        h.Main.OpenAddElementCommand.Execute(null);
-        Assert.True(quickOpen.IsOpen);
-        Assert.True(quickOpen.IsAddMode);
-        Assert.True(quickOpen.ShowPlaceholder);
-        Assert.Equal("ADD AN ELEMENT", quickOpen.ModeBadge);
-        Assert.Equal(ElementRegistry.Default.SearchEntries.Select(e => e.DisplayName), quickOpen.FilteredEntries.Select(e => e.Title));
-        Assert.Equal(ElementRegistry.Default.SearchEntries.Select(e => e.Category.ToString()), quickOpen.FilteredEntries.Select(e => e.Group));
-        Assert.All(quickOpen.FilteredEntries, e => Assert.NotNull(e.IconKey));
-        quickOpen.Close();
-        Assert.False(quickOpen.IsAddMode);
+            h.Main.OpenAddElementCommand.Execute(null);
+            Assert.True(quickOpen.IsOpen);
+            Assert.True(quickOpen.IsAddMode);
+            Assert.True(quickOpen.ShowPlaceholder);
+            Assert.Equal("ADD AN ELEMENT", quickOpen.ModeBadge);
+            Assert.Equal(ElementRegistry.Default.SearchEntries.Select(e => e.DisplayName), quickOpen.FilteredEntries.Select(e => e.Title));
+            Assert.Equal(ElementRegistry.Default.SearchEntries.Select(e => e.Category.ToString()), quickOpen.FilteredEntries.Select(e => e.Group));
+            Assert.All(quickOpen.FilteredEntries, e => Assert.NotNull(e.IconKey));
+            quickOpen.Close();
+            Assert.False(quickOpen.IsAddMode);
 
-        Assert.True(h.Main.TryRunShortcut(Key.A, ModifierKeys.Control | ModifierKeys.Shift, isTyping: true, inCardEditor: true));
-        Assert.True(quickOpen.IsAddMode);
-        quickOpen.Close();
+            Assert.True(h.Main.TryRunShortcut(Key.A, ModifierKeys.Control | ModifierKeys.Shift, isTyping: true, inCardEditor: true));
+            Assert.True(quickOpen.IsAddMode);
+            quickOpen.Close();
 
-        h.Main.OpenQuickOpenCommand.Execute(null);
-        Assert.False(quickOpen.IsAddMode);
-        quickOpen.Query = "+";
-        Assert.True(quickOpen.IsAddMode);
-        Assert.Equal(ElementRegistry.Default.SearchEntries.Count, quickOpen.FilteredEntries.Count);
-        quickOpen.Query = "";
-        Assert.False(quickOpen.IsAddMode);
-        Assert.DoesNotContain(quickOpen.FilteredEntries, e => e.Kind == QuickOpenKind.AddElement);
-    }
+            h.Main.OpenQuickOpenCommand.Execute(null);
+            Assert.False(quickOpen.IsAddMode);
+            quickOpen.Query = "+";
+            Assert.True(quickOpen.IsAddMode);
+            Assert.Equal(ElementRegistry.Default.SearchEntries.Count, quickOpen.FilteredEntries.Count);
+            quickOpen.Query = "";
+            Assert.False(quickOpen.IsAddMode);
+            Assert.DoesNotContain(quickOpen.FilteredEntries, e => e.Kind == QuickOpenKind.AddElement);
+        });
 
     [Fact]
     public void EveryElementOfTheToolbar_IsFoundFirst_ByItsName()
@@ -143,25 +145,27 @@ public sealed class AddElementSearchTests
     }
 
     [Fact]
-    public async Task NormalSearch_ShowsTheElementOnce_AndTheCommandsAndVoiceKeepTheirEntries()
-    {
-        await using PadWorkspaceHarness h = await StartAsync();
-        QuickOpenViewModel quickOpen = h.Main.QuickOpen;
-        h.Main.OpenQuickOpenCommand.Execute(null);
+    public void NormalSearch_ShowsTheElementOnce_AndTheCommandsAndVoiceKeepTheirEntries() =>
+        // With a UI thread, as in the app: the cards of the other pads arrive there while the list is in use.
+        HiddenDesktop.Run(async () =>
+        {
+            await using PadWorkspaceHarness h = await StartAsync();
+            QuickOpenViewModel quickOpen = h.Main.QuickOpen;
+            h.Main.OpenQuickOpenCommand.Execute(null);
 
-        quickOpen.Query = "note";
-        QuickOpenEntry note = Assert.Single(quickOpen.FilteredEntries, e => e.ShortcutHint == "Ctrl+N");
-        Assert.Equal((QuickOpenKind.AddElement, QuickOpenViewModel.AddElementGroup), (note.Kind, note.Group));
+            quickOpen.Query = "note";
+            QuickOpenEntry note = Assert.Single(quickOpen.FilteredEntries, e => e.ShortcutHint == "Ctrl+N");
+            Assert.Equal((QuickOpenKind.AddElement, QuickOpenViewModel.AddElementGroup), (note.Kind, note.Group));
 
-        quickOpen.Query = "code";
-        Assert.Contains(quickOpen.FilteredEntries, e => e.Kind == QuickOpenKind.AddElement && e.Title == "Code");
-        Assert.DoesNotContain(quickOpen.FilteredEntries, e => e.Title == "New Code");
+            quickOpen.Query = "code";
+            Assert.Contains(quickOpen.FilteredEntries, e => e.Kind == QuickOpenKind.AddElement && e.Title == "Code");
+            Assert.DoesNotContain(quickOpen.FilteredEntries, e => e.Title == "New Code");
 
-        quickOpen.Query = ">new code";
-        Assert.Contains(quickOpen.FilteredEntries, e => e.Title == "New Code");
-        Assert.DoesNotContain(quickOpen.FilteredEntries, e => e.Kind == QuickOpenKind.AddElement);
-        Assert.Contains(h.Main.BuildCommandEntries(), e => e.Title == "New Code"); // what voice commands match
-    }
+            quickOpen.Query = ">new code";
+            Assert.Contains(quickOpen.FilteredEntries, e => e.Title == "New Code");
+            Assert.DoesNotContain(quickOpen.FilteredEntries, e => e.Kind == QuickOpenKind.AddElement);
+            Assert.Contains(h.Main.BuildCommandEntries(), e => e.Title == "New Code"); // what voice commands match
+        });
 
     [Fact]
     public async Task WithNoPadOpen_ItSaysSo()
