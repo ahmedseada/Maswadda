@@ -4,7 +4,7 @@
     <RootNamespace>Maswadda.Ai.Idrak</RootNamespace>
     <AssemblyName>Maswadda.Ai.Idrak</AssemblyName>
     <!-- Prebuilt Idrak packages in D:\Projects\LocalNuGet (see nuget.config); the suffix is the Idrak commit they were packed from. -->
-    <IdrakVersion>0.4.1-local.fc540d7c</IdrakVersion>
+    <IdrakVersion>0.4.1-local.c6330822</IdrakVersion>
   </PropertyGroup>
 
   <ItemGroup>
