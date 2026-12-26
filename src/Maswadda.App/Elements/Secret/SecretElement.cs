@@ -250,6 +250,17 @@ public sealed class SecretElementViewModel : CoreElementViewModel<SecretElementC
     public override ActionDescriptor? GetPrimaryAction(ElementActionContext context) =>
         new("secret.copy", "Copy Secret Value", CopyValueCommand);
 
+    protected override string ContentName => "its label and saved value";
+
+    protected override string? ClearNote => "The value is not shown anywhere.";
+
+    protected override void StopWork()
+    {
+        base.StopWork();
+        IsEditingValue = false;
+        StatusText = null;
+    }
+
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);

@@ -381,6 +381,36 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
         return false;
     }
 
+    protected override string ContentName => "its address and page preview";
+
+    protected override void StopWork()
+    {
+        base.StopWork();
+        _fetchCts?.Cancel();
+        _fetchCts = null;
+        IsFetching = false;
+        PreviewError = null;
+        ClearPreview();
+        _cacheChecked = false;
+    }
+
+    /// <summary>Keeps a typed address without fetching its page.</summary>
+    internal override async Task CommitTypedAsync()
+    {
+        if (IsEditing)
+        {
+            IsEditing = false;
+            if (EditableUrl.Trim() is { Length: > 0 } typed && typed != Url && TrySetUrl(typed, "Edit URL"))
+            {
+                StopWork();
+            }
+
+            EditableUrl = Url;
+        }
+
+        await base.CommitTypedAsync();
+    }
+
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);
@@ -439,6 +469,9 @@ public sealed class LinkElementViewModel : CanvasItemViewModel
     {
         OnPropertyChanged(nameof(PageTitle));
         OnPropertyChanged(nameof(PageDirection));
+
+        // Undo gave a cleared card its address back.
+        EnsureCacheLoaded();
     }
 
     protected override void LoadElementData() => EditableUrl = Url;

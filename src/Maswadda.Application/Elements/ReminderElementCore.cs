@@ -350,7 +350,7 @@ public sealed partial class ReminderElementCore : ElementCoreBase<ReminderElemen
 
     private string PlaceText => Data.Place is null ? string.Empty : $", at {Data.Place}";
 
-    private static DateTimeOffset DefaultDueAt(DateTimeOffset nowUtc)
+    public static DateTimeOffset DefaultDueAt(DateTimeOffset nowUtc)
     {
         DateTimeOffset target = nowUtc.AddHours(1);
         long fiveMinutes = TimeSpan.FromMinutes(5).Ticks;

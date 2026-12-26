@@ -56,6 +56,7 @@ public class ElementChrome : Control
 
     private ButtonBase? _foldButton;
     private ButtonBase? _taskCheck;
+    private UIElement? _header;
 
     public ElementChrome()
     {
@@ -116,6 +117,11 @@ public class ElementChrome : Control
             _taskCheck.Click -= OnTaskCheckClick;
         }
 
+        if (_header is not null)
+        {
+            _header.MouseEnter -= OnHeaderEnter;
+        }
+
         _foldButton = GetTemplateChild("PART_FoldButton") as ButtonBase;
         _taskCheck = GetTemplateChild("PART_TaskCheck") as ButtonBase;
 
@@ -127,6 +133,12 @@ public class ElementChrome : Control
         if (_taskCheck is not null)
         {
             _taskCheck.Click += OnTaskCheckClick;
+        }
+
+        _header = GetTemplateChild("PART_HeaderHost") as UIElement;
+        if (_header is not null)
+        {
+            _header.MouseEnter += OnHeaderEnter;
         }
     }
 
@@ -167,6 +179,9 @@ public class ElementChrome : Control
             e.Handled = true;
         }
     }
+
+    /// <summary>What was typed on the card may not be in its text yet, so its buttons look again.</summary>
+    private void OnHeaderEnter(object sender, MouseEventArgs e) => Element?.NotifyContentState();
 
     private async void OnFoldClick(object sender, RoutedEventArgs e)
     {

@@ -53,6 +53,9 @@ public sealed record ChatElementData
 
     /// <summary>True when the oldest turns were left out to keep the card small.</summary>
     public bool Dropped { get; init; }
+
+    /// <summary>Set by Clear, so that an undo or redo of exactly that clear is known from one of something else.</summary>
+    public Guid? ClearId { get; init; }
 }
 
 /// <summary>The conversation of a Chat card, kept within <see cref="MaxTurns"/> and <see cref="MaxCharacters"/>: the oldest turns go first.</summary>
@@ -90,6 +93,9 @@ public sealed class ChatElementCore(ChatElementData? data = null) : ElementCoreB
 
     /// <summary>Forgets the conversation; the chosen cards and the model stay.</summary>
     public void StartAgain() => Data = Data with { Turns = [], Dropped = false };
+
+    /// <summary>Forgets the conversation and the chosen cards; the model and the switches stay.</summary>
+    public void Clear() => Data = Data with { Turns = [], Mentions = [], Dropped = false, ClearId = Guid.NewGuid() };
 
     public void Mention(Guid card) => Data = Data.Mentions.Contains(card) ? Data : Data with { Mentions = [.. Data.Mentions, card] };
 

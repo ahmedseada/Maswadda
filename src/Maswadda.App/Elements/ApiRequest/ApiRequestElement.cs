@@ -66,6 +66,7 @@ public sealed class ApiRequestElementViewModel : CoreElementViewModel<ApiRequest
     private ApiServerQuestion? _question;
     private bool _showsHeaders;
     private string _notice = string.Empty;
+    private string? _knownText;
 
     public ApiRequestElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
         : base(definition, model, services)
@@ -375,6 +376,71 @@ public sealed class ApiRequestElementViewModel : CoreElementViewModel<ApiRequest
         });
     }
 
+    protected override string ContentName => "its request, its saved tokens and passwords, and the answer";
+
+    protected override void StopWork()
+    {
+        base.StopWork();
+        _sending?.Cancel();
+        _sending = null;
+        Notify(nameof(IsSending), nameof(CanSend));
+        Answer = null;
+        Notice = string.Empty;
+    }
+
+    /// <summary>
+    /// A cleared card must not find its old secrets, and an undo must. So they wait in a place of their own that belongs to
+    /// the text they were saved with; the store drops it at the next start, as it does for deleted cards.
+    /// </summary>
+    private void MoveSecrets(string? before, string? now)
+    {
+        if (_secrets is null || before == now)
+        {
+            return;
+        }
+
+        try
+        {
+            string empty = EmptyContent ?? string.Empty;
+            if (before is not null && (now ?? string.Empty) == empty)
+            {
+                _secrets.Move(Id, WaitingPlace(before));
+            }
+            else if ((before is null || before == empty) && !string.IsNullOrEmpty(now) && _secrets.Keys(Id).Count == 0)
+            {
+                _secrets.Move(WaitingPlace(now), Id);
+            }
+        }
+        catch (Exception ex) when (IsStoreFailure(ex))
+        {
+            Notice = "The saved values of this card could not be read or written.";
+        }
+    }
+
+    private Guid WaitingPlace(string text) => new(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{Id:N}\n{text}")).AsSpan(0, 16));
+
+    protected override void OnTextContentChanged()
+    {
+        if (!IsWritingCore)
+        {
+            MoveSecrets(_knownText, TextContent);
+        }
+
+        _knownText = TextContent;
+        base.OnTextContentChanged();
+    }
+
+    protected override void LoadElementData()
+    {
+        if (_knownText is null && TextContent is not null)
+        {
+            MoveSecrets(null, TextContent);
+            _knownText = TextContent;
+        }
+
+        base.LoadElementData();
+    }
+
     protected override void OnCoreReloaded()
     {
         ApiRequestData data = ElementCore.Data;
@@ -541,7 +607,7 @@ public sealed class ApiRequestElementViewModel : CoreElementViewModel<ApiRequest
 
             // Looking for a proxy can take a while before the first await inside.
             ApiAnswer answer = await Task.Run(() => _http.SendAsync(call, sending.Token), sending.Token);
-            if (!IsDisposed)
+            if (!IsDisposed && _sending == sending)
             {
                 Answer = new ApiAnswerViewModel(answer);
                 if (KeepAnswer)
@@ -577,6 +643,10 @@ public sealed class ApiRequestElementViewModel : CoreElementViewModel<ApiRequest
             Answer = null;
             Notice = ex.Message;
         }
+        catch (OperationCanceledException) when (_sending != sending)
+        {
+            // The card was cleared.
+        }
         catch (OperationCanceledException)
         {
             Notice = "Cancelled. The server may have received the request already.";
@@ -587,8 +657,11 @@ public sealed class ApiRequestElementViewModel : CoreElementViewModel<ApiRequest
         }
         finally
         {
-            _sending = null;
-            Notify(nameof(IsSending), nameof(CanSend));
+            if (_sending == sending)
+            {
+                _sending = null;
+                Notify(nameof(IsSending), nameof(CanSend));
+            }
         }
     }
 

@@ -184,6 +184,8 @@ public sealed class InkElementViewModel : CoreElementViewModel<InkElementCore>
         return new ActionDescriptor("card.preview", "Quick Preview", context.Board.PreviewPrimaryCommand);
     }
 
+    protected override string ContentName => "its drawing";
+
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);

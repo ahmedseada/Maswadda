@@ -46,6 +46,9 @@ public sealed record ChatCardChip(CanvasItemViewModel Card, bool IsChosen, bool 
     public string Help => (IsChosen ? "Asked about this card" : "Asked about this card, because a line joins it to the chat") + (HasText ? string.Empty : ". There is nothing to read in it");
 }
 
+/// <summary>A clear of a Chat card: its text before and after, and what was being typed.</summary>
+internal sealed record ChatClear(string Before, string After, string Draft);
+
 /// <summary>
 /// The Chat card. It keeps the conversation (<see cref="ChatElementCore"/>) in the card and saves it past the pad's undo: an
 /// undo of a move never takes messages away. Its text is private: no AI feature, search of all pads, MCP tool or guest gets it.
@@ -62,6 +65,7 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
     private IReadOnlyList<ChatCardChip> _cards = [];
     private ChatAgentRun? _agent;
     private AgentNumbers? _numbers;
+    private readonly List<ChatClear> _ownClears = [];
 
     public ChatElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
         : base(definition, model, services)
@@ -292,11 +296,55 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
 
             ModelChoice.Keep(Chat.Data.ModelPath);
         }
+        else if (Clears.Find(c => (c.Before == TextContent && c.After == _chat.Save()) || (c.After == TextContent && c.Before == _chat.Save())) is { } clear)
+        {
+            // The undo or redo of a Clear, with nothing said since.
+            StopWork();
+            _chat = null;
+            Turns.Clear();
+            foreach (ChatTurnData turn in Chat.Data.Turns)
+            {
+                Turns.Add(new ChatTurnViewModel(turn));
+            }
+
+            Draft = TextContent == clear.Before && Draft.Length == 0 ? clear.Draft : Draft;
+            ShowTurns();
+            RefreshCards();
+        }
         else if (TextContent != _chat.Save())
         {
             // An undo or redo of something else brought an older conversation back.
             Save();
         }
+    }
+
+    private List<ChatClear> Clears => _answers?.ClearsOf(Id) ?? _ownClears;
+
+    protected override string ContentName => Turns.Count == 0 ? "the cards you chose and what you typed" : Counted(Turns.Count, "question with its answer", "questions with their answers");
+
+    protected override string? ClearNote => "The model and the switches stay.";
+
+    protected override bool HasOwnContent => Turns.Count > 0 || Chat.Data.Mentions.Count > 0 || !string.IsNullOrWhiteSpace(Draft);
+
+    protected override void StopWork()
+    {
+        base.StopWork();
+        _answers?.Forget(Id);
+        IsAnswering = false;
+        Agent = null;
+        Message.Dismiss();
+    }
+
+    /// <summary>The conversation keeps out of the pad's undo, so a clear remembers what it took away.</summary>
+    protected override void ResetContent(DateTimeOffset now)
+    {
+        string before = Model.TextContent ?? string.Empty;
+        Chat.Clear();
+        Model.UpdateText(Chat.Save(), now);
+        Clears.Add(new ChatClear(before, Model.TextContent!, Draft));
+        Draft = string.Empty;
+        ShowTurns();
+        RefreshCards();
     }
 
     protected override void OnDisposing()

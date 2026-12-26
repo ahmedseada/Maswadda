@@ -325,6 +325,13 @@ public sealed class MermaidElementViewModel : CoreElementViewModel<MermaidElemen
         return new ActionDescriptor("card.preview", "Quick Preview", context.Board.PreviewPrimaryCommand);
     }
 
+    protected override string ContentName => "its diagram";
+
+    protected override string? ClearNote => "The sample of a new card takes its place.";
+
+    /// <summary>The chosen view stays.</summary>
+    protected override string? EmptyContent => new MermaidElementCore(Mermaid.Data with { Source = MermaidElementCore.DefaultSource }).Save();
+
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);

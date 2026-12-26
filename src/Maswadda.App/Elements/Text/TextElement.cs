@@ -61,6 +61,8 @@ public sealed class TextElementViewModel : CanvasItemViewModel
     /// <summary>Renders the note as a correctly shaped (Arabic-aware) text sticker PNG and copies it to the clipboard.</summary>
     public ICommand CopyAsImageCommand { get; }
 
+    protected override string ContentName => "its text";
+
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);

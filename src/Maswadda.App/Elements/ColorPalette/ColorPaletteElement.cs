@@ -271,6 +271,13 @@ public sealed class ColorPaletteElementViewModel : CoreElementViewModel<ColorPal
         ? $"Contrast {report.RatioText}. WCAG AA needs 4.5:1 for body text (3:1 for large text); AAA needs 7:1."
         : "Add at least two colours to check their contrast.";
 
+    protected override string ContentName => Counted(Swatches.Count, "colour", "colours");
+
+    protected override string? ClearNote => "The sample of a new card takes its place.";
+
+    /// <summary>The swatches of every new palette have new ids, so their names and colours are compared.</summary>
+    protected override bool HasOwnContent => ElementCore.ToPlainText() != new ColorPaletteElementCore().ToPlainText();
+
     protected override void OnCoreReloaded()
     {
         ColorPaletteElementCore core = ElementCore;

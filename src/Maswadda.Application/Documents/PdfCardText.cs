@@ -59,6 +59,15 @@ public static partial class PdfCardText
         return metadata with { Extra = extra };
     }
 
+    /// <summary>The metadata as it is before a PDF was read.</summary>
+    public static CardMetadata Without(CardMetadata metadata)
+    {
+        ArgumentNullException.ThrowIfNull(metadata);
+        Dictionary<string, JsonElement> extra = metadata.Extra is null ? [] : new(metadata.Extra);
+        extra.Remove(Key);
+        return metadata with { Extra = extra.Count == 0 ? null : extra };
+    }
+
     /// <summary>The pages as one text for search, each after its page number; empty for other cards and unread PDFs.</summary>
     public static string SearchText(CanvasItem item)
     {

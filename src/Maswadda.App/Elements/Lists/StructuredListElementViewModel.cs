@@ -28,6 +28,7 @@ public abstract class StructuredListElementViewModel : CanvasItemViewModel
     public const int IndentWidth = 2;
 
     private bool _syncingRows;
+    private string _savedRows = string.Empty;
 
     protected StructuredListElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
         : base(definition, model, services)
@@ -84,6 +85,15 @@ public abstract class StructuredListElementViewModel : CanvasItemViewModel
 
     /// <summary>Plain text for one row (default: marker and text).</summary>
     protected virtual string ToPlainLine(ListRowViewModel row) => $"{row.DisplayMarker} {row.Text}";
+
+    /// <summary>Rows with a text; what is typed in one but not saved yet counts too.</summary>
+    protected int FilledRows => Rows.Count(r => !string.IsNullOrWhiteSpace(r.Text));
+
+    protected override bool HasOwnContent => FilledRows > 0;
+
+    protected override string ContentName => HasChecks ? Counted(FilledRows, "task", "tasks") : Counted(FilledRows, "row", "rows");
+
+    protected override bool HasUnsavedEdits => base.HasUnsavedEdits || RowsText() != _savedRows;
 
     /// <summary>Each code row is laid out LTR on its own, so the whole list keeps its direction.</summary>
     protected override bool SwitchesToLeftToRightWhenCodeTyped => false;
@@ -387,7 +397,7 @@ public abstract class StructuredListElementViewModel : CanvasItemViewModel
         _syncingRows = true;
         try
         {
-            TextContent = string.Join('\n', Rows.Select(r => Indent(r.Depth, IndentWidth) + FormatLine(r)));
+            TextContent = _savedRows = RowsText();
         }
         finally
         {
@@ -458,7 +468,10 @@ public abstract class StructuredListElementViewModel : CanvasItemViewModel
 
         OnRowsParsed();
         Refresh();
+        _savedRows = RowsText();
     }
+
+    private string RowsText() => string.Join('\n', Rows.Select(r => Indent(r.Depth, IndentWidth) + FormatLine(r)));
 
     /// <summary>Called after stored lines were parsed into <see cref="Rows"/>, before indices and visibility are computed.</summary>
     protected virtual void OnRowsParsed()

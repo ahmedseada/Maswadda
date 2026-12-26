@@ -95,6 +95,17 @@ public sealed class ApiSecretFileStore : IApiSecretStore
         }
     }
 
+    public void Move(Guid from, Guid to)
+    {
+        lock (_gate)
+        {
+            if (File.Exists(PathOf(from)))
+            {
+                File.Move(PathOf(from), PathOf(to), overwrite: true);
+            }
+        }
+    }
+
     private string PathOf(Guid cardId) => Path.Combine(_folder, $"{cardId:N}.json");
 
     private Dictionary<string, string> Read(Guid cardId)

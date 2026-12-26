@@ -131,6 +131,11 @@ public sealed class FlowShapeElementViewModel : CoreElementViewModel<FlowShapeEl
         NotifyConnectionAnchorsChanged();
     }
 
+    protected override string ContentName => "its label";
+
+    /// <summary>The shape stays: it is how the card looks.</summary>
+    protected override string? EmptyContent => FlowShapeElementCore.Create(ElementCore.Shape).Save();
+
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);

@@ -307,6 +307,13 @@ public sealed class FrameElementViewModel : CoreElementViewModel<FrameElementCor
         base.WriteElementData();
     }
 
+    protected override string ContentName => "its description";
+
+    protected override string? ClearNote => "The cards inside the frame aren't touched.";
+
+    /// <summary>The tint stays, and so do the cards that a folded frame hides.</summary>
+    protected override string? EmptyContent => new FrameElementCore(Frame.Data with { Description = null }).Save();
+
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);

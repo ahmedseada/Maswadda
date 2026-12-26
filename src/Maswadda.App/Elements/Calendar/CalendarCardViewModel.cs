@@ -476,6 +476,13 @@ public abstract class CalendarCardViewModel : CoreElementViewModel<CalendarEleme
             new CalendarEvent { StartUtc = ReminderElementCore.FromLocal(start, _zone), DurationMinutes = 60, AlertMinutesBefore = 0 }, isNew: true, _zone);
     }
 
+    protected override string ContentName => Counted(ElementCore.Data.Events.Count, "event", "events");
+
+    protected override string? ClearNote => "Reminders, tasks and Outlook aren't touched.";
+
+    /// <summary>The view and what else is shown stay.</summary>
+    protected override string? EmptyContent => new CalendarElementCore(ElementCore.Data with { Events = [] }).Save();
+
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);

@@ -325,6 +325,13 @@ public sealed class ReminderElementViewModel : CanvasItemViewModel
         return new ActionDescriptor("card.preview", "Quick Preview", context.Board.PreviewPrimaryCommand);
     }
 
+    protected override string ContentName => "its text, time and repeat";
+
+    /// <summary>A new reminder is due an hour after it was made, so its time only counts when it was changed.</summary>
+    protected override bool HasOwnContent =>
+        Text.Trim().Length > 0 || _reminder.Data with { DueAtUtc = default } != new ReminderElementData() ||
+        _reminder.Data.DueAtUtc != ReminderElementCore.DefaultDueAt(Model.CreatedAt);
+
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);

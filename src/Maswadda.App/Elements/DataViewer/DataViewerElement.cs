@@ -239,6 +239,10 @@ public sealed class DataViewerElementViewModel : CoreElementViewModel<DataViewer
             nameof(FormatLabel), nameof(ConvertLabel), nameof(ShowSource), nameof(ShowTree), nameof(ToggleSourceLabel));
     }
 
+    protected override string ContentName => "its document";
+
+    protected override string? ClearNote => "The sample of a new card takes its place.";
+
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);

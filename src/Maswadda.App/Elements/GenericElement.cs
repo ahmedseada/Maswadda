@@ -30,6 +30,9 @@ public sealed class GenericElementViewModel : CanvasItemViewModel
     {
     }
 
+    /// <summary>What this card is, is not known, so its content is left alone.</summary>
+    public override bool CanClear => false;
+
     /// <summary>Shows the stored type name, since no definition describes it.</summary>
     public override string TypeBadge => ItemType.ToString().ToUpperInvariant();
 }

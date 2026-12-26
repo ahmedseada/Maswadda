@@ -116,6 +116,9 @@ public sealed class BoardPortalElementViewModel : CanvasItemViewModel
         }
     }
 
+    /// <summary>The card is only a door to its pad.</summary>
+    public override bool CanClear => false;
+
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);

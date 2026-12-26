@@ -157,6 +157,8 @@ public sealed class ContactElementViewModel : CoreElementViewModel<ContactElemen
         NotifyDerived();
     }
 
+    protected override string ContentName => "its contact details";
+
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);

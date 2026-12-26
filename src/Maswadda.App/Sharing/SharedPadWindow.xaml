@@ -16,6 +16,7 @@
         FontSize="12.5"
         UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Display">
+    <Grid>
     <DockPanel>
         <Border DockPanel.Dock="Top" Background="{DynamicResource ToolbarBackgroundBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="12,7">
             <DockPanel>
@@ -114,4 +115,6 @@
             </Grid>
         </Border>
     </DockPanel>
+    <controls:CustomDialogOverlay DataContext="{Binding Dialog}"/>
+    </Grid>
 </Window>

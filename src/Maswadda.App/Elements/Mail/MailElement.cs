@@ -289,6 +289,17 @@ public sealed class MailElementViewModel : CoreElementViewModel<MailElementCore>
 
     public override string SearchText => Title;
 
+    protected override string ContentName => "its chosen folder";
+
+    protected override string? ClearNote => "No mail is touched.";
+
+    protected override void StopWork()
+    {
+        base.StopWork();
+        Forget();
+        NotifyShown();
+    }
+
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);

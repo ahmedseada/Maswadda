@@ -196,7 +196,8 @@
                         BorderThickness="0,1,0,0"
                         Padding="20,12">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Button Content="{Binding CancelLabel}"
+                        <Button x:Name="CancelButton"
+                                Content="{Binding CancelLabel}"
                                 Command="{Binding CancelCommand}"
                                 Visibility="{Binding ShowCancel, Converter={StaticResource BoolToVisibility}}"
                                 Padding="14,7"

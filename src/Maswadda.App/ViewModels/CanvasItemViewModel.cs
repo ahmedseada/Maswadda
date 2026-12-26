@@ -457,6 +457,7 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
                 }
 
                 OnTextContentChanged();
+                NotifyContentState();
             }
         }
     }
@@ -1452,6 +1453,15 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
         actions.Add("ai.branch", "Branch AI Thread + Reasoning Trace", b.BranchConversationFromPrimaryCommand, ActionGroups.Ai, 910,
             toolTip: "Branch DAG conversation + collapsible Reasoning Trace (L2.02/L2.03)", requiresAi: true);
         actions.Add("ai.batchEnrich", "Extract Text from Selected (Background)", b.BatchEnrichSelectedCommand, ActionGroups.Ai, 920, requiresAi: true);
+
+        if (CanClear)
+        {
+            actions.Add(new ActionDescriptor("card.clear", "Clear Content…", ClearContentCommand)
+            {
+                Group = ActionGroups.Card, Order = 96, Placement = ActionPlacement.ContextMenu | ActionPlacement.CommandPalette, IsEnabled = HasContent, IconKey = "IconClear",
+                ToolTip = HasContent ? "Empty this card; the card, its title, size and links stay (Ctrl+Z brings the content back)" : "This card is empty already"
+            });
+        }
 
         actions.Add(new ActionDescriptor("card.delete", "Delete Card", b.DeleteSelectedCommand)
         {

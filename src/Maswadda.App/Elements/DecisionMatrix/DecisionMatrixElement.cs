@@ -329,6 +329,13 @@ public sealed class DecisionMatrixElementViewModel : CoreElementViewModel<Decisi
         RecomputeResults();
     }
 
+    protected override string ContentName => $"{Counted(ElementCore.Options.Count, "option", "options")} and {ElementCore.Criteria.Count} criteria";
+
+    protected override string? ClearNote => "The sample of a new card takes its place.";
+
+    /// <summary>The options of every new matrix have new ids, so the tables are compared.</summary>
+    protected override bool HasOwnContent => ElementCore.ToMarkdown(string.Empty) != new DecisionMatrixElementCore().ToMarkdown(string.Empty);
+
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);

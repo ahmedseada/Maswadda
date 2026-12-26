@@ -35,6 +35,10 @@ public abstract class FileElementViewModel : CanvasItemViewModel
     /// <summary>On another person's shared pad: where the file is. Null on the user's own pads.</summary>
     public string? FileElsewhereText => HasFileOnDisk ? null : (Host as BoardViewModel)?.FilesElsewhereText;
 
+    protected override string ContentName => "its caption";
+
+    protected override string? ClearNote => "The file isn't touched.";
+
     public bool IsFileMissing => !HasFileOnDisk && FileElsewhereText is null;
 
     internal void NotifyFilePlace()

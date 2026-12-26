@@ -231,6 +231,8 @@ public sealed class TextDiffElementViewModel : CoreElementViewModel<TextDiffElem
     public override ActionDescriptor? GetPrimaryAction(ElementActionContext context) =>
         new("card.edit", "Edit Texts", ToggleEditCommand);
 
+    protected override string ContentName => "both texts";
+
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);

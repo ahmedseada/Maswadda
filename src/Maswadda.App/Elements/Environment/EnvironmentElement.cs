@@ -252,6 +252,10 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
 
     public override string? AiContextText => null;
 
+    protected override string ContentName => "its choice of environment";
+
+    protected override string? ClearNote => "Your environments and services aren't touched, and what runs goes on.";
+
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);

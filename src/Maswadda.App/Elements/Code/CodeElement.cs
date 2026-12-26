@@ -357,6 +357,8 @@ public sealed class CodeElementViewModel : CanvasItemViewModel
         }
     }
 
+    protected override string ContentName => "its code";
+
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);

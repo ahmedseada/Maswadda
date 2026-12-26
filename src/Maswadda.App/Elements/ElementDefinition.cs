@@ -195,5 +195,8 @@ public abstract class ElementDefinition
     /// <summary>Starter content for a new card (default empty).</summary>
     protected virtual string? CreateInitialContent() => null;
 
+    /// <summary>The text of a card made now; what Clear puts back.</summary>
+    internal string? InitialContent => CreateInitialContent();
+
     public override string ToString() => $"{Type} ({DisplayName})";
 }

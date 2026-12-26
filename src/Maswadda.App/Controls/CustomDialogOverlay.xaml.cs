@@ -35,7 +35,8 @@ public partial class CustomDialogOverlay : UserControl
                 }
                 else
                 {
-                    ConfirmButton.Focus();
+                    // Enter must not take something away.
+                    (vm is { IsDanger: true, ShowCancel: true } ? CancelButton : ConfirmButton).Focus();
                 }
             });
         }

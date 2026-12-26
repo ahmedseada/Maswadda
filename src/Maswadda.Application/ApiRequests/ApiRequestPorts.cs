@@ -83,6 +83,9 @@ public interface IApiSecretStore
 
     /// <summary>Encrypts and keeps a value; null or empty removes it.</summary>
     void Set(Guid cardId, string key, string? value);
+
+    /// <summary>Gives everything kept under one id to another; nothing happens when there is none.</summary>
+    void Move(Guid from, Guid to);
 }
 
 /// <summary>A request that can't be sent or read, with a message for the user.</summary>

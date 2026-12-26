@@ -78,7 +78,7 @@ public sealed class SharedPadViewModel : ObservableObject, IAsyncDisposable, ICa
 
     public SharedPadViewModel(
         PadVisit visit, IUiDeliveryBus bus, ISettingsService settings, IDateTimeProvider clock, string dataDirectory,
-        Func<IReadOnlyList<CopiedCard>, IReadOnlyList<SharedLine>, Task<string>>? copy = null, Action<string>? copyText = null)
+        Func<IReadOnlyList<CopiedCard>, IReadOnlyList<SharedLine>, Task<string>>? copy = null, Action<string>? copyText = null, IDialogService? dialogs = null)
     {
         _visit = visit ?? throw new ArgumentNullException(nameof(visit));
         _bus = bus ?? throw new ArgumentNullException(nameof(bus));
@@ -90,7 +90,8 @@ public sealed class SharedPadViewModel : ObservableObject, IAsyncDisposable, ICa
         Backgrounds = new BackgroundImageStore(Path.Combine(_folder.DirectoryPath, "Backgrounds"));
         var store = new GuestStore(visit, Map, ItemOf, LineOf, OnUnsent) { IsBehind = ids => _steps.Any(s => s.Foreign.Any(ids.Contains)) };
         _history = new CanvasChangeHistory(store, store);
-        Board = NewBoard(new GuestPorts(settings, text => Message = text), store);
+        Board = NewBoard(new GuestPorts(settings, text => Message = text), store, dialogs);
+        Dialog = dialogs as DialogViewModel;
         Board.AttachHistory(new CardGraphRewriter(store, store, _vault, _clock, _history, DefaultCardPlainTextProvider.Instance), _history);
         Board.ShowAsGuest(GuestActions.Allows);
         Board.CardActionProviders.Add(this);
@@ -110,6 +111,9 @@ public sealed class SharedPadViewModel : ObservableObject, IAsyncDisposable, ICa
     public event Action? LeaveCards;
 
     public BoardViewModel Board { get; }
+
+    /// <summary>The questions of the guest's own window.</summary>
+    public DialogViewModel? Dialog { get; }
 
     public BackgroundImageStore Backgrounds { get; }
 
@@ -705,7 +709,7 @@ public sealed class SharedPadViewModel : ObservableObject, IAsyncDisposable, ICa
     private CanvasConnection LineOf(SharedLine line) =>
         CanvasConnection.Rehydrate(Map(line.Id), _boardId, Map(line.From), Map(line.To), line.Label, (ConnectionStyle)line.Style, _clock.UtcNow);
 
-    private BoardViewModel NewBoard(GuestPorts nothing, GuestStore store)
+    private BoardViewModel NewBoard(GuestPorts nothing, GuestStore store, IDialogService? dialogs)
     {
         var operations = new OperationTracker(_clock, NullLogger<OperationTracker>.Instance);
         var preview = new QuickPreviewViewModel(new QuickPreviewResolver(_vault), nothing, nothing, _bus, nothing, NullLogger<QuickPreviewViewModel>.Instance);
@@ -713,7 +717,7 @@ public sealed class SharedPadViewModel : ObservableObject, IAsyncDisposable, ICa
             new BoardWorkspaceService(nothing, store, store, _vault, _clock, NullLogger<BoardWorkspaceService>.Instance, operations),
             new ItemCaptureService(store, store, _vault, nothing, _clock, NullLogger<ItemCaptureService>.Instance, operations),
             new SpatialSelectionService(store, store, _vault, _clock, operations),
-            _vault, nothing, _clock, nothing, operations, _bus, nothing, preview, NullLogger<BoardViewModel>.Instance, appServices: nothing);
+            _vault, nothing, _clock, nothing, operations, _bus, nothing, preview, NullLogger<BoardViewModel>.Instance, dialogService: dialogs, appServices: nothing);
     }
 
     /// <summary>The app asks for files, folders and pads in its own windows; a guest gets none of them.</summary>

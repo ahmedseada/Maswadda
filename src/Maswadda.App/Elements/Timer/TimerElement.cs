@@ -180,6 +180,10 @@ public sealed class TimerElementViewModel : CanvasItemViewModel
     public override ActionDescriptor? GetPrimaryAction(ElementActionContext context) =>
         new("timer.startPause", StartPauseLabel, StartPauseCommand);
 
+    protected override string ContentName => "its time and its count of sessions";
+
+    protected override string? ClearNote => IsRunning ? "It runs now and is stopped." : null;
+
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);

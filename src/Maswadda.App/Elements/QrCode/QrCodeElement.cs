@@ -221,6 +221,21 @@ public sealed class QrCodeElementViewModel : CoreElementViewModel<QrCodeElementC
         Notify(nameof(Content), nameof(IsUrl), nameof(SelectedSize), nameof(SelectedLevel), nameof(QuietZone), nameof(DarkColor), nameof(LightColor));
     }
 
+    protected override string ContentName => "its text or link";
+
+    protected override string? ClearNote => "The code of a new card takes its place; size and colours stay.";
+
+    /// <summary>The size and the colours stay: they are how the code looks.</summary>
+    protected override string? EmptyContent => new QrCodeElementCore(new QrCodeElementData
+    {
+        Content = QrCodeElementCore.CreateDefaultData().Content,
+        SizePx = ElementCore.SizePx,
+        ErrorCorrection = ElementCore.ErrorCorrection,
+        QuietZone = ElementCore.QuietZone,
+        DarkColor = ElementCore.DarkColor,
+        LightColor = ElementCore.LightColor
+    }).Save();
+
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);

@@ -303,6 +303,19 @@ public sealed class RepositoryElementViewModel : CoreElementViewModel<Repository
 
     private IRepositoryPort? Port => Repository is { } repository ? _ports.FirstOrDefault(p => p.Service == repository.Service) : null;
 
+    protected override string ContentName => "its repository and filters";
+
+    protected override string? ClearNote => "The repository itself isn't touched.";
+
+    protected override void StopWork()
+    {
+        base.StopWork();
+        Forget();
+        Address = string.Empty;
+        IsChoosing = false;
+        NotifyShown();
+    }
+
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);

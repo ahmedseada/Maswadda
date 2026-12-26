@@ -48,6 +48,16 @@ public sealed class PdfElementViewModel : FileElementViewModel
 
     public override string SearchText => string.Join('\n', new[] { base.SearchText, PdfCardText.SearchText(Pages) }.Where(s => s.Length > 0));
 
+    protected override string ContentName => Pages.Count == 0 ? base.ContentName : string.IsNullOrWhiteSpace(TextContent) ? "the text read from it" : "its caption and the text read from it";
+
+    protected override bool HasOwnContent => base.HasOwnContent || Pages.Count > 0;
+
+    protected override void ResetContent(DateTimeOffset now)
+    {
+        base.ResetContent(now);
+        Model.SetMetadata(PdfCardText.Without(Metadata).ToJson(), now);
+    }
+
     protected override bool LoadsThumbnail => true;
 
     protected override ImageSource? DecodeThumbnail(string path) =>

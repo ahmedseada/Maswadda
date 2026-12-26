@@ -162,6 +162,8 @@ public sealed class TableElementViewModel : CoreElementViewModel<TableElementCor
         return new ActionDescriptor("card.preview", "Quick Preview", context.Board.PreviewPrimaryCommand);
     }
 
+    protected override string ContentName => Counted(Table.RowCount, "row", "rows");
+
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);

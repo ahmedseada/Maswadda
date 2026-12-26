@@ -174,6 +174,13 @@ public sealed partial class LatexElementViewModel : CoreElementViewModel<LatexEl
         return new ActionDescriptor("card.preview", "Quick Preview", context.Board.PreviewPrimaryCommand);
     }
 
+    protected override string ContentName => "its formula";
+
+    protected override string? ClearNote => "The sample of a new card takes its place.";
+
+    /// <summary>The size and the display mode stay: they are how a formula looks.</summary>
+    protected override string? EmptyContent => new LatexElementCore(Latex.Data with { Source = LatexElementCore.DefaultSource }).Save();
+
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);

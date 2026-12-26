@@ -143,6 +143,8 @@ public sealed class CounterElementViewModel : CoreElementViewModel<CounterElemen
         Notify(nameof(IsProgress), nameof(IsCounter), nameof(Unit), nameof(HasUnit), nameof(ShowUnitBelowValue), nameof(TargetLabel), nameof(IncrementToolTip), nameof(DecrementToolTip));
     }
 
+    protected override string ContentName => "its count, step, target and unit";
+
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);

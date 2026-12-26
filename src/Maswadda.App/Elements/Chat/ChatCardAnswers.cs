@@ -58,6 +58,7 @@ public sealed class ChatCardAnswers(
     private readonly Dictionary<Guid, ChatElementViewModel> _open = [];
     private readonly Dictionary<Guid, ChatAnswer> _answers = [];
     private readonly Dictionary<Guid, string> _drafts = [];
+    private readonly Dictionary<Guid, List<ChatClear>> _clears = [];
     private readonly SemaphoreSlim _saving = new(1, 1);
 
     internal ChatAgentRun NewAgent(BoardViewModel board, Guid card, AgentNumbers numbers) => new(board, card, numbers, bus, clock);
@@ -66,6 +67,9 @@ public sealed class ChatCardAnswers(
     public string DraftOf(Guid card) => _drafts.GetValueOrDefault(card, string.Empty);
 
     public void KeepDraft(Guid card, string draft) => _drafts[card] = draft;
+
+    /// <summary>The clears of a card, for their undo; kept until the app closes, like the undo itself.</summary>
+    internal List<ChatClear> ClearsOf(Guid card) => _clears.TryGetValue(card, out List<ChatClear>? clears) ? clears : _clears[card] = [];
 
     /// <summary>The card is on the screen now. Returns its answer that is being written, or that ended while it was away.</summary>
     internal ChatAnswer? Attach(ChatElementViewModel card)

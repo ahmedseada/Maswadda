@@ -116,7 +116,7 @@ public sealed class SharingHost(
     {
         SaveName(name);
         _joinWindow?.Close();
-        var viewModel = new SharedPadViewModel(new PadVisit(transport, link, name, logger), bus, settings, clock, storage.DataDirectory, CopyToOpenPadAsync, clipboard.SetText);
+        var viewModel = new SharedPadViewModel(new PadVisit(transport, link, name, logger), bus, settings, clock, storage.DataDirectory, CopyToOpenPadAsync, clipboard.SetText, new DialogViewModel(bus));
 
         // Not owned by the main window: a guest wants both side by side.
         var window = new SharedPadWindow(viewModel);
