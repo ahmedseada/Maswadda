@@ -5,7 +5,6 @@ using Maswadda.App.Proposals;
 using Maswadda.App.Terminal;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.CardGraph;
-using Maswadda.Application.CodeCheck;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
@@ -128,7 +127,7 @@ public sealed partial class FolderShortcutElementViewModel
     private async Task AddCodeCardAsync(BoardViewModel board, FolderRow row, string text, TextFileFormat format)
     {
         DateTimeOffset now = DateTimeOffset.UtcNow;
-        CanvasItem card = NewCards.Create(board, Model, [new NewCard(CanvasItemType.Code, row.Name, text, CodeLanguage: CodeLanguageDetector.FromExtension(row.Name))], now)[0];
+        CanvasItem card = NewCards.Create(board, Model, [new NewCard(CanvasItemType.Code, row.Name, text, CodeLanguage: CodeFileLink.LanguageOf(row.Name))], now)[0];
         card.SetMetadata(CodeFileLink.For(card.Id, row.Path, text, format).In(CardMetadata.Parse(card.Metadata)).ToJson(), now);
         if (await board.CommitGraphEditAsync(new CardGraphEdit($"Open “{row.Name}”", [card], [], [], []), syncView: true) is not null)
         {

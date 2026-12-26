@@ -532,6 +532,7 @@ public sealed partial class CodeElementViewModel : CanvasItemViewModel
         OnPropertyChanged(nameof(CodeLineNumbersText));
         OnPropertyChanged(nameof(ShowJinjaEmptyState));
         OnPropertyChanged(nameof(CanCheckSyntax));
+        CompareWithFileSoon();
         if (IsAutoLanguage)
         {
             LanguageSearch = FindLanguageSoonAsync();
@@ -668,6 +669,7 @@ public sealed partial class CodeElementViewModel : CanvasItemViewModel
                 toolTip: TemplateVariablesHelp);
         }
 
+        ContributeFileActions(actions);
         actions.Add("ai.fim", "Fill-in-the-Middle Complete", b.FimCompletePrimaryCommand, ActionGroups.Ai, 10, Everywhere,
             shortcut: "Ctrl+Space", toolTip: "Neighbor-aware Fill-in-the-Middle", requiresAi: true);
     }
@@ -676,11 +678,13 @@ public sealed partial class CodeElementViewModel : CanvasItemViewModel
     {
         OnPropertyChanged(nameof(TemplateOutputId));
         OnPropertyChanged(nameof(LanguageText));
+        CompareWithFileSoon();
     }
 
     protected override void OnDisposing()
     {
         _findRound++;
+        _compareRound++;
         base.OnDisposing();
     }
 

@@ -5,7 +5,7 @@ using System.IO;
 using System.Windows.Input;
 using Maswadda.App.Actions;
 using Maswadda.App.ViewModels;
-using Maswadda.Application.CodeCheck;
+using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Search;
 using Maswadda.Application.Services;
@@ -97,7 +97,7 @@ public sealed class FolderRow : ObservableObject
     public string Text { get => _text; internal set => SetProperty(ref _text, value); }
 
     public string IconKey => IsFolder ? "IconFolder"
-        : FileTypeClassifier.ClassifyFile(Name).Type is var type && type == CanvasItemType.File && CodeLanguageDetector.FromExtension(Name) != CodeLanguageDetector.PlainText ? "IconCode"
+        : FileTypeClassifier.ClassifyFile(Name).Type is var type && type == CanvasItemType.File && CodeFileLink.LanguageOf(Name) != CodeLanguages.PlainText ? "IconCode"
         : ElementRegistry.Default.Get(type).IconKey;
 
     public string? ToolTip => !IsEntry ? null

@@ -45,6 +45,42 @@ public sealed class TextFileTests : IDisposable
     }
 
     [Fact]
+    public void ASave_KeepsTheEncoding_AndStopsWhenTheFileChanged()
+    {
+        string path = _folder.Write("a.txt", [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes("one\r\ntwo, and more")]);
+        TextFileFormat format = TextFile.Read(path, 1000).Format!;
+        TextFileSave save = TextFile.Write(path, "1\n2", format, replace: false);
+        Assert.Equal(TextFileSaveResult.Saved, save.Result);
+        Assert.Equal([.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes("1\r\n2")], File.ReadAllBytes(path));
+        Assert.Equal(TextFile.Read(path, 1000).Format, save.Format);
+
+        File.WriteAllText(path, "somebody else");
+        Assert.Equal(TextFileSaveResult.Changed, TextFile.Write(path, "mine", save.Format!, replace: false).Result);
+        Assert.Equal("somebody else", File.ReadAllText(path));
+        Assert.Equal(TextFileSaveResult.Saved, TextFile.Write(path, "mine", save.Format!, replace: true).Result);
+
+        string old = _folder.Write("old.txt", [0x63, 0xE9]);
+        TextFileFormat ansi = TextFile.Read(old, 1000).Format!;
+        Assert.Contains("encoding", TextFile.Write(old, "日本", ansi, replace: false).Message);
+        Assert.Equal([0x63, 0xE9], File.ReadAllBytes(old));
+        File.SetAttributes(old, FileAttributes.ReadOnly);
+        Assert.Contains("read-only", TextFile.Write(old, "x", ansi, replace: false).Message);
+        File.SetAttributes(old, FileAttributes.Normal);
+        File.Delete(old);
+        Assert.Equal(TextFileSaveResult.Missing, TextFile.Write(old, "x", ansi, replace: false).Result);
+        Assert.False(File.Exists(old));
+    }
+
+    [Theory]
+    [InlineData("Program.cs", "csharp")]
+    [InlineData("README.md", "markdown")]
+    [InlineData("app.csproj", "xml")]
+    [InlineData("notes.txt", CodeLanguages.PlainText)]
+    [InlineData("data.xyz", CodeLanguages.PlainText)]
+    [InlineData("noending", CodeLanguages.PlainText)]
+    public void TheLanguage_ComesFromTheName(string name, string language) => Assert.Equal(language, CodeFileLink.LanguageOf(name));
+
+    [Fact]
     public void AFileThatIsNoText_TooBig_InUse_OrGone_SaysSo()
     {
         Assert.Equal(TextFileProblem.Binary, TextFile.Read(_folder.Write("a.exe", [0x4D, 0x5A, 0, 1, 2]), 1000).Problem);

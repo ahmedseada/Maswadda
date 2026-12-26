@@ -124,6 +124,8 @@ internal sealed class HangingDisk : IFolderDisk, IDisposable
 
     public TextFileRead ReadText(string path, long maxBytes, CancellationToken ct) => Wait(() => FolderDisk.Instance.ReadText(path, maxBytes, ct));
 
+    public TextFileSave WriteText(string path, string text, TextFileFormat format, bool replace) => Wait(() => FolderDisk.Instance.WriteText(path, text, format, replace));
+
     public void Dispose() => _wakes.Set();
 
     private T Wait<T>(Func<T> read)

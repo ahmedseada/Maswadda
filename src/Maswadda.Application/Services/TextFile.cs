@@ -23,7 +23,23 @@ public sealed record TextFileFormat(int CodePage, bool HasMark, string? LineEnd,
 /// <summary>A file read as text, or why that is not possible.</summary>
 public sealed record TextFileRead(TextFileProblem Problem, string Text, TextFileFormat? Format, string Message = "");
 
-/// <summary>Reads text files of any encoding and remembers how they were written. It can wait long for a disk: never call it on the window's thread.</summary>
+/// <summary>What became of a save.</summary>
+public enum TextFileSaveResult
+{
+    Saved = 0,
+
+    /// <summary>The file holds something else than when it was read; nothing was written.</summary>
+    Changed = 1,
+
+    /// <summary>The file is no longer there; nothing was written.</summary>
+    Missing = 2,
+    Failed = 3
+}
+
+/// <summary>A save, with the file's new state or what went wrong.</summary>
+public sealed record TextFileSave(TextFileSaveResult Result, TextFileFormat? Format = null, string Message = "");
+
+/// <summary>Reads text files of any encoding, and writes them the way they were. It can wait long for a disk: never call it on the window's thread.</summary>
 public static class TextFile
 {
     private const int Beginning = 8192;
@@ -70,6 +86,44 @@ public static class TextFile
                 _ => "can't be read now; another program may be using it"
             };
             return new TextFileRead(TextFileProblem.Unreadable, string.Empty, null, $"{name} {why}.");
+        }
+    }
+
+    /// <summary>
+    /// Writes <paramref name="text"/> to the file the way it was written. Unless <paramref name="replace"/> is set, only while the
+    /// file is still what <paramref name="format"/> says; it is open from that look to the last byte, so nobody writes between them.
+    /// </summary>
+    public static TextFileSave Write(string path, string text, TextFileFormat format, bool replace)
+    {
+        ArgumentNullException.ThrowIfNull(format);
+        string name = Path.GetFileName(path);
+        try
+        {
+            byte[] bytes = Encode(text, format);
+            using var file = new FileStream(path, replace ? FileMode.OpenOrCreate : FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+            if (!replace && Convert.ToHexStringLower(SHA256.HashData(file)) != format.Hash)
+            {
+                return new TextFileSave(TextFileSaveResult.Changed);
+            }
+
+            file.Position = 0;
+            file.Write(bytes);
+            file.SetLength(bytes.Length);
+            file.Flush(flushToDisk: true);
+            return new TextFileSave(TextFileSaveResult.Saved, format with { Hash = HashOf(bytes) });
+        }
+        catch (EncoderFallbackException)
+        {
+            return new TextFileSave(TextFileSaveResult.Failed, Message: $"{name} was not saved: its encoding ({(Ansi(format.CodePage)?.WebName ?? "?")}) has no place for some of the letters.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or ArgumentException or NotSupportedException)
+        {
+            return ex switch
+            {
+                FileNotFoundException or DirectoryNotFoundException when !replace => new TextFileSave(TextFileSaveResult.Missing),
+                UnauthorizedAccessException or SecurityException => new TextFileSave(TextFileSaveResult.Failed, Message: $"{name} was not saved: it is read-only, or you have no access."),
+                _ => new TextFileSave(TextFileSaveResult.Failed, Message: $"{name} was not saved. Another program may be using it, or its folder is gone.")
+            };
         }
     }
 

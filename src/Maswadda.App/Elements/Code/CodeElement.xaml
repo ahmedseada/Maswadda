@@ -5,10 +5,21 @@
 
     <!-- Header extras: the language, only while the card is folded; otherwise the list below shows it. -->
     <DataTemplate x:Key="CodeElementViewModel.HeaderExtras" DataType="{x:Type elements:CodeElementViewModel}">
-        <Border Style="{StaticResource ElementInsetPanelStyle}" CornerRadius="4" Padding="5,1"
-                Visibility="{Binding IsCollapsed, Converter={StaticResource BoolToVisibility}}">
-            <TextBlock Text="{Binding LanguageText}" FontSize="9.5" FontWeight="SemiBold" Opacity="0.8"/>
-        </Border>
+        <StackPanel Orientation="Horizontal">
+            <!-- A card made from a file (Folder card), while its text is not what the file holds. -->
+            <Button Content="Save"
+                    Command="{Binding SaveToFileCommand}"
+                    ToolTip="{Binding SaveToFileToolTip}"
+                    AutomationProperties.Name="Save to File"
+                    Visibility="{Binding IsDifferentFromFile, Converter={StaticResource BoolToVisibility}}"
+                    Style="{StaticResource ElementInlineButtonStyle}"
+                    Padding="6,1"
+                    FontSize="10"/>
+            <Border Style="{StaticResource ElementInsetPanelStyle}" CornerRadius="4" Padding="5,1"
+                    Visibility="{Binding IsCollapsed, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="{Binding LanguageText}" FontSize="9.5" FontWeight="SemiBold" Opacity="0.8"/>
+            </Border>
+        </StackPanel>
     </DataTemplate>
 
     <!-- Body of the Code element: language list and tools, line gutter that follows wrapping, editor (strict LTR,

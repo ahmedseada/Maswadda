@@ -24,8 +24,8 @@ public sealed record FolderListing(IReadOnlyList<FolderEntry> Entries, int Hidde
 }
 
 /// <summary>
-/// What the folder view asks of the disk. Every call can take as long as a network drive that does not answer, so it goes
-/// through <see cref="FolderDisk.RunAsync"/>, never on the window's thread. Nothing here deletes, renames or moves.
+/// What the folder view, and a Code card made from one of its files, ask of the disk. Every call can take as long as a network drive that does not answer, so it goes
+/// through <see cref="FolderDisk.RunAsync"/>, never on the window's thread. Nothing here deletes, renames, moves or runs.
 /// </summary>
 public interface IFolderDisk
 {
@@ -34,6 +34,9 @@ public interface IFolderDisk
     bool FolderExists(string path);
 
     TextFileRead ReadText(string path, long maxBytes, CancellationToken ct);
+
+    /// <summary>Writes a file that was opened in a card: see <see cref="TextFile.Write"/>.</summary>
+    TextFileSave WriteText(string path, string text, TextFileFormat format, bool replace);
 }
 
 /// <summary>The real disk.</summary>
@@ -61,6 +64,8 @@ public sealed class FolderDisk : IFolderDisk
     public bool FolderExists(string path) => Directory.Exists(path);
 
     public TextFileRead ReadText(string path, long maxBytes, CancellationToken ct) => TextFile.Read(path, maxBytes, ct);
+
+    public TextFileSave WriteText(string path, string text, TextFileFormat format, bool replace) => TextFile.Write(path, text, format, replace);
 
     public FolderListing Read(string path, bool showHidden, CancellationToken ct)
     {
