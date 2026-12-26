@@ -8,7 +8,6 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
-using Maswadda.App.Services;
 
 namespace Maswadda.App.Terminal;
 
@@ -27,12 +26,16 @@ public partial class IntegratedTerminalPanel : UserControl
         TabsList.ItemsSource = _tabs;
         TerminalView.TabSwitchRequested += OnTabSwitchRequested;
         TerminalView.SizeChanged += OnTerminalViewSizeChanged;
-        TerminalView.ViewChanged += OnTerminalViewChanged;
-        TerminalView.LinkClicked += (_, address) => OpenAddress(address);
     }
 
     /// <summary>Opens a web address from the terminal: in the browser, except in tests.</summary>
-    public Action<string> OpenAddress { get; set; } = OpenInBrowser;
+    public Action<string> OpenAddress
+    {
+        get => Surface.OpenAddress;
+        set => Surface.OpenAddress = value;
+    }
+
+    private AnsiTerminalControl TerminalView => Surface.View;
 
     public void Initialize(TerminalSessionService service)
     {
@@ -64,8 +67,7 @@ public partial class IntegratedTerminalPanel : UserControl
     }
 
     /// <summary>Moves keyboard focus into the terminal once layout has run.</summary>
-    public void FocusTerminal() =>
-        Dispatcher.BeginInvoke(DispatcherPriority.Input, () => TerminalView.Focus());
+    public void FocusTerminal() => Surface.FocusTerminal();
 
     /// <summary>True while the terminal surface itself (not a panel button) has keyboard focus.</summary>
     public bool IsTerminalFocused => TerminalView.IsKeyboardFocusWithin;
@@ -191,40 +193,6 @@ public partial class IntegratedTerminalPanel : UserControl
             _service.DefaultGridSize = size;
         }
     }
-
-    private void OnTerminalViewChanged(object? sender, EventArgs e)
-    {
-        (int top, int end, int rows) = TerminalView.ScrollState;
-        TerminalScroll.Maximum = end;
-        TerminalScroll.ViewportSize = rows;
-        TerminalScroll.LargeChange = Math.Max(1, rows - 1);
-        TerminalScroll.Value = top;
-        TerminalScroll.Visibility = end > 0 ? Visibility.Visible : Visibility.Collapsed;
-        ScrollToEndHost.Visibility = top < end ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private void OnTerminalScroll(object sender, ScrollEventArgs e) => TerminalView.ScrollToLine((int)Math.Round(e.NewValue));
-
-    /// <summary>A click beside the thumb moves a page towards it; the app's slim scroll bar has no buttons for that.</summary>
-    private void OnTerminalScrollMouseDown(object sender, MouseButtonEventArgs e)
-    {
-        if (TerminalScroll.Track is { Thumb.IsMouseOver: false } track)
-        {
-            bool up = track.ValueFromPoint(e.GetPosition(track)) < TerminalScroll.Value;
-            TerminalView.ScrollToLine((int)(TerminalScroll.Value + (up ? -1 : 1) * TerminalScroll.LargeChange));
-            e.Handled = true;
-        }
-    }
-
-    private void OnTerminalScrollWheel(object sender, MouseWheelEventArgs e) => TerminalView.Wheel(e);
-
-    private void OnScrollToEndClick(object sender, RoutedEventArgs e)
-    {
-        TerminalView.ScrollToEnd();
-        FocusTerminal();
-    }
-
-    private static void OpenInBrowser(string address) => Browser.Open(address);
 
     private static TerminalTabViewModel? TabFrom(object sender) =>
         (sender as FrameworkElement)?.DataContext as TerminalTabViewModel;

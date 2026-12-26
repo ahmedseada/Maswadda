@@ -20,9 +20,10 @@ internal sealed class TerminalStage : IDisposable
     private TerminalStage(Window window, IntegratedTerminalPanel panel, TerminalSessionService service)
     {
         (Window, Panel, _service) = (window, panel, service);
-        View = (AnsiTerminalControl)panel.FindName("TerminalView");
-        ScrollBar = (ScrollBar)panel.FindName("TerminalScroll");
-        ToEnd = (FrameworkElement)panel.FindName("ScrollToEndHost");
+        var surface = (TerminalSurface)panel.FindName("Surface");
+        View = surface.View;
+        ScrollBar = (ScrollBar)surface.FindName("TerminalScroll");
+        ToEnd = (FrameworkElement)surface.FindName("ScrollToEndHost");
         Session = service.ActiveSession!;
     }
 

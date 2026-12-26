@@ -1,0 +1,48 @@
+<UserControl x:Class="Maswadda.App.Terminal.TerminalSurface"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+             xmlns:terminal="clr-namespace:Maswadda.App.Terminal"
+             FlowDirection="LeftToRight"
+             Focusable="False">
+    <Grid>
+        <terminal:AnsiTerminalControl x:Name="TerminalView"
+                                      TerminalBackground="{DynamicResource CanvasBackgroundBrush}"
+                                      TerminalForeground="{DynamicResource TextPrimaryBrush}"
+                                      CursorBrush="{DynamicResource AccentBrush}"
+                                      SelectionBrush="{DynamicResource AccentSoftBrush}"/>
+
+        <!-- Lies in the terminal's right margin, so the text keeps its width when it appears -->
+        <ScrollBar x:Name="TerminalScroll"
+                   HorizontalAlignment="Right"
+                   SmallChange="1"
+                   Visibility="Collapsed"
+                   Scroll="OnTerminalScroll"
+                   PreviewMouseLeftButtonDown="OnTerminalScrollMouseDown"
+                   MouseWheel="OnTerminalScrollWheel">
+            <ScrollBar.Resources>
+                <!-- Half of this is the shortest thumb: with thousands of lines it can still be grabbed -->
+                <sys:Double x:Key="{x:Static SystemParameters.VerticalScrollBarButtonHeightKey}">56</sys:Double>
+            </ScrollBar.Resources>
+        </ScrollBar>
+
+        <Border x:Name="ScrollToEndHost"
+                Style="{DynamicResource ToolbarGroupBorderStyle}"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Bottom"
+                Padding="2"
+                Margin="0,0,18,10"
+                Visibility="Collapsed">
+            <Button Style="{DynamicResource CustomToolButtonStyle}"
+                    Padding="6"
+                    Focusable="False"
+                    ToolTip="Back to the End"
+                    AutomationProperties.Name="Back to the End"
+                    Click="OnScrollToEndClick">
+                <Path Data="M 3,6 L 8,11 L 13,6"
+                      Width="11" Height="11" Stretch="Uniform"
+                      Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.7"/>
+            </Button>
+        </Border>
+    </Grid>
+</UserControl>
