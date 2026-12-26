@@ -21,7 +21,7 @@ public sealed class CommandElementDefinition : ElementDefinition
     public override CanvasItemType Type => CanvasItemType.Command;
     public override string DisplayName => "Command";
     public override IReadOnlyList<string> OtherNames => ["run", "script", "shell", "cmd", "console", "build", "أمر", "تشغيل"];
-    public override string Description => "One saved command: run it with a click, stop it, and see its last lines. It never runs by itself";
+    public override string Description => "One saved command: run it with a click, stop it, and see its last lines. It runs only by your click, or by a Hook you allowed";
     public override string BadgeColor => "#475569";
     public override string IconKey => "IconElementCommand";
     public override ElementCategory Category => ElementCategory.Tools;
@@ -37,7 +37,7 @@ public sealed class CommandElementDefinition : ElementDefinition
 }
 
 /// <summary>
-/// The command of the card and its run. <see cref="RunCommand"/> is the only way to start it: loading, pasting, undo and copying
+/// The command of the card and its run. <see cref="RunCommand"/> starts it, or a hook the user allowed (<see cref="CommandRunner"/>): loading, pasting, undo and copying
 /// change only the text. The run itself is in <see cref="CommandRuns"/>, so it goes on while another pad is open.
 /// </summary>
 public sealed class CommandElementViewModel : CoreElementViewModel<CommandElementCore>
@@ -62,6 +62,11 @@ public sealed class CommandElementViewModel : CoreElementViewModel<CommandElemen
         UsePadFolderCommand = new AsyncRelayCommand(() => SetFolderAsync(null), () => !IsHeld && ElementCore.Data.Folder is not null, ex => Notifications.ReportCrash("Use the Pad's Folder", ex));
         OpenInTerminalCommand = new AsyncRelayCommand(OpenInTerminalAsync, onError: ex => Notifications.ReportCrash("Open in Terminal", ex));
         CopyOutputCommand = new RelayCommand<System.Collections.IList>(CopyOutput, onError: ex => Notifications.ReportCrash("Copy Output", ex));
+        if (Runs is { } runs)
+        {
+            runs.Started += OnStarted;
+        }
+
         CopyAllOutputCommand = new RelayCommand(() => CopyOutput(null), () => Lines.Count > 0, ex => Notifications.ReportCrash("Copy Output", ex));
     }
 
@@ -256,7 +261,7 @@ public sealed class CommandElementViewModel : CoreElementViewModel<CommandElemen
                 return;
             }
 
-            (string text, List<string> secrets, List<string> missing) = await Task.Run(() => Fill(command));
+            (string text, IReadOnlyList<string> secrets, IReadOnlyList<string> missing) = await Task.Run(() => CommandRunner.FillForRun(AllVariables, command, BoardId));
             if (missing.Count > 0)
             {
                 Notice = $"No value for {string.Join(", ", missing.Select(m => "{{" + m + "}}"))}.";
@@ -278,29 +283,6 @@ public sealed class CommandElementViewModel : CoreElementViewModel<CommandElemen
         bool CanRunNow() => !IsDisposed && !IsHeld && Host is BoardViewModel { IsGuestPad: false };
     }
 
-    /// <summary>Puts the values in for the start alone; they are neither stored nor logged.</summary>
-    private (string Text, List<string> Secrets, List<string> Missing) Fill(string command)
-    {
-        List<string> secrets = [];
-        List<string> missing = [];
-        string text = VariableSyntax.Replace(command, name =>
-        {
-            PadVariable? variable = AllVariables?.Find(name, BoardId);
-            string? value = variable is null ? null : AllVariables!.Reveal(variable);
-            if (value is null)
-            {
-                missing.Add(name);
-            }
-            else if (variable!.IsSecret)
-            {
-                secrets.Add(value);
-            }
-
-            return value;
-        });
-        return (text, secrets, missing);
-    }
-
     private async Task StopAsync()
     {
         if (Runs is { } runs)
@@ -316,6 +298,31 @@ public sealed class CommandElementViewModel : CoreElementViewModel<CommandElemen
     }
 
     // ---------------------------------------------------------------- its output
+
+    /// <summary>A hook started it: the card shows that run as its own.</summary>
+    private void OnStarted(Guid card)
+    {
+        if (card == Id && !_isStarting) // its own click follows the run itself
+        {
+            _ = DeliveryBus.RunOnUiAsync(() =>
+            {
+                if (!IsDisposed && Runs?.Find(Id) is { } run && run != _run)
+                {
+                    Follow(run);
+                }
+            });
+        }
+    }
+
+    protected override void OnDisposing()
+    {
+        if (Runs is { } runs)
+        {
+            runs.Started -= OnStarted;
+        }
+
+        base.OnDisposing();
+    }
 
     private void Follow(CommandRun run)
     {

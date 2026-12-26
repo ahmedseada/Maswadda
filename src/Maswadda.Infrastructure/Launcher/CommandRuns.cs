@@ -30,13 +30,23 @@ public sealed class CommandRuns(ICanvasItemRepository cards, ILogger<CommandRuns
     private readonly object _gate = new();
     private bool _isWatching;
 
+    /// <summary>A command of this card was started, by a click or by a hook. Raised on any thread.</summary>
+    public event Action<Guid>? Started;
+
     /// <summary>The card's last run since Maswadda started, or null.</summary>
     public CommandRun? Find(Guid card) => _runs.GetValueOrDefault(card);
 
     /// <summary>Starts <paramref name="command"/> in the shell. The card's own command that still runs is returned instead.</summary>
     /// <param name="secrets">Values that the output must not show.</param>
     /// <exception cref="LauncherException">It could not be started; the message says why.</exception>
-    public Task<CommandRun> StartAsync(Guid card, string command, string folder, IReadOnlyList<string> secrets, CancellationToken ct = default) => Task.Run(() =>
+    public async Task<CommandRun> StartAsync(Guid card, string command, string folder, IReadOnlyList<string> secrets, CancellationToken ct = default)
+    {
+        CommandRun run = await Task.Run(() => Start(card, command, folder, secrets), ct).ConfigureAwait(false);
+        Started?.Invoke(card);
+        return run;
+    }
+
+    private CommandRun Start(Guid card, string command, string folder, IReadOnlyList<string> secrets)
     {
         if (!Directory.Exists(folder))
         {
@@ -71,7 +81,7 @@ public sealed class CommandRuns(ICanvasItemRepository cards, ILogger<CommandRuns
                 throw new LauncherException("Windows could not start it: " + ex.Message);
             }
         }
-    }, ct);
+    }
 
     /// <summary>Ends the command with everything it and earlier runs of the card started.</summary>
     public Task StopAsync(Guid card) => Task.Run(() => Find(card)?.Stop());

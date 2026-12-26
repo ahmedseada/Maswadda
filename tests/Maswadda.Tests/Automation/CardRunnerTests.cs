@@ -4,7 +4,13 @@ using Maswadda.Application.Elements;
 using Maswadda.Application.Launcher;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
+using Maswadda.Application.Ports;
+using Maswadda.Application.Variables;
+using Maswadda.Infrastructure.Launcher;
 using Maswadda.Tests.Launcher;
+using Maswadda.Tests.TestDoubles;
+using Maswadda.Tests.Validation;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Maswadda.Tests.Automation;
@@ -62,6 +68,47 @@ public sealed class CardRunnerTests
         Assert.DoesNotContain("calc.exe", Assert.Single(kit.Processes.Started).ToString(), StringComparison.Ordinal);
         card.UpdateText(new EnvironmentElementCore().Save(), kit.Clock.UtcNow);
         Assert.Null(await runner.DescribeAsync(card));
+    }
+
+    [Fact]
+    public async Task ACommand_RunsOnlyWhenTheUserAllowedItOnItsCard_AndNeverGetsTheEventsText()
+    {
+        using var folder = new TempFolder();
+        await using AutomationFixture f = await AutomationFixture.CreateAsync();
+        IServiceProvider services = f.Pads.Provider;
+        (CommandRuns runs, CommandApprovals approvals) = (services.GetRequiredService<CommandRuns>(), services.GetRequiredService<CommandApprovals>());
+        var runner = new CommandRunner(runs, approvals, services.GetRequiredService<PadVariables>(), services.GetRequiredService<IBoardRepository>());
+        var core = new CommandElementCore(new CommandElementData { Command = "echo hello", Folder = folder.Path });
+        CanvasItem card = await f.AddAsync(CanvasItemType.Command, "Greet", core.Save());
+        Assert.Equal($"echo hello\nin {folder.Path}", await runner.DescribeAsync(card));
+
+        CardRunResult refused = await runner.RunAsync(card, null);
+        Assert.Contains("did not write this command", refused.Error, StringComparison.Ordinal);
+        Assert.False(await approvals.HasAsync(core.Mark)); // the hook adds no permission
+        Assert.Null(runs.Find(card.Id));
+
+        await approvals.AddAsync(core.Mark);
+        List<Guid> started = [];
+        runs.Started += started.Add;
+        Assert.Equal(CardRunResult.Ok("exit code 0"), await runner.RunAsync(card, "& echo injected > injected.txt"));
+        Assert.Equal(["hello"], runs.Find(card.Id)!.Look().Lines);
+        Assert.Equal([card.Id], started);
+        Assert.Empty(Directory.GetFiles(folder.Path));
+
+        card.UpdateText(new CommandElementCore(new CommandElementData { Command = "exit 3", Folder = folder.Path }).Save(), f.Clock.UtcNow);
+        Assert.False((await runner.RunAsync(card, null)).Success); // another command, not allowed
+        await approvals.AddAsync(CommandElementCore.Load(card.TextContent).Mark);
+        Assert.Equal("exit code 3", (await runner.RunAsync(card, null)).Error);
+
+        card.UpdateText(new CommandElementCore(new CommandElementData { Command = "ping -n 60 127.0.0.1", Folder = folder.Path }).Save(), f.Clock.UtcNow);
+        await approvals.AddAsync(CommandElementCore.Load(card.TextContent).Mark);
+        using var stop = new CancellationTokenSource();
+        Task<CardRunResult> running = runner.RunAsync(card, null, stop.Token);
+        await Eventually.TrueAsync(() => runs.Find(card.Id) is { IsRunning: true });
+        Assert.Contains("still running", (await runner.RunAsync(card, null)).Error, StringComparison.Ordinal);
+        await stop.CancelAsync(); // the hook was switched off
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
+        await Eventually.TrueAsync(() => !runs.Find(card.Id)!.IsRunning);
     }
 
     private sealed class Server : IApiRequestPort

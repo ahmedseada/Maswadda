@@ -8,6 +8,7 @@ using Maswadda.Application.Git;
 using Maswadda.Application.Ports;
 
 using Maswadda.App.Validation;
+using Maswadda.Infrastructure.Launcher;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -82,6 +83,7 @@ public static class AutomationHost
         services.AddSingleton<IAutomationWindow, AutomationWindow>();
         services.AddSingleton<ICardRunner, ApiRequestRunner>();
         services.AddSingleton<ICardRunner, EnvironmentRunner>();
+        services.AddSingleton<ICardRunner, CommandRunner>();
         services.AddSingleton(sp => new AutomationEngine(new AutomationParts(
             new AutomationSwitches(sp.GetRequiredService<IUiStateStore>()),
             sp.GetRequiredService<ICanvasItemRepository>(),

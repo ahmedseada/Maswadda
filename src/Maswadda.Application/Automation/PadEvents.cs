@@ -18,7 +18,7 @@ public static class PadEvents
     /// <summary>Cards whose content is private: an event about one gives its title only.</summary>
     private static readonly HashSet<CanvasItemType> Private =
     [
-        CanvasItemType.Secret, CanvasItemType.Chat, CanvasItemType.Mail, CanvasItemType.Database, CanvasItemType.ApiRequest,
+        .. Enum.GetValues<CanvasItemType>().Where(PrivateCards.Has), CanvasItemType.Mail, CanvasItemType.Database, CanvasItemType.ApiRequest,
         CanvasItemType.Environment, CanvasItemType.Contact
     ];
 
