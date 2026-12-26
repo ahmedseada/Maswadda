@@ -15,6 +15,7 @@ public sealed class TableElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Table;
     public override string DisplayName => "Table";
+    public override IReadOnlyList<string> OtherNames => ["grid", "spreadsheet", "excel", "csv", "جدول"];
     public override string Description => "Editable grid: Tab/Enter to move, paste from Excel/CSV, add or remove rows and columns";
     public override string BadgeColor => "#0F766E";
     public override string IconKey => "IconElementTable";

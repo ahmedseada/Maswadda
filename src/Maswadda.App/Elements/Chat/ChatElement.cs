@@ -23,6 +23,7 @@ public sealed class ChatElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Chat;
     public override string DisplayName => "Chat";
+    public override IReadOnlyList<string> OtherNames => ["ai", "ask", "question", "assistant", "محادثة", "دردشة", "سؤال"];
     public override string Description => "Asks the AI model on this computer about the cards of this pad; @ chooses a card";
     public override string BadgeColor => "#7C3AED";
     public override string IconKey => "IconElementChat";

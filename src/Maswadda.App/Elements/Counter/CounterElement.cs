@@ -14,6 +14,7 @@ public sealed class CounterElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Counter;
     public override string DisplayName => "Counter";
+    public override IReadOnlyList<string> OtherNames => ["tally", "number", "progress", "goal", "عداد", "رقم"];
     public override string Description => "Tally counter or progress toward a target: − / + buttons or keys (+ − ↑ ↓), step, unit, progress bar";
     public override string BadgeText => "COUNT";
     public override string BadgeColor => "#059669";

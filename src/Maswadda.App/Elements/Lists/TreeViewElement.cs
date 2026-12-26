@@ -11,6 +11,7 @@ public sealed class TreeViewElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.TreeView;
     public override string DisplayName => "Tree View";
+    public override IReadOnlyList<string> OtherNames => ["outline", "hierarchy", "nested list", "شجرة"];
     public override string Description => "Foldable hierarchical outline";
     public override string BadgeText => "TREE";
     public override string IconKey => "IconTree";

@@ -11,6 +11,7 @@ public sealed class AppShortcutElementDefinition : ShortcutElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.AppShortcut;
     public override string DisplayName => "App";
+    public override IReadOnlyList<string> OtherNames => ["program", "application", "exe", "launch", "تطبيق", "برنامج"];
     public override string Description => "Pin an executable or shortcut (launches the application)";
     public override string IconKey => "IconApp";
     public override int SliderOrder => 10;

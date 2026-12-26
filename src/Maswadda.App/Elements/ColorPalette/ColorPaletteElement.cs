@@ -16,6 +16,7 @@ public sealed class ColorPaletteElementDefinition : ElementDefinition, ICardActi
 {
     public override CanvasItemType Type => CanvasItemType.ColorPalette;
     public override string DisplayName => "Color Palette";
+    public override IReadOnlyList<string> OtherNames => ["colour", "swatch", "hex", "ألوان", "لون"];
     public override string Description => "Swatches with HEX / RGB / HSL, click to copy, drag to reorder, WCAG contrast check; apply a colour to any card";
     public override string BadgeText => "PALETTE";
     public override string BadgeColor => "#DB2777";

@@ -20,6 +20,7 @@ public sealed class InkElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Ink;
     public override string DisplayName => "Ink";
+    public override IReadOnlyList<string> OtherNames => ["draw", "drawing", "sketch", "pen", "handwriting", "رسم", "قلم"];
     public override string Description => "Freehand drawing: pen colours and sizes, highlighter, eraser; export PNG or SVG";
     public override string BadgeColor => "#7C3AED";
     public override string IconKey => "IconElementInk";

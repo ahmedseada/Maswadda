@@ -16,6 +16,7 @@ public sealed class ReminderElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Reminder;
     public override string DisplayName => "Reminder";
+    public override IReadOnlyList<string> OtherNames => ["alarm", "alert", "notification", "due date", "تذكير", "منبه"];
     public override string Description => "Text with a date and time: a notification when due (even for pads that are not open), Snooze, Done, repeats";
     public override string BadgeColor => "#EA580C";
     public override string IconKey => "IconElementReminder";

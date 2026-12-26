@@ -101,7 +101,7 @@ public sealed class CounterElementViewModel : CanvasItemViewModel
 ```
 
 That is all: the registry discovers the definition, the slider shows a "Counter" button, Quick Open offers
-"New Counter", the card gets chrome, fold, task, colours with readable ink, reactions, 8-direction resize, rename,
+"Counter" under "Add an element", the card gets chrome, fold, task, colours with readable ink, reactions, 8-direction resize, rename,
 the context menu (common actions + yours), Copy plain / with format (from the core), the popup (same body),
 save and reload. Do not touch `SpatialCanvasControl`, `MainWindow`, `BoardViewModel` or `QuickPreviewDrawer`.
 
@@ -111,6 +111,7 @@ save and reload. Do not touch `SpatialCanvasControl`, `MainWindow`, `BoardViewMo
 |---|---|---|
 | `Type`, `DisplayName` | abstract | Persisted type; slider label and default title |
 | `Description`, `Shortcut` | name, null | Slider tooltip, Quick Open subtitle, display-only gesture |
+| `OtherNames` | none | Other plain words that find it in "Add an element", English and Arabic ("photo", "صورة") |
 | `BadgeText`, `BadgeColor`, `IconKey` | NAME, slate, `IconNote` | Header badge and slider/menu icon |
 | `Category`, `SliderOrder`, `ShowInSlider`, `IsPrimaryInSlider` | Text, 100, true, false | Slider grouping and order |
 | `DefaultSize` | `FileTypeClassifier` size | Size of a new card |

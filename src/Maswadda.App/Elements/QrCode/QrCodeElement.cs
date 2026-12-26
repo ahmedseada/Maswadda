@@ -18,6 +18,7 @@ public sealed class QrCodeElementDefinition : ElementDefinition, ICardActionProv
 {
     public override CanvasItemType Type => CanvasItemType.QrCode;
     public override string DisplayName => "QR Code";
+    public override IReadOnlyList<string> OtherNames => ["barcode", "scan", "باركود", "رمز"];
     public override string Description => "Live QR code for a link or text: size, error correction, colours (warns on low contrast), copy image, save PNG";
     public override string BadgeText => "QR";
     public override string BadgeColor => "#334155";

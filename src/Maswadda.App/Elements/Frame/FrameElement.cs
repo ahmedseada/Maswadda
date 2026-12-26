@@ -21,6 +21,7 @@ public sealed class FrameElementDefinition : ElementDefinition, ICardActionProvi
 {
     public override CanvasItemType Type => CanvasItemType.Frame;
     public override string DisplayName => "Frame";
+    public override IReadOnlyList<string> OtherNames => ["container", "section", "group", "box", "إطار", "قسم"];
     public override string Description => "Titled container: moving it moves the cards inside, folding hides them. With cards selected, frames the selection";
     public override string BadgeColor => "#6366F1";
     public override string IconKey => "IconElementFrame";

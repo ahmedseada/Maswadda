@@ -18,6 +18,7 @@ public sealed class LatexElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Latex;
     public override string DisplayName => "LaTeX";
+    public override IReadOnlyList<string> OtherNames => ["equation", "formula", "math", "معادلة", "رياضيات"];
     public override string Description => "Math formula from LaTeX, rendered on the card; display or inline style; Copy as LaTeX";
     public override string BadgeColor => "#2563EB";
     public override string IconKey => "IconElementLatex";

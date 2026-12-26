@@ -22,6 +22,7 @@ public sealed class SecretElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Secret;
     public override string DisplayName => "Secret";
+    public override IReadOnlyList<string> OtherNames => ["password", "key", "token", "كلمة مرور", "كلمة السر", "سر"];
     public override string Description => "Masked value (password, API key) encrypted with your Windows account; copying clears the clipboard after 30 s";
     public override string BadgeColor => "#B45309";
     public override string IconKey => "IconElementSecret";

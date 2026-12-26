@@ -14,6 +14,7 @@ public sealed class GenericFileElementDefinition : FileElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.File;
     public override string DisplayName => "File";
+    public override IReadOnlyList<string> OtherNames => ["document", "attachment", "ملف", "مستند"];
     public override string IconKey => "IconAttach";
     public override int SliderOrder => 40;
 

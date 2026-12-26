@@ -15,6 +15,7 @@ public sealed class BoardPortalElementDefinition : ElementDefinition
 
     public override CanvasItemType Type => CanvasItemType.BoardPortal;
     public override string DisplayName => "Pad Portal";
+    public override IReadOnlyList<string> OtherNames => ["pad link", "nested pad", "board", "بوابة", "لوحة"];
     public override string Description => "Nested scratchpad portal (pad-in-pad navigation)";
     public override string BadgeText => "PAD";
     public override string IconKey => "IconPortal";

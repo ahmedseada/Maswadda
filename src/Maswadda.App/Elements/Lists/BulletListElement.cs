@@ -11,6 +11,7 @@ public sealed class BulletListElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.BulletList;
     public override string DisplayName => "Bullets";
+    public override IReadOnlyList<string> OtherNames => ["bullet list", "points", "قائمة", "نقاط"];
     public override string Description => "Bullet list with custom markers";
     public override string BadgeText => "LIST";
     public override string IconKey => "IconBulletList";

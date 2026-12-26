@@ -13,6 +13,7 @@ public sealed class FolderShortcutElementDefinition : ShortcutElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.FolderShortcut;
     public override string DisplayName => "Folder";
+    public override IReadOnlyList<string> OtherNames => ["directory", "explorer", "مجلد"];
     public override string Description => "Pin a local Windows folder (opens in Explorer)";
     public override string IconKey => "IconFolder";
     public override int SliderOrder => 0;

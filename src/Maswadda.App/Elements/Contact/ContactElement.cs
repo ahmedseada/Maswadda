@@ -15,6 +15,7 @@ public sealed class ContactElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Contact;
     public override string DisplayName => "Contact";
+    public override IReadOnlyList<string> OtherNames => ["person", "phone", "email", "address", "vcard", "جهة اتصال", "هاتف"];
     public override string Description => "Contact card with an initials avatar, email / phone / website links, Copy as vCard and .vcf export";
     public override string BadgeText => "CONTACT";
     public override string BadgeColor => "#2563EB";

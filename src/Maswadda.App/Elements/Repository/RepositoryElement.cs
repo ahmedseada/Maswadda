@@ -23,6 +23,7 @@ public sealed class RepositoryElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Repository;
     public override string DisplayName => "Repository";
+    public override IReadOnlyList<string> OtherNames => ["github", "azure devops", "git", "issues", "pull request", "مستودع"];
     public override string Description => "Shows the issues, pull requests and builds of a repository on GitHub or Azure DevOps, without changing any of it";
     public override string BadgeColor => "#4F46E5";
     public override string IconKey => "IconElementRepository";

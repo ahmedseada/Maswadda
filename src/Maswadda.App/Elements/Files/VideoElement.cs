@@ -13,6 +13,7 @@ public sealed class VideoElementDefinition : FileElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Video;
     public override string DisplayName => "Video";
+    public override IReadOnlyList<string> OtherNames => ["movie", "clip", "film", "فيديو", "مقطع"];
     public override string BadgeColor => "#7C3AED";
     public override string IconKey => "IconPreview";
     public override int SliderOrder => 20;

@@ -17,6 +17,7 @@ public sealed class TextDiffElementDefinition : ElementDefinition, ICardActionPr
 {
     public override CanvasItemType Type => CanvasItemType.TextDiff;
     public override string DisplayName => "Text Diff";
+    public override IReadOnlyList<string> OtherNames => ["compare", "difference", "changes", "مقارنة", "فرق"];
     public override string Description => "Compare two texts side by side or inline with word highlights (ignore whitespace / case, swap)";
     public override string BadgeText => "DIFF";
     public override string BadgeColor => "#EA580C";

@@ -22,6 +22,7 @@ public sealed class EnvironmentElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Environment;
     public override string DisplayName => "Environment";
+    public override IReadOnlyList<string> OtherNames => ["services", "server", "run", "start", "launcher", "بيئة", "خدمات"];
     public override string Description => "Starts, stops and watches your services: projects, programs, scripts and web addresses";
     public override string BadgeText => "ENV";
     public override string BadgeColor => "#0F766E";

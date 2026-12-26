@@ -18,6 +18,7 @@ public sealed class CalendarElementDefinition : ElementDefinition, ICardActionPr
 {
     public override CanvasItemType Type => CanvasItemType.Calendar;
     public override string DisplayName => "Calendar";
+    public override IReadOnlyList<string> OtherNames => ["month", "week", "events", "schedule", "تقويم", "مواعيد"];
     public override string Description => "A month or week with its own events, repeats and alerts; it can also show reminders, dated tasks and Outlook";
     public override string BadgeColor => "#2563EB";
     public override string IconKey => "IconElementCalendar";
@@ -96,6 +97,7 @@ public sealed class AgendaElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Agenda;
     public override string DisplayName => "Agenda";
+    public override IReadOnlyList<string> OtherNames => ["upcoming", "events", "schedule", "جدول أعمال", "مواعيد"];
     public override string Description => "A list of what comes next with its own events: overdue, today, tomorrow, this week, later; it can also show reminders, dated tasks and Outlook";
     public override string BadgeColor => "#0891B2";
     public override string IconKey => "IconElementAgenda";

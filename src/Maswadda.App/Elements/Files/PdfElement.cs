@@ -15,6 +15,7 @@ public sealed class PdfElementDefinition : FileElementDefinition
 
     public override CanvasItemType Type => CanvasItemType.Pdf;
     public override string DisplayName => "PDF";
+    public override IReadOnlyList<string> OtherNames => ["document", "مستند", "ملف"];
     public override string BadgeColor => "#DC2626";
     public override string IconKey => "IconAttach";
     public override int SliderOrder => 30;

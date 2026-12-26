@@ -24,6 +24,7 @@ public sealed class LinkElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Link;
     public override string DisplayName => "Web Link";
+    public override IReadOnlyList<string> OtherNames => ["url", "website", "page", "bookmark", "رابط", "موقع"];
     public override string Description => "Web link card: page title, description and preview image; browse it in the popup viewer";
     public override string BadgeText => "LINK";
     public override string BadgeColor => "#0284C7";

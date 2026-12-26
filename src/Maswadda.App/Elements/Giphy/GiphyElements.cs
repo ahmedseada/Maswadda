@@ -66,6 +66,7 @@ public sealed class GifElementDefinition : GiphyElementDefinitionBase, ICardActi
     public override CanvasItemType Type => CanvasItemType.Gif;
     public override GiphyMediaKind Kind => GiphyMediaKind.Gif;
     public override string DisplayName => "GIF / Sticker";
+    public override IReadOnlyList<string> OtherNames => ["animation", "meme", "giphy", "ملصق", "صورة متحركة"];
     public override string BadgeText => "GIF";
     public override string Description => "Search GIPHY for a GIF, sticker or video sticker (select cards first and AI suggests one); saved in the pad's vault";
     public override int SliderOrder => 50;

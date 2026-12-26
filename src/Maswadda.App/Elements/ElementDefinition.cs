@@ -93,8 +93,11 @@ public abstract class ElementDefinition
     /// <summary>Slider label and default card title ("Note", "Code").</summary>
     public abstract string DisplayName { get; }
 
-    /// <summary>Tooltip in the slider and subtitle of the Quick Open "New …" command.</summary>
+    /// <summary>Tooltip in the slider and second line in Quick Open.</summary>
     public virtual string Description => DisplayName;
+
+    /// <summary>Other plain words people search for, in English and Arabic ("photo", "صورة").</summary>
+    public virtual IReadOnlyList<string> OtherNames => [];
 
     /// <summary>Header badge text ("NOTE").</summary>
     public virtual string BadgeText => DisplayName.ToUpperInvariant();

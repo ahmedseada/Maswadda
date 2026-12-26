@@ -10,6 +10,7 @@ public sealed class TaskListElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.TaskList;
     public override string DisplayName => "Task List";
+    public override IReadOnlyList<string> OtherNames => ["todo", "to-do", "checklist", "checkbox", "مهمة", "مهام"];
     public override string Description => "Interactive checklist with a done counter";
     public override string BadgeText => "TASKS";
     public override string IconKey => "IconTasks";

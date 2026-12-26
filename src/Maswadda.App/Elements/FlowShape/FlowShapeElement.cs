@@ -16,6 +16,7 @@ public sealed class FlowShapeElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.FlowShape;
     public override string DisplayName => "Flow Shape";
+    public override IReadOnlyList<string> OtherNames => ["flowchart", "rectangle", "diamond", "box", "شكل", "مخطط"];
     public override string Description => "Flowchart shape: process, decision, start / end, input / output, document or database, with centred text";
     public override string BadgeText => "SHAPE";
     public override string BadgeColor => "#0D9488";

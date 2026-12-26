@@ -52,6 +52,7 @@ public sealed class ElementRegistry
 
         All = _byType.Values.OrderBy(d => d.Category).ThenBy(d => d.SliderOrder).ThenBy(d => d.DisplayName, StringComparer.Ordinal).ToList();
         SliderEntries = All.Where(d => d.ShowInSlider).ToList();
+        SearchEntries = All.Where(d => d.ShowInSlider || d is FileElementDefinition).ToList();
         GroupedSliderEntries =
         [
             .. SliderEntries.Where(d => d.IsPrimaryInSlider),
@@ -70,6 +71,12 @@ public sealed class ElementRegistry
 
     /// <summary>Definitions shown in the elements slider and as Quick Open "New …" commands.</summary>
     public IReadOnlyList<ElementDefinition> SliderEntries { get; }
+
+    /// <summary>
+    /// What "Add an element" in Quick Open finds: the slider's elements, and the file elements (image, video, PDF…), which
+    /// have no slider button and ask for a file.
+    /// </summary>
+    public IReadOnlyList<ElementDefinition> SearchEntries { get; }
 
     /// <summary>
     /// The grouped slider: the primary element, then one entry per category in order, either an <see cref="ElementGroup"/>

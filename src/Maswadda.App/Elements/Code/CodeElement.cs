@@ -14,6 +14,7 @@ public sealed class CodeElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Code;
     public override string DisplayName => "Code";
+    public override IReadOnlyList<string> OtherNames => ["snippet", "source", "script", "markdown", "كود", "برمجة"];
     public override string Description => "Code block with language, line gutter and syntax check (language \"markdown\" for Markdown notes, \"jinja\" for templates)";
     public override string IconKey => "IconCode";
     public override ElementCategory Category => ElementCategory.Text;

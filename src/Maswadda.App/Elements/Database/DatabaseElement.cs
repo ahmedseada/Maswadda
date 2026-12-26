@@ -21,6 +21,7 @@ public sealed class DatabaseElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Database;
     public override string DisplayName => "Database";
+    public override IReadOnlyList<string> OtherNames => ["sql", "sqlite", "query", "قاعدة بيانات", "استعلام"];
     public override string Description => "Runs read-only queries on SQL Server or a SQLite file and shows the rows";
     public override string BadgeText => "SQL";
     public override string BadgeColor => "#B45309";

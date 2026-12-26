@@ -14,6 +14,7 @@ public sealed class TextElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Text;
     public override string DisplayName => "Note";
+    public override IReadOnlyList<string> OtherNames => ["text", "sticky", "memo", "ملاحظة", "نص"];
     public override string Description => "Text note with formatting, colours and style presets (Ctrl+N)";
     public override string BadgeColor => "#2563EB";
     public override string IconKey => "IconNote";

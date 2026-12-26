@@ -13,6 +13,7 @@ public sealed class DecisionMatrixElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.DecisionMatrix;
     public override string DisplayName => "Decision Matrix";
+    public override IReadOnlyList<string> OtherNames => ["compare", "choose", "score", "pros and cons", "قرار", "مقارنة"];
     public override string Description => "Score options against weighted criteria; totals, rank and the winner update as you type (ties shown)";
     public override string BadgeText => "DECIDE";
     public override string BadgeColor => "#4F46E5";

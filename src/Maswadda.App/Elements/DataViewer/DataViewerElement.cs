@@ -15,6 +15,7 @@ public sealed class DataViewerElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.DataViewer;
     public override string DisplayName => "Data Viewer";
+    public override IReadOnlyList<string> OtherNames => ["json", "yaml", "بيانات"];
     public override string Description => "JSON / YAML viewer: collapsible tree, filter, errors with line and column, pretty / minify, JSON ⇄ YAML";
     public override string BadgeText => "DATA";
     public override string BadgeColor => "#0284C7";

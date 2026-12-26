@@ -19,6 +19,7 @@ public sealed class ApiRequestElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.ApiRequest;
     public override string DisplayName => "API Request";
+    public override IReadOnlyList<string> OtherNames => ["http", "rest", "endpoint", "postman", "curl", "طلب", "واجهة برمجية"];
     public override string Description => "Sends an HTTP request and shows the answer";
     public override string BadgeText => "API";
     public override string BadgeColor => "#0F766E";

@@ -18,6 +18,7 @@ public sealed class AudioElementDefinition : FileElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Audio;
     public override string DisplayName => "Audio";
+    public override IReadOnlyList<string> OtherNames => ["sound", "music", "voice", "recording", "صوت", "تسجيل"];
     public override string BadgeColor => "#D97706";
     public override string IconKey => "IconMic";
     public override int SliderOrder => 10;

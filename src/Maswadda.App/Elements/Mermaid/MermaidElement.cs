@@ -17,6 +17,7 @@ public sealed class MermaidElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Mermaid;
     public override string DisplayName => "Mermaid";
+    public override IReadOnlyList<string> OtherNames => ["diagram", "flowchart", "chart", "gantt", "مخطط", "رسم بياني"];
     public override string Description => "Diagram from text (flowchart, sequence, class, state, gantt…) with a live offline preview and templates";
     public override string BadgeColor => "#DB2777";
     public override string IconKey => "IconElementMermaid";

@@ -18,6 +18,7 @@ public sealed class TimerElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Timer;
     public override string DisplayName => "Timer";
+    public override IReadOnlyList<string> OtherNames => ["pomodoro", "countdown", "stopwatch", "clock", "مؤقت", "ساعة"];
     public override string Description => "Pomodoro, countdown or stopwatch: presets, start/pause/reset/skip, a notification when time is up";
     public override string BadgeColor => "#DC2626";
     public override string IconKey => "IconElementTimer";

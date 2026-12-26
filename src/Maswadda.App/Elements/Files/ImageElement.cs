@@ -19,6 +19,7 @@ public sealed class ImageElementDefinition : FileElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Image;
     public override string DisplayName => "Image";
+    public override IReadOnlyList<string> OtherNames => ["photo", "picture", "screenshot", "صورة", "صور"];
     public override string BadgeColor => "#059669";
     public override string IconKey => "IconPreview";
     public override int SliderOrder => 0;
