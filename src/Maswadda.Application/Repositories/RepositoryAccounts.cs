@@ -102,6 +102,40 @@ public static partial class GitHubAppRegistration
 }
 
 /// <summary>
+/// The one place that knows Maswadda's own app at Microsoft Entra, for Azure DevOps. Its client ID is public, not a secret. It
+/// is empty until the owner has registered the app (docs/SIGN-IN-REGISTRATION.md).
+/// </summary>
+public static partial class AzureDevOpsRegistration
+{
+    public const string DefaultClientId = "";
+
+    /// <summary>Any work or school account. Microsoft gives personal accounts no token for Azure DevOps in this way.</summary>
+    public const string AnyOrganization = "organizations";
+
+    public static string? ClientIdOf(AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        string id = settings.AzureDevOpsClientId?.Trim() is { Length: > 0 } own ? own : DefaultClientId;
+        return IsClientId(id) ? id : null;
+    }
+
+    /// <summary>The tenant for the address of the sign-in page; one that can't be used counts as not set.</summary>
+    public static string TenantOf(AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return settings.AzureDevOpsTenant?.Trim() is { Length: > 0 } own && IsTenant(own) ? own.ToLowerInvariant() : AnyOrganization;
+    }
+
+    public static bool IsClientId(string text) => Guid.TryParseExact(text, "D", out _);
+
+    /// <summary>An ID or a domain such as "contoso.com". It becomes a part of an address, so nothing else may be in it.</summary>
+    public static bool IsTenant(string text) => Guid.TryParseExact(text, "D", out _) || text == AnyOrganization || (text.Length <= 200 && Domain().IsMatch(text));
+
+    [GeneratedRegex(@"\A(?:[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}\z")]
+    private static partial Regex Domain();
+}
+
+/// <summary>
 /// The one place that knows which GitLab servers there are: gitlab.com, and the server that the user has typed in Settings.
 /// Nothing else can add one. The client IDs ("Application ID" on GitLab) are public, not secrets.
 /// </summary>

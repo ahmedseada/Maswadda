@@ -29,7 +29,7 @@ public sealed class RepositoryElementCore : ElementCoreBase<RepositoryElementDat
         Data = Data with
         {
             Address = Repository?.WebAddress,
-            Tab = Enum.IsDefined(Data.Tab) ? Data.Tab : default,
+            Tab = TabOf(Repository, Enum.IsDefined(Data.Tab) ? Data.Tab : default),
             Filter = Enum.IsDefined(Data.Filter) ? Data.Filter : default,
             BuildFilter = Enum.IsDefined(Data.BuildFilter) ? Data.BuildFilter : RepositoryFilter.All
         };
@@ -44,7 +44,7 @@ public sealed class RepositoryElementCore : ElementCoreBase<RepositoryElementDat
     public void SetRepository(RepositoryAddress? repository)
     {
         Repository = repository;
-        Data = Data with { Address = repository?.WebAddress };
+        Data = Data with { Address = repository?.WebAddress, Tab = TabOf(repository, Data.Tab) };
     }
 
     public void SetTab(RepositoryTab tab) => Data = Data with { Tab = tab };
@@ -54,6 +54,10 @@ public sealed class RepositoryElementCore : ElementCoreBase<RepositoryElementDat
         Data = Data.Tab == RepositoryTab.Builds ? Data with { BuildFilter = filter } : Data with { Filter = filter };
 
     public void SetMine(bool mine) => Data = Data with { Mine = mine };
+
+    /// <summary>Azure DevOps has no releases of a repository.</summary>
+    private static RepositoryTab TabOf(RepositoryAddress? repository, RepositoryTab tab) =>
+        tab == RepositoryTab.Releases && repository?.Service == RepositoryService.AzureDevOps ? RepositoryTab.Issues : tab;
 
     public override string ToPlainText() => Data.Address ?? string.Empty;
 }

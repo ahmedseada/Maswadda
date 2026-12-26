@@ -123,7 +123,7 @@ public sealed partial class GitHubRepository
             .. new[] { ("allow_merge_commit", RepositoryMergeMethod.Merge), ("allow_squash_merge", RepositoryMergeMethod.Squash), ("allow_rebase_merge", RepositoryMergeMethod.Rebase) }
                 .Where(m => json.At(m.Item1).ValueKind != JsonValueKind.False).Select(m => m.Item2)
         ];
-        return allowed.Length > 0 ? allowed : Enum.GetValues<RepositoryMergeMethod>();
+        return allowed.Length > 0 ? allowed : [RepositoryMergeMethod.Merge, RepositoryMergeMethod.Squash, RepositoryMergeMethod.Rebase];
     }
 
     private static RepositoryItem Branch(RepositoryAddress repository, JsonElement json) => BranchItem(repository, json.Line("name"), json.IsTrue("protected"));

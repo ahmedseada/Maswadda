@@ -29,7 +29,6 @@ public enum RepositoryTab
     /// <summary>GitHub Actions runs, GitLab pipelines, or Azure Pipelines builds.</summary>
     Builds = 2,
 
-    /// <summary>GitHub and GitLab.</summary>
     Branches = 3,
 
     /// <summary>GitHub and GitLab.</summary>

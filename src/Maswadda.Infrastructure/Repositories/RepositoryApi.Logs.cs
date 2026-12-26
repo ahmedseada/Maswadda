@@ -9,7 +9,7 @@ namespace Maswadda.Infrastructure.Repositories;
 /// <summary>
 /// The log of a build. GitHub keeps logs on its storage servers and answers with a short-lived address there. That one
 /// address is read without the token, only at the known storage hosts, over HTTPS, and it is not followed any further.
-/// GitLab sends the log itself; the same rule holds if a server sends Maswadda on.
+/// GitLab and Azure DevOps send the log itself; the same rule holds if a server sends Maswadda on.
 /// </summary>
 public sealed partial class RepositoryApi
 {
@@ -23,7 +23,7 @@ public sealed partial class RepositoryApi
     internal async Task<(string Text, bool IsCut)> GetLogEndAsync(RepositorySite site, string path, string right, DateTimeOffset? from, DateTimeOffset? to, CancellationToken ct)
     {
         Uri root = RootOf(site);
-        bool isGitLab = site.Service == RepositoryService.GitLab;
+        bool sendsItself = site.Service != RepositoryService.GitHub;
         (string name, string build) = (site.Name, RepositoryWords.For(site.Service).Build);
         using var time = CancellationTokenSource.CreateLinkedTokenSource(ct);
         time.CancelAfter(LogTime);
@@ -31,10 +31,10 @@ public sealed partial class RepositoryApi
         {
             (string? token, bool isSignIn) = await TokenAsync(site, null, time.Token).ConfigureAwait(false);
             Uri? stored;
-            using (HttpRequestMessage ask = Request(site.Service, new Uri(root, path), token, null))
-            using (HttpResponseMessage answer = await _http.SendAsync(ask, time.Token).ConfigureAwait(false))
+            using (HttpRequestMessage ask = Request(site.Service, new Uri(root, path), token, isSignIn, null))
+            using (HttpResponseMessage answer = await _http.SendAsync(site.Service == RepositoryService.AzureDevOps ? AsText(ask) : ask, time.Token).ConfigureAwait(false))
             {
-                if (isGitLab && answer.StatusCode == HttpStatusCode.OK && answer.Content.Headers.ContentType?.MediaType != "text/html")
+                if (sendsItself && answer.StatusCode == HttpStatusCode.OK && answer.Content.Headers.ContentType?.MediaType != "text/html")
                 {
                     await using Stream log = await answer.Content.ReadAsStreamAsync(time.Token).ConfigureAwait(false);
                     return await ReadEndAsync(log, from, to, time.Token).ConfigureAwait(false);
@@ -79,6 +79,14 @@ public sealed partial class RepositoryApi
             // The message of the error could hold the address, which works like a password for a while.
             throw new RepositoryException(RepositoryProblem.Offline, "The log could not be read. Check your internet connection and try again.");
         }
+    }
+
+    /// <summary>Azure DevOps gives a log as JSON, a ZIP file or text.</summary>
+    private static HttpRequestMessage AsText(HttpRequestMessage request)
+    {
+        request.Headers.Accept.Clear();
+        request.Headers.Accept.ParseAdd("text/plain");
+        return request;
     }
 
     internal static bool IsLogHost(Uri address) =>

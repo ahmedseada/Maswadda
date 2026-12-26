@@ -22,7 +22,7 @@ internal sealed record RepositoryAnswer(JsonElement Json, bool HasNextLink, stri
 
 /// <summary>What is sent besides the address.</summary>
 /// <param name="ChangesNothing">A question that a service takes by POST only.</param>
-internal sealed record RepositoryBody(HttpMethod Method, string Json, bool ChangesNothing);
+internal sealed record RepositoryBody(HttpMethod Method, string Json, bool ChangesNothing, string Type = "application/json");
 
 /// <summary>
 /// Opens every connection of the Repository and Account cards. It sends only over HTTPS to the hosts listed here and to the
@@ -31,7 +31,7 @@ internal sealed record RepositoryBody(HttpMethod Method, string Json, bool Chang
 /// </summary>
 internal sealed class RepositoryWeb(HttpMessageHandler? handler, ISettingsService? settings) : IDisposable
 {
-    private static readonly string[] Hosts = ["api.github.com", "github.com", "dev.azure.com", GitLabServers.Home];
+    private static readonly string[] Hosts = ["api.github.com", "github.com", "dev.azure.com", "login.microsoftonline.com", GitLabServers.Home];
 
     private readonly HttpClient _client = new(handler ?? new SocketsHttpHandler
     {
@@ -107,6 +107,10 @@ public sealed partial class RepositoryApi : IDisposable
     internal Task<RepositoryAnswer> ChangeAsync(RepositorySite site, HttpMethod method, string path, object body, string right, CancellationToken ct) =>
         SendAsync(site, path, right, new RepositoryBody(method, JsonSerializer.Serialize(body), ChangesNothing: false), ct);
 
+    /// <summary>Makes or changes a work item. Azure DevOps takes a list of steps (JSON Patch) for it.</summary>
+    internal Task<RepositoryAnswer> ChangeWorkItemAsync(HttpMethod method, string path, object steps, string right, CancellationToken ct) =>
+        SendAsync(RepositoryService.AzureDevOps, path, right, new RepositoryBody(method, JsonSerializer.Serialize(steps), ChangesNothing: false, "application/json-patch+json"), ct);
+
     /// <summary>Asks Azure DevOps which work items match. The service takes this query by POST only; it changes nothing.</summary>
     internal Task<RepositoryAnswer> QueryWorkItemsAsync(string projectPath, string wiql, int top, string right, CancellationToken ct) =>
         SendAsync(RepositoryService.AzureDevOps, $"{projectPath}{WiqlPath}?$top={top}&api-version=7.1", right, new RepositoryBody(HttpMethod.Post, JsonSerializer.Serialize(new { query = wiql }), ChangesNothing: true), ct);
@@ -166,7 +170,7 @@ public sealed partial class RepositoryApi : IDisposable
                     throw new RepositoryException(RepositoryProblem.Failed, $"{name} sent Maswadda to another server, which it does not follow.");
                 }
 
-                using HttpRequestMessage request = Request(site.Service, address, token, body);
+                using HttpRequestMessage request = Request(site.Service, address, token, isSignIn, body);
                 using HttpResponseMessage response = await _http.SendAsync(request, time.Token).ConfigureAwait(false);
                 if (response.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect
                     && body is null && i < MaxRedirects && response.Headers.Location is { } location && IsSameHost(new Uri(address, location), root))
@@ -258,6 +262,11 @@ public sealed partial class RepositoryApi : IDisposable
             // The status alone says whether it was done.
         }
 
+        if (site.Service == RepositoryService.AzureDevOps && status is 203 or 302)
+        {
+            throw SignIn(site, hasToken, isSignIn); // its sign-in page: nothing was done
+        }
+
         if (status is >= 200 and < 300)
         {
             return new RepositoryAnswer(json, false, null);
@@ -271,7 +280,7 @@ public sealed partial class RepositoryApi : IDisposable
         {
             401 when site.Service == RepositoryService.GitLab => new RepositoryException(RepositoryProblem.NoAccess, $"{name} did not let your account do this. It may need another role in the project.{says}"),
             405 => new RepositoryException(RepositoryProblem.Conflict, $"{name} does not allow this now. The branch may be protected, need a review or a finished check, or not allow this way to merge.{says}"),
-            409 => new RepositoryException(RepositoryProblem.Conflict, $"It changed on {name} meanwhile, or has a conflict. Read it again.{says}"),
+            409 or 412 => new RepositoryException(RepositoryProblem.Conflict, $"It changed on {name} meanwhile, or has a conflict. Read it again.{says}"),
             400 or 422 => new RepositoryException(RepositoryProblem.Conflict, $"{name} did not accept this.{says}"),
             >= 300 and < 400 => new RepositoryException(RepositoryProblem.Conflict, "The repository has moved. Put its new address on the card first."),
             _ => Failure(site, response, hasToken, isSignIn, right)
@@ -309,7 +318,7 @@ public sealed partial class RepositoryApi : IDisposable
     [GeneratedRegex("[?&]page=([0-9]{1,8})[^>]*>; rel=\"last\"")]
     private static partial Regex LastPage();
 
-    private static HttpRequestMessage Request(RepositoryService service, Uri address, string? token, RepositoryBody? body)
+    private static HttpRequestMessage Request(RepositoryService service, Uri address, string? token, bool isSignIn, RepositoryBody? body)
     {
         HttpRequestMessage request = RepositoryWeb.NewRequest(body?.Method ?? HttpMethod.Get, address);
         if (service == RepositoryService.GitHub)
@@ -324,14 +333,14 @@ public sealed partial class RepositoryApi : IDisposable
 
         if (token is not null)
         {
-            request.Headers.Authorization = service == RepositoryService.AzureDevOps
+            request.Headers.Authorization = service == RepositoryService.AzureDevOps && !isSignIn
                 ? new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.ASCII.GetBytes($":{token}")))
                 : new AuthenticationHeaderValue("Bearer", token);
         }
 
         if (body is not null)
         {
-            request.Content = new StringContent(body.Json, Encoding.UTF8, "application/json");
+            request.Content = new StringContent(body.Json, Encoding.UTF8, body.Type);
         }
 
         return request;
@@ -344,6 +353,7 @@ public sealed partial class RepositoryApi : IDisposable
     {
         string name = site.Name;
         bool isGitLab = site.Service == RepositoryService.GitLab;
+        bool isAzure = site.Service == RepositoryService.AzureDevOps;
         int status = (int)response.StatusCode;
         return status switch
         {
@@ -352,9 +362,10 @@ public sealed partial class RepositoryApi : IDisposable
             401 or 203 or 301 or 302 or 307 => SignIn(site, hasToken, isSignIn),
             403 when !hasToken => new RepositoryException(RepositoryProblem.NeedsToken, $"{name} does not show this without a token. Set one in Settings › Integrations."),
             403 when isGitLab => new RepositoryException(RepositoryProblem.NoAccess, $"No access. This needs the scope \"{right}\", and your account needs a role in the project that allows it. It may also be turned off for this project."),
+            403 when isAzure && isSignIn => new RepositoryException(RepositoryProblem.NoAccess, $"No access. Your account needs a right like \"{right}\" in this project, and Maswadda's app needs the same permission at Microsoft."),
             403 when isSignIn => new RepositoryException(RepositoryProblem.NoAccess, $"No access. Maswadda's GitHub App needs the permission \"{right}\" for this repository, and your account needs the same right. Look at “Choose repositories” on an Account card."),
             403 => new RepositoryException(RepositoryProblem.NoAccess, $"No access. The token needs the right \"{right}\" for this repository, and an organization may have to approve the token first."),
-            404 when isGitLab && hasToken => new RepositoryException(RepositoryProblem.NotFound, $"{name} did not find this. Check the address, and that your account can open it in the browser."),
+            404 when (isGitLab && hasToken) || (isAzure && isSignIn) => new RepositoryException(RepositoryProblem.NotFound, $"{name} did not find this. Check the address, and that your account can open it in the browser."),
             404 when isSignIn => new RepositoryException(RepositoryProblem.NotFound, $"{name} did not find this. Check the address, and that Maswadda may see this repository: “Choose repositories” on an Account card."),
             404 => new RepositoryException(RepositoryProblem.NotFound, hasToken
                 ? $"{name} did not find this. Check the address, and that the token covers this repository."
@@ -369,7 +380,7 @@ public sealed partial class RepositoryApi : IDisposable
     {
         string name = site.Name;
         return isSignIn
-            ? new RepositoryException(RepositoryProblem.TokenRefused, $"{name} did not accept your sign-in. Sign in again on an Account card.")
+            ? new RepositoryException(RepositoryProblem.TokenRefused, $"{name} did not accept your sign-in{(site.Service == RepositoryService.AzureDevOps ? ". Your account may not belong to this organization, or the organization may not allow it" : string.Empty)}. Sign in again on an Account card.")
             : hasToken
             ? new RepositoryException(RepositoryProblem.TokenRefused, $"{name} did not accept the token. It may be expired, removed{(site.Service == RepositoryService.AzureDevOps ? " or made for another organization" : string.Empty)}. Set a new one in Settings › Integrations.")
             : new RepositoryException(RepositoryProblem.NeedsToken, $"{name} does not show this without a token. Set one in Settings › Integrations.");

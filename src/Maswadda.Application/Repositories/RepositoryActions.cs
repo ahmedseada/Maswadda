@@ -26,7 +26,12 @@ public enum RepositoryMergeMethod
 {
     Merge = 0,
     Squash = 1,
-    Rebase = 2
+
+    /// <summary>The commits are put on top of the target, without a merge commit.</summary>
+    Rebase = 2,
+
+    /// <summary>The commits are put on top of the target and joined by a merge commit. Only Azure DevOps has this.</summary>
+    RebaseMerge = 3
 }
 
 /// <summary>One change, as the user asked for it.</summary>
