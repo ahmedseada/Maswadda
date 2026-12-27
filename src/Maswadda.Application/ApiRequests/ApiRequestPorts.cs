@@ -31,6 +31,9 @@ public sealed class ApiCall
 
     /// <summary>Has an effect only for addresses on this computer.</summary>
     public bool AcceptLocalCertificate { get; init; }
+
+    /// <summary>False to get the redirect itself as the answer. With a Host header of another name, following could leave this computer.</summary>
+    public bool FollowsRedirects { get; init; } = true;
 }
 
 public sealed record ApiAnswerHeader(string Name, string Value);

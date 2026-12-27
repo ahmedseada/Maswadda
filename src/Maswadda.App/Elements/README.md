@@ -372,6 +372,21 @@ server's name ssh still reads options, so what runs after connecting stands behi
 (`SshElementCore.Mark` has the card's id). `SshTalk` guesses the state from ssh's words, for show only. Of the `.ssh` folder only `config` is
 read, only when the list is opened, and only its names.
 
+## Test Server
+
+Runs a published folder with the user's own nginx in a `TestServerBox` (Infrastructure): a Windows AppContainer without any permission,
+in a job with limits, with a folder of its own that holds the copy. If the box can't be made nothing starts; do not add a way without it.
+`TestServerRuns` holds the servers, so one runs on while another pad is open, and ends with its card, its pad or the app. Only
+`StartCommand` starts one: never from loading, a hook, an agent or a shared pad, and do not add an `ICardRunner`. Windows closes loopback
+to the box, so `TestServerDoor` listens on 127.0.0.1 and goes through a named pipe to `BoxForwarder` (LauncherHost) inside.
+
+- Rights are given on the box's folder only, never on one of the user. The box's name has the data folder in it, and its lock file is
+  there as long as its Maswadda lives: `CleanUp` removes only boxes with this name and without a lock.
+- nginx reads the key of the certificate, then the file is deleted, and only then the app starts. The password of an own `.pfx` and its
+  path are never stored. The card stores the folder, the name and switches.
+- nginx is not in the repository and Maswadda does not download it. Its tests need `MASWADDA_TEST_NGINX` (the folder with
+  `nginx.exe`) and `MASWADDA_TEST_WEBAPP` (a published ASP.NET Core app), and are skipped without.
+
 ## Account, Repository and Project
 
 - **Account** stores nothing. `IRepositorySignIn` (`GitHubSignIn`, `GitLabSignIn`, `AzureDevOpsSignIn`, each a `RepositoryDeviceSignIn`) owns the

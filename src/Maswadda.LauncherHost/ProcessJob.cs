@@ -59,11 +59,17 @@ public sealed class ProcessJob : IDisposable
             flags |= JobObjectLimitJobMemory;
         }
 
+        if (options.MaxProcesses > 0)
+        {
+            flags |= JobObjectLimitActiveProcess;
+        }
+
         var info = new JobObjectExtendedLimitInformation
         {
             BasicLimitInformation = new JobObjectBasicLimitInformation
             {
                 LimitFlags = flags,
+                ActiveProcessLimit = (uint)Math.Max(0, options.MaxProcesses),
                 PriorityClass = options.BelowNormalPriority ? BelowNormalPriorityClass : 0
             },
             JobMemoryLimit = (UIntPtr)options.JobMemoryLimitBytes
@@ -188,6 +194,7 @@ public sealed class ProcessJob : IDisposable
     private const int JobObjectBasicProcessIdListClass = 3;
     private const int JobObjectExtendedLimitInformationClass = 9;
     private const int MaxListed = 256;
+    private const uint JobObjectLimitActiveProcess = 0x00000008;
     private const uint JobObjectLimitPriorityClass = 0x00000020;
     private const uint JobObjectLimitJobMemory = 0x00000200;
     private const uint JobObjectLimitDieOnUnhandledException = 0x00000400;
@@ -299,4 +306,7 @@ public sealed record ProcessJobOptions
 
     /// <summary>Total committed memory of all processes in the job (0 = no limit).</summary>
     public ulong JobMemoryLimitBytes { get; init; }
+
+    /// <summary>Processes that can live in the job at the same time (0 = no limit). Windows refuses to start one more.</summary>
+    public int MaxProcesses { get; init; }
 }

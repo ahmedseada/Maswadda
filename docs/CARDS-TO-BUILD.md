@@ -72,41 +72,8 @@ task. It leaves out `bin`, `obj`, `node_modules` and what `.gitignore` names, re
 
 ## Test Server
 
-Added 27 December 2026. The owner wants a minimal environment, not Windows Sandbox.
-
-Test a deployed app on IIS or nginx inside the card: no desktop, no extra window, thrown away on Stop.
-
-- **Use:** drop a published folder, choose IIS or nginx, press Start. The card shows a name, a status dot and one button; the
-  server's log opens on a click. "Test again" starts with a fresh copy. Load Test can use the address.
-- **Windows first:** the owner's real server is Windows. Both servers run on this Windows, without a virtual machine: IIS Express,
-  which reads the same `web.config` as IIS, and nginx for Windows.
-- **Isolation:** each run starts in a Windows AppContainer, the closed box that Store apps run in. Inside it the server and the app
-  see only their own copy: not the user's files, no internet, no other computer. A job object limits memory and ends every process
-  on Stop. The card offers this only if the trial shows that it works; it never says "isolated" when it is not.
-- **No second way:** the owner decided on 27 December 2026 that a server which does not run in that box is left out. If neither
-  does, the card is not built.
-- **Linux, later and optional:** nginx on a throwaway CentOS Stream or Alpine in WSL, for people whose server is Linux.
-- **Always:** the app runs from a copy, with its own temporary folder, settings and port, only reachable from this PC, with a limit
-  on memory; everything it started ends with it. Several cards can run side by side.
-- **Not a virtual machine:** the app shares the Windows kernel, so this is for one's own apps, not for harmful ones.
-- **Name:** `myshop.localhost` in the browser of the PC, passed on with that name, so rules by host name are tested. No DNS server
-  and no administrator rights. The PC's hosts file is left alone, so a real name such as `shop.example.com` is sent by the card's own
-  test request, not typed in the browser.
-- **HTTPS (SSL):** one switch, with a test certificate for these names, deleted on Stop. HTTP can be sent on to HTTPS. The browser
-  warns about a test certificate; Maswadda never makes the PC trust one by itself. An own `.pfx` can be used; its password is typed
-  each time and never saved. An expired certificate or one for the wrong name can be tried on purpose.
-- **Secrets:** warns when the folder holds settings with passwords or keys. An app that finds its real database there would use it.
-
-**Trial, 27 December 2026** (Windows 11 Pro 26300, .NET 10.0.16, no administrator):
-
-- **nginx 1.30.9 works in the box**, also with HTTPS from a certificate file, several names, and an ASP.NET Core app behind it. The
-  user's files, other drives, the internet, the local network and other programs of this PC were closed. Stop took under half a
-  second and left nothing. The PC reaches it through a named pipe and a small forwarder in the box, because Windows closes loopback.
-- **IIS Express does not start in the box:** Windows refuses it the part of the system it listens with (http.sys). By the owner's
-  rule it is left out, so this card can't test `web.config` or the ASP.NET Core module.
-- An app in the box can't reach a database or an online service, not even a SQL Server on the same PC.
-- The developer certificate of .NET 10 covers names that end in `.dev.localhost`.
-- The card needs `userenv.dll` and `advapi32.dll`, which the rule test does not allow yet: this needs the owner's yes.
+Built with nginx. IIS is left out: IIS Express does not start in the closed box (Windows refuses it http.sys), and without the box the
+owner wants no server.
 
 ## Request Chain
 

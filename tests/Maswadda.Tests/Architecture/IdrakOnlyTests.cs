@@ -38,8 +38,8 @@ public sealed partial class IdrakOnlyTests
         "Serilog.Sinks.File", "WpfMath", "XamlAnimatedGif", "YamlDotNet"
     ];
 
-    /// <summary>Windows libraries the app calls (windows, shell, terminal, encryption, numbers as words, colour emoji). None runs a model.</summary>
-    private static readonly HashSet<string> NativeLibraries = ["crypt32.dll", "d2d1.dll", "dwrite.dll", "gdi32.dll", "icu.dll", "iphlpapi.dll", "kernel32.dll", "shell32.dll", "user32.dll"];
+    /// <summary>Windows libraries the app calls (windows, shell, terminal, encryption, numbers as words, colour emoji, the closed box of the Test Server card). None runs a model.</summary>
+    private static readonly HashSet<string> NativeLibraries = ["advapi32.dll", "crypt32.dll", "d2d1.dll", "dwrite.dll", "gdi32.dll", "icu.dll", "iphlpapi.dll", "kernel32.dll", "shell32.dll", "user32.dll", "userenv.dll"];
 
     /// <summary>Files that open web connections, and what for. Models are downloaded by Idrak only.</summary>
     private static readonly string[] WebFiles =

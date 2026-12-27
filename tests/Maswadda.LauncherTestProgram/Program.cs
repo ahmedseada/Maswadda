@@ -45,6 +45,15 @@ switch (args)
     case ["terminal", var kind, var log, var modes]:
         return TerminalProgram.Run(kind, log, modes);
 
+    case ["box", var own, var outside, var port]:
+        return PretendSite.Try(own, outside, int.Parse(port, System.Globalization.CultureInfo.InvariantCulture));
+
+    case ["test-server", var data, var nginx, var site] when OperatingSystem.IsWindows():
+        return await PretendSite.RunServerAsync(data, nginx, site);
+
+    case [] when Environment.GetEnvironmentVariable("ASPNETCORE_URLS") is { } address:
+        return await PretendSite.ServeAsync(new Uri(address));
+
     case var ssh when ssh.Any(a => a.EndsWith(PretendSsh.Ending, StringComparison.Ordinal)):
         return PretendSsh.Run(ssh);
 

@@ -1,0 +1,160 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:Maswadda.App.Controls"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements">
+
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/EmptyCard.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+
+    <!-- Slider / menu icon: a globe in a box. -->
+    <Geometry x:Key="IconElementTestServer">M 1.5,1.5 L 14.5,1.5 L 14.5,14.5 L 1.5,14.5 Z M 4,8 A 4,4 0 1 1 12,8 A 4,4 0 1 1 4,8 M 4,8 L 12,8 M 8,4 A 2.2,4 0 0 0 8,12 A 2.2,4 0 0 0 8,4</Geometry>
+
+    <!-- Hollow: stopped. Ring in the accent colour: starting. Green: running. Red: failed. -->
+    <Style x:Key="TestServerDotStyle" TargetType="Ellipse">
+        <Setter Property="Width" Value="8"/>
+        <Setter Property="Height" Value="8"/>
+        <Setter Property="StrokeThickness" Value="1.4"/>
+        <Setter Property="Fill" Value="Transparent"/>
+        <Setter Property="Stroke" Value="{DynamicResource TextMutedBrush}"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="ToolTip" Value="{Binding StateText}"/>
+        <Setter Property="AutomationProperties.Name" Value="{Binding StateText}"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding State}" Value="{x:Static elements:TestServerState.Starting}">
+                <Setter Property="Stroke" Value="{DynamicResource AccentBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding State}" Value="{x:Static elements:TestServerState.Running}">
+                <Setter Property="Stroke" Value="{DynamicResource SuccessBrush}"/>
+                <Setter Property="Fill" Value="{DynamicResource SuccessBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding State}" Value="{x:Static elements:TestServerState.Failed}">
+                <Setter Property="Stroke" Value="{DynamicResource DangerBrush}"/>
+                <Setter Property="Fill" Value="{DynamicResource DangerBrush}"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <DataTemplate DataType="{x:Type elements:TestServerElementViewModel}">
+        <Grid Background="Transparent">
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource EmptyCardTemplate}" Visibility="{Binding AsksForTarget, Converter={StaticResource BoolToVisibility}}"/>
+            <DockPanel Margin="6,2" FlowDirection="{Binding Direction}" Visibility="{Binding HasFolder, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel DockPanel.Dock="Top" MinHeight="30">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel x:Name="More" Orientation="Horizontal" Opacity="0">
+                            <Button Content="Test again" Command="{Binding StartCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Stops it and starts with a fresh copy"
+                                    Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}"/>
+                            <Button Content="Log" Command="{Binding LogCommand}" Style="{StaticResource ElementInlineButtonStyle}" Visibility="{Binding HasLog, Converter={StaticResource BoolToVisibility}}"/>
+                        </StackPanel>
+                        <Button Content="Start" Command="{Binding StartCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="6,0,0,0" Visibility="{Binding ShowsStart, Converter={StaticResource BoolToVisibility}}"/>
+                        <Button Content="Cancel" Command="{Binding StopCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="6,0,0,0" Visibility="{Binding IsStarting, Converter={StaticResource BoolToVisibility}}"/>
+                        <Button Content="Stop" Command="{Binding StopCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="6,0,0,0" ToolTip="Ends it and removes the copy" Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}"/>
+                    </StackPanel>
+                    <Ellipse DockPanel.Dock="Left" Style="{StaticResource TestServerDotStyle}" Margin="0,1,8,0"/>
+                    <TextBlock Text="{Binding ServerName}" ToolTip="{Binding FolderText}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                </DockPanel>
+
+                <Button DockPanel.Dock="Top" Command="{Binding OpenCommand}" Style="{StaticResource ElementInlineButtonStyle}" HorizontalAlignment="Left" Padding="0,2" Margin="16,0,0,2" ToolTip="Open in the browser"
+                        Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="{Binding Address}" FlowDirection="LeftToRight" FontSize="12.5" Foreground="{DynamicResource AccentBrush}" TextTrimming="CharacterEllipsis"/>
+                </Button>
+                <TextBlock DockPanel.Dock="Top" FlowDirection="LeftToRight" HorizontalAlignment="Left" Text="{Binding Fault}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource DangerBrush}" Margin="16,4,0,4" AutomationProperties.LiveSetting="Polite"
+                           Visibility="{Binding Fault, Converter={StaticResource NullToVisibility}}"/>
+                <TextBlock DockPanel.Dock="Top" FlowDirection="LeftToRight" HorizontalAlignment="Left" Text="{Binding Notice}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource WarningBrush}" Margin="16,4,0,4" AutomationProperties.LiveSetting="Polite"
+                           Visibility="{Binding Notice, Converter={StaticResource NullToVisibility}}"/>
+
+                <StackPanel DockPanel.Dock="Top" Margin="16,4,0,0" Visibility="{Binding NeedsNginx, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock FlowDirection="LeftToRight" HorizontalAlignment="Left" Text="The card needs nginx for Windows. Download it from nginx.org, unpack it, then choose its folder. This is asked once." TextWrapping="Wrap" FontSize="12"/>
+                    <WrapPanel Margin="0,8,0,0">
+                        <Button Content="Choose nginx folder…" Command="{Binding NginxCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="0,0,6,0"/>
+                        <Button Content="Open nginx.org" Command="{Binding GetNginxCommand}" Style="{StaticResource ElementInlineButtonStyle}"/>
+                        <Button Content="Cancel" Command="{Binding BackCommand}" Style="{StaticResource ElementInlineButtonStyle}"/>
+                    </WrapPanel>
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Top" Margin="16,4,0,0" Visibility="{Binding AsksPassword, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock FlowDirection="LeftToRight" HorizontalAlignment="Left" Text="{Binding PasswordText}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                    <PasswordBox x:Name="CertificatePassword" Padding="4,3" Margin="0,4,0,0" Background="{DynamicResource SurfaceSubtleBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+                                 CaretBrush="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" ToolTip="Used for this start only and never saved" AutomationProperties.Name="Password of the certificate">
+                        <PasswordBox.InputBindings>
+                            <KeyBinding Key="Return" Command="{Binding StartWithPasswordCommand}" CommandParameter="{Binding ElementName=CertificatePassword}"/>
+                        </PasswordBox.InputBindings>
+                    </PasswordBox>
+                    <WrapPanel Margin="0,8,0,0">
+                        <Button Content="Start" Command="{Binding StartWithPasswordCommand}" CommandParameter="{Binding ElementName=CertificatePassword}" Style="{StaticResource ElementActionButtonStyle}" Margin="0,0,6,0"/>
+                        <Button Content="Cancel" Command="{Binding BackCommand}" CommandParameter="{Binding ElementName=CertificatePassword}" Style="{StaticResource ElementInlineButtonStyle}"/>
+                    </WrapPanel>
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Top" Margin="16,4,0,0" Visibility="{Binding IsStarting, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock FlowDirection="LeftToRight" HorizontalAlignment="Left" Text="{Binding Progress}" Style="{StaticResource ElementMutedTextStyle}" AutomationProperties.LiveSetting="Polite"/>
+                    <controls:Skeleton IsLoading="{Binding IsStarting}" Shape="Line" Count="2" Margin="0,6,0,0"/>
+                </StackPanel>
+
+                <TextBlock DockPanel.Dock="Bottom" FlowDirection="LeftToRight" HorizontalAlignment="Left" Text="No internet and no database in the box. web.config is not tested." Style="{StaticResource ElementMutedTextStyle}" TextWrapping="Wrap" Margin="16,4,0,2"
+                           Visibility="{Binding ShowsLimits, Converter={StaticResource BoolToVisibility}}"/>
+                <TextBlock DockPanel.Dock="Bottom" FlowDirection="LeftToRight" HorizontalAlignment="Left" Text="{Binding SecretsText}" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource WarningBrush}" Margin="16,4,0,0"
+                           Visibility="{Binding SecretsText, Converter={StaticResource NullToVisibility}}"/>
+
+                <DockPanel Margin="0,4,0,0" Visibility="{Binding ShowsLog, Converter={StaticResource BoolToVisibility}}" FlowDirection="LeftToRight">
+                    <Border DockPanel.Dock="Bottom" Style="{StaticResource ElementFieldPanelStyle}" CornerRadius="6" Padding="4,2" Margin="0,4,0,0" Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Send" Command="{Binding SendCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Asks this server as if the name led to it. Nothing leaves this PC."/>
+                            <Grid>
+                                <TextBox x:Name="RequestBox" Text="{Binding Request, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ElementRowEditorStyle}" MaxLength="2000"
+                                         FontFamily="Consolas, Cascadia Mono" FontSize="11.5" TextAlignment="Left" AutomationProperties.Name="Test request">
+                                    <TextBox.InputBindings>
+                                        <KeyBinding Key="Return" Command="{Binding SendCommand}"/>
+                                    </TextBox.InputBindings>
+                                </TextBox>
+                                <TextBlock Text="Test a host name: shop.example.com/login" Tag="{Binding ElementName=RequestBox}" Style="{StaticResource ElementHintStyle}"/>
+                            </Grid>
+                        </DockPanel>
+                    </Border>
+                    <elements:EnvironmentOutputList ItemsSource="{Binding Lines}" CopyCommand="{Binding CopyLogCommand}" SelectionMode="Extended"
+                             FontFamily="Consolas, Cascadia Mono" FontSize="11.5" Background="Transparent" BorderThickness="0" Padding="0"
+                             Foreground="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=DockPanel}}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                             AutomationProperties.Name="Log">
+                        <elements:EnvironmentOutputList.Resources>
+                            <!-- The corner between two scroll bars, which is white in a dark theme otherwise. -->
+                            <SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="Transparent"/>
+                        </elements:EnvironmentOutputList.Resources>
+                        <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="Line" Background="Transparent" Padding="2,0">
+                                                <TextBlock Text="{Binding Text}" Opacity="0.85"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="Line" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ItemsControl.ItemContainerStyle>
+                    </elements:EnvironmentOutputList>
+                </DockPanel>
+            </DockPanel>
+        </Grid>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=elements:ElementChrome}}" Value="True">
+                <Setter TargetName="More" Property="Opacity" Value="1"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=elements:ElementChrome}}" Value="True">
+                <Setter TargetName="More" Property="Opacity" Value="1"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding State}" Value="{x:Static elements:TestServerState.Failed}">
+                <Setter TargetName="More" Property="Opacity" Value="1"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding ShowsLog}" Value="True">
+                <Setter TargetName="More" Property="Opacity" Value="1"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+</ResourceDictionary>

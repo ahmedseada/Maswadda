@@ -30,7 +30,7 @@ public sealed class ExportTextTests
         CanvasItemType[] stay =
         [
             CanvasItemType.Secret, CanvasItemType.Account, CanvasItemType.Mail, CanvasItemType.Database, CanvasItemType.McpTool, CanvasItemType.Command, CanvasItemType.Environment, CanvasItemType.Event,
-            CanvasItemType.Hook, CanvasItemType.ClipboardShelf, CanvasItemType.Terminal, CanvasItemType.Ssh, CanvasItemType.TeamsChat, CanvasItemType.AgenticCode, CanvasItemType.FolderShortcut, CanvasItemType.AppShortcut, CanvasItemType.Ruler, CanvasItemType.ScreenGif
+            CanvasItemType.Hook, CanvasItemType.ClipboardShelf, CanvasItemType.Terminal, CanvasItemType.TestServer, CanvasItemType.Ssh, CanvasItemType.TeamsChat, CanvasItemType.AgenticCode, CanvasItemType.FolderShortcut, CanvasItemType.AppShortcut, CanvasItemType.Ruler, CanvasItemType.ScreenGif
         ];
         Assert.All(stay, t => Assert.False(ExportRules.Goes(t)));
         Assert.Equal([CanvasItemType.BoardPortal, CanvasItemType.ApiRequest, CanvasItemType.Repository, CanvasItemType.Chat, CanvasItemType.Project], Enum.GetValues<CanvasItemType>().Where(t => ExportRules.WhatGoes(t) is not null).OrderBy(t => (int)t));

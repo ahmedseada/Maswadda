@@ -111,6 +111,9 @@ public enum CanvasItemType
     /// <summary>Records an area of the screen as a GIF by a click. The card stores no recording: it is a temporary file until it is put on the pad.</summary>
     ScreenGif = 76,
 
+    /// <summary>A published website that runs by a click with nginx in a closed box of Windows. It stores the folder, the name and switches.</summary>
+    TestServer = 77,
+
     /// <summary>One server, connected only by a click with Windows' own ssh, in the built-in terminal. It stores the way to the server, never a password or what was shown.</summary>
     Ssh = 78,
 
