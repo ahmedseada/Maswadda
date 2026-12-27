@@ -155,9 +155,9 @@ public sealed class PadWorkspaceHarness : IAsyncDisposable
 
         Main.Dispose();
         await _services.DisposeAsync();
-        SqliteConnection.ClearAllPools();
         for (int attempt = 0; attempt < 40; attempt++)
         {
+            SqliteConnection.ClearAllPools(); // each time: a save that was still running gives its connection back to the pool later
             try
             {
                 Directory.Delete(_root, recursive: true);
