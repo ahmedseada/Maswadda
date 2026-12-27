@@ -107,8 +107,8 @@ public sealed class PadShareEditTests
         await sara.Visit.TypeInAsync(null);
         Assert.Null(await sara.EditAsync([sara.Visit.Card(card.Id)! with { Text = "again" }]));
 
-        await owner.Items.DeleteBatchAsync([card.Id]);
         SharedCard old = sara.Visit.Card(card.Id)!;
+        await owner.Items.DeleteBatchAsync([card.Id]);
         await ShareFixture.Until(() => sara.Cards.Count == 0, "the deletion did not arrive");
         await using IShareChannel wire = await RawEditorAsync(owner);
         Assert.Equal(ShareRefusal.Gone, await AnswerAsync(wire, 1, new ShareMessage { Cards = [old with { Text = "late" }] }));

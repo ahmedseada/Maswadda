@@ -4,27 +4,27 @@
 
 **Only Idrak.** This list holds only features that Idrak does. A feature that Idrak cannot do is not listed and not built. Taken off on 24 December 2026, because Idrak does not do them: N3, W14, V16, I12 and M7.
 
-Name a feature by its ID, for example "build S2". An ID is never used again for something else. Checked against the code on 24 December 2026; R9 on 25 December 2026, R5, C19 and C20 on 27 December 2026.
+Name a feature by its ID, for example "build S2". An ID is never used again for something else. Checked against the code on 24 December 2026; R9 on 25 December 2026, R5, C19, C20, C21 and W17 on 27 December 2026.
 
 ## Totals
 
-Maswadda has **74 AI features**: 72 done and 2 partly done. **34 more** are worth building, and 14 were tried or removed.
+Maswadda has **76 AI features**: 74 done and 2 partly done. **32 more** are worth building, and 14 were tried or removed.
 
 | Group | Done | Partly | Possible | Checked with a real model |
 |---|---|---|---|---|
-| Writing | 10 | 0 | 4 | 4 |
+| Writing | 11 | 0 | 3 | 5 |
 | Search | 4 | 0 | 3 | 3 |
 | Voice and audio | 9 | 1 | 5 | 3 |
 | Images and documents | 4 | 0 | 4 | 0 |
-| Code | 15 | 0 | 1 | 12 |
+| Code | 16 | 0 | 0 | 13 |
 | Organizing | 10 | 0 | 3 | 8 |
 | Learning | 5 | 0 | 5 | 2 |
 | Chat and research | 6 | 0 | 3 | 4 |
 | Models and settings | 6 | 0 | 3 | 1 |
 | Connections | 3 | 1 | 3 | 1 |
-| **All** | 72 | 2 | 34 | 38 |
+| **All** | 74 | 2 | 32 | 40 |
 
-Of the 74 features, 38 have a recorded run with a real model. For the other 36 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 14 left out are counted apart, in their own list.
+Of the 76 features, 40 have a recorded run with a real model. For the other 36 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 14 left out are counted apart, in their own list.
 
 ## Marks
 
@@ -45,7 +45,7 @@ Of the 74 features, 38 have a recorded run with a real model. For the other 36 t
 | No model | No model at all | 1 | Yes |
 | Tiny | Under 100 million parameters. Runs anywhere | 6 | Yes |
 | Small | 0.1 to 1 billion | 3 | Yes |
-| Medium | 1 to about 8 billion | 20 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
+| Medium | 1 to about 8 billion | 18 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
 | Huge | Over 8 billion | 4 | No. It would run partly in main memory, slowly |
 
 The app has no size setting: the user chooses any installed model, and Idrak decides how it runs.
@@ -62,7 +62,7 @@ The app has no size setting: the user chooses any installed model, and Idrak dec
 
 **On hold, for later:** reading text from pictures (OCR) and watching folders: I8, I9, I10 and N4. The owner must agree before any of them starts. The owner agreed to S4 and I11 on 24 December 2026. What already works stays in the app.
 
-C21 and W17: the owner agreed on 27 December 2026 that they are built.
+C19, C20, C21 and W17: the owner agreed on 27 December 2026 that they are built. They are done since that day.
 
 ## Feature tree
 
@@ -86,10 +86,10 @@ Maswadda AI
 │   ├── [x] W10 Correct my writing  [Medium | done | ✅]
 │   ├── [x] W8 Turn a note into the right card  [Medium | done | ✅]
 │   ├── [x] W9 Action items with person and date  [Medium | done | ✅]
+│   ├── [x] W17 Pad to slides  [Medium | done | ✅]
 │   ├── [ ] W11 Write a message from my notes  [Medium | work S | Useful]
 │   ├── [ ] W12 Translate a whole pad  [Medium | work M | Useful]
-│   ├── [ ] W13 Write a report from a pad  [Huge | work L | Useful]
-│   └── [ ] W17 Pad to slides  [Medium | work M | Useful]
+│   └── [ ] W13 Write a report from a pad  [Huge | work L | Useful]
 ├── Search
 │   ├── [x] S1 Search by meaning  [Small | done | ☑]
 │   ├── [x] S2 Ask my pads  [Small | done | ✅]
@@ -139,7 +139,7 @@ Maswadda AI
 │   ├── [x] C14 Improve this code  [Medium | done | ✅]
 │   ├── [x] C19 Explain Error card  [Medium | done | ✅]
 │   ├── [x] C20 Ask the database  [Medium | done | ✅]
-│   └── [ ] C21 Code to docs  [Medium | work M | Useful]
+│   └── [x] C21 Code to docs  [Medium | done | ✅]
 ├── Organizing
 │   ├── [x] O1 Sort and tag cards  [Small | done | ✅]
 │   ├── [x] O4 Find near-duplicate cards  [Small | done | ✅]
@@ -209,10 +209,10 @@ Maswadda AI
 - [x] **W10 Correct my writing** ✅ Fixes spelling and grammar in Arabic or English and shows every change, so you accept it knowingly.
 - [x] **W8 Turn a note into the right card** ✅ "Call Sara Sunday at 5, 0100…" becomes a Reminder and a Contact; "A is cheaper but slower than B" becomes a table to compare them in. You approve first.
 - [x] **W9 Action items with person and date** ✅ From messy meeting notes: "Omar sends the invoice by Thursday" becomes a task with a name, a date and a reminder.
+- [x] **W17 Pad to slides** ✅ A pad or the selected cards become a short slide show: a title and three or four points for each part, with the pictures and code of its cards. You change the slides, then show them full screen.
 - [ ] **W11 Write a message from my notes** (Useful · Medium model · work S) Select five cards and get a client email, a status update or a formal Arabic letter.
 - [ ] **W12 Translate a whole pad** (Useful · Medium model · work M) Makes a second pad in the other language with the same layout, and keeps names and terms the same on every card.
 - [ ] **W13 Write a report from a pad** (Useful · Huge model · work L) 40 research cards become a structured report, section by section, with a link back to the card behind each part.
-- [ ] **W17 Pad to slides** (Useful · Medium model · work M) A pad becomes a short slide show: a title and three or four points for each part, with the pictures and code of its cards. You change the slides, then show them full screen.
 
 ### Search
 
@@ -270,7 +270,7 @@ Maswadda AI
 - [x] **C14 Improve this code** ✅ A code card gets a cleaner version, with doc comments if you want them; you see every change before you take it, and one undo brings the old code back.
 - [x] **C19 Explain Error card** ✅ Paste an error or a stack trace into a small card: the likely cause and what to try are written below it, in English or Arabic.
 - [x] **C20 Ask the database** ✅ On a Database card, ask in Arabic or English, "which customers never ordered anything?": the query is written into the card and not run. You read it, press Run, and get the rows.
-- [ ] **C21 Code to docs** (Useful · Medium model · work M) Drop in code or link a folder and get a README or a page about its classes and methods, as a Markdown card. No file is changed.
+- [x] **C21 Code to docs** ✅ A code card or a linked folder gets a README or a page about its classes and methods, as a Markdown card. The names come from the code, not from the model. No file is changed.
 
 ### Organizing
 
@@ -374,6 +374,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | W10 | Text card › ✦ Idrak › "Correct My Writing" | `ChatGenerator.StreamAsync` | Any chat model; measured with Qwen3-0.6B and 1.7B | ✅ | Every changed line and word is shown, then Apply or Discard, one undo step. Six made-up texts, half Arabic: 1.7B was right in 5, 0.6B in 3 (it dropped a line once and misses Arabic letters such as ة); neither changed the texts without mistakes. A card too long to come back whole is refused, not cut (same laptop as O4) |
 | W8 | Right-click a Text card › Convert to › "Suggest the Right Cards… (Idrak)", and the palette | `ChatGenerator.StreamAsync`, `JsonRepairs`, `Chunker` | Medium: Qwen3-1.7B | ✅ | Proposes reminder, contact, checklist, table and decision cards with the note's own values; you tick and edit them, and the note stays. A reminder without a clear date waits for you to pick one. 8 made-up notes with 9 wanted cards, 3 notes Arabic: Qwen3-1.7B proposed all 9 (and 4 needless reminders, unticked), Qwen3-0.6B 3 or 4; about 1 to 3 s a note (laptop, RTX 5050, 8 GB). A decision becomes a table: the options down, what counts across, the cells empty |
 | W9 | Text card › ✦ Idrak › "Find Action Items… (Idrak)" | `ChatGenerator.StreamAsync`, `JsonRepairs`, `Chunker` | Medium: Qwen3-1.7B | ✅ | You tick and edit the list first. Names and date words that are not in the note are dropped. Plain rules turn "Thursday" or "الخميس القادم" into a date, seen from today, and leave it empty when it is not clear ("next week"). The items become one linked task list and, if you want, a Reminder card for each date. 5 made-up notes with 10 items, half Arabic: Qwen3-1.7B found 8 (person right for 8, date for 8, 2 extra), Qwen3-0.6B found 4 or 5 (person right for 2); up to 4 s a note (laptop, RTX 5050, 8 GB). Use 1.7B or bigger |
+| W17 | Export ▾ › "Slides…"; palette "Slides from this pad…"; on the card that keeps them: "Show Slides", "Open Slides…" | `ChatGenerator.StreamAsync`, `JsonRepairs`, `Chunker` | Medium: Qwen3-8B; Qwen3-0.6B works but leaves out a third | ✅ | The slides come one by one, with Stop. They are kept as a Markdown card of the pad, so undo works. Plain rules: a slide can name only cards that exist, and a point that shares no word with them, or has a number that is not on them, is left out and counted. A wrong point made of the right words passes, so each slide links to its cards. Secret cards and all that AI features never read stay out. 6 made-up pads, 2 Arabic, one run per model, written down before it. Main points on the slides: Qwen3-0.6B 38 of 57 (one more had its date turned around), Qwen3-8B Q4_K_M 57 of 57. Points that are not on the cards: 0.6B 3 of 56 (one wrong name), 8B 1 of 83; the rules left out 1 more of each. Broken JSON after the repair: none of 7 answers each. An order in a card was followed by neither. Six pads took 71 s and 53 s with loading (laptop, Core i7-13620H, RTX 5050 with 8 GB, 24 GB) |
 
 ### Search
 
@@ -427,6 +428,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | C14 | Code card › right-click › Code Tools › "Improve This Code…" | `ChatGenerator.StreamAsync` | As C10 | ✅ | Option "Add doc comments". The window shows the difference and says that nothing was tested: the model is told to keep what the code does, but it may still change it. A card that changed meanwhile is left alone. 4 made-up programs, one run per model; still print the same: Qwen3-0.6B 3 of 4 (1 to 4 s), Qwen3-1.7B 3 of 4 (3 to 7 s; one came back unchanged), Qwen2.5-Coder-7B 4 of 4 (5 to 47 s), Qwen3-8B 4 of 4 (4 to 10 s) (laptop, Core i7-13620H, RTX 5050 with 8 GB, 24 GB). The 0.6B left out the doc comments in one of two. Whether the code is really better was not measured |
 | C19 | New element "Explain Error" (toolbar, palette, menus): paste the error; "Explain Again" and "Answer in Arabic" in the right-click menu | `ModelHost`, `ChatGenerator.StreamAsync` | Any chat model, one for each card if you like; Medium advised | ✅ | A guess from the text alone, and the card says so. It uses the service of C2. The error and the answer stay in the card and are never written to a log. A file of the error that is on this PC opens as a Code card by a click (without a jump to the line); the model does not get it. A question in Arabic beside the error gives an answer in Arabic. 12 made-up errors (C#, Python, JavaScript, SQL, git; 4 answered in Arabic) with causes written down before the first run, on a laptop with a Core i7-13620H, an RTX 5050 (8 GB) and 24 GB: Qwen3-8B Q4_K_M named the true cause of 11, about 4.5 s each, all 4 Arabic ones right. Qwen3-1.7B named 8, about 2 s each; of its 4 Arabic answers one came in English, one was hard to understand and one had Chinese words in it. Both took `user.name` for `user` in the same Python error |
 | C20 | Database card (SQL Server, SQLite) › the line "Ask" above the query; the model's list beside it | `ModelHost`, `ChatGenerator.StreamAsync` | Any chat model, one for each card if you like; Medium advised | ✅ | The model gets the question, the kind of database, and the names, types and keys of tables and columns; never a row, a value, a password or the connection. Plain rules, not the model, decide that a query only reads: another one is shown with the reason, and Run refuses it. When not all names fit into the context, plain rules choose the tables (those the question names, then what they link to) and the card says how many the model saw. A query can run and still answer another question, and the card says so. 20 questions (8 in Arabic) to a made-up SQLite shop, with the right rows written down before the first run and judged by the rows, on a laptop with a Core i7-13620H, an RTX 5050 (8 GB) and 24 GB. Qwen3-8B Q4_K_M: 19 right, 1 ran but was wrong (it gave the products' numbers instead of their names), 1.0 s each. Qwen3-1.7B: 14 right, 5 ran but were wrong, 1 did not run, 0.6 s each. The rules refused none. SQL Server was not tried with a real model |
+| C21 | Code card › right-click › Code Tools › "Write Docs…"; Folder card › ✦ Idrak › "Write Docs…"; the palette | `ChatGenerator.StreamAsync`, `RetrievalIndex`, `Chunker` | Any chat or coder model; measured with Qwen3-0.6B and Qwen3-8B | ✅ | You pick README or "Classes and methods", in English or Arabic, and edit the page before it becomes a linked card. Names, signatures and files come from Maswadda's own parsing; the model only says what they are for, and the page says that this can be wrong. A sentence or example with a name that is not in the code is left out and named; so is a real library name that the code does not use (`FromDateTime`). A folder: only source files, never files for keys, and the page says what was read and left out. A big project is searched for each section, 12 main parts and 40 files are described, the others are named. 5 made-up samples in C#, Python and TypeScript, written down before the first run, two pages each. The first run found two mistakes in how Maswadda read the answers (pages put into a code block, a line without a sentence); they were mended and all was run again, with the same questions. Names not in the code, before the check: Qwen3-0.6B 2 and then 0, Qwen3-8B Q4_K_M 1 and 1, in 33 answers each; on the page 0. Of 31 names on the class pages the second run left 4 without a sentence with the 0.6B and none with the 8B; the 0.6B also wrote only "class" or "method" for the 5 names of one sample, and got wrong which ticket is the most urgent. All ten pages took 15 and 73 s. Two samples in Arabic with the 8B: the names right, but the sentences about the Python functions came in English. A real big project, this repository's Maswadda.Application with 413 source files, was read in under a second; the whole README took 44 to 55 s with the 0.6B and 98 to 314 s with the 8B. It first took `struct` for the name of a "record struct"; that is mended. One of four runs with the 8B stopped with an error of the model ("every logit was NaN") and gave no page; the same run again worked (laptop, Core i7-13620H, RTX 5050 with 8 GB, 24 GB) |
 
 ### Organizing
 
@@ -495,7 +497,6 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 | W11 | Selection › ✦ Idrak | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | S | Now | – |
 | W12 | Pad ▾ | `ChatGenerator.StreamBatchAsync` | Medium | Should fit, not measured | M | Now | Quality for long Arabic text is not measured |
 | W13 | Export ▾ | `ChatGenerator.StreamAsync`, `RetrievalIndex` | Huge | No | L | Now | An 8B model could draft single sections; a good long text needs more than your GPU holds |
-| W17 | Export ▾ | `ChatGenerator.StreamAsync`, `JsonRepairs` | Medium | Should fit, not measured | M | Now | The model only shortens and orders what is on the cards; each slide links to its cards, so a wrong point can be found. Secret cards stay out |
 
 ### Search
 
@@ -523,12 +524,6 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 | I8 | Image card › Convert | `ImageReader`, `JsonRepairs` | Medium | Should fit, not measured | M | Now | Same models as I7. Handwritten Arabic is not measured |
 | I9 | Image card › Convert | `ImageReader`, `ConnectedComponents` | Medium | Should fit, not measured | L | Now | Hard. Positions will need fixing by hand |
 | I10 | Image card › Code Tools | `CrnnRecognizer`, `ChatGenerator` | Small | Yes | S | Now | Joins I1 and C2. Small dark text may be misread |
-
-### Code
-
-| ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
-|---|---|---|---|---|---|---|---|
-| C21 | Code card › Code Tools; Folder card | `ChatGenerator.StreamAsync`, `RetrievalIndex` | Medium | Should fit, not measured | M | Now | A big project is read in parts. The names of classes and methods come from the code itself, not from the model; what they are for is the model's reading and can be wrong |
 
 ### Organizing
 
@@ -605,6 +600,8 @@ Checked in the code on 24 December 2026, feature by feature. `IdrakOnlyTests` ke
 | O8 | Idrak | Idrak. The list of known phrases is gone. Maswadda checks that the plan uses only listed actions and existing cards |
 | W8, W9, O11, V9 | Idrak's chat model; for V9 also its speech model | Idrak. Maswadda splits nothing itself (`Chunker`) and reads the answer with `JsonRepairs`. Its own part is plain rules: date words become dates, and a name, number or date that is not in the text is dropped |
 | C9, C10, C11, C14 | Idrak's chat model, or the coder model the user chose for it | Idrak. For C9 Maswadda reads the changes with git and Idrak cuts long ones (`Chunker`). Maswadda takes the code block out of the answer and refuses code that is too long |
+| C21 | Idrak's chat model, or the coder model the user chose for it | Idrak. Long code is cut by `Chunker` and searched with `RetrievalIndex`, as in C8. Maswadda finds the names in the code by its own patterns, builds the page and drops what names something else |
+| W17 | Idrak's chat model | Idrak. Maswadda reads the answer with `JsonRepairs`, long cards are cut by `Chunker`. Its own part is the slide view and plain rules: a card, a word or a number that is not on the cards is dropped |
 | W10, L5, O10 | Idrak's chat model | Idrak. For O10 Maswadda collects the week's lists by date |
 | V10 | Idrak's voices | Idrak |
 | O13 | Idrak's embedding model and `VectorIndex` | Idrak. Maswadda only sets how close a pad must be to be ticked |

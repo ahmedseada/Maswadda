@@ -18,5 +18,13 @@ internal sealed class FixedCodeHelp : ICodeHelpPort
     public Task<AiResult<ChangeSummary>> SummarizeChangesAsync(FolderChanges changes, IProgress<string>? preview = null, CancellationToken ct = default) =>
         Task.FromResult(AiResult<ChangeSummary>.Ok(new ChangeSummary([.. changes.Files.Select(f => (f, "It is different."))], "Change things", changes.NotRead, "Test-Model")));
 
+    public DocsRequest? Docs { get; private set; }
+
+    public Task<AiResult<CodeHelpAnswer>> WriteDocsAsync(DocsRequest request, IProgress<string>? preview = null, CancellationToken ct = default)
+    {
+        Docs = request;
+        return Answer(request.InArabic ? $"# {request.Name}\n\n## ما هو\n\nبرنامج صغير يجمع الأسعار في سلة واحدة." : $"# {request.Name}\n\n## What it is\n\nA small program.");
+    }
+
     private static Task<AiResult<CodeHelpAnswer>> Answer(string text) => Task.FromResult(AiResult<CodeHelpAnswer>.Ok(new CodeHelpAnswer(text, "Test-Model")));
 }

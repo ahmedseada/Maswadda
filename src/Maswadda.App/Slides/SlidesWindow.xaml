@@ -1,0 +1,130 @@
+<Window x:Class="Maswadda.App.Slides.SlidesWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:Maswadda.App.Controls"
+        xmlns:local="clr-namespace:Maswadda.App.Slides"
+        Style="{StaticResource ThemedWindowStyle}"
+        Title="Slides"
+        Width="1040"
+        Height="680"
+        MinWidth="640"
+        MinHeight="420"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        FontSize="12.5"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display">
+    <Window.InputBindings>
+        <KeyBinding Key="F5" Command="{Binding ShowCommand}"/>
+    </Window.InputBindings>
+    <DockPanel Margin="16,12,16,14">
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
+                <Button Content="Stop" Command="{Binding StopCommand}" ToolTip="Stop the model. The slides that are done stay"
+                        Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}"/>
+                <Button Content="{Binding WriteLabel}" Command="{Binding WriteCommand}" ToolTip="The chat model makes the slides from the cards (Idrak)"
+                        Visibility="{Binding IsBusy, Converter={StaticResource InverseBoolToVisibility}}"/>
+                <Button Content="Show" Command="{Binding ShowCommand}" Style="{StaticResource PrimaryAccentButtonStyle}" MinWidth="76" Margin="8,0,0,0"
+                        ToolTip="Full screen, from the slide you are on (F5). Escape ends it"/>
+            </StackPanel>
+            <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                <TextBlock Text="{Binding BusyText}" Foreground="{DynamicResource TextMutedBrush}" AutomationProperties.LiveSetting="Polite"
+                           Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}"/>
+                <TextBlock Text="{Binding ProblemText}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                           Visibility="{Binding ProblemText, Converter={StaticResource NullToVisibility}}"/>
+                <TextBlock Text="{Binding NoticeText}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                           Visibility="{Binding NoticeText, Converter={StaticResource NullToVisibility}}"/>
+            </StackPanel>
+        </DockPanel>
+
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12" IsEnabled="{Binding CanEdit}">
+            <ComboBox ItemsSource="{Binding CardChoices}" SelectedItem="{Binding SelectedCards}" DisplayMemberPath="Label" Width="190" Padding="8,4" AutomationProperties.Name="Cards"/>
+            <ComboBox ItemsSource="{x:Static local:SlidesViewModel.Languages}" SelectedItem="{Binding SelectedLanguage}" DisplayMemberPath="Label" Width="170" Padding="8,4" Margin="8,0,0,0"
+                      AutomationProperties.Name="Language of the slides"/>
+            <TextBlock Text="{Binding PrivateText}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Margin="12,0,0,0"
+                       ToolTip="Secrets, chats, terminals and other cards that AI features never read"/>
+        </DockPanel>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="230"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <DockPanel Margin="0,0,14,0">
+                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding HasSlides, Converter={StaticResource BoolToVisibility}}">
+                    <Button Command="{Binding AddCommand}" Content="+ Slide" Style="{StaticResource ToolbarButtonStyle}" ToolTip="A new slide after this one"/>
+                    <Button Command="{Binding UpCommand}" Content="↑" Style="{StaticResource ToolbarButtonStyle}" ToolTip="Move up (Alt+Up)" AutomationProperties.Name="Move up"/>
+                    <Button Command="{Binding DownCommand}" Content="↓" Style="{StaticResource ToolbarButtonStyle}" ToolTip="Move down (Alt+Down)" AutomationProperties.Name="Move down"/>
+                    <Button Command="{Binding DeleteCommand}" Content="×" Style="{StaticResource ToolbarButtonStyle}" ToolTip="Delete this slide (Delete)" AutomationProperties.Name="Delete slide"/>
+                </StackPanel>
+                <controls:Skeleton DockPanel.Dock="Bottom" IsLoading="{Binding IsBusy}" Count="2" Margin="8,6" AutomationProperties.Name="Writing slides"/>
+                <ListBox x:Name="SlideList" ItemsSource="{Binding Slides}" SelectedItem="{Binding Selected}" Background="Transparent" BorderThickness="0"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Slides">
+                    <ListBox.InputBindings>
+                        <KeyBinding Key="Delete" Command="{Binding DeleteCommand}"/>
+                        <KeyBinding Key="Up" Modifiers="Alt" Command="{Binding UpCommand}"/>
+                        <KeyBinding Key="Down" Modifiers="Alt" Command="{Binding DownCommand}"/>
+                    </ListBox.InputBindings>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="7" Padding="8,1">
+                                            <ContentPresenter/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                            </Trigger>
+                                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel Margin="0,5">
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding Number}" Width="24" Foreground="{DynamicResource TextMutedBrush}"/>
+                                <TextBlock Text="{Binding ListTitle}" FlowDirection="{Binding Direction}" TextTrimming="CharacterEllipsis" ToolTip="{Binding ListTitle}"/>
+                            </DockPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+
+            <DockPanel Grid.Column="1" Visibility="{Binding HasSlides, Converter={StaticResource BoolToVisibility}}">
+                <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding Selected.Links}" Focusable="False" Margin="0,8,0,0">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Command="{Binding DataContext.OpenCardCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                    Style="{StaticResource ToolbarButtonStyle}" Padding="8,3" ToolTip="Show this card on its pad" AutomationProperties.Name="{Binding Title}">
+                                <TextBlock Text="{Binding Title}" MaxWidth="220" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource AccentBrush}"/>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <local:SlideView x:Name="Editor" Slide="{Binding Selected}" IsEditable="{Binding CanEdit}"/>
+                </Border>
+            </DockPanel>
+            <TextBlock Grid.Column="1" Text="A title slide, then one slide for each part of the pad" Foreground="{DynamicResource TextMutedBrush}" FontSize="14"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"
+                       Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}"/>
+        </Grid>
+    </DockPanel>
+</Window>

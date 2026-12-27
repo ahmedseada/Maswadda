@@ -8,6 +8,13 @@ namespace Maswadda.Application.Documents;
 /// <summary>The text files of a folder as parts to ask, labelled with their paths, and what was left out (or null).</summary>
 public sealed record FolderFiles(IReadOnlyList<LongTextPart> Files, string? Notice);
 
+/// <summary>The source files of a folder, and what was left out.</summary>
+/// <param name="ForKeys">Files that hold keys or passwords, by their name or by what is in them.</param>
+/// <param name="NotRead">Source files that are empty, too large, not readable or not text.</param>
+/// <param name="Others">How many files are no source code.</param>
+/// <param name="TooMany">How many source files are over the limit.</param>
+public sealed record SourceFiles(IReadOnlyList<LongTextPart> Files, IReadOnlyList<string> ForKeys, IReadOnlyList<string> NotRead, int Others, int TooMany);
+
 /// <summary>
 /// Reads the text files of a folder for "Ask this folder" (C8). <see cref="ProjectFileFinder"/> says which files are offered:
 /// build output, packages, tool folders and files that hold keys are not. Pictures, programs and very large files are skipped.
@@ -24,6 +31,45 @@ public sealed class FolderText(ProjectFileFinder files)
         Directory.Exists(root)
             ? Task.Run(() => Read(root, progress, ct), ct)
             : Task.FromResult(AiResult<FolderFiles>.Fail($"The folder was not found: {root}"));
+
+    /// <summary>Only the source code, for "Write Docs…" (C21), and what was left out. In the background like <see cref="ReadAsync"/>.</summary>
+    public Task<AiResult<SourceFiles>> ReadSourcesAsync(string root, IProgress<string>? progress = null, CancellationToken ct = default) =>
+        Directory.Exists(root)
+            ? Task.Run(() => ReadSources(root, progress, ct), ct)
+            : Task.FromResult(AiResult<SourceFiles>.Fail($"The folder was not found: {root}"));
+
+    private AiResult<SourceFiles> ReadSources(string root, IProgress<string>? progress, CancellationToken ct)
+    {
+        progress?.Report("Listing the files…");
+        (IReadOnlyList<string> sources, IReadOnlyList<string> forKeys, int others) = files.ListSources(root);
+        var parts = new List<LongTextPart>();
+        List<string> keys = [.. forKeys];
+        var notRead = new List<string>();
+        foreach (string path in sources.Take(MaxFiles))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (ReadText(Path.Combine(root, path)) is not { } text)
+            {
+                notRead.Add(path);
+            }
+            else if (CredentialFileDetector.Detect(path, text) is not null)
+            {
+                keys.Add(path);
+            }
+            else
+            {
+                parts.Add(new LongTextPart(path, text, LongTextPlace.Line));
+                if (parts.Count % 100 == 0)
+                {
+                    progress?.Report($"Read {parts.Count:N0} of {sources.Count:N0} source files…");
+                }
+            }
+        }
+
+        return parts.Count == 0
+            ? AiResult<SourceFiles>.Fail("This folder has no source code to read.")
+            : AiResult<SourceFiles>.Ok(new SourceFiles(parts, keys, notRead, others, Math.Max(0, sources.Count - MaxFiles)));
+    }
 
     private AiResult<FolderFiles> Read(string root, IProgress<string>? progress, CancellationToken ct)
     {

@@ -183,7 +183,7 @@ public sealed class WhatChangedTests : IDisposable
         var folder = (FolderShortcutElementViewModel)harness.Board.Items.Single();
         var feature = new WhatChanged(new FixedCodeHelp(), Reader(), harness.Items, harness.Board, harness.Clock, harness.Clipboard, new RecordingNotificationCenter());
         var opened = new List<FolderShortcutElementViewModel>();
-        var provider = new WhatChangedActions(opened.Add, feature.CopyMessageOf);
+        var provider = new WhatChangedActions(opened.Add, feature.CopyMessageOf, _ => { });
 
         ActionsOf(provider, folder).Find(WhatChanged.ActionId)!.Command!.Execute(null);
         var window = new CodeHelpViewModel(feature.For(Assert.Single(opened)), harness.Bus);

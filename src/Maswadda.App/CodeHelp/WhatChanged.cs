@@ -72,8 +72,8 @@ public sealed class WhatChanged(
     }
 }
 
-/// <summary>"What Changed…" on Folder cards, and "Copy Commit Message" on the cards it made.</summary>
-public sealed class WhatChangedActions(Action<FolderShortcutElementViewModel> open, Action<CanvasItemViewModel> copy) : ICardActionProvider
+/// <summary>"What Changed…" and "Write Docs…" on Folder cards, and "Copy Commit Message" on the cards it made.</summary>
+public sealed class WhatChangedActions(Action<FolderShortcutElementViewModel> open, Action<CanvasItemViewModel> copy, Action<FolderShortcutElementViewModel> writeDocs) : ICardActionProvider
 {
     public const string CopyId = "code.copyCommitMessage";
 
@@ -85,6 +85,8 @@ public sealed class WhatChangedActions(Action<FolderShortcutElementViewModel> op
         {
             actions.Add(WhatChanged.ActionId, "What Changed…", new RelayCommand(() => open(folder)), ActionGroups.Ai, 30, ActionPlacement.Popover | ActionPlacement.CommandPalette,
                 toolTip: "Tell what changed in this folder since the last commit, with a commit message to copy. The folder is only read (Idrak)", requiresAi: true);
+            actions.Add(WriteDocs.FolderActionId, "Write Docs…", new RelayCommand(() => writeDocs(folder)), ActionGroups.Ai, 31, ActionPlacement.Popover | ActionPlacement.CommandPalette,
+                toolTip: "A README, or a page about the classes and methods of this project, as a linked Markdown card. The folder is only read (Idrak)", requiresAi: true);
         }
         else if (WhatChanged.HasMessage(element))
         {

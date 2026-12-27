@@ -74,6 +74,7 @@ public static class DependencyInjection
         services.TryAddSingleton<IActionItemsPort, IdrakActionItemsService>();
         services.TryAddSingleton<ICardSuggestionsPort, IdrakCardSuggestionsService>();
         services.TryAddSingleton<IMeetingPagePort, IdrakMeetingPageService>();
+        services.TryAddSingleton<Maswadda.Application.Slides.ISlidesPort, IdrakSlidesService>();
         services.Replace(ServiceDescriptor.Singleton<ITokenCounterPort, IdrakTokenCounterService>());
         services.Replace(ServiceDescriptor.Singleton<ICardClassifierPort, IdrakCardClassifierService>());
 

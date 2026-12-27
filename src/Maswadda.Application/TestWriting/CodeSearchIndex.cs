@@ -163,6 +163,12 @@ public sealed partial class SymbolFileIndex : ICodeSearchIndex
         return terms;
     }
 
+    /// <summary>Whether <see cref="ExtractSymbols"/> knows the language of this file.</summary>
+    public static bool CanParse(string relativePath) => SourceExtensions.Contains(Path.GetExtension(relativePath));
+
+    /// <summary>A file of tests, by its name or folder.</summary>
+    public static bool IsTestFile(string relativePath) => LooksLikeTest(relativePath);
+
     /// <summary>Declared types and functions of a source file (by language-aware patterns; good enough for ranking and summaries).</summary>
     public static IReadOnlyList<CodeSymbol> ExtractSymbols(string relativePath, string text)
     {
@@ -180,7 +186,7 @@ public sealed partial class SymbolFileIndex : ICodeSearchIndex
         for (int i = 0; i < lines.Length && symbols.Count < 200; i++)
         {
             string line = lines[i];
-            if (line.Length > 400)
+            if (line.Length > 400 || NoDeclaration().IsMatch(line))
             {
                 continue;
             }
@@ -189,7 +195,7 @@ public sealed partial class SymbolFileIndex : ICodeSearchIndex
             if (match.Success && match.Groups["name"].Success)
             {
                 string name = match.Groups["name"].Value;
-                if (name is "if" or "for" or "while" or "switch" or "catch" or "using" or "return" or "new" or "foreach" or "lock")
+                if (name is "if" or "for" or "while" or "switch" or "catch" or "with" or "function" or "using" or "return" or "new" or "foreach" or "lock")
                 {
                     continue;
                 }
@@ -222,8 +228,12 @@ public sealed partial class SymbolFileIndex : ICodeSearchIndex
     [GeneratedRegex(@"[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])")]
     private static partial Regex CamelPart();
 
-    [GeneratedRegex(@"^\s*(?:\[[^\]]*\]\s*)*(?:(?:public|internal|private|protected|static|sealed|abstract|partial|async|override|virtual|readonly|unsafe|extern|new|required)\s+)*(?:(?<kind>class|interface|record|struct|enum)\s+(?<name>[A-Za-z_]\w*)|[\w<>\[\],.?]+\s+(?<name>[A-Za-z_]\w*)\s*(?:<[^>]*>)?\s*\()")]
+    [GeneratedRegex(@"^\s*(?:\[[^\]]*\]\s*)*(?:(?:public|internal|private|protected|static|sealed|abstract|partial|async|override|virtual|readonly|unsafe|extern|new|required)\s+)*(?:(?<kind>class|interface|record(?=\s+(?:struct|class)\s)|record|struct|enum)(?:(?<=record)\s+(?:struct|class))?\s+(?<name>[A-Za-z_]\w*)|[\w<>\[\],.?]+\s+(?<name>[A-Za-z_]\w*)\s*(?:<[^>]*>)?\s*\()")]
     private static partial Regex CSharpSymbol();
+
+    // "return Total(x);" and "new Shop(x)" look like a type and a name.
+    [GeneratedRegex(@"^\s*(?:(?:return|await|throw|else|yield|case|in|is|and|or|not|do|goto)\b|new\s+[\w.<>]+\s*\()")]
+    private static partial Regex NoDeclaration();
 
     [GeneratedRegex(@"^\s*(?:async\s+)?(?<kind>def|class)\s+(?<name>[A-Za-z_]\w*)")]
     private static partial Regex PythonSymbol();
@@ -234,6 +244,6 @@ public sealed partial class SymbolFileIndex : ICodeSearchIndex
     [GeneratedRegex(@"^\s*(?:(?<kind>func)\s+(?:\([^)]*\)\s*)?(?<name>[A-Za-z_]\w*)|(?<kind>type)\s+(?<name>[A-Za-z_]\w*))")]
     private static partial Regex GoSymbol();
 
-    [GeneratedRegex(@"^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:(?<kind>function|class|interface|type)\s+(?<name>[A-Za-z_$][\w$]*)|(?:const|let|var)\s+(?<name>[A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>)")]
+    [GeneratedRegex(@"^\s*(?:export\s+)?(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:const\s+(?=enum))?(?:async\s+)?(?:(?<kind>function|class|interface|type|enum)\s+(?<name>[A-Za-z_$][\w$]*)|(?:const|let|var)\s+(?<name>[A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>)|^\s+(?:(?:public|private|protected|static|override|async|get|set)\s+)*(?<name>[A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\([^)]*\)\s*(?::[^{;=]+)?\{\s*\r?$")]
     private static partial Regex JsSymbol();
 }

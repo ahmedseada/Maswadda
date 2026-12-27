@@ -103,13 +103,24 @@ internal sealed class ScriptedChat(IEnumerable<string> answers, int room = 1000,
 
     public List<string> Questions { get; } = [];
 
+    public List<string> Systems { get; } = [];
+
     public List<string> Replies { get; } = [];
 
-    public override async Task<string> AskAsync(string system, string user, int maxTokens)
+    public override async Task<string> AskAsync(string system, string user, int maxTokens, IProgress<string>? preview = null)
     {
         Questions.Add(user);
+        Systems.Add(system);
         onAsk?.Invoke();
-        string reply = real is not null ? await real.AskAsync(system, user, maxTokens) : _answers.Dequeue();
+        string reply = real is not null ? await real.AskAsync(system, user, maxTokens, preview) : _answers.Dequeue();
+        if (real is null)
+        {
+            for (int end = 1; end <= reply.Length; end++)
+            {
+                preview?.Report(reply[..end]);
+            }
+        }
+
         Replies.Add(reply);
         return reply;
     }
