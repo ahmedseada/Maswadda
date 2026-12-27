@@ -45,6 +45,8 @@ internal sealed class AgenticKit : IAsyncDisposable
 
     public PretendTests Tests { get; } = new();
 
+    public Maswadda.Application.Automation.AgentRuns Agents { get; } = new();
+
     public PretendModels Models { get; } = new();
 
     public TerminalSessionService Terminals { get; private set; } = null!;
@@ -71,7 +73,7 @@ internal sealed class AgenticKit : IAsyncDisposable
         kit.Workspaces = new IsolatedWorkspaceFactoryOf(kit.Repo.CreateWorkspaces());
         kit.Pads = await PadWorkspaceHarness.CreateAsync(dialogs: kit.Dialogs, tools: new ElementTools(dialogs: kit.Dialogs), appServices: pads =>
         {
-            kit.Runs ??= new AgenticCodeRuns(kit.Workspaces, real?.Tests ?? kit.Tests, pads.Items, NullLogger<AgenticCodeRuns>.Instance);
+            kit.Runs ??= new AgenticCodeRuns(kit.Workspaces, real?.Tests ?? kit.Tests, pads.Items, NullLogger<AgenticCodeRuns>.Instance, kit.Agents);
             return new DictionaryServiceProvider(pads.Services).Add(kit.Runs).Add(new TerminalAgentWorkers(launcher, kit.Terminals))
                 .Add<ICodeModelWorkers>(real?.Workers ?? kit.Models).Add(new ChatModelListing(real?.Installed ?? kit.Models.Installed))
                 .Add<ISettingsService>(kit.Settings).Add<IIsolatedWorkspaceFactory>(kit.Workspaces);

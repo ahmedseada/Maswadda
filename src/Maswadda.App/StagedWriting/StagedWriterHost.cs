@@ -389,6 +389,7 @@ public static class StagedWriterServiceCollectionExtensions
         services.AddSingleton(sp => new ClaudeCodeReviewLauncher(sp.GetRequiredService<TerminalSessionService>()));
         services.AddSingleton<StagedWriterOpener>();
         services.AddSingleton<TerminalAgentWorkers>();
+        services.AddSingleton<TerminalAgentEnds>();
         services.AddSingleton<Elements.AgenticCodeRuns>();
         services.AddSingleton<StagedWriterHostFactory>();
         return services;

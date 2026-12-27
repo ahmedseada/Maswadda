@@ -52,6 +52,7 @@ public sealed class HookActions(
             HookAction.Run => runners.ContainsKey(card.ItemType),
             HookAction.Tick or HookAction.Colour or HookAction.Move => true,
             HookAction.CreateIssue => card.ItemType == CanvasItemType.Repository,
+            HookAction.TickWorked => card.ItemType == CanvasItemType.TaskList,
             _ => false
         };
     }
@@ -114,22 +115,31 @@ public sealed class HookActions(
     }
 
     /// <summary>Does the action of <paramref name="data"/>. The target was chosen by the user's line, never by a text or a model.</summary>
-    public async Task<HookOutcome> DoAsync(CanvasItem hook, HookElementData data, CanvasItem? target, EventOccurrence occurrence, CancellationToken ct)
+    /// <param name="onCard">Set when <paramref name="hook"/> is no Hook card but the card that this hook is on.</param>
+    public async Task<HookOutcome> DoAsync(CanvasItem hook, HookElementData data, CanvasItem? target, EventOccurrence occurrence, CancellationToken ct, CardHook? onCard = null)
     {
         ArgumentNullException.ThrowIfNull(hook);
         ArgumentNullException.ThrowIfNull(data);
         ArgumentNullException.ThrowIfNull(occurrence);
+        if (data.Action is HookAction.Tick or HookAction.TickWorked && occurrence.Agent is { Result: not AgentResult.Good } bad)
+        {
+            return HookOutcome.Skipped($"{bad.Title}, so nothing was ticked");
+        }
+
+        string by = onCard is null ? hook.Title : $"When {onCard.EventWords}";
         switch (data.Action)
         {
             case HookAction.Notify:
                 window.Notify(hook.Title, occurrence.Title, hook.BoardId, hook.Id);
                 return HookOutcome.Done("Notification shown");
             case HookAction.AddCard:
-                return await AddCardAsync(hook, occurrence, ct).ConfigureAwait(false);
+                return await AddCardAsync(hook, by, occurrence, ct).ConfigureAwait(false);
+            case HookAction.TickWorked:
+                return await TickWorkedAsync(hook, by, target!, occurrence.Agent, onCard?.Row, ct).ConfigureAwait(false);
             case HookAction.AddLine:
-                return await ChangeAsync(hook, target!, card => Append(card, occurrence.Title), "Line added to", ct).ConfigureAwait(false);
+                return await ChangeAsync(hook, by, target!, card => Append(card, occurrence.Title), "Line added to", ct).ConfigureAwait(false);
             case HookAction.Tick:
-                return await ChangeAsync(hook, target!, card =>
+                return await ChangeAsync(hook, by, target!, card =>
                 {
                     if (card.IsTaskDone)
                     {
@@ -140,7 +150,7 @@ public sealed class HookActions(
                     return null;
                 }, "Ticked", ct).ConfigureAwait(false);
             case HookAction.Colour:
-                return await ChangeAsync(hook, target!, card =>
+                return await ChangeAsync(hook, by, target!, card =>
                 {
                     if (string.Equals(card.BackgroundColor, data.Colour, StringComparison.OrdinalIgnoreCase))
                     {
@@ -151,7 +161,7 @@ public sealed class HookActions(
                     return null;
                 }, "Coloured", ct).ConfigureAwait(false);
             case HookAction.Move:
-                return await ChangeAsync(hook, target!, card =>
+                return await ChangeAsync(hook, by, target!, card =>
                 {
                     (double x, double y) = (hook.Bounds.Right + (Gap * 2), hook.Bounds.Y);
                     if (Math.Abs(card.Bounds.X - x) < 1 && Math.Abs(card.Bounds.Y - y) < 1)
@@ -199,12 +209,45 @@ public sealed class HookActions(
         }
 
         string what = action switch { HookAction.Translate => "Translation", HookAction.Summarize => "Summary", _ => "Tags" };
-        return await ChangeAsync(hook, target, card => Append(card, action == HookAction.Tag ? "Tags: " + written : written), $"{what} added to", ct).ConfigureAwait(false);
+        return await ChangeAsync(hook, hook.Title, target, card => Append(card, action == HookAction.Tag ? "Tags: " + written : written), $"{what} added to", ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Only rows that are certainly those the agent was given are ticked; what is left is named.</summary>
+    private async Task<HookOutcome> TickWorkedAsync(CanvasItem hook, string by, CanvasItem target, AgentRunEnd? agent, string? row, CancellationToken ct)
+    {
+        if (agent?.Run.WorkOn(target.Id) is not { } work || !work.Tasks.Any(t => row is null || t.Text == row))
+        {
+            return HookOutcome.Skipped(agent is null ? "No agent worked on it, so nothing was ticked" : $"{agent.Title}, but it was given no open task of this list");
+        }
+
+        (int ticked, int left) = (0, 0);
+        HookOutcome outcome = await ChangeAsync(hook, by, target, card =>
+        {
+            if (card.ItemType != CanvasItemType.TaskList)
+            {
+                return "does not show tasks now, so nothing was ticked";
+            }
+
+            (string next, ticked, int done, left) = work.Tick(card.TextContent, row);
+            if (ticked == 0)
+            {
+                return left > 0 ? $"was left alone: {Changed(left)}" : done > 0 ? "has them ticked already" : "has nothing to tick";
+            }
+
+            card.UpdateText(next, clock.UtcNow);
+            return null;
+        }, "Ticked tasks of", ct).ConfigureAwait(false);
+        string name = $"“{OutsideText.Clean(target.Title, 60)}”";
+        return outcome.Kind != HappenedKind.Done ? outcome
+            : HookOutcome.Done($"Ticked {(ticked == 1 ? "1 task" : $"{ticked} tasks")} of {name}{(left > 0 ? $"; {Changed(left)}" : string.Empty)}");
+
+        static string Changed(int count) => count == 1 ? "1 task was changed, is gone or is there twice" : $"{count} tasks were changed, are gone or are there twice";
     }
 
     /// <summary>Reads the target again, changes a copy, saves it and records one undo step on the pad of the hook.</summary>
+    /// <param name="by">Who does it, for the undo step.</param>
     /// <param name="change">Returns why there is nothing to do, or null.</param>
-    private async Task<HookOutcome> ChangeAsync(CanvasItem hook, CanvasItem target, Func<CanvasItem, string?> change, string done, CancellationToken ct)
+    private async Task<HookOutcome> ChangeAsync(CanvasItem hook, string by, CanvasItem target, Func<CanvasItem, string?> change, string done, CancellationToken ct)
     {
         await HookChain.RunAsync([], async () => // what the user typed is not the hook's work
         {
@@ -226,12 +269,12 @@ public sealed class HookActions(
                 return HookOutcome.Skipped($"{name} {nothing}");
             }
 
-            await SaveAsync(CanvasChangeSet.Between($"{hook.Title}: {done.ToLowerInvariant()} {name}", [stored], [next], [], []), hook.BoardId, ct).ConfigureAwait(false);
+            await SaveAsync(CanvasChangeSet.Between($"{by}: {done.ToLowerInvariant()} {name}", [stored], [next], [], []), hook.BoardId, ct).ConfigureAwait(false);
             return HookOutcome.Done($"{done} {name}");
         }, ct).ConfigureAwait(false);
     }
 
-    private Task<HookOutcome> AddCardAsync(CanvasItem hook, EventOccurrence occurrence, CancellationToken ct) =>
+    private Task<HookOutcome> AddCardAsync(CanvasItem hook, string by, EventOccurrence occurrence, CancellationToken ct) =>
         CardWrites.OneByOneAsync(items, async () =>
         {
             IReadOnlyList<CanvasItem> cards = await items.GetByBoardIdAsync(hook.BoardId, ct).ConfigureAwait(false);
@@ -245,7 +288,7 @@ public sealed class HookActions(
             var card = CanvasItem.Create(
                 hook.BoardId, CanvasItemType.Text, OutsideText.Clean(occurrence.Title, 80), place, StorageMode.Inline, clock.UtcNow, body,
                 zIndex: cards.Count == 0 ? 0 : cards.Max(c => c.ZIndex) + 1);
-            await SaveAsync(new CanvasChangeSet($"{hook.Title}: add a card", [], [card], [], []), hook.BoardId, ct).ConfigureAwait(false);
+            await SaveAsync(new CanvasChangeSet($"{by}: add a card", [], [card], [], []), hook.BoardId, ct).ConfigureAwait(false);
             return HookOutcome.Done("Card added");
         }, ct);
 
@@ -255,7 +298,7 @@ public sealed class HookActions(
         history.Record(change, padId);
     }
 
-    private static bool TakesText(CanvasItemType type) => type is CanvasItemType.Text or CanvasItemType.BulletList or CanvasItemType.TaskList;
+    internal static bool TakesText(CanvasItemType type) => type is CanvasItemType.Text or CanvasItemType.BulletList or CanvasItemType.TaskList;
 
     private string? Append(CanvasItem card, string added)
     {

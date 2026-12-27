@@ -23,7 +23,9 @@ public static class PadEvents
     ];
 
     /// <summary>The event of <paramref name="kind"/> in <paramref name="change"/>: its title and text, or null when it did not happen.</summary>
-    public static (string Title, string Text)? Of(CanvasChangeSet change, Guid padId, EventKind kind)
+    /// <param name="card">Only this card counts; null for all of the pad.</param>
+    /// <param name="row">Only the task with this text counts.</param>
+    public static (string Title, string Text)? Of(CanvasChangeSet change, Guid padId, EventKind kind, Guid? card = null, string? row = null)
     {
         ArgumentNullException.ThrowIfNull(change);
         if (kind is not (EventKind.CardAdded or EventKind.CardChanged or EventKind.CardDeleted or EventKind.TaskTicked or EventKind.ListDone))
@@ -31,15 +33,15 @@ public static class PadEvents
             return null;
         }
 
-        Dictionary<Guid, CanvasItem> before = change.ItemsBefore.Where(i => i.BoardId == padId && Counts(i)).ToDictionary(i => i.Id);
-        Dictionary<Guid, CanvasItem> after = change.ItemsAfter.Where(i => i.BoardId == padId && Counts(i)).ToDictionary(i => i.Id);
+        Dictionary<Guid, CanvasItem> before = change.ItemsBefore.Where(i => i.BoardId == padId && Counts(i) && (card is null || i.Id == card)).ToDictionary(i => i.Id);
+        Dictionary<Guid, CanvasItem> after = change.ItemsAfter.Where(i => i.BoardId == padId && Counts(i) && (card is null || i.Id == card)).ToDictionary(i => i.Id);
         IEnumerable<(CanvasItem Before, CanvasItem After)> both = after.Values.Where(a => before.ContainsKey(a.Id)).Select(a => (before[a.Id], a));
         return kind switch
         {
             EventKind.CardAdded => Cards([.. after.Values.Where(a => !before.ContainsKey(a.Id))], "added"),
             EventKind.CardDeleted => Cards([.. before.Values.Where(b => !after.ContainsKey(b.Id))], "deleted"),
             EventKind.CardChanged => Cards([.. both.Where(p => Differs(p.Before, p.After)).Select(p => p.After)], "changed"),
-            EventKind.TaskTicked => Ticked([.. both.SelectMany(p => NewlyDone(p.Before, p.After))]),
+            EventKind.TaskTicked => Ticked([.. both.SelectMany(p => NewlyDone(p.Before, p.After)).Where(label => row is null || label.Trim() == row)]),
             _ => ListsDone([.. both.Where(p => IsDone(p.After) && !IsDone(p.Before)).Select(p => p.After)])
         };
     }

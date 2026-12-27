@@ -5,6 +5,7 @@ namespace Maswadda.App.Terminal;
 /// <summary>
 /// Builds the command line for a shell, adding light shell integration so the tab's working-directory badge
 /// follows <c>cd</c>: each prompt reports its folder with the OSC 9;9 sequence (the one Windows Terminal uses).
+/// PowerShell also reports the exit code of the last program (OSC 133;D); the other shells do not.
 /// PowerShell wraps the existing prompt (profiles and oh-my-posh keep working), CMD extends PROMPT, and Git Bash
 /// gets a PROMPT_COMMAND. WSL is started as is.
 /// </summary>
@@ -14,11 +15,12 @@ public static class ShellLaunchBuilder
     public const string PowerShellIntegrationScript =
         "$global:__maswaddaPrompt = $function:prompt\n" +
         "function global:prompt {\n" +
+        "    $code = $global:LASTEXITCODE\n" +
         "    $loc = $executionContext.SessionState.Path.CurrentLocation\n" +
         "    $osc = ''\n" +
         "    if ($loc.Provider.Name -eq 'FileSystem') { $osc = \"$([char]27)]9;9;`\"$($loc.ProviderPath)`\"$([char]27)\\\" }\n" +
         "    $inner = if ($global:__maswaddaPrompt) { & $global:__maswaddaPrompt } else { \"PS $loc> \" }\n" +
-        "    $osc + $inner\n" +
+        "    \"$([char]27)]133;D;$code$([char]27)\\\" + $osc + $inner\n" +
         "}\n";
 
     /// <summary>CMD prompt prefix that reports the current folder.</summary>

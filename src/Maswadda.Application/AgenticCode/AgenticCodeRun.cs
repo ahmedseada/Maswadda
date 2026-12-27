@@ -1,3 +1,4 @@
+using Maswadda.Application.Automation;
 using Maswadda.Application.StagedWriting;
 using Maswadda.Application.Validation;
 using Maswadda.Application.Workspaces;
@@ -36,6 +37,8 @@ public sealed class AgenticCodeRun
     private long _totalSteps;
     private long _version;
     private bool _isEnding;
+    private string? _notStarted;
+    private string? _cutShort;
 
     /// <param name="workspaces">Makes the safe copy.</param>
     /// <param name="tests">Builds and tests the copy in the sandbox; null: the tests are not run, and the card says so.</param>
@@ -50,6 +53,9 @@ public sealed class AgenticCodeRun
         _folder = folder;
         _draft = draft;
     }
+
+    /// <summary>Raised once, on any thread, when the run is applied, discarded, stopped or could not start.</summary>
+    public event Action<AgentResult, string?>? Ended;
 
     public string WorkerName => _worker.Name;
 
@@ -119,11 +125,13 @@ public sealed class AgenticCodeRun
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or CodeRunException)
             {
+                _notStarted = ex.Message;
                 await EndAsync(CodeRunPhase.Discarded);
                 throw ex as CodeRunException ?? new CodeRunException("The safe copy could not be made: " + ex.Message);
             }
             catch
             {
+                _notStarted = "It ended with an error.";
                 await EndAsync(CodeRunPhase.Discarded);
                 throw;
             }
@@ -203,6 +211,7 @@ public sealed class AgenticCodeRun
             problem = ex.Message; // what earlier turns did is still there
         }
 
+        _cutShort = wasStopped ? "It was stopped before it was done." : problem;
         await CheckAsync(wasStopped, ct);
         if (problem is not null || wasStopped)
         {
@@ -420,7 +429,19 @@ public sealed class AgenticCodeRun
             _result = _result is null ? null : _result with { Phase = phase };
             _version++;
         }
+
+        (AgentResult result, string? why) = Outcome(phase);
+        Ended?.Invoke(result, why);
     }
+
+    /// <summary>Only changes that the user applied, of a worker that got to its end, with tests that did not fail, are finished work.</summary>
+    private (AgentResult Result, string? Why) Outcome(CodeRunPhase phase) =>
+        _notStarted is { } problem ? (AgentResult.Failed, problem)
+        : phase != CodeRunPhase.Applied ? (AgentResult.Stopped, _result is null ? null : _result.FileCount == 0 ? "Nothing was changed." : "The changes were discarded.")
+        : _cutShort is { } cut ? (AgentResult.Stopped, cut)
+        : _result is { TestsFailed: true } ? (AgentResult.Failed, "The changes were applied, but the tests failed.")
+        : _worker.Unfinished is { } unfinished ? (AgentResult.Unknown, $"The changes were applied, but: {unfinished}")
+        : (AgentResult.Good, "The changes were applied.");
 
     private readonly record struct FileStamp(bool Exists, long Length, DateTime Written)
     {

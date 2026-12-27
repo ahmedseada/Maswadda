@@ -162,7 +162,7 @@ public sealed class DefaultAgentTests
         string?[] tips =
         [
             list.GetActions(harness.Board.CreateActionContext()).Single(a => a.Id == SendToClaudeCodeActions.ActionId).ToolTip,
-            new SendTaskToClaudeCodeActions((_, _) => { }).GetRowActions(list, list.Rows[0]).Single().ToolTip
+            new SendTaskToClaudeCodeActions((_, _, _) => { }).GetRowActions(list, list.Rows[0]).Single().ToolTip
         ];
         Assert.All(tips, t => Assert.Contains("an AI agent (Claude Code, agy, codex…)", t!, StringComparison.Ordinal));
     }

@@ -9,6 +9,7 @@ using Maswadda.App.StagedWriting;
 using Maswadda.App.ViewModels;
 using Maswadda.App.ViewModels.Ai;
 using Maswadda.Application.AgenticCode;
+using Maswadda.Application.Automation;
 using Maswadda.Application.CardGraph;
 using Maswadda.Application.ClaudeCode;
 using Maswadda.Application.CodeCheck;
@@ -600,11 +601,12 @@ public sealed class AgenticCodeElementViewModel : CoreElementViewModel<AgenticCo
             }
 
             _lastPrompt = CodeJobPrompt.First(Filled(ElementCore.Job), [.. Parts.Where(p => p.IsAdded).Select(p => new CodeJobPart(p.Title, p.Card.ToFilledPlainText()))]);
-            AgenticCodeRun run = await runs.CreateAsync(Id, worker, folder, draft);
-            Task work = run.StartAsync(_lastPrompt);
+            AgentWork[] work = [AgentWork.On(Id), .. Parts.Where(p => p.IsAdded).Select(p => p.Card is TaskListElementViewModel tasks ? tasks.WorkFor() : AgentWork.On(p.Card.Id))];
+            AgenticCodeRun run = await runs.CreateAsync(Id, worker, folder, draft, (BoardId, work));
+            Task turn = run.StartAsync(_lastPrompt);
             SetStarting(false);
             Follow(run);
-            await work;
+            await turn;
         }
         catch (CodeRunException ex)
         {

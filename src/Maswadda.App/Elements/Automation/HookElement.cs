@@ -97,6 +97,7 @@ public sealed class HookElementViewModel : AutomationCardViewModel<HookElementCo
     {
         HookAction.CreateIssue => "Draw a line from this card to a Repository card.",
         HookAction.Run => $"Draw a line from this card to a card that runs: {string.Join(", ", (Engine?.Runners.Keys ?? []).Select(t => ElementRegistry.Default.Get(t).DisplayName).Order())}.",
+        HookAction.TickWorked => "Draw a line from this card to a Task List.",
         HookAction.AddLine or HookAction.Summarize or HookAction.Translate or HookAction.Tag => "Draw a line from this card to a text or a list.",
         _ => "Draw a line from this card to another one."
     };
@@ -252,6 +253,7 @@ public sealed class HookElementViewModel : AutomationCardViewModel<HookElementCo
             One(HookAction.AddCard, "Add a Card"),
             One(HookAction.AddLine, "Add a Line to the Linked Card"),
             One(HookAction.Tick, "Tick the Linked Card"),
+            One(HookAction.TickWorked, "Tick the Tasks the Agent Worked On in the Linked List", "Only tasks that were given to the agent and are still the same, and only when it finished well"),
             One(HookAction.Colour, "Colour the Linked Card"),
             One(HookAction.Move, "Bring the Linked Card Here"),
             One(HookAction.Run, "Run the Linked Card", "It asks before the first run and shows what will happen"),

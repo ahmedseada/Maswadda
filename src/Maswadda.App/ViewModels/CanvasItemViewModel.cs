@@ -263,6 +263,7 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
             SetDirection(DetectInitialDirection(Model.Title, Model.TextContent), persist: false);
         }
 
+        ReadHooks();
         OnPropertyChanged(nameof(Reactions));
         OnPropertyChanged(nameof(HasReactions));
         OnPropertyChanged(nameof(ReactionsHidden));
@@ -1673,6 +1674,7 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
         _thumbnailCts?.Cancel();
         _thumbnailCts?.Dispose();
         _thumbnailCts = null;
+        LeaveHooks();
         OnDisposing();
         GC.SuppressFinalize(this);
     }

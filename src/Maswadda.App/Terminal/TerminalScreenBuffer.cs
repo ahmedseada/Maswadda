@@ -47,6 +47,8 @@ public sealed class TerminalScreenBuffer
     private ParserState _state;
     private string? _pendingTitle;
     private string? _pendingDirectory;
+    private bool _pendingPrompt;
+    private int? _exitCode;
     private int _lastRune = ' ';
     private ushort _link;
     private readonly List<string> _linkAddresses = [];
@@ -89,6 +91,12 @@ public sealed class TerminalScreenBuffer
 
     /// <summary>Raised (outside the lock) with the raw folder a shell reported (OSC 7, 9;9, 633;P;Cwd, 1337;CurrentDir).</summary>
     public event Action<string>? WorkingDirectoryReported;
+
+    /// <summary>
+    /// Raised (outside the lock) when one of our shells shows its prompt, with the exit code of the last program it ran; null when the
+    /// shell does not say it. See <see cref="ShellLaunchBuilder"/>.
+    /// </summary>
+    public event Action<int?>? PromptShown;
 
     /// <summary>Raised (outside the lock) with bytes the terminal must send back to the program (DSR/DA replies).</summary>
     public event Action<string>? ResponseRequested;
@@ -163,6 +171,8 @@ public sealed class TerminalScreenBuffer
         string? title;
         string? directory;
         string? response;
+        bool prompt;
+        int? exitCode;
         lock (_sync)
         {
             foreach (char ch in text)
@@ -173,8 +183,12 @@ public sealed class TerminalScreenBuffer
             title = _pendingTitle;
             directory = _pendingDirectory;
             response = _responses.Length > 0 ? _responses.ToString() : null;
+            prompt = _pendingPrompt;
+            exitCode = _exitCode;
             _pendingTitle = null;
             _pendingDirectory = null;
+            _pendingPrompt = false;
+            _exitCode = prompt ? null : exitCode; // the code comes before the prompt, maybe in an earlier piece
             _responses.Clear();
         }
 
@@ -186,6 +200,11 @@ public sealed class TerminalScreenBuffer
         if (directory is not null)
         {
             WorkingDirectoryReported?.Invoke(directory);
+        }
+
+        if (prompt)
+        {
+            PromptShown?.Invoke(exitCode);
         }
 
         if (response is not null)
@@ -1581,7 +1600,11 @@ public sealed class TerminalScreenBuffer
                 break;
             case "9" when argument.StartsWith("9;", StringComparison.Ordinal):
                 _pendingDirectory = argument[2..];
+                _pendingPrompt = true;
                 OnShellPrompt(); // our shells send this with every prompt, see ShellLaunchBuilder
+                break;
+            case "133" when argument.StartsWith("D;", StringComparison.Ordinal):
+                _exitCode = int.TryParse(argument.AsSpan(2), System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out int exit) ? exit : null;
                 break;
             case "8":
                 int address = argument.IndexOf(';');

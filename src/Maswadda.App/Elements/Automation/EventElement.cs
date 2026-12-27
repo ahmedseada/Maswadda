@@ -111,6 +111,11 @@ public sealed class EventElementViewModel(ElementDefinition definition, CanvasIt
         {
             parts.Add(new(ElementCore.Detail, Times()));
         }
+        else if (data.Kind == EventKind.AgentFinished)
+        {
+            parts.Add(new(ElementCore.Detail, [.. Enum.GetValues<AgentEnds>().Select(e =>
+                Choice($"end.{e}", HookElementCore.Capital(EventElementCore.Words(e)), () => ChooseAsync(core => core.Set(core.Data with { AgentEnd = e })), data.AgentEnd == e))]));
+        }
 
         return parts;
     }
@@ -152,6 +157,7 @@ public sealed class EventElementViewModel(ElementDefinition definition, CanvasIt
         [
             Group("On This Pad", EventKind.CardAdded, EventKind.CardChanged, EventKind.CardDeleted, EventKind.TaskTicked, EventKind.ListDone),
             Group("At a Time", EventKind.AtTime, EventKind.Every, EventKind.TimerEnds, EventKind.ReminderDue),
+            Group("From an Agent", EventKind.AgentFinished),
             Group("In a Folder", EventKind.FileNew, EventKind.FileChanged),
             Group("In a Project", EventKind.Commit, EventKind.BranchChanged),
             Group("In a Repository", EventKind.BuildFailed, EventKind.ReviewRequested, EventKind.NewIssue),
@@ -176,6 +182,7 @@ public sealed class EventElementViewModel(ElementDefinition definition, CanvasIt
         EventKind.FileNew or EventKind.FileChanged => "Only names are read, and only when the file is fully written. Subfolders are not watched.",
         EventKind.BuildFailed or EventKind.ReviewRequested => "On GitHub, GitLab or Azure DevOps. It looks every 5 minutes while the card is on",
         EventKind.NewIssue => "On GitHub or GitLab, or a work item on Azure DevOps. It looks every 5 minutes while the card is on",
+        EventKind.AgentFinished => $"The runs that Maswadda starts from this pad. {StagedWriting.TerminalAgentEnds.Note}",
         EventKind.TimerEnds or EventKind.ReminderDue => "The Timer and Reminder cards of this pad",
         EventKind.TrainingStarted or EventKind.TrainingFinished => "Only a training that runs inside Maswadda; none of its features trains a model yet",
         EventKind.McpConnected => "A program such as Claude Code connects to Maswadda's MCP server",

@@ -153,6 +153,9 @@ public abstract class StructuredListElementViewModel : CanvasItemViewModel, IRow
             : string.Join('\n', Rows.Take(SubtreeEnd(index)).Skip(index).Select(r => Indent(r.Depth - row.Depth, IndentWidth) + ToPlainLine(r)));
     }
 
+    /// <summary>The places of <paramref name="row"/> and the rows under it.</summary>
+    protected IEnumerable<int> RowsUnder(ListRowViewModel row) => Rows.IndexOf(row) is >= 0 and var index ? Enumerable.Range(index, SubtreeEnd(index) - index) : [];
+
     public override string ToMarkdown() =>
         MarkdownBlocks.Heading(Title) + string.Join('\n', KeptRows.Select(r => Indent(r.Depth, MarkdownIndentWidth) + ToMarkdownLine(r)));
 

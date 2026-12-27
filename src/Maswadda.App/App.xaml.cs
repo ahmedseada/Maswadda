@@ -112,6 +112,7 @@ public partial class App : System.Windows.Application
             MainWindow window = _serviceProvider.GetRequiredService<MainWindow>();
             MainWindow = window;
             _serviceProvider.GetRequiredService<Proposals.ProposalHost>().Attach(window);
+            _serviceProvider.GetRequiredService<Elements.CardHooksHost>().Attach(window, _serviceProvider.GetRequiredService<BoardViewModel>());
             _serviceProvider.GetRequiredService<CodeHelp.CodeHelpHost>().Attach(window);
             _serviceProvider.GetRequiredService<Slides.SlidesHost>().Attach(window);
             _serviceProvider.GetRequiredService<Git.GitPanelHost>().Attach(window);

@@ -22,6 +22,9 @@ public sealed record AutomationParts(
 
     public IModelEventSource? Models { get; init; }
 
+    /// <summary>The runs of agents that Maswadda starts.</summary>
+    public AgentRuns? Agents { get; init; }
+
     public GitRepository? Git { get; init; }
 
     public FolderEventTiming FolderTiming { get; init; } = FolderEventTiming.Default;
@@ -131,6 +134,7 @@ public sealed partial class AutomationEngine : IAsyncDisposable
         kind is EventKind.AtTime or EventKind.Every or EventKind.TimerEnds or EventKind.ReminderDue ? _parts.Time is not null
         : EventElementCore.IsProject(kind) ? _parts.Git is not null
         : EventElementCore.IsRepository(kind) ? _parts.Repositories is not null
+        : kind == EventKind.AgentFinished ? _parts.Agents is not null
         : !EventElementCore.IsIdrak(kind) || _parts.Models is not null;
 
     /// <summary>Reads the switches and starts what they ask for. Call it once, off the thread of the window.</summary>
@@ -143,6 +147,10 @@ public sealed partial class AutomationEngine : IAsyncDisposable
         }
 
         Rearm();
+        if (_parts.Agents is { } agents)
+        {
+            Post(agents.ReportCutOffAsync); // after the cards are armed
+        }
     }
 
     /// <summary>The pads that are open in a tab now.</summary>
@@ -189,17 +197,24 @@ public sealed partial class AutomationEngine : IAsyncDisposable
     }
 
     /// <summary>The user's switch. It holds for this card, on this pad, with this text, and for the lines it has now.</summary>
-    public async Task SwitchOnAsync(CanvasItem card, CancellationToken ct = default)
+    public Task SwitchOnAsync(CanvasItem card, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(card);
+        return SwitchOnAsync(new HookAt(card.Id, card, null), ct);
+    }
+
+    private async Task SwitchOnAsync(HookAt at, CancellationToken ct)
+    {
+        CanvasItem card = at.Card;
         IReadOnlyList<CanvasConnection> lines = await _parts.Lines.GetByBoardIdAsync(card.BoardId, ct).ConfigureAwait(false);
-        StopWorker(card.Id);
-        _parts.Switches.Change(card.Id, kept => new CardSwitch
+        StopWorker(at.Id);
+        _parts.Switches.Change(at.Id, kept => new CardSwitch
         {
-            CardId = card.Id,
+            CardId = at.Id,
+            OnCard = at.OnCard is null ? null : card.Id,
             PadId = card.BoardId,
             IsOn = true,
-            Hash = AutomationSwitches.HashOf(card.TextContent),
+            Hash = AutomationSwitches.HashOf(at.Text),
             Lines = [.. lines.Where(l => l.SourceItemId == card.Id || l.TargetItemId == card.Id).Select(l => l.Id)],
             Permission = kept?.PadId == card.BoardId ? kept.Permission : null, // still tied to its fingerprint
             Made = kept?.PadId == card.BoardId ? kept.Made : [],
@@ -207,17 +222,17 @@ public sealed partial class AutomationEngine : IAsyncDisposable
         });
         lock (_gate)
         {
-            _questions.Remove(card.Id);
-            _lastTicks.Remove(card.Id);
+            _questions.Remove(at.Id);
+            _lastTicks.Remove(at.Id);
         }
 
-        if (card.ItemType == CanvasItemType.Hook && HookElementCore.Load(card.TextContent).Data.Action == HookAction.Run)
+        if (RunsACard(at))
         {
-            Post(() => AskFirstAsync(card));
+            Post(() => AskFirstAsync(at));
         }
 
         Rearm();
-        Changed?.Invoke(card.Id);
+        Changed?.Invoke(at.Id);
     }
 
     public void SwitchOff(Guid cardId, string? reason = null)
@@ -257,14 +272,20 @@ public sealed partial class AutomationEngine : IAsyncDisposable
     public void Edited(CanvasItem card)
     {
         ArgumentNullException.ThrowIfNull(card);
-        if (_parts.Switches.IsOn(card.Id, card.BoardId, card.TextContent) && card.ItemType == CanvasItemType.Hook
-            && HookElementCore.Load(card.TextContent).Data.Action == HookAction.Run)
+        Edited(new HookAt(card.Id, card, null));
+    }
+
+    private void Edited(HookAt at)
+    {
+        if (IsOn(at) && RunsACard(at))
         {
-            Post(() => AskFirstAsync(card));
+            Post(() => AskFirstAsync(at));
         }
 
         Rearm();
     }
+
+    private static bool RunsACard(HookAt at) => (at.OnCard is not null || at.Card.ItemType == CanvasItemType.Hook) && at.Data.Action == HookAction.Run;
 
     /// <summary>The user's answer to the question of a hook. Yes also runs the event that waits for it.</summary>
     public void Answer(Guid hookId, string fingerprint, bool allow)
@@ -328,10 +349,11 @@ public sealed partial class AutomationEngine : IAsyncDisposable
     }
 
     /// <summary>The events that lead to a hook and the card its action works on. While it is on, only lines the user has seen count.</summary>
-    public async Task<HookLinks> LinksAsync(Guid padId, Guid hookId, HookAction action, CancellationToken ct = default)
+    /// <param name="switchId">What the switch is kept under, when it is not the id of the card.</param>
+    public async Task<HookLinks> LinksAsync(Guid padId, Guid hookId, HookAction action, CancellationToken ct = default, Guid? switchId = null)
     {
         IReadOnlyList<CanvasConnection> lines = await _parts.Lines.GetByBoardIdAsync(padId, ct).ConfigureAwait(false);
-        CardSwitch? kept = _parts.Switches.Get(hookId);
+        CardSwitch? kept = _parts.Switches.Get(switchId ?? hookId);
         List<CanvasConnection> mine = [.. lines
             .Where(l => (l.SourceItemId == hookId || l.TargetItemId == hookId) && (kept is not { IsOn: true } || kept.Lines.Contains(l.Id)))
             .OrderBy(l => l.CreatedAt).ThenBy(l => l.Id)];
@@ -451,14 +473,21 @@ public sealed partial class AutomationEngine : IAsyncDisposable
             List<CanvasItem> cards = [];
             foreach (CardSwitch kept in pad.Where(s => s.IsOn))
             {
-                CanvasItem? card = await _parts.Items.GetByIdAsync(kept.CardId, _closing.Token).ConfigureAwait(false);
+                CanvasItem? card = await _parts.Items.GetByIdAsync(kept.Card, _closing.Token).ConfigureAwait(false);
                 if (card is null)
                 {
                     Forget(kept.CardId);
                 }
-                else if (_parts.Switches.IsOn(card.Id, card.BoardId, card.TextContent))
+                else if (At(kept, card) is { } at && IsOn(at))
                 {
-                    cards.Add(card);
+                    if (at.OnCard is null)
+                    {
+                        cards.Add(card);
+                    }
+                    else
+                    {
+                        Arm(armed, at, open.Contains(pad.Key));
+                    }
                 }
             }
 
@@ -507,6 +536,7 @@ public sealed partial class AutomationEngine : IAsyncDisposable
         EventKind.TimerEnds or EventKind.ReminderDue => "alerts",
         EventKind.FileNew or EventKind.FileChanged => $"{data.Kind}|{data.Folder.ToUpperInvariant()}|{data.Filter.ToUpperInvariant()}",
         EventKind.Commit or EventKind.BranchChanged => $"git|{data.Folder.ToUpperInvariant()}",
+        EventKind.AgentFinished => "agents",
         _ when EventElementCore.IsRepository(data.Kind) => $"repository|{data.Kind}|{data.Repository.ToUpperInvariant()}",
         _ when EventElementCore.IsIdrak(data.Kind) => "idrak",
         _ => "pad"
@@ -597,6 +627,8 @@ public sealed partial class AutomationEngine : IAsyncDisposable
         {
             case EventKind.AtTime or EventKind.Every:
                 return _parts.Time!.EveryMinute(() => Post(TickAsync));
+            case EventKind.AgentFinished:
+                return new AgentEndings(_parts.Agents!, end => Post(() => AgentEndedAsync(end)));
             case EventKind.TimerEnds or EventKind.ReminderDue:
                 return _parts.Time!.Alerts(alert => Post(() => AlertAsync(alert)));
             case EventKind.FileNew or EventKind.FileChanged:
@@ -689,7 +721,7 @@ public sealed partial class AutomationEngine : IAsyncDisposable
     {
         EventKind kind = alert.ItemType == CanvasItemType.Timer ? EventKind.TimerEnds : EventKind.ReminderDue;
         string name = OutsideText.Clean(alert.Title, 100);
-        foreach (Armed armed in Matching(a => a.PadId == alert.BoardId && a.Data.Kind == kind))
+        foreach (Armed armed in Matching(a => a.PadId == alert.BoardId && a.Data.Kind == kind && (a.OnCard is null || a.OnCard == alert.ItemId)))
         {
             Deliver(armed, kind == EventKind.TimerEnds ? $"“{name}” ended" : $"“{name}” is due", OutsideText.Clean(alert.Message, 1_000, keepLines: true), []);
         }
@@ -716,14 +748,14 @@ public sealed partial class AutomationEngine : IAsyncDisposable
         bool isTouched = false;
         foreach (CardSwitch kept in _parts.Switches.All())
         {
-            if (before.ContainsKey(kept.CardId) && (!after.TryGetValue(kept.CardId, out CanvasItem? now) || now.BoardId != kept.PadId))
+            if (before.ContainsKey(kept.Card) && (!after.TryGetValue(kept.Card, out CanvasItem? now) || now.BoardId != kept.PadId || (At(kept, now) is null && await IsWithoutAsync(kept).ConfigureAwait(false))))
             {
-                Forget(kept.CardId); // deleted or moved to another pad: bringing it back brings it back switched off
+                Forget(kept.CardId); // deleted, moved to another pad, or the hook was removed from its card: bringing it back brings it back switched off
                 isTouched = true;
                 continue;
             }
 
-            if (after.TryGetValue(kept.CardId, out now) && kept.IsOn && !_parts.Switches.IsOn(now.Id, now.BoardId, now.TextContent)
+            if (after.TryGetValue(kept.Card, out now) && kept.IsOn && At(kept, now) is { } at && !IsOn(at)
                 && await ReadSwitchedOnAsync(kept.CardId, _closing.Token).ConfigureAwait(false) is null)
             {
                 SwitchOff(kept.CardId, "It was changed from outside the card. Look at it and switch it on again.");
@@ -731,7 +763,7 @@ public sealed partial class AutomationEngine : IAsyncDisposable
             }
 
             List<Guid> gone = [.. kept.Lines.Where(l => linesBefore.Contains(l) && !linesAfter.Contains(l))];
-            List<Guid> added = [.. change.ConnectionsAfter.Where(l => (l.SourceItemId == kept.CardId || l.TargetItemId == kept.CardId) && !kept.Lines.Contains(l.Id)).Select(l => l.Id)];
+            List<Guid> added = [.. change.ConnectionsAfter.Where(l => (l.SourceItemId == kept.Card || l.TargetItemId == kept.Card) && !kept.Lines.Contains(l.Id)).Select(l => l.Id)];
             bool endsPermission = kept.Permission is { } permission && (gone.Contains(permission.LineId) || ContentDiffers(permission.TargetId));
             if (gone.Count > 0 || added.Count > 0 || endsPermission)
             {
@@ -749,12 +781,12 @@ public sealed partial class AutomationEngine : IAsyncDisposable
 
         if (step.Kind == CanvasChangeKind.Applied)
         {
-            Dictionary<(Guid, EventKind), (string, string)?> events = []; // many cards may ask for the same
+            Dictionary<(Guid, EventKind, Guid?, string?), (string, string)?> events = []; // many cards may ask for the same
             foreach (Armed armed in Matching(a => a.Key == "pad" && change.AffectedBoardIds.Contains(a.PadId)))
             {
-                if (!events.TryGetValue((armed.PadId, armed.Data.Kind), out var happened))
+                if (!events.TryGetValue((armed.PadId, armed.Data.Kind, armed.OnCard, armed.Row), out var happened))
                 {
-                    events[(armed.PadId, armed.Data.Kind)] = happened = PadEvents.Of(change, armed.PadId, armed.Data.Kind);
+                    events[(armed.PadId, armed.Data.Kind, armed.OnCard, armed.Row)] = happened = PadEvents.Of(change, armed.PadId, armed.Data.Kind, armed.OnCard, armed.Row);
                 }
 
                 if (happened is var (title, text))
@@ -774,6 +806,10 @@ public sealed partial class AutomationEngine : IAsyncDisposable
         string? TextOf(CanvasItem card) => _runners.TryGetValue(card.ItemType, out ICardRunner? runner) ? runner.PermissionTextOf(card) : card.TextContent;
     }
 
+    /// <summary>The stored card has this hook no more. A step can be older than the hook, so the step alone does not say it.</summary>
+    private async Task<bool> IsWithoutAsync(CardSwitch kept) =>
+        await _parts.Items.GetByIdAsync(kept.Card, _closing.Token).ConfigureAwait(false) is not { } card || At(kept, card) is null;
+
     private List<Armed> Matching(Func<Armed, bool> wanted)
     {
         lock (_gate)
@@ -782,10 +818,14 @@ public sealed partial class AutomationEngine : IAsyncDisposable
         }
     }
 
-    private void Deliver(Armed armed, string title, string text, IReadOnlyList<Guid> chain)
+    private void Deliver(Armed armed, string title, string text, IReadOnlyList<Guid> chain, AgentRunEnd? agent = null)
     {
-        var occurrence = new EventOccurrence(armed.PadId, armed.CardId, OutsideText.Clean(title, EventOccurrence.MaxTitle), text, _parts.Clock.UtcNow) { Chain = chain };
-        Note(armed.CardId, HappenedKind.Done, occurrence.Title);
+        var occurrence = new EventOccurrence(armed.PadId, armed.CardId, OutsideText.Clean(title, EventOccurrence.MaxTitle), text, _parts.Clock.UtcNow) { Chain = chain, Agent = agent };
+        if (armed.OnCard is null)
+        {
+            Note(armed.CardId, HappenedKind.Done, occurrence.Title); // a hook on a card says only what it did
+        }
+
         foreach (Guid hook in armed.Hooks)
         {
             if (chain.Contains(hook))
@@ -877,7 +917,7 @@ public sealed partial class AutomationEngine : IAsyncDisposable
             return;
         }
 
-        HookElementData data = HookElementCore.Load(first.TextContent).Data;
+        HookElementData data = first.Data;
         if (data.Check == HookCheck.Wait && occurrence.At.AddMinutes(data.WaitMinutes) - _parts.Clock.UtcNow is { Ticks: > 0 } wait)
         {
             await _parts.Wait(wait, ct).ConfigureAwait(false);
@@ -889,8 +929,8 @@ public sealed partial class AutomationEngine : IAsyncDisposable
             return;
         }
 
-        data = HookElementCore.Load(hook.TextContent).Data;
-        if (!await IsLinkedAsync(hook, occurrence.EventCardId, ct).ConfigureAwait(false))
+        data = hook.Data;
+        if (hook.OnCard is null && !await IsLinkedAsync(hook.Card, occurrence.EventCardId, ct).ConfigureAwait(false))
         {
             Note(hookId, HappenedKind.Skipped, "The event is not linked any more");
             return;
@@ -944,20 +984,25 @@ public sealed partial class AutomationEngine : IAsyncDisposable
     }
 
     /// <summary>The stored card, when it is still switched on as it is.</summary>
-    private async Task<CanvasItem?> ReadSwitchedOnAsync(Guid cardId, CancellationToken ct)
+    private async Task<HookAt?> ReadSwitchedOnAsync(Guid cardId, CancellationToken ct)
     {
         for (int i = 0; i < 2; i++)
         {
-            CanvasItem? card = await _parts.Items.GetByIdAsync(cardId, ct).ConfigureAwait(false);
+            if (_parts.Switches.Get(cardId) is not { } kept)
+            {
+                return null;
+            }
+
+            CanvasItem? card = await _parts.Items.GetByIdAsync(kept.Card, ct).ConfigureAwait(false);
             if (card is null)
             {
                 Forget(cardId);
                 return null;
             }
 
-            if (_parts.Switches.IsOn(cardId, card.BoardId, card.TextContent))
+            if (At(kept, card) is { } at && IsOn(at))
             {
-                return card;
+                return at;
             }
 
             await Task.Delay(300, ct).ConfigureAwait(false); // an edit of the user may be on its way to the storage
@@ -985,7 +1030,7 @@ public sealed partial class AutomationEngine : IAsyncDisposable
         };
     }
 
-    private async Task<HookOutcome> ActAsync(CanvasItem hook, HookElementData data, EventOccurrence occurrence, IReadOnlyList<Guid> chain, CancellationToken ct)
+    private async Task<HookOutcome> ActAsync(HookAt hook, HookElementData data, EventOccurrence occurrence, IReadOnlyList<Guid> chain, CancellationToken ct)
     {
         if (data.Check == HookCheck.Ask)
         {
@@ -998,7 +1043,7 @@ public sealed partial class AutomationEngine : IAsyncDisposable
             ct.ThrowIfCancellationRequested();
         }
 
-        HookLinks links = await LinksAsync(hook.BoardId, hook.Id, data.Action, ct).ConfigureAwait(false);
+        HookLinks links = await TargetAsync(hook, ct).ConfigureAwait(false);
         if (HookElementCore.NeedsTarget(data.Action) && links.Target is null)
         {
             return HookOutcome.Failed("No linked card fits this action");
@@ -1006,15 +1051,15 @@ public sealed partial class AutomationEngine : IAsyncDisposable
 
         if (data.Action == HookAction.CreateIssue)
         {
-            return await CreateIssueAsync(hook, links, occurrence, chain, ct).ConfigureAwait(false);
+            return await CreateIssueAsync(hook.Card, links, occurrence, chain, ct).ConfigureAwait(false);
         }
 
         return data.Action == HookAction.Run
             ? await RunCardAsync(hook, links, occurrence, ct).ConfigureAwait(false)
-            : await _parts.Actions.DoAsync(hook, data, links.Target, occurrence, ct).ConfigureAwait(false);
+            : await _parts.Actions.DoAsync(hook.Card, data, links.Target, occurrence, ct, hook.OnCard).ConfigureAwait(false);
     }
 
-    private async Task<HookOutcome> RunCardAsync(CanvasItem hook, HookLinks links, EventOccurrence occurrence, CancellationToken ct)
+    private async Task<HookOutcome> RunCardAsync(HookAt hook, HookLinks links, EventOccurrence occurrence, CancellationToken ct)
     {
         CanvasItem target = links.Target!;
         if (await QuestionAsync(hook, links, ct).ConfigureAwait(false) is not { } question)
@@ -1041,11 +1086,11 @@ public sealed partial class AutomationEngine : IAsyncDisposable
     }
 
     /// <summary>Asks as soon as the hook is switched on, so that the first event does not have to wait for it.</summary>
-    private async Task AskFirstAsync(CanvasItem hook)
+    private async Task AskFirstAsync(HookAt hook)
     {
-        HookLinks links = await LinksAsync(hook.BoardId, hook.Id, HookAction.Run, _closing.Token).ConfigureAwait(false);
+        HookLinks links = await TargetAsync(hook, _closing.Token).ConfigureAwait(false);
         if (links.Target is not null && await QuestionAsync(hook, links, _closing.Token).ConfigureAwait(false) is { } question
-            && _parts.Switches.IsOn(hook.Id, hook.BoardId, hook.TextContent) && _parts.Switches.Get(hook.Id)?.Permission?.Fingerprint != question.Fingerprint)
+            && IsOn(hook) && _parts.Switches.Get(hook.Id)?.Permission?.Fingerprint != question.Fingerprint)
         {
             lock (_gate)
             {
@@ -1056,7 +1101,7 @@ public sealed partial class AutomationEngine : IAsyncDisposable
         }
     }
 
-    private async Task<HookQuestion?> QuestionAsync(CanvasItem hook, HookLinks links, CancellationToken ct)
+    private async Task<HookQuestion?> QuestionAsync(HookAt hook, HookLinks links, CancellationToken ct)
     {
         CanvasItem target = links.Target!;
         if (await _runners[target.ItemType].DescribeAsync(target, ct).ConfigureAwait(false) is not { Length: > 0 } details)
@@ -1064,7 +1109,7 @@ public sealed partial class AutomationEngine : IAsyncDisposable
             return null;
         }
 
-        string fingerprint = AutomationSwitches.HashOf(string.Join('\0', hook.TextContent, links.LineId, target.Id, _runners[target.ItemType].PermissionTextOf(target), details));
+        string fingerprint = AutomationSwitches.HashOf(string.Join('\0', hook.Text, links.LineId, target.Id, _runners[target.ItemType].PermissionTextOf(target), details));
         return new HookQuestion($"Run “{OutsideText.Clean(target.Title, 60)}” whenever the event comes?", details, fingerprint, links.LineId!.Value, target.Id);
     }
 
@@ -1081,7 +1126,14 @@ public sealed partial class AutomationEngine : IAsyncDisposable
 
     /// <summary>A switched-on Event with what it watches.</summary>
     /// <param name="Key">Cards with the same key share a watcher.</param>
-    private sealed record Armed(Guid CardId, Guid PadId, EventElementData Data, string Key, IReadOnlyList<Guid> Hooks);
+    private sealed record Armed(Guid CardId, Guid PadId, EventElementData Data, string Key, IReadOnlyList<Guid> Hooks)
+    {
+        /// <summary>For a hook on a card: that card. Only what is about it counts, and <see cref="Hooks"/> is the hook itself.</summary>
+        public Guid? OnCard { get; init; }
+
+        /// <summary>Only what is about the task with this text counts.</summary>
+        public string? Row { get; init; }
+    }
 
     /// <summary>Work of a hook that can show up outside the pad: a run card may write files, a model may report something.</summary>
     private sealed class Activity(IReadOnlyList<Guid> chain, bool isRun)

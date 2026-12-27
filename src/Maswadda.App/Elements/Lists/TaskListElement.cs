@@ -1,5 +1,7 @@
 using Maswadda.App.ViewModels;
+using Maswadda.Application.Automation;
 using Maswadda.Application.Elements;
+using Maswadda.Application.Services;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 
@@ -59,6 +61,15 @@ public sealed class TaskListElementViewModel : StructuredListElementViewModel
         row.IsChecked = !row.IsChecked;
         OnRowsChanged();
         return true;
+    }
+
+    /// <summary>The open tasks an agent gets now: those of <paramref name="task"/> and the ones under it, or all.</summary>
+    /// <param name="wasGiven">Says of a task, as it stands in a prompt, whether it is still in the prompt.</param>
+    public AgentWork WorkFor(ListRowViewModel? task = null, Func<string, bool>? wasGiven = null)
+    {
+        HashSet<int> under = task is null ? [.. Enumerable.Range(0, Rows.Count)] : [.. RowsUnder(task)];
+        List<TaskListRow> rows = [.. Rows.Select((r, i) => new TaskListRow(i, r.Text, r.IsChecked))];
+        return AgentWork.On(Id, rows, r => under.Contains(r.RowIndex) && wasGiven?.Invoke(Filled(ToPlainLine(Rows[r.RowIndex]))) != false);
     }
 
     protected override ParsedListRow? ParseLine(string content, int depth, int lineCount)

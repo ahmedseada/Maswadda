@@ -100,6 +100,8 @@ public static class AutomationHost
         services.AddSingleton<ICardRunner, EnvironmentRunner>();
         services.AddSingleton<ICardRunner, CommandRunner>();
         services.AddSingleton<ICardRunner, McpToolRunner>();
+        services.AddSingleton<CardHooksHost>();
+        services.AddSingleton(sp => new AgentRuns(sp.GetService<IUiStateStore>()));
         services.AddSingleton(sp => new AutomationEngine(new AutomationParts(
             new AutomationSwitches(sp.GetRequiredService<IUiStateStore>()),
             sp.GetRequiredService<ICanvasItemRepository>(),
@@ -115,6 +117,7 @@ public static class AutomationHost
             Runners = [.. sp.GetServices<ICardRunner>()],
             Time = sp.GetService<ITimeSignals>(),
             Models = sp.GetService<IModelEventSource>(),
+            Agents = sp.GetRequiredService<AgentRuns>(),
             Repositories = new RepositoryEvents(sp.GetServices<IRepositoryPort>(), sp.GetRequiredService<IDateTimeProvider>(), sp.GetServices<IRepositorySignIn>()),
             Changes = sp.GetService<RepositoryControl>(),
             Window = sp.GetRequiredService<IAutomationWindow>(),

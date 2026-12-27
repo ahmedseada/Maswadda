@@ -37,6 +37,7 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
     private readonly RelatedCardFinder? _cardFinder;
     private readonly IReadOnlySet<Guid> _sentCards;
     private readonly string _task;
+    private readonly Action<TerminalSession, string, string>? _onStarted;
     private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
     private readonly CancellationTokenSource _cancel = new();
     private CancellationTokenSource? _fileSearch;
@@ -53,6 +54,7 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
     private string? _statusText;
     private bool _isSending;
 
+    /// <param name="started">Told once the prompt is typed: the tab, the agent's name and the whole prompt.</param>
     public SendToClaudeCodeViewModel(
         CardPrompt prompt,
         IReadOnlyList<string> folders,
@@ -66,7 +68,8 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
         ITokenCounterPort? tokens = null,
         RelatedCardFinder? cardFinder = null,
         IReadOnlySet<Guid>? sentCards = null,
-        string agent = CliAgent.Default)
+        string agent = CliAgent.Default,
+        Action<TerminalSession, string, string>? started = null)
     {
         ArgumentNullException.ThrowIfNull(prompt);
         _launcher = launcher;
@@ -80,6 +83,7 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
         _cardFinder = cardFinder;
         _sentCards = sentCards ?? new HashSet<Guid>();
         _agentText = agent;
+        _onStarted = started;
         _promptText = prompt.Text;
         _task = CardPrompt.WithoutIntro(prompt.Text);
         LeftOutText = prompt.LeftOutText;
@@ -469,7 +473,8 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
             await SaveAsync(_settings.Current with { ClaudeCodeFolder = folder });
             _cancel.Token.ThrowIfCancellationRequested();
             IReadOnlyList<TerminalSession> before = _terminals.Sessions;
-            Task<ClaudeLaunchResult> launch = _launcher.LaunchAsync(folder, FullPrompt, new Progress<string>(OnProgress), _cancel.Token, ClaudeLaunchUse.Cards(agent));
+            string prompt = FullPrompt;
+            Task<ClaudeLaunchResult> launch = _launcher.LaunchAsync(folder, prompt, new Progress<string>(OnProgress), _cancel.Token, ClaudeLaunchUse.Cards(agent));
             if (_terminals.ActiveSession is { } opened && !before.Contains(opened))
             {
                 _revealTerminal(opened);
@@ -480,6 +485,7 @@ public sealed class SendToClaudeCodeViewModel : ObservableObject
             StatusText = result.Message;
             if (result.Outcome == ClaudeLaunchOutcome.PromptTyped)
             {
+                _onStarted?.Invoke(result.Session!, CliAgent.Label(agent), prompt);
                 _notifications.Publish("Send to Agent", result.Message, ToastSeverity.Success);
                 CloseRequested?.Invoke(this, EventArgs.Empty);
             }
