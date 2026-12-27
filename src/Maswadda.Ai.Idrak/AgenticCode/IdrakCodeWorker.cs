@@ -136,6 +136,7 @@ public sealed class IdrakCodeWorker(string name, CodeModelLoan lend) : ICodeWork
     {
         Languages = CodingLanguages.None, // their programs and examples are for commands; their folders are named below
         IgnoredDirectories = CodingLanguages.Merge([CodingToolOptions.LanguageFreeIgnoredDirectories, .. Languages.Select(l => l.IgnoredDirectories), .. Languages.Select(l => l.LinkedDirectories)], StringComparer.OrdinalIgnoreCase),
+        LeftOut = ["run_command"],
         Commands = [],
         Network = false,
         WritePolicy = WritePolicies.Ask,
@@ -164,7 +165,7 @@ public sealed class IdrakCodeWorker(string name, CodeModelLoan lend) : ICodeWork
         return CodeStep.Of(kind, failed && kind != CodeStepKind.Command ? $"{text}: it did not work. {result.Error ?? result.Content}" : text);
     }
 
-    /// <summary>Starts nothing. Idrak has no option that leaves out only the command tool.</summary>
+    /// <summary>Starts nothing. The command tool is left out already; this is the second lock.</summary>
     private sealed class NoCommandSandbox : ICommandSandbox
     {
         public string Name => "none";

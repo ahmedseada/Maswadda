@@ -123,7 +123,8 @@ public sealed class AgenticModelTests(ITestOutputHelper output) : IAsyncLifetime
         Assert.Contains("It says: I changed the second line.", steps);
         Assert.Contains("It says: All tests pass!", steps);
         Assert.DoesNotContain("It says: code", steps);
-        Assert.Contains(Model.Requests.SelectMany(r => r.Messages), m => m.Role == "tool" && m.Content.Contains(IdrakCodeWorker.NoCommands, StringComparison.Ordinal));
+        Assert.All(Model.Requests, r => Assert.NotEmpty(r.Tools!));
+        Assert.DoesNotContain(Model.Requests.SelectMany(r => r.Tools!), t => t.Name == "run_command"); // not offered; a call of it runs nothing
 
         await RunCommandAsync(card.ApplyCommand);
         await card.Following;
@@ -213,7 +214,7 @@ public sealed class AgenticModelTests(ITestOutputHelper output) : IAsyncLifetime
 
         await RunAsync(card);
         Assert.True(card.IsReady && card.ShowsFiles && !card.ShowsSteps); // the steps, where it stands too, are not on the screen now
-        Assert.Equal("Qwen3-8B-Q4_K_M did not finish: stopped after 40 rounds", card.Warnings);
+        Assert.StartsWith("Qwen3-8B-Q4_K_M did not finish: the model kept repeating the same calls", card.Warnings, StringComparison.Ordinal);
 
         Model.Replies.Clear();
         Model.Says("Now it is done.");
@@ -242,6 +243,7 @@ public sealed class AgenticModelTests(ITestOutputHelper output) : IAsyncLifetime
         AgenticCodeElementViewModel card = await AddAsync("Fix the second line", PretendModels.Tested.Id);
         Model.Calls("read_file", ("path", "app.txt"));
         Model.Says(string.Empty);
+        Model.Says(string.Empty); // Idrak reminds it once that nothing changed
         await RunAsync(card);
         Assert.Equal("Nothing changed", card.Status);
         Assert.Equal("Qwen3-8B-Q4_K_M stopped without an answer", card.Warnings);

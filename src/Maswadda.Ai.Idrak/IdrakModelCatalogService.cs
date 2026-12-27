@@ -62,7 +62,7 @@ public sealed partial class IdrakModelCatalogService : IIdrakModelCatalogPort
 
         if (SplitFile().IsMatch(repo))
         {
-            return AiResult<string>.Fail("That file is one part of a split model, which Idrak cannot open. Choose a GGUF file in one piece.");
+            return AiResult<string>.Fail("That file is one part of a split model, and Maswadda cannot download the other parts yet. Choose a GGUF file in one piece, or get all parts with \"idrak pull\".");
         }
 
         using IOperationHandle op = _operations.Begin("Model download", repo, 0);

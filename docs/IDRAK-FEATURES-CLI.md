@@ -9,10 +9,10 @@ People keep missing features that Idrak already has. Look here before you write 
 | Source | Version |
 |---|---|
 | Idrak `docs/cli.md`, branch `origin/app-catalog` | commit `12cba2013c36170e952dc16e2a8820f38c772501`, 2026-12-24 |
-| Idrak packages that Maswadda uses | built from commit `4a45d65e96720ad6e1dce2e3a41809c8cf0cb05b` (`migration`), 2026-12-26 |
+| Idrak packages that Maswadda uses | built from commit `a7de5e51c190f276e09ca31e7b08008944d2bc02` (`migration`), 2026-12-27 |
 | Maswadda source | commit `b8c28b33d00c94f5c7a8e24426136e4afbb697c8` (`main`), 2026-12-24 |
 
-Each feature was checked in the Idrak source at the version Maswadda used until 24 December 2026, `5d718ed6`. Check it again at `4a45d65e` before you use it: names have changed, and more is available.
+Each feature was checked in the Idrak source at the version Maswadda used until 24 December 2026, `5d718ed6`. Check it again at `a7de5e51` before you use it: names have changed, and more is available.
 
 This was a reading task. Nothing was built or run, and no model was downloaded. "Available now" means that the code is in the packages. It does not mean that it was tested in Maswadda.
 
