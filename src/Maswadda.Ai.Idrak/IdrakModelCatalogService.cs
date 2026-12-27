@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Maswadda.Application.Ai;
 using Maswadda.Application.Ports;
 using Microsoft.Extensions.Logging;
@@ -8,7 +9,7 @@ namespace Maswadda.Ai.Idrak;
 /// The Workbench's model list and fetcher (<see cref="IIdrakModelCatalogPort"/>): lists every model found, and
 /// downloads a Hugging Face repository through <see cref="IdrakModelDownloader"/>.
 /// </summary>
-public sealed class IdrakModelCatalogService : IIdrakModelCatalogPort
+public sealed partial class IdrakModelCatalogService : IIdrakModelCatalogPort
 {
     private readonly IdrakModelLocator _modelLocator;
     private readonly IdrakModelDownloader _downloader;
@@ -27,6 +28,9 @@ public sealed class IdrakModelCatalogService : IIdrakModelCatalogPort
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
+    [GeneratedRegex(@"-\d{5}-of-\d{5}\.gguf$", RegexOptions.IgnoreCase)]
+    private static partial Regex SplitFile();
+
     /// <inheritdoc />
     public Task<AiResult<IReadOnlyList<string>>> ListLocalModelsAsync(CancellationToken ct = default)
     {
@@ -43,7 +47,7 @@ public sealed class IdrakModelCatalogService : IIdrakModelCatalogPort
     }
 
     /// <inheritdoc />
-    public async Task<AiResult<string>> FetchModelAsync(string modelIdOrRepo, CancellationToken ct = default)
+    public async Task<AiResult<string>> FetchModelAsync(string modelIdOrRepo, CancellationToken ct = default, IProgress<ModelDownloadProgress>? progress = null)
     {
         if (string.IsNullOrWhiteSpace(modelIdOrRepo))
         {
@@ -56,10 +60,15 @@ public sealed class IdrakModelCatalogService : IIdrakModelCatalogPort
             return AiResult<string>.Fail($"'{repo}' is not a Hugging Face repository id (owner/name) or GGUF file (owner/name/file.gguf).");
         }
 
+        if (SplitFile().IsMatch(repo))
+        {
+            return AiResult<string>.Fail("That file is one part of a split model, which Idrak cannot open. Choose a GGUF file in one piece.");
+        }
+
         using IOperationHandle op = _operations.Begin("Model download", repo, 0);
         try
         {
-            AiResult<string> result = await _downloader.DownloadAsync(repo, repo, null, op, ct).ConfigureAwait(false);
+            AiResult<string> result = await _downloader.DownloadAsync(repo, repo, progress, op, ct).ConfigureAwait(false);
             if (result.IsSuccess)
             {
                 op.Complete(result.Message);

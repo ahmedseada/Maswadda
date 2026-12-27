@@ -51,6 +51,9 @@ public sealed record ChatElementData
     /// <summary>The installed model of this card; null is the one from Settings.</summary>
     public string? ModelPath { get; init; }
 
+    /// <summary>The same for the agent of this card; null is the one from Settings, or without one the model of the chat.</summary>
+    public string? AgentModelPath { get; init; }
+
     /// <summary>True when the oldest turns were left out to keep the card small.</summary>
     public bool Dropped { get; init; }
 
@@ -106,6 +109,8 @@ public sealed class ChatElementCore(ChatElementData? data = null) : ElementCoreB
     public void SetUseAgent(bool useAgent) => Data = Data with { UseAgent = useAgent };
 
     public void SetModel(string? path) => Data = Data with { ModelPath = path };
+
+    public void SetAgentModel(string? path) => Data = Data with { AgentModelPath = path };
 
     /// <summary>The turns with an answer, as the model gets them.</summary>
     public IReadOnlyList<ConversationTurnInput> History() =>

@@ -277,13 +277,14 @@ public sealed class AiRun
     public Task<ModelLease<PretrainedModel>> LeaseTextAsync(string? modelPath = null, int? context = null)
     {
         string path = modelPath ?? RequireModel().Path;
-        string name = modelPath is null ? RequireModel().Name : Path.GetFileName(modelPath.TrimEnd('/', '\\'));
+        string name = modelPath is null ? RequireModel().Name : ModelNames.Of(modelPath);
         Report(10, $"Loading {name}");
         var progress = new Progress<double>(f => Operation.Report(10 + 30 * f, $"Loading {name} ({f:P0})"));
         AiModelSlot slot = _feature.Slot switch
         {
             AiModelSlot.None => AiModelSlot.Chat,
             AiModelSlot.CodeHelp when Model is { } chosen => ModelRoles.SlotFor(chosen.Role), // the device of the model's own kind, so it is not loaded twice
+            AiModelSlot.PadAgent => AiModelSlot.Chat, // the device of the chats, so one model is not loaded twice
             _ => _feature.Slot
         };
         return _owner.HostForRun.LeaseTextAsync(path, progress, Token, slot, context);

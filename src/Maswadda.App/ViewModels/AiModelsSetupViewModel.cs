@@ -1,8 +1,11 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Windows.Input;
 using Maswadda.App.Services;
+using Maswadda.App.ViewModels.Ai;
 using Maswadda.Application.Ai;
 using Maswadda.Application.Models;
+using Maswadda.Application.PadAgent;
 using Maswadda.Application.Ports;
 
 namespace Maswadda.App.ViewModels;
@@ -96,8 +99,11 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
         INotificationCenter notifications,
         IModelLeaseManagerPort? leases = null,
         IHybridSearchPort? search = null,
-        IDialogService? dialogs = null)
+        IDialogService? dialogs = null,
+        ChatModelListing? models = null)
     {
+        PadAgentModel = new ChatModelChoiceViewModel(models, new ChatModelOption(null, "Same as chat", "The model of the chat. A chat card can still choose another one."), FunctionModelTrials.Of, FunctionModelTrials.Conditions);
+        PadAgentModel.PropertyChanged += OnPadAgentModelChosen;
         _setup = setup ?? throw new ArgumentNullException(nameof(setup));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _bus = bus ?? throw new ArgumentNullException(nameof(bus));
@@ -135,6 +141,9 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
 
     /// <summary>The model of the code helpers (<see cref="AiModelSlot.CodeHelp"/>): one row, empty until the models are read.</summary>
     public ObservableCollection<SlotDeviceRow> CodeHelpModel { get; } = [];
+
+    /// <summary>The model of the pad agent in every chat card that has not chosen one.</summary>
+    public ChatModelChoiceViewModel PadAgentModel { get; }
 
     public ICommand RefreshCommand { get; }
     public ICommand DownloadCommand { get; }
@@ -344,6 +353,8 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
             }
 
             ShowCodeHelpModel(reading);
+            PadAgentModel.Choose(ModelSlotBindings.TryGetPath(reading.Settings, ModelSlotBindings.PadAgent));
+            _ = ListPadAgentModelsAsync();
             ShowDevices(reading);
             ShowLoadedModels(reading.Loaded);
             RefreshSearchStatus(reading.Search);
@@ -391,6 +402,38 @@ public sealed class AiModelsSetupViewModel : ObservableObject, IDisposable
             ModelSlotBindings.TryGetPath(reading.Settings, ModelSlotBindings.CodeHelp) ?? string.Empty,
             "A bigger model writes better code, but is slower and needs more memory. A coder model without \"Instruct\" in its name may not follow the instructions.",
             (slot, path) => _settings.SaveAsync(ModelSlotBindings.With(_settings.Current, slot.ToString(), path))));
+    }
+
+    private void OnPadAgentModelChosen(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ChatModelChoiceViewModel.SelectedPath) && !_refreshing)
+        {
+            _ = SavePadAgentModelAsync(PadAgentModel.SelectedPath);
+        }
+    }
+
+    private async Task SavePadAgentModelAsync(string? path)
+    {
+        try
+        {
+            await _settings.SaveAsync(ModelSlotBindings.With(_settings.Current, ModelSlotBindings.PadAgent, path));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Report(ex);
+        }
+    }
+
+    private async Task ListPadAgentModelsAsync()
+    {
+        try
+        {
+            await PadAgentModel.ListAsync(withFits: false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Report(ex);
+        }
     }
 
     private void ShowDevices(Reading reading)

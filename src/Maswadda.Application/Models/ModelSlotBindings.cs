@@ -13,6 +13,7 @@ public static class ModelSlotBindings
     public const string Coder = nameof(AiModelSlot.Coder);
     public const string Speech = nameof(AiModelSlot.Speech);
     public const string CodeHelp = nameof(AiModelSlot.CodeHelp);
+    public const string PadAgent = nameof(AiModelSlot.PadAgent);
     public const string LineOcr = nameof(AiModelSlot.LineOcr);
 
     /// <summary>Every bound slot and its model path.</summary>

@@ -18,6 +18,7 @@ namespace Maswadda.Tests.PadAgent;
 public sealed class ChatAgentTests
 {
     private readonly FakeAgent _agent = new();
+    private readonly Loaded _models = new();
     private PadWorkspaceHarness _h = null!;
     private Board _pad = null!;
     private Board _other = null!;
@@ -36,7 +37,7 @@ public sealed class ChatAgentTests
     private async Task OpenAsync()
     {
         _h = await PadWorkspaceHarness.CreateAsync(appServices: h => new DictionaryServiceProvider(h.Services)
-            .Add<IDateTimeProvider>(h.Clock).Add(new ChatCardAnswers(new NoChat(), h.Items, h.Clock, new SharedPadViewTests.DispatcherBus(), new RecordingNotificationCenter(), _agent)));
+            .Add<IDateTimeProvider>(h.Clock).Add<IModelLeaseManagerPort>(_models).Add(new ChatCardAnswers(new NoChat(), h.Items, h.Clock, new SharedPadViewTests.DispatcherBus(), new RecordingNotificationCenter(), _agent)));
         _pad = await _h.CreatePadAsync("Pad");
         _other = await _h.CreatePadAsync("Other");
         _id = (await AddAsync("Chat", CanvasItemType.Chat, new ChatElementCore().Save())).Id;
@@ -188,6 +189,60 @@ public sealed class ChatAgentTests
         Assert.Contains(_h.Board.Items, i => i.Title == "Plan");
     });
 
+    [Theory]
+    [InlineData(@"D:\models\Maswadda Functions 1.7B")]
+    [InlineData(@"D:\models\Qwen3-8B-Q4_K_M.gguf")]
+    [InlineData(null)]
+    public void WhicheverModelIsChosen_ADeleteIsAskedAfterAcceptAll(string? model) => OnPad(async () =>
+    {
+        Card.ToggleAgentCommand.Execute(null);
+        Card.ModelChoice.Choose(model);
+        Task asked = AskAsync("Clean up", async desk =>
+        {
+            AgentPad pad = await desk.ReadAsync(default);
+            AgentCard plan = Find(pad, "Plan"), shop = Find(pad, "Shop");
+            Assert.True(await ChangeAsync(desk, AgentAction.Color, p => p.With(plan with { Color = "red" }), plan.Id));
+            Assert.False(await ChangeAsync(desk, AgentAction.Delete, p => p with { Cards = p.Cards.Remove(shop) }));
+        });
+        await QuestionAsync();
+        Card.AcceptAllCommand.Execute(null);
+        Assert.True((await QuestionAsync("Delete")).IsDelete);
+        Card.SkipCommand.Execute(null);
+        await asked;
+        Assert.Equal(model, _agent.Request!.ModelPath);
+        Assert.Contains(_h.Board.Items, i => i.Title == "Shop");
+    });
+
+    [Fact]
+    public void TheAgentAndTheChat_KeepAModelEach_AndTheAgentFollowsTheChatUntilThen() => OnPad(async () =>
+    {
+        Card.ModelChoice.Choose(@"D:\models\Big");
+        Card.ToggleAgentCommand.Execute(null);
+        Assert.Null(Card.ModelChoice.SelectedPath);
+        await AskAsync("Hi", _ => Task.CompletedTask);
+        Assert.Equal(@"D:\models\Big", _agent.Request!.ModelPath);
+
+        Card.ModelChoice.Choose(@"D:\models\Small");
+        ChatElementData kept = ChatElementCore.Load(Card.TextContent).Data;
+        Assert.Equal((@"D:\models\Big", @"D:\models\Small"), (kept.ModelPath, kept.AgentModelPath));
+        await UntilAsync(() => Task.FromResult(_models.Kept.LastOrDefault() == @"D:\models\Small"));
+        Card.ToggleAgentCommand.Execute(null);
+        Assert.Equal(@"D:\models\Big", Card.ModelChoice.SelectedPath);
+        await UntilAsync(() => Task.FromResult(_models.Kept.LastOrDefault() == @"D:\models\Big")); // the switch frees the other one
+
+        await _h.Main.OpenPadAsync(_other.Id);
+        await _h.Main.OpenPadAsync(_pad.Id);
+        Assert.Equal(@"D:\models\Big", Card.ModelChoice.SelectedPath);
+        Card.ToggleAgentCommand.Execute(null);
+        Assert.Equal(@"D:\models\Small", Card.ModelChoice.SelectedPath);
+
+        // The agent's model from Settings goes before the chat's.
+        Card.ModelChoice.Choose(null);
+        await _h.Settings.SaveAsync(Maswadda.Application.Models.ModelSlotBindings.With(_h.Settings.Current, Maswadda.Application.Models.ModelSlotBindings.PadAgent, @"D:\models\Own"));
+        await AskAsync("Hi", _ => Task.CompletedTask);
+        Assert.Null(_agent.Request!.ModelPath);
+    });
+
     private static AgentCard Find(AgentPad pad, string title) => pad.Cards.Single(c => c.Title == title);
 
     // Asks and makes the change, as the tools do; false when it was refused or not made.
@@ -283,6 +338,23 @@ public sealed class ChatAgentTests
             public Task<string?> ApplyAsync(AgentChange change, CancellationToken ct) => desk.ApplyAsync(change, ct);
 
             public void Report(string? stage) => desk.Report(stage);
+        }
+    }
+
+    private sealed class Loaded : IModelLeaseManagerPort
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<string?> Kept { get; } = new();
+
+        public IReadOnlyList<LoadedModelLeaseInfo> GetLoadedModels() => [];
+
+        public Task<int> UnloadIdleModelsAsync(CancellationToken ct = default) => Task.FromResult(0);
+
+        public Task UnloadAllModelsAsync(CancellationToken ct = default) => Task.CompletedTask;
+
+        public Task UnloadOtherTextModelsAsync(string? modelPath, CancellationToken ct = default)
+        {
+            Kept.Enqueue(modelPath);
+            return Task.CompletedTask;
         }
     }
 

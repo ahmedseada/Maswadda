@@ -33,9 +33,11 @@ public sealed class IdrakModelDownloader
         ArgumentException.ThrowIfNullOrWhiteSpace(repo);
         string cache = _locator.GetDownloadsCacheDirectory();
         Directory.CreateDirectory(cache);
+        string[] parts = repo.Split('/', 3);
         var downloader = new Downloader(cacheFolder: cache)
         {
-            Progress = new Progress<DownloadProgress>(p =>
+            // A whole repository reports all its files together below, not each file as well.
+            Progress = parts.Length != 3 ? null : new Progress<DownloadProgress>(p =>
             {
                 progress?.Report(new ModelDownloadProgress(key, p.Received, p.Total ?? 0, p.File));
                 operation?.Report(p.Total is > 0 ? 100.0 * p.Received / p.Total.Value : null, $"{p.File}: {Downloader.Size(p.Received)}");
@@ -45,7 +47,6 @@ public sealed class IdrakModelDownloader
 
         operation?.Report(null, $"Checking {repo}");
         string path;
-        string[] parts = repo.Split('/', 3);
         if (parts.Length == 3)
         {
             path = await HuggingFace.DownloadFileAsync($"{parts[0]}/{parts[1]}", parts[2], "models", "main", null, downloader, ct).ConfigureAwait(false);
