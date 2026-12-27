@@ -14,6 +14,14 @@ public sealed record DatabaseElementData
     public int MaxRows { get; init; } = DatabaseLimits.DefaultRows;
 
     public int TimeoutSeconds { get; init; } = DatabaseLimits.DefaultSeconds;
+
+    /// <summary>The last question of "Ask".</summary>
+    public string Question { get; init; } = string.Empty;
+
+    /// <summary>The model chosen on the card; null for the one from Settings.</summary>
+    public string? ModelPath { get; init; }
+
+    public string? ModelName { get; init; }
 }
 
 /// <summary>Core of the Database card. Its texts are the query only, so copies and search never show the connection.</summary>
@@ -28,6 +36,7 @@ public sealed partial class DatabaseElementCore : ElementCoreBase<DatabaseElemen
         SetConnection(Data.Connection);
         SetQuery(Data.Query);
         SetLimits(Data.MaxRows, Data.TimeoutSeconds);
+        SetQuestion(Data.Question);
     }
 
     /// <summary>Loads stored content; text that is not a card's data is taken as the query.</summary>
@@ -40,10 +49,21 @@ public sealed partial class DatabaseElementCore : ElementCoreBase<DatabaseElemen
 
     public void SetQuery(string? query) => Data = Data with { Query = query is { Length: > ReadOnlySql.MaxLength } ? query[..ReadOnlySql.MaxLength] : query ?? string.Empty };
 
+    public void SetQuestion(string? question) => Data = Data with { Question = OneLine(question) };
+
+    public void SetModel(string? path, string? name) => Data = Data with { ModelPath = path, ModelName = path is null ? null : name };
+
     public void SetLimits(int maxRows, int seconds)
     {
         DatabaseLimits limits = DatabaseLimits.Create(maxRows, seconds);
         Data = Data with { MaxRows = limits.MaxRows, TimeoutSeconds = (int)limits.Timeout.TotalSeconds };
+    }
+
+    // A space at the end stays: the next word is still being typed.
+    private static string OneLine(string? text)
+    {
+        string line = (text ?? string.Empty).ReplaceLineEndings(" ");
+        return line.Length > AskDatabasePrompt.MaxQuestion ? line[..AskDatabasePrompt.MaxQuestion] : line;
     }
 
     /// <summary>

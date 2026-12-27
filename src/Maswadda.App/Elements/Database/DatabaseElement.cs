@@ -6,10 +6,13 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Maswadda.App.Actions;
 using Maswadda.App.ViewModels;
+using Maswadda.App.ViewModels.Ai;
+using Maswadda.Application.Ai;
 using Maswadda.Application.Calendar;
 using Maswadda.Application.Databases;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Services;
 using Maswadda.Application.Variables;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
@@ -133,10 +136,10 @@ public sealed class DatabaseTableRow
 }
 
 /// <summary>
-/// The Database card. It connects only after a click (Test, Run, Load tables). The rows live in this object until the card
-/// or the pad closes; the stored card, search, copies of the card, the log and AI never get them.
+/// The Database card. It connects only after a click (Test, Run, Load tables, Ask). The rows live in this object until the card
+/// or the pad closes; the stored card, search, copies of the card, the log and AI never get them. Ask is in DatabaseElement.Ask.cs.
 /// </summary>
-public sealed class DatabaseElementViewModel : CoreElementViewModel<DatabaseElementCore>
+public sealed partial class DatabaseElementViewModel : CoreElementViewModel<DatabaseElementCore>
 {
     private const int MaxShownTables = 200;
     private const int RowsOfSmallSelect = 100;
@@ -179,6 +182,11 @@ public sealed class DatabaseElementViewModel : CoreElementViewModel<DatabaseElem
         CopyTextCommand = new RelayCommand(() => CopyText(Delimited('\t', "NULL"), "The rows"), onError: OnError);
         CopyCsvCommand = new RelayCommand(() => CopyText(Delimited(',', string.Empty), "The rows as CSV"), onError: OnError);
         MakeTableCommand = new AsyncRelayCommand(MakeTableAsync, onError: OnError);
+        _asking = GetAppService<IAskDatabasePort>();
+        AskCommand = new AsyncRelayCommand(AskAsync, () => Question.Trim().Length > 0 && !IsAsking, OnError);
+        ModelChoice = new ChatModelChoiceViewModel(GetAppService<ChatModelListing>(), feature: AiFeatureId.AskDatabase);
+        ModelChoice.PropertyChanged += OnModelChosen;
+        PropertyChanged += OnSelfChanged;
     }
 
     public ICommand EditConnectionCommand { get; }
@@ -214,12 +222,13 @@ public sealed class DatabaseElementViewModel : CoreElementViewModel<DatabaseElem
 
     public string Query
     {
-        get => ElementCore.Data.Query;
+        get => IsAsking ? _preview!.Text : ElementCore.Data.Query;
         set
         {
-            if (value != ElementCore.Data.Query)
+            if (!IsAsking && value != ElementCore.Data.Query)
             {
                 ElementCore.SetQuery(value);
+                ForgetAsk();
                 OnPropertyChanged();
             }
         }
@@ -377,6 +386,15 @@ public sealed class DatabaseElementViewModel : CoreElementViewModel<DatabaseElem
 
     public override bool CanFormat => true;
 
+    public override void ApplyBoardSettings(ElementBoardSettings settings)
+    {
+        base.ApplyBoardSettings(settings);
+        if (HasConnection)
+        {
+            _ = Try(() => ModelChoice.ListAsync(withFits: false));
+        }
+    }
+
     protected override TidyResult Tidy(string text) => TidyCore(DatabaseElementCore.Load(text), text, core =>
     {
         core.SetQuery(ContentTidy.LineEnds(core.Data.Query));
@@ -395,6 +413,7 @@ public sealed class DatabaseElementViewModel : CoreElementViewModel<DatabaseElem
         TableFilter = string.Empty;
         Result = null;
         Notice = string.Empty;
+        AskNote = null;
     }
 
     protected override void OnCoreReloaded()
@@ -408,12 +427,14 @@ public sealed class DatabaseElementViewModel : CoreElementViewModel<DatabaseElem
             Notice = string.Empty;
         }
 
+        ReloadAsk();
         Notify(nameof(Query), nameof(MaxRows), nameof(TimeoutSeconds), nameof(ConnectionText), nameof(HasConnection), nameof(HasNoConnection), nameof(ShownTables), nameof(TablesText));
     }
 
     protected override void OnDisposing()
     {
         Job.Cancel();
+        ModelChoice.PropertyChanged -= OnModelChosen;
         _pastedPassword = null;
         _tables = [];
         Result = null;
@@ -588,17 +609,20 @@ public sealed class DatabaseElementViewModel : CoreElementViewModel<DatabaseElem
     /// <summary>Writes the SELECT. A query the user wrote stays below it as comments, so a click loses nothing.</summary>
     private async Task PickTableAsync(DatabaseTableRow? row)
     {
-        if (row is null)
+        if (row is not null && !IsAsking)
         {
-            return;
+            await WriteQueryAsync(SmallSelect(row.Table, ElementCore.Data.Connection.Kind));
         }
+    }
 
+    private async Task WriteQueryAsync(string sql)
+    {
         if (Query != _writtenQuery)
         {
             _keptQuery = string.IsNullOrWhiteSpace(Query) ? string.Empty : $"\n\n-- {Query.Trim().ReplaceLineEndings("\n-- ")}";
         }
 
-        _writtenQuery = SmallSelect(row.Table, ElementCore.Data.Connection.Kind) + _keptQuery;
+        _writtenQuery = sql + _keptQuery;
         Query = _writtenQuery;
         await PersistAsync();
     }

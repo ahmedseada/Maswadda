@@ -65,6 +65,9 @@ public static class ReadOnlySql
         return refusal is null ? new ReadOnlySqlResult(clean.ToString().Trim(), null, variables) : Refuse(refusal);
     }
 
+    /// <summary>The check takes this name for a command unless it is written in quotes.</summary>
+    internal static bool IsCommandWord(string name) => SqlServerWords.Contains(name) || SqliteWords.Contains(name);
+
     private static ReadOnlySqlResult Refuse(string why) => new(string.Empty, why, []);
 
     private static string? Judge(List<Token> tokens, DatabaseKind kind)

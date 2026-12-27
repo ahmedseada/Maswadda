@@ -33,4 +33,36 @@ internal static class TableListReader
 
         return tables;
     }
+
+    /// <summary>
+    /// Adds the keys to the tables: rows of (schema,) table, column, and for a link the table and column it points at, with
+    /// the schema first when there are schemas; for a primary key these are null.
+    /// </summary>
+    public static async Task<IReadOnlyList<DatabaseTable>> WithKeysAsync(IReadOnlyList<DatabaseTable> tables, DbDataReader rows, bool hasSchema, CancellationToken ct)
+    {
+        await using DbDataReader reader = rows;
+        var keys = new Dictionary<(string Schema, string Name), (List<string> Primary, List<DatabaseLink> Links)>();
+        int at = hasSchema ? 1 : 0;
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            (string, string) table = (hasSchema ? reader.GetString(0) : string.Empty, reader.GetString(at));
+            if (!keys.TryGetValue(table, out (List<string> Primary, List<DatabaseLink> Links) found))
+            {
+                keys[table] = found = ([], []);
+            }
+
+            string column = OutsideText.Clean(reader.GetString(at + 1), MaxName);
+            int target = at + 2 + at; // the schema of the target stands before it
+            if (reader.IsDBNull(target))
+            {
+                found.Primary.Add(column);
+            }
+            else
+            {
+                found.Links.Add(new DatabaseLink(column, hasSchema ? reader.GetString(at + 2) : string.Empty, reader.GetString(target), reader.IsDBNull(target + 1) ? string.Empty : OutsideText.Clean(reader.GetString(target + 1), MaxName)));
+            }
+        }
+
+        return [.. tables.Select(t => keys.TryGetValue((t.Schema, t.Name), out (List<string> Primary, List<DatabaseLink> Links) found) ? t with { PrimaryKey = found.Primary, Links = found.Links } : t)];
+    }
 }
