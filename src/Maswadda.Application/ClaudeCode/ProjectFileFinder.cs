@@ -40,12 +40,41 @@ public sealed class ProjectFileFinder(IRepoFileList files, IKeywordSearchPort ke
     /// <summary>
     /// The project's files, '/'-separated, without build output, packages, tool folders and files that usually hold keys or passwords.
     /// </summary>
-    public IEnumerable<string> List(string root)
+    public IEnumerable<string> List(string root) => ListAll(root).Where(MayBeOffered);
+
+    /// <summary>
+    /// The same project as source files, files left out because they usually hold keys or passwords, and how many files are neither.
+    /// </summary>
+    public (IReadOnlyList<string> Sources, IReadOnlyList<string> ForKeys, int Others) ListSources(string root)
+    {
+        var sources = new List<string>();
+        var forKeys = new List<string>();
+        int others = 0;
+        foreach (string path in ListAll(root).Where(p => !IsInToolFolder(p)))
+        {
+            if (CredentialFileDetector.Detect(path) is not null)
+            {
+                forKeys.Add(path);
+            }
+            else if (SymbolFileIndex.CanParse(path) || OtherExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
+            {
+                sources.Add(path);
+            }
+            else
+            {
+                others++;
+            }
+        }
+
+        return (sources, forKeys, others);
+    }
+
+    private IReadOnlyList<string> ListAll(string root)
     {
         // Tool folders at the top (.git, .claude and its worktrees, …) can hold whole copies of the project.
         IEnumerable<string> toolFolders = Directory.EnumerateDirectories(root, ".*").Select(d => Path.GetFileName(d));
         string[] skipped = [.. ProjectDetector.IgnoredDirectoryNames.Concat(OtherSkippedFolders).Concat(toolFolders).Distinct(StringComparer.OrdinalIgnoreCase)];
-        return files.List(root, skipped, MaxListedFiles).Where(MayBeOffered);
+        return files.List(root, skipped, MaxListedFiles);
     }
 
     private async Task<ProjectFileMatches> FindCoreAsync(string root, string task, CancellationToken ct)
@@ -58,6 +87,7 @@ public sealed class ProjectFileFinder(IRepoFileList files, IKeywordSearchPort ke
         return new ProjectFileMatches([.. hits.Select(h => new ProjectFileMatch(h.RelativePath, h.MatchedSymbols))], HasSearchWords: true, index.IsPartial);
     }
 
-    private static bool MayBeOffered(string path) =>
-        !path.Split('/').SkipLast(1).Any(folder => folder.StartsWith('.')) && CredentialFileDetector.Detect(path) is null;
+    private static bool MayBeOffered(string path) => !IsInToolFolder(path) && CredentialFileDetector.Detect(path) is null;
+
+    private static bool IsInToolFolder(string path) => path.Split('/').SkipLast(1).Any(folder => folder.StartsWith('.'));
 }

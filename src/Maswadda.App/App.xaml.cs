@@ -322,6 +322,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<Proposals.MeetingPageProposal>();
         services.AddSingleton<Proposals.ProposalHost>();
         services.AddSingleton<Slides.SlidesHost>();
+        services.AddSingleton<CodeHelp.WriteDocs>();
         services.AddSingleton<CodeHelp.TranslateCode>();
         services.AddSingleton<CodeHelp.DiagramFromCode>();
         services.AddSingleton<CodeHelp.ImproveCode>();

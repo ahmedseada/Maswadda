@@ -140,7 +140,8 @@ public sealed class TranslateCodeTests
             open,
             new TranslateCode(new FixedCodeHelp(), harness.Items, harness.Board, harness.Clock),
             new DiagramFromCode(new FixedCodeHelp(), harness.Items, harness.Board, harness.Clock, DiagramFromCodeTests.NoRenderer),
-            new ImproveCode(new FixedCodeHelp(), harness.Board, harness.Clock));
+            new ImproveCode(new FixedCodeHelp(), harness.Board, harness.Clock),
+            new WriteDocs(new FixedCodeHelp(), AskText.AskFolderTests.Reader, harness.Items, harness.Board, harness.Clock));
 
     internal static async Task<CodeElementViewModel> CardAsync(PadWorkspaceHarness harness, string code, string? language = null, bool aiOn = true)
     {

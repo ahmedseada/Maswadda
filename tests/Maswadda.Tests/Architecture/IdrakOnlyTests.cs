@@ -98,6 +98,7 @@ public sealed partial class IdrakOnlyTests
         [AiFeatureId.TranslateCode] = typeof(ICodeHelpPort),
         [AiFeatureId.DiagramFromCode] = typeof(ICodeHelpPort),
         [AiFeatureId.ImproveCode] = typeof(ICodeHelpPort),
+        [AiFeatureId.WriteDocs] = typeof(ICodeHelpPort),
         [AiFeatureId.WhatChanged] = typeof(ICodeHelpPort),
         [AiFeatureId.AgenticCode] = typeof(Maswadda.Application.AgenticCode.ICodeModelWorkers)
     };

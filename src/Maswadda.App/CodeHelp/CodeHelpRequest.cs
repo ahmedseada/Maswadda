@@ -35,6 +35,9 @@ public sealed record CodeHelpRequest
     /// <summary>Draws the answer as a picture above its text, or null for no picture.</summary>
     public Func<string, CancellationToken, Task<MermaidRenderResult>>? DrawAsync { get; init; }
 
+    /// <summary>The answer is a page to read, not code: an Arabic one runs from right to left.</summary>
+    public bool IsPage { get; init; }
+
     /// <summary>The label of a button that copies a part of the answer ("Copy commit message"), or null for no button.</summary>
     public string? CopyLabel { get; init; }
 

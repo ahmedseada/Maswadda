@@ -26,4 +26,18 @@ public sealed class CodeSearchIndexTests
             Directory.Delete(root, recursive: true);
         }
     }
+
+    [Fact]
+    public void Symbols_AreDeclarations_NotCalls_AlsoTheMethodsOfAScriptClass()
+    {
+        Assert.Equal(
+            ["Shop", "Shop", "Total", "PayAsync"],
+            Names("a.cs", "public class Shop\n{\n    public Shop(int size)\n    {\n    }\n    public int Total(int x)\n    {\n        return Sum(x);\n    }\n    async Task PayAsync()\n    {\n        await Send(1);\n        throw Fail(2);\n        new Shop(3);\n    }\n}"));
+        Assert.Equal(["Point", "Line", "Old"], Names("b.cs", "public readonly record struct Point(int X);\nrecord class Line(Point A);\npublic record Old();"));
+        Assert.Equal(
+            ["Kind", "Base", "Cart", "constructor", "add", "total", "round", "load"],
+            Names("a.ts", "export enum Kind { A }\nexport abstract class Base {}\nclass Cart {\n  constructor(private items: Item[] = []) {\n  }\n  public add(item: Item): void {\n    if (item) {\n    }\n    this.save(item);\n    each(item, () => {\n    });\n  }\n  get total(): number {\n  }\n}\nfunction round(x: number) {\n}\nexport const load = async (url) => fetch(url);"));
+
+        static IEnumerable<string> Names(string path, string text) => SymbolFileIndex.ExtractSymbols(path, text).Select(s => s.Name);
+    }
 }

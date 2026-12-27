@@ -19,6 +19,12 @@ public interface ICodeHelpPort
 
     /// <summary>What changed in each file, in plain English, and a commit message for all of it (C9). Long changes are read in parts.</summary>
     Task<AiResult<ChangeSummary>> SummarizeChangesAsync(FolderChanges changes, IProgress<string>? preview = null, CancellationToken ct = default);
+
+    /// <summary>
+    /// A README, or a page about the classes and methods, as Markdown (C21). Names, signatures and files come from the code; a
+    /// sentence of the model that names something which is not in the code is left out. A big project is read in parts.
+    /// </summary>
+    Task<AiResult<CodeHelpAnswer>> WriteDocsAsync(DocsRequest request, IProgress<string>? preview = null, CancellationToken ct = default);
 }
 
 /// <summary>What the model wrote.</summary>

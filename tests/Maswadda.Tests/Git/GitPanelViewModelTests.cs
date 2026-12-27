@@ -353,5 +353,7 @@ public sealed class GitPanelViewModelTests
         public Task<AiResult<CodeHelpAnswer>> DrawDiagramAsync(string code, string language, IProgress<string>? preview = null, CancellationToken ct = default) => throw new NotSupportedException();
 
         public Task<AiResult<CodeHelpAnswer>> ImproveAsync(string code, string language, bool docComments, IProgress<string>? preview = null, CancellationToken ct = default) => throw new NotSupportedException();
+
+        public Task<AiResult<CodeHelpAnswer>> WriteDocsAsync(DocsRequest request, IProgress<string>? preview = null, CancellationToken ct = default) => throw new NotSupportedException();
     }
 }

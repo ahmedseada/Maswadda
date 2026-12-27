@@ -42,7 +42,9 @@ public sealed class AiActionReadiness : IDisposable
         [CodeHelp.TranslateCode.ActionId] = AiFeatureId.TranslateCode,
         [CodeHelp.DiagramFromCode.ActionId] = AiFeatureId.DiagramFromCode,
         [CodeHelp.ImproveCode.ActionId] = AiFeatureId.ImproveCode,
-        [CodeHelp.WhatChanged.ActionId] = AiFeatureId.WhatChanged
+        [CodeHelp.WhatChanged.ActionId] = AiFeatureId.WhatChanged,
+        [CodeHelp.WriteDocs.ActionId] = AiFeatureId.WriteDocs,
+        [CodeHelp.WriteDocs.FolderActionId] = AiFeatureId.WriteDocs
     };
 
     private readonly IAiFeatureReadinessPort? _port;

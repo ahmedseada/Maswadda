@@ -105,7 +105,7 @@
                                    AutomationProperties.LiveSetting="Polite"
                                    Visibility="{Binding PictureProblem, Converter={StaticResource NullToVisibility}}"/>
                     </StackPanel>
-                    <TextBox Grid.Row="1" Text="{Binding Answer, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" FlowDirection="LeftToRight"
+                    <TextBox Grid.Row="1" Text="{Binding Answer, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" FlowDirection="{Binding AnswerDirection}"
                              AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
                              AutomationProperties.Name="The answer"/>
                 </Grid>

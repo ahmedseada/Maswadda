@@ -4,11 +4,11 @@
 
 **Only Idrak.** This list holds only features that Idrak does. A feature that Idrak cannot do is not listed and not built. Taken off on 24 December 2026, because Idrak does not do them: N3, W14, V16, I12 and M7.
 
-Name a feature by its ID, for example "build S2". An ID is never used again for something else. Checked against the code on 24 December 2026; R9 on 25 December 2026, R5 and W17 on 27 December 2026.
+Name a feature by its ID, for example "build S2". An ID is never used again for something else. Checked against the code on 24 December 2026; R9 on 25 December 2026, R5, C21 and W17 on 27 December 2026.
 
 ## Totals
 
-Maswadda has **73 AI features**: 71 done and 2 partly done. **35 more** are worth building, and 14 were tried or removed.
+Maswadda has **74 AI features**: 72 done and 2 partly done. **34 more** are worth building, and 14 were tried or removed.
 
 | Group | Done | Partly | Possible | Checked with a real model |
 |---|---|---|---|---|
@@ -16,15 +16,15 @@ Maswadda has **73 AI features**: 71 done and 2 partly done. **35 more** are wort
 | Search | 4 | 0 | 3 | 3 |
 | Voice and audio | 9 | 1 | 5 | 3 |
 | Images and documents | 4 | 0 | 4 | 0 |
-| Code | 13 | 0 | 3 | 10 |
+| Code | 14 | 0 | 2 | 11 |
 | Organizing | 10 | 0 | 3 | 8 |
 | Learning | 5 | 0 | 5 | 2 |
 | Chat and research | 6 | 0 | 3 | 4 |
 | Models and settings | 6 | 0 | 3 | 1 |
 | Connections | 3 | 1 | 3 | 1 |
-| **All** | 71 | 2 | 35 | 37 |
+| **All** | 72 | 2 | 34 | 38 |
 
-Of the 73 features, 37 have a recorded run with a real model. For the other 36 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 14 left out are counted apart, in their own list.
+Of the 74 features, 38 have a recorded run with a real model. For the other 36 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 14 left out are counted apart, in their own list.
 
 ## Marks
 
@@ -45,7 +45,7 @@ Of the 73 features, 37 have a recorded run with a real model. For the other 36 t
 | No model | No model at all | 1 | Yes |
 | Tiny | Under 100 million parameters. Runs anywhere | 6 | Yes |
 | Small | 0.1 to 1 billion | 3 | Yes |
-| Medium | 1 to about 8 billion | 21 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
+| Medium | 1 to about 8 billion | 20 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
 | Huge | Over 8 billion | 4 | No. It would run partly in main memory, slowly |
 
 The app has no size setting: the user chooses any installed model, and Idrak decides how it runs.
@@ -62,7 +62,7 @@ The app has no size setting: the user chooses any installed model, and Idrak dec
 
 **On hold, for later:** reading text from pictures (OCR) and watching folders: I8, I9, I10 and N4. The owner must agree before any of them starts. The owner agreed to S4 and I11 on 24 December 2026. What already works stays in the app.
 
-C19, C20, C21 and W17: the owner agreed on 27 December 2026 that they are built. W17 is done since that day.
+C19, C20, C21 and W17: the owner agreed on 27 December 2026 that they are built. C21 and W17 are done since that day.
 
 ## Feature tree
 
@@ -137,9 +137,9 @@ Maswadda AI
 │   ├── [x] C11 Diagram from code  [Medium | done | ✅]
 │   ├── [x] C12 Local coding helper  [Medium | done | ✅]
 │   ├── [x] C14 Improve this code  [Medium | done | ✅]
+│   ├── [x] C21 Code to docs  [Medium | done | ✅]
 │   ├── [ ] C19 Explain Error card  [Medium | work S | Useful]
-│   ├── [ ] C20 Ask the database  [Medium | work M | Useful]
-│   └── [ ] C21 Code to docs  [Medium | work M | Useful]
+│   └── [ ] C20 Ask the database  [Medium | work M | Useful]
 ├── Organizing
 │   ├── [x] O1 Sort and tag cards  [Small | done | ✅]
 │   ├── [x] O4 Find near-duplicate cards  [Small | done | ✅]
@@ -268,9 +268,9 @@ Maswadda AI
 - [x] **C11 Diagram from code** ✅ A class or a flow becomes a Mermaid card. You see the drawing and can edit its text first.
 - [x] **C12 Local coding helper** ✅ In an Agentic Code card, a model on your PC does a coding job in a safe copy of a folder: it reads, searches and edits, and you see each step. It runs no commands; Maswadda runs the tests itself. You apply or discard the changes. Beside each model stands what it did in our small test. With real models the card itself works, but models of 7 to 8 billion parameters hardly ever solve a job: 2 of 10 tries with Qwen3-8B, none with Qwen2.5-Coder-7B.
 - [x] **C14 Improve this code** ✅ A code card gets a cleaner version, with doc comments if you want them; you see every change before you take it, and one undo brings the old code back.
+- [x] **C21 Code to docs** ✅ A code card or a linked folder gets a README or a page about its classes and methods, as a Markdown card. The names come from the code, not from the model. No file is changed.
 - [ ] **C19 Explain Error card** (Useful · Medium model · work S) Paste an error or a stack trace into a small card and get the likely cause and what to try. The Checker (C2) already finds the cause of a stack trace; this gives it a card of its own.
 - [ ] **C20 Ask the database** (Useful · Medium model · work M) Ask a Database card in Arabic or English, "which customers ordered nothing this month?", and get a query that only reads. You see it, press Run, and get the rows.
-- [ ] **C21 Code to docs** (Useful · Medium model · work M) Drop in code or link a folder and get a README or a page about its classes and methods, as a Markdown card. No file is changed.
 
 ### Organizing
 
@@ -426,6 +426,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | C11 | Code card › right-click › Code Tools › "Diagram from Code…" | `ChatGenerator.StreamAsync` | As C10 | ✅ | Drawn by the Mermaid that the Mermaid card uses. When it cannot be drawn, the window says why and you edit the text; it is drawn again as you type. Whether the drawing matches the code is for you to check. 4 made-up pieces of code, one run per model; drawn, with the expected names: Qwen3-0.6B 0 of 4 (1 to 3 s), Qwen3-1.7B 4 of 4 (1 to 4 s), Qwen2.5-Coder-7B 4 of 4 (4 to 9 s), Qwen3-8B 4 of 4 (4 to 9 s) (laptop, Core i7-13620H, RTX 5050 with 8 GB, 24 GB). Drawn is not the same as right: two of the four by the 1.7B showed a wrong relation or lost the loop |
 | C12 | Agentic Code card › the choice beside the folder › a model › Run | `ModelHost`, `PretrainedOptions.AutoWeights`, `PretrainedOptions.AutoWeightsContext`, `CodingAgent`, `AgentOptions`, `CodingTools`, `CodingToolOptions`, `CodingToolOptions.LeftOut`, `AskingWritePolicy`, `WritePolicies`, `ICommandSandbox`, `SamplingSettings.Resolve` | Any chat or coder model | ✅ | Your own agent stays the default. The model gets a context of 8,192 tokens (Idrak's default is 4,096), as in the test below. **No commands:** Idrak's process sandbox and Maswadda's own keep a program from neither the rest of the disk nor the network, as a build or a test runs code the model wrote. Idrak's `ContainerSandbox` does, but needs Docker or Podman. Maswadda then builds and tests the copy as for your own agent, and that does run the model's code on this PC. **Test on 26 December 2026, with Idrak's `idrak agent` command, not in the card:** 3 jobs in a tiny C# project (fix a bug, add a method with tests, write tests), checked by running the tests, twice. Solved: Qwen3-1.7B 0 of 6, Qwen2.5-Coder-7B (Q4_K_M) 1 of 6, Qwen3-8B (Q4_K_M) 2 of 6 without thinking and 1 of 3 with thinking, Qwen3.5-35B-A3B (Q4_K_M) 1 of 1 without thinking, in 999 s, stopped for lack of memory after its fix was written (laptop, Core i7-13620H, RTX 5050 with 8 GB, 24 GB). The first count gave Qwen3-8B 0 of 6, because the script counted its tests wrongly. In that test the models could run `dotnet`; in the card they cannot, so their results there may differ. **Test on 27 December 2026, in the card, with real models:** 3 jobs in a throwaway C# project with xUnit tests (a wrong discount, a missing method, a new property in two files), written down before the first run (`RealModelAgenticCodeTests`). Qwen3-8B (Q4_K_M) solved 1 of 7 tries: the discount 1 of 3, the method 0 of 2, the two files 0 of 2. Qwen2.5-Coder-7B (Q4_K_M) solved none: 0 of 2 for the discount, 0 of 3 for the two files, 0 of 30 for the method, which was repeated to look for a stall. What went wrong: Qwen3-8B wrote a tool call inside its thinking in 3 of the 3 tries that ended without an answer and were read, and Idrak then takes the job as answered; the coder says that it changed a file and did not, repeats commands that cannot run (40 rounds), or repeats itself until the reply is full. Once it emptied the test: the tests passed, and the card warned that they check less. The folder stayed the same byte for byte until Apply in every run where it was compared, and Apply wrote exactly the files that were shown. Loading took 3 to 11 s with both models; a job of Qwen3-8B 21 to 175 s with the tests, one of the coder 8 to 277 s, and one was stopped after 10 minutes. The graphics card held at most 6.6 GB with Qwen3-8B and 6.7 GB with the coder. Stop took 0.1 s in the middle of a job, tried 2 times with Qwen3-8B and 3 with the coder, but 90 s in that long job; why is not known. The window never paused longer than 0.2 s, but for one run with 1.3 s, also not explained (all on a laptop, Core i7-13620H, RTX 5050 with 8 GB, 24 GB). Not tested with a real model: a second request after the first, notes while it works, other languages than C# and bigger models **The same 3 jobs once more on 27 December 2026, once per model, with Idrak `a7de5e51`,** which mended seven faults in the coding agent (calls lost in the reasoning, repeated calls, and others), and with the command tool no longer offered: Qwen3-8B solved the discount (170 s) and failed the two others (82 and 252 s); Qwen2.5-Coder-7B solved none (37 to 135 s), and one run that repeated itself was ended by Idrak. So models of this size still seldom solve a job. Other work ran on the computer, so the times are high |
 | C14 | Code card › right-click › Code Tools › "Improve This Code…" | `ChatGenerator.StreamAsync` | As C10 | ✅ | Option "Add doc comments". The window shows the difference and says that nothing was tested: the model is told to keep what the code does, but it may still change it. A card that changed meanwhile is left alone. 4 made-up programs, one run per model; still print the same: Qwen3-0.6B 3 of 4 (1 to 4 s), Qwen3-1.7B 3 of 4 (3 to 7 s; one came back unchanged), Qwen2.5-Coder-7B 4 of 4 (5 to 47 s), Qwen3-8B 4 of 4 (4 to 10 s) (laptop, Core i7-13620H, RTX 5050 with 8 GB, 24 GB). The 0.6B left out the doc comments in one of two. Whether the code is really better was not measured |
+| C21 | Code card › right-click › Code Tools › "Write Docs…"; Folder card › ✦ Idrak › "Write Docs…"; the palette | `ChatGenerator.StreamAsync`, `RetrievalIndex`, `Chunker` | Any chat or coder model; measured with Qwen3-0.6B and Qwen3-8B | ✅ | You pick README or "Classes and methods", in English or Arabic, and edit the page before it becomes a linked card. Names, signatures and files come from Maswadda's own parsing; the model only says what they are for, and the page says that this can be wrong. A sentence or example with a name that is not in the code is left out and named; so is a real library name that the code does not use (`FromDateTime`). A folder: only source files, never files for keys, and the page says what was read and left out. A big project is searched for each section, 12 main parts and 40 files are described, the others are named. 5 made-up samples in C#, Python and TypeScript, written down before the first run, two pages each. The first run found two mistakes in how Maswadda read the answers (pages put into a code block, a line without a sentence); they were mended and all was run again, with the same questions. Names not in the code, before the check: Qwen3-0.6B 2 and then 0, Qwen3-8B Q4_K_M 1 and 1, in 33 answers each; on the page 0. Of 31 names on the class pages the second run left 4 without a sentence with the 0.6B and none with the 8B; the 0.6B also wrote only "class" or "method" for the 5 names of one sample, and got wrong which ticket is the most urgent. All ten pages took 15 and 73 s. Two samples in Arabic with the 8B: the names right, but the sentences about the Python functions came in English. A real big project, this repository's Maswadda.Application with 413 source files, was read in under a second; the whole README took 44 to 55 s with the 0.6B and 98 to 314 s with the 8B. It first took `struct` for the name of a "record struct"; that is mended. One of four runs with the 8B stopped with an error of the model ("every logit was NaN") and gave no page; the same run again worked (laptop, Core i7-13620H, RTX 5050 with 8 GB, 24 GB) |
 
 ### Organizing
 
@@ -528,7 +529,6 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 |---|---|---|---|---|---|---|---|
 | C19 | A new card in the toolbar | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | S | Now | Reuses the Checker (C2). The answer is a guess from the text of the error; in the test of C2 the 0.6B model missed most faults |
 | C20 | Database card | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | M | Now | The model sees the names of tables and columns, never the rows. A query can run and still answer the wrong question, so it is shown first. Plain rules, not the model, must make sure that it only reads |
-| C21 | Code card › Code Tools; Folder card | `ChatGenerator.StreamAsync`, `RetrievalIndex` | Medium | Should fit, not measured | M | Now | A big project is read in parts. The names of classes and methods come from the code itself, not from the model; what they are for is the model's reading and can be wrong |
 
 ### Organizing
 
@@ -604,6 +604,7 @@ Checked in the code on 24 December 2026, feature by feature. `IdrakOnlyTests` ke
 | O8 | Idrak | Idrak. The list of known phrases is gone. Maswadda checks that the plan uses only listed actions and existing cards |
 | W8, W9, O11, V9 | Idrak's chat model; for V9 also its speech model | Idrak. Maswadda splits nothing itself (`Chunker`) and reads the answer with `JsonRepairs`. Its own part is plain rules: date words become dates, and a name, number or date that is not in the text is dropped |
 | C9, C10, C11, C14 | Idrak's chat model, or the coder model the user chose for it | Idrak. For C9 Maswadda reads the changes with git and Idrak cuts long ones (`Chunker`). Maswadda takes the code block out of the answer and refuses code that is too long |
+| C21 | Idrak's chat model, or the coder model the user chose for it | Idrak. Long code is cut by `Chunker` and searched with `RetrievalIndex`, as in C8. Maswadda finds the names in the code by its own patterns, builds the page and drops what names something else |
 | W17 | Idrak's chat model | Idrak. Maswadda reads the answer with `JsonRepairs`, long cards are cut by `Chunker`. Its own part is the slide view and plain rules: a card, a word or a number that is not on the cards is dropped |
 | W10, L5, O10 | Idrak's chat model | Idrak. For O10 Maswadda collects the week's lists by date |
 | V10 | Idrak's voices | Idrak |

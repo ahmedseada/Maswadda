@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using Maswadda.App.Proposals;
@@ -5,6 +6,7 @@ using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.CodeCheck;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Services;
 
 namespace Maswadda.App.CodeHelp;
 
@@ -90,11 +92,16 @@ public sealed class CodeHelpViewModel : ObservableObject
                 OnPropertyChanged(nameof(ShowsPicture));
                 OnPropertyChanged(nameof(CopyLabel));
                 OnPropertyChanged(nameof(StartLabel));
+                OnPropertyChanged(nameof(AnswerDirection));
             }
         }
     }
 
     public bool ShowsDifference => HasAnswer && _request.Original is not null;
+
+    /// <summary>An Arabic page is read from right to left; code never is.</summary>
+    public FlowDirection AnswerDirection =>
+        _request.IsPage && ScriptDriftGuard.IsPrimarilyArabic(Answer) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
     public bool ShowsText => HasAnswer && _request.Original is null;
 

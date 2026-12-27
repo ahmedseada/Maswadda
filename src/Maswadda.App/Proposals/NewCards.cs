@@ -2,6 +2,7 @@ using System.Windows;
 using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.CardGraph;
+using Maswadda.Application.Elements;
 using Maswadda.Application.Elements.Conversion;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
@@ -36,7 +37,7 @@ internal static class NewCards
             .. cards.Select((card, i) =>
             {
                 CanvasItem item = CanvasItem.Create(source.BoardId, card.Type, card.Title, places[i], StorageMode.Inline, now, textContent: card.Text, zIndex: z + i,
-                    fontFamily: card.CodeLanguage is null ? null : "Consolas", codeLanguage: card.CodeLanguage);
+                    fontFamily: card.CodeLanguage is null or CodeLanguages.Markdown ? null : "Consolas", codeLanguage: card.CodeLanguage);
                 if (card.Metadata is not null)
                 {
                     item.SetMetadata(card.Metadata, now);
