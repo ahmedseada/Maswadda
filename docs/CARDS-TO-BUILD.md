@@ -97,6 +97,11 @@ Test a deployed app on IIS or nginx in a computer of its own that is thrown away
 - **Internet and network:** off by default. The sandbox's network also reaches the home or office network, so turning it on asks.
   An app that needs a database outside then can't reach it; a test database goes inside too.
 - **Secrets:** warns when the folder holds settings with passwords or keys, before it is shared.
+- **A name instead of a number:** each app gets one, such as `myshop.localhost`. Browsers send names that end in `.localhost` to
+  this PC by themselves, and the card passes the request on to the sandbox with that name, so rules by host name in IIS and nginx
+  are tested too. No DNS server and no administrator rights. Several names can go to one sandbox (`api.` and `www.`).
+- **The real name**, such as `shop.example.com`, works in the browser inside the sandbox, whose own hosts file is changed. The hosts
+  file of the PC is left alone. HTTPS uses a test certificate that only the sandbox trusts.
 - **Kinds of apps:** ASP.NET Core, Angular and other static sites first; Node and old .NET Framework later.
 
 Limits: Windows allows one sandbox at a time, so one card runs and the others wait. Windows Home does not have it.
