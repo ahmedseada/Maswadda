@@ -62,13 +62,36 @@ public sealed class ChainPlan
     public string? Problem => Steps.FirstOrDefault(s => s.Problem is not null)?.Problem;
 
     /// <summary>It stays on this PC and deletes nothing, so one yes for the card is enough for the user's own clicks.</summary>
-    internal bool IsHarmless => IsLocal && Steps.All(s => s.Data.Method != "DELETE");
+    internal bool IsHarmless => IsLocal && !Deletes;
 
     /// <summary>The whole chain for a question, without any secret.</summary>
     public required string Details { get; init; }
 
     /// <summary>The methods, the addresses and the names of the secrets, for a question.</summary>
     public required string Addresses { get; init; }
+
+    /// <summary>
+    /// Names everything that decides how a run goes, also what <see cref="Mark"/> leaves out because it does not leave the PC: the
+    /// checks, the tries and the pauses. Runs of two plans can be compared only when this is the same.
+    /// </summary>
+    public required string Content { get; init; }
+
+    /// <summary>The servers of all steps, for a question. A secret name is not among the words.</summary>
+    public required IReadOnlyList<string> ShownServers { get; init; }
+
+    /// <summary>The names of the secrets that go along, for a question.</summary>
+    public required IReadOnlyList<string> Sends { get; init; }
+
+    /// <summary>The most requests of one run, redirects aside.</summary>
+    public int MostRequests => Rows.Count * Steps.Sum(s => ChainRules.TriesOf(s.Step, s.Data.Method));
+
+    public bool Deletes => Steps.Any(s => s.Data.Method == "DELETE");
+
+    /// <summary>The server of a step is known only when an earlier one has answered.</summary>
+    public bool HasServerFromAnswer => Steps.Any(s => s.IsServerFromAnswer);
+
+    /// <summary>This PC, or a computer that <see cref="ShownServers"/> stands for.</summary>
+    public bool IsKnown(Uri address) => IsThisComputer(address) || Servers.Any(s => new Uri(s).IdnHost.Equals(address.IdnHost, StringComparison.OrdinalIgnoreCase));
 
     internal IReadOnlyList<PlannedStep> Steps { get; init; } = [];
 
@@ -136,6 +159,8 @@ internal sealed class ChainPlanner(Guid cardId, Guid padId, IVariableResolver? r
         List<string> details = [];
         List<string> addresses = [];
         List<string> all = [];
+        HashSet<string> shownServers = new(StringComparer.Ordinal);
+        HashSet<string> allSends = new(StringComparer.Ordinal);
         bool isLocal = true;
         var none = new Dictionary<string, ChainValue>();
         for (int s = 0; s < steps.Count; s++)
@@ -191,6 +216,8 @@ internal sealed class ChainPlanner(Guid cardId, Guid padId, IVariableResolver? r
             string where = isFromAnswer ? "\n   Its server comes from an earlier answer. You are asked before it goes to a new one outside this PC."
                 : hidden.Count > 0 ? "\n   at " + string.Join(", ", hidden) : string.Empty;
             string sends = SendsText(text);
+            shownServers.UnionWith(stepServers);
+            allSends.UnionWith(SendsOf(text));
             addresses.Add($"{step.Number}. {first}{where}{(sends.Length == 0 ? string.Empty : $"\n   sends {sends}")}{(owners.Count == 0 ? string.Empty : $"\n   its saved secret was for {string.Join(" and ", owners)} until now")}");
             details.Add($"{step.Number}. {step.Name}{where}\n{(bodyAt >= 0 && text.Length - bodyAt > MaxShownBody ? $"{text[..(bodyAt + MaxShownBody)]}… ({text.Length - bodyAt:N0} characters)" : text)}"
                 + string.Concat(step.Step.Keep.Select(k => $"\nkeeps {{{{{k.Name}}}}} from {Place(k)}")));
@@ -212,6 +239,9 @@ internal sealed class ChainPlanner(Guid cardId, Guid padId, IVariableResolver? r
             Questions = questions,
             IsLocal = isLocal,
             Mark = MarkOf([cardId.ToString("N"), .. all, data.Table, .. cellsNow]),
+            Content = MarkOf([cardId.ToString("N"), .. all, .. cellsNow, System.Text.Json.JsonSerializer.Serialize(data), .. steps.Select(s => System.Text.Json.JsonSerializer.Serialize(s.Data))]),
+            ShownServers = [.. shownServers.Select(Visible)],
+            Sends = [.. allSends.Select(Visible)],
             Addresses = Visible(string.Join('\n', rows.Count > 1 ? addresses.Append($"Once for each of {rows.Count} rows.") : addresses)),
             Details = Visible(string.Join("\n\n", shownTable.Length == 0 ? details : details.Append(shownTable)))
         };
@@ -231,8 +261,10 @@ internal sealed class ChainPlanner(Guid cardId, Guid padId, IVariableResolver? r
     };
 
     /// <summary>What a shown request holds that is not shown: the names, and whether a saved secret is among it.</summary>
-    internal static string SendsText(string shown) =>
-        string.Join(", ", VariableSyntax.Names(shown).Select(n => "{{" + n + "}}").Concat(shown.Contains(ChainMemory.Hidden, StringComparison.Ordinal) ? ["a saved secret"] : []));
+    internal static string SendsText(string shown) => string.Join(", ", SendsOf(shown));
+
+    private static IEnumerable<string> SendsOf(string shown) =>
+        VariableSyntax.Names(shown).Select(n => "{{" + n + "}}").Concat(shown.Contains(ChainMemory.Hidden, StringComparison.Ordinal) ? ["a saved secret"] : []);
 
     private static async Task<(ApiCall? Call, string? Problem)> CheckAsync(PlannedStep step, ChainFiller filler, bool isFromAnswer)
     {

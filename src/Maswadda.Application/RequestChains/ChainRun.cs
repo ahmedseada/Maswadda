@@ -52,12 +52,32 @@ public enum ChainEnd
     NotAllowed = 3
 }
 
+/// <summary>Why a step failed, for whoever counts failures and must not show what a server said.</summary>
+public enum ChainCause
+{
+    /// <summary>Its request did not go out.</summary>
+    NotSent = 0,
+    NoAnswer = 1,
+    Status = 2,
+
+    /// <summary>An answer that does not pass a check, or has no value to keep.</summary>
+    Check = 3
+}
+
+/// <summary>The step that ended the first row that failed.</summary>
+/// <param name="Number">As on the card.</param>
+/// <param name="Status">Of the last answer; 0 without one.</param>
+public sealed record ChainBroken(int Number, ChainCause Cause, int Status);
+
 public sealed record ChainOutcome(ChainEnd End, IReadOnlyList<ChainRowResult> Rows, long Milliseconds)
 {
     public bool IsSuccess => End == ChainEnd.Finished && Rows.All(r => !r.HasFailed);
 
     /// <summary>One line that says how it ended, without a secret.</summary>
     public required string Text { get; init; }
+
+    /// <summary>Null when no row failed.</summary>
+    public ChainBroken? Broken { get; init; }
 
     public override string ToString() => $"{End}";
 }
@@ -80,6 +100,9 @@ public sealed record ChainOptions
 
     /// <summary>Asks the user about a new server. Without it the step fails: a hook and a load test never allow one.</summary>
     public Func<ChainServerQuestion, CancellationToken, Task<bool>>? Ask { get; init; }
+
+    /// <summary>False when nobody looks at the answers: of each step only how it went stays, so that many runs at once don't fill the memory.</summary>
+    public bool KeepsAnswers { get; init; } = true;
 
     public TimeSpan MaxTime { get; init; } = ChainRules.MaxTime;
 }
@@ -183,7 +206,7 @@ public sealed class ChainRun
 
             lock (_gate)
             {
-                _rows[row] = _rows[row] with { IsOver = true, HasFailed = hasFailed };
+                _rows[row] = _rows[row] with { IsOver = true, HasFailed = hasFailed, Memory = _options.KeepsAnswers ? memory : new ChainMemory() };
             }
 
             if (ends.IsCancellationRequested)
@@ -193,7 +216,7 @@ public sealed class ChainRun
             }
         }
 
-        return End(ChainEnd.Finished, Summary());
+        return End(ChainEnd.Finished, Summary()) with { Broken = Broken() };
     }
 
     private async Task<ChainStepResult> DoAsync(PlannedStep step, IReadOnlyDictionary<string, ChainValue> row, ChainMemory memory, Action<ChainStepResult> show, CancellationToken stop, CancellationToken ends)
@@ -213,7 +236,7 @@ public sealed class ChainRun
 
             await CheckServerAsync(step, call, filler, request, ends).ConfigureAwait(false);
             (string expected, string shownExpected) = (filler.ForSending(step.Step.Value).Text, filler.ForShowing(step.Step.Value));
-            int tries = step.Step.AsksAgain && ChainRules.ChangesNothing(step.Data.Method) ? step.Step.Tries : 1;
+            int tries = ChainRules.TriesOf(step.Step, step.Data.Method);
             for (int done = 1; ; done++)
             {
                 string? problem;
@@ -314,6 +337,11 @@ public sealed class ChainRun
     /// <summary>A long table of long answers must not fill the memory.</summary>
     private ChainStepResult Limited(ChainStepResult result)
     {
+        if (!_options.KeepsAnswers)
+        {
+            return result with { Sent = string.Empty, Answer = result.Answer is { } answer ? new ApiAnswer { Status = answer.Status } : null };
+        }
+
         if (result.Answer?.Body is not { } body || result.Mark == ChainMark.Running)
         {
             return result;
@@ -342,10 +370,27 @@ public sealed class ChainRun
         }
 
         ChainRowResult first = failed[0];
-        ChainStepResult broken = first.Steps.Last(s => s.Mark == ChainMark.Failed);
-        PlannedStep step = _steps.First(s => s.Step.Id == broken.StepId);
+        (PlannedStep step, ChainStepResult broken) = BrokenOf(first);
         string where = $"Step {step.Number} failed: {broken.Problem}";
         return rows.Count == 1 ? where : $"{failed.Count} of {rows.Count} rows failed. Row {first.Row + 1}: {where}";
+    }
+
+    private (PlannedStep Step, ChainStepResult Result) BrokenOf(ChainRowResult row)
+    {
+        ChainStepResult broken = row.Steps.Last(s => s.Mark == ChainMark.Failed);
+        return (_steps.First(s => s.Step.Id == broken.StepId), broken);
+    }
+
+    private ChainBroken? Broken()
+    {
+        if (Look().FirstOrDefault(r => r.HasFailed) is not { } row)
+        {
+            return null;
+        }
+
+        (PlannedStep step, ChainStepResult result) = BrokenOf(row);
+        return new ChainBroken(step.Number, result.Tries == 0 ? ChainCause.NotSent : result.Answer is not { } answer ? ChainCause.NoAnswer
+            : ChainAnswers.IsGood(answer.Status, step.Step) ? ChainCause.Check : ChainCause.Status, result.Answer?.Status ?? 0);
     }
 
     private ChainOutcome End(ChainEnd end, string text) => new(end, Look(), (long)Stopwatch.GetElapsedTime(_started).TotalMilliseconds) { Text = text };

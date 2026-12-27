@@ -422,6 +422,8 @@ without a window: `PlanAsync` reads and checks everything at one moment, `NewRun
   through `ChainStepResult.Sent`: both are masked. A kept value is put in once, so a `{{name}}` inside an answer stays text.
 - The form of a step is the API Request form with `IsInChain`; its secrets are in the same store under the chain's card (`StepSecrets`).
 - A card that takes dropped cards implements `ITakesCards`.
+- For many runs at once set `ChainOptions.KeepsAnswers = false`: a run holds up to 20 million characters of answers otherwise. Compare
+  runs only when `ChainPlan.Content` is the same; `Mark` leaves out checks and tries.
 
 ## Event and Hook
 
@@ -455,7 +457,11 @@ runs inside `RealPixels.Use()`, never across an `await`.
   names, also in a folder without a repository, and reads only on a click or for a newly chosen folder.
 - **Load Test** keeps numbers only. `LoadPlan` holds all limits, `LoadRun` measures off the window's thread, and the card asks it
   for its state four times a second. `LoadTargets` (Infrastructure) builds the request or command with the code and permissions of
-  the API Request and Command cards. Another computer is asked about each time; do not add a way to allow one for good.
+  the API Request, Request Chain and Command cards. Another computer is asked about each time; do not add a way to allow one for good.
+- **A chain in a Load Test:** one answer is one whole run (`ChainLoadSender`), so times, failures and "at once" are of runs. `LoadBudget`
+  still counts every HTTP request (tries, rows, redirects) before it goes out; `LoadPlan.MostSent` is what the card shows and asks about,
+  10,000 at most. A run that the budget or Stop cuts off is neither good nor failed. The test never allows a chain or a server: it goes
+  only to this PC and to servers its question named. Failures are `ChainBroken` in a few words ("Step 2: 500"), never text of an answer.
 - `LoadComparison` calls two runs different only when a rank test (5 %) says so and the difference is at least 2 %.
 
 ## Explain Error

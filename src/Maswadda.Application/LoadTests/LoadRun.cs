@@ -13,15 +13,15 @@ public sealed class LoadBudget(int most)
     public bool Take() => Interlocked.Increment(ref _taken) <= most;
 }
 
-/// <summary>What became of one request.</summary>
-/// <param name="Milliseconds">From the start to the last byte, or to the end of the program.</param>
+/// <summary>What became of one request, or of one whole run of a chain.</summary>
+/// <param name="Milliseconds">From the start to the last byte, or to the end of the program or the chain.</param>
 /// <param name="Failure">Null when it was good; else a short reason of Maswadda's own.</param>
 public readonly record struct LoadAnswer(double Milliseconds, string? Failure);
 
-/// <summary>Sends the same request, or starts the same command, again and again, from many threads at once.</summary>
+/// <summary>Sends the same request, runs the same chain or starts the same command, again and again, from many threads at once.</summary>
 public interface ILoadSender : IDisposable
 {
-    /// <summary>Null when <paramref name="budget"/> is used up.</summary>
+    /// <summary>Null when <paramref name="budget"/> is used up, also in the middle of a chain.</summary>
     /// <exception cref="OperationCanceledException">The test was stopped. Nothing of the request is left then.</exception>
     Task<LoadAnswer?> SendAsync(LoadBudget budget, CancellationToken ct);
 }
@@ -32,12 +32,14 @@ public enum LoadEnd
     Stopped = 1,
     TimeLimit = 2,
 
-    /// <summary>Redirects used up the requests.</summary>
+    /// <summary>All requests that were said are sent, because redirects took some of them.</summary>
     RequestLimit = 3
 }
 
 /// <summary>How far a test is, to show.</summary>
-public sealed record LoadView(string Part, int Sent, int Failed, double Seconds);
+/// <param name="Sent">Requests that went out, or starts of a command.</param>
+/// <param name="Done">What got its result, with the warm-up: requests, or whole runs of a chain.</param>
+public sealed record LoadView(string Part, int Sent, int Done, int Failed, double Seconds);
 
 /// <summary>All runs of one target in a benchmark.</summary>
 /// <param name="Typical">The median of each run, in milliseconds, in their order.</param>
@@ -52,15 +54,19 @@ public sealed record LoadOutcome(LoadEnd End, LoadNumbers Numbers, IReadOnlyList
 /// </summary>
 public sealed class LoadRun(LoadPlan plan, IReadOnlyList<ILoadSender> senders)
 {
-    private readonly LoadBudget _budget = new(plan.Total);
+
+    /// <summary>One for each target, so that none sends what was said of the other.</summary>
+    private readonly LoadBudget[] _budgets = [.. senders.Select((_, i) => new LoadBudget(plan.MostSentTo(i)))];
+
     private readonly long _started = Stopwatch.GetTimestamp();
     private volatile string _part = string.Empty;
     private volatile bool _isUsedUp;
     private int _failed;
+    private int _done;
 
     public LoadPlan Plan => plan;
 
-    public LoadView Look() => new(_part, _budget.Taken, Volatile.Read(ref _failed), Stopwatch.GetElapsedTime(_started).TotalSeconds);
+    public LoadView Look() => new(_part, _budgets.Sum(b => b.Taken), Volatile.Read(ref _done), Volatile.Read(ref _failed), Stopwatch.GetElapsedTime(_started).TotalSeconds);
 
     /// <summary>Runs in the background to its end, its limits or until <paramref name="stop"/>. It does not throw for a stop: what was measured until then is the result.</summary>
     public Task<LoadOutcome> RunAsync(CancellationToken stop) => Task.Run(() => RunCoreAsync(stop), CancellationToken.None);
@@ -76,7 +82,7 @@ public sealed class LoadRun(LoadPlan plan, IReadOnlyList<ILoadSender> senders)
         switch (plan.Mode)
         {
             case LoadMode.Load:
-                numbers = (await MeasureAsync(senders[0], plan.Requests, plan.AtOnce, ct).ConfigureAwait(false)).Numbers();
+                numbers = (await MeasureAsync(0, plan.Requests, plan.AtOnce, ct).ConfigureAwait(false)).Numbers();
                 break;
             case LoadMode.Stress:
                 await StressAsync(steps, ct).ConfigureAwait(false);
@@ -95,7 +101,7 @@ public sealed class LoadRun(LoadPlan plan, IReadOnlyList<ILoadSender> senders)
     private async Task StressAsync(List<LoadStep> steps, CancellationToken ct)
     {
         _part = "Warming up";
-        await MeasureAsync(senders[0], plan.WarmUp, 1, ct).ConfigureAwait(false);
+        await MeasureAsync(0, plan.WarmUp, 1, ct).ConfigureAwait(false);
         foreach (int atOnce in plan.Steps)
         {
             if (ct.IsCancellationRequested || _isUsedUp)
@@ -108,7 +114,7 @@ public sealed class LoadRun(LoadPlan plan, IReadOnlyList<ILoadSender> senders)
             // A step that hangs must not take the time of all others.
             using var step = CancellationTokenSource.CreateLinkedTokenSource(ct);
             step.CancelAfter(plan.Limit / plan.Steps.Count);
-            LoadNumbers numbers = (await MeasureAsync(senders[0], plan.StepRequests(atOnce), atOnce, step.Token).ConfigureAwait(false)).Numbers();
+            LoadNumbers numbers = (await MeasureAsync(0, plan.StepRequests(atOnce), atOnce, step.Token).ConfigureAwait(false)).Numbers();
             if (numbers.Count == 0 && (ct.IsCancellationRequested || _isUsedUp))
             {
                 return;
@@ -125,9 +131,9 @@ public sealed class LoadRun(LoadPlan plan, IReadOnlyList<ILoadSender> senders)
     private async Task<List<LoadRuns>> BenchmarkAsync(CancellationToken ct)
     {
         _part = "Warming up";
-        foreach (ILoadSender sender in senders)
+        for (int which = 0; which < senders.Count; which++)
         {
-            await MeasureAsync(sender, plan.WarmUp, plan.AtOnce, ct).ConfigureAwait(false);
+            await MeasureAsync(which, plan.WarmUp, plan.AtOnce, ct).ConfigureAwait(false);
         }
 
         Interlocked.Exchange(ref _failed, 0); // a server that was still starting is no failure
@@ -144,7 +150,7 @@ public sealed class LoadRun(LoadPlan plan, IReadOnlyList<ILoadSender> senders)
                 }
 
                 _part = $"Run {run} of {plan.Runs}";
-                Measured measured = await MeasureAsync(senders[which], plan.Requests, plan.AtOnce, ct).ConfigureAwait(false);
+                Measured measured = await MeasureAsync(which, plan.Requests, plan.AtOnce, ct).ConfigureAwait(false);
                 all[which].Add(measured);
                 if (measured.Count == plan.Requests && measured.Times.Count > 0)
                 {
@@ -156,7 +162,7 @@ public sealed class LoadRun(LoadPlan plan, IReadOnlyList<ILoadSender> senders)
         return [.. senders.Select((_, i) => new LoadRuns(typical[i], all[i].Numbers()))];
     }
 
-    private async Task<Measured> MeasureAsync(ILoadSender sender, int count, int atOnce, CancellationToken ct)
+    private async Task<Measured> MeasureAsync(int which, int count, int atOnce, CancellationToken ct)
     {
         int taken = 0;
         long start = Stopwatch.GetTimestamp();
@@ -176,11 +182,14 @@ public sealed class LoadRun(LoadPlan plan, IReadOnlyList<ILoadSender> senders)
             {
                 try
                 {
-                    if (await sender.SendAsync(_budget, ct).ConfigureAwait(false) is not { } answer)
+                    if (await senders[which].SendAsync(_budgets[which], ct).ConfigureAwait(false) is not { } answer)
                     {
                         _isUsedUp = true;
+                        break;
                     }
-                    else if (answer.Failure is { } failure)
+
+                    Interlocked.Increment(ref _done);
+                    if (answer.Failure is { } failure)
                     {
                         mine.Failures.Add(failure);
                         Interlocked.Increment(ref _failed);

@@ -84,7 +84,7 @@ public static class ChainAnswers
     internal static string? Check(ApiAnswer answer, ChainStep step, string expected, string shownExpected, ChainMemory memory)
     {
         string status = $"{answer.Status} {answer.Reason}".Trim();
-        if (step.Status.Length == 0 ? answer.Status >= 400 : !FitsStatus(answer.Status, step.Status))
+        if (!IsGood(answer.Status, step))
         {
             return step.Status.Length == 0 ? status : $"The status is {status}, not {step.Status}.";
         }
@@ -106,6 +106,9 @@ public static class ChainAnswers
 
         return step.Milliseconds > 0 && answer.Milliseconds > step.Milliseconds ? $"It took {answer.Milliseconds:N0} ms, more than {step.Milliseconds:N0} ms." : null;
     }
+
+    /// <summary>The status alone; the other checks of the step can still fail.</summary>
+    internal static bool IsGood(int status, ChainStep step) => step.Status.Length == 0 ? status < 400 : FitsStatus(status, step.Status);
 
     /// <summary>"200", "2xx", "200-204" and several of them with commas or spaces.</summary>
     public static bool FitsStatus(int status, string wanted)

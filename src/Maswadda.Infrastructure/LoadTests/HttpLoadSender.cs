@@ -39,13 +39,7 @@ internal sealed class HttpLoadSender(ApiCall call, bool onlyThisComputer) : ILoa
         }
         catch (HttpRequestException ex) when (!ct.IsCancellationRequested)
         {
-            failure = ex.HttpRequestError switch
-            {
-                HttpRequestError.NameResolutionError => "Host not found",
-                HttpRequestError.ConnectionError => "No connection",
-                HttpRequestError.SecureConnectionError => "No secure connection",
-                _ => "Not a valid answer"
-            };
+            failure = HttpApiRequestPort.ShortReason(ex);
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or FormatException)
         {

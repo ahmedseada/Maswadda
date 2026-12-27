@@ -92,4 +92,8 @@ public interface IApiSecretStore
 }
 
 /// <summary>A request that can't be sent or read, with a message for the user.</summary>
-public sealed class ApiRequestException(string message) : Exception(message);
+public sealed class ApiRequestException(string message) : Exception(message)
+{
+    /// <summary>Why there was no answer in a few words of Maswadda's own, without the name of a server; null when nobody said.</summary>
+    public string? Reason { get; init; }
+}

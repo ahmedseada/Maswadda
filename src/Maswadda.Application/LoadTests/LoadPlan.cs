@@ -23,10 +23,13 @@ public sealed record LoadPlan
     public const int MaxCommands = 1_000;
     public const int MaxCommandsAtOnce = 32;
 
+    private readonly IReadOnlyList<int>? _each;
+
     private static readonly int[] StressSteps = [1, 2, 5, 10, 20, 50, 100, 200];
 
-    private LoadPlan(LoadMode mode, bool isCommand, int targets, int seconds)
+    private LoadPlan(LoadMode mode, bool isCommand, int targets, int seconds, IReadOnlyList<int>? each)
     {
+        _each = each;
         Mode = mode;
         IsCommand = isCommand;
         Targets = targets;
@@ -36,6 +39,9 @@ public sealed record LoadPlan
     public LoadMode Mode { get; }
 
     public bool IsCommand { get; }
+
+    /// <summary>A target is a chain: the numbers here are whole runs of it, and one run sends several requests.</summary>
+    public bool IsChain => _each is not null;
 
     /// <summary>Two in a comparison, else one.</summary>
     public int Targets { get; }
@@ -55,36 +61,56 @@ public sealed record LoadPlan
     /// <summary>How many at the same time, step by step.</summary>
     public IReadOnlyList<int> Steps { get; private init; } = [];
 
-    /// <summary>The most requests that this test sends.</summary>
+    /// <summary>The most requests that this test measures and warms up with; of a chain, the most runs.</summary>
     public int Total => Mode == LoadMode.Stress ? WarmUp + Steps.Sum(StepRequests) : Targets * (WarmUp + (Runs * Requests));
 
-    public static LoadPlan Load(int requests, int atOnce, int seconds, bool isCommand = false)
+    /// <summary>The most requests that go out, for all targets.</summary>
+    public int MostSent => Enumerable.Range(0, Targets).Sum(MostSentTo);
+
+    /// <summary>
+    /// The most requests that go out to one target: its runs with every step, row and try. It never passes <see cref="MaxRequests"/>;
+    /// a chain that needs more is ended there.
+    /// </summary>
+    public int MostSentTo(int target) => (int)Math.Min((long)Total / Targets * Each(target), MaxRequests / Targets);
+
+    /// <param name="each">With a chain among the targets: the most requests of one run for each target, 1 for one that is no chain.</param>
+    public static LoadPlan Load(int requests, int atOnce, int seconds, bool isCommand = false, IReadOnlyList<int>? each = null)
     {
-        int count = Math.Clamp(requests, 1, Most(isCommand));
-        return new LoadPlan(LoadMode.Load, isCommand, 1, seconds) { Requests = count, AtOnce = Math.Clamp(atOnce, 1, Math.Min(count, MostAtOnce(isCommand))) };
+        int count = Math.Clamp(requests, 1, Most(isCommand, 1, each));
+        return new LoadPlan(LoadMode.Load, isCommand, 1, seconds, each) { Requests = count, AtOnce = Math.Clamp(atOnce, 1, Math.Min(count, MostAtOnce(isCommand))) };
     }
 
-    public static LoadPlan Stress(int upTo, int seconds, bool isCommand = false)
+    public static LoadPlan Stress(int upTo, int seconds, bool isCommand = false, IReadOnlyList<int>? each = null)
     {
         int most = Math.Clamp(upTo, 1, MostAtOnce(isCommand));
-        return new LoadPlan(LoadMode.Stress, isCommand, 1, seconds) { WarmUp = 2, AtOnce = most, Steps = [.. StressSteps.Where(s => s < most), most] };
+        var plan = new LoadPlan(LoadMode.Stress, isCommand, 1, seconds, each) { WarmUp = 2, AtOnce = most, Steps = [.. StressSteps.Where(s => s < most), most] };
+        while (plan.Steps.Count > 1 && plan.Total > Most(isCommand, 1, each))
+        {
+            plan = plan with { AtOnce = plan.Steps[^2], Steps = [.. plan.Steps.SkipLast(1)] };
+        }
+
+        return plan;
     }
 
-    public static LoadPlan Benchmark(int requests, int atOnce, int runs, int seconds, bool isCommand = false, bool isComparison = false)
+    public static LoadPlan Benchmark(int requests, int atOnce, int runs, int seconds, bool isCommand = false, bool isComparison = false, IReadOnlyList<int>? each = null)
     {
         int targets = isComparison ? 2 : 1;
         int times = Math.Clamp(runs, LoadComparison.MinRuns, LoadComparison.MaxRuns);
-        int room = Most(isCommand) / targets;
+        int room = Math.Max(times + 1, Most(isCommand, targets, each)); // of a chain that sends too much, the last runs are cut off
         int together = Math.Clamp(atOnce, 1, Math.Min(MostAtOnce(isCommand), room / (times + 1)));
-        int each = Math.Clamp(requests, together, (room - together) / times);
-        int warmUp = Math.Clamp(each / 10, together, Math.Max(together, room - (times * each)));
-        return new LoadPlan(LoadMode.Benchmark, isCommand, targets, seconds) { Requests = each, AtOnce = together, Runs = times, WarmUp = warmUp };
+        int count = Math.Clamp(requests, together, (room - together) / times);
+        int warmUp = Math.Clamp(count / 10, together, Math.Max(together, room - (times * count)));
+        return new LoadPlan(LoadMode.Benchmark, isCommand, targets, seconds, each) { Requests = count, AtOnce = together, Runs = times, WarmUp = warmUp };
     }
 
     /// <summary>Ten rounds of a step, so that its typical time is not chance.</summary>
     public int StepRequests(int atOnce) => IsCommand ? Math.Max(10, atOnce * 3) : Math.Max(20, atOnce * 10);
 
-    private static int Most(bool isCommand) => isCommand ? MaxCommands : MaxRequests;
+    private int Each(int target) => _each is null ? 1 : Math.Max(1, _each[target]);
+
+    /// <summary>For each target. A chain gets so few runs that all their requests fit in the limit.</summary>
+    private static int Most(bool isCommand, int targets, IReadOnlyList<int>? each) =>
+        Math.Min((isCommand ? MaxCommands : MaxRequests) / targets, Math.Max(1, MaxRequests / targets / Math.Max(1, each?.Max() ?? 1)));
 
     private static int MostAtOnce(bool isCommand) => isCommand ? MaxCommandsAtOnce : MaxAtOnce;
 }

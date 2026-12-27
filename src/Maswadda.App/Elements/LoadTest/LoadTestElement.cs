@@ -1,22 +1,26 @@
+using System.Collections;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
 using Maswadda.App.Actions;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Elements;
 using Maswadda.Application.LoadTests;
+using Maswadda.Application.RequestChains;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 using Maswadda.Infrastructure.LoadTests;
 
 namespace Maswadda.App.Elements;
 
-/// <summary>Measures a web address or a command.</summary>
+/// <summary>Measures a web address, a chain of requests or a command.</summary>
 public sealed class LoadTestElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.LoadTest;
     public override string DisplayName => "Load Test";
     public override IReadOnlyList<string> OtherNames => ["stress test", "benchmark", "performance", "speed", "requests per second", "اختبار الحمل", "قياس الأداء"];
-    public override string Description => "How fast a web address or a command is, how much it can take, and whether it became faster. It runs only by your click";
+    public override string Description => "How fast a web address, a chain of requests or a command is, how much it can take, and whether it became faster. It runs only by your click";
     public override string BadgeColor => "#0F766E";
     public override string IconKey => "IconElementLoadTest";
     public override ElementCategory Category => ElementCategory.Tools;
@@ -44,6 +48,8 @@ public sealed class LoadTestElementViewModel : CoreElementViewModel<LoadTestElem
     private LoadRun? _run;
     private LoadView? _view;
     private string? _notice;
+    private BoardViewModel? _board;
+    private List<CanvasItemViewModel> _cards = [];
 
     public LoadTestElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
         : base(definition, model, services)
@@ -111,9 +117,9 @@ public sealed class LoadTestElementViewModel : CoreElementViewModel<LoadTestElem
     public string OtherName => Data.Other is { } other ? NameOf(other) : string.Empty;
 
     /// <summary>What the next click does at most.</summary>
-    public string LimitsText => LoadTestWords.Limits(Plan());
+    public string LimitsText => LoadTestWords.Limits(Plan(RequestsOfEachRun()));
 
-    public IReadOnlyList<ActionDescriptor> LimitChoices => LoadTestWords.LimitChoices(Data, IsCommand, change =>
+    public IReadOnlyList<ActionDescriptor> LimitChoices => LoadTestWords.LimitChoices(Data, IsCommand, IsChain, change =>
         new AsyncRelayCommand(() => ApplyAsync(core => core.Set(change(core.Data))), () => CanChange, ex => Notifications.ReportCrash("Limits", ex)));
 
     public bool IsRunning => _stop is not null;
@@ -122,14 +128,14 @@ public sealed class LoadTestElementViewModel : CoreElementViewModel<LoadTestElem
 
     /// <summary>What a running test does now.</summary>
     public string ProgressText => _view is not { } view || _run is not { } run ? "Starting…"
-        : string.Join(" · ", new[] { view.Part, $"{view.Sent:N0} of {run.Plan.Total:N0}", view.Failed == 0 ? string.Empty : $"{view.Failed:N0} failed", LoadTestWords.Seconds(view.Seconds) }.Where(t => t.Length > 0));
+        : string.Join(" · ", new[] { view.Part, LoadTestWords.HowFar(view, run.Plan), view.Failed == 0 ? string.Empty : $"{view.Failed:N0} failed", LoadTestWords.Seconds(view.Seconds) }.Where(t => t.Length > 0));
 
-    public double Progress => _view is { } view && _run is { } run ? (double)view.Sent / run.Plan.Total : 0;
+    public double Progress => _view is { } view && _run is { } run ? (double)(run.Plan.IsChain ? view.Done : view.Sent) / run.Plan.Total : 0;
 
     public bool HasNumbers => !IsRunning && ElementCore.LastResult is { Numbers.Count: > 0 };
 
     /// <summary>The sentence above the numbers.</summary>
-    public string Verdict => HasNumbers ? LoadTestWords.Verdict(ElementCore, HasOther ? (TargetName, OtherName) : null) : string.Empty;
+    public string Verdict => HasNumbers ? LoadTestWords.Verdict(ElementCore, HasOther ? (TargetName, OtherName) : null, IsChain) : string.Empty;
 
     public bool HasFailures => HasNumbers && ElementCore.LastResult is { } last && (last.Numbers.Failed > 0 || last.OtherNumbers is { Failed: > 0 });
 
@@ -172,6 +178,8 @@ public sealed class LoadTestElementViewModel : CoreElementViewModel<LoadTestElem
 
     private bool IsCommand => IsCommandCard(Data.Target) || (HasOther && IsCommandCard(Data.Other!));
 
+    private bool IsChain => IsChainCard(Data.Target) || (HasOther && IsChainCard(Data.Other!));
+
     protected override void OnCoreReloaded()
     {
         Notice = null;
@@ -189,6 +197,13 @@ public sealed class LoadTestElementViewModel : CoreElementViewModel<LoadTestElem
     protected override void OnDisposing()
     {
         Stop();
+        if (_board is not null)
+        {
+            _board.Items.CollectionChanged -= OnBoardItemsChanged;
+        }
+
+        _cards.ForEach(c => c.PropertyChanged -= OnCardChanged);
+        _cards = [];
         base.OnDisposing();
     }
 
@@ -198,6 +213,76 @@ public sealed class LoadTestElementViewModel : CoreElementViewModel<LoadTestElem
         target.Card is { } id ? (Host as BoardViewModel)?.Items.FirstOrDefault(i => i.Id == id && LoadTargets.CanMeasure(i.ItemType)) : null;
 
     private bool IsCommandCard(LoadTargetData target) => CardOf(target)?.ItemType == CanvasItemType.Command;
+
+    private bool IsChainCard(LoadTargetData target) => CardOf(target)?.ItemType == CanvasItemType.RequestChain;
+
+    /// <summary>The most requests of one run of each target, as its cards are now; null without a chain.</summary>
+    private int[]? RequestsOfEachRun() => !IsChain ? null
+        : [.. Targeted().Select(t => IsChainCard(t) ? ChainRules.MostRequests(ChainOf(CardOf(t)!), id => ApiCard(id) is { } api ? ApiRequestElementCore.Load(api.TextContent).Data.Method : "GET") : 1)];
+
+    private LoadTargetData[] Targeted() => HasOther ? [Data.Target, Data.Other!] : [Data.Target];
+
+    private static ChainData ChainOf(CanvasItemViewModel card) => RequestChainElementCore.Load(card.TextContent).Data;
+
+    private CanvasItemViewModel? ApiCard(Guid id) => (Host as BoardViewModel)?.Items.FirstOrDefault(i => i.Id == id && i.ItemType == CanvasItemType.ApiRequest);
+
+    public override void ApplyBoardSettings(ElementBoardSettings settings)
+    {
+        base.ApplyBoardSettings(settings);
+        if (_board is null && Host is BoardViewModel board)
+        {
+            _board = board;
+            board.Items.CollectionChanged += OnBoardItemsChanged;
+            ShowTargets();
+        }
+    }
+
+    /// <summary>The pad loads its cards one by one, so the cards to measure can come after this one.</summary>
+    private void OnBoardItemsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.Action == NotifyCollectionChangedAction.Reset || IsUsed(e.NewItems) || IsUsed(e.OldItems))
+        {
+            ShowTargets();
+        }
+
+        bool IsUsed(IList? changed) => changed?.OfType<CanvasItemViewModel>().Any(c => TargetCardIds().Contains(c.Id)) == true;
+    }
+
+    private void OnCardChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(Title) or nameof(TextContent))
+        {
+            ShowTargets();
+        }
+    }
+
+    /// <summary>The limits say how many requests a chain sends, so they follow its card and the cards of its steps.</summary>
+    private void ShowTargets()
+    {
+        WatchCards();
+        Notify(nameof(TargetName), nameof(OtherName), nameof(LimitsText), nameof(LimitChoices));
+    }
+
+    private void WatchCards()
+    {
+        HashSet<Guid> ids = TargetCardIds();
+        List<CanvasItemViewModel> cards = IsDisposed || ids.Count == 0 || _board is null ? [] : [.. _board.Items.Where(i => ids.Contains(i.Id))];
+        foreach (CanvasItemViewModel old in _cards.Except(cards).ToList())
+        {
+            old.PropertyChanged -= OnCardChanged;
+        }
+
+        foreach (CanvasItemViewModel card in cards.Except(_cards).ToList())
+        {
+            card.PropertyChanged += OnCardChanged;
+        }
+
+        _cards = cards;
+    }
+
+    /// <summary>The cards that are measured, and those of the steps of a chain.</summary>
+    private HashSet<Guid> TargetCardIds() =>
+        [.. Targeted().Where(t => t.Card is not null).SelectMany(t => IsChainCard(t) ? ChainOf(CardOf(t)!).Steps.Select(s => s.Card).Append(t.Card) : [t.Card]).OfType<Guid>()];
 
     private string NameOf(LoadTargetData target) => target.Card is null ? target.Address : CardOf(target)?.Title ?? "A card that is not on this pad";
 
@@ -240,11 +325,11 @@ public sealed class LoadTestElementViewModel : CoreElementViewModel<LoadTestElem
 
         if (choices.Count == 0)
         {
-            Notice = "There is no API Request and no Command card on this pad.";
+            Notice = "There is no API Request, Request Chain or Command card on this pad.";
             return null;
         }
 
-        DialogChoice? chosen = await dialogs.PickAsync(title, "An API Request card, or a Command card that you ran before.", choices);
+        DialogChoice? chosen = await dialogs.PickAsync(title, "An API Request card, or a Request Chain or Command card that you ran before.", choices);
         LoadTargetData? target = chosen is null ? null
             : chosen.IsAction ? new LoadTargetData { Address = await dialogs.PromptAsync(title, "The other address. Variables like {{base}} work.", placeholder: "localhost:5000/v2/items", confirmLabel: "Compare") ?? string.Empty }
             : new LoadTargetData { Card = Guid.Parse(chosen.Key) };
@@ -253,11 +338,12 @@ public sealed class LoadTestElementViewModel : CoreElementViewModel<LoadTestElem
 
     // ---------------------------------------------------------------- run and stop
 
-    private LoadPlan Plan() => Data.Mode switch
+    /// <param name="each">The most requests of one run of each target, when one of them is a chain.</param>
+    private LoadPlan Plan(IReadOnlyList<int>? each) => Data.Mode switch
     {
-        LoadMode.Load => LoadPlan.Load(Data.Requests, Data.AtOnce, Data.Seconds, IsCommand),
-        LoadMode.Stress => LoadPlan.Stress(Data.UpTo, Data.Seconds, IsCommand),
-        _ => LoadPlan.Benchmark(Data.Requests, Data.AtOnce, Data.Runs, Data.Seconds, IsCommand, HasOther)
+        LoadMode.Load => LoadPlan.Load(Data.Requests, Data.AtOnce, Data.Seconds, IsCommand, each),
+        LoadMode.Stress => LoadPlan.Stress(Data.UpTo, Data.Seconds, IsCommand, each),
+        _ => LoadPlan.Benchmark(Data.Requests, Data.AtOnce, Data.Runs, Data.Seconds, IsCommand, HasOther, each)
     };
 
     private async Task RunAsync()
@@ -268,8 +354,7 @@ public sealed class LoadTestElementViewModel : CoreElementViewModel<LoadTestElem
         }
 
         LoadMode mode = Mode;
-        LoadPlan plan = Plan();
-        LoadTargetData[] wanted = HasOther ? [Data.Target, Data.Other!] : [Data.Target];
+        LoadTargetData[] wanted = Targeted();
         var stop = new CancellationTokenSource();
         _stop = stop;
         Notice = null;
@@ -292,6 +377,8 @@ public sealed class LoadTestElementViewModel : CoreElementViewModel<LoadTestElem
                 ready.Add(await Task.Run(() => targets.PrepareAsync(target.Address, item, pad, stop.Token)));
             }
 
+            // Of a chain, the plan that is sent says how many requests a run has, not what its card showed.
+            LoadPlan plan = Plan(ready.Any(t => t.Chain is not null) ? [.. ready.Select(t => t.Chain?.MostRequests ?? 1)] : null);
             if (!await MayRunAsync(ready, plan) || stop.IsCancellationRequested || IsDisposed || !IsOwn || IsHeld)
             {
                 return;
@@ -317,7 +404,9 @@ public sealed class LoadTestElementViewModel : CoreElementViewModel<LoadTestElem
             End();
             if (outcome.Numbers.Count == 0)
             {
-                Notice = outcome.End == LoadEnd.Stopped ? "Stopped before anything was measured." : $"No answer in {LoadTestWords.Time(plan.Limit)}.";
+                Notice = outcome.End == LoadEnd.Stopped ? "Stopped before anything was measured."
+                    : outcome.End == LoadEnd.RequestLimit ? $"A test sends {plan.MostSent:N0} requests at most, and that was not enough for one run."
+                    : $"No answer in {LoadTestWords.Time(plan.Limit)}.";
                 return;
             }
 
@@ -382,6 +471,7 @@ public sealed class LoadTestElementViewModel : CoreElementViewModel<LoadTestElem
     {
         Notify(nameof(Mode), nameof(ModeChoices), nameof(Address), nameof(HasCard), nameof(HasAddress), nameof(TargetName), nameof(HasOther), nameof(OtherName), nameof(LimitsText), nameof(LimitChoices),
             nameof(IsRunning), nameof(CanShowRun), nameof(ProgressText), nameof(Progress), nameof(HasNumbers), nameof(Verdict), nameof(HasFailures), nameof(Stats), nameof(Table), nameof(HasTable), nameof(When));
+        WatchCards();
         RaiseCanExecute(RunCommand, StopCommand, ChooseCardCommand, UseAddressCommand, CompareCommand, DropOtherCommand, CopyNumbersCommand);
     }
 
@@ -404,7 +494,7 @@ public sealed class LoadTestElementViewModel : CoreElementViewModel<LoadTestElem
         }
 
         actions.Add(new ActionDescriptor("load.limits", "Limits") { Group = ActionGroups.Element, Order = 1, Placement = Menu, Children = LimitChoices, ToolTip = LimitsText });
-        actions.Add("load.card", "Measure a Card…", ChooseCardCommand, ActionGroups.Element, 2, Menu, toolTip: "The request of an API Request card, or the command of a Command card on this pad");
+        actions.Add("load.card", "Measure a Card…", ChooseCardCommand, ActionGroups.Element, 2, Menu, toolTip: "The request of an API Request card, the chain of a Request Chain card, or the command of a Command card on this pad");
         if (HasCard)
         {
             actions.Add("load.address", "Measure an Address", UseAddressCommand, ActionGroups.Element, 3, Menu);
