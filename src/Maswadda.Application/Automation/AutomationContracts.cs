@@ -18,6 +18,9 @@ public sealed record EventOccurrence(Guid PadId, Guid EventCardId, string Title,
 
     /// <summary>The hooks whose own work led here, so that none of them runs again because of it.</summary>
     public IReadOnlyList<Guid> Chain { get; init; } = [];
+
+    /// <summary>The end of the agent's run that this is about; null for any other event.</summary>
+    public AgentRunEnd? Agent { get; init; }
 }
 
 /// <summary>How a run of a card ended.</summary>

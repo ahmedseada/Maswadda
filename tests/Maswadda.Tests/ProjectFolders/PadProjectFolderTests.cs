@@ -223,7 +223,7 @@ public sealed class PadProjectFolderTests : IDisposable
 
         // One task uses the folder of its list card.
         CanvasItemViewModel? sentFrom = null;
-        var provider = new SendTaskToClaudeCodeActions((_, card) => sentFrom = card);
+        var provider = new SendTaskToClaudeCodeActions((_, card, _) => sentFrom = card);
         var list = (TaskListElementViewModel)tasks;
         Assert.Single(provider.GetRowActions(list, list.Rows[0])).TryExecute();
         Assert.Same(tasks, sentFrom);

@@ -1,0 +1,115 @@
+<Window x:Class="Maswadda.App.Elements.CardHookWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:elements="clr-namespace:Maswadda.App.Elements"
+        xmlns:automation="clr-namespace:Maswadda.Application.Automation;assembly=Maswadda.Application"
+        Style="{StaticResource ThemedWindowStyle}"
+        Title="When…"
+        Width="440"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        FontSize="13"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display">
+    <Window.Resources>
+        <Style x:Key="WordStyle" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Face" Background="Transparent" CornerRadius="3" Padding="3,1" Margin="-3,0">
+                            <TextBlock Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" FontWeight="Medium" TextWrapping="Wrap"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <DataTemplate x:Key="PartTemplate" DataType="{x:Type elements:SentencePart}">
+            <Grid Margin="0,1,6,1">
+                <TextBlock x:Name="Words" Text="{Binding Text}" Margin="0,1"/>
+                <Button x:Name="Choice" Content="{Binding Text}" Style="{StaticResource WordStyle}" Visibility="Collapsed"
+                        elements:ElementBehaviors.ActionsMenuOnClick="{Binding Choices}"/>
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsChoice}" Value="True">
+                    <Setter TargetName="Words" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="Choice" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+        <DataTemplate x:Key="LineTemplate" DataType="{x:Type elements:HappenedLine}">
+            <DockPanel ToolTip="{Binding Moment}" Margin="0,1">
+                <TextBlock DockPanel.Dock="Right" Text="{Binding When}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11.5" Margin="10,0,0,0"/>
+                <TextBlock x:Name="Line" Text="{Binding Text}" ToolTip="{Binding Text}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Kind}" Value="{x:Static automation:HappenedKind.Failed}">
+                    <Setter TargetName="Line" Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+        <Style x:Key="SentenceRowStyle" TargetType="ItemsControl">
+            <Setter Property="ItemTemplate" Value="{StaticResource PartTemplate}"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="ItemsPanel">
+                <Setter.Value>
+                    <ItemsPanelTemplate>
+                        <WrapPanel/>
+                    </ItemsPanelTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <StackPanel Margin="18,14,18,16">
+        <!-- The name of the card or task keeps its own direction. -->
+        <TextBlock x:Name="OnText" Text="{Binding On}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,0,0,8"/>
+        <DockPanel>
+            <Button DockPanel.Dock="Right" Style="{DynamicResource AutomationSwitchStyle}"/>
+            <StackPanel>
+                <ItemsControl ItemsSource="{Binding When}" Style="{StaticResource SentenceRowStyle}"/>
+                <ItemsControl ItemsSource="{Binding Then}" Style="{StaticResource SentenceRowStyle}" Margin="0,2,0,0"/>
+            </StackPanel>
+        </DockPanel>
+        <StackPanel Visibility="{Binding IsAsking, Converter={StaticResource BoolToVisibility}}" Margin="0,12,0,0">
+            <TextBlock Text="{Binding Question.Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <Border Background="{DynamicResource SidebarBackgroundBrush}" CornerRadius="5" Padding="8,6" Margin="0,6">
+                <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto">
+                    <TextBlock Text="{Binding Question.Details}" FontFamily="Consolas" FontSize="11.5" TextWrapping="Wrap"/>
+                </ScrollViewer>
+            </Border>
+            <StackPanel Orientation="Horizontal">
+                <Button Content="{Binding Question.ConfirmLabel}" Command="{Binding AllowCommand}" Style="{StaticResource PrimaryAccentButtonStyle}" Padding="12,5" Margin="0,0,8,0"/>
+                <Button Content="Not now" Command="{Binding NotNowCommand}" Style="{StaticResource CustomToolButtonStyle}"/>
+            </StackPanel>
+        </StackPanel>
+        <TextBlock Text="{Binding Note}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,10,0,0">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Note}" Value="">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+        <ItemsControl ItemsSource="{Binding Lines}" ItemTemplate="{StaticResource LineTemplate}" Focusable="False" Margin="0,10,0,0"/>
+        <DockPanel Margin="0,12,0,0" LastChildFill="False">
+            <Button DockPanel.Dock="Right" Content="Close" IsCancel="True" Click="OnClose" Style="{StaticResource CustomToolButtonStyle}"/>
+            <Button DockPanel.Dock="Left" Content="Remove" Command="{Binding RemoveCommand}" Style="{StaticResource CustomToolButtonStyle}"
+                    Visibility="{Binding IsStored, Converter={StaticResource BoolToVisibility}}"/>
+        </DockPanel>
+    </StackPanel>
+</Window>

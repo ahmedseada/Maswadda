@@ -32,12 +32,29 @@ public enum EventKind
     ReviewRequested,
     NewIssue,
 
+    /// <summary>A run of an agent that Maswadda started is over; <see cref="EventElementData.AgentEnd"/> says which ends count.</summary>
+    AgentFinished,
+
     TrainingStarted,
     TrainingFinished,
     MemoryRecovered,
     MovedToProcessor,
     DeviceFailed,
     McpConnected
+}
+
+/// <summary>Which ends of an agent's run count. Values are stored by name.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<AgentEnds>))]
+public enum AgentEnds
+{
+    /// <summary>Only one that is known to be good.</summary>
+    Well = 0,
+
+    /// <summary>It failed or was stopped.</summary>
+    NotWell,
+
+    /// <summary>Every end, also one that Maswadda cannot judge.</summary>
+    Any
 }
 
 /// <summary>Stored data of an Event card. Whether it is switched on, and what it saw, are kept apart: a copy of the card is off.</summary>
@@ -59,6 +76,9 @@ public sealed record EventElementData
 
     /// <summary>The page of the repository on GitHub, GitLab or Azure DevOps, without any user name or token; empty until one is chosen.</summary>
     public string Repository { get; init; } = string.Empty;
+
+    /// <summary>For <see cref="EventKind.AgentFinished"/>.</summary>
+    public AgentEnds AgentEnd { get; init; }
 }
 
 /// <summary>Core of the Event card. Its texts name a folder without its path.</summary>
@@ -114,6 +134,7 @@ public sealed class EventElementCore : ElementCoreBase<EventElementData>
         EventKind.FileChanged => "a file is changed",
         EventKind.Commit => "a commit is made",
         EventKind.BranchChanged => "the branch changes",
+        EventKind.AgentFinished => "an agent finishes",
         EventKind.TrainingStarted => "a training starts",
         EventKind.TrainingFinished => "a training is finished",
         EventKind.MemoryRecovered => "a model ran short of memory and went on",
@@ -121,6 +142,13 @@ public sealed class EventElementCore : ElementCoreBase<EventElementData>
         EventKind.DeviceFailed => "a graphics card fails",
         EventKind.McpConnected => "an MCP client connects",
         _ => "something happens"
+    };
+
+    public static string Words(AgentEnds end) => end switch
+    {
+        AgentEnds.NotWell => "with a failure or a stop",
+        AgentEnds.Any => "in any way",
+        _ => "well"
     };
 
     /// <summary>"10 minutes", "2 hours", "1 day".</summary>
@@ -147,6 +175,7 @@ public sealed class EventElementCore : ElementCoreBase<EventElementData>
         EventKind.FileNew or EventKind.FileChanged => Data.Folder.Length == 0 ? "a folder" : FolderName(Data.Folder),
         EventKind.Commit or EventKind.BranchChanged => Data.Folder.Length == 0 ? "this pad's project" : FolderName(Data.Folder),
         EventKind.BuildFailed or EventKind.ReviewRequested or EventKind.NewIssue => Repository?.Label ?? "a repository",
+        EventKind.AgentFinished => Words(Data.AgentEnd),
         _ => string.Empty
     };
 
@@ -175,6 +204,7 @@ public sealed class EventElementCore : ElementCoreBase<EventElementData>
         Minutes = Math.Clamp(data.Minutes, 1, MaxMinutes),
         Folder = data.Folder?.Trim() ?? string.Empty,
         Filter = data.Filter?.Trim() ?? string.Empty,
+        AgentEnd = Enum.IsDefined(data.AgentEnd) ? data.AgentEnd : AgentEnds.Well,
         Repository = RepositoryAddress.ParseStored(data.Repository)?.WebAddress ?? string.Empty
     };
 }

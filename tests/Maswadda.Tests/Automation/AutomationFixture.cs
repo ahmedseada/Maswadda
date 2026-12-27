@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Automation;
 using Maswadda.Application.CardGraph;
@@ -19,6 +20,8 @@ namespace Maswadda.Tests.Automation;
 /// <summary>A real pad (SQLite in a temp folder), the real undo history and the engine, with stand-ins for time, Idrak, the model and the cards that run.</summary>
 public sealed class AutomationFixture : IAsyncDisposable
 {
+    private AgentRuns? _agents;
+
     private AutomationFixture(ElementBoardHarness pads, Board pad)
     {
         Pads = pads;
@@ -47,6 +50,12 @@ public sealed class AutomationFixture : IAsyncDisposable
 
     public FakeRunner Runner { get; } = new();
 
+    /// <summary>Only heard when the test puts it into the parts of the engine.</summary>
+    public AgentRuns Agents => _agents ??= new AgentRuns(State);
+
+    /// <summary>"When…" in the menus of the cards.</summary>
+    public CardHooksHost Hooks { get; } = new();
+
     public ICanvasItemRepository Items => Pads.Items;
 
     public IConnectionRepository Lines => Pads.Provider.GetRequiredService<IConnectionRepository>();
@@ -61,7 +70,7 @@ public sealed class AutomationFixture : IAsyncDisposable
         f.Engine = f.NewEngine(change);
         await f.Engine.StartAsync();
         f.Engine.SetOpenPads([pad.Id]);
-        late.Add(f.Engine).Add<IDateTimeProvider>(f.Clock).Add(f.History);
+        late.Add(f.Engine).Add<IDateTimeProvider>(f.Clock).Add(f.History).Add(f.Hooks);
         return f;
     }
 

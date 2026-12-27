@@ -50,7 +50,10 @@ public enum HookAction
     Tag,
 
     /// <summary>A new issue or work item in the repository of the linked Repository card, after the user's yes to each one.</summary>
-    CreateIssue
+    CreateIssue,
+
+    /// <summary>Ticks the tasks that an agent was given and worked on; only after a run that ended well.</summary>
+    TickWorked
 }
 
 /// <summary>Stored data of a Hook card. Its switch, its permission and its history are kept apart: a copy of the card is off.</summary>
@@ -111,6 +114,7 @@ public sealed class HookElementCore : ElementCoreBase<HookElementData>
         HookAction.Translate => "translate it into",
         HookAction.Tag => "write tags for it into",
         HookAction.CreateIssue => "create an issue in",
+        HookAction.TickWorked => "tick the tasks it worked on in",
         _ => "do something"
     };
 

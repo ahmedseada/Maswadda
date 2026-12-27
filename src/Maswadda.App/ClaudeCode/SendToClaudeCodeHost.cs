@@ -6,8 +6,10 @@ using Maswadda.App.ProjectFolders;
 using Maswadda.App.StagedWriting;
 using Maswadda.App.Terminal;
 using Maswadda.App.ViewModels;
+using Maswadda.Application.Automation;
 using Maswadda.Application.ClaudeCode;
 using Maswadda.Application.Ports;
+using Maswadda.Application.StagedWriting;
 
 namespace Maswadda.App.ClaudeCode;
 
@@ -42,7 +44,7 @@ public sealed class SendToClaudeCodeActions(Action<IReadOnlyList<CanvasItemViewM
 }
 
 /// <summary>"Send this task to Agent…" on a row of a task list: its menu and its icon. It only opens the dialog.</summary>
-public sealed class SendTaskToClaudeCodeActions(Action<CardPrompt, CanvasItemViewModel> open) : IListRowActionProvider
+public sealed class SendTaskToClaudeCodeActions(Action<CardPrompt, TaskListElementViewModel, ListRowViewModel> open) : IListRowActionProvider
 {
     public const string ActionId = "claudeCode.sendTask";
 
@@ -50,7 +52,7 @@ public sealed class SendTaskToClaudeCodeActions(Action<CardPrompt, CanvasItemVie
     {
         ArgumentNullException.ThrowIfNull(list);
         ArgumentNullException.ThrowIfNull(row);
-        if (list is not TaskListElementViewModel || string.IsNullOrWhiteSpace(row.Text))
+        if (list is not TaskListElementViewModel tasks || string.IsNullOrWhiteSpace(row.Text))
         {
             return [];
         }
@@ -61,7 +63,7 @@ public sealed class SendTaskToClaudeCodeActions(Action<CardPrompt, CanvasItemVie
             {
                 if (CardPrompt.BuildForTask(list, row) is { } prompt)
                 {
-                    open(prompt, list);
+                    open(prompt, tasks, row);
                 }
             }))
             {
@@ -83,24 +85,33 @@ public sealed class SendToClaudeCodeHost(
     CheckerViewModel checker,
     ProjectFileFinder fileFinder,
     ITokenCounterPort tokens,
-    RelatedCardFinder cardFinder)
+    RelatedCardFinder cardFinder,
+    TerminalAgentEnds ends)
 {
     public void Attach(Window mainWindow, BoardViewModel board, Action<TerminalSession> revealTerminal)
     {
-        void Open(CardPrompt prompt, IReadOnlyList<CanvasItemViewModel> cards)
+        void Open(CardPrompt prompt, IReadOnlyList<CanvasItemViewModel> cards, ListRowViewModel? task = null)
         {
+            Guid? pad = board.ActiveBoard?.Id;
             var viewModel = new SendToClaudeCodeViewModel(
                 prompt,
                 KnownFolders(board, cards, settings.Current.ClaudeCodeFolder, checker.LinkedFolders.Where(f => f.IsRemovable).Select(f => f.Path)),
                 launcher, terminals, clipboard, notifications, settings, revealTerminal, fileFinder, tokens, cardFinder, CardPrompt.IdsOf(cards),
-                CliAgent.For(board.AgentCommand, settings.Current.DefaultAgentCommand));
+                CliAgent.For(board.AgentCommand, settings.Current.DefaultAgentCommand),
+                (session, agent, text) =>
+                {
+                    if (pad is { } of)
+                    {
+                        ends.Follow(session, of, agent, WorkIn(text, cards, task));
+                    }
+                });
 
             // Not modal: the user may have to answer the agent's trust question in the terminal while it waits.
             new SendToClaudeCodeWindow(viewModel) { Owner = mainWindow }.Show();
         }
 
         var cardActions = new SendToClaudeCodeActions(cards => Open(CardPrompt.Build(cards), cards));
-        var taskActions = new SendTaskToClaudeCodeActions((prompt, list) => Open(prompt, [list]));
+        var taskActions = new SendTaskToClaudeCodeActions((prompt, list, row) => Open(prompt, [list], row));
         board.CardActionProviders.Add(cardActions);
         board.ListRowActionProviders.Add(taskActions);
         mainWindow.Closed += (_, _) =>
@@ -108,6 +119,18 @@ public sealed class SendToClaudeCodeHost(
             board.CardActionProviders.Remove(cardActions);
             board.ListRowActionProviders.Remove(taskActions);
         };
+    }
+
+    /// <summary>What the prompt is about: the cards, and of a task list the open tasks that still stand in the prompt as they are in the list.</summary>
+    /// <param name="task">Only this task was sent, with those under it.</param>
+    public static IReadOnlyList<AgentWork> WorkIn(string prompt, IReadOnlyList<CanvasItemViewModel> cards, ListRowViewModel? task = null)
+    {
+        ArgumentNullException.ThrowIfNull(prompt);
+        ArgumentNullException.ThrowIfNull(cards);
+        HashSet<string> lines = [.. prompt.Split('\n').Select(l => l.Trim())];
+        return [.. cards.DistinctBy(c => c.Id).Select(c => c is TaskListElementViewModel list
+            ? list.WorkFor(task, line => ClaudeReviewPrompt.ToPasteText(line).Split('\n').All(l => lines.Contains(l.Trim())))
+            : AgentWork.On(c.Id))];
     }
 
     /// <summary>The folders to offer, the default first: the cards' own and the pad's, the last one used, then the pad's other Folder cards and those added in the Checker.</summary>

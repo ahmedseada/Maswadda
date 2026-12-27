@@ -30,7 +30,7 @@ Maswadda (Arabic for *draft*) is a Windows app for thinking and building in one 
 | **Use your screen** | Measure in real pixels, record a part of the screen as a GIF, and pin any card on top of all windows |
 | **Run your services** | An Environment card starts, stops and watches the services of a project; a Load Test card measures an address or a command |
 | **Use local AI** | Write, search, transcribe, read images and documents, and work on code with models you choose |
-| **Call your agent** | Send a card or a task to Claude Code or another command-line agent |
+| **Call your agent** | Send a card or a task to Claude Code or another command-line agent; with "When…" on the card, the tasks it worked on are ticked when it finishes |
 | **Share live** | Teammates on your network can watch a pad in their own Maswadda, with your permission |
 
 ## Technologies

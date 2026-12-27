@@ -4,6 +4,7 @@
                     xmlns:elements="clr-namespace:Maswadda.App.Elements"
                     xmlns:variables="clr-namespace:Maswadda.App.Variables"
                     xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors"
+                    xmlns:viewModels="clr-namespace:Maswadda.App.ViewModels"
                     xmlns:validation="clr-namespace:Maswadda.App.Validation">
 
     <!--
@@ -449,6 +450,35 @@
                                             Visibility="{Binding ShowDirectionToggle, Converter={StaticResource BoolToVisibility}}"
                                             Style="{StaticResource ElementInlineButtonStyle}">
                                         <TextBlock Text="{Binding DirectionBadge}" FontSize="9.5" FontWeight="SemiBold" Opacity="0.65"/>
+                                    </Button>
+
+                                    <!-- The card has a "When…" hook: quiet when it is off, amber when it asks. A click opens its menu. -->
+                                    <Button x:Name="PART_HookSign"
+                                            DockPanel.Dock="Right"
+                                            elements:ElementBehaviors.ActionsMenuOnClick="{Binding HookMenu}"
+                                            ToolTip="{Binding HookSignToolTip}"
+                                            AutomationProperties.Name="{Binding HookSignToolTip}"
+                                            Visibility="{Binding HasHookSign, Converter={StaticResource BoolToVisibility}}"
+                                            Style="{StaticResource ElementInlineButtonStyle}"
+                                            Margin="4,0,0,0"
+                                            Padding="4,2"
+                                            VerticalAlignment="Center">
+                                        <Path Data="{DynamicResource IconElementHook}" Width="10" Height="12" Stretch="Uniform" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+                                            <Path.Style>
+                                                <Style TargetType="Path">
+                                                    <Setter Property="Stroke" Value="{DynamicResource SuccessBrush}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding HookSign}" Value="{x:Static viewModels:HookSign.Off}">
+                                                            <Setter Property="Stroke" Value="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                                            <Setter Property="Opacity" Value="0.4"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding HookSign}" Value="{x:Static viewModels:HookSign.Asks}">
+                                                            <Setter Property="Stroke" Value="{DynamicResource WarningBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Path.Style>
+                                        </Path>
                                     </Button>
 
                                     <!-- Sandboxed build/test badge of any card (collapsed until the card has been validated). -->

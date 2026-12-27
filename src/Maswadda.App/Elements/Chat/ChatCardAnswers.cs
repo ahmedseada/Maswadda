@@ -1,3 +1,4 @@
+using Maswadda.Application.Automation;
 using Maswadda.Application.CardGraph;
 using Maswadda.App.Proposals;
 using Maswadda.App.ViewModels;
@@ -22,6 +23,9 @@ public sealed class ChatAnswer(ChatTurnData turn, IUiDeliveryBus bus, ChatAgentR
     /// <summary>The turn as it ended; null while the answer is written.</summary>
     public ChatTurnData? Finished { get; private set; }
 
+    /// <summary>Raised once, when <see cref="Finished"/> is set.</summary>
+    internal event Action<AiResult<ChatCardReply>>? Ended;
+
     internal void Finish(AiResult<ChatCardReply> result)
     {
         Finished = Stopped.IsCancellationRequested
@@ -45,6 +49,8 @@ public sealed class ChatAnswer(ChatTurnData turn, IUiDeliveryBus bus, ChatAgentR
                 Sources = [.. agent.Changed.Concat(Finished.Sources.Select(s => s.ItemId)).Distinct().Select((id, i) => new ChatSourceData(i + 1, id, agent.Changed.Contains(id)))]
             };
         }
+
+        Ended?.Invoke(result);
     }
 }
 
@@ -55,7 +61,7 @@ public sealed class ChatAnswer(ChatTurnData turn, IUiDeliveryBus bus, ChatAgentR
 /// </summary>
 public sealed class ChatCardAnswers(
     IChatCardPort port, ICanvasItemRepository items, IDateTimeProvider clock, IUiDeliveryBus bus, INotificationCenter notifications,
-    IPadAgentPort? agents = null) : IDisposable
+    IPadAgentPort? agents = null, AgentRuns? runs = null) : IDisposable
 {
     // More than one while the card is open as an app too.
     private readonly Dictionary<Guid, List<ChatElementViewModel>> _open = [];
@@ -117,6 +123,13 @@ public sealed class ChatCardAnswers(
     {
         var answer = new ChatAnswer(turn, bus, desk);
         _answers[card] = answer;
+        if (runs is not null)
+        {
+            // Cards that are only mentioned were not given as tasks to do, so none of their rows is named.
+            AgentRun run = runs.Begin(request.BoardId, "The pad agent", [.. request.Mentioned.Prepend(card).Distinct().Select(AgentWork.On)]);
+            answer.Ended += result => runs.End(run, answer.Finished!.Stopped ? AgentResult.Stopped : result.IsSuccess ? AgentResult.Good : AgentResult.Failed, answer.Finished.Stopped || !result.IsSuccess ? answer.Finished.Notice : null);
+        }
+
         _ = RunAsync(card, answer, async () =>
         {
             AiResult<PadAgentReply> result = agents is null

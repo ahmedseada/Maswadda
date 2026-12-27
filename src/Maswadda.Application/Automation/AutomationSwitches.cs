@@ -26,10 +26,17 @@ public sealed record Happened(DateTimeOffset At, string Text, HappenedKind Kind 
 /// <summary>The user's yes to run one card. It ends with a change of anything in <see cref="Fingerprint"/>.</summary>
 public sealed record RunPermission(Guid LineId, Guid TargetId, string Fingerprint);
 
-/// <summary>What is kept about an Event or Hook card beside the card.</summary>
+/// <summary>What is kept about an Event or Hook card, or a hook on another card, beside the card.</summary>
 public sealed record CardSwitch
 {
     public Guid CardId { get; init; }
+
+    /// <summary>For a hook on another card (<see cref="CardHook"/>): that card. <see cref="CardId"/> is then the key of the hook.</summary>
+    public Guid? OnCard { get; init; }
+
+    /// <summary>The card on the pad.</summary>
+    [JsonIgnore]
+    public Guid Card => OnCard ?? CardId;
 
     public Guid PadId { get; init; }
 

@@ -99,6 +99,9 @@ public sealed class TerminalSession : IDisposable
     /// <summary>Raised (any thread) when running state, folder or branch changes.</summary>
     public event EventHandler? StateChanged;
 
+    /// <summary>Raised with what the user typed or pasted, before it goes to the shell.</summary>
+    public event Action<string>? Written;
+
     /// <summary>Raised (UI thread) when the screen was wiped for a restart.</summary>
     public event EventHandler? Reset;
 
@@ -329,6 +332,7 @@ public sealed class TerminalSession : IDisposable
             return;
         }
 
+        Written?.Invoke(data);
         IPseudoTerminal? pty;
         bool running;
         lock (_gate)

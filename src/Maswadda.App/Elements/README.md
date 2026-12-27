@@ -452,6 +452,15 @@ without a window: `PlanAsync` reads and checks everything at one moment, `NewRun
 - The hook action "create an issue" goes through `RepositoryControl.RunAsync` with the switch of the linked Repository card, and
   shows its question on the Hook card each time. There is no way to skip it. `MadeIssue` keeps such an issue from starting the
   Event that led to it.
+- **An agent finished** (`EventKind.AgentFinished`): whoever starts an agent tells `AgentRuns` its cards and open tasks (`AgentWork`),
+  and its end only when that is known. Agentic Code: Apply is good, Discard or Stop is a stop, failed tests or no start a failure.
+  The pad agent: its answer. Send to Agent (`TerminalAgentEnds`): the program ended and PowerShell's prompt says its code (OSC 133);
+  other shells give no code, so the result is unknown. Never add an end from silence or from words on the screen. Runs that were
+  open when Maswadda closed end as stopped at the next start.
+- `HookAction.TickWorked` ticks only after a good end, and only rows that are certainly those that were given (`AgentWork.Tick`).
+- **"When…" on a card or a task** (`CardHook`, `CardHooksHost`, `CardHookWindow`) is stored in the card's metadata (`when`), which
+  guests and exported apps never get. The switch is in `AutomationSwitches` under `CardHook.KeyOn(card)`; from there on it runs as a Hook card does.
+  `CardHook.Events` and `CardHook.Actions` say what each card type offers.
 
 ## Ruler and Screen to GIF
 

@@ -1,5 +1,6 @@
 using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
+using Maswadda.Application.Automation;
 using Maswadda.Application.Elements;
 using Maswadda.Application.PadAgent;
 using Maswadda.Application.Ports;
@@ -26,6 +27,8 @@ public sealed partial class ChatAgentTests
 
     private ChatElementViewModel Card => (ChatElementViewModel)_h.Board.Items.Single(i => i.Id == _id);
 
+    private readonly AgentRuns _runs = new();
+
     // On a UI thread of its own, as in the app; the agent works on another one.
     private void OnPad(Func<Task> test) => ElementScreen.OnUi(async () =>
     {
@@ -37,7 +40,7 @@ public sealed partial class ChatAgentTests
     private async Task OpenAsync()
     {
         _h = await PadWorkspaceHarness.CreateAsync(appServices: h => new DictionaryServiceProvider(h.Services)
-            .Add<IDateTimeProvider>(h.Clock).Add<IModelLeaseManagerPort>(_models).Add(new ChatCardAnswers(new NoChat(), h.Items, h.Clock, new SharedPadViewTests.DispatcherBus(), new RecordingNotificationCenter(), _agent)));
+            .Add<IDateTimeProvider>(h.Clock).Add<IModelLeaseManagerPort>(_models).Add(new ChatCardAnswers(new NoChat(), h.Items, h.Clock, new SharedPadViewTests.DispatcherBus(), new RecordingNotificationCenter(), _agent, _runs)));
         _pad = await _h.CreatePadAsync("Pad");
         _other = await _h.CreatePadAsync("Other");
         _id = (await AddAsync("Chat", CanvasItemType.Chat, new ChatElementCore().Save())).Id;
@@ -63,6 +66,32 @@ public sealed partial class ChatAgentTests
             Assert.Equal(5, pad.Next);
         });
         Assert.Equal("Nothing was changed on the pad.", Card.Turns[0].StepsLabel);
+    });
+
+    [Fact]
+    public void TheEndOfARequest_IsReported_WithTheCardsItWasAbout_AndNoTasks() => OnPad(async () =>
+    {
+        List<AgentRunEnd> ends = [];
+        _runs.Ended += ends.Add;
+        Card.ToggleAgentCommand.Execute(null);
+        Card.Draft = "Clean @sh";
+        Card.Message.CaretMoved(Card.Draft.Length);
+        Card.Message.PickCurrent();
+        await AskAsync(Card.Draft + "up", _ => Task.CompletedTask);
+        AgentRunEnd good = Assert.Single(ends);
+        Assert.Equal((AgentResult.Good, "The pad agent", _pad.Id), (good.Result, good.Run.Agent, good.Run.PadId));
+        Assert.Equal([Card.Id, Item("Shop").Id], good.Run.For.Select(w => w.CardId));
+        Assert.All(good.Run.For, w => Assert.Empty(w.Tasks));
+
+        Card.ToggleAgentCommand.Execute(null);
+        Card.ToggleAgentCommand.Execute(null);
+        Task asked = AskAsync("Go on for ever", desk => Task.Delay(Timeout.Infinite, ((FakeAgent.Desk)desk).Token));
+        await UntilAsync(() => Task.FromResult(_runs.Open.Count == 1));
+        Card.StopCommand.Execute(null);
+        await asked;
+        await UntilAsync(() => Task.FromResult(ends.Count == 2));
+        Assert.Equal(AgentResult.Stopped, ends[1].Result);
+        Assert.Empty(_runs.Open);
     });
 
     [Fact]
