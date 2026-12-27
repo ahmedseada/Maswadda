@@ -230,11 +230,11 @@ public sealed class QuickOpenTypingTests
     });
 
     [Fact]
-    public void WhileTheRowsAreFilled_EnterWaits_AndANewTextTakesOver() => ElementScreen.OnUi(async () =>
+    public void AllRowsAreThereAtOnce_AndANewTextTakesOver() => ElementScreen.OnUi(async () =>
     {
         await TypeAsync("mo", passTime: false);
         _quickOpen.Query = "";
-        Assert.Single(_quickOpen.FilteredEntries, e => e.Group == QuickOpenViewModel.RecentPadsGroup); // the others follow
+        Assert.Equal(["Meeting pad", "Monday pad", "Notes"], Titles()); // no frame can show only some of them
         _quickOpen.Query = "mo";
         _quickOpen.ExecuteEntry(_quickOpen.FilteredEntries[0]); // "Meeting pad", which "mo" does not find
         await _quickOpen.PendingSearch;
@@ -244,9 +244,56 @@ public sealed class QuickOpenTypingTests
         _quickOpen.Query = "";
         _quickOpen.MoveSelection(1);
         _quickOpen.ExecuteSelectedCommand.Execute(null);
-        Assert.Empty(_ran);
-        await _quickOpen.PendingSearch;
         Assert.Equal(["Monday pad"], _ran);
+    });
+
+    [Fact]
+    public async Task OnlyASlowSearchSaysSo()
+    {
+        await TypeAsync("m", passTime: false);
+        Assert.Equal(string.Empty, _quickOpen.StatusText);
+        _cards.Hold();
+        _quickOpen.Query = "me";
+        _clock.Pass(QuickOpenViewModel.TypingPause);
+        await _cards.Reached;
+        Assert.Equal(string.Empty, _quickOpen.StatusText);
+        _clock.Pass(QuickOpenViewModel.SlowAfter);
+        Assert.Equal("Searching…", _quickOpen.StatusText);
+        _cards.Release();
+        await _quickOpen.PendingSearch;
+        Assert.Equal(string.Empty, _quickOpen.StatusText);
+    }
+
+    [Fact]
+    public async Task WhileOnlyMoreCardsCanBeFound_TheOldRowsStay_ButNotForLong()
+    {
+        await TypeAsync("m", passTime: false);
+        _cards.ReportsEarly = true;
+        _cards.Hold();
+        _quickOpen.Query = "zz";
+        _clock.Pass(QuickOpenViewModel.TypingPause);
+        await _cards.Reached;
+        await Task.Delay(50);
+        Assert.Equal(["Meeting pad", "Monday pad"], Titles());
+        _cards.Release();
+        await _quickOpen.PendingSearch;
+        Assert.Empty(Titles());
+        Assert.True(_quickOpen.IsEmptyResult);
+    }
+
+    [Fact]
+    public void ALateCardAboveTheSelectedFirstRow_LeavesItSelected() => ElementScreen.OnUi(async () =>
+    {
+        var others = new TaskCompletionSource<IReadOnlyList<SearchableCard>>();
+        _quickOpen.Close();
+        _quickOpen.Open(Catalog(others.Task));
+        await TypeAsync("no", passTime: false);
+        Assert.Equal("Notes", _quickOpen.SelectedEntry!.Title);
+        _cards.NewestFirst = true;
+        others.SetResult([Card("Nougat")]);
+        await UntilAsync(() => Titles().Contains("Nougat"));
+        Assert.Equal(["Nougat", "Notes"], Titles().Take(2));
+        Assert.Equal("Notes", _quickOpen.SelectedEntry!.Title);
     });
 
     [Fact]
@@ -327,6 +374,11 @@ public sealed class QuickOpenTypingTests
 
         public bool Fails { get; set; }
 
+        /// <summary>Tells the first hits (none) before it waits, as the search by meaning does.</summary>
+        public bool ReportsEarly { get; set; }
+
+        public bool NewestFirst { get; set; }
+
         public Task Reached => _reached.Task.WaitAsync(TimeSpan.FromSeconds(30));
 
         public void Hold()
@@ -349,6 +401,11 @@ public sealed class QuickOpenTypingTests
                 Asked.Add(query);
             }
 
+            if (ReportsEarly)
+            {
+                early?.Report([]);
+            }
+
             if (_held is { } held)
             {
                 _reached.TrySetResult();
@@ -357,7 +414,7 @@ public sealed class QuickOpenTypingTests
 
             return Fails
                 ? throw new InvalidOperationException("broken")
-                : cards.Where(c => c.Title.StartsWith(query, StringComparison.OrdinalIgnoreCase)).Select(c => new CardSearchHit(c, 0, null, null)).ToList();
+                : (NewestFirst ? cards.Reverse() : cards).Where(c => c.Title.StartsWith(query, StringComparison.OrdinalIgnoreCase)).Select(c => new CardSearchHit(c, 0, null, null)).ToList();
         }
     }
 
