@@ -476,7 +476,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | M2 | Settings › AI & Models › Compute devices | `DeviceProof.Fastest`, `PretrainedModel.Load`, `WeightPlacements`, `ComputeResources.MaxCpuThreads` | None | ✅ | Qwen2.5-Coder-7B (a 4-bit file) fits whole on your 8 GB GPU: 23 tokens a second, 58 s to load |
 | M3 | Settings › "Run AI Doctor"; the feature list in AI & Models | `ComputeResources`, `AutoWeights` | None | ☑ | – |
 | M4 | Settings › "Compare models…"; palette "Model Arena: Compare Local Models"; AI workbench › "Open Arena" | `CreateGenerator`, `ChatGenerator`, `ISpeechRecognizer`, `TuningMetrics` | Any two models | ☑ | – |
-| M5 | Settings › AI & Models (Models) and Settings › Eco mode | `ModelHost`, `ComputeResources` | None | ☑ | – |
+| M5 | Settings › AI & Models (Models) and Settings › Eco mode | `ModelHost`, `ComputeResources` | None | ☑ | A model that does not fit beside another gets GPU memory lent by it (`ComputeResources.LendDeviceMemory`; Idrak's default is off, the owner agreed on 27 December 2026). RTX 5050 Laptop 8 GB, Qwen3-8B Q4 for the chat and the 1.7B function model, 3 runs each: off, 190 to 206 s for 3 requests and a good chat afterwards in 1 of 3 runs; on, 27, 27 and 111 s and 3 of 3. With it on, 2 of 9 requests ran out of GPU memory. The lending model runs slower meanwhile |
 | M6 | The "tok" badge on the canvas when cards are selected | `PretrainedTokenizers` | None (only the word list of a model) | ☑ | – |
 
 ### Connections

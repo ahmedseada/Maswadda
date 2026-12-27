@@ -36,6 +36,19 @@ public static class IdrakDevices
         }
     }
 
+    /// <summary>
+    /// Lets a model that does not fit beside another borrow its GPU memory (<see cref="ComputeResources.LendDeviceMemory"/>, off in
+    /// Idrak), so that a chat model and the agent's model can work side by side. Idrak decides who lends and how much. A value in
+    /// IDRAK_LEND_DEVICE_MEMORY stays as it is. The measurement is with M5 in docs/MASWADDA-AI-FEATURES.md.
+    /// </summary>
+    public static void LendMemory()
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("IDRAK_LEND_DEVICE_MEMORY")))
+        {
+            ComputeResources.LendDeviceMemory = true;
+        }
+    }
+
     // Idrak picks from the measurements it saves the first time a device is opened, so each is opened once.
     private static void MeasureNew() => global::Idrak.Diagnostics.DeviceListing.All(Kinds);
 }

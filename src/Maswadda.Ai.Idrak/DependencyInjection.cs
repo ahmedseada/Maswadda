@@ -24,6 +24,7 @@ public static class DependencyInjection
     {
         ArgumentNullException.ThrowIfNull(services);
         IdrakDevices.UseFastestByDefault();
+        IdrakDevices.LendMemory();
 
 
         var options = new IdrakAiOptions();

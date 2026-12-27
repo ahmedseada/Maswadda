@@ -48,6 +48,15 @@ public sealed class IdrakModelHostTests : IAsyncLifetime
     }
 
     [Fact]
+    public void ModelsLendEachOtherGpuMemory_UnlessTheVariableSaysOtherwise()
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("IDRAK_LEND_DEVICE_MEMORY")))
+        {
+            Assert.True(ComputeResources.LendDeviceMemory);
+        }
+    }
+
+    [Fact]
     public async Task Unload_LeavesAModelInUse_AndUnloadsItAfterItsLease()
     {
         var unloaded = new List<string>();
