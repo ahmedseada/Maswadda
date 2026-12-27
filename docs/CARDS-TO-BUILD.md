@@ -1,11 +1,12 @@
 # Cards to build
 
-Cards without AI that the owner wants. Nothing here starts before the owner says so. Cards with AI are in
+Cards without AI that the owner wants. On 27 December 2026 the owner agreed that all cards below are built; a card added later waits
+for a new yes. Cards with AI are in
 [MASWADDA-AI-FEATURES.md](MASWADDA-AI-FEATURES.md).
 
 ## Teams Chat
 
-Added 27 December 2026. Not started.
+Added 27 December 2026.
 
 One Microsoft Teams chat in a card: pick a chat, read it and go on chatting. A second card holds a second chat.
 
@@ -27,7 +28,7 @@ Tests use a pretend server only, never Microsoft's.
 
 ## SSH
 
-Added 27 December 2026. Not started.
+Added 27 December 2026.
 
 One server in a card: click Connect and use it in a real terminal.
 
@@ -44,7 +45,7 @@ Needs: nothing to register. A real server to try it with at the end; tests use a
 
 ## Load Test
 
-Added 27 December 2026. Not started.
+Added 27 December 2026.
 
 One card that measures a web address or a command, with a switch for three ways:
 
@@ -57,35 +58,35 @@ address asks each time, because such a test can take a server down. It can use t
 
 ## TODO Finder
 
-Added 27 December 2026. Not started.
+Added 27 December 2026.
 
 Every `TODO`, `FIXME` and `HACK` of a folder with its file and line, in groups by file. A click opens the line; one can become a
 task. It leaves out `bin`, `obj`, `node_modules` and what `.gitignore` names, reads in the background, and changes no file.
 
 ## Pin
 
-Added 27 December 2026. Not started.
+Added 27 December 2026.
 
 Keeps a picture, text or card on top of all windows in a small window. Size and see-through can be set; closing it leaves the card
 as it is. Run as app may already do most of this: check it first.
 
 ## Ruler
 
-Added 27 December 2026. Not started.
+Added 27 December 2026.
 
 Measures on the screen in pixels: drag from one point to another and see width, height and distance. Escape ends it. The result can
 be copied or put on the pad. Must be right on screens with another scaling and on several screens.
 
 ## Screen to GIF
 
-Added 27 December 2026. Not started.
+Added 27 December 2026.
 
 Mark an area, record it, stop, and the GIF is on the pad. A red frame shows what is recorded; no sound, nothing is recorded before
 the click, and there is a limit on length and size. To check before building: how to write the GIF without a new library.
 
 ## Test Server
 
-Added 27 December 2026. Not started. The owner wants a minimal environment, not Windows Sandbox.
+Added 27 December 2026. The owner wants a minimal environment, not Windows Sandbox.
 
 Test a deployed app on IIS or nginx inside the card: no desktop, no extra window, thrown away on Stop.
 

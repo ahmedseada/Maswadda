@@ -62,7 +62,7 @@ The app has no size setting: the user chooses any installed model, and Idrak dec
 
 **On hold, for later:** reading text from pictures (OCR) and watching folders: I8, I9, I10 and N4. The owner must agree before any of them starts. The owner agreed to S4 and I11 on 24 December 2026. What already works stays in the app.
 
-C19, C20, C21 and W17 are on hold as well: the owner put them on this list on 27 December 2026, not to be started yet.
+C19, C20, C21 and W17: the owner agreed on 27 December 2026 that they are built.
 
 ## Feature tree
 
@@ -89,7 +89,7 @@ Maswadda AI
 │   ├── [ ] W11 Write a message from my notes  [Medium | work S | Useful]
 │   ├── [ ] W12 Translate a whole pad  [Medium | work M | Useful]
 │   ├── [ ] W13 Write a report from a pad  [Huge | work L | Useful]
-│   └── [ ] W17 Pad to slides  [Medium | work M | Useful | ⏸ on hold]
+│   └── [ ] W17 Pad to slides  [Medium | work M | Useful]
 ├── Search
 │   ├── [x] S1 Search by meaning  [Small | done | ☑]
 │   ├── [x] S2 Ask my pads  [Small | done | ✅]
@@ -137,9 +137,9 @@ Maswadda AI
 │   ├── [x] C11 Diagram from code  [Medium | done | ✅]
 │   ├── [x] C12 Local coding helper  [Medium | done | ✅]
 │   ├── [x] C14 Improve this code  [Medium | done | ✅]
-│   ├── [ ] C19 Explain Error card  [Medium | work S | Useful | ⏸ on hold]
-│   ├── [ ] C20 Ask the database  [Medium | work M | Useful | ⏸ on hold]
-│   └── [ ] C21 Code to docs  [Medium | work M | Useful | ⏸ on hold]
+│   ├── [ ] C19 Explain Error card  [Medium | work S | Useful]
+│   ├── [ ] C20 Ask the database  [Medium | work M | Useful]
+│   └── [ ] C21 Code to docs  [Medium | work M | Useful]
 ├── Organizing
 │   ├── [x] O1 Sort and tag cards  [Small | done | ✅]
 │   ├── [x] O4 Find near-duplicate cards  [Small | done | ✅]
@@ -212,7 +212,7 @@ Maswadda AI
 - [ ] **W11 Write a message from my notes** (Useful · Medium model · work S) Select five cards and get a client email, a status update or a formal Arabic letter.
 - [ ] **W12 Translate a whole pad** (Useful · Medium model · work M) Makes a second pad in the other language with the same layout, and keeps names and terms the same on every card.
 - [ ] **W13 Write a report from a pad** (Useful · Huge model · work L) 40 research cards become a structured report, section by section, with a link back to the card behind each part.
-- [ ] **W17 Pad to slides** (Useful · Medium model · work M · ⏸ on hold) A pad becomes a short slide show: a title and three or four points for each part, with the pictures and code of its cards. You change the slides, then show them full screen.
+- [ ] **W17 Pad to slides** (Useful · Medium model · work M) A pad becomes a short slide show: a title and three or four points for each part, with the pictures and code of its cards. You change the slides, then show them full screen.
 
 ### Search
 
@@ -268,9 +268,9 @@ Maswadda AI
 - [x] **C11 Diagram from code** ✅ A class or a flow becomes a Mermaid card. You see the drawing and can edit its text first.
 - [x] **C12 Local coding helper** ✅ In an Agentic Code card, a model on your PC does a coding job in a safe copy of a folder: it reads, searches and edits, and you see each step. It runs no commands; Maswadda runs the tests itself. You apply or discard the changes. Beside each model stands what it did in our small test. With real models the card itself works, but models of 7 to 8 billion parameters hardly ever solve a job: 1 of 7 tries with Qwen3-8B, none with Qwen2.5-Coder-7B.
 - [x] **C14 Improve this code** ✅ A code card gets a cleaner version, with doc comments if you want them; you see every change before you take it, and one undo brings the old code back.
-- [ ] **C19 Explain Error card** (Useful · Medium model · work S · ⏸ on hold) Paste an error or a stack trace into a small card and get the likely cause and what to try. The Checker (C2) already finds the cause of a stack trace; this gives it a card of its own.
-- [ ] **C20 Ask the database** (Useful · Medium model · work M · ⏸ on hold) Ask a Database card in Arabic or English, "which customers ordered nothing this month?", and get a query that only reads. You see it, press Run, and get the rows.
-- [ ] **C21 Code to docs** (Useful · Medium model · work M · ⏸ on hold) Drop in code or link a folder and get a README or a page about its classes and methods, as a Markdown card. No file is changed.
+- [ ] **C19 Explain Error card** (Useful · Medium model · work S) Paste an error or a stack trace into a small card and get the likely cause and what to try. The Checker (C2) already finds the cause of a stack trace; this gives it a card of its own.
+- [ ] **C20 Ask the database** (Useful · Medium model · work M) Ask a Database card in Arabic or English, "which customers ordered nothing this month?", and get a query that only reads. You see it, press Run, and get the rows.
+- [ ] **C21 Code to docs** (Useful · Medium model · work M) Drop in code or link a folder and get a README or a page about its classes and methods, as a Markdown card. No file is changed.
 
 ### Organizing
 
