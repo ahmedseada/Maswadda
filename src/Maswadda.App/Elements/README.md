@@ -418,6 +418,14 @@ to the box, so `TestServerDoor` listens on 127.0.0.1 and goes through a named pi
   (GitLab) or milestones (GitHub). It stores only the address (`ProjectAddress`) and the filters. What it shares with the
   Repository card (calls, rows, the form, the switch and the question) is in `RepositoryCardViewModel`.
 
+## Settings of a chat's model
+
+The gear beside the model of the Chat card (also in Agent mode) and of the chat with the pad is `Controls/Ai/ChatModelSettings`
+over `ChatModelSettingsViewModel` (M11). Its context is `ChatElementViewModel.ModelSettings`, null for a guest of a shared pad, and
+then there is no gear. `IChatModelSettingsPort` reads the fit of each format, loads the model as chosen and saves a copy; Idrak does
+that work. The choices belong to the model's path, for every chat: `ChatModelChoices.Of` and `.With` over
+`AppSettings.ChatModelChoices`. A model without choices has no entry there. Numbers are read by `ChatNumbers`.
+
 ## Teams Chat
 
 One chat through `ITeamsPort` (`TeamsChats`, Microsoft Graph v1.0) with `TeamsSignIn`, which shares the application ID with Azure DevOps

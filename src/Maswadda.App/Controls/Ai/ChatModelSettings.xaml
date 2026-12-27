@@ -1,0 +1,196 @@
+<UserControl x:Class="Maswadda.App.Controls.Ai.ChatModelSettings"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Maswadda.App.Controls"
+             VerticalAlignment="Center"
+             FlowDirection="LeftToRight">
+    <!-- The words are English, also in an Arabic card.
+         The gear beside a chat's model and the panel it opens. DataContext: ChatModelSettingsViewModel; without one there is no gear. -->
+    <UserControl.Style>
+        <Style TargetType="UserControl">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Style>
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="ShownWhenTrue"/>
+        <Style x:Key="PanelNote" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Style.Triggers>
+                <Trigger Property="Text" Value="">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <!-- A number with its default in the empty box, and what is wrong with it under it. DataContext: ChatNumberField. -->
+        <DataTemplate x:Key="NumberField">
+            <StackPanel Margin="0,8,0,0">
+                <DockPanel>
+                    <Grid DockPanel.Dock="Right" Width="112">
+                        <TextBox x:Name="Box" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Padding="6,4" LostKeyboardFocus="OnNumberLeft"
+                                 AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Help}" ToolTip="{Binding Help}"/>
+                        <TextBlock x:Name="Usual" Text="{Binding Usual}" Margin="12,0" FontSize="12.5" VerticalAlignment="Center" IsHitTestVisible="False" Foreground="{DynamicResource TextMutedBrush}" Visibility="Collapsed"/>
+                    </Grid>
+                    <TextBlock Text="{Binding Label}" FontSize="12.5" VerticalAlignment="Center" ToolTip="{Binding Help}"/>
+                </DockPanel>
+                <TextBlock x:Name="Wrong" Text="{Binding Error}" Style="{StaticResource PanelNote}" Foreground="{DynamicResource DangerBrush}" Margin="0,3,0,0" AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Text}" Value="">
+                    <Setter TargetName="Usual" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Error}" Value="{x:Null}">
+                    <Setter TargetName="Wrong" Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </UserControl.Resources>
+    <Grid>
+        <Button x:Name="Gear" Style="{DynamicResource IconButton}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=UserControl}}" Click="OnGear"
+                ToolTip="Settings of this model: smaller weights, context, how it answers" AutomationProperties.Name="Settings of the model">
+            <Path Style="{DynamicResource IconGlyph}" Width="14" Height="14" StrokeThickness="1.4" Data="{DynamicResource IconSettings}"/>
+        </Button>
+        <Popup x:Name="Panel" PlacementTarget="{Binding ElementName=Gear}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" Focusable="False" Opened="OnOpened" Closed="OnClosed">
+            <Border x:Name="Body" Width="396" Margin="8" MaxHeight="600" Background="{DynamicResource SurfaceElevatedBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" CornerRadius="10"
+                    TextElement.Foreground="{DynamicResource TextPrimaryBrush}" TextElement.FontWeight="Normal" TextElement.FontStyle="Normal" KeyDown="OnKeyDown"
+                    KeyboardNavigation.TabNavigation="Cycle" AutomationProperties.Name="Settings of the model">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                    <StackPanel Margin="14,12,14,14">
+                        <TextBlock Text="{Binding ModelName}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding ModelName}"/>
+                        <controls:Skeleton IsLoading="{Binding ShowsSkeleton}" Count="5" Margin="0,8,0,0"/>
+
+                        <StackPanel Visibility="{Binding HasFit, Converter={StaticResource ShownWhenTrue}}">
+                            <TextBlock Text="Smaller formats answer worse. Making an already small format smaller makes it worse again." Style="{StaticResource PanelNote}" Margin="0,4,0,6"/>
+                            <ListBox x:Name="Formats" ItemsSource="{Binding Formats}" SelectedItem="{Binding Chosen}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="-6,0" AutomationProperties.Name="Format of the weights">
+                                <ListBox.Template>
+                                    <!-- Without a scroll area of its own, which would keep the wheel from the panel. -->
+                                    <ControlTemplate TargetType="ListBox">
+                                        <ItemsPresenter/>
+                                    </ControlTemplate>
+                                </ListBox.Template>
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="AutomationProperties.Name" Value="{Binding Spoken}"/>
+                                        <Setter Property="ToolTip" Value="{Binding Detail}"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListBoxItem">
+                                                    <Border x:Name="Back" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="6" Padding="6,4">
+                                                        <DockPanel>
+                                                            <Grid DockPanel.Dock="Left" Width="14" Height="14" Margin="0,1,8,0" VerticalAlignment="Top">
+                                                                <Ellipse x:Name="Ring" Stroke="{DynamicResource TextMutedBrush}" StrokeThickness="1.4"/>
+                                                                <Ellipse x:Name="Dot" Margin="4" Fill="{DynamicResource AccentBrush}" Visibility="Collapsed"/>
+                                                            </Grid>
+                                                            <ContentPresenter/>
+                                                        </DockPanel>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="Back" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                                                        </Trigger>
+                                                        <Trigger Property="IsSelected" Value="True">
+                                                            <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource AccentBrush}"/>
+                                                            <Setter TargetName="Dot" Property="Visibility" Value="Visible"/>
+                                                        </Trigger>
+                                                        <Trigger Property="IsKeyboardFocused" Value="True">
+                                                            <Setter TargetName="Back" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel>
+                                            <DockPanel>
+                                                <TextBlock x:Name="Fit" DockPanel.Dock="Right" Text="{Binding FitText}" FontSize="11.5" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Size}" FontSize="11.5" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                <TextBlock Text="{Binding Title}" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding Note, Mode=OneWay}" Style="{StaticResource PanelNote}" FontSize="11"/>
+                                        </StackPanel>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Fit}" Value="Fits">
+                                                <Setter TargetName="Fit" Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Fit}" Value="Partly">
+                                                <Setter TargetName="Fit" Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Fit}" Value="DoesNotFit">
+                                                <Setter TargetName="Fit" Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+
+                            <ContentControl Content="{Binding Context}" ContentTemplate="{StaticResource NumberField}" Focusable="False"/>
+                            <DockPanel Margin="0,8,0,0" Visibility="{Binding ShowsPlacement, Converter={StaticResource ShownWhenTrue}}">
+                                <TextBlock Text="Layers" FontSize="12.5" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                <ComboBox ItemsSource="{Binding PlacementChoices}" SelectedItem="{Binding Placement}" DisplayMemberPath="Label" Padding="8,4" Width="236" HorizontalAlignment="Right"
+                                          ToolTip="Where the model's layers go" AutomationProperties.Name="Where the layers go"/>
+                            </DockPanel>
+                            <TextBlock Text="{Binding ReadNote, Mode=OneWay}" Style="{StaticResource PanelNote}" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite"/>
+
+                            <WrapPanel Margin="0,10,0,0">
+                                <Button Content="Use" Command="{Binding UseCommand}" Style="{DynamicResource PrimaryAccentButtonStyle}" Padding="16,5" Margin="0,0,8,0" ToolTip="Load the model like this now, and from now on in every chat"/>
+                                <Button Content="Unload and check again" Command="{Binding CheckAgainCommand}" Style="{DynamicResource ToolbarButtonStyle}" Padding="10,5" Margin="0,0,8,0"
+                                        Visibility="{Binding HasLoaded, Converter={StaticResource ShownWhenTrue}}" ToolTip="Unload the models nobody uses now and see what fits then"/>
+                                <Button Content="Back to defaults" Command="{Binding DefaultsCommand}" Style="{DynamicResource ToolbarButtonStyle}" Padding="10,5"/>
+                            </WrapPanel>
+                        </StackPanel>
+
+                        <DockPanel Margin="0,10,0,0" Visibility="{Binding IsBusy, Converter={StaticResource ShownWhenTrue}}">
+                            <Button DockPanel.Dock="Right" Content="Cancel" Command="{Binding CancelCommand}" Style="{DynamicResource ToolbarButtonStyle}" Padding="10,4" Margin="10,0,0,0"/>
+                            <ProgressBar Height="4" Value="{Binding Percent, Mode=OneWay, TargetNullValue=0}" IsIndeterminate="{Binding IsWaiting, Mode=OneWay}" AutomationProperties.Name="Progress"/>
+                        </DockPanel>
+                        <TextBlock Text="{Binding Status, TargetNullValue=''}" Margin="0,6,0,0" AutomationProperties.LiveSetting="Assertive">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource PanelNote}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsProblem}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+
+                        <StackPanel Visibility="{Binding HasFit, Converter={StaticResource ShownWhenTrue}}">
+                            <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,12,0,4"/>
+                            <Expander x:Name="Copy" Header="Save a smaller copy" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,4,0,0">
+                                <StackPanel Margin="4,4,0,4">
+                                    <TextBlock Text="{Binding CopyNote, Mode=OneWay}" Style="{StaticResource PanelNote}"/>
+                                    <StackPanel Visibility="{Binding CanCopyModel, Converter={StaticResource ShownWhenTrue}}">
+                                        <TextBox Text="{Binding CopyName, UpdateSourceTrigger=PropertyChanged}" Padding="6,4" Margin="0,8,0,0" AutomationProperties.Name="Name of the copy"/>
+                                        <DockPanel Margin="0,8,0,0">
+                                            <Button DockPanel.Dock="Left" Content="Save a copy" Command="{Binding SaveCopyCommand}" Style="{DynamicResource ToolbarButtonStyle}" Padding="10,4"/>
+                                            <Button DockPanel.Dock="Right" Content="Folder…" Click="OnPickFolder" Style="{DynamicResource ToolbarButtonStyle}" Padding="10,4"/>
+                                            <TextBlock Text="{Binding CopyPlace}" Style="{StaticResource PanelNote}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0" ToolTip="{Binding CopyPlace}"/>
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding KeptNote, Mode=OneWay}" Style="{StaticResource PanelNote}" Margin="0,8,0,0"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Expander>
+                            <Expander x:Name="HowItAnswers" Header="How it answers" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,0">
+                                <StackPanel Margin="4,0,0,0">
+                                    <TextBlock Text="These are for the agent. Its own values were measured with the pad's tools: with others it may use the tools worse." Style="{StaticResource PanelNote}" Foreground="{DynamicResource WarningBrush}"
+                                               Margin="0,6,0,0" Visibility="{Binding IsAgent, Converter={StaticResource ShownWhenTrue}}"/>
+                                    <ItemsControl ItemsSource="{Binding Answers}" ItemTemplate="{StaticResource NumberField}" Focusable="False"/>
+                                    <TextBlock Text="An empty box is the default. The numbers count from the next message." Style="{StaticResource PanelNote}" Margin="0,8,0,0"/>
+                                </StackPanel>
+                            </Expander>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Popup>
+    </Grid>
+</UserControl>

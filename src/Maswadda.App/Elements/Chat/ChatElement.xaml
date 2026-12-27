@@ -168,6 +168,7 @@
                 <Button DockPanel.Dock="Right" Command="{Binding NewChatCommand}" Style="{StaticResource ChatIconStyle}" ToolTip="New chat: forget this conversation and start again" AutomationProperties.Name="New chat">
                     <Path Style="{StaticResource ChatGlyphStyle}" Data="{StaticResource IconPlus}"/>
                 </Button>
+                <ai:ChatModelSettings DockPanel.Dock="Right" DataContext="{Binding ModelSettings}" Foreground="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Panel}}" Opacity="0.65"/>
                 <ai:ChatModelChoice DataContext="{Binding ModelChoice}" IsQuiet="True" Foreground="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Panel}}" VerticalAlignment="Center"/>
             </DockPanel>
 

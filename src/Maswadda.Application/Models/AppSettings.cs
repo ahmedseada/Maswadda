@@ -197,6 +197,9 @@ public sealed record AppSettings
     /// </summary>
     public string? AiSlotModels { get; init; }
 
+    /// <summary>What the user chose for each chat model (weights, context, answers), as JSON. Read and write it with <see cref="Ai.ChatModelChoices"/>; edited in the chats, not a Settings row.</summary>
+    public string? ChatModelChoices { get; init; }
+
     // AI & Idrak Level 2 Spatial Workflow Controls
     public bool EnableThinkingReasoningCards { get; init; } = true;
     /// <summary>Offer background text extraction for dropped media (opt-in; results are reviewed before they reach a card).</summary>

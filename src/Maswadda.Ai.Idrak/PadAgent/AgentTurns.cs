@@ -12,7 +12,7 @@ namespace Maswadda.Ai.Idrak.PadAgent;
 /// while a tool runs, the conversation needs nothing of the model: it can then be let go for the model of the chat, and is loaded
 /// again when the conversation goes on. Two loaded models gave wrong answers on an 8 GB card (R5).
 /// </summary>
-internal sealed class AgentTurns(Func<Task<ModelLease<PretrainedModel>>> lease, Func<CancellationToken, Task> unloadOthers, AgentStages stages) : IChatModel, IDisposable
+internal sealed class AgentTurns(Func<Task<ModelLease<PretrainedModel>>> lease, Func<CancellationToken, Task> unloadOthers, AgentStages stages, int? context = null) : IChatModel, IDisposable
 {
     private ModelLease<PretrainedModel>? _lease;
     private ChatGenerator? _chat;
@@ -25,7 +25,7 @@ internal sealed class AgentTurns(Func<Task<ModelLease<PretrainedModel>>> lease, 
 
     public int MaxPositions { get; private set; }
 
-    public int Context => Math.Min(IdrakModelHost.ContextLength, MaxPositions);
+    public int Context => Math.Min(context ?? IdrakModelHost.ContextLength, MaxPositions);
 
     public IReadOnlySet<string> PartKinds { get; private set; } = ChatParts.TextOnly;
 

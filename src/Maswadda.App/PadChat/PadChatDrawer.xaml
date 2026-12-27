@@ -49,8 +49,8 @@
                 <ai:ChatModelChoice DataContext="{Binding ModelChoice}"
                                     IsQuiet="True"
                                     Foreground="{DynamicResource TextSecondaryBrush}"
-                                    MaxWidth="230"
-                                    Margin="0,0,4,0"/>
+                                    MaxWidth="230"/>
+                <ai:ChatModelSettings DataContext="{Binding ModelSettings}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,4,0"/>
                 <Button Command="{Binding NewChatCommand}"
                         Style="{StaticResource IconButton}"
                         ToolTip="New chat: forget this pad's conversation and start again"

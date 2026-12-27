@@ -272,22 +272,26 @@ public sealed class AiRun
     /// <summary>
     /// Leases the run's decoder on its slot's device, reporting the load between 10% and 40%. <paramref name="modelPath"/> is
     /// an installed model the user chose for this one run instead of the one from Settings; <paramref name="context"/> as in
-    /// <see cref="IdrakModelHost.LeaseTextAsync"/>.
+    /// <see cref="IdrakModelHost.LeaseTextAsync"/>, and so are <paramref name="chosen"/> and <paramref name="dropWhenCancelled"/>.
     /// </summary>
-    public Task<ModelLease<PretrainedModel>> LeaseTextAsync(string? modelPath = null, int? context = null)
+    public Task<ModelLease<PretrainedModel>> LeaseTextAsync(string? modelPath = null, int? context = null, ChatLoadSettings? chosen = null, bool dropWhenCancelled = false, IProgress<double>? loading = null)
     {
         string path = modelPath ?? RequireModel().Path;
         string name = modelPath is null ? RequireModel().Name : ModelNames.Of(modelPath);
         Report(10, $"Loading {name}");
-        var progress = new Progress<double>(f => Operation.Report(10 + 30 * f, $"Loading {name} ({f:P0})"));
+        var progress = new Progress<double>(f =>
+        {
+            Operation.Report(10 + 30 * f, $"Loading {name} ({f:P0})");
+            loading?.Report(f);
+        });
         AiModelSlot slot = _feature.Slot switch
         {
             AiModelSlot.None => AiModelSlot.Chat,
-            AiModelSlot.CodeHelp when Model is { } chosen => ModelRoles.SlotFor(chosen.Role), // the device of the model's own kind, so it is not loaded twice
+            AiModelSlot.CodeHelp when Model is { } own => ModelRoles.SlotFor(own.Role), // the device of the model's own kind, so it is not loaded twice
             AiModelSlot.PadAgent => AiModelSlot.Chat, // the device of the chats, so one model is not loaded twice
             _ => _feature.Slot
         };
-        return _owner.HostForRun.LeaseTextAsync(path, progress, Token, slot, context);
+        return _owner.HostForRun.LeaseTextAsync(path, progress, Token, slot, context, chosen, dropWhenCancelled);
     }
 
     public Task<ModelLease<ISpeechRecognizer>> LeaseSpeechAsync()
