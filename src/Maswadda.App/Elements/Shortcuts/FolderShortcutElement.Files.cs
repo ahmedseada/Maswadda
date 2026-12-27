@@ -68,10 +68,8 @@ public sealed partial class FolderShortcutElementViewModel
             return;
         }
 
-        if (CardOf(board, row.Path) is { } open)
+        if (CodeFileCards.Show(board, row.Path))
         {
-            board.SelectByIds([open.Id]);
-            board.CenterOnItem(open.Id);
             return;
         }
 
@@ -99,7 +97,7 @@ public sealed partial class FolderShortcutElementViewModel
             tree.Notice = null;
             if (file is { Problem: TextFileProblem.None, Format: { } format })
             {
-                await AddCodeCardAsync(board, row, file.Text, format);
+                await CodeFileCards.AddAsync(board, Model, row.Name, row.Path, file.Text, format);
             }
             else if (FileTypeClassifier.RunsWhenOpened(row.Name))
             {
@@ -117,21 +115,6 @@ public sealed partial class FolderShortcutElementViewModel
         finally
         {
             _isOpeningFile = false;
-        }
-    }
-
-    /// <summary>The card on this pad that shows the file.</summary>
-    private static CanvasItemViewModel? CardOf(BoardViewModel board, string path) =>
-        board.Items.FirstOrDefault(i => string.Equals(CodeFileLink.Of(i.Model)?.Path, path, StringComparison.OrdinalIgnoreCase));
-
-    private async Task AddCodeCardAsync(BoardViewModel board, FolderRow row, string text, TextFileFormat format)
-    {
-        DateTimeOffset now = DateTimeOffset.UtcNow;
-        CanvasItem card = NewCards.Create(board, Model, [new NewCard(CanvasItemType.Code, row.Name, text, CodeLanguage: CodeFileLink.LanguageOf(row.Name))], now)[0];
-        card.SetMetadata(CodeFileLink.For(card.Id, row.Path, text, format).In(CardMetadata.Parse(card.Metadata)).ToJson(), now);
-        if (await board.CommitGraphEditAsync(new CardGraphEdit($"Open “{row.Name}”", [card], [], [], []), syncView: true) is not null)
-        {
-            board.SelectByIds([card.Id]);
         }
     }
 

@@ -124,5 +124,8 @@ public enum CanvasItemType
     Ssh = 78,
 
     /// <summary>One Microsoft Teams chat of the user, read and answered. It stores which chat, never a message or a sign-in.</summary>
-    TeamsChat = 79
+    TeamsChat = 79,
+
+    /// <summary>An error the user pasted, and what a model on this PC says about it: the likely cause and what to try.</summary>
+    ExplainError = 81
 }

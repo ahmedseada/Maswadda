@@ -47,7 +47,8 @@ public enum AiFeatureId
     ImproveCode = 62,
     WhatChanged = 63,
     PadAgent = 64,
-    AgenticCode = 65
+    AgenticCode = 65,
+    AskDatabase = 66
 }
 
 /// <summary>The kind of model a feature needs (one model per slot).</summary>
@@ -141,6 +142,7 @@ public static class AiFeatureCatalog
         new(AiFeatureId.ImproveCode, "Improve code", AiModelSlot.CodeHelp, AiFeatureToggle.None, true, null, "Proposes a cleaner version of a code card, as a difference to accept or not."),
         new(AiFeatureId.WhatChanged, "What changed?", AiModelSlot.CodeHelp, AiFeatureToggle.None, true, null, "Tells what changed in a folder since its last commit, with a commit message to copy."),
         new(AiFeatureId.AgenticCode, "Agentic Code", AiModelSlot.CodeHelp, AiFeatureToggle.None, true, null, "Does a coding job in a safe copy of a folder, with the model chosen in the card."),
+        new(AiFeatureId.AskDatabase, "Ask the database", AiModelSlot.Chat, AiFeatureToggle.None, true, null, "Writes a query that only reads for a question on a Database card. It does not run it."),
     ];
 
     private static readonly Dictionary<AiFeatureId, AiFeatureDescriptor> ById = Descriptors.ToDictionary(d => d.Id);

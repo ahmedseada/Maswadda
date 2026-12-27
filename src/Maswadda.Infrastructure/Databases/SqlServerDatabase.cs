@@ -44,7 +44,28 @@ public sealed class SqlServerDatabase : IDatabasePort
                 ORDER BY s.name, o.name, c.column_id
                 """;
             command.Parameters.Add("@max", SqlDbType.Int).Value = DatabaseLimits.MaxTables;
-            return await TableListReader.ReadAsync(await command.ExecuteReaderAsync(token).ConfigureAwait(false), hasSchema: true, token).ConfigureAwait(false);
+            IReadOnlyList<DatabaseTable> tables = await TableListReader.ReadAsync(await command.ExecuteReaderAsync(token).ConfigureAwait(false), hasSchema: true, token).ConfigureAwait(false);
+            await using SqlCommand keys = open.CreateCommand();
+            keys.CommandText = """
+                SELECT s.name, o.name, c.name, CAST(NULL AS nvarchar(128)), CAST(NULL AS nvarchar(128)), CAST(NULL AS nvarchar(128))
+                FROM sys.indexes i
+                JOIN sys.index_columns k ON k.object_id = i.object_id AND k.index_id = i.index_id AND k.is_included_column = 0
+                JOIN sys.columns c ON c.object_id = k.object_id AND c.column_id = k.column_id
+                JOIN sys.objects o ON o.object_id = i.object_id
+                JOIN sys.schemas s ON s.schema_id = o.schema_id
+                WHERE i.is_primary_key = 1 AND o.type = 'U' AND o.is_ms_shipped = 0
+                UNION ALL
+                SELECT s.name, o.name, c.name, ts.name, t.name, tc.name
+                FROM sys.foreign_key_columns f
+                JOIN sys.objects o ON o.object_id = f.parent_object_id
+                JOIN sys.schemas s ON s.schema_id = o.schema_id
+                JOIN sys.columns c ON c.object_id = f.parent_object_id AND c.column_id = f.parent_column_id
+                JOIN sys.objects t ON t.object_id = f.referenced_object_id
+                JOIN sys.schemas ts ON ts.schema_id = t.schema_id
+                JOIN sys.columns tc ON tc.object_id = f.referenced_object_id AND tc.column_id = f.referenced_column_id
+                WHERE o.is_ms_shipped = 0
+                """;
+            return await TableListReader.WithKeysAsync(tables, await keys.ExecuteReaderAsync(token).ConfigureAwait(false), hasSchema: true, token).ConfigureAwait(false);
         }, ShortTimeout, password, ct);
 
     public Task<DatabaseResult> QueryAsync(DatabaseConnection connection, string? password, string sql, IReadOnlyDictionary<string, string> values, DatabaseLimits limits, CancellationToken ct = default) =>

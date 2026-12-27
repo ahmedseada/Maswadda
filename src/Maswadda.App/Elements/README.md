@@ -446,6 +446,14 @@ runs inside `RealPixels.Use()`, never across an `await`.
   the API Request and Command cards. Another computer is asked about each time; do not add a way to allow one for good.
 - `LoadComparison` calls two runs different only when a rank test (5 %) says so and the difference is at least 2 %.
 
+## Explain Error
+
+- The Checker's service (`CodeTaskChecker.ExplainErrorAsync`, C2) does the work; the card stores the error, the answer, the
+  language and the model. The text can hold a password: never put it, or the message of an exception about it, into a log.
+- `PastedError.Command` takes the paste away from the box: a new error replaces the old one and is explained at once.
+- Files that the error names by their whole path on a drive with a letter become links. One is read only by a click, into a Code
+  card (`CodeFileCards`, shared with the Folder card), and the model never gets it. Network paths are not even looked for.
+
 ## Reactions
 
 Every card can carry emoji reactions: the `card.react` action (quick picks 😂 👍 ❤️ 🔥 🎉 ✅ ❓ 👀, a "More…" submenu

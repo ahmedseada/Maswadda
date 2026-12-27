@@ -27,7 +27,7 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
     public AiModelReadiness CheckReadiness(AiModelTier tier, CodeModelPurpose purpose = CodeModelPurpose.Analyze) =>
         Evaluate(tier, purpose).Readiness;
 
-    private (AiModelReadiness Readiness, DiscoveredIdrakModel? Model, DeviceChoice? Device) Evaluate(AiModelTier tier, CodeModelPurpose purpose)
+    private (AiModelReadiness Readiness, DiscoveredIdrakModel? Model, DeviceChoice? Device) Evaluate(AiModelTier tier, CodeModelPurpose purpose, string? modelPath = null)
     {
         AppSettings settings = Settings;
         if (!settings.EnableAiFeatures)
@@ -39,7 +39,8 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
         try
         {
             // The chat model the user chose; the code model only when no chat model is installed.
-            chosen = Ai.Locator.FindChatModel() ?? Ai.Locator.FindCodingModel();
+            chosen = modelPath is null ? Ai.Locator.FindChatModel() ?? Ai.Locator.FindCodingModel()
+                : Ai.Locator.DiscoverInstalledModels().FirstOrDefault(m => string.Equals(m.Path, modelPath, StringComparison.OrdinalIgnoreCase));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -51,6 +52,11 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
         {
             DeviceChoice device = Ai.Readiness.DeviceFor(chosen);
             return (Ready(tier, chosen, device, Ai.Readiness.PlanFor(chosen)), chosen, device);
+        }
+
+        if (modelPath is not null)
+        {
+            return (AiModelReadiness.Unavailable(tier, "the model chosen here is not installed any more.", $"Choose another one, or download it in {AiGuidance.SettingsPath}."), null, null);
         }
 
         return (AiModelReadiness.Unavailable(tier, "no chat or coder model is installed.",
@@ -78,7 +84,7 @@ public sealed class IdrakCodeCheckModel : IdrakAiServiceBase, ICodeCheckModelPor
     public async Task<AiResult<CodeModelReply>> GenerateAsync(CodeModelRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        (AiModelReadiness readiness, DiscoveredIdrakModel? model, _) = Evaluate(request.Tier, request.Purpose);
+        (AiModelReadiness readiness, DiscoveredIdrakModel? model, _) = Evaluate(request.Tier, request.Purpose, request.ModelPath);
         if (!readiness.CanRun || model is null)
         {
             return AiResult<CodeModelReply>.Fail(readiness.StatusLine);

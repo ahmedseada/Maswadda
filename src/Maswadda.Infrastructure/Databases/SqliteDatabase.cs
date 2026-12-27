@@ -38,7 +38,14 @@ public sealed class SqliteDatabase : IDatabasePort
                 ORDER BY t.name, c.cid
                 """;
             command.Parameters.AddWithValue("@max", DatabaseLimits.MaxTables);
-            return await TableListReader.ReadAsync(await command.ExecuteReaderAsync(token).ConfigureAwait(false), hasSchema: false, token).ConfigureAwait(false);
+            IReadOnlyList<DatabaseTable> tables = await TableListReader.ReadAsync(await command.ExecuteReaderAsync(token).ConfigureAwait(false), hasSchema: false, token).ConfigureAwait(false);
+            await using SqliteCommand keys = open.CreateCommand();
+            keys.CommandText = """
+                SELECT t.name, c.name, NULL, NULL FROM sqlite_schema t JOIN pragma_table_info(t.name) c WHERE t.type = 'table' AND c.pk > 0
+                UNION ALL
+                SELECT t.name, f."from", f."table", f."to" FROM sqlite_schema t JOIN pragma_foreign_key_list(t.name) f WHERE t.type = 'table'
+                """;
+            return await TableListReader.WithKeysAsync(tables, await keys.ExecuteReaderAsync(token).ConfigureAwait(false), hasSchema: false, token).ConfigureAwait(false);
         }, ShortTimeout, null, ct);
 
     public Task<DatabaseResult> QueryAsync(DatabaseConnection connection, string? password, string sql, IReadOnlyDictionary<string, string> values, DatabaseLimits limits, CancellationToken ct = default) =>

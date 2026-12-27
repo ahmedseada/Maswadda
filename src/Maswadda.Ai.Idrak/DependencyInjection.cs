@@ -3,6 +3,7 @@ using Maswadda.Ai.Idrak.Extras;
 using Maswadda.Ai.Idrak.Proposals;
 using Maswadda.Ai.Idrak.Search;
 using Maswadda.Ai.Idrak.Voice;
+using Maswadda.Application.Databases;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Proposals;
 using Microsoft.Extensions.DependencyInjection;
@@ -68,6 +69,7 @@ public static class DependencyInjection
         services.TryAddSingleton<IWritingHelpPort>(sp => sp.GetRequiredService<IdrakWritingHelpService>());
         services.TryAddSingleton<ICodeHelpPort, CodeHelp.IdrakCodeHelpService>();
         services.TryAddSingleton<IWeekSummaryPort, IdrakWeekSummaryService>();
+        services.TryAddSingleton<IAskDatabasePort, IdrakAskDatabaseService>();
         services.TryAddSingleton<ITaskStepsPort, IdrakTaskStepsService>();
         services.TryAddSingleton<IActionItemsPort, IdrakActionItemsService>();
         services.TryAddSingleton<ICardSuggestionsPort, IdrakCardSuggestionsService>();

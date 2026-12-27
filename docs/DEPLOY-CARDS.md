@@ -73,7 +73,7 @@ The first start is slow because Windows checks the new files. 29 MB of each are 
 
 | | Cards |
 |---|---|
-| Whole | Text, Code, LaTeX, lists, Table, Data viewer, Text diff, Mermaid, Counter, Timer, Calc, Reminder, Calendar, Agenda, Colour palette, Ink, QR code, Contact, Link, and Image, Audio, Video, PDF, File, GIF and stickers with a copy of their file |
+| Whole | Text, Code, LaTeX, lists, Table, Data viewer, Text diff, Mermaid, Explain Error, Counter, Timer, Calc, Reminder, Calendar, Agenda, Colour palette, Ink, QR code, Contact, Link, and Image, Audio, Video, PDF, File, GIF and stickers with a copy of their file |
 | With less | API request without secret values, headers with keys, user name and answers; Repository and Project with only their address; a pad link without its pad; Chat as a note with its text |
 | Not | Secret, Account, Mail, Database, MCP tool, Command, Environment, Event, Hook, Clipboard shelf, Terminal, SSH, Teams Chat, Test Server, Ruler, Screen to GIF, Agentic Code, TODO finder, Load test, folder and app shortcuts |
 

@@ -112,6 +112,24 @@ public sealed class SqlServerDatabaseTests(LocalDbInstance server) : IClassFixtu
     }
 
     [LocalDbFact]
+    public async Task Keys_AreRead()
+    {
+        await server.ExecuteAsync("MaswaddaCardTest", "CREATE TABLE dbo.Teams (Country char(2), Number int, CONSTRAINT PK_Teams PRIMARY KEY (Country, Number)); CREATE TABLE dbo.Players (Id int PRIMARY KEY, Country char(2), Team int, CONSTRAINT FK_Team FOREIGN KEY (Country, Team) REFERENCES dbo.Teams (Country, Number))");
+        try
+        {
+            IReadOnlyList<DatabaseTable> tables = await _database.GetTablesAsync(server.Connection, null);
+            Assert.Equal(["Country", "Number"], tables.Single(t => t.Name == "Teams").PrimaryKey.Order());
+            DatabaseTable players = tables.Single(t => t.Name == "Players");
+            Assert.Equal(["Id"], players.PrimaryKey);
+            Assert.Equal([new("Country", "dbo", "Teams", "Country"), new DatabaseLink("Team", "dbo", "Teams", "Number")], players.Links.OrderBy(l => l.Column));
+        }
+        finally
+        {
+            await server.ExecuteAsync("MaswaddaCardTest", "DROP TABLE dbo.Players, dbo.Teams");
+        }
+    }
+
+    [LocalDbFact]
     public async Task AWriteThatGotPastTheCheck_IsRolledBack()
     {
         DatabaseResult result = await SqlServerDatabase.QueryUncheckedAsync(server.Connection, null, "DELETE dbo.People; SELECT COUNT(*) FROM dbo.People", None, DatabaseLimits.Create(10, 60), CancellationToken.None);

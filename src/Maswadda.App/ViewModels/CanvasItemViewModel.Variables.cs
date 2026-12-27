@@ -30,7 +30,7 @@ public abstract partial class CanvasItemViewModel
 
     /// <summary>False when the body is a path, a program, an encrypted value, a drawing, a conversation or something copied from elsewhere: renaming a variable leaves it alone.</summary>
     public bool RenamesInBody => ItemType is not (CanvasItemType.FolderShortcut or CanvasItemType.AppShortcut or CanvasItemType.BoardPortal
-        or CanvasItemType.Secret or CanvasItemType.Ink or CanvasItemType.Chat or CanvasItemType.ClipboardShelf or CanvasItemType.Terminal or CanvasItemType.TestServer
+        or CanvasItemType.Secret or CanvasItemType.Ink or CanvasItemType.Chat or CanvasItemType.ClipboardShelf or CanvasItemType.Terminal or CanvasItemType.ExplainError or CanvasItemType.TestServer
         or CanvasItemType.TodoFinder);
 
     /// <summary>True when the element stores JSON of its own, so a name must be written the way JSON writes it.</summary>

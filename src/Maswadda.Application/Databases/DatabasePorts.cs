@@ -69,7 +69,15 @@ public sealed record DatabaseResult(IReadOnlyList<DatabaseColumn> Columns, IRead
 }
 
 /// <summary>A table or view. <see cref="Schema"/> is empty for SQLite.</summary>
-public sealed record DatabaseTable(string Schema, string Name, bool IsView, IReadOnlyList<DatabaseColumn> Columns);
+public sealed record DatabaseTable(string Schema, string Name, bool IsView, IReadOnlyList<DatabaseColumn> Columns)
+{
+    public IReadOnlyList<string> PrimaryKey { get; init; } = [];
+
+    public IReadOnlyList<DatabaseLink> Links { get; init; } = [];
+}
+
+/// <summary>A column that points at another table. <see cref="TargetColumn"/> is empty when the database names only the table.</summary>
+public sealed record DatabaseLink(string Column, string Schema, string Table, string TargetColumn);
 
 /// <summary>A failure the card can show: its text holds no password, and it carries no inner exception that a log could write.</summary>
 public sealed class DatabaseException(string message) : Exception(message);

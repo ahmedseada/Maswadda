@@ -111,6 +111,11 @@ public static class ElementSamples
         CanvasItemType.TeamsChat => """{"chatId":"19:made-up@thread.v2","name":"Release team"}""",
         CanvasItemType.TodoFinder => """{"folder":"D:\\Work\\Shop"}""",
         CanvasItemType.LoadTest => """{"target":{"address":"localhost:5000/api/items"},"load":{"at":"2026-12-25T08:00:00Z","mark":"","numbers":{"count":100,"failed":2,"typical":12.4,"high":31,"slowest":88,"perSecond":640,"seconds":0.16,"reasons":[{"reason":"Status 500","count":2}]}}}""",
+        CanvasItemType.ExplainError => new ExplainErrorElementCore(new ExplainErrorElementData
+        {
+            ErrorText = "TypeError: Cannot read properties of undefined (reading 'total')\n    at sumCart (/app/cart.js:12:18)",
+            Answer = "`cart` is undefined when `sumCart` runs.\n\n- Check that the cart is loaded first."
+        }).Save(),
         CanvasItemType.Calc => "price = 1200\nprice * 14%\ntotal",
         CanvasItemType.BulletList => "Buy a cable\n  USB-C, two metres\nCall the office\nاتصل بالمكتب",
         CanvasItemType.TaskList => "[x] Write the tests\n[ ] Review the change\n[ ] Update the notes",

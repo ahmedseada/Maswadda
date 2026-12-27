@@ -72,6 +72,9 @@ public sealed record CodeModelRequest(
 {
     /// <summary>Gets the reasoning and the text so far while they are written.</summary>
     public IProgress<string>? Preview { get; init; }
+
+    /// <summary>The installed model to use this time; null for the one from Settings.</summary>
+    public string? ModelPath { get; init; }
 }
 
 /// <summary>The model's reply and which model produced it.</summary>
