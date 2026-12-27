@@ -119,6 +119,22 @@ public static class ChainRules
     /// <summary>A request that only reads, so it may be sent again and again.</summary>
     public static bool ChangesNothing(string method) => method is "GET" or "HEAD" or "OPTIONS";
 
+    /// <summary>How often a step sends its request at most, redirects aside.</summary>
+    public static int TriesOf(ChainStep step, string method)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        return step.AsksAgain && ChangesNothing(method) ? step.Tries : 1;
+    }
+
+    /// <summary>The most requests of one whole run: every step that is on, with all its tries, for each row of the table. Redirects come on top.</summary>
+    /// <param name="methodOf">The method of a step that is a card.</param>
+    public static int MostRequests(ChainData data, Func<Guid, string> methodOf)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        ArgumentNullException.ThrowIfNull(methodOf);
+        return Math.Max(1, ChainTable.Read(data.Table).Rows.Count) * data.Steps.Where(s => s.On).Sum(s => TriesOf(s, s.Card is { } card ? methodOf(card) : s.Request?.Method ?? "GET"));
+    }
+
     /// <summary>"data.token" and "$.data.token" are the same place.</summary>
     public static string FullPath(string? path)
     {

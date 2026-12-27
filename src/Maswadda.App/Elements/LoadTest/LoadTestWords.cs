@@ -18,17 +18,22 @@ internal static class LoadTestWords
 {
     public static string Limits(LoadPlan plan)
     {
-        string what = plan.IsCommand ? "runs" : "requests";
+        string what = plan.IsCommand || plan.IsChain ? "runs" : "requests";
+        string sent = plan.IsChain ? $", up to {plan.MostSent:N0} requests" : string.Empty;
         string text = plan.Mode switch
         {
-            LoadMode.Load => $"{plan.Requests:N0} {what} · {plan.AtOnce} at once",
-            LoadMode.Stress => $"Up to {plan.AtOnce} at once · {plan.Total:N0} {what} at most",
-            _ => $"{plan.Runs} times {plan.Requests:N0} {what} · {plan.AtOnce} at once"
+            LoadMode.Load => $"{plan.Requests:N0} {what}{sent} · {plan.AtOnce} at once",
+            LoadMode.Stress => $"Up to {plan.AtOnce} at once · {plan.Total:N0} {what}{(plan.IsChain ? sent : " at most")}",
+            _ => $"{plan.Runs} times {plan.Requests:N0} {what}{sent} · {plan.AtOnce} at once"
         };
         return $"{text} · {Time(plan.Limit)} at most";
     }
 
-    public static IReadOnlyList<ActionDescriptor> LimitChoices(LoadTestElementData data, bool isCommand, Func<Func<LoadTestElementData, LoadTestElementData>, ICommand> set)
+    /// <summary>Of a chain both numbers: the runs that are done, and the requests that went out.</summary>
+    public static string HowFar(LoadView view, LoadPlan plan) =>
+        plan.IsChain ? $"{view.Done:N0} of {plan.Total:N0} runs, {view.Sent:N0} requests" : $"{view.Sent:N0} of {plan.Total:N0}";
+
+    public static IReadOnlyList<ActionDescriptor> LimitChoices(LoadTestElementData data, bool isCommand, bool isChain, Func<Func<LoadTestElementData, LoadTestElementData>, ICommand> set)
     {
         int[] together = isCommand ? [1, 2, 4, 8, 16, LoadPlan.MaxCommandsAtOnce] : [1, 5, 10, 25, 50, 100, LoadPlan.MaxAtOnce];
         List<ActionDescriptor> choices = [];
@@ -39,7 +44,7 @@ internal static class LoadTestWords
         else
         {
             int[] counts = isCommand ? [10, 20, 50, 100, 500, LoadPlan.MaxCommands] : [10, 50, 100, 500, 1_000, 5_000, LoadPlan.MaxRequests];
-            choices.Add(Choice("requests", isCommand ? "Runs of the Command" : "Requests", counts, data.Requests, n => n.ToString("N0", CultureInfo.InvariantCulture), n => d => d with { Requests = n }));
+            choices.Add(Choice("requests", isCommand ? "Runs of the Command" : isChain ? "Runs of the Chain" : "Requests", counts, data.Requests, n => n.ToString("N0", CultureInfo.InvariantCulture), n => d => d with { Requests = n }));
             choices.Add(Choice("atOnce", "At Once", together, data.AtOnce, n => $"{n}", n => d => d with { AtOnce = n }));
         }
 
@@ -61,15 +66,40 @@ internal static class LoadTestWords
     {
         List<LoadTarget> far = [.. targets.Where(t => !t.IsLocal)];
         int each = plan.Total / targets.Count;
+        int number = -1;
         List<string> lines = [];
         if (far.Count > 0)
         {
             lines.Add("This is not this PC. Such a test can slow a server down or take it down for everybody who uses it. Run it only against your own server, or when its owner agreed.\n");
         }
 
-        foreach (LoadTarget target in targets.Where(t => !t.IsLocal || t.Method == "DELETE"))
+        foreach (LoadTarget target in targets)
         {
-            lines.Add($"{target.Host}: up to {each:N0} {target.Method} requests, {plan.AtOnce} at once");
+            number++;
+            if (target.IsLocal && target.Method != "DELETE")
+            {
+                continue;
+            }
+
+            if (target.Chain is { } chain)
+            {
+                lines.Add($"The chain: up to {each:N0} runs, {plan.AtOnce} at once, with up to {plan.MostSentTo(number):N0} requests in all.");
+                lines.AddRange(chain.Servers.Select(s => $"• {s}"));
+                if (chain.HasServerFromAnswer)
+                {
+                    lines.Add("One of its addresses comes from an earlier answer. In a test it goes only to this PC and to the servers named here.");
+                }
+
+                if (chain.Sends.Count > 0)
+                {
+                    lines.Add($"Goes along: {string.Join(", ", chain.Sends)}.");
+                }
+            }
+            else
+            {
+                lines.Add($"{target.Host}: up to {each:N0} {target.Method} requests, {plan.AtOnce} at once");
+            }
+
             if (target.Method == "DELETE")
             {
                 lines.Add("DELETE removes something on that server, each time.");
@@ -82,8 +112,8 @@ internal static class LoadTestWords
         }
 
         lines.Add($"It ends after {Time(plan.Limit)} at the latest. Maswadda asks this each time.");
-        string first = (far.Count > 0 ? far : [.. targets.Where(t => t.Method == "DELETE")])[0].Host!;
-        return ($"Send up to {plan.Total:N0} requests{(targets.Count == 1 ? $" to {HostOnly(first)}" : string.Empty)}?", string.Join("\n", lines));
+        string to = targets.Count > 1 || targets[0].Chain is { Servers.Count: not 1 } ? string.Empty : $" to {HostOnly(targets[0].Host!)}";
+        return ($"Send up to {plan.MostSent:N0} requests{to}?", string.Join("\n", lines));
     }
 
     public static LoadResult ResultOf(LoadOutcome outcome, string mark, DateTimeOffset now) => new(now, mark, outcome.End, outcome.Numbers)
@@ -95,12 +125,12 @@ internal static class LoadTestWords
     };
 
     /// <param name="names">Of the two targets of a comparison.</param>
-    public static string Verdict(LoadTestElementCore core, (string First, string Second)? names)
+    public static string Verdict(LoadTestElementCore core, (string First, string Second)? names, bool isChain = false)
     {
         LoadResult last = core.LastResult!;
         string text = core.Mode() switch
         {
-            LoadMode.Load => last.Numbers.Failed == 0 ? $"All {last.Numbers.Count:N0} were good." : Failed(last.Numbers) + ".",
+            LoadMode.Load => last.Numbers.Failed == 0 ? $"All {last.Numbers.Count:N0}{(isChain ? " runs" : string.Empty)} were good." : Failed(last.Numbers) + ".",
             LoadMode.Stress => Stress(last),
             _ => Benchmark(core, last, names)
         };
@@ -108,6 +138,7 @@ internal static class LoadTestWords
         {
             LoadEnd.Stopped => " You stopped it before the end.",
             LoadEnd.TimeLimit => " It reached the time limit before the end.",
+            LoadEnd.RequestLimit when isChain => " It ended when all the requests it may send were sent; a redirect counts as a request too.",
             LoadEnd.RequestLimit => " The address redirects, and each redirect counts as a request, so fewer were measured. Give the final address.",
             _ => string.Empty
         };

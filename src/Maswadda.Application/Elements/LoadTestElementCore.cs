@@ -9,7 +9,7 @@ public sealed record LoadTargetData
     /// <summary>With the names of variables and never their values.</summary>
     public string Address { get; init; } = string.Empty;
 
-    /// <summary>An API Request or Command card; it wins over the address.</summary>
+    /// <summary>An API Request, Request Chain or Command card; it wins over the address.</summary>
     public Guid? Card { get; init; }
 
     public bool IsEmpty => Card is null && string.IsNullOrWhiteSpace(Address);

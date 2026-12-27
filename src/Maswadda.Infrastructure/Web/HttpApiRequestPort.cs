@@ -14,13 +14,14 @@ namespace Maswadda.Infrastructure.Web;
 /// Sends the request of an API Request card. It follows redirects by itself, because the sign-in must not go to another
 /// server, and it writes nothing to the log: addresses and headers can hold secrets.
 /// </summary>
-public sealed class HttpApiRequestPort : IApiRequestPort, IDisposable
+/// <param name="onlyThisComputer">Every connection is refused when the name leads to another computer after all.</param>
+public sealed class HttpApiRequestPort(bool onlyThisComputer) : IApiRequestPort, IDisposable
 {
     public const int MaxBodyBytes = 1024 * 1024;
     private const int MaxRedirects = 10;
     private const int MaxHeaderText = 8_000;
 
-    private readonly HttpClient _http = Create(onlyThisComputer: false);
+    private readonly HttpClient _http = Create(onlyThisComputer);
 
     /// <summary>
     /// Accepts any certificate, so it can connect to this computer only. It is a client of its own because connections are
@@ -28,13 +29,21 @@ public sealed class HttpApiRequestPort : IApiRequestPort, IDisposable
     /// </summary>
     private readonly HttpClient _localHttp = Create(onlyThisComputer: true, acceptsAnyCertificate: true);
 
+    public HttpApiRequestPort()
+        : this(onlyThisComputer: false)
+    {
+    }
+
     static HttpApiRequestPort()
     {
         // windows-1256 and other old encodings that servers still name.
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
     }
 
-    public async Task<ApiAnswer> SendAsync(ApiCall call, CancellationToken ct = default)
+    public Task<ApiAnswer> SendAsync(ApiCall call, CancellationToken ct = default) => SendAsync(call, before: null, ct);
+
+    /// <param name="before">Called with the address before each request goes out, those after a redirect too. What it throws ends the call.</param>
+    internal async Task<ApiAnswer> SendAsync(ApiCall call, Action<Uri>? before, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(call);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -46,6 +55,7 @@ public sealed class HttpApiRequestPort : IApiRequestPort, IDisposable
             (string method, string? body, bool isSameServer, string note) = (call.Method, call.Body, true, string.Empty);
             for (int redirects = 0; ; redirects++)
             {
+                before?.Invoke(address);
                 using HttpRequestMessage request = Message(call, method, address, body, isSameServer);
                 HttpClient client = call.AcceptLocalCertificate && address.IsLoopback ? _localHttp : _http;
                 using HttpResponseMessage response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
@@ -73,15 +83,15 @@ public sealed class HttpApiRequestPort : IApiRequestPort, IDisposable
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new ApiRequestException($"No complete answer within {call.Timeout.TotalSeconds:0} seconds.");
+            throw new ApiRequestException($"No complete answer within {call.Timeout.TotalSeconds:0} seconds.") { Reason = $"No answer in {call.Timeout.TotalSeconds:0} s" };
         }
         catch (HttpRequestException ex)
         {
-            throw new ApiRequestException(Explain(ex, address, NameOf(call, address), call.AcceptLocalCertificate));
+            throw new ApiRequestException(Explain(ex, address, NameOf(call, address), call.AcceptLocalCertificate)) { Reason = ShortReason(ex) };
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or FormatException)
         {
-            throw new ApiRequestException($"The connection to {NameOf(call, address)} broke before the answer was complete.");
+            throw new ApiRequestException($"The connection to {NameOf(call, address)} broke before the answer was complete.") { Reason = "Connection broke" };
         }
     }
 
@@ -274,6 +284,15 @@ public sealed class HttpApiRequestPort : IApiRequestPort, IDisposable
     }
 
     private static string NameOf(ApiCall call, Uri address) => call.IsAddressSecret && address == call.Address ? "The server" : address.Authority;
+
+    /// <summary>Why there was no answer, in words that a load test counts.</summary>
+    internal static string ShortReason(HttpRequestException ex) => ex.HttpRequestError switch
+    {
+        HttpRequestError.NameResolutionError => "Host not found",
+        HttpRequestError.ConnectionError => "No connection",
+        HttpRequestError.SecureConnectionError => "No secure connection",
+        _ => "Not a valid answer"
+    };
 
     private static string Explain(HttpRequestException ex, Uri address, string server, bool acceptsLocal) => ex.HttpRequestError switch
     {
