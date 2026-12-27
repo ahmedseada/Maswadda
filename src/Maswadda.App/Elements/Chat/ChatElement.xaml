@@ -42,6 +42,13 @@
         </Button>
     </DataTemplate>
 
+    <DataTemplate x:Key="ChatElsewhereTemplate">
+        <Button Command="{Binding (elements:ElementChrome.Owner).OpenElsewhereCommand, RelativeSource={RelativeSource Self}}" CommandParameter="{Binding}"
+                Style="{StaticResource ElementInlineButtonStyle}" Padding="5,1" MaxWidth="320" ToolTip="Open that pad and go to this card">
+            <TextBlock FontSize="11.5" TextTrimming="CharacterEllipsis"><Run Text="{Binding Title, Mode=OneWay}" TextDecorations="Underline"/><Run Text="{Binding Pad, Mode=OneWay, StringFormat=' · {0}'}"/></TextBlock>
+        </Button>
+    </DataTemplate>
+
     <DataTemplate x:Key="AgentLineTemplate">
         <Grid>
             <Rectangle x:Name="Tint" Opacity="0.18"/>
@@ -83,24 +90,50 @@
                     <Button Content="Skip" Command="{Binding (elements:ElementChrome.Owner).SkipCommand, RelativeSource={RelativeSource Self}}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,0,5,3"
                             ToolTip="Leave it as it is. You can also type no or لا"/>
                     <Button x:Name="All" Content="Accept all" Command="{Binding (elements:ElementChrome.Owner).AcceptAllCommand, RelativeSource={RelativeSource Self}}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,0,5,3"
-                            ToolTip="Make this change and the next ones of this request without asking. Deleting is always asked."/>
+                            ToolTip="Make this change and the next ones of this request without asking. Always asked: to delete, to write a file, to open another pad and to change the look of the app."/>
                     <Button Content="Stop" Command="{Binding (elements:ElementChrome.Owner).StopCommand, RelativeSource={RelativeSource Self}}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,0,0,3"
                             ToolTip="End this request. The changes you accepted stay."/>
                 </WrapPanel>
                 <TextBlock DockPanel.Dock="Bottom" Text="{Binding Warning}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" Margin="0,5,0,0"
                            Visibility="{Binding Warning, Converter={StaticResource NullToVisibility}}"/>
                 <TextBlock DockPanel.Dock="Bottom" Text="{Binding Note}" Style="{StaticResource ChatNoteStyle}" Margin="0,5,0,0" Visibility="{Binding Note, Converter={StaticResource NullToVisibility}}"/>
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,5,0,0">
-                    <StackPanel>
-                        <ItemsControl ItemsSource="{Binding Lines}" ItemTemplate="{StaticResource AgentLineTemplate}" Focusable="False"/>
+                <Grid Margin="0,5,0,0">
+                    <!-- A change has lines or colours, never both. A written text can be long: only the lines in sight are drawn. -->
+                    <ItemsControl ItemsSource="{Binding Lines}" ItemTemplate="{StaticResource AgentLineTemplate}" Focusable="False"
+                                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel">
+                        <ItemsControl.Template>
+                            <ControlTemplate TargetType="ItemsControl">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" CanContentScroll="True" Focusable="False">
+                                    <ItemsPresenter/>
+                                </ScrollViewer>
+                            </ControlTemplate>
+                        </ItemsControl.Template>
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <VirtualizingStackPanel/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ScrollViewer.Style>
+                            <Style TargetType="ScrollViewer">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Colors.Count}" Value="0">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ScrollViewer.Style>
                         <ItemsControl ItemsSource="{Binding Colors}" ItemTemplate="{StaticResource AgentColorTemplate}" Focusable="False"/>
-                    </StackPanel>
-                </ScrollViewer>
+                    </ScrollViewer>
+                </Grid>
             </DockPanel>
         </Border>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding IsDelete}" Value="True">
                 <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding AlwaysAsk}" Value="True">
                 <Setter TargetName="All" Property="Visibility" Value="Collapsed"/>
             </DataTrigger>
         </DataTemplate.Triggers>
@@ -118,6 +151,8 @@
             <TextBlock Text="{Binding StepsLabel}" Style="{StaticResource ChatNoteStyle}" Margin="0,3,0,0" Visibility="{Binding StepsLabel, Converter={StaticResource NullToVisibility}}"/>
             <TextBlock Text="{Binding SourcesLabel}" Style="{StaticResource ChatNoteStyle}" Margin="0,5,0,2" Visibility="{Binding SourcesLabel, Converter={StaticResource NullToVisibility}}"/>
             <ItemsControl ItemsSource="{Binding Sources}" ItemTemplate="{StaticResource ChatSourceTemplate}" ItemsPanel="{StaticResource ChatChipsPanel}" Focusable="False" Margin="-5,0,0,0"/>
+            <TextBlock Text="{Binding ElsewhereLabel}" Style="{StaticResource ChatNoteStyle}" Margin="0,5,0,2" Visibility="{Binding ElsewhereLabel, Converter={StaticResource NullToVisibility}}"/>
+            <ItemsControl ItemsSource="{Binding Elsewhere}" ItemTemplate="{StaticResource ChatElsewhereTemplate}" ItemsPanel="{StaticResource ChatChipsPanel}" Focusable="False" Margin="-5,0,0,0"/>
         </StackPanel>
     </DataTemplate>
 

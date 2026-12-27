@@ -75,7 +75,11 @@ public sealed class IdrakWritingHelpService(IdrakAiContext ai) : IdrakAiServiceB
     }
 
     /// <inheritdoc />
-    public Task<AiResult<string>> ExplainSimplyAsync(string text, IProgress<string>? preview = null, CancellationToken ct = default)
+    public Task<AiResult<string>> ExplainSimplyAsync(string text, IProgress<string>? preview = null, CancellationToken ct = default) =>
+        ExplainSimplyAsync(text, modelPath: null, preview, ct);
+
+    /// <summary>The same explanation; <paramref name="modelPath"/> is an installed model to use instead of the one from Settings.</summary>
+    internal Task<AiResult<string>> ExplainSimplyAsync(string text, string? modelPath, IProgress<string>? preview, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -86,7 +90,7 @@ public sealed class IdrakWritingHelpService(IdrakAiContext ai) : IdrakAiServiceB
         bool arabic = ScriptDriftGuard.IsPrimarilyArabic(source);
         return RunAsync(AiFeatureId.ExplainSimply, null, async run =>
         {
-            using ModelLease<PretrainedModel> lease = await run.LeaseTextAsync().ConfigureAwait(false);
+            using ModelLease<PretrainedModel> lease = await run.LeaseTextAsync(modelPath).ConfigureAwait(false);
             (int tokens, int context) = Measure(lease.Model, source);
             if (tokens + ExplanationTokens + PromptReserve > context)
             {
@@ -108,7 +112,7 @@ public sealed class IdrakWritingHelpService(IdrakAiContext ai) : IdrakAiServiceB
             return string.IsNullOrWhiteSpace(explanation)
                 ? AiResult<string>.Fail("The model returned an empty explanation.")
                 : AiResult<string>.Ok(explanation.Trim());
-        }, ct);
+        }, ct, hasOwnModel: modelPath is not null);
     }
 
     /// <summary>Chat models end lines with two spaces (a Markdown line break); that is no correction when the text has none.</summary>

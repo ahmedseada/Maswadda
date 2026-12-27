@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Maswadda.Application.CardGraph;
 using Maswadda.Domain.Enums;
 
 namespace Maswadda.Application.PadAgent;
@@ -32,6 +33,13 @@ public static partial class AgentText
         Code => CanvasItemType.Code,
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "The agent cannot add such a card.")
     };
+
+    /// <summary>
+    /// Whether AI features may read all that the search knows of such a card. On the open pad each card says it for itself; of a
+    /// card on another pad only its kind is known.
+    /// </summary>
+    public static bool IsReadable(CanvasItemType type) =>
+        !PrivateCards.Has(type) && type is not (CanvasItemType.Mail or CanvasItemType.Environment or CanvasItemType.Gif or CanvasItemType.Sticker or CanvasItemType.VideoSticker);
 
     /// <summary>The kind in the app's own words.</summary>
     public static string NameOf(string type) => type switch { TaskList => "task list", Bullets => "bullet list", Code => "code card", _ => type };

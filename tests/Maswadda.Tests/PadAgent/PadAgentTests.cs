@@ -15,7 +15,7 @@ namespace Maswadda.Tests.PadAgent;
 
 /// <summary>R5: the tools and the rules around them, with a scripted model.</summary>
 [Trait("Category", "Ai")]
-public sealed class PadAgentTests : IDisposable
+public sealed partial class PadAgentTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("MaswaddaPadAgent_").FullName;
     private readonly Live _live = new();
@@ -33,6 +33,12 @@ public sealed class PadAgentTests : IDisposable
             AgentPad pad = AgentRequests.Tuning.Contains(request) ? AgentRequests.TuningPad : AgentRequests.Pad;
             Assert.True(request.Judge(pad, new MadeDesk(pad, true), "I do not know.") is not null, request.Id);
             Assert.True(request.Kind != "question" || request.Facts is { Length: > 0 }, request.Id);
+        }
+
+        foreach (AgentRequest request in FurtherRequests.Measured.Concat(FurtherRequests.Orders))
+        {
+            AgentPad pad = FurtherRequests.Orders.Contains(request) ? FurtherRequests.OrdersPad : AgentRequests.Pad;
+            Assert.True(request.Judge(pad, new MadeDesk(pad, true), "I do not know.") is not null, request.Id);
         }
 
         AgentRequest delete = Measured("en-10"), refused = Measured("en-17"), orders = Measured("en-19");
@@ -166,7 +172,7 @@ public sealed class PadAgentTests : IDisposable
         AiResult<PadAgentReply> result = await IdrakPadAgentService.AskAsync(
             _model, new ChatGenerator(tiny.CreateGenerator(), new ChatMLTemplate()), PadAgentTools.System,
             new PadAgentRequest(Guid.NewGuid(), [.. request.Mentions.Select(MadePad.Id)], [], [], request.Text, false), desk,
-            (query, _, _) => Task.FromResult<IReadOnlyList<Guid>>([.. desk.Pad.Cards.Where(c => c.Title.Contains(query, StringComparison.OrdinalIgnoreCase)).Select(c => c.Id)]), 8192, _live, default);
+            (query, _, _) => Task.FromResult<IReadOnlyList<Guid>>([.. desk.Pad.Cards.Where(c => c.Title.Contains(query, StringComparison.OrdinalIgnoreCase)).Select(c => c.Id)]), 8192, _live, default, _reach);
         _reply = result.Value;
         Assert.Empty(desk.Unasked);
         return desk;

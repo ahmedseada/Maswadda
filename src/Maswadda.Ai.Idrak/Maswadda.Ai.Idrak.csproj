@@ -32,4 +32,9 @@
     <PackageReference Include="Idrak.Audio.Plugins" Version="[$(IdrakVersion)]" ExcludeAssets="buildTransitive" PrivateAssets="contentfiles;analyzers;build;buildTransitive" />
     <PackageReference Include="Idrak.Mcp" Version="[$(IdrakVersion)]" ExcludeAssets="buildTransitive" PrivateAssets="contentfiles;analyzers;build;buildTransitive" />
   </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Maswadda.Tests" />
+  </ItemGroup>
+
 </Project>

@@ -16,6 +16,10 @@ internal static class MadePad
 
     public static AgentPad Of(params AgentCard[] cards) => new([.. cards], [], cards.Max(c => c.Number) + 1);
 
+    /// <summary>The pad as it is in the app: among the user's other pads, in the light look, on Sunday 27 December 2026 at 10:00.</summary>
+    public static AgentPad InApp(this AgentPad pad, params AgentPadName[] pads) =>
+        pad with { Id = pads[0].Id, Pads = pads, Theme = "light", Now = new DateTime(2026, 12, 27, 10, 0, 0, DateTimeKind.Unspecified) };
+
     public static AgentCard Get(this AgentPad pad, string card) => pad.Find(Id(card))!;
 }
 
@@ -36,6 +40,9 @@ internal sealed class MadeDesk(AgentPad pad, bool accept) : IPadAgentDesk
     public bool AskedAgain { get; set; }
 
     public List<string> Stages { get; } = [];
+
+    /// <summary>Told of every stage as it comes; null when one is over.</summary>
+    public Action<string?>? Staged { get; set; }
 
     /// <summary>Runs after a change was made.</summary>
     public Action? Changed { get; set; }
@@ -64,6 +71,7 @@ internal sealed class MadeDesk(AgentPad pad, bool accept) : IPadAgentDesk
 
     public void Report(string? stage)
     {
+        Staged?.Invoke(stage);
         if (stage is not null)
         {
             Stages.Add(stage);

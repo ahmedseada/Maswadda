@@ -90,6 +90,7 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
         NewChatCommand = new RelayCommand(StartAgain, onError: OnError);
         AddCardCommand = new AsyncRelayCommand<ChatTurnViewModel>(AddCardAsync, onError: OnError);
         GoToCardCommand = new RelayCommand<CanvasItemViewModel>(card => { if (card is not null) { _board?.CenterOnItem(card.Id); } }, onError: OnError);
+        OpenElsewhereCommand = new AsyncRelayCommand<ChatElsewhereData>(found => found is null || Shell is null ? Task.CompletedTask : Shell.ShowAsync(found.PadId, found.ItemId), onError: OnError);
         ForgetCardCommand = new RelayCommand<ChatCardChip>(chip => { if (chip is not null) { ChangeMentions(c => c.ForgetMention(chip.Card.Id)); } }, onError: OnError);
         AcceptCommand = new RelayCommand(() => Agent?.Answer(true), onError: OnError);
         AcceptAllCommand = new RelayCommand(() => Agent?.Answer(true, all: true), onError: OnError);
@@ -119,6 +120,9 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
     public ICommand AddCardCommand { get; }
 
     public ICommand GoToCardCommand { get; }
+
+    /// <summary>Opens the pad of a card the agent found there, and goes to the card.</summary>
+    public ICommand OpenElsewhereCommand { get; }
 
     public ICommand ForgetCardCommand { get; }
 
@@ -203,8 +207,11 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
 
     /// <summary>What the agent does and how well, with the measured scores (docs/MASWADDA-AI-FEATURES.md, R5).</summary>
     public static string AgentNote =>
-        "The agent can change the cards of this pad. It shows you every change first, and Ctrl+Z on the pad takes back what you accepted. Everything stays on this computer.\n\n"
+        "The agent can change the cards of this pad, write texts, translate, summarize and explain a card, search all your pads, open, create and rename pads, set timers, reminders and events, and more. "
+        + "It shows you every change first, and Ctrl+Z on the pad takes back what you accepted there. Everything stays on this computer.\n\n"
         + "Look at each change before you accept it: models make mistakes, and small ones make more. In our test of 40 requests, Qwen3-8B did 32 to 34 right, Maswadda Functions 1.7B 29 and Qwen3-1.7B 25 to 27.";
+
+    private IAgentShell? Shell => _board?.CreationServices as IAgentShell;
 
     /// <summary>A guest of a shared pad has no agent.</summary>
     public bool CanUseAgent => _board is { IsGuestPad: false };
@@ -477,7 +484,8 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
             Chat.History(),
             question,
             _settings?.Current.EnableThinkingReasoningCards ?? false,
-            AgentPath);
+            AgentPath,
+            Chat.Data.ModelPath);
         ChatAgentRun agent = _answers!.NewAgent(_board!, Id, _numbers ??= new AgentNumbers());
         Agent = agent;
         Follow(question, asked => _answers.Start(Id, asked, request, agent));
@@ -531,6 +539,7 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
     /// <summary>The answer ended.</summary>
     internal void Finish(ChatTurnData finished)
     {
+        Guid? leaveTo = finished.Stopped ? null : Agent?.LeaveTo;
         IsAnswering = false;
         Agent = null;
         if (!Chat.Finish(finished))
@@ -546,6 +555,10 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
 
         ShowTurns();
         Save();
+        if (leaveTo is { } pad)
+        {
+            _ = Shell?.ShowAsync(pad); // last: it closes this card
+        }
     }
 
     private void StartAgain()

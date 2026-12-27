@@ -29,10 +29,17 @@ public sealed record ChatTurnData
 
     /// <summary>What the agent did, and what the user did not want.</summary>
     public IReadOnlyList<ChatStepData> Steps { get; init; } = [];
+
+    /// <summary>What the agent found on other pads.</summary>
+    public IReadOnlyList<ChatElsewhereData> Elsewhere { get; init; } = [];
 }
 
+/// <summary>A card on another pad, with the names it and its pad had when it was found.</summary>
+public sealed record ChatElsewhereData(Guid PadId, Guid ItemId, string Title, string Pad);
+
 /// <summary>A change the agent asked for; <paramref name="Outcome"/> is null when it was made, or says why not.</summary>
-public sealed record ChatStepData(string Text, string? Outcome = null);
+/// <param name="Back">How to put it back when Ctrl+Z on the pad does not; null for a change of the pad.</param>
+public sealed record ChatStepData(string Text, string? Outcome = null, string? Back = null);
 
 /// <summary>Persisted data of a Chat card.</summary>
 public sealed record ChatElementData

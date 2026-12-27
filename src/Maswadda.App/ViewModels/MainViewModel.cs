@@ -305,7 +305,7 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         InitializeAppCommands(placeholderText);
         InitializeAskPads(askPads);
         InitializePadChat(padChat);
-        ExportBoardPngCommand = new RelayCommand(() => ExportBoardImageRequested?.Invoke(this, EventArgs.Empty), onError: ex => ReportFault("Export Board Image", ex));
+        ExportBoardPngCommand = new AsyncRelayCommand(() => SavePicture?.Invoke() ?? Task.CompletedTask, onError: ex => ReportFault("Export Board Image", ex));
         ExportStudySheetCommand = new RelayCommand<object>(p => ExportStudySheetRequested?.Invoke(this, ParsePaperStyle(p)), onError: ex => ReportFault("Export Study Sheet", ex));
 
         NewNoteCommand = new AsyncRelayCommand(() => CreateElementAtCenterAsync(ElementRegistry.Default.Get(CanvasItemType.Text)), onError: ex => ReportFault("Create Note", ex));
@@ -385,7 +385,10 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
     }
 
     public event EventHandler<AppTheme>? ThemeChanged;
-    public event EventHandler? ExportBoardImageRequested;
+
+    /// <summary>The window's part of a picture of the pad: it asks where, saves it and returns the file's name; null when the user did not want it.</summary>
+    public Func<Task<string?>>? SavePicture { get; set; }
+
     /// <summary>Raised by Export ▾ › Study sheet; carries the chosen paper style (null = the Settings default).</summary>
     public event EventHandler<StudySheetPaperStyle?>? ExportStudySheetRequested;
 
