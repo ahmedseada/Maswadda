@@ -83,41 +83,29 @@ Added 27 December 2026. Not started.
 Mark an area, record it, stop, and the GIF is on the pad. A red frame shows what is recorded; no sound, nothing is recorded before
 the click, and there is a limit on length and size. To check before building: how to write the GIF without a new library.
 
-## Sandbox
+## Test Server
 
-Added 27 December 2026. Not started.
+Added 27 December 2026. Not started. The owner wants a minimal environment, not Windows Sandbox.
 
-Test a deployed app on IIS or nginx in a computer of its own that is thrown away afterwards.
+Test a deployed app on IIS or nginx inside the card: no desktop, no extra window, thrown away on Stop.
 
-- **Use:** drop a published folder, choose IIS or nginx, press Start. The card shows the steps, then the address, a status dot and
-  the server's log. Buttons: Open, Test again (with a fresh copy), Stop. Load Test can use its address.
-- **Isolation:** Windows Sandbox, a part of Windows Pro with its own kernel. Closing it deletes everything inside. No server is
-  installed on the PC itself and no setting of it is changed.
-- **The app's folder** is shared read-only and copied inside, so the original can't change.
-- **Internet and network:** off by default. The sandbox's network also reaches the home or office network, so turning it on asks.
-  An app that needs a database outside then can't reach it; a test database goes inside too.
-- **Secrets:** warns when the folder holds settings with passwords or keys, before it is shared.
-- **A name instead of a number:** each app gets one, such as `myshop.localhost`. Browsers send names that end in `.localhost` to
-  this PC by themselves, and the card passes the request on to the sandbox with that name, so rules by host name in IIS and nginx
-  are tested too. No DNS server and no administrator rights. Several names can go to one sandbox (`api.` and `www.`).
-- **The real name**, such as `shop.example.com`, works in the browser inside the sandbox, whose own hosts file is changed. The hosts
-  file of the PC is left alone.
-- **HTTPS (SSL):** one switch. The card makes a test certificate for the app's names and sets it up in IIS or nginx. The sandbox
-  trusts it, so its browser shows no warning, also for the real name. HTTP can be sent on to HTTPS. The card shows the names and
-  the end date. The certificate and its key are deleted with the sandbox.
-  - In the browser of the PC a test certificate gives a warning. Maswadda never makes the PC trust one by itself. To check: the
-    developer certificate of .NET 10 may already cover names that end in `.dev.localhost`, without a warning.
-  - An own certificate (`.pfx`) can be used to test the real one. Its password is typed each time and never saved.
-  - To test failures: an expired certificate, or one for the wrong name.
-- **Kinds of apps:** ASP.NET Core, Angular and other static sites first; Node and old .NET Framework later.
+- **Use:** drop a published folder, choose IIS or nginx, press Start. The card shows a name, a status dot and one button; the
+  server's log opens on a click. "Test again" starts with a fresh copy. Load Test can use the address.
+- **nginx:** a tiny Linux of its own in WSL, made for the card and deleted on Stop, with the drives of the PC switched off.
+- **IIS:** IIS Express with settings of its own for each run. It reads the same `web.config` as IIS. Nothing is changed in Windows.
+- **Always:** the app runs from a copy, with its own temporary folder, settings and port, only reachable from this PC, with a limit
+  on memory; everything it started ends with it. Several cards can run side by side.
+- **Not complete:** IIS Express runs as the user on the same Windows, so an app there could still read the user's files and use the
+  network. It is for one's own apps, not for unknown ones, and the card says so. nginx in WSL is separated better, but all Linux
+  systems in WSL share one small virtual machine and its network. Complete isolation needs a virtual machine or containers.
+- **Name:** `myshop.localhost` in the browser of the PC, passed on with that name, so rules by host name are tested. No DNS server
+  and no administrator rights. The PC's hosts file is left alone, so a real name such as `shop.example.com` is sent by the card's own
+  test request, not typed in the browser.
+- **HTTPS (SSL):** one switch, with a test certificate for these names, deleted on Stop. HTTP can be sent on to HTTPS. The browser
+  warns about a test certificate; Maswadda never makes the PC trust one by itself. An own `.pfx` can be used; its password is typed
+  each time and never saved. An expired certificate or one for the wrong name can be tried on purpose.
+- **Secrets:** warns when the folder holds settings with passwords or keys. An app that finds its real database there would use it.
 
-Limits: Windows allows one sandbox at a time, so one card runs and the others wait. Windows Home does not have it.
-
-To check before building, with a small trial:
-
-- IIS inside the sandbox: can it be switched on without the internet, and how long does it take each time?
-- With the network off, can the PC still open the app's address? If not, the browser inside the sandbox shows it, or the network is
-  limited to this PC.
-- The hosting bundle of .NET and nginx for Windows: downloaded once, by the user's click, from Microsoft and nginx.org.
-- nginx for Windows is slower than on Linux: good for testing settings, not for measuring speed. nginx on Linux would need WSL or
-  containers, which isolate less or must be installed.
+To check before building, with a small trial: starting time and memory; a tiny Linux with nginx and .NET (downloaded once, by the
+user's click); whether the network of an app can be closed without administrator rights; ASP.NET Core in IIS Express; HTTPS ports of
+IIS Express; whether the developer certificate of .NET 10 covers names that end in `.dev.localhost`.
