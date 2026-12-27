@@ -92,6 +92,9 @@ Test a deployed app on IIS or nginx inside the card: no desktop, no extra window
 - **Use:** drop a published folder, choose IIS or nginx, press Start. The card shows a name, a status dot and one button; the
   server's log opens on a click. "Test again" starts with a fresh copy. Load Test can use the address.
 - **nginx:** a tiny Linux of its own in WSL, made for the card and deleted on Stop, with the drives of the PC switched off.
+- **Which Linux:** CentOS Stream in its smallest form first, close to servers with Red Hat, Rocky or Alma. Alpine as a much smaller
+  choice, but .NET apps must be published for it (`linux-musl-x64`). The old CentOS 7 and 8 get no more updates and are not offered.
+  The kernel is the one of WSL, so SELinux and the firewall of a real server are not tested.
 - **IIS:** IIS Express with settings of its own for each run. It reads the same `web.config` as IIS. Nothing is changed in Windows.
 - **Always:** the app runs from a copy, with its own temporary folder, settings and port, only reachable from this PC, with a limit
   on memory; everything it started ends with it. Several cards can run side by side.
