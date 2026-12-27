@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
 using Maswadda.Application.ApiRequests;
 using Maswadda.Infrastructure.Web;
 using Xunit;
@@ -93,6 +95,67 @@ internal static class TestServerKit
         }
     }
 
+    public static int FreePort()
+    {
+        using var free = new TcpListener(IPAddress.Loopback, 0);
+        free.Start();
+        return ((IPEndPoint)free.LocalEndpoint).Port;
+    }
+
     private static string? FolderWith(string variable, string file) =>
         Environment.GetEnvironmentVariable(variable) is { Length: > 0 } folder && Directory.Exists(folder) && Directory.EnumerateFiles(folder, file).Any() ? folder : null;
+}
+
+/// <summary>Stands for a service of this PC, such as a database: it sends back what it gets, on a free port of 127.0.0.1.</summary>
+internal sealed class EchoService : IDisposable
+{
+    private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+    private int _open;
+
+    public EchoService()
+    {
+        _listener.Start();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                while (true)
+                {
+                    TcpClient client = await _listener.AcceptTcpClientAsync();
+                    _ = Task.Run(() => EchoAsync(client));
+                }
+            }
+            catch (Exception ex) when (ex is SocketException or ObjectDisposedException)
+            {
+                // It closes.
+            }
+        });
+    }
+
+    public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+
+    public int Open => Volatile.Read(ref _open);
+
+    public void Dispose() => _listener.Dispose();
+
+    private async Task EchoAsync(TcpClient client)
+    {
+        Interlocked.Increment(ref _open);
+        try
+        {
+            using (client)
+            {
+                client.NoDelay = true;
+                await client.GetStream().CopyToAsync(client.GetStream());
+            }
+        }
+        catch (Exception ex) when (ex is IOException or SocketException)
+        {
+            // The other side went away.
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _open);
+        }
+    }
 }

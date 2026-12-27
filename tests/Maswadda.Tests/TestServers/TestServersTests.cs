@@ -247,6 +247,126 @@ public sealed class TestServersTests(ITestOutputHelper output) : IDisposable
         }
     }
 
+    [NginxFact]
+    public async Task AChosenPort_IsKept_AndATakenOneStartsNothing()
+    {
+        TestServerKit.PublishStatic(Site);
+        int port = TestServerKit.FreePort();
+        for (int i = 0; i < 3; i++)
+        {
+            // "Test again" at once, with connections that were open to the end.
+            using ITestServerRun again = await StartAsync(s => s with { Port = port, FirstPort = 20_000 });
+            Assert.Equal(port, again.Address.Port);
+            (int Status, string Body)[] all = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => GetAsync(again.Address)));
+            Assert.All(all, a => Assert.Equal(200, a.Status));
+        }
+
+        using ITestServerRun one = await StartAsync(s => s with { Port = port, Https = true });
+        Assert.Equal((port, port + 1), (one.Address.Port, one.SecureAddress!.Port));
+        TestServerException second = await Assert.ThrowsAsync<TestServerException>(() => StartAsync(s => s with { Port = port, Name = "two" }));
+        Assert.Contains($"Port {port} is taken", second.Message, StringComparison.Ordinal);
+        Assert.Equal(2, Directory.EnumerateFileSystemEntries(Root).Count()); // the box of the first and its lock
+        Assert.Equal((200, "static page"), await GetAsync(one.Address));
+    }
+
+    [Fact]
+    public async Task APortOfAnotherProgram_IsTaken_OnAnyAddress()
+    {
+        using var other = new TcpListener(IPAddress.IPv6Loopback, 0); // a browser would ask it first for name.localhost
+        other.Start();
+        int port = ((IPEndPoint)other.LocalEndpoint).Port;
+        var start = new TestServerStart { Folder = Site, Name = "shop", Nginx = "", Port = port };
+        TestServerException taken = await Assert.ThrowsAsync<TestServerException>(() => TestServerPortChoice.ListenAsync(start, 0, default));
+        Assert.Contains("nothing was started", taken.Message, StringComparison.Ordinal);
+        await Assert.ThrowsAsync<ArgumentException>(() => TestServerPortChoice.ListenAsync(start with { Network = IPAddress.Any }, 0, default));
+        await Assert.ThrowsAsync<ArgumentException>(() => TestServerPortChoice.ListenAsync(start with { Network = IPAddress.IPv6Any }, 0, default));
+
+        // Without a chosen port the network gets the same number as this PC.
+        TcpListener[] both = await TestServerPortChoice.ListenAsync(start with { Port = null, FirstPort = port, Network = IPAddress.IPv6Loopback }, 0, default);
+        try
+        {
+            Assert.Equal([IPAddress.Loopback, IPAddress.IPv6Loopback], both.Select(l => ((IPEndPoint)l.LocalEndpoint).Address));
+            Assert.Equal(((IPEndPoint)both[0].LocalEndpoint).Port, ((IPEndPoint)both[1].LocalEndpoint).Port);
+            Assert.NotEqual(port, ((IPEndPoint)both[0].LocalEndpoint).Port);
+        }
+        finally
+        {
+            Array.ForEach(both, l => l.Dispose());
+        }
+    }
+
+    /// <summary>::1 stands for the address in the network: a test opens nothing beyond this PC.</summary>
+    [NginxFact]
+    public async Task OpenToTheNetwork_TheAppSeesWhoVisits_AndItClosesAlone()
+    {
+        TestServerKit.PublishApp(Site);
+        using ITestServerRun plain = await StartAsync();
+        Assert.Null(plain.NetworkAddress);
+        foreach (bool isSecure in new[] { false, true })
+        {
+            using ITestServerRun run = await StartAsync(s => s with { Network = IPAddress.IPv6Loopback, Https = isSecure });
+            Uri main = run.SecureAddress ?? run.Address;
+            Assert.Equal(new Uri($"{main.Scheme}://[::1]:{main.Port}/"), run.NetworkAddress);
+            Uri network = run.NetworkAddress!;
+            Assert.All(IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Where(l => l.Port == main.Port), l => Assert.True(IPAddress.IsLoopback(l.Address)));
+            using HttpClient device = Client(IPAddress.IPv6Loopback, network.Port);
+            string text = await device.GetStringAsync(network);
+            output.WriteLine(text);
+            Assert.StartsWith($"app host=[::1]:{network.Port} scheme={network.Scheme} path=/ from=::1 ", text, StringComparison.Ordinal);
+            Assert.Contains(" from=127.0.0.1 ", (await GetAsync(main)).Body, StringComparison.Ordinal);
+            using var spoofed = new HttpRequestMessage(HttpMethod.Get, network) { Headers = { { "X-Forwarded-For", "127.0.0.1" } } };
+            Assert.Contains(" from=127.0.0.1, ::1 ", await (await device.SendAsync(spoofed)).Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            byte[][] large = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => device.GetByteArrayAsync(new Uri(network, "/large"))));
+            Assert.All(large, b => Assert.Equal(5_000_000, b.Length));
+
+            run.CloseToNetwork();
+            Assert.Null(run.NetworkAddress);
+            using HttpClient late = Client(IPAddress.IPv6Loopback, network.Port);
+            await Assert.ThrowsAnyAsync<HttpRequestException>(() => late.GetStringAsync(network));
+            Assert.Equal(200, (await GetAsync(main)).Status);
+        }
+    }
+
+    [NginxFact]
+    public async Task TheApp_ReachesTheOnePort_UntilItIsClosed()
+    {
+        using var service = new EchoService();
+        TestServerKit.PublishApp(Site);
+        int inBox = TestServerKit.FreePort();
+        await File.WriteAllTextAsync(Path.Combine(Site, "service.txt"), inBox.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        using ITestServerRun run = await StartAsync(s => s with { Reach = new TestServerReach(service.Port, inBox) });
+        Assert.Equal(service.Port, run.ReachesPort);
+        Assert.Equal(200, (await GetAsync(run.Address, "/reach")).Status);
+        TestServerException taken = await Assert.ThrowsAsync<TestServerException>(() => StartAsync(s => s with { Reach = new TestServerReach(service.Port, inBox) }));
+        Assert.Contains($"needs port {inBox}", taken.Message, StringComparison.Ordinal);
+
+        run.CloseWayOut();
+        Assert.Null(run.ReachesPort);
+        Assert.Equal(502, (await GetAsync(run.Address, "/reach")).Status);
+        Assert.Equal(200, (await GetAsync(run.Address)).Status);
+        run.Dispose();
+        await Eventually(() => service.Open == 0);
+        Assert.DoesNotContain(Directory.EnumerateFiles(@"\\.\pipe\"), p => p.Contains(((TestServerRun)run).Box.Name, StringComparison.Ordinal));
+    }
+
+    [NginxFact]
+    public async Task ASilentService_IsNamedInTheLog_AndWithoutAYesTheAppReachesNothing()
+    {
+        TestServerKit.PublishApp(Site);
+        int silent = TestServerKit.FreePort();
+        int inBox = TestServerKit.FreePort();
+        await File.WriteAllTextAsync(Path.Combine(Site, "service.txt"), inBox.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        using (ITestServerRun run = await StartAsync(s => s with { Reach = new TestServerReach(silent, inBox) }))
+        {
+            Assert.Equal(502, (await GetAsync(run.Address, "/reach")).Status);
+            await Eventually(() => _log.Lines().Any(l => l.Contains($"nothing answers at 127.0.0.1:{silent}", StringComparison.Ordinal)));
+        }
+
+        using ITestServerRun closed = await StartAsync();
+        Assert.Null(closed.ReachesPort);
+        Assert.Equal(502, (await GetAsync(closed.Address, "/reach")).Status);
+    }
+
     [Fact]
     public async Task WithoutNginx_NothingStarts()
     {
@@ -270,19 +390,21 @@ public sealed class TestServersTests(ITestOutputHelper output) : IDisposable
 
     private static async Task<byte[]> DownloadAsync(Uri address, string path)
     {
-        using var client = new HttpClient(new SocketsHttpHandler
-        {
-            UseProxy = false,
-            ConnectCallback = async (_, ct) =>
-            {
-                var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
-                await socket.ConnectAsync(IPAddress.Loopback, address.Port, ct);
-                return new NetworkStream(socket, ownsSocket: true);
-            },
-            SslOptions = new System.Net.Security.SslClientAuthenticationOptions { RemoteCertificateValidationCallback = (_, _, _, _) => true }
-        });
+        using HttpClient client = Client(IPAddress.Loopback, address.Port);
         return await client.GetByteArrayAsync(new Uri(address, path));
     }
+
+    private static HttpClient Client(IPAddress address, int port) => new(new SocketsHttpHandler
+    {
+        UseProxy = false,
+        ConnectCallback = async (_, ct) =>
+        {
+            var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+            await socket.ConnectAsync(address, port, ct);
+            return new NetworkStream(socket, ownsSocket: true);
+        },
+        SslOptions = new System.Net.Security.SslClientAuthenticationOptions { RemoteCertificateValidationCallback = (_, _, _, _) => true }
+    });
 
     private static async Task<X509Certificate2> CertificateAsync(Uri address)
     {

@@ -1,9 +1,13 @@
+using System.Collections.Concurrent;
+using System.IO.Pipes;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using Maswadda.Application.TestServers;
 using Maswadda.Infrastructure.TestServers;
+using Maswadda.LauncherHost;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 using Xunit.Abstractions;
@@ -57,6 +61,44 @@ public sealed class TestServerBoxTests(ITestOutputHelper output) : IDisposable
         Assert.DoesNotContain("MASWADDA_TEST_SECRET", text, StringComparison.Ordinal);
         Assert.Equal("of the user", await File.ReadAllTextAsync(users));
         Assert.False(listener.Pending());
+    }
+
+    [Fact]
+    public async Task TheWayOut_LeadsToTheOnePort_AndEverythingElseStaysClosed()
+    {
+        using var service = new EchoService();
+        string other = "MaswaddaTest_" + Guid.NewGuid().ToString("N");
+        await using var pipe = new NamedPipeServerStream(other, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        Task asked = pipe.WaitForConnectionAsync();
+        var log = new ConcurrentQueue<string>();
+        using TestServerBox box = TestServerBox.Create(Root, NullLogger.Instance);
+        int way = TestServerKit.FreePort();
+        using var wayOut = new TestServerWayOut(box.Name + ".out", box.Sid, service.Port, log.Enqueue);
+        BoxProcess forwarder = Forward(box, $"{BoxForwarder.Out}={way}={box.Name}.out", log.Enqueue);
+        await Eventually(() => forwarder.HasExited || IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(l => l.Port == way));
+        Assert.False(forwarder.HasExited, string.Join('\n', log));
+
+        string text = await RunAsync(box, $"way-out {way} {service.Port} {other}");
+        output.WriteLine(text);
+        Assert.Contains("the way out: open", text, StringComparison.Ordinal);
+        Assert.Contains("whole: True", text, StringComparison.Ordinal);
+        Assert.Contains("50 at once: open", text, StringComparison.Ordinal);
+        foreach (string closed in new[] { "the port itself", "the internet", "a pipe of another program" })
+        {
+            Assert.Contains($"{closed}: closed", text, StringComparison.Ordinal);
+        }
+
+        Assert.False(asked.IsCompleted);
+
+        // Only the box and the user get in at the pipe, and no program of the PC gets to the port in the box.
+        using (var client = new TcpClient())
+        {
+            await Assert.ThrowsAnyAsync<Exception>(() => client.ConnectAsync(IPAddress.Loopback, way).WaitAsync(TimeSpan.FromSeconds(4)));
+        }
+
+        wayOut.Dispose();
+        await Eventually(() => service.Open == 0);
+        Assert.Contains("the way out: closed", await RunAsync(box, $"way-out {way} {service.Port} {other}"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -143,9 +185,27 @@ public sealed class TestServerBoxTests(ITestOutputHelper output) : IDisposable
         }
     }
 
+    private static BoxProcess Forward(TestServerBox box, string ways, Action<string> line)
+    {
+        string folder = Path.Combine(box.Folder, "forwarder");
+        Directory.CreateDirectory(folder);
+        foreach (string file in Directory.EnumerateFiles(AppContext.BaseDirectory, "Maswadda.LauncherHost.*"))
+        {
+            File.Copy(file, Path.Combine(folder, Path.GetFileName(file)));
+        }
+
+        return box.Run($"\"{Path.Combine(folder, "Maswadda.LauncherHost.exe")}\" {BoxForwarder.Word} {ways}", folder, line);
+    }
+
     private static string Program(TestServerBox box) => Path.Combine(box.Folder, "tool", "Maswadda.LauncherTestProgram.exe");
 
-    private static void Install(TestServerBox box) => TestServerKit.PublishApp(Path.Combine(box.Folder, "tool"));
+    private static void Install(TestServerBox box)
+    {
+        if (!Directory.Exists(Path.Combine(box.Folder, "tool")))
+        {
+            TestServerKit.PublishApp(Path.Combine(box.Folder, "tool"));
+        }
+    }
 
     private static async Task Eventually(Func<bool> done)
     {

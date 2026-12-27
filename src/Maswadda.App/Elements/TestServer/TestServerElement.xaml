@@ -91,10 +91,15 @@
                     <controls:Skeleton IsLoading="{Binding IsStarting}" Shape="Line" Count="2" Margin="0,6,0,0"/>
                 </StackPanel>
 
-                <TextBlock DockPanel.Dock="Bottom" FlowDirection="LeftToRight" HorizontalAlignment="Left" Text="No internet and no database in the box. web.config is not tested." Style="{StaticResource ElementMutedTextStyle}" TextWrapping="Wrap" Margin="16,4,0,2"
+                <TextBlock DockPanel.Dock="Bottom" FlowDirection="LeftToRight" HorizontalAlignment="Left" Text="{Binding LimitsText}" Style="{StaticResource ElementMutedTextStyle}" TextWrapping="Wrap" Margin="16,4,0,2"
                            Visibility="{Binding ShowsLimits, Converter={StaticResource BoolToVisibility}}"/>
                 <TextBlock DockPanel.Dock="Bottom" FlowDirection="LeftToRight" HorizontalAlignment="Left" Text="{Binding SecretsText}" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource WarningBrush}" Margin="16,4,0,0"
                            Visibility="{Binding SecretsText, Converter={StaticResource NullToVisibility}}"/>
+
+                <TextBlock DockPanel.Dock="Bottom" FlowDirection="LeftToRight" HorizontalAlignment="Left" Text="{Binding ReachText}" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource WarningBrush}" Margin="16,4,0,0"
+                           Visibility="{Binding ReachText, Converter={StaticResource NullToVisibility}}"/>
+                <TextBlock DockPanel.Dock="Bottom" FlowDirection="LeftToRight" HorizontalAlignment="Left" Text="{Binding NetworkText}" TextWrapping="Wrap" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource WarningBrush}" Margin="16,4,0,0" AutomationProperties.LiveSetting="Polite"
+                           Visibility="{Binding NetworkText, Converter={StaticResource NullToVisibility}}"/>
 
                 <DockPanel Margin="0,4,0,0" Visibility="{Binding ShowsLog, Converter={StaticResource BoolToVisibility}}" FlowDirection="LeftToRight">
                     <Border DockPanel.Dock="Bottom" Style="{StaticResource ElementFieldPanelStyle}" CornerRadius="6" Padding="4,2" Margin="0,4,0,0" Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}">

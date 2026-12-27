@@ -394,12 +394,26 @@ Runs a published folder with the user's own nginx in a `TestServerBox` (Infrastr
 in a job with limits, with a folder of its own that holds the copy. If the box can't be made nothing starts; do not add a way without it.
 `TestServerRuns` holds the servers, so one runs on while another pad is open, and ends with its card, its pad or the app. Only
 `StartCommand` starts one: never from loading, a hook, an agent or a shared pad, and do not add an `ICardRunner`. Windows closes loopback
-to the box, so `TestServerDoor` listens on 127.0.0.1 and goes through a named pipe to `BoxForwarder` (LauncherHost) inside.
+to the box, so `TestServerDoor` listens on 127.0.0.1 (and one network address, see below) and goes through a named pipe to `BoxForwarder`
+(LauncherHost) inside.
 
+- **Port…** (`Port` in the card): exactly this port, with HTTPS on the next one, or nothing starts. `TestServerPortChoice` first asks
+  Windows for every listener, because a bind of 127.0.0.1 succeeds beside a program that has the same port on all addresses.
+- **Open to Your Network** and **Let It Reach a Port…** need the user's yes, which `TestServerSwitches` keeps outside the card under its
+  id, pad and text: a copy, an import, a shared card and a card somebody else changed are closed. Never store the yes in the card, and
+  never switch it on from a hook, an agent, FillCard or a guest. Both close at once while the server runs, and open only before a start.
+- The network door listens on one address (`IShareAddresses`, as for a shared pad), never on all, with the same port. It has nginx
+  listeners of its own that read the PROXY protocol, so that the app sees the visitor's address and not 127.0.0.1. If the PC is no longer
+  at that address, nothing starts and the switch goes off. Maswadda never changes the firewall. In tests ::1 stands for the network:
+  never open another address there.
+- The way out goes from a port in the box over a pipe, which only this box and the user can open, to `TestServerWayOut`. That joins it with
+  127.0.0.1 and the one port. The port in the box (`PortInBox`) is another number, always the same for a card: the box shares the ports of the
+  PC, so with the same number it would take the visitors of that service. For SQL Server the site needs `Server=127.0.0.1,<port in the
+  box>` and a SQL login; a Windows login, LocalDB and `server\instance` do not go this way.
 - Rights are given on the box's folder only, never on one of the user. The box's name has the data folder in it, and its lock file is
   there as long as its Maswadda lives: `CleanUp` removes only boxes with this name and without a lock.
 - nginx reads the key of the certificate, then the file is deleted, and only then the app starts. The password of an own `.pfx` and its
-  path are never stored. The card stores the folder, the name and switches.
+  path are never stored. The card stores the folder, the name, switches and the two ports that the user wrote.
 - nginx is not in the repository and Maswadda does not download it. Its tests need `MASWADDA_TEST_NGINX` (the folder with
   `nginx.exe`) and `MASWADDA_TEST_WEBAPP` (a published ASP.NET Core app), and are skipped without.
 

@@ -54,11 +54,15 @@ public sealed class TestServerRuns : IDisposable
     public TestServerRuns(ITestServerPort port, IUiStateStore state, ICanvasItemRepository cards, ICanvasChangeHistory history, ILogger<TestServerRuns> logger)
     {
         (_port, _state, _cards, _history, _logger) = (port, state, cards, history, logger);
+        Switches = new TestServerSwitches(state);
         history.Changed += OnHistoryChanged;
     }
 
     /// <summary>Something of the card's server changed. Raised on any thread.</summary>
     public event Action<Guid>? Changed;
+
+    /// <summary>What the user of this computer allowed the cards.</summary>
+    public TestServerSwitches Switches { get; }
 
     /// <summary>Null when none was started since Maswadda opened, or it was stopped.</summary>
     public TestServerSession? Find(Guid card) => _sessions.GetValueOrDefault(card);
@@ -209,15 +213,17 @@ public sealed class TestServerRuns : IDisposable
     /// <summary>A card that was deleted ends its server at once, so an undo finds a stopped one.</summary>
     private void OnHistoryChanged(CanvasChangeEvent evt)
     {
-        if (_sessions.IsEmpty)
+        CanvasChangeSet change = evt.Kind == CanvasChangeKind.Undone ? evt.Change.Inverse() : evt.Change;
+        Guid[] gone = [.. change.ItemsBefore.Where(b => b.ItemType == CanvasItemType.TestServer && !change.ItemsAfter.Any(a => a.Id == b.Id && a.ItemType == CanvasItemType.TestServer)).Select(b => b.Id)];
+        if (gone.Length == 0)
         {
             return;
         }
 
-        CanvasChangeSet change = evt.Kind == CanvasChangeKind.Undone ? evt.Change.Inverse() : evt.Change;
-        foreach (CanvasItem card in change.ItemsBefore.Where(b => _sessions.ContainsKey(b.Id) && !change.ItemsAfter.Any(a => a.Id == b.Id && a.ItemType == CanvasItemType.TestServer)))
+        _ = Switches.ForgetAsync(gone);
+        foreach (Guid card in gone.Where(_sessions.ContainsKey))
         {
-            _ = EndAsync(card.Id);
+            _ = EndAsync(card);
         }
     }
 
