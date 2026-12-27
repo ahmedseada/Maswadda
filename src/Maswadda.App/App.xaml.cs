@@ -302,6 +302,7 @@ public partial class App : System.Windows.Application
         services.AddMaswaddaTerminal();
         services.AddScreenTools();
         services.AddSingleton<Elements.TeamsOutboxes>();
+        services.AddSingleton<Elements.TestServerRuns>();
         services.AddElementAppServices();
         services.AddMaswaddaGiphy();
         services.AddSingleton<GiphyPickerViewModel>();

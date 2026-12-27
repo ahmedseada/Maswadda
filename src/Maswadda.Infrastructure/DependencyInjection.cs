@@ -146,6 +146,11 @@ public static class DependencyInjection
         // Environment cards: services that go on without Maswadda, started only by a click.
         services.AddSingleton<Application.Launcher.ILauncherRepository, Launcher.SqliteLauncherRepository>();
         services.AddSingleton<Application.Launcher.ILauncherProcessPort, Launcher.LauncherHostProcesses>();
+        if (OperatingSystem.IsWindows())
+        {
+            services.AddSingleton<Application.TestServers.ITestServerPort, TestServers.TestServers>();
+        }
+
         services.AddSingleton<Application.Launcher.IEnvLauncherReader, Launcher.EnvLauncherReader>();
         services.AddSingleton<Application.Launcher.IShortcutReader, Launcher.WindowsShortcutReader>();
         services.AddSingleton<Application.Launcher.LauncherCatalog>();

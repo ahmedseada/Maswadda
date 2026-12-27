@@ -26,6 +26,15 @@ public sealed record NativeStart(string CommandLine, string Folder)
 
     public SafeHandle? Output { get; init; }
 
+    /// <summary>
+    /// The SID of an AppContainer, the closed box of Windows, which the process runs in without any permission; zero for none. Only
+    /// <see cref="Input"/> and <see cref="Output"/> are handed over, and it does not start when it is not in that box.
+    /// </summary>
+    public IntPtr Box { get; init; }
+
+    /// <summary><see cref="Environment"/> is all it gets: nothing of this process's own.</summary>
+    public bool HasOwnEnvironment { get; init; }
+
     /// <summary>A record's own text would show the environment.</summary>
     public override string ToString() => nameof(NativeStart);
 }
@@ -41,6 +50,10 @@ public sealed class NativeProcess : IDisposable
     private const uint CreateNoWindow = 0x8000000;
     private const int StartfUseStdHandles = 0x100;
     private const int AttributeParentProcess = 0x20000;
+    private const int AttributeHandleList = 0x20002;
+    private const int AttributeSecurityCapabilities = 0x20009;
+    private const uint TokenQuery = 0x8;
+    private const int TokenAppContainerSid = 31;
     private const uint AccessCreateProcess = 0x80;
     private const uint AccessQueryLimited = 0x1000;
     private const uint AccessTerminate = 0x1;
@@ -144,9 +157,11 @@ public sealed class NativeProcess : IDisposable
     public static NativeProcess Start(NativeStart start)
     {
         ArgumentNullException.ThrowIfNull(start);
-        IntPtr environment = Marshal.StringToHGlobalUni(EnvironmentBlock(start.Environment));
+        IntPtr environment = Marshal.StringToHGlobalUni(EnvironmentBlock(start.Environment, start.HasOwnEnvironment));
         IntPtr attributes = IntPtr.Zero;
         IntPtr parentValue = IntPtr.Zero;
+        IntPtr boxValue = IntPtr.Zero;
+        IntPtr handleValues = IntPtr.Zero;
         SafeProcessHandle? parent = null;
         try
         {
@@ -166,25 +181,45 @@ public sealed class NativeProcess : IDisposable
                 flags |= CreateBreakawayFromJob;
             }
 
-            if (start.ParentId > 0)
+            if (start.ParentId > 0 || start.Box != IntPtr.Zero)
             {
-                parent = OpenProcess(AccessCreateProcess, false, start.ParentId);
-                Check(!parent.IsInvalid);
+                int count = (start.ParentId > 0 ? 1 : 0) + (start.Box != IntPtr.Zero ? 2 : 0);
                 IntPtr size = IntPtr.Zero;
-                InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref size);
+                InitializeProcThreadAttributeList(IntPtr.Zero, count, 0, ref size);
                 IntPtr list = Marshal.AllocHGlobal(size);
-                if (!InitializeProcThreadAttributeList(list, 1, 0, ref size))
+                if (!InitializeProcThreadAttributeList(list, count, 0, ref size))
                 {
                     int error = Marshal.GetLastPInvokeError();
                     Marshal.FreeHGlobal(list);
                     throw new Win32Exception(error);
                 }
 
-                attributes = list;
+                info.Attributes = attributes = list;
+            }
+
+            if (start.ParentId > 0)
+            {
+                parent = OpenProcess(AccessCreateProcess, false, start.ParentId);
+                Check(!parent.IsInvalid);
                 parentValue = Marshal.AllocHGlobal(IntPtr.Size);
                 Marshal.WriteIntPtr(parentValue, parent.DangerousGetHandle());
                 Check(UpdateProcThreadAttribute(attributes, 0, AttributeParentProcess, parentValue, IntPtr.Size, IntPtr.Zero, IntPtr.Zero));
-                info.Attributes = attributes;
+            }
+
+            if (start.Box != IntPtr.Zero)
+            {
+                if (!hasHandles)
+                {
+                    throw new ArgumentException("A process in a box needs its input and output.", nameof(start));
+                }
+
+                boxValue = Marshal.AllocHGlobal(Marshal.SizeOf<SecurityCapabilities>());
+                Marshal.StructureToPtr(new SecurityCapabilities { Sid = start.Box }, boxValue, false); // no capabilities: no network, no libraries
+                Check(UpdateProcThreadAttribute(attributes, 0, AttributeSecurityCapabilities, boxValue, Marshal.SizeOf<SecurityCapabilities>(), IntPtr.Zero, IntPtr.Zero));
+                handleValues = Marshal.AllocHGlobal(2 * IntPtr.Size);
+                Marshal.WriteIntPtr(handleValues, 0, info.StartupInfo.Input);
+                Marshal.WriteIntPtr(handleValues, IntPtr.Size, info.StartupInfo.Output);
+                Check(UpdateProcThreadAttribute(attributes, 0, AttributeHandleList, handleValues, 2 * IntPtr.Size, IntPtr.Zero, IntPtr.Zero));
             }
 
             // CreateProcess may write into the command line.
@@ -199,6 +234,13 @@ public sealed class NativeProcess : IDisposable
                 throw new Win32Exception("Windows did not let the app into its job, so it could not be stopped safely.");
             }
 
+            if (start.Box != IntPtr.Zero && !IsInBox(process._handle, start.Box))
+            {
+                _ = process.Kill();
+                process.Dispose();
+                throw new Win32Exception("Windows did not put the program in its closed box, so it was not run.");
+            }
+
             _ = ResumeThread(thread);
             return process;
         }
@@ -211,16 +253,42 @@ public sealed class NativeProcess : IDisposable
             }
 
             Marshal.FreeHGlobal(parentValue);
+            Marshal.FreeHGlobal(boxValue);
+            Marshal.FreeHGlobal(handleValues);
             parent?.Dispose();
             Clear(environment);
             Marshal.FreeHGlobal(environment);
         }
     }
 
-    private static string EnvironmentBlock(IReadOnlyDictionary<string, string>? extra)
+    private static bool IsInBox(SafeProcessHandle process, IntPtr box)
+    {
+        if (!OpenProcessToken(process, TokenQuery, out SafeAccessTokenHandle token))
+        {
+            token.Dispose();
+            return false;
+        }
+
+        using (token)
+        {
+            const int Room = 256;
+            IntPtr sid = Marshal.AllocHGlobal(Room);
+            try
+            {
+                Marshal.WriteIntPtr(sid, IntPtr.Zero);
+                return GetTokenInformation(token, TokenAppContainerSid, sid, Room, out _) && Marshal.ReadIntPtr(sid) is var found && found != IntPtr.Zero && EqualSid(found, box);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(sid);
+            }
+        }
+    }
+
+    private static string EnvironmentBlock(IReadOnlyDictionary<string, string>? extra, bool isAll)
     {
         var all = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (DictionaryEntry pair in Environment.GetEnvironmentVariables())
+        foreach (DictionaryEntry pair in isAll ? new Hashtable() : Environment.GetEnvironmentVariables())
         {
             all[(string)pair.Key] = (string?)pair.Value ?? string.Empty;
         }
@@ -301,6 +369,27 @@ public sealed class NativeProcess : IDisposable
         public int ProcessId;
         public int ThreadId;
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SecurityCapabilities
+    {
+        public IntPtr Sid;
+        public IntPtr Capabilities;
+        public uint Count;
+        public uint Reserved;
+    }
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool OpenProcessToken(SafeProcessHandle process, uint access, out SafeAccessTokenHandle token);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetTokenInformation(SafeAccessTokenHandle token, int kind, IntPtr value, int size, out int needed);
+
+    [DllImport("advapi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EqualSid(IntPtr one, IntPtr other);
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     [return: MarshalAs(UnmanagedType.Bool)]

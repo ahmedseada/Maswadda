@@ -88,6 +88,7 @@ public static partial class SharedCards
         [CanvasItemType.Secret] = "Secret",
         [CanvasItemType.Account] = "Account",
         [CanvasItemType.Terminal] = "Terminal",
+        [CanvasItemType.TestServer] = "Test Server",
         [CanvasItemType.Ssh] = "SSH",
         [CanvasItemType.TeamsChat] = "Teams Chat",
         [CanvasItemType.BoardPortal] = "Pad portal"

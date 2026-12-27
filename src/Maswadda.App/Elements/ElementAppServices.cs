@@ -41,5 +41,6 @@ public static class ElementAppServicesRegistration
         ArgumentNullException.ThrowIfNull(provider);
         provider.GetService<ScheduledAlertService>()?.Start();
         provider.StartAutomation();
+        _ = provider.GetService<TestServerRuns>()?.CleanUpAsync(); // what a crash left of them
     }
 }

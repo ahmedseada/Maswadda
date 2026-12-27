@@ -64,6 +64,7 @@ public sealed class DefaultCardPlainTextProvider : ICardPlainTextProvider
             case CanvasItemType.AgenticCode:
             case CanvasItemType.Terminal:
             case CanvasItemType.ScreenGif:
+            case CanvasItemType.TestServer:
             case CanvasItemType.Ssh:
             case CanvasItemType.TeamsChat:
             case CanvasItemType.TodoFinder:

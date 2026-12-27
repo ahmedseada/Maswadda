@@ -49,7 +49,7 @@ public sealed class HttpApiRequestPort : IApiRequestPort, IDisposable
                 using HttpRequestMessage request = Message(call, method, address, body, isSameServer);
                 HttpClient client = call.AcceptLocalCertificate && address.IsLoopback ? _localHttp : _http;
                 using HttpResponseMessage response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
-                if (Redirect(response, address) is not { } next)
+                if (!call.FollowsRedirects || Redirect(response, address) is not { } next)
                 {
                     return await AnswerAsync(response, note, clock, timeout.Token).ConfigureAwait(false);
                 }

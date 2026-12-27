@@ -151,6 +151,7 @@ public static class BoardMarkdownExporter
             CanvasItemType.ClipboardShelf => "(clipboard shelf — private)",
             CanvasItemType.Command => "(command — private)",
             CanvasItemType.Terminal => "(terminal — private)",
+            CanvasItemType.TestServer => "(test server — private)",
             CanvasItemType.Ssh => "(ssh — private)",
             CanvasItemType.TeamsChat => "(teams chat — private)",
             CanvasItemType.TodoFinder => "(TODO finder — private)",
