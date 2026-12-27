@@ -20,8 +20,8 @@ public abstract class IdrakProposalServiceBase(IdrakAiContext ai) : IdrakAiServi
         ArgumentNullException.ThrowIfNull(run);
         return new LeasedProposalChat(
             await run.LeaseTextAsync().ConfigureAwait(false),
-            (model, name, system, user, maxTokens) => GenerateGuardedAsync(
-                model, name, system, user, referenceText: null, expectedScript: null, maxTokens, temperature: 0.2f, run.Token, AiPromptKind.Structured));
+            (model, name, system, user, maxTokens, preview) => GenerateGuardedAsync(
+                model, name, system, user, referenceText: null, expectedScript: null, maxTokens, temperature: 0.2f, run.Token, AiPromptKind.Structured, preview));
     }
 
     /// <summary>One question whose answer is a JSON list; entries <paramref name="read"/> cannot use are left out.</summary>

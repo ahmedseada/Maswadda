@@ -1355,7 +1355,7 @@
                                             <Button x:Name="ExportMenuButton"
                                                     Click="OnExportMenuClick"
                                                     Style="{StaticResource IconTextButton}"
-                                                    ToolTip="Export this pad as a PNG image or a printable study sheet"
+                                                    ToolTip="Export this pad as a PNG image, a printable study sheet or slides"
                                                     AutomationProperties.Name="Export">
                                                 <StackPanel Orientation="Horizontal">
                                                     <Path Data="{StaticResource IconExport}" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center"
@@ -1379,6 +1379,10 @@
                                                             <MenuItem Header="Sticky note" Command="{Binding ExportStudySheetCommand}" CommandParameter="Sticky"/>
                                                             <MenuItem Header="Archive paper" Command="{Binding ExportStudySheetCommand}" CommandParameter="Archive"/>
                                                         </MenuItem>
+                                                        <Separator/>
+                                                        <MenuItem Header="Slides…"
+                                                                  Command="{Binding SlidesCommand}"
+                                                                  ToolTip="A short slide show of the pad or the selected cards, to change and show full screen (Idrak)"/>
                                                     </ContextMenu>
                                                 </Button.ContextMenu>
                                             </Button>

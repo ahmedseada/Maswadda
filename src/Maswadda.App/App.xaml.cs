@@ -113,6 +113,7 @@ public partial class App : System.Windows.Application
             MainWindow = window;
             _serviceProvider.GetRequiredService<Proposals.ProposalHost>().Attach(window);
             _serviceProvider.GetRequiredService<CodeHelp.CodeHelpHost>().Attach(window);
+            _serviceProvider.GetRequiredService<Slides.SlidesHost>().Attach(window);
             _serviceProvider.GetRequiredService<Git.GitPanelHost>().Attach(window);
             _serviceProvider.GetRequiredService<Variables.VariablesHost>().Attach(window);
             _serviceProvider.GetRequiredService<Launcher.Tools.LauncherToolsHost>().Attach(window);
@@ -320,6 +321,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<Proposals.CardSuggestionsProposal>();
         services.AddSingleton<Proposals.MeetingPageProposal>();
         services.AddSingleton<Proposals.ProposalHost>();
+        services.AddSingleton<Slides.SlidesHost>();
         services.AddSingleton<CodeHelp.TranslateCode>();
         services.AddSingleton<CodeHelp.DiagramFromCode>();
         services.AddSingleton<CodeHelp.ImproveCode>();

@@ -47,7 +47,8 @@ public enum AiFeatureId
     ImproveCode = 62,
     WhatChanged = 63,
     PadAgent = 64,
-    AgenticCode = 65
+    AgenticCode = 65,
+    Slides = 70
 }
 
 /// <summary>The kind of model a feature needs (one model per slot).</summary>
@@ -136,6 +137,7 @@ public static class AiFeatureCatalog
         new(AiFeatureId.ActionItems, "Find action items", AiModelSlot.Chat, AiFeatureToggle.SmartText, true, null, "Finds who does what by when in a note, to tick and edit."),
         new(AiFeatureId.SuggestCards, "Suggest the right cards", AiModelSlot.Chat, AiFeatureToggle.SmartText, true, null, "Proposes reminder, contact, checklist, table and decision cards for a note."),
         new(AiFeatureId.MeetingPage, "Meeting page", AiModelSlot.Chat, AiFeatureToggle.SmartText, true, null, "Summary, decisions and tasks of a recording. Needs a speech model too."),
+        new(AiFeatureId.Slides, "Slides", AiModelSlot.Chat, AiFeatureToggle.SmartText, true, null, "Turns a pad, or the selected cards, into short slides to edit and show full screen."),
         new(AiFeatureId.TranslateCode, "Translate code", AiModelSlot.CodeHelp, AiFeatureToggle.None, true, null, "Writes a code card again in another programming language, as a linked card."),
         new(AiFeatureId.DiagramFromCode, "Diagram from code", AiModelSlot.CodeHelp, AiFeatureToggle.None, true, null, "Draws the classes or the steps of a code card as a Mermaid diagram."),
         new(AiFeatureId.ImproveCode, "Improve code", AiModelSlot.CodeHelp, AiFeatureToggle.None, true, null, "Proposes a cleaner version of a code card, as a difference to accept or not."),

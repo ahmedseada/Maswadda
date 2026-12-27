@@ -7,7 +7,8 @@ namespace Maswadda.Ai.Idrak.Proposals;
 /// <summary>The loaded chat model of one proposal run: it answers, and says how much text fits one question.</summary>
 public abstract class ProposalChat : IDisposable
 {
-    public abstract Task<string> AskAsync(string system, string user, int maxTokens);
+    /// <param name="preview">Gets the answer so far while it is written; an empty text when it starts again.</param>
+    public abstract Task<string> AskAsync(string system, string user, int maxTokens, IProgress<string>? preview = null);
 
     /// <summary>The tokens left for the user's text beside <paramref name="system"/> and a reply of <paramref name="maxTokens"/>.</summary>
     public abstract int RoomFor(string system, int maxTokens);
@@ -26,14 +27,15 @@ public abstract class ProposalChat : IDisposable
 }
 
 /// <summary>The user's own model, leased from Idrak's model host.</summary>
-internal sealed class LeasedProposalChat(ModelLease<PretrainedModel> lease, Func<PretrainedModel, string, string, string, int, Task<string>> generate) : ProposalChat
+internal sealed class LeasedProposalChat(ModelLease<PretrainedModel> lease, Func<PretrainedModel, string, string, string, int, IProgress<string>?, Task<string>> generate) : ProposalChat
 {
     // The template's markers, the pad persona and the note of a second try (GenerateGuardedAsync) also take room.
     private const int Reserve = 160;
 
     private readonly ITokenizer _tokenizer = lease.Model.CreateGenerator().Tokenizer;
 
-    public override Task<string> AskAsync(string system, string user, int maxTokens) => generate(lease.Model, lease.Name, system, user, maxTokens);
+    public override Task<string> AskAsync(string system, string user, int maxTokens, IProgress<string>? preview = null) =>
+        generate(lease.Model, lease.Name, system, user, maxTokens, preview);
 
     public override int RoomFor(string system, int maxTokens)
     {

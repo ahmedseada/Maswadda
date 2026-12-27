@@ -94,6 +94,7 @@ public sealed partial class IdrakOnlyTests
         [AiFeatureId.ActionItems] = typeof(IActionItemsPort),
         [AiFeatureId.SuggestCards] = typeof(ICardSuggestionsPort),
         [AiFeatureId.MeetingPage] = typeof(IMeetingPagePort),
+        [AiFeatureId.Slides] = typeof(Maswadda.Application.Slides.ISlidesPort),
         [AiFeatureId.TranslateCode] = typeof(ICodeHelpPort),
         [AiFeatureId.DiagramFromCode] = typeof(ICodeHelpPort),
         [AiFeatureId.ImproveCode] = typeof(ICodeHelpPort),
