@@ -118,7 +118,7 @@ really closed; starting time and memory; HTTPS; whether the developer certificat
 
 ## Request Chain
 
-Added 27 December 2026. Waits for the owner's yes.
+Added and agreed on 27 December 2026. Built after SSH and Teams Chat.
 
 Several requests in a row that do one task together, such as sign in, create an order, pay it and check it.
 
