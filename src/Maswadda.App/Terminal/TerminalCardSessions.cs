@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace Maswadda.App.Terminal;
 
 /// <summary>
-/// The shells of the Terminal cards. They belong to the app and not to the window's view of a pad, so one runs on while another
+/// The shells of the Terminal cards and the connections of the SSH cards. They belong to the app and not to the window's view of a pad, so one runs on while another
 /// pad is open. It ends, with everything it started, with its card, its pad or Maswadda.
 /// </summary>
 /// <remarks>Nothing that is typed or shown is written to a file or the log.</remarks>
@@ -61,6 +61,16 @@ public sealed class TerminalCardSessions : IDisposable
         return session;
     }
 
+    /// <summary>Starts another program in the card's terminal; the one that is there ends first. Only for a click of the user in the card.</summary>
+    /// <param name="make">Makes the session in the background, without starting it.</param>
+    /// <returns>Null while Maswadda closes.</returns>
+    public async Task<TerminalSession?> StartAsync(Guid card, Func<IPseudoTerminalFactory, TerminalSession> make)
+    {
+        TerminalSession? session = await Task.Run(() => Start(card, make(_factory)));
+        Changed?.Invoke(card);
+        return session;
+    }
+
     private TerminalSession? Start(Guid card, string? shell, string? folder, (int Columns, int Rows) size)
     {
         ShellProfile? profile = _shells.Profiles.FirstOrDefault(p => p.Id == shell) ?? _shells.DefaultProfile;
@@ -69,7 +79,11 @@ public sealed class TerminalCardSessions : IDisposable
             return null;
         }
 
-        var session = new TerminalSession(profile, TerminalSessionService.ResolveWorkingDirectory(folder), _factory, columns: size.Columns, rows: size.Rows);
+        return Start(card, new TerminalSession(profile, TerminalSessionService.ResolveWorkingDirectory(folder), _factory, columns: size.Columns, rows: size.Rows));
+    }
+
+    private TerminalSession? Start(Guid card, TerminalSession session)
+    {
         TerminalSession? before;
         lock (_gate)
         {
@@ -135,7 +149,7 @@ public sealed class TerminalCardSessions : IDisposable
         }
     }
 
-    private static bool IsTerminal(CanvasItem? card) => card?.ItemType == CanvasItemType.Terminal;
+    private static bool IsTerminal(CanvasItem? card) => card?.ItemType is CanvasItemType.Terminal or CanvasItemType.Ssh;
 
     /// <summary>For the cards that go without a step in the history: with their pad, or by a guest.</summary>
     private async Task WatchAsync()

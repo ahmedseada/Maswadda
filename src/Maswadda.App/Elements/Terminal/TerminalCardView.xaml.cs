@@ -12,8 +12,28 @@ using Maswadda.App.ViewModels;
 
 namespace Maswadda.App.Elements;
 
+/// <summary>A card whose body is a terminal. The session belongs to <see cref="TerminalCardSessions"/>.</summary>
+public interface ITerminalCard : INotifyPropertyChanged
+{
+    Guid Id { get; }
+
+    /// <summary>What the card shows; null before the user started it.</summary>
+    TerminalSession? Session { get; }
+
+    /// <summary>The empty terminal is a place to click that starts it. False when the card has a start of its own.</summary>
+    bool HasStartPlace { get; }
+
+    /// <summary>The columns and rows that the view has room for.</summary>
+    (int Columns, int Rows) GridSize { get; set; }
+
+    double TextSize { get; set; }
+
+    /// <summary>True once after the user started it: the view then gives it the keyboard.</summary>
+    bool TakeKeyboardWish();
+}
+
 /// <summary>
-/// The body of a Terminal card: the terminal of the panel (<see cref="TerminalSurface"/>), or a place to click that starts the shell.
+/// The body of a Terminal card and of an SSH card: the terminal of the panel (<see cref="TerminalSurface"/>), or a place to click that starts the shell.
 /// A session has one size, so of several views of a card only the newest shows it.
 /// </summary>
 public partial class TerminalCardView : UserControl
@@ -24,7 +44,7 @@ public partial class TerminalCardView : UserControl
     private static List<TerminalCardView>? _views;
 
     private readonly DispatcherTimer _look = new(DispatcherPriority.Background) { Interval = LookEvery };
-    private TerminalElementViewModel? _card;
+    private ITerminalCard? _card;
     private IDisposable? _snapshot;
 
     public TerminalCardView()
@@ -46,7 +66,7 @@ public partial class TerminalCardView : UserControl
 
     private void UpdateLifetime()
     {
-        TerminalElementViewModel? wanted = IsLoaded && IsVisible ? DataContext as TerminalElementViewModel : null;
+        ITerminalCard? wanted = IsLoaded && IsVisible ? DataContext as ITerminalCard : null;
         if (wanted == _card)
         {
             return;
@@ -82,7 +102,7 @@ public partial class TerminalCardView : UserControl
 
     private void OnCardChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(TerminalElementViewModel.Session))
+        if (e.PropertyName == nameof(ITerminalCard.Session))
         {
             Show();
         }
@@ -97,7 +117,7 @@ public partial class TerminalCardView : UserControl
 
         TerminalSession? session = card.Session;
         bool isElsewhere = session is not null && NewestOf(card.Id) != this;
-        Start.Visibility = session is null ? Visibility.Visible : Visibility.Collapsed;
+        Start.Visibility = session is null && card.HasStartPlace ? Visibility.Visible : Visibility.Collapsed;
         Elsewhere.Visibility = isElsewhere ? Visibility.Visible : Visibility.Collapsed;
         bool isHere = session is not null && !isElsewhere;
         Surface.Visibility = isHere ? Visibility.Visible : Visibility.Hidden;

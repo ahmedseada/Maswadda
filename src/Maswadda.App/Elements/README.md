@@ -365,6 +365,13 @@ Enter) starts one: never start or type into one from loading, a hook, an agent o
 The card stores the name of a shell and a folder, and nothing that was typed or shown. `TerminalCardView` gives the session to the
 newest view of the card, and sets `IsSeen` so that a card outside the window draws nothing.
 
+**SSH** is the same terminal (`ITerminalCard`) with Windows' own `ssh.exe` in it. Only `ConnectCommand` starts it: a `TerminalSession`
+with a `launch` never starts again by Enter, and ignores what the server says about folders. `SshElementCore` checks every part when it is
+read and again when variables are filled, and gives ssh a list of arguments: never add an option from a text, `-o` least of all. After the
+server's name ssh still reads options, so what runs after connecting stands behind `--`. That command is allowed once per card
+(`SshElementCore.Mark` has the card's id). `SshTalk` guesses the state from ssh's words, for show only. Of the `.ssh` folder only `config` is
+read, only when the list is opened, and only its names.
+
 ## Account, Repository and Project
 
 - **Account** stores nothing. `IRepositorySignIn` (`GitHubSignIn`, `GitLabSignIn`, `AzureDevOpsSignIn`, each a `RepositoryDeviceSignIn`) owns the

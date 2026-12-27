@@ -1,0 +1,75 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements"
+                    xmlns:variables="clr-namespace:Maswadda.App.Variables">
+
+    <!-- Slider / menu icon: two servers, one above the other. -->
+    <Geometry x:Key="IconElementSsh">M 1.5,2.5 L 14.5,2.5 L 14.5,7 L 1.5,7 Z M 1.5,9 L 14.5,9 L 14.5,13.5 L 1.5,13.5 Z M 4,4.75 L 5,4.75 M 4,11.25 L 5,11.25 M 8,4.75 L 12,4.75 M 8,11.25 L 12,11.25</Geometry>
+
+    <!-- Hollow: not connected. Ring in the accent colour: connecting. Green: connected. Amber: ended. -->
+    <Style x:Key="SshDotStyle" TargetType="Ellipse">
+        <Setter Property="Width" Value="8"/>
+        <Setter Property="Height" Value="8"/>
+        <Setter Property="StrokeThickness" Value="1.4"/>
+        <Setter Property="Fill" Value="Transparent"/>
+        <Setter Property="Stroke" Value="{DynamicResource TextMutedBrush}"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="ToolTip" Value="{Binding StateText}"/>
+        <Setter Property="AutomationProperties.Name" Value="{Binding StateText}"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding State}" Value="{x:Static elements:SshState.Connecting}">
+                <Setter Property="Stroke" Value="{DynamicResource AccentBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding State}" Value="{x:Static elements:SshState.Connected}">
+                <Setter Property="Stroke" Value="{DynamicResource SuccessBrush}"/>
+                <Setter Property="Fill" Value="{DynamicResource SuccessBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding State}" Value="{x:Static elements:SshState.Ended}">
+                <Setter Property="Stroke" Value="{DynamicResource WarningBrush}"/>
+                <Setter Property="Fill" Value="{DynamicResource WarningBrush}"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- With a terminal in the card, the server, its state and the button are in the header. -->
+    <DataTemplate x:Key="SshElementViewModel.HeaderExtras" DataType="{x:Type elements:SshElementViewModel}">
+        <StackPanel Orientation="Horizontal" FlowDirection="LeftToRight" Visibility="{Binding HasSession, Converter={StaticResource BoolToVisibility}}">
+            <Ellipse Style="{StaticResource SshDotStyle}"/>
+            <TextBlock Text="{Binding ServerName}" ToolTip="{Binding ServerText}" FontSize="11" Opacity="0.75" MaxWidth="220" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="6,0,2,0"/>
+            <Button Content="Disconnect" Command="{Binding DisconnectCommand}" Style="{StaticResource ElementInlineButtonStyle}" Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}"/>
+            <Button Content="Connect" Command="{Binding ConnectCommand}" Style="{StaticResource ElementInlineButtonStyle}" Visibility="{Binding ShowsConnectAgain, Converter={StaticResource BoolToVisibility}}"/>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type elements:SshElementViewModel}">
+        <Grid>
+            <elements:TerminalCardView/>
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="12" Visibility="{Binding ShowsServer, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" FlowDirection="LeftToRight" ToolTip="{Binding ServerText}">
+                    <Ellipse Style="{StaticResource SshDotStyle}" Margin="0,1,8,0"/>
+                    <TextBlock Text="{Binding ServerName}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <Button Content="Connect" Command="{Binding ConnectCommand}" Style="{StaticResource ElementActionButtonStyle}" HorizontalAlignment="Center" Margin="0,12,0,0"/>
+            </StackPanel>
+            <StackPanel VerticalAlignment="Center" Margin="24,12" MaxWidth="460" Visibility="{Binding ShowsBox, Converter={StaticResource BoolToVisibility}}">
+                <Border Style="{StaticResource ElementFieldPanelStyle}" CornerRadius="6" Padding="4,3">
+                    <Grid>
+                        <TextBox x:Name="ServerBox"
+                                 elements:ElementBehaviors.TypeHereFirst="True"
+                                 elements:ElementBehaviors.FocusWhenEditing="True"
+                                 elements:ElementBehaviors.CommitOnEnter="True"
+                                 elements:ElementBehaviors.CommitOnLostFocus="True"
+                                 Text="{Binding Line, UpdateSourceTrigger=PropertyChanged}"
+                                 Style="{StaticResource ElementRowEditorStyle}"
+                                 variables:VariableView.InEditor="False"
+                                 variables:VariableView.Offers="True"
+                                 MaxLength="3000" FontFamily="Consolas, Cascadia Mono" FlowDirection="LeftToRight" TextAlignment="Left"
+                                 AutomationProperties.Name="Server"/>
+                        <TextBlock Text="user@host, or paste an ssh command" Tag="{Binding ElementName=ServerBox}" Style="{StaticResource ElementHintStyle}"/>
+                    </Grid>
+                </Border>
+                <Button Content="Choose a saved server" Command="{Binding ChooseSavedCommand}" Style="{StaticResource ElementInlineButtonStyle}" HorizontalAlignment="Center" Margin="0,8,0,0"/>
+            </StackPanel>
+        </Grid>
+    </DataTemplate>
+</ResourceDictionary>

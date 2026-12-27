@@ -1889,11 +1889,12 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             return;
         }
 
-        if (_settings.Current.ConfirmBeforeDelete && _dialogService is not null)
+        string ending = string.Concat(selected.Select(s => s.EndsWhenDeleted).OfType<string>().Select(e => "\n\n" + e));
+        if ((_settings.Current.ConfirmBeforeDelete || ending.Length > 0) && _dialogService is not null)
         {
             bool confirmed = await _dialogService.ConfirmAsync(
                 "Confirm Delete",
-                $"Delete {selected.Count} selected card(s)?",
+                $"Delete {selected.Count} selected card(s)?{ending}",
                 confirmLabel: "Delete",
                 cancelLabel: "Cancel",
                 tone: DialogTone.Danger);

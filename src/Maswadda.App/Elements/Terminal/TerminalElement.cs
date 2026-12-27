@@ -37,7 +37,7 @@ public sealed class TerminalElementDefinition : ElementDefinition
 /// <see cref="StartCommand"/>, the switch and the menu start a shell, and those are clicks of the user of this computer: loading,
 /// pasting, undo and copying change only the text.
 /// </summary>
-public sealed class TerminalElementViewModel : CoreElementViewModel<TerminalElementCore>
+public sealed class TerminalElementViewModel : CoreElementViewModel<TerminalElementCore>, ITerminalCard
 {
     private IReadOnlyList<ShellProfile> _shells = [];
     private TerminalSession? _session;
@@ -77,6 +77,8 @@ public sealed class TerminalElementViewModel : CoreElementViewModel<TerminalElem
 
     /// <summary>What the card shows; null until the user starts it, and always for a guest.</summary>
     public TerminalSession? Session => IsOwn ? _session : null;
+
+    public bool HasStartPlace => true;
 
     public bool IsStarted => Session is not null;
 

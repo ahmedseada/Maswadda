@@ -103,5 +103,8 @@ public enum CanvasItemType
     Project = 70,
 
     /// <summary>The built-in terminal in a card. It stores only which shell and folder; a shell starts only by a click.</summary>
-    Terminal = 71
+    Terminal = 71,
+
+    /// <summary>One server, connected only by a click with Windows' own ssh, in the built-in terminal. It stores the way to the server, never a password or what was shown.</summary>
+    Ssh = 78
 }

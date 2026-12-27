@@ -45,6 +45,9 @@ switch (args)
     case ["terminal", var kind, var log, var modes]:
         return TerminalProgram.Run(kind, log, modes);
 
+    case var ssh when ssh.Any(a => a.EndsWith(PretendSsh.Ending, StringComparison.Ordinal)):
+        return PretendSsh.Run(ssh);
+
     default:
         return 2;
 }
