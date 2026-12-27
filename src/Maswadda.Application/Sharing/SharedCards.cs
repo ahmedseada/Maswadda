@@ -63,6 +63,7 @@ public static partial class SharedCards
         [CanvasItemType.FolderShortcut] = "Folder",
         [CanvasItemType.Database] = "Database",
         [CanvasItemType.ApiRequest] = "API request",
+        [CanvasItemType.RequestChain] = "Request chain",
         [CanvasItemType.McpTool] = "MCP tool",
         [CanvasItemType.Repository] = "Repository",
         [CanvasItemType.Project] = "Project",

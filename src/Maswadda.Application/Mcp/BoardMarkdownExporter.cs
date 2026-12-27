@@ -156,6 +156,7 @@ public static class BoardMarkdownExporter
             CanvasItemType.TeamsChat => "(teams chat — private)",
             CanvasItemType.TodoFinder => "(TODO finder — private)",
             CanvasItemType.LoadTest => "(load test — private)",
+            CanvasItemType.RequestChain => "(request chain — private)",
             CanvasItemType.Event => EventElementCore.Load(card.TextContent).ToPlainText(),
             CanvasItemType.Hook => HookElementCore.Load(card.TextContent).ToPlainText(),
             CanvasItemType.AgenticCode => "(job of a coding agent — private)",

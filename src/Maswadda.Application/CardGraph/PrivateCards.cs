@@ -6,5 +6,5 @@ namespace Maswadda.Application.CardGraph;
 public static class PrivateCards
 {
     public static bool Has(CanvasItemType type) =>
-        type is CanvasItemType.Secret or CanvasItemType.Chat or CanvasItemType.ClipboardShelf or CanvasItemType.Command or CanvasItemType.Account or CanvasItemType.AgenticCode or CanvasItemType.Terminal or CanvasItemType.TestServer or CanvasItemType.Ssh or CanvasItemType.TeamsChat or CanvasItemType.TodoFinder or CanvasItemType.LoadTest;
+        type is CanvasItemType.Secret or CanvasItemType.Chat or CanvasItemType.ClipboardShelf or CanvasItemType.Command or CanvasItemType.Account or CanvasItemType.AgenticCode or CanvasItemType.Terminal or CanvasItemType.RequestChain or CanvasItemType.TestServer or CanvasItemType.Ssh or CanvasItemType.TeamsChat or CanvasItemType.TodoFinder or CanvasItemType.LoadTest;
 }

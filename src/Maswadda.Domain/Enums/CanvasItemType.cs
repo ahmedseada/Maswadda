@@ -127,5 +127,8 @@ public enum CanvasItemType
     TeamsChat = 79,
 
     /// <summary>An error the user pasted, and what a model on this PC says about it: the likely cause and what to try.</summary>
-    ExplainError = 81
+    ExplainError = 81,
+
+    /// <summary>Several requests in a row, sent by a click. It stores the requests and which parts of an answer go on, never a kept value, a token or an answer.</summary>
+    RequestChain = 80
 }

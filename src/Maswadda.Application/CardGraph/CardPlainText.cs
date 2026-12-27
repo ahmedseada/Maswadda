@@ -69,6 +69,7 @@ public sealed class DefaultCardPlainTextProvider : ICardPlainTextProvider
             case CanvasItemType.TeamsChat:
             case CanvasItemType.TodoFinder:
             case CanvasItemType.LoadTest:
+            case CanvasItemType.RequestChain:
                 return string.Empty;
             case CanvasItemType.Ruler:
                 return RulerElementCore.Load(content).ToPlainText();

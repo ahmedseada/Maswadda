@@ -308,7 +308,12 @@ public sealed class ApiRequestElementViewModel : CoreElementViewModel<ApiRequest
 
     public bool IsSending => _sending is not null;
 
-    public bool CanSend => !IsSending;
+    public bool CanSend => !IsSending && !IsInChain;
+
+    /// <summary>Only the form: this is a step of a Request Chain card, which sends it.</summary>
+    public bool IsInChain { get; init; }
+
+    public bool IsCard => !IsInChain;
 
     /// <summary>What went wrong, or what an import left out.</summary>
     public string Notice
@@ -584,7 +589,7 @@ public sealed class ApiRequestElementViewModel : CoreElementViewModel<ApiRequest
 
     private async Task SendAsync(bool confirmed)
     {
-        if (IsSending || IsDisposed || _http is null)
+        if (IsSending || IsInChain || IsDisposed || _http is null)
         {
             return;
         }

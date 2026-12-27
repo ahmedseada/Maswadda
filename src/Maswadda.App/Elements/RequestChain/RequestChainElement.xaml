@@ -1,0 +1,270 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements"
+                    xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors"
+                    xmlns:variables="clr-namespace:Maswadda.App.Variables"
+                    xmlns:chains="clr-namespace:Maswadda.Application.RequestChains;assembly=Maswadda.Application">
+
+    <!-- Slider / menu icon: three steps on a line. -->
+    <Geometry x:Key="IconElementRequestChain">M 3.5,2 A 1.5,1.5 0 1 1 3.4,2 M 3.5,5 L 3.5,6.5 M 3.5,6.5 A 1.5,1.5 0 1 1 3.4,6.5 M 3.5,9.5 L 3.5,11 M 3.5,11 A 1.5,1.5 0 1 1 3.4,11 M 7.5,3.5 L 14,3.5 M 7.5,8 L 14,8 M 7.5,12.5 L 14,12.5</Geometry>
+
+    <Style x:Key="ChainMarkStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="Opacity" Value="0.7"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Mark}" Value="{x:Static chains:ChainMark.Done}">
+                <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+                <Setter Property="Opacity" Value="1"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Mark}" Value="{x:Static chains:ChainMark.Failed}">
+                <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                <Setter Property="Opacity" Value="1"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Mark}" Value="{x:Static chains:ChainMark.Running}">
+                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                <Setter Property="Opacity" Value="1"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="ChainLabelStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="11.5"/>
+        <Setter Property="Width" Value="84"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+
+    <!-- A line: number, method, name, and what became of it. A click opens the step, dragging moves it. -->
+    <DataTemplate DataType="{x:Type elements:ChainStepRow}">
+        <Border x:Name="Line" Background="Transparent" CornerRadius="5" Padding="4,1"
+                behaviors:DragReorder.IsDragSource="True" behaviors:DragReorder.DropMode="Insert"
+                behaviors:DragReorder.DropCommand="{Binding (elements:ElementChrome.Owner).ReorderCommand, RelativeSource={RelativeSource Self}}">
+            <DockPanel>
+                <Button x:Name="More" DockPanel.Dock="Right" Content="⋯" Style="{StaticResource ElementInlineButtonStyle}" Padding="5,1" Opacity="0" ToolTip="Run, move, copy or switch off this step"
+                        AutomationProperties.Name="More for this step" elements:ElementBehaviors.ActionsMenuOnClick="{Binding Actions}"/>
+                <Button Command="{Binding (elements:ElementChrome.Owner).SelectCommand, RelativeSource={RelativeSource Self}}" CommandParameter="{Binding}"
+                        Style="{StaticResource ElementInlineButtonStyle}" Background="Transparent" Padding="2,3" HorizontalContentAlignment="Stretch" ToolTip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Left" Text="{Binding Number}" MinWidth="16" FontSize="11" Opacity="0.55" VerticalAlignment="Center"/>
+                        <TextBlock DockPanel.Dock="Left" Text="{Binding Method}" MinWidth="48" FontFamily="Consolas, Cascadia Mono" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding MarkText}" Style="{StaticResource ChainMarkStyle}" Margin="8,0,0,0" AutomationProperties.LiveSetting="Polite"/>
+                        <TextBlock x:Name="Title" Text="{Binding Name}" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    </DockPanel>
+                </Button>
+            </DockPanel>
+        </Border>
+        <DataTemplate.Triggers>
+            <Trigger SourceName="Line" Property="IsMouseOver" Value="True">
+                <Setter TargetName="More" Property="Opacity" Value="1"/>
+            </Trigger>
+            <Trigger SourceName="Line" Property="IsKeyboardFocusWithin" Value="True">
+                <Setter TargetName="More" Property="Opacity" Value="1"/>
+            </Trigger>
+            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                <Setter TargetName="Line" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsOn}" Value="False">
+                <Setter TargetName="Title" Property="TextDecorations" Value="Strikethrough"/>
+                <Setter TargetName="Line" Property="Opacity" Value="0.5"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- A line of an answer: plain text, nothing in it is loaded or run. -->
+    <DataTemplate DataType="{x:Type elements:ChainAnswerRow}">
+        <Button Command="{Binding (elements:ElementChrome.Owner).KeepCommand, RelativeSource={RelativeSource Self}}" CommandParameter="{Binding}" IsHitTestVisible="{Binding CanKeep}" Focusable="{Binding CanKeep}"
+                Style="{StaticResource ElementInlineButtonStyle}" Background="Transparent" Padding="3,1" HorizontalContentAlignment="Stretch" ToolTip="{Binding ToolTip}" AutomationProperties.Name="{Binding Label}">
+            <DockPanel Margin="{Binding Indent}">
+                <TextBlock DockPanel.Dock="Left" Text="{Binding Label}" FontFamily="Consolas, Cascadia Mono" FontSize="11.5" FontWeight="SemiBold" Visibility="{Binding HasLabel, Converter={StaticResource BoolToVisibility}}"/>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding KeptText}" FontFamily="Consolas, Cascadia Mono" FontSize="11" Foreground="{DynamicResource AccentBrush}" Margin="8,0,0,0" Visibility="{Binding IsKept, Converter={StaticResource BoolToVisibility}}"/>
+                <TextBlock Text="{Binding Value}" Style="{DynamicResource DataViewerValueStyle}" FontSize="11.5"/>
+            </DockPanel>
+        </Button>
+    </DataTemplate>
+
+    <!-- The name, the checks and the tries of a step. -->
+    <DataTemplate DataType="{x:Type elements:ChainRulesForm}">
+        <StackPanel elements:ElementBehaviors.LostFocusCommand="{Binding (elements:ElementChrome.Owner).SaveTypedCommand, RelativeSource={RelativeSource Self}}">
+            <DockPanel Margin="0,0,0,4">
+                <TextBlock Text="Name" Style="{StaticResource ChainLabelStyle}"/>
+                <Grid>
+                    <TextBox x:Name="NameBox" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Style="{DynamicResource ApiFieldStyle}" MaxLength="200" AutomationProperties.Name="Name of the step"/>
+                    <TextBlock Text="{Binding NameHint}" Tag="{Binding ElementName=NameBox}" Style="{StaticResource ElementHintStyle}" Margin="8,5" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                </Grid>
+            </DockPanel>
+            <DockPanel Margin="0,0,0,4">
+                <TextBlock Text="Status" Style="{StaticResource ChainLabelStyle}"/>
+                <Grid>
+                    <TextBox x:Name="StatusBox" Text="{Binding Status, UpdateSourceTrigger=PropertyChanged}" Style="{DynamicResource ApiFieldStyle}" ToolTip="200, 2xx or 200-204, or several of them. Empty: everything below 400." AutomationProperties.Name="Expected status"/>
+                    <TextBlock Text="below 400" Tag="{Binding ElementName=StatusBox}" Style="{StaticResource ElementHintStyle}" Margin="8,5"/>
+                </Grid>
+            </DockPanel>
+            <DockPanel Margin="0,0,0,4">
+                <TextBlock Text="Value" Style="{StaticResource ChainLabelStyle}"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="PathBox" Text="{Binding Path, UpdateSourceTrigger=PropertyChanged}" Style="{DynamicResource ApiFieldStyle}" ToolTip="Where the value is in the answer, like data.state or items[0].id" AutomationProperties.Name="Place of the value"/>
+                    <TextBlock Text="data.state" Tag="{Binding ElementName=PathBox}" Style="{StaticResource ElementHintStyle}" Margin="8,5"/>
+                    <TextBlock Grid.Column="1" Text="is" FontSize="11.5" Opacity="0.7" Margin="6,0" VerticalAlignment="Center"/>
+                    <TextBox x:Name="ValueBox" Grid.Column="2" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Style="{DynamicResource ApiFieldStyle}" variables:VariableView.Offers="True" ToolTip="Empty: any value will do" AutomationProperties.Name="Expected value"/>
+                    <TextBlock Grid.Column="2" Text="anything" Tag="{Binding ElementName=ValueBox}" Style="{StaticResource ElementHintStyle}" Margin="8,5"/>
+                </Grid>
+            </DockPanel>
+            <DockPanel Margin="0,0,0,6">
+                <TextBlock Text="Time" Style="{StaticResource ChainLabelStyle}"/>
+                <TextBox Text="{Binding Milliseconds}" Width="64" HorizontalAlignment="Left" Style="{DynamicResource ApiFieldStyle}" ToolTip="The most milliseconds the answer may take; 0 for no limit" AutomationProperties.Name="Most milliseconds"/>
+                <TextBlock Text="ms at most, 0 for no limit" FontSize="11" Opacity="0.7" Margin="6,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+            <CheckBox IsChecked="{Binding GoesOn}" Command="{Binding (elements:ElementChrome.Owner).SaveTypedCommand, RelativeSource={RelativeSource Self}}" Content="Go on when this step fails" Margin="0,0,0,4"/>
+            <DockPanel Margin="0,0,0,6" ToolTip="{Binding AskAgainTip}" IsEnabled="{Binding CanAskAgain}">
+                <CheckBox IsChecked="{Binding AsksAgain}" Command="{Binding (elements:ElementChrome.Owner).SaveTypedCommand, RelativeSource={RelativeSource Self}}" Content="Ask again" VerticalAlignment="Center"/>
+                <TextBox Text="{Binding Tries}" Width="40" Margin="8,0,4,0" Style="{DynamicResource ApiFieldStyle}" AutomationProperties.Name="Tries"/>
+                <TextBlock Text="times, every" FontSize="11.5" VerticalAlignment="Center"/>
+                <TextBox Text="{Binding EverySeconds}" Width="40" Margin="4,0" Style="{DynamicResource ApiFieldStyle}" AutomationProperties.Name="Seconds between two tries"/>
+                <TextBlock Text="s" FontSize="11.5" VerticalAlignment="Center"/>
+            </DockPanel>
+            <ItemsControl ItemsSource="{Binding Keep}" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type elements:ChainKeepRow}">
+                        <DockPanel Margin="0,0,0,4">
+                            <TextBlock Text="Keep as" Style="{StaticResource ChainLabelStyle}"/>
+                            <Button DockPanel.Dock="Right" Content="✕" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Keep it no more" AutomationProperties.Name="Keep it no more"
+                                    Command="{Binding (elements:ElementChrome.Owner).ForgetKeepCommand, RelativeSource={RelativeSource Self}}" CommandParameter="{Binding}"/>
+                            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="110" Style="{DynamicResource ApiFieldStyle}" ToolTip="Later steps write it as {{name}}" AutomationProperties.Name="Name of the kept value"/>
+                            <TextBlock Text="{Binding Place}" FontFamily="Consolas, Cascadia Mono" FontSize="11" Opacity="0.7" Margin="8,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </DataTemplate>
+
+    <!-- Body: the lines, the table when there is one, and the parts of the opened step. Requests read from left to right in every language. -->
+    <DataTemplate DataType="{x:Type elements:RequestChainElementViewModel}">
+        <Grid Background="Transparent" FlowDirection="LeftToRight">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition x:Name="LinesRow" Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition x:Name="StepRow" Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <DockPanel MinHeight="26">
+                <Grid DockPanel.Dock="Right" Width="28" VerticalAlignment="Top">
+                    <Button x:Name="Run" Command="{Binding RunCommand}" Style="{StaticResource ElementInlineButtonStyle}" Padding="7,5" ToolTip="Run all steps"
+                            Visibility="{Binding CanShowRun, Converter={StaticResource BoolToVisibility}}" AutomationProperties.Name="Run">
+                        <Path Data="{StaticResource IconPlay}" Width="10" Height="10" Stretch="Uniform" Fill="{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}"/>
+                    </Button>
+                    <Button Command="{Binding StopCommand}" Style="{StaticResource ElementInlineButtonStyle}" Padding="7,5" ToolTip="Stop"
+                            Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}" AutomationProperties.Name="Stop">
+                        <Rectangle Width="9" Height="9" Fill="{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}"/>
+                    </Button>
+                </Grid>
+                <Button x:Name="Add" DockPanel.Dock="Right" Content="+ Request" Command="{Binding AddRequestCommand}" Style="{StaticResource ElementInlineButtonStyle}" Opacity="0" VerticalAlignment="Top" ToolTip="Write a request in this chain"/>
+                <Grid>
+                    <TextBlock x:Name="Notice" Text="{Binding Notice}" FontSize="11.5" Opacity="0.75" TextWrapping="Wrap" VerticalAlignment="Center" Margin="4,3" AutomationProperties.LiveSetting="Polite"/>
+                    <TextBlock x:Name="Hint" Text="Drag API Request cards here, or add a request" FontSize="12.5" Opacity="0.5" TextWrapping="Wrap" VerticalAlignment="Center" Margin="4,3" IsHitTestVisible="False" Visibility="Collapsed"/>
+                </Grid>
+            </DockPanel>
+
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+                <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" AutomationProperties.Name="Steps"/>
+            </ScrollViewer>
+
+            <DockPanel Grid.Row="2" Margin="4,6,4,0" Visibility="{Binding IsTableShown, Converter={StaticResource BoolToVisibility}}" elements:ElementBehaviors.LostFocusCommand="{Binding SaveTypedCommand}">
+                <TextBlock DockPanel.Dock="Bottom" Text="{Binding TableText}" Style="{StaticResource ElementMutedTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                <Grid>
+                    <TextBox x:Name="TableBox" Text="{Binding Table, UpdateSourceTrigger=PropertyChanged}" Style="{DynamicResource ApiFieldStyle}" FontFamily="Cascadia Mono, Consolas" AcceptsReturn="True" AcceptsTab="True" MaxLength="50000" variables:VariableView.Offers="True"
+                             Height="64" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" ToolTip="Names in the first line. Comma or tab between the values, or paste from a sheet." AutomationProperties.Name="Table of values"/>
+                    <TextBlock Text="user, city&#x0a;omar, Riyadh" Tag="{Binding ElementName=TableBox}" Style="{StaticResource ElementHintStyle}" FontFamily="Cascadia Mono, Consolas" Margin="8,5"/>
+                </Grid>
+            </DockPanel>
+
+            <DockPanel x:Name="Opened" Grid.Row="3" Margin="0,6,0,0" Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                    <Button DockPanel.Dock="Right" Content="✕" Command="{Binding CloseCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Close this step" AutomationProperties.Name="Close this step"/>
+                    <ItemsControl ItemsSource="{Binding Parts}" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <RadioButton Content="{Binding Label}" IsChecked="{Binding IsSelected}" Style="{StaticResource CompactToggleToolStyle}" Padding="7,3" FontSize="11.5"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </DockPanel>
+                <Grid>
+                    <DockPanel Visibility="{Binding IsAnswerShown, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding Problem}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource DangerBrush}" Margin="4,0,4,3" Visibility="{Binding HasProblem, Converter={StaticResource BoolToVisibility}}"/>
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding AnswerSummary}" FontSize="11.5" Opacity="0.75" Margin="4,0,4,3" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding AnswerNote}" FontSize="11" Opacity="0.75" TextWrapping="Wrap" Margin="4,0,4,3" Visibility="{Binding HasAnswerNote, Converter={StaticResource BoolToVisibility}}"/>
+                        <Grid>
+                            <TextBlock Text="Reading the answer…" Style="{StaticResource ElementMutedTextStyle}" Margin="4" VerticalAlignment="Top" Visibility="{Binding IsReading, Converter={StaticResource BoolToVisibility}}"/>
+                            <ListBox ItemsSource="{Binding AnswerRows}" Background="Transparent" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     Foreground="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=DockPanel}}"
+                                     ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="Answer">
+                                <ItemsControl.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="Focusable" Value="False"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListBoxItem">
+                                                    <ContentPresenter/>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ItemsControl.ItemContainerStyle>
+                            </ListBox>
+                        </Grid>
+                    </DockPanel>
+                    <TextBox Text="{Binding SentText, Mode=OneWay}" IsReadOnly="True" IsUndoEnabled="False" Background="Transparent" BorderThickness="0" FontFamily="Cascadia Mono, Consolas" FontSize="11.5" TextWrapping="Wrap"
+                             Foreground="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Grid}}" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="What was sent"
+                             Visibility="{Binding IsSentShown, Converter={StaticResource BoolToVisibility}}"/>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" IsEnabled="{Binding CanEdit}" Visibility="{Binding IsRequestShown, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel>
+                            <!-- The form's rows ask the owner for their commands, and that is the form. -->
+                            <Border elements:ElementChrome.Owner="{Binding Form}" Visibility="{Binding HasForm, Converter={StaticResource BoolToVisibility}}">
+                                <ContentPresenter Content="{Binding Form}"/>
+                            </Border>
+                            <TextBlock Text="{Binding CardText}" FontSize="12" Opacity="0.75" TextWrapping="Wrap" Margin="4" Visibility="{Binding HasForm, Converter={StaticResource InverseBoolToVisibility}}"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" IsEnabled="{Binding CanEdit}" Visibility="{Binding IsRulesShown, Converter={StaticResource BoolToVisibility}}">
+                        <ContentPresenter Content="{Binding Rules}" Margin="4,0"/>
+                    </ScrollViewer>
+                </Grid>
+            </DockPanel>
+        </Grid>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=elements:ElementChrome}}" Value="True">
+                <Setter TargetName="Add" Property="Opacity" Value="1"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=elements:ElementChrome}}" Value="True">
+                <Setter TargetName="Add" Property="Opacity" Value="1"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding HasSelection}" Value="True">
+                <Setter TargetName="LinesRow" Property="Height" Value="2*"/>
+                <Setter TargetName="StepRow" Property="Height" Value="3*"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding HasFailed}" Value="True">
+                <Setter TargetName="Notice" Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                <Setter TargetName="Notice" Property="Opacity" Value="1"/>
+            </DataTrigger>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsEmpty}" Value="True"/>
+                    <Condition Binding="{Binding HasNotice}" Value="False"/>
+                </MultiDataTrigger.Conditions>
+                <Setter TargetName="Hint" Property="Visibility" Value="Visible"/>
+            </MultiDataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+</ResourceDictionary>

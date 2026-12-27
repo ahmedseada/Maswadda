@@ -42,7 +42,14 @@ public static partial class VariableSyntax
     public static string Replace(string? text, Func<string, string?> valueOf)
     {
         ArgumentNullException.ThrowIfNull(valueOf);
-        return Use().Replace(text ?? string.Empty, m => valueOf(m.Groups["name"].Value) ?? m.Value);
+        return Replace(text, (name, _) => valueOf(name));
+    }
+
+    /// <summary>The same, for a value that depends on where its name stands (the index of its "{{").</summary>
+    public static string Replace(string? text, Func<string, int, string?> valueOf)
+    {
+        ArgumentNullException.ThrowIfNull(valueOf);
+        return Use().Replace(text ?? string.Empty, m => valueOf(m.Groups["name"].Value, m.Index) ?? m.Value);
     }
 
     [GeneratedRegex(@"\A[\p{L}_][\p{L}\p{M}\p{Nd}_.\-]*\z")]

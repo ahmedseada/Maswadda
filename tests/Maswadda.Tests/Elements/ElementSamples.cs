@@ -108,6 +108,7 @@ public static class ElementSamples
         CanvasItemType.Ruler => """{"width":640,"height":480}""",
         CanvasItemType.TestServer => """{"folder":"C:\\Sites\\shop","name":"shop"}""",
         CanvasItemType.Ssh => """{"host":"web.example.com","user":"deploy"}""",
+        CanvasItemType.RequestChain => """{"steps":[{"id":"a","request":{"method":"POST","address":"http://localhost:5000/login"},"keep":[{"name":"token","path":"$.token"}]},{"id":"b","request":{"address":"http://localhost:5000/orders"}}]}""",
         CanvasItemType.TeamsChat => """{"chatId":"19:made-up@thread.v2","name":"Release team"}""",
         CanvasItemType.TodoFinder => """{"folder":"D:\\Work\\Shop"}""",
         CanvasItemType.LoadTest => """{"target":{"address":"localhost:5000/api/items"},"load":{"at":"2026-12-25T08:00:00Z","mark":"","numbers":{"count":100,"failed":2,"typical":12.4,"high":31,"slowest":88,"perSecond":640,"seconds":0.16,"reasons":[{"reason":"Status 500","count":2}]}}}""",

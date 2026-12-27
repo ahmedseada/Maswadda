@@ -55,23 +55,3 @@ Needs: nothing to register. A real server to try it with at the end; tests use a
 
 Built with nginx. IIS is left out: IIS Express does not start in the closed box (Windows refuses it http.sys), and without the box the
 owner wants no server.
-
-## Request Chain
-
-Added and agreed on 27 December 2026. Built after SSH and Teams Chat.
-
-Several requests in a row that do one task together, such as sign in, create an order, pay it and check it.
-
-- **Look:** one line per step with its number, method, name and a mark: waiting, running, done with its time, failed. One button: Run.
-- **Steps** are the API Request cards of the pad, dragged in, or requests written in the chain itself. They can be moved, copied and
-  switched off.
-- **Passing on:** a step keeps a part of its answer under a name (`token` from `data.accessToken`, a header or the status); the next
-  ones use it as `{{token}}`. A click on a value in the answer does it, without writing a path.
-- **Checks:** the status, a value in the answer, the time. The chain stops at the first failure and shows what was sent and what came
-  back; a step can be told to go on, or to wait and ask again until a value is there, with a limit.
-- **Runs:** all, from one step on, or only one. Values can come from the pad's variables or a small table, one run for each row.
-- **Safety:** starts on a click. The first run shows every address; a step that changes something at an address outside this PC
-  is allowed once for the card, and again when it was changed. Tokens are kept in memory only and shown masked. No scripts.
-- **With others:** Load Test can run a whole chain, a Hook card can start an allowed one.
-
-No AI.
