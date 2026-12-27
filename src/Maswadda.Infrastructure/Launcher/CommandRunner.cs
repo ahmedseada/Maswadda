@@ -27,30 +27,14 @@ public sealed class CommandRunner(CommandRuns runs, CommandApprovals approvals, 
     public async Task<CardRunResult> RunAsync(CanvasItem card, string? input, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(card);
-        CommandElementCore core = CommandElementCore.Load(card.TextContent);
-        if (core.IsEmpty || await FolderAsync(core, card.BoardId, ct).ConfigureAwait(false) is not { } folder)
-        {
-            return CardRunResult.Failed("It has no command or no folder.");
-        }
-
-        if (!await approvals.HasAsync(core.Mark, ct).ConfigureAwait(false))
-        {
-            return CardRunResult.Failed("You did not write this command on this computer. Click Run on its card once and answer its question.");
-        }
-
         if (runs.Find(card.Id) is { IsRunning: true })
         {
             return CardRunResult.Failed("It is still running.");
         }
 
-        (string text, IReadOnlyList<string> secrets, IReadOnlyList<string> missing) = FillForRun(variables, core.Command, card.BoardId);
-        if (missing.Count > 0)
-        {
-            return CardRunResult.Failed($"No value for {string.Join(", ", missing)}.");
-        }
-
         try
         {
+            (string text, string folder, IReadOnlyList<string> secrets) = await PrepareAsync(card, ct).ConfigureAwait(false);
             CommandRun run = await runs.StartAsync(card.Id, text, folder, secrets, ct).ConfigureAwait(false);
             try
             {
@@ -69,6 +53,26 @@ public sealed class CommandRunner(CommandRuns runs, CommandApprovals approvals, 
         {
             return CardRunResult.Failed(ex.Message);
         }
+    }
+
+    /// <summary>The command of the card with its values, when the user of this computer wrote or allowed it there.</summary>
+    /// <exception cref="LauncherException">It cannot run; the message says why.</exception>
+    public async Task<(string Command, string Folder, IReadOnlyList<string> Secrets)> PrepareAsync(CanvasItem card, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        CommandElementCore core = CommandElementCore.Load(card.TextContent);
+        if (core.IsEmpty || await FolderAsync(core, card.BoardId, ct).ConfigureAwait(false) is not { } folder)
+        {
+            throw new LauncherException("It has no command or no folder.");
+        }
+
+        if (!await approvals.HasAsync(core.Mark, ct).ConfigureAwait(false))
+        {
+            throw new LauncherException("You did not write this command on this computer. Click Run on its card once and answer its question.");
+        }
+
+        (string text, IReadOnlyList<string> secrets, IReadOnlyList<string> missing) = FillForRun(variables, core.Command, card.BoardId);
+        return missing.Count == 0 ? (text, folder, secrets) : throw new LauncherException($"No value for {string.Join(", ", missing)}.");
     }
 
     /// <summary>Puts the values in for one start alone; they are neither stored nor logged.</summary>

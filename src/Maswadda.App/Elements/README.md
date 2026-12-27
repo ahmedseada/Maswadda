@@ -398,6 +398,15 @@ newest view of the card, and sets `IsSeen` so that a card outside the window dra
   shows its question on the Hook card each time. There is no way to skip it. `MadeIssue` keeps such an issue from starting the
   Event that led to it.
 
+## TODO Finder and Load Test
+
+- **TODO Finder** keeps its folder and words, never what it found. `TodoScanner` (Application) lets git say what `.gitignore`
+  names, also in a folder without a repository, and reads only on a click or for a newly chosen folder.
+- **Load Test** keeps numbers only. `LoadPlan` holds all limits, `LoadRun` measures off the window's thread, and the card asks it
+  for its state four times a second. `LoadTargets` (Infrastructure) builds the request or command with the code and permissions of
+  the API Request and Command cards. Another computer is asked about each time; do not add a way to allow one for good.
+- `LoadComparison` calls two runs different only when a rank test (5 %) says so and the difference is at least 2 %.
+
 ## Reactions
 
 Every card can carry emoji reactions: the `card.react` action (quick picks 😂 👍 ❤️ 🔥 🎉 ✅ ❓ 👀, a "More…" submenu

@@ -26,11 +26,12 @@ public abstract partial class CanvasItemViewModel
     /// paths, programs and secrets.
     /// </summary>
     public bool FillsBody => ItemType is not (CanvasItemType.Code or CanvasItemType.TextDiff or CanvasItemType.DataViewer
-        or CanvasItemType.Database or CanvasItemType.ApiRequest or CanvasItemType.Command or CanvasItemType.McpTool) && RenamesInBody;
+        or CanvasItemType.Database or CanvasItemType.ApiRequest or CanvasItemType.Command or CanvasItemType.McpTool or CanvasItemType.LoadTest) && RenamesInBody;
 
     /// <summary>False when the body is a path, a program, an encrypted value, a drawing, a conversation or something copied from elsewhere: renaming a variable leaves it alone.</summary>
     public bool RenamesInBody => ItemType is not (CanvasItemType.FolderShortcut or CanvasItemType.AppShortcut or CanvasItemType.BoardPortal
-        or CanvasItemType.Secret or CanvasItemType.Ink or CanvasItemType.Chat or CanvasItemType.ClipboardShelf or CanvasItemType.Terminal);
+        or CanvasItemType.Secret or CanvasItemType.Ink or CanvasItemType.Chat or CanvasItemType.ClipboardShelf or CanvasItemType.Terminal
+        or CanvasItemType.TodoFinder);
 
     /// <summary>True when the element stores JSON of its own, so a name must be written the way JSON writes it.</summary>
     internal bool KeepsJson => PersistedCore is not null && TextContent?.TrimStart() is ['{', '"' or '}' or '\r' or '\n' or ' ', ..] or ['[', ..];

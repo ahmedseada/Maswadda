@@ -146,6 +146,7 @@ public static class DependencyInjection
         // Command cards: what they run ends with Maswadda.
         services.AddSingleton<Launcher.CommandRuns>();
         services.AddSingleton<Application.Launcher.CommandApprovals>();
+        services.AddSingleton<LoadTests.LoadTargets>();
 
         // Local vault & OS services (IClipboardPort is registered by the WPF App layer)
         services.AddSingleton<IVaultStorageService, LocalVaultStorageService>();

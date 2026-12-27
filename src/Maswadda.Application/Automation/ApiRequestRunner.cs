@@ -33,44 +33,10 @@ public sealed class ApiRequestRunner(IApiRequestPort http, IApiSecretStore secre
         ArgumentNullException.ThrowIfNull(card);
         try
         {
-            ApiRequestData data = ApiRequestElementCore.Load(card.TextContent).Data;
-            HashSet<string> usedKeys = [];
-            HashSet<string> usedVariables = [];
-            ApiCall call = await ApiRequestBuilder.BuildAsync(data, Saved, FillWithSecretsAsync).ConfigureAwait(false);
-            string server = ApiSecretGuard.ServerOf(call.Address);
-            bool isServerSecret = call.IsAddressSecret && await ApiRequestBuilder.ServerAsync(data.Address, text => FillAsync(text, card.BoardId, false, ct)).ConfigureAwait(false) != server;
-            var guard = new ApiSecretGuard(secrets, card.Id);
-            if (guard.Check(server, isServerSecret, usedKeys, usedVariables) is not null)
-            {
-                return CardRunResult.Failed("Its saved values were never sent to this server. Click Send in the card once and answer its question.");
-            }
-
-            guard.Claim(server, isServerSecret, usedKeys);
+            ApiCall call = await BuildAsync(card, ct).ConfigureAwait(false);
             ApiAnswer answer = await http.SendAsync(call, ct).ConfigureAwait(false);
             string status = $"{answer.Status} {answer.Reason}".Trim();
             return answer.Status >= 400 ? CardRunResult.Failed(status) : CardRunResult.Ok(status);
-
-            string? Saved(string key)
-            {
-                string? value = secrets.Get(card.Id, key);
-                if (value is not null)
-                {
-                    usedKeys.Add(key);
-                }
-
-                return value;
-            }
-
-            async Task<VariableText> FillWithSecretsAsync(string text)
-            {
-                VariableText filled = await FillAsync(text, card.BoardId, true, ct).ConfigureAwait(false);
-                if (filled.HasSecret)
-                {
-                    usedVariables.UnionWith(ApiSecretGuard.SecretNames(await FillAsync(text, card.BoardId, false, ct).ConfigureAwait(false)));
-                }
-
-                return filled;
-            }
         }
         catch (ApiRequestException ex)
         {
@@ -79,6 +45,49 @@ public sealed class ApiRequestRunner(IApiRequestPort http, IApiSecretStore secre
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return CardRunResult.Failed("The saved values of this card could not be read.");
+        }
+    }
+
+    /// <summary>The request of the card, ready to send. Its saved values are in it only when the user allowed them for this server in the card.</summary>
+    /// <exception cref="ApiRequestException">Something is missing, not valid or not allowed.</exception>
+    public async Task<ApiCall> BuildAsync(CanvasItem card, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        ApiRequestData data = ApiRequestElementCore.Load(card.TextContent).Data;
+        HashSet<string> usedKeys = [];
+        HashSet<string> usedVariables = [];
+        ApiCall call = await ApiRequestBuilder.BuildAsync(data, Saved, FillWithSecretsAsync).ConfigureAwait(false);
+        string server = ApiSecretGuard.ServerOf(call.Address);
+        bool isServerSecret = call.IsAddressSecret && await ApiRequestBuilder.ServerAsync(data.Address, text => FillAsync(text, card.BoardId, false, ct)).ConfigureAwait(false) != server;
+        var guard = new ApiSecretGuard(secrets, card.Id);
+        if (guard.Check(server, isServerSecret, usedKeys, usedVariables) is not null)
+        {
+            throw new ApiRequestException("Its saved values were never sent to this server. Click Send in the card once and answer its question.");
+        }
+
+        guard.Claim(server, isServerSecret, usedKeys);
+        return call;
+
+        string? Saved(string key)
+        {
+            string? value = secrets.Get(card.Id, key);
+            if (value is not null)
+            {
+                usedKeys.Add(key);
+            }
+
+            return value;
+        }
+
+        async Task<VariableText> FillWithSecretsAsync(string text)
+        {
+            VariableText filled = await FillAsync(text, card.BoardId, true, ct).ConfigureAwait(false);
+            if (filled.HasSecret)
+            {
+                usedVariables.UnionWith(ApiSecretGuard.SecretNames(await FillAsync(text, card.BoardId, false, ct).ConfigureAwait(false)));
+            }
+
+            return filled;
         }
     }
 

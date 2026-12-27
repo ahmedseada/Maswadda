@@ -70,6 +70,8 @@ public static partial class SharedCards
         [CanvasItemType.Chat] = "Chat",
         [CanvasItemType.ClipboardShelf] = "Clipboard shelf",
         [CanvasItemType.Command] = "Command",
+        [CanvasItemType.TodoFinder] = "TODO finder",
+        [CanvasItemType.LoadTest] = "Load test",
         [CanvasItemType.Event] = "Event",
         [CanvasItemType.Hook] = "Hook",
         [CanvasItemType.AgenticCode] = "Agentic code",

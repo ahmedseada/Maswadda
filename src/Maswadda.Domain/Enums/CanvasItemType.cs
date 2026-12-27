@@ -103,5 +103,11 @@ public enum CanvasItemType
     Project = 70,
 
     /// <summary>The built-in terminal in a card. It stores only which shell and folder; a shell starts only by a click.</summary>
-    Terminal = 71
+    Terminal = 71,
+
+    /// <summary>The TODO, FIXME and HACK lines of a folder. The card stores the folder and the words, never what it found.</summary>
+    TodoFinder = 72,
+
+    /// <summary>Measures a web address or a command by a click. The card stores what to measure and numbers, never an answer.</summary>
+    LoadTest = 73
 }

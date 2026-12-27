@@ -105,6 +105,8 @@ public static class ElementSamples
         CanvasItemType.Command => """{"command":"git status"}""",
         CanvasItemType.AgenticCode => """{"job":"Fix the login page"}""",
         CanvasItemType.Terminal => """{"shell":"Cmd"}""",
+        CanvasItemType.TodoFinder => """{"folder":"D:\\Work\\Shop"}""",
+        CanvasItemType.LoadTest => """{"target":{"address":"localhost:5000/api/items"},"load":{"at":"2026-12-25T08:00:00Z","mark":"","numbers":{"count":100,"failed":2,"typical":12.4,"high":31,"slowest":88,"perSecond":640,"seconds":0.16,"reasons":[{"reason":"Status 500","count":2}]}}}""",
         CanvasItemType.Calc => "price = 1200\nprice * 14%\ntotal",
         CanvasItemType.BulletList => "Buy a cable\n  USB-C, two metres\nCall the office\nاتصل بالمكتب",
         CanvasItemType.TaskList => "[x] Write the tests\n[ ] Review the change\n[ ] Update the notes",

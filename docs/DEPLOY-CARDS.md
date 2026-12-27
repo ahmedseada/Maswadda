@@ -73,7 +73,7 @@ The first start is slow because Windows checks the new files. 29 MB of each are 
 |---|---|
 | Whole | Text, Code, LaTeX, lists, Table, Data viewer, Text diff, Mermaid, Counter, Timer, Calc, Reminder, Calendar, Agenda, Colour palette, Ink, QR code, Contact, Link, and Image, Audio, Video, PDF, File, GIF and stickers with a copy of their file |
 | With less | API request without secret values, headers with keys, user name and answers; Repository and Project with only their address; a pad link without its pad; Chat as a note with its text |
-| Not | Secret, Account, Mail, Database, MCP tool, Command, Environment, Event, Hook, Clipboard shelf, Terminal, Agentic Code, folder and app shortcuts |
+| Not | Secret, Account, Mail, Database, MCP tool, Command, Environment, Event, Hook, Clipboard shelf, Terminal, Agentic Code, TODO finder, Load test, folder and app shortcuts |
 
 A file card stays when its file is missing, looks like keys or passwords, or is a database, a log or a backup. The dialog names
 every card that stays or goes with less.

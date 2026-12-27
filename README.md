@@ -26,8 +26,8 @@ Maswadda (Arabic for *draft*) is a Windows app for thinking and building in one 
 | | |
 |---|---|
 | **Write and plan** | Notes, task lists, tables, drawings, reminders, calendar and agenda |
-| **Develop** | Code, Mermaid, LaTeX, text diff, API requests, databases, repositories, Git changes and a terminal |
-| **Run your services** | An Environment card starts, stops and watches the services of a project |
+| **Develop** | Code, Mermaid, LaTeX, text diff, API requests, databases, repositories, Git changes, a terminal, and a TODO finder for the TODO, FIXME and HACK lines of a folder |
+| **Run your services** | An Environment card starts, stops and watches the services of a project; a Load Test card measures an address or a command |
 | **Use local AI** | Write, search, transcribe, read images and documents, and work on code with models you choose |
 | **Call your agent** | Send a card or a task to Claude Code or another command-line agent |
 | **Share live** | Teammates on your network can watch a pad in their own Maswadda, with your permission |
